@@ -28,6 +28,7 @@ import {
   S,
   teamChip,
   tierName,
+  typeNames,
   until,
   what,
   whyNoNames,
@@ -36,12 +37,16 @@ import {
   cancelMine,
   claim,
   claimHeld,
+  claimOpen,
   downloadIcs,
+  firstToClaim,
   googleCalUrl,
+  openForMe,
   pay,
   paymentConfirming,
   payOwedButton,
   quietBookingReminders,
+  reminderPicker,
   selfCheckIn,
   setupTodo,
   switchRole,
@@ -195,6 +200,13 @@ const directionsUrl = (p) =>
   (isIOS() ? "https://maps.apple.com/?daddr=" : "https://www.google.com/maps/dir/?api=1&destination=") +
   encodeURIComponent([p.title, p.address].filter(Boolean).join(", "));
 const wave = () => h("div", { class: "wave", "aria-hidden": "true" });
+// One line under "You're in!", the same one each time that practice is drawn.
+const BOOKED = [
+  "Hydrate, diva.",
+  "Moisturize after. Chlorine is not a skincare routine.",
+  "Hair is optional. Caps are not.",
+];
+const bookedLine = (p) => BOOKED[[...String(p.id)].reduce((sum, c) => sum + c.charCodeAt(0), 0) % BOOKED.length];
 // Just booked, paid for or claimed: good news first, then what people do next.
 function justInBlock(p, s) {
   const won = !!s.promoted_at, spot = p.goalieCap === 0 ? "Your spot" : roleName(s.role);
@@ -208,6 +220,7 @@ function justInBlock(p, s) {
     h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
     welcomeBack() ? h("p", { text: "Welcome back! " + WELCOME }) : null,
     s.role === "goalie" ? h("p", { text: "Thank you for playing goalie. We can't play without you." }) : null,
+    welcomeBack() || s.role === "goalie" || isEvent(p) ? null : h("p", { text: bookedLine(p) }),
     h(
       "div",
       { class: "acts" },
@@ -217,6 +230,7 @@ function justInBlock(p, s) {
         ? h("a", { class: "btn sm", href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" })
         : null,
     ),
+    S.me?.practice_reminder_hours == null ? reminderPicker("remind_new") : null,
   );
 }
 // James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
@@ -396,7 +410,7 @@ function spotPanel(p, b) {
           text: (b.place ? "You are #" + b.place + " on the " : "You are on the ") +
             (p.goalieCap === 0 ? "" : roleName(s.role).toLowerCase() + " ") + "waitlist",
         }),
-        waitlistRules(),
+        waitlistRules(p),
         (S.owed || []).length
           ? h("p", {
             class: "owed-note",
@@ -408,6 +422,7 @@ function spotPanel(p, b) {
         "div",
         { class: "acts" },
         h("button", { class: "btn sm out", text: "Leave waitlist", onclick: () => cancelMine(b.me) }),
+        openForMe(p) ? h("button", { class: "btn sm", text: "Claim spot", onclick: () => claimOpen(s) }) : null,
         (S.owed || []).length ? payOwedButton() : null,
       ),
     );
@@ -470,9 +485,20 @@ function spotPanel(p, b) {
   }
   return h("div", { class: "spot" }, kids);
 }
-// How the waitlist works, from the coaches' settings.
-function waitlistRules() {
-  const st = S.settings || {}, mins = st.promo_hold_minutes || 30, autoH = st.auto_promote_hours || 0;
+// How the waitlist works, from the coaches' settings: what happens if a spot opens now, then what changes closer in.
+function waitlistRules(p) {
+  if (openForMe(p)) return "A spot is open. The first person to claim it gets it.";
+  if (firstToClaim(p)) return "If a spot opens, we tell everyone waiting. The first person to claim it gets it.";
+  const st = S.settings || {}, autoH = st.auto_promote_hours || 0;
+  const lateH = st.late_claim_hours ?? 3,
+    lateMins = st.late_claim_minutes ?? 15,
+    openMins = st.open_claim_minutes ?? 30;
+  const last = openMins ? " In the last " + openMins + " minutes, it goes to the first person to claim it." : "";
+  if (p.start - S.now <= lateH * 36e5) {
+    return "If a spot opens, the next person gets " + lateMins +
+      " minutes to claim it (and pay, if it is not covered)." +
+      last + " Check back here.";
+  }
   const hhmm = (t) => {
     if (!t) return "";
     const [hh, mm] = t.split(":").map(Number);
@@ -485,7 +511,9 @@ function waitlistRules() {
     ? "If a spot opens more than " + plural(autoH, "hour") +
       " before the start and your membership, Complimentary or a credit covers it, you are signed up automatically. Otherwise you get "
     : "If a spot opens, members are signed up automatically; everyone else gets ";
-  return auto + mins + " minutes to claim it" + " (and pay, if it is not covered)." + quiet + " Check back here.";
+  const late = lateH ? " In the last " + plural(lateH, "hour") + ", you get " + lateMins + "." : "";
+  return auto + (st.promo_hold_minutes || 30) + " minutes to claim it (and pay, if it is not covered)." + quiet + late +
+    last + " Check back here.";
 }
 function refundLine(p, s) {
   if (s.paid_via === "teamup") {
@@ -543,6 +571,7 @@ function tagsLine(p) {
   if (p.kind !== "practice") {
     t.push([{ event: "Event", olympic_club: "Olympic Club", bootcamp: "Bootcamp" }[p.kind] || p.kind, "blue"]);
   }
+  for (const name of typeNames(p)) t.push([name, "blue"]);
   if (p.eligibility === "invite") t.push(["Invite only", "warn"]);
   if (p.eligibility === "tiers") t.push([p.eligibleTiers.map(tierName).join(", ") + " only", "warn"]);
   if (p.refundPolicy === "none") t.push(["No refunds", ""]);
@@ -561,7 +590,7 @@ function rosterBlock(p, b) {
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: x.display_name + you }),
+      h("span", { text: x.display_name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
       h("span", { text: detail }),
     );
   };
@@ -578,7 +607,14 @@ function rosterBlock(p, b) {
       text: isPast(p) ? "Players can't see names once it's over." : whyNoNames(),
     }));
   }
-  return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
+  return h(
+    "div",
+    { class: "roster" },
+    rows.length ? rows : h("span", {
+      class: "eyebrow",
+      text: isPast(p) || p.cancelled ? "No one yet" : "No one yet. Someone has to go first.",
+    }),
+  );
 }
 // The plan in short; it opens practice-plan.js. my_plays leaves out plays the person may not see.
 function planBlock(p) {
@@ -761,6 +797,7 @@ export function shortCard(p, chip, line) {
         {},
         h("h3", { text: label(p) }),
         h("div", { class: "t", text: whenText(p) }),
+        p.types.length ? h("div", { class: "a", text: typeNames(p).join(" · ") }) : null,
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
         ...[].concat(line || []).map((l) => h("div", { class: "a", text: l })),
       ),

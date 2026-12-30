@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="6000" height="74">
+  <path d="M0 37H2960M3040 37H6000" stroke="#3b3836" stroke-width="24" />
+  <path d="M2944 29.500H0M2944 44.500H0M3056 29.500H6000M3056 44.500H6000" stroke="#a8a19a" stroke-width="1.300"
+    stroke-dasharray="5 4" />
+  <g fill="#3b3836">
+    <rect x="2946" y="20" width="30" height="34" rx="4" />
+    <rect x="3024" y="20" width="30" height="34" rx="4" />
+  </g>
+  <circle cx="3000" cy="37" r="28" fill="none" stroke="#c9cdd0" stroke-width="7" />
+  <path d="M2956 37H2983M3017 37H3044" stroke="#3b3836" stroke-width="24" />
+  <path d="M2961 37H2960M3039 37H3040" stroke="#c9cdd0" stroke-width="9" stroke-linecap="round"
+    stroke-dasharray="0 91" />
+  <path d="M2870 37H0M3130 37H6000" stroke="#c9cdd0" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 130" />
+</svg>

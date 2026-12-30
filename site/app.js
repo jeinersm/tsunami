@@ -247,13 +247,16 @@ function rememberGate(practices) {
     localStorage.setItem(GATE, JSON.stringify(gateDays));
   } catch { /* as above */ }
 }
-// Pride, Splish, Montreal and a first practice: their code and styles load only while one of them is on.
+// Pride, Splish, Montreal, holidays, lifetime milestones and a first practice: their code and styles load only while one of
+// them is on. HOLIDAYS is the days a holiday can fall on, Pacific time; seasonal.js knows which of them it is.
+const HOLIDAYS =
+  /^(03-(1[6-9]|2.|3.)|04-([01].|2[0-5])|05-(0[3-9]|1.|2[0-5])|06-..|07-(19|2.|3.)|09-(1[89]|2.|3.)|10-(0.|1[01]|2[5-9]|3.)|11-(2[5-9]|30)|12-01)$/;
 let dressing;
-function dressUp() {
-  if (S.seasonal) return S.seasonal.dress();
+function dressUp(gate) {
+  if (S.seasonal) return S.seasonal.dress(gate);
   if (
     dressing || !S.session ||
-    !(S.season?.first || S.splish || isoDay(S.now).slice(5, 7) === "06" ||
+    !(S.season?.first || S.season?.lifetime || S.splish || HOLIDAYS.test(isoDay(S.now).slice(5)) ||
       S.tournaments?.some((t) => /montr[eé]al/i.test(t.name + t.pool_name)))
   ) return;
   dressing = import("./seasonal.js?v=__BUILD__").then(async (m) => {
@@ -271,7 +274,7 @@ function goldenGate() {
     );
   const on = olympic || tournament;
   const subtitle = $(".brand small");
-  dressUp();
+  dressUp(on);
   const label = olympic ? "Olympic Club day" : S.session && S.seasonal?.label() ||
     (tournament ? "Tournament week" : "Practice signup");
   if (subtitle.textContent !== label) subtitle.textContent = label;

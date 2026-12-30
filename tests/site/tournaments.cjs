@@ -467,6 +467,97 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   );
   await done(capView);
 
+  // Splitting a team cost (20261230030000): an estimate for players, then the coach sets the share.
+  const costRoster = Array.from({ length: 10 }, (_, i) => ({
+    user_id: "c" + i,
+    name: "Player " + (i + 1),
+    answer: "in",
+    role: i ? "field" : "goalie",
+    status: "spot",
+    team: null,
+    payment: null,
+    pay_by: "2027-04-01",
+  }));
+  const costs = (more) =>
+    spring({
+      field_cap: 11,
+      goalie_cap: 2,
+      field_taken: 9,
+      goalie_taken: 1,
+      team_count: 1,
+      payment_due_on: "2027-04-01",
+      team_fee_cents: 80000,
+      price_cents: null,
+      share_now_cents: 8000,
+      share_full_cents: 6154,
+      ...more,
+    });
+  const costRun = fixtures({ staff: true, tournaments: [costs()], tournamentRosters: { spring: costRoster } });
+  costRun.tables.profiles[0].role = "coach";
+  const costCoach = await page(browser, base, costRun, "#tournaments", "", march1);
+  await costCoach.p.getByRole("heading", { name: "Spring Open" }).waitFor();
+  ok(
+    await costCoach.p.getByText("Team cost $800, split evenly between the players.").isVisible() &&
+      await costCoach.p.getByText(
+        "Estimated share: $80 with 10 players, $61.54 with 13.",
+      ).isVisible(),
+    "tournaments: a team cost shows the estimated share now and with a full roster",
+  );
+  await costCoach.p.getByRole("button", { name: "Set share to $80 for Spring Open" }).click();
+  await costCoach.p.getByText("10 players will get an email asking them to pay.").waitFor();
+  await costCoach.p.getByRole("button", { name: "Set share", exact: true }).click();
+  await costCoach.p.getByText("Team cost $800. Each player's share is $80.").waitFor();
+  ok(
+    costCoach.calls.some((c) => c.name === "coach_set_tournament_share" && c.values.p_share_cents === 8000) &&
+      await costCoach.p.getByText("$0 of $800 paid by players.").isVisible() &&
+      !(await costCoach.p.getByRole("button", { name: /share to/ }).count()),
+    "tournaments: a coach sets the share after a confirmation, then sees how much of the cost is in",
+  );
+  await costCoach.p.getByRole("button", { name: "Edit Spring Open" }).click();
+  const costPerTeam = costCoach.p.getByLabel("Cost per team in dollars");
+  ok(
+    await costPerTeam.inputValue() === "800.00" &&
+      !(await costCoach.p.getByLabel("Player price in dollars (optional)").isVisible()) &&
+      !(await costCoach.p.getByLabel("Full refund until (optional)").isVisible()),
+    "tournaments: a split cost replaces the player price and the refund date in the form",
+  );
+  await costCoach.p.getByLabel("Players register individually with the host").check();
+  ok(
+    !(await costPerTeam.isVisible()) && !(await costCoach.p.getByLabel("Split a team cost evenly").isVisible()),
+    "tournaments: individual entry has no team cost to split",
+  );
+  await costCoach.p.getByLabel("Players register individually with the host").uncheck();
+  await costPerTeam.fill("900");
+  await costCoach.p.getByRole("button", { name: "Save tournament" }).click();
+  await costPerTeam.waitFor({ state: "detached" });
+  ok(
+    costCoach.calls.some((c) =>
+      c.name === "coach_save_tournament" && c.values.p_team_fee_cents === 90000 && c.values.p_price_cents === null &&
+      c.values.p_refund_until === null
+    ),
+    "tournaments: saving a split sends the cost per team and no player price",
+  );
+  await done(costCoach);
+
+  const shared = costs({
+    price_cents: 8000,
+    my_answer: "in",
+    my_role: "field",
+    my_status: "spot",
+    my_payment: "paid",
+    my_payment_cents: 8000,
+    my_pay_by: "2027-04-01",
+  });
+  const sharer = await page(browser, base, fixtures({ tournaments: [shared] }), "#tournaments", "", march1);
+  await sharer.p.getByText("You paid $80.").waitFor();
+  await sharer.p.getByRole("button", { name: "Out", exact: true }).click();
+  ok(
+    await sharer.p.getByText("You'll get your $80 back only if another player takes your spot.").isVisible(),
+    "tournaments: a player who paid a share is told the refund waits for someone to take the spot",
+  );
+  await sharer.p.getByRole("button", { name: "Keep" }).click();
+  await done(sharer);
+
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
   await guest.p.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   ok(

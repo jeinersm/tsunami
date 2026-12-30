@@ -289,6 +289,20 @@
       Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null });
       return s;
     },
+    claim_open_spot: (a) => {
+      if (F.openSpot?.error) return { error: { message: F.openSpot.error } };
+      const s = F.tables.signups.find((x) => x.id === a.p_signup);
+      Object.assign(s, { status: "confirmed", paid_via: "membership" }, F.openSpot);
+      return s;
+    },
+    set_my_practice_reminder: ({ p_hours }) => {
+      F.tables.profiles.find((x) => x.id === F.signInAs).practice_reminder_hours = p_hours;
+      return null;
+    },
+    coach_set_practice_types: ({ p_practice, p_types }) => {
+      F.tables.practices.find((x) => x.id === p_practice).types = p_types;
+      return null;
+    },
     coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
@@ -363,6 +377,11 @@
       }
       const saved = p_numbers.length ? p_numbers : null;
       F.tables.profiles.find((x) => x.id === F.signInAs).cap_numbers = saved;
+      return saved;
+    },
+    save_my_drag_name: ({ p_name }) => {
+      const saved = p_name.trim().replace(/\s+/g, " ") || null;
+      F.tables.profiles.find((x) => x.id === F.signInAs).drag_name = saved;
       return saved;
     },
     coach_mark_paid: () => null,
@@ -609,11 +628,18 @@
         before && (row.team_count !== before.team_count ||
           row.individual_entry !== (before.individual_entry || false))
       ) row.teams_published = false;
+      row.team_fee_cents = row.team_fee_cents || null;
+      if (row.team_fee_cents) row.price_cents = null;
       F.tournaments = [
         ...F.tournaments.filter((t) => t !== before),
         { field_taken: 0, goalie_taken: 0, ...before, ...row, id },
       ];
       return id;
+    },
+    coach_set_tournament_share: ({ p_tournament, p_share_cents }) => {
+      F.tournaments.find((t) => t.id === p_tournament).price_cents = p_share_cents;
+      for (const player of F.tournamentRosters[p_tournament]) if (player.status === "spot") player.payment = "due";
+      return null;
     },
     my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
     set_my_skill_status: ({ p_skill, p_status }) => {

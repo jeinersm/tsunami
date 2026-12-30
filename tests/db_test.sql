@@ -90,4 +90,16 @@ rollback;
 \i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
 
+\ir db/tournament_team_cost.sql
+
+\ir db/practice_types_reminders_and_waitlist.sql
+
+-- ---- Drag names, on rosters in the week of Splish (20261231130000) ----
+\i supabase/migrations/20261231130000_drag_names.sql
+\ir db/drag_names.sql
+
+-- ---- my_season() says when someone reaches a lifetime milestone (20261231131000) ----
+\i supabase/migrations/20261231131000_lifetime_milestones.sql
+\ir db/lifetime_milestones.sql
+
 \echo ALL DB TESTS PASSED
