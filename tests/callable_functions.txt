@@ -200,6 +200,7 @@ public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
+public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
 public.staff_roster(uuid[]) | authenticated | coach

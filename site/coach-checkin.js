@@ -2,7 +2,7 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
-import { DECK_SHEET } from "./saved-schedule.js?v=__BUILD__";
+import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -57,35 +57,36 @@ export function createCoachCheckin({
   birthdayText,
 }) {
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
-  const HEALTH_WINDOW_MS = 24 * 3600_000;
-  const healthWindowOpen = (p) =>
-    isAdmin() || (now() >= p.start - HEALTH_WINDOW_MS && now() <= p.end + HEALTH_WINDOW_MS);
-  function scrubOfflineHealth(d, t) {
-    if (isAdmin() || !d || !Array.isArray(d.rows) || !d.healthUntil || t <= d.healthUntil) return false;
-    let changed = false;
-    for (const r of d.rows) {
-      if (r.medical_notes || r.allergies) {
-        r.medical_notes = "";
-        r.allergies = "";
-        changed = true;
-      }
-    }
-    return changed;
-  }
-  function purgeExpiredIce() {
+  const purgeExpiredIce = () => purgeExpiredOffline(now());
+  function readCheckinList(practiceId) {
+    purgeExpiredIce();
     try {
-      const t = now();
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i);
-        if (!k || (!k.startsWith(DECK_SHEET) && !k.startsWith("tsunami_checkin_list_"))) continue;
-        try {
-          const d = JSON.parse(localStorage.getItem(k) || "null");
-          if (!d || !d.expiresAt || t > d.expiresAt) localStorage.removeItem(k);
-          else if (scrubOfflineHealth(d, t)) localStorage.setItem(k, JSON.stringify(d));
-        } catch (_) {
-          localStorage.removeItem(k);
-        }
-      }
+      const d = JSON.parse(localStorage.getItem(CHECKIN_LIST + practiceId) || "null");
+      return d && d.expiresAt && now() <= d.expiresAt && Array.isArray(d.rows) ? d : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function saveCheckinList(p, rows, code) {
+    purgeExpiredIce();
+    try {
+      const expiresAt = p.end + 15 * 60_000;
+      if (now() > expiresAt) return;
+      const slim = rows.filter((s) => s.status === "confirmed").map((s) => ({
+        signup_id: s.signup_id,
+        first_name: s.first_name || "",
+        last_name: s.last_name || "",
+        role: s.role,
+        team: s.team || null,
+        status: s.status,
+        checked_in_at: s.checked_in_at || null,
+        no_show: !!s.no_show,
+        first_practice: !!s.first_practice,
+      }));
+      localStorage.setItem(
+        CHECKIN_LIST + p.id,
+        JSON.stringify({ expiresAt, at: now(), rows: slim, code: code || null }),
+      );
     } catch (_) {
       // Storage unavailable.
     }
@@ -102,17 +103,15 @@ export function createCoachCheckin({
   function saveDeckIce(p, going) {
     purgeExpiredIce();
     const expiresAt = Math.min(p.end + 15 * 60_000, now() + 2 * 3600_000);
-    const showHealth = healthWindowOpen(p);
     const payload = {
       title: label(p),
       when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
       expiresAt,
-      healthUntil: p.end + HEALTH_WINDOW_MS,
       rows: going.map((s) => ({
         name: fullName(s),
         role: s.role,
-        medical_notes: showHealth ? s.medical_notes || "" : "",
-        allergies: showHealth ? s.allergies || "" : "",
+        medical_notes: s.medical_notes || "",
+        allergies: s.allergies || "",
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
@@ -128,7 +127,31 @@ export function createCoachCheckin({
       // Storage unavailable.
     }
   }
-  function openEmergencySheet(p, going, offlineCopy = null) {
+  function openEmergencySheet(p, going, offlineCopy = null, offline = false) {
+    if (offline && !offlineCopy) {
+      const close = modal(
+        h(
+          "div",
+          { class: "deck-ice" },
+          h("h3", { text: "Deck emergency sheet" }),
+          h("p", {
+            class: "sub",
+            text: label(p) + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " +
+              range(p),
+          }),
+          h("p", {
+            class: "empty",
+            text: "Emergency details need a connection. No sheet was saved on this device.",
+          }),
+          h(
+            "div",
+            { class: "row end no-print" },
+            h("button", { class: "btn sm primary", text: "Close", "data-dismiss": "1", onclick: () => close() }),
+          ),
+        ),
+      );
+      return;
+    }
     const data = offlineCopy || {
       title: label(p),
       when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
@@ -240,14 +263,29 @@ export function createCoachCheckin({
   async function loadCheckin(c, p, current) {
     if (!c || !p || !isStaff()) return;
     try {
-      const rows = (await rpc("staff_roster", { p_practices: [c.id] })) || [];
+      const [rawRows, firstRows] = await Promise.all([
+        rpc("staff_roster", { p_practices: [c.id] }),
+        rpc("staff_first_practice_players", { p_practice: c.id }).catch(() => []),
+      ]);
       if (!current()) return;
+      const firstIds = new Set((firstRows || []).map((x) => x.user_id));
+      const rows = (rawRows || []).map((r) => ({ ...r, first_practice: firstIds.has(r.user_id) }));
       const code = !c.code && now() >= checkinOpens(p) && now() <= p.end
         ? await rpc("staff_checkin_code", { p_practice: c.id }).catch(() => null)
         : c.code;
-      if (current()) Object.assign(c, { rows: queue.applyTo(rows), code, err: null });
+      if (current()) {
+        const applied = queue.applyTo(rows);
+        saveCheckinList(p, applied, code);
+        Object.assign(c, { rows: applied, code, offline: false, err: null });
+      }
     } catch (e) {
-      if (current()) c.err = e.message;
+      if (!current()) return;
+      const saved = noAnswer(e.message) ? readCheckinList(c.id) : null;
+      if (saved) {
+        Object.assign(c, { rows: queue.applyTo(saved.rows), code: saved.code, offline: true, err: null });
+      } else {
+        c.err = e.message;
+      }
     }
   }
   // Tapping people in has to be quick at the pool: change the row at once, then tell the database (no full reload). With
@@ -601,11 +639,20 @@ export function createCoachCheckin({
         h("button", {
           class: "btn sm ghost",
           text: "Emergency sheet",
-          onclick: () => openEmergencySheet(p, going),
+          onclick: () => {
+            const savedIce = c.offline ? readDeckIce(p.id) : null;
+            openEmergencySheet(p, c.offline ? [] : going, savedIce, !!c.offline);
+          },
         }),
       ),
     );
-    const out = [topRow, c.mode === "teams" ? compact : head];
+    const out = [
+      topRow,
+      c.mode === "teams" ? compact : head,
+      c.offline
+        ? h("div", { class: "banner", id: "ci-offline", role: "status", text: "Showing saved offline check-in list." })
+        : null,
+    ];
     const waiting = queue.waitingCount();
     // In check-in it sits in the bar at the bottom: above the list, it would push the players down mid-tap.
     const unsent = waiting
@@ -788,8 +835,9 @@ export function createCoachCheckin({
     const nm = fullName(s), more = !!c.open[s.signup_id], bday = birthdayText(s, p);
     const chips = [
       h("span", { class: "chip", text: roleName(s.role, p) }),
-      h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
+      c.offline ? null : h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
       teamChip(s.team),
+      s.first_practice ? h("span", { class: "chip good", text: "First practice" }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
       queue.waiting(s.signup_id) ? h("span", { class: "chip warn", text: "Not sent yet" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
@@ -837,37 +885,50 @@ export function createCoachCheckin({
       ),
       btn,
       more
-        ? h(
-          "div",
-          { class: "ci-more" },
-          hasTeams(p) && s.role !== "goalie" ? [cohortEditor(s), positionEditor(s)] : null,
-          s.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes) : null,
-          s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
-          s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
-          usawPrompting(s.usaw_status)
-            ? h("div", { class: "usaw-warn", text: "USA Water Polo: " + s.usaw_status + ". Follow up with them." })
-            : s.warning
-            ? h("div", {
-              class: "usaw-warn",
-              text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ".",
-            })
-            : null,
-          h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
-          s.emergency_name || s.emergency_phone
-            ? h(
-              "div",
-              {},
-              h("b", { text: "Emergency: " }),
-              (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") + " ",
-              s.emergency_phone ? tel(s.emergency_phone) : null,
-            )
-            : null,
-          h("div", {
-            class: "muted",
-            text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") +
-              (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
-          }),
-        )
+        ? c.offline
+          ? h(
+            "div",
+            { class: "ci-more" },
+            h("div", {
+              class: "muted",
+              text: "Player details need a connection." +
+                (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
+            }),
+          )
+          : h(
+            "div",
+            { class: "ci-more" },
+            hasTeams(p) && s.role !== "goalie" ? [cohortEditor(s), positionEditor(s)] : null,
+            s.medical_notes
+              ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes)
+              : null,
+            s.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), s.allergies) : null,
+            s.staff_note ? h("div", { class: "staff-note" }, h("b", { text: "Staff note: " }), s.staff_note) : null,
+            usawPrompting(s.usaw_status)
+              ? h("div", { class: "usaw-warn", text: "USA Water Polo: " + s.usaw_status + ". Follow up with them." })
+              : s.warning
+              ? h("div", {
+                class: "usaw-warn",
+                text: "USA Water Polo expires " + (s.usaw_expires || "?") + ", before this " + what(p) + ".",
+              })
+              : null,
+            h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+            s.emergency_name || s.emergency_phone
+              ? h(
+                "div",
+                {},
+                h("b", { text: "Emergency: " }),
+                (s.emergency_name || "") + (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") +
+                  " ",
+                s.emergency_phone ? tel(s.emergency_phone) : null,
+              )
+              : null,
+            h("div", {
+              class: "muted",
+              text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") +
+                (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
+            }),
+          )
         : null,
     );
   }

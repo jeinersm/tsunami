@@ -13861,6 +13861,46 @@ end;
 $$;
 
 --
+-- Name: staff_first_practice_players(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_first_practice_players(p_practice uuid) RETURNS TABLE(user_id uuid)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  return query
+  select distinct s.user_id
+  from public.signups s
+  where s.practice_id = p_practice
+    and s.status in ('pending', 'confirmed', 'waitlist')
+    and coalesce(public.dropin_exempt(s.user_id), '') not in ('staff', 'lifted')
+    and not exists (
+      select 1 from public.memberships m
+      where m.user_id = s.user_id and m.source = 'teamup'
+    )
+    and not exists (
+      select 1 from public.signups s2
+      join public.practices pr on pr.id = s2.practice_id
+      where s2.user_id = s.user_id and s2.practice_id <> p_practice
+        and s2.status = 'confirmed' and not s2.no_show and not pr.cancelled
+        and pr.kind <> 'event' and pr.ends_at <= now()
+    )
+    and not exists (
+      select 1 from jsonb_array_elements(
+        teamup.history_parts(
+          coalesce((select array_agg(c.email) from teamup.customers c
+            where c.linked_user = s.user_id and c.email is not null), '{}'),
+          s.user_id
+        ) -> 'sessions'
+      ) x
+      where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= now()
+    );
+end;
+$$;
+
+--
 -- Name: staff_mark_pool_called(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -26166,6 +26206,14 @@ GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO authenticate
 REVOKE ALL ON FUNCTION public.staff_find_players(p_query text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO service_role;
 GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO authenticated;
+
+--
+-- Name: FUNCTION staff_first_practice_players(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_mark_pool_called(p_practice uuid); Type: ACL; Schema: public; Owner: -

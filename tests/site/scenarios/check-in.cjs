@@ -17,8 +17,10 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, playerCheckin, "#checkin/p-now");
   await t.p.getByText("Check-in is for coaches. Ask an admin if you need access.").waitFor();
   ok(
-    !t.calls.some((c) => c.name === "staff_roster" || c.name === "staff_checkin_code"),
-    "a player following a Coach Check-in link cannot load its roster or code",
+    !t.calls.some((c) =>
+      c.name === "staff_roster" || c.name === "staff_checkin_code" || c.name === "staff_first_practice_players"
+    ),
+    "a player following a Coach Check-in link cannot load its roster, code or first-practice list",
   );
   await done(t);
 
@@ -98,6 +100,77 @@ async function testCheckIn({ browser, base }) {
     ) &&
       (await logOf(t, "check_in")).some((a) => a.p_signup === "s-added" && a.p_here === true),
     "walk-in: added as owing, then checked in",
+  );
+  await done(t);
+
+  // First-timers are marked at check-in, and the mark still shows from the saved offline copy.
+  const firstFx = checkinFx(20);
+  firstFx.firstPracticePlayers = { "p-now": [firstFx.staffRoster.find((r) => r.signup_id === "r-now").user_id] };
+  t = await page(browser, base, firstFx, "#checkin/p-now");
+  await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
+  ok(
+    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
+      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
+    "check-in: marks a first-timer with First practice and leaves returning players unmarked",
+  );
+  const savedCopy = await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-now"));
+  const savedParsed = JSON.parse(savedCopy || "null");
+  const expectedExpiry = Date.parse(firstFx.tables.practices.find((p) => p.id === "p-now").ends_at) + 15 * 60_000;
+  ok(
+    savedParsed &&
+      Math.abs(savedParsed.expiresAt - expectedExpiry) < 2000 &&
+      savedParsed.rows.length === 2 &&
+      savedParsed.rows.every((r) =>
+        Object.keys(r).sort().join(",") ===
+          "checked_in_at,first_name,first_practice,last_name,no_show,role,signup_id,status,team"
+      ) &&
+      !/Asthma|inhaler|415-555-0111|medical_notes|allergies|staff_note|phone|email|emergency_/i.test(savedCopy),
+    "check-in: saved offline list keeps only check-in fields (no health or contact details) and expires 15 min after practice",
+  );
+  await t.p.evaluate(() => {
+    window.__FIXTURES.rpcErrors = {
+      staff_roster: "Failed to fetch",
+      staff_first_practice_players: "Failed to fetch",
+    };
+  });
+  await refreshVisible(t.p);
+  await t.p.locator("#ci-offline").waitFor();
+  ok(
+    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
+      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
+    "check-in: First practice still shows when the check-in list is loaded from the offline copy",
+  );
+  await t.p.getByRole("button", { name: "Emergency sheet" }).click();
+  const offlineSheet = t.p.locator(".deck-ice");
+  await offlineSheet.getByText("Emergency details need a connection. No sheet was saved on this device.").waitFor();
+  ok(
+    await offlineSheet.getByText("No emergency contact on file.").count() === 0 &&
+      await offlineSheet.getByRole("button", { name: /Save offline|Clear offline copy/ }).count() === 0 &&
+      await offlineSheet.getByRole("button", { name: "Print sheet" }).count() === 0,
+    "check-in: offline emergency sheet without a saved copy explains a connection is needed, with no Save or Print button",
+  );
+  await offlineSheet.getByRole("button", { name: "Close", exact: true }).click();
+  await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
+  const offlineMore = t.p.locator('[data-k="ci:r-now"] .ci-more');
+  await offlineMore.waitFor();
+  const offlineMoreText = await offlineMore.innerText();
+  ok(
+    offlineMoreText.includes("Player details need a connection.") &&
+      !/Phone:|Emergency:|no-show/i.test(offlineMoreText),
+    "check-in: offline player details hide phone, emergency contact, and no-shows",
+  );
+  await t.p.evaluate(() => {
+    localStorage.setItem(
+      "tsunami_checkin_list_p-expired",
+      JSON.stringify({ expiresAt: Date.now() - 1000, at: Date.now() - 60_000, rows: [], code: null }),
+    );
+  });
+  await t.p.goto(base + "/#practices");
+  await t.p.reload();
+  await t.p.locator("#p-p-now").waitFor();
+  ok(
+    await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-expired") === null),
+    "check-in: opening the app clears expired offline check-in lists without visiting Check-in",
   );
   await done(t);
 
