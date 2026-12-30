@@ -2,8 +2,8 @@
 #
 # Layout checks: nothing moves by itself, and every screen holds up with long names, large text and a 320-pixel phone.
 #
-# Screenshot comparison: photographs every screen, on main and on the pull request, and lists the pictures that differ in
-# a comment. A difference doesn't fail it; a scenario that breaks does. Three machines share the work. Each photographs
+# Screenshot comparison: photographs every screen, on main and on the pull request, and shows what differs in a
+# comment. A difference doesn't fail it; a scenario that breaks does. Three machines share the work. Each photographs
 # both main and the pull request, so only the code can make a picture differ.
 name: Screens
 
@@ -110,8 +110,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
-      pull-requests: write # to list the changed screens in a comment
+      contents: write # to store the pictures the comment shows
+      pull-requests: write # to comment
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,12 +123,14 @@ jobs:
           pattern: screens-part-*
           path: ${{ runner.temp }}/parts
 
+      - name: Test the comment
+        run: node --test tests/site/screen-changes.test.cjs
+
       - name: Combine the reports
         run: |
           mkdir "$RUNNER_TEMP/report"
           for part in "$RUNNER_TEMP"/parts/*; do mv "$part/report" "$RUNNER_TEMP/report/$(basename "$part")"; done
-          node tests/site/screens.cjs combine "$RUNNER_TEMP/report" | tee "$RUNNER_TEMP/summary.md"
-          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          node tests/site/screens.cjs combine "$RUNNER_TEMP/report" > "$RUNNER_TEMP/comment.md"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: report
@@ -138,9 +140,11 @@ jobs:
           overwrite: true
           retention-days: 14
 
-      # One comment per pull request, kept up to date. None is added while nothing has changed. A pull request from a
-      # fork can't comment; its list is in the run's summary.
-      - name: List the changed screens on the pull request
+      # A comment can only show pictures that have an address. They go in a commit of their own under refs/screens, which
+      # isn't a branch: nobody's clone fetches it and nothing builds it. Each push replaces the pull request's last one.
+      # The players in them are made up. One comment per pull request, kept up to date, and none while nothing has
+      # changed. A pull request from a fork can't do either; its report is on the run's page.
+      - name: Show the changes on the pull request
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,17 +152,25 @@ jobs:
           REPORT: ${{ steps.report.outputs.artifact-url }}
         run: |
           marker='<!-- changed-screens -->'
-          {
-            echo "$marker"
-            cat "$RUNNER_TEMP/summary.md"
-            echo
-            echo "[Download the pictures]($REPORT) and open \`index.html\` for the before, the after and the difference."
-          } > "$RUNNER_TEMP/comment.md"
+          cd "$RUNNER_TEMP/report"
+          if compgen -G 'comment/*.png' > /dev/null; then
+            cd comment
+            git init --quiet
+            git add -- *.png
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet -m "Changed screens of pull request $NUMBER"
+            git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+              push --quiet --force "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/screens/pr-$NUMBER"
+            pictures="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)"
+            sed -i "s#(PICTURES/#($pictures/#g" "$RUNNER_TEMP/comment.md"
+          fi
+          sed -i "s#^REPORT\$#[Download every size, light and dark]($REPORT)#; 1i $marker" "$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
           comment=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
           if [ -n "$comment" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment" -F body=@"$RUNNER_TEMP/comment.md" --silent
-          elif ! grep -q '^### No screens changed' "$RUNNER_TEMP/summary.md"; then
+          elif ! grep -q '^### No screens changed' "$RUNNER_TEMP/comment.md"; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F body=@"$RUNNER_TEMP/comment.md" --silent
           fi
 

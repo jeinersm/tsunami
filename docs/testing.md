@@ -41,7 +41,11 @@ createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
 ```
 
-Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's auth schema.
+Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's
+auth schema. The driver includes files by area from `tests/db/`. Run them through the driver because they share a
+connection and some checks run at an earlier migration boundary. Add new migrations and checks in the next appropriate
+area at the end of the driver. The migration inventory, schema snapshot and rush tests read the same migration
+includes through `tests/db_test_sources.py`.
 
 ```bash
 deno task check
@@ -69,7 +73,7 @@ formatted. Text players read stays one unbroken string, even past 120 characters
 `python3 scripts/list_messages.py --check` holds the site's messages to the list in `docs/messages.md`.
 
 `python3 tests/check_sql_lines.py` holds SQL to the same 120 characters: every migration newer than
-`20261222100000` (older ones are applied history and are never edited), and `tests/db_test.sql`. Postgres joins string literals that are
+`20261222100000` (older ones are applied history and are never edited), and the SQL suite in `tests/db_test.sql` and `tests/db/`. Postgres joins string literals that are
 separated by a line break, so a long message can be split across lines without changing it.
 
 ```bash
@@ -123,10 +127,12 @@ does, and the speed budgets alone after them; `SHOTS=/some/dir` saves screenshot
 browser suite twice, on `main` and on the pull request, and photographs the last screen of every scenario on a phone, a
 tablet and a desktop, in light and dark. It also photographs the page scrolled down, with the account
 menu closed and open. The date is fixed (`FIXED_NOW` in `tests/site/screens.cjs`), so a picture
-changes only when the site or a scenario does. A changed picture doesn't fail the check. The check lists the changed
-screens in a comment on the pull request, with a link to a `screen-changes` report: open its `index.html` for the before,
-the after and the difference. **Look at the list before merging: nothing else stops a change nobody meant.** No pictures
-are kept in the repo. The check does fail if a scenario breaks.
+changes only when the site or a scenario does. A changed picture doesn't fail the check. A comment on the pull request
+shows the before and the after with the change outlined, each change once however many screens it is on
+(`tests/site/screen-changes.cjs`). A test that only has a new name isn't listed. **Look at the pictures before merging:
+nothing else stops a change nobody meant.** The comment also links to every changed screen, and to a `screen-changes`
+report with every size, light and dark (open its `index.html`). The comment's pictures are in the repo under
+`refs/screens/pr-<number>`, which isn't a branch, so clones don't fetch them. The check does fail if a scenario breaks.
 
 Three machines share the scenarios (`tests/site/parts.cjs` splits them), and each photographs both `main` and the pull
 request. A new scenario needs a line in that file.
@@ -137,10 +143,12 @@ To compare locally:
 git worktree add /tmp/main origin/main
 SCREENS=/tmp/before SITE_DIR=/tmp/main/site SITE_TEST_DB=before node tests/site/smoke.cjs
 SCREENS=/tmp/after SITE_TEST_DB=after node tests/site/smoke.cjs
-node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report
+node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report/all
+node tests/site/screens.cjs combine /tmp/report # the comment; its pictures are in /tmp/report/comment
 ```
 
-Not pictured: toasts (they leave on a timer), screens a scenario only passes through, the new-version notice, and the
+Not pictured: toasts (they leave on a timer), screens a scenario only passes through (unless it calls `photograph`, as the
+profile form does for steps 2 and 3), the new-version notice, and the
 club's web fonts, which the tests don't download.
 
 **Colors** (`tests/site/palette.cjs`, part of the browser suite): every color is a name from the top of `styles.css`,

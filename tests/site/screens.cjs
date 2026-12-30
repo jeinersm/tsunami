@@ -1,15 +1,18 @@
 // Screenshot comparison. The browser suite photographs the last screen of every scenario on a
 // phone, a tablet and a desktop, in light and dark (SCREENS=/folder node tests/site/smoke.cjs). CI does that for main
-// and for the pull request on the same machine, then compares the two sets here, byte for byte, and lists what changed
-// on the pull request. A changed picture doesn't fail the check: whoever merges looks at the list. No pictures are kept
-// in the repo: main is the approved look.
+// and for the pull request on the same machine, then compares the two sets here, byte for byte, and shows what changed
+// on the pull request. A changed picture doesn't fail the check: whoever merges looks at the pictures. None are kept on
+// main: how it looks is the approved look.
 //
 //   node tests/site/screens.cjs compare <main's folder> <new folder> <report folder>
 //     lists every picture that differs and writes index.html with the before, the after and the difference
 //   node tests/site/screens.cjs combine <folder>
-//     makes one index.html of the reports in <folder>'s own folders, and prints the list for the pull request
+//     makes one index.html of the reports in <folder>'s own folders, and prints the comment for the pull request, with
+//     its pictures in <folder>/comment (screen-changes.cjs)
 const fs = require("fs");
 const path = require("path");
+const { createHash } = require("crypto");
+const { comment } = require("./screen-changes.cjs");
 
 // A Tuesday morning in San Francisco, away from month ends and daylight saving changes.
 const FIXED_NOW = Date.parse("2027-01-12T10:00:00-08:00");
@@ -44,6 +47,21 @@ function screenName(label) {
   return n === 1 ? slug : `${slug}-${n}`;
 }
 
+// What a person would call the page, for the comment on the pull request. Runs in the page.
+function pageName() {
+  const text = (selector) => {
+    const el = [...document.querySelectorAll(selector)].find((x) => x.offsetParent);
+    return el ? el.textContent.trim().replace(/\s+/g, " ").slice(0, 60) : "";
+  };
+  const nav = text(".primary-nav [aria-current=page]");
+  const tab = nav === "Coach" ? text("#app [aria-current=page]:not(.primary-nav *)") : "";
+  const name = document.querySelector("#auth")
+    ? "Sign-in page"
+    : text(".page-title") || (location.hash.startsWith("#account") ? "Account" : tab ? "Coach tools, " + tab : nav);
+  const dialog = text("[role=dialog] h3, dialog h3");
+  return [name || "A page", dialog && `with "${dialog}" open`].filter(Boolean).join(", ");
+}
+
 // scrolled: how far down the page to be, for a picture of what is on screen there instead of the whole page.
 async function photograph(page, folder, name, { scrolled = null } = {}) {
   fs.mkdirSync(folder, { recursive: true });
@@ -58,6 +76,7 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
     null,
     { timeout: 5000 },
   ).catch(() => {});
+  fs.writeFileSync(path.join(folder, `${name}.page.txt`), await page.evaluate(pageName));
   const before = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -100,11 +119,25 @@ function compare(before, after, report) {
       `No pictures to compare: ${old.size} before, ${now.size} after.`,
     );
   }
+  // A test with a new name, or one that ends on a screen another test already showed, is no change to look at.
+  const shown = (folder, names) =>
+    new Set(
+      [...names].map((f) => view(f) + createHash("sha256").update(fs.readFileSync(path.join(folder, f))).digest("hex")),
+    );
+  const view = (f) => f.split(".").slice(1).join(".") + " ";
+  const was = shown(before, old), is = shown(after, now);
+  const repeats = (folder, names, others, screen) =>
+    [...names].filter((f) => f.startsWith(screen + ".")).every((f) =>
+      [...shown(folder, [f])].every((x) => others.has(x))
+    );
   const changes = [];
   for (const name of [...new Set([...old, ...now])].sort()) {
     const a = old.has(name) ? fs.readFileSync(path.join(before, name)) : null;
     const b = now.has(name) ? fs.readFileSync(path.join(after, name)) : null;
     if (a && b && a.equals(b)) continue;
+    const screen = name.split(".")[0];
+    if (!a && repeats(after, now, was, screen)) continue;
+    if (!b && repeats(before, old, is, screen)) continue;
     for (const [side, picture] of [["before", a], ["after", b]]) {
       fs.mkdirSync(path.join(report, side), { recursive: true });
       if (picture) fs.writeFileSync(path.join(report, side, name), picture);
@@ -112,6 +145,8 @@ function compare(before, after, report) {
     changes.push({
       name,
       kind: !a ? "new" : !b ? "gone" : "changed",
+      page: [after, before].map((f) => path.join(f, screen + ".page.txt")).filter(fs.existsSync)
+        .map((f) => fs.readFileSync(f, "utf8"))[0],
       folder: ".",
     });
   }
@@ -140,37 +175,9 @@ function combine(folder) {
       ),
     }));
   if (!parts.length) throw new Error("No reports in " + folder);
-  const total = parts.reduce((n, part) => n + part.total, 0);
   const changes = parts.flatMap((part) => part.changes.map((c) => ({ ...c, folder: part.folder })));
   writeReport(changes, folder);
-  console.log(summary(changes, total));
-}
-
-// For the pull request, in Markdown: each screen once, with the sizes and colors that differ if not all six do.
-const LISTED = 40;
-function summary(changes, total) {
-  if (!changes.length) {
-    return `### No screens changed\n\nAll ${total} pictures match main.`;
-  }
-  const screens = new Map();
-  for (const { name, kind } of changes) {
-    const [screen, size, colors] = name.split(".");
-    if (!screens.has(screen)) {
-      screens.set(screen, { kinds: new Set(), views: [] });
-    }
-    screens.get(screen).kinds.add(kind);
-    screens.get(screen).views.push(size + " " + colors);
-  }
-  const all = Object.keys(SIZES).length * 2;
-  const lines = [...screens].map(([screen, { kinds, views }]) =>
-    `- ${[...kinds].join(", ")}: \`${screen}\`` +
-    (views.length < all ? ` (only ${views.join(", ")})` : "")
-  );
-  const more = lines.length - LISTED;
-  return `### ${screens.size} screen${screens.size === 1 ? "" : "s"} changed\n\n` +
-    `${changes.length} of ${total} pictures differ from main. Check that each change is meant before merging.\n\n` +
-    lines.slice(0, LISTED).join("\n") +
-    (more > 0 ? `\n- and ${more} more, in the report` : "");
+  console.log(comment(changes, folder));
 }
 
 function writeReport(changes, report) {
