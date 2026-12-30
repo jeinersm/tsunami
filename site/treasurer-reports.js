@@ -147,13 +147,13 @@ export function treasurerView(r, period, changePeriod, act) {
     ),
     table(
       "Deferred revenue as of " + r.to,
-      ["Plan", "Memberships", "Using plan price", "Deferred"],
+      ["Plan", "Memberships", "From TeamUp", "Deferred"],
       r.deferred.map((d) => [d.plan, d.memberships, d.estimated_memberships, price(d.deferred_cents)]),
     ),
     h("p", {
       class: "muted",
       text:
-        "Current paid terms that cross December 31 are prorated by remaining days. Terms without a matching payment use the plan price.",
+        "Paid terms that cross December 31, prorated by remaining days. Each payment keeps the dates it paid for, so past figures stay the same when a membership changes. Memberships paid for in TeamUp use the plan price.",
     }),
     table(
       "Aid and discounts by reason",
@@ -163,7 +163,7 @@ export function treasurerView(r, period, changePeriod, act) {
     h("p", {
       class: "muted",
       text: r.grants.length
-        ? "Free practices and credits are valued at each practice's drop-in price."
+        ? "Free practices and credits are valued at each practice's drop-in price. The reason is the one set when the aid was used, so changing it later leaves past reports alone."
         : "No aid or discounts in this period.",
     }),
     table("Pool permit ROI", [

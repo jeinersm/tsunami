@@ -114,5 +114,6 @@ rollback;
 \ir db/health_notes_window.sql
 
 \ir db/access_log.sql
+\ir db/steady_money_reports.sql
 
 \echo ALL DB TESTS PASSED
