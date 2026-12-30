@@ -77,18 +77,18 @@ begin
   select p.id, p.email, p.first_name, p.last_name, p.role, p.phone,
     p.usaw_number, p.usaw_expires, p.birthday,
     case when p.birthday is null then null
-         else extract(year from age(make_date(extract(year from (now() at time zone
-           'America/Los_Angeles'))::int, 12, 31), p.birthday))::int end,
+         else extract(year from age(make_date(extract(year from (now() at time zone 'America/Los_Angeles'))::int, 12,
+           31), p.birthday))::int end,
     p.emergency_name, p.emergency_relationship, p.emergency_phone, p.created_at,
     t.id, t.name, p.tier_id is not null and (p.tier_until is null or p.tier_until >= (now() at time zone
       'America/Los_Angeles')::date),
     p.tier_until, p.tier_note, coalesce(t.can_sign_up, true),
     m.status, pl.name, m.current_period_end,
     public.missing_agreement(p.id) is null,
-    coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(coalesce(u.raw_app_meta_data ->
-      'providers', '[]'::jsonb)) x), 'email'),
-    coalesce(c.practices, 0) + tc.practices, coalesce(c.cancels, 0) + tc.cancels,
-    coalesce(c.late_cancels, 0) + tc.late_cancels,
+    coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(coalesce(u.raw_app_meta_data -> 'providers',
+      '[]'::jsonb)) x), 'email'),
+    coalesce(c.practices, 0) + tc.practices, coalesce(c.cancels, 0) + tc.cancels, coalesce(c.late_cancels, 0) +
+      tc.late_cancels,
     coalesce(c.no_shows, 0) + tc.no_shows, greatest(c.last_practice, tc.last_practice),
     p.gender, p.pronouns, p.address_line1, p.address_line2, p.city, p.region, p.postcode, p.country,
     p.marketing_preference,
@@ -97,11 +97,9 @@ begin
     public.member_covers(p.id, now()), m.cancel_at_period_end, m.source, m.note,
     pl.billing = 'coach' and public.member_covers(p.id, now()),
     coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
-              and (cr.expires_on is null or cr.expires_on >= (now() at time zone
-                'America/Los_Angeles')::date)), 0),
+              and (cr.expires_on is null or cr.expires_on >= (now() at time zone 'America/Los_Angeles')::date)), 0),
     p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null,
-    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end,
-    p.legal_name
+    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end, p.legal_name
   from public.profiles p
   left join auth.users u on u.id = p.id
   left join lateral (select * from public.tier_of(p.id, now())) t on true
@@ -117,9 +115,9 @@ begin
     from public.signups s join public.practices pr on pr.id = s.practice_id
     where s.user_id = p.id and (p_days is null or pr.starts_at >= now() - make_interval(days => p_days))
   ) c on true
-  left join lateral teamup.session_counts(p.id, p_days) tc on true
+  cross join lateral teamup.session_counts(p.id, p_days) tc
   where p.closed_at is null
-  order by p.first_name, p.last_name, p.email;
+  order by lower(p.last_name), lower(p.first_name), p.email;
 end;
 $$;
 
