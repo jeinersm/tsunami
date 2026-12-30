@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="42">
+  <circle cx="0" cy="27" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="18" cy="27" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="36" cy="27" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="54" cy="27" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="72" cy="27" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="90" cy="27" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="108" cy="27" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="126" cy="27" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="144" cy="27" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="162" cy="27" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="180" cy="27" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="198" cy="27" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="216" cy="27" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="234" cy="27" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="252" cy="27" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="270" cy="27" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="288" cy="27" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="306" cy="27" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="324" cy="27" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="342" cy="27" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="360" cy="27" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="9" cy="13.5" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="27" cy="13.5" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="45" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="63" cy="13.5" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="81" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="99" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="117" cy="13.5" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="135" cy="13.5" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="153" cy="13.5" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="171" cy="13.5" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="189" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="207" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="225" cy="13.5" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="243" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="261" cy="13.5" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="279" cy="13.5" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="297" cy="13.5" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="315" cy="13.5" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="333" cy="13.5" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="351" cy="13.5" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="-9" cy="13.5" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="369" cy="13.5" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="0" cy="0" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="18" cy="0" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="36" cy="0" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="54" cy="0" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="72" cy="0" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="90" cy="0" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="108" cy="0" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="126" cy="0" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="144" cy="0" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="162" cy="0" r="9" fill="#6aaa92" stroke="#4a8a72" />
+  <circle cx="180" cy="0" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="198" cy="0" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="216" cy="0" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="234" cy="0" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="252" cy="0" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="270" cy="0" r="9" fill="#a3cdbd" stroke="#4a8a72" />
+  <circle cx="288" cy="0" r="9" fill="#8ecab3" stroke="#4a8a72" />
+  <circle cx="306" cy="0" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="324" cy="0" r="9" fill="#ffffff" stroke="#4a8a72" />
+  <circle cx="342" cy="0" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <circle cx="360" cy="0" r="9" fill="#c4e4d8" stroke="#4a8a72" />
+  <path fill="#ffd75e"
+    d="M60 4Q62.24 15.76 74 18Q62.24 20.240000000000002 60 32Q57.76 20.240000000000002 46 18Q57.76 15.76 60 4Z" />
+  <path fill="#ffd75e" d="M210 15Q211.44 22.56 219 24Q211.44 25.44 210 33Q208.56 25.44 201 24Q208.56 22.56 210 15Z" />
+  <path fill="#ffd75e" d="M300 3Q301.92 13.08 312 15Q301.92 16.92 300 27Q298.08 16.92 288 15Q298.08 13.08 300 3Z" />
+</svg>

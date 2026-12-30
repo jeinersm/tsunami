@@ -37,6 +37,7 @@ function serve(directory = SITE, port = 0) {
     ".html": "text/html",
     ".js": "text/javascript",
     ".css": "text/css",
+    ".svg": "image/svg+xml",
   };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, "http://x");

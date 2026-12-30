@@ -57,6 +57,8 @@ export const S = {
   refundIssues: [],
   profiles: {},
   nextClubEvent: null,
+  splish: null, // the club event with "Splish" in its name
+  seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)
   tiers: [],
   agreements: [],
