@@ -132,8 +132,9 @@ Migration from TeamUp
 - **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
   teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
   answer" is never shown, and emptying the pronouns turns it off.
-- **A new name**: when a player changes the name they go by, it changes on every screen, in the coaches' activity log
-  and for Stripe's later receipts and invoices (`sync-customer`). The TeamUp and USA Water Polo imports keep what those
+- **A new name**: when a player changes the name they go by, it changes on every screen, in the coaches' activity log,
+  on saved voting lists (who could vote and the counts stay) and for Stripe's later receipts and invoices
+  (`sync-customer`). The TeamUp and USA Water Polo imports keep what those
   services have, and emails already sent stay as they were.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.

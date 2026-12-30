@@ -1,30 +1,46 @@
 -- New-name day (James, Dec 30 2026): when a player changes their name on their Account page, the old one goes from the
--- app. Nearly every screen reads the name from their profile already. Two places kept a copy:
+-- app. Nearly every screen reads the name from their profile already. Three places kept a copy:
 --  * The coaches' activity log holds the name as it was when something happened. A change of name now changes it there
 --    too, as closing an account does. What happened, when and to whom stays the same.
 --  * Practice rosters showed TeamUp's name for a TeamUp booking, even for someone whose TeamUp history is linked to
 --    their account. They now show the account's name.
+--  * Voting lists saved for a meeting (20270104030000) hold the name each member went by. The new name replaces it. Who
+--    could vote, the counts and the rules stay as they were that day.
 -- What the TeamUp and USA Water Polo imports hold is those services' own record of a person, and doesn't change.
 
-create function public.rename_in_activity_log() returns trigger
+create function public.rename_saved_copies() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare now_name text := public.person_name(new.id);
+declare
+  now_name text := public.person_name(new.id); new_text text := replace(now_name, '\', '\\');
+  old_name text := trim(old.first_name || ' ' || old.last_name);
 begin
   -- The stored name as whole words, with anything special in it taken literally.
   update public.activity_log a set
     summary = case when a.subject_user = new.id and a.subject_name <> '' then
       regexp_replace(a.summary, '(?<!\w)' || regexp_replace(a.subject_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
-        replace(now_name, '\', '\\'), 'g') else a.summary end,
+        new_text, 'g') else a.summary end,
     subject_name = case when a.subject_user = new.id then now_name else a.subject_name end,
     actor_name = case when a.actor = new.id then now_name else a.actor_name end
   where a.subject_user = new.id or a.actor = new.id;
+  -- Entries about someone else can name this player too, such as "Made Alex Rivera the host for Bo Lee". Only a full
+  -- name nobody else has is safe to look for.
+  if old.first_name <> '' and old.last_name <> '' and not exists (select 1 from public.profiles p
+      where p.id <> new.id and lower(trim(p.first_name || ' ' || p.last_name)) = lower(old_name)) then
+    update public.activity_log a set summary =
+      regexp_replace(a.summary, '(?<!\w)' || regexp_replace(old_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
+        new_text, 'g')
+    where strpos(a.summary, old_name) > 0 and a.subject_user is distinct from new.id;
+  end if;
+  if to_regclass('public.voting_list_members') is not null then
+    update public.voting_list_members set name = now_name where user_id = new.id;
+  end if;
   return null;
 end;
 $$;
-revoke execute on function public.rename_in_activity_log() from public, anon, authenticated;
+revoke execute on function public.rename_saved_copies() from public, anon, authenticated;
 create trigger profiles_renamed after update of first_name, last_name on public.profiles for each row
   when (new.closed_at is null and (old.first_name, old.last_name) is distinct from (new.first_name, new.last_name))
-  execute function public.rename_in_activity_log();
+  execute function public.rename_saved_copies();
 
 -- The same view as 20270105010000, with the account's name for a linked TeamUp booking.
 create or replace view public.practice_roster with (security_barrier = true) as

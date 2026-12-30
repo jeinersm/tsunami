@@ -50,7 +50,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261231130000_drag_names.sql` | An optional drag name (`profiles.drag_name`), on practice rosters in the week of Splish only. |
 | `20261231131000_lifetime_milestones.sql` | `my_season` also says when a player reaches a lifetime milestone, TeamUp history included. |
 | `20270105010000_pronouns_on_rosters.sql` | Pronouns on practice rosters for players who turn it on (`profiles.pronouns_shown`). |
-| `20270105030000_new_name.sql` | A changed name also changes in the activity log, and on rosters for a linked TeamUp booking. |
+| `20270105030000_new_name.sql` | A changed name also changes in the activity log, on saved voting lists, and on rosters for a linked TeamUp booking. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

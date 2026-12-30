@@ -12394,23 +12394,37 @@ CREATE FUNCTION public.remove_push_subscription(p_endpoint text) RETURNS void
 $$;
 
 --
--- Name: rename_in_activity_log(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: rename_saved_copies(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.rename_in_activity_log() RETURNS trigger
+CREATE FUNCTION public.rename_saved_copies() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare now_name text := public.person_name(new.id);
+declare
+  now_name text := public.person_name(new.id); new_text text := replace(now_name, '\', '\\');
+  old_name text := trim(old.first_name || ' ' || old.last_name);
 begin
   -- The stored name as whole words, with anything special in it taken literally.
   update public.activity_log a set
     summary = case when a.subject_user = new.id and a.subject_name <> '' then
       regexp_replace(a.summary, '(?<!\w)' || regexp_replace(a.subject_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
-        replace(now_name, '\', '\\'), 'g') else a.summary end,
+        new_text, 'g') else a.summary end,
     subject_name = case when a.subject_user = new.id then now_name else a.subject_name end,
     actor_name = case when a.actor = new.id then now_name else a.actor_name end
   where a.subject_user = new.id or a.actor = new.id;
+  -- Entries about someone else can name this player too, such as "Made Alex Rivera the host for Bo Lee". Only a full
+  -- name nobody else has is safe to look for.
+  if old.first_name <> '' and old.last_name <> '' and not exists (select 1 from public.profiles p
+      where p.id <> new.id and lower(trim(p.first_name || ' ' || p.last_name)) = lower(old_name)) then
+    update public.activity_log a set summary =
+      regexp_replace(a.summary, '(?<!\w)' || regexp_replace(old_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
+        new_text, 'g')
+    where strpos(a.summary, old_name) > 0 and a.subject_user is distinct from new.id;
+  end if;
+  if to_regclass('public.voting_list_members') is not null then
+    update public.voting_list_members set name = now_name where user_id = new.id;
+  end if;
   return null;
 end;
 $$;
@@ -20685,7 +20699,7 @@ CREATE TRIGGER profiles_pronouns_emptied BEFORE UPDATE ON public.profiles FOR EA
 -- Name: profiles profiles_renamed; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER profiles_renamed AFTER UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW WHEN (((new.closed_at IS NULL) AND ((old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name)))) EXECUTE FUNCTION public.rename_in_activity_log();
+CREATE TRIGGER profiles_renamed AFTER UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW WHEN (((new.closed_at IS NULL) AND ((old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name)))) EXECUTE FUNCTION public.rename_saved_copies();
 
 --
 -- Name: profiles reset_closed_member_status; Type: TRIGGER; Schema: public; Owner: -
@@ -25914,11 +25928,11 @@ GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO servic
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO authenticated;
 
 --
--- Name: FUNCTION rename_in_activity_log(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION rename_saved_copies(); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.rename_in_activity_log() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.rename_in_activity_log() TO service_role;
+REVOKE ALL ON FUNCTION public.rename_saved_copies() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rename_saved_copies() TO service_role;
 
 --
 -- Name: FUNCTION report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text); Type: ACL; Schema: public; Owner: -
