@@ -509,10 +509,10 @@ export const reportProblemButton = () =>
 export const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-// Initials circles: each colour has at least 4.5:1 contrast with the white letters (WCAG AA).
+// Initials circles: each color has at least 4.5:1 contrast with the white letters (WCAG AA).
 const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
-// A steady colour per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
-// name picks the colour instead, and nothing here may throw, or the whole schedule fails to draw.
+// A steady color per person. TeamUp bookings carried onto a session have no account yet (user_id null): their
+// name picks the color instead, and nothing here may throw, or the whole schedule fails to draw.
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
@@ -539,7 +539,7 @@ export const pname = (id) => {
 // The database decides who can check in and when: from 30 minutes before the start until a day after the end (coaches),
 // or until the end (players with the pool code). CHECKIN_MIN only words the screen.
 export const CHECKIN_MIN = 30;
-// Our cap colours: [key, name, background, text]
+// Our cap colors: [key, name, background, text]
 const TEAMS = [
   ["blue", "Blue", "#1f5fd6", "#ffffff"],
   ["white", "White", "#ffffff", "#0b1d2e"],

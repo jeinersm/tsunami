@@ -31,12 +31,13 @@ const imports = {
   "account.js": [
     "account-details.js",
     "account-membership.js",
+    "booking.js",
     "history-view.js",
     "problems.js",
     "supabase-client.js",
     "view-helpers.js",
   ],
-  "account-details.js": ["supabase-client.js", "view-helpers.js"],
+  "account-details.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "account-membership.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-queue.js": ["saved-schedule.js"],
   "coach-checkin.js": [
@@ -50,7 +51,7 @@ const imports = {
   "deck-sheet.js": ["saved-schedule.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
-  "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
+  "coach-reports.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
@@ -134,6 +135,7 @@ const imports = {
 // Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
+  "app-state.js": ["password.js"],
   "app.js": [
     "account.js",
     "events-view.js",
@@ -164,6 +166,7 @@ const loadedLater = {
     "coach-setup.js",
     "coach-teamup.js",
     "coach-usawp.js",
+    "pool-closure-dialog.js",
     "practice-plan.js",
     "practice-scheduling.js",
     "walk-in.js",
@@ -215,6 +218,19 @@ for (const [file, dependencies] of Object.entries(loadedLater)) {
       throw new Error(`${file} must load ${dependency} with the build version.`);
     }
     fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
+  }
+}
+
+// The lists name everything each file loads, so nothing is only checked by way of another file.
+for (const file of Object.keys(imports)) {
+  for (
+    const [list, pattern] of [[imports, /from "\.\/([^"?]+)\?v=/g], [loadedLater, /[^{]import\("\.\/([^"?]+)\?v=/g]]
+  ) {
+    for (const [, dependency] of source[file].matchAll(pattern)) {
+      if (!(list[file] || []).includes(dependency)) {
+        throw new Error(`Add ${dependency} to what ${file} loads, in scripts/stamp-site.cjs.`);
+      }
+    }
   }
 }
 

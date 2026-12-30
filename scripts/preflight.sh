@@ -62,6 +62,7 @@ run_step "deno.lock unchanged" git diff --exit-code -- deno.lock
 run_step "tests/check_migrations.py" python3 tests/check_migrations.py
 run_step "tests/check_actions_pinned.py" python3 tests/check_actions_pinned.py
 run_step "tests/check_sql_lines.py" python3 tests/check_sql_lines.py
+run_step "tests/check_sql_habits.py" python3 tests/check_sql_habits.py
 run_step "scripts/list_messages.py --check" python3 scripts/list_messages.py --check
 run_step "tests/site/palette.cjs" node tests/site/palette.cjs
 

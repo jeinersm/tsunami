@@ -971,7 +971,7 @@
     coach_pauses: (a) => (F.pauses || []).filter((z) => !a.p_user || z.user_id === a.p_user),
     coach_save_pause: (a) => {
       (F.log = F.log || []).push(["pause_save", a]);
-      return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x" };
+      return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x", still_booked: 2 };
     },
     coach_end_pause: (a) => {
       (F.log = F.log || []).push(["pause_end", a]);

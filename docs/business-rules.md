@@ -240,7 +240,8 @@ Migration from TeamUp
   the event's start. Closing an account deletes the person's answers, shifts and ABC certificate date.
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
-  starts, and that gives it back; after that an admin ends it early.
+  starts, and that gives it back; after that an admin ends it early. An admin's pause of someone else leaves their spots
+  alone and says how many they still have in that time.
 - Free practice for coming back (James, Dec 30: built off, with settings, so the board and treasurer can choose; in
   20270104020000; the `comeback_practice` switch). A player whose last practice was at least `settings.comeback_months`
   ago (6) and who had been to at least `settings.comeback_min_practices` (1) can add one practice credit that never

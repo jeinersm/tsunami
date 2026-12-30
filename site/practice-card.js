@@ -879,7 +879,7 @@ function canceledLines(p) {
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
 
-// A player's own signup: their cap colour, and checking themselves in with the pool code.
+// A player's own signup: their cap color, and checking themselves in with the pool code.
 function myCheckinLine(p, s) {
   const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
   const showTeam = hasTeams(p) && s.role !== "goalie" && (s.team || checkinShown(p));

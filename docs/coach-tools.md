@@ -19,7 +19,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   saving is blocked if a lower limit would displace a booked or held spot.
 - **Add multiple practices**: repeat on selected weekdays through the pool permit end date, or pick any dates on
   the calendar for one-off sessions. Both options preview the dates and skip practices already on the calendar
-  at the same pool and start time. All dates and times are Pacific.
+  at the same pool and start time. A weekly repeat also skips dates whose practice was canceled; picking that date on
+  the calendar adds it again. All dates and times are Pacific.
 - **Events and tournaments**: a name, an optional end day for multi-day events, their own price, who can sign up
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.

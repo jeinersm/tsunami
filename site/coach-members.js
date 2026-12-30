@@ -452,7 +452,11 @@ export function createCoachMembers({
                   rpc("coach_save_pause", { p_user: m.id, p_starts: v.start, p_ends: v.end, p_note: v.note.trim() }),
                 (r) =>
                   "Paused for " + plural(r.shift_days, "day") + ". Their renewal moved " + plural(r.shift_days, "day") +
-                  " later.",
+                  " later." +
+                  (r.still_booked
+                    ? " They still have " + plural(r.still_booked, "spot") +
+                      " in that time. Remove them from any they won't come to."
+                    : ""),
               );
             },
           }),
