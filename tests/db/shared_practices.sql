@@ -39,6 +39,15 @@ insert into teamup.attendances (email, status, starts_at, venue) values
   ('bo-sp@x.com', 'Attended', now() - interval '500 days', 'Balboa Pool'),
   ('ana-sp@x.com', 'Attended', now() - interval '501 days', 'MLK Pool'),
   ('bo-sp@x.com', 'No Show', now() - interval '501 days', 'MLK Pool');
+-- Nor does a no-show on a TeamUp booking carried over into the app, where TeamUp's own row still says registered.
+with carried as (
+  select pg_temp.together(interval '63 days', array[:'SP_A', :'SP_B']::uuid[], :'SP_B') as id
+), marked as (
+  insert into teamup.attendances (email, status, starts_at, venue, practice_id)
+    select 'bo-sp@x.com', 'registered', now() - interval '63 days', 'MLK Pool', id from carried returning practice_id
+) select practice_id from marked;
+update public.signups set from_teamup = true where user_id = :'SP_B' and no_show and practice_id in
+  (select practice_id from teamup.attendances where email = 'bo-sp@x.com' and status = 'registered');
 select pg_temp.together(interval '1 day', array[:'SP_A', :'SP_B']::uuid[]);
 
 select pg_temp.as_user(:'SP_A');

@@ -14550,6 +14550,9 @@ CREATE FUNCTION public.shared_practices_for(p_user uuid, p_now timestamp with ti
     join teamup.customers c on c.linked_user = players.id
     join teamup.attendances a on a.email = c.email
     where teamup.session_status(a.status, a.starts_at) = 'came' and a.starts_at <= p_now
+      -- A booking carried over into the app counts there, where a coach may have marked it a no-show.
+      and not exists (select 1 from public.signups carried where carried.user_id = c.linked_user
+        and carried.practice_id = a.practice_id and carried.from_teamup)
   ), shared as (
     select theirs.user_id, count(distinct theirs.practice)::int as practices, max(theirs.starts_at) as last_at
     from went mine
