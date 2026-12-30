@@ -79,6 +79,8 @@ erDiagram
   public__venues
   public__video_clips
   public__volunteer_shifts
+  public__voting_list_members
+  public__voting_lists
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -224,4 +226,7 @@ erDiagram
   public__profiles |o--o{ public__volunteer_shifts : "added_by"
   public__event_shifts |o--o{ public__volunteer_shifts : "shift_id"
   public__profiles ||--o{ public__volunteer_shifts : "user_id"
+  public__voting_lists ||--o{ public__voting_list_members : "list_id"
+  public__profiles |o--o{ public__voting_list_members : "user_id"
+  public__profiles |o--o{ public__voting_lists : "saved_by"
 ```

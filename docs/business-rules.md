@@ -205,7 +205,12 @@ Migration from TeamUp
   until the coach republishes.
 - Voting members (bylaws 2.1, from the plan; built Dec 28 in 20261229020000): current dues (paid or Complimentary), a
   valid USA Water Polo membership and the current code of conduct. The annual meeting's quorum is 40% of them, rounded
-  up. A paused membership still counts as current dues; the board has not confirmed that.
+  up. A paused membership still counts as current dues.
+- Voting rules are settings (James, Dec 30: built so the board can choose without new code; in 20270104030000). They
+  start on the rules above: `voting_needs_usawp`, `voting_needs_code`, `voting_paused_counts`, `voting_comp_counts`,
+  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps the
+  names, counts and rules of that day, without addresses. A closed account's name becomes "Closed account" there. The
+  vote itself happens outside the app.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
