@@ -105,4 +105,7 @@ rollback;
 -- ---- Staff check-in marks first-timers (20270101050000) ----
 \ir db/checkin_first_practice.sql
 
+-- ---- Health notes only around practice time (20270101060000) ----
+\ir db/health_notes_window.sql
+
 \echo ALL DB TESTS PASSED

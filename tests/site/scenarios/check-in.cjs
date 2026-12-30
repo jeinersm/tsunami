@@ -195,6 +195,48 @@ async function testCheckIn({ browser, base }) {
   newScreen(); // not done(t): the sign-in screen is photographed elsewhere
   await t.ctx.close();
 
+  // When the 24-hour window after practice ends, health notes clear from the offline copy while emergency contacts stay.
+  const expiredHealthFx = checkinFx(20);
+  expiredHealthFx.rpcErrors = { staff_roster: "Failed to fetch" };
+  t = await page(browser, base, expiredHealthFx, "#practices");
+  await t.p.evaluate(() => {
+    localStorage.setItem(
+      "tsunami_deck_ice_p-now",
+      JSON.stringify({
+        title: "MLK Pool",
+        when: "Today",
+        expiresAt: Date.now() + 3600_000,
+        healthUntil: Date.now() - 60_000,
+        rows: [{
+          name: "Alex Park",
+          role: "field",
+          medical_notes: "Asthma: inhaler in bag",
+          allergies: "Peanuts",
+          emergency_name: "Sam Park",
+          emergency_relationship: "spouse",
+          emergency_phone: "415-555-0111",
+        }],
+      }),
+    );
+  });
+  await t.p.evaluate(() => {
+    location.hash = "#checkin/p-now";
+  });
+  await t.p.getByRole("button", { name: "Open offline emergency sheet" }).click();
+  await t.p.locator(".deck-ice").waitFor();
+  ok(
+    await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag").count() === 0 &&
+      await t.p.locator(".deck-ice").getByText("Peanuts").count() === 0 &&
+      await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" }).isVisible() &&
+      await t.p.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem("tsunami_deck_ice_p-now") || "{}");
+        return saved.rows?.[0]?.medical_notes === "" && saved.rows?.[0]?.allergies === "";
+      }),
+    "offline check-in copy clears medical notes and allergies after the 24-hour window while keeping emergency contacts",
+  );
+  await t.p.getByRole("button", { name: "Close", exact: true }).click();
+  await done(t);
+
   t = await page(browser, base, checkinFx(20), "#checkin/p-now");
   await t.p.getByRole("tab", { name: "Teams" }).click();
   const alexTeam = t.p.locator('[data-player="r-now"]');
