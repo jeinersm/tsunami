@@ -1,17 +1,18 @@
 // @ts-check
 import { GRANT_REASONS } from "./coach-members.js?v=__BUILD__";
+import { practiceCostRows, practiceCostsPanel, readPracticeCosts } from "./practice-costs.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, h, money } from "./view-helpers.js?v=__BUILD__";
 
 export async function readTreasurer(from, to) {
   const range = { p_start: from, p_end: to };
-  const [summary, deferred, pools, grants] = await Promise.all([
+  const [summary, deferred, costs, grants] = await Promise.all([
     rpc("admin_treasurer_summary", range),
     rpc("admin_deferred_revenue", { p_as_of: to }),
-    rpc("admin_pool_permit_roi", range),
+    readPracticeCosts(from, to),
     rpc("admin_grants_by_reason", range),
   ]);
-  return { from, to, summary, deferred, pools, grants };
+  return { from, to, summary, deferred, costs, grants };
 }
 
 const price = (cents) => cents == null ? "Unavailable" : money(cents);
@@ -94,19 +95,7 @@ export function treasurerView(r, period, changePeriod, act) {
       ...r.grants.map((
         g,
       ) => ["Aid and discounts", r.from, r.to, grantLabel(g), g.uses, "", "", currency(g.value_cents)]),
-      ...r.pools.flatMap((p) => [
-        ["Pool permits", r.from, r.to, p.pool + " practices", p.practices_held, "", "", ""],
-        [
-          "Pool permits",
-          r.from,
-          r.to,
-          p.pool + " check-ins",
-          p.checkins,
-          "",
-          p.average_attendance,
-          currency(p.revenue_cents),
-        ],
-      ]),
+      ...practiceCostRows(r.costs, r.from, r.to),
     ]);
   const periodLabels = [["this_year", "This year"], ["last_year", "Last year"], ["last_12", "Last 12 months"]];
   return [
@@ -147,13 +136,13 @@ export function treasurerView(r, period, changePeriod, act) {
     ),
     table(
       "Deferred revenue as of " + r.to,
-      ["Plan", "Memberships", "Using plan price", "Deferred"],
+      ["Plan", "Memberships", "From TeamUp", "Deferred"],
       r.deferred.map((d) => [d.plan, d.memberships, d.estimated_memberships, price(d.deferred_cents)]),
     ),
     h("p", {
       class: "muted",
       text:
-        "Current paid terms that cross December 31 are prorated by remaining days. Terms without a matching payment use the plan price.",
+        "Paid terms that cross December 31, prorated by remaining days. Each payment keeps the dates it paid for, so past figures stay the same when a membership changes. Memberships paid for in TeamUp use the plan price.",
     }),
     table(
       "Aid and discounts by reason",
@@ -163,15 +152,9 @@ export function treasurerView(r, period, changePeriod, act) {
     h("p", {
       class: "muted",
       text: r.grants.length
-        ? "Free practices and credits are valued at each practice's drop-in price."
+        ? "Free practices and credits are valued at each practice's drop-in price. The reason is the one set when the aid was used, so changing it later leaves past reports alone."
         : "No aid or discounts in this period.",
     }),
-    table("Pool permit ROI", [
-      "Indoor pool",
-      "Practices held",
-      "Check-ins",
-      "Average attendance",
-      "Net practice payments",
-    ], r.pools.map((p) => [p.pool, p.practices_held, p.checkins, p.average_attendance, price(p.revenue_cents)])),
+    practiceCostsPanel(r.costs, r.from, r.to, act),
   ];
 }

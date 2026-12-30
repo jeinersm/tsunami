@@ -84,6 +84,8 @@ const signup = (id, practice_id, extra) => ({
   cancel_reason: null,
   refund_pct: null,
   credit_id: null,
+  aid_source: null,
+  aid_reason: null,
   from_teamup: false,
   discount_code_id: null,
   added_by: null,

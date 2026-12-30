@@ -101,8 +101,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Polo, agreements and membership in one list above the practices.
 - **New accounts to clear** (shown once Setup limits what new accounts can book): who is waiting, how often each has
   come, and a Clear button. One player's own page has the same choice, under Booking.
-- **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
-  Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
+- **New player waitlist** (off until an admin turns it on): new people join from the Practices page. Members lists them
+  by stage: Applied, Invited, Tried it, then cleared. For each person an admin can send an invitation to a practice in
+  the next five weeks (they get an email), choose a host, clear them to book any practice, or take them off the list.
+  The host gets an email too, and sees the person's name, email and answers above their practices.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
   rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
   **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.

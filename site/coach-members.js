@@ -224,7 +224,7 @@ export function createCoachMembers({
           h("button", {
             class: "btn sm",
             text: "Copy emails",
-            onclick: () => copyEmails((matching() || []).map((m) => m.email)),
+            onclick: () => copyEmails((matching() || []).map((m) => m.email), "member_emails"),
           }),
         ),
         liveList("memberlist", draw),
