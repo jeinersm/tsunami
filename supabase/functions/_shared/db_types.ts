@@ -274,6 +274,7 @@ export interface DbFunctions {
   guard_features: Record<string, never>;
   guard_pack_credit: Record<string, never>;
   handle_new_user: Record<string, never>;
+  hide_emptied_pronouns: Record<string, never>;
   history_for: { p_user: string | null };
   history_totals: { p_sessions: Json | null; p_payments: Json | null };
   in_quiet: { p_local: string | null; p_qs: string | null; p_qe: string | null };
@@ -461,6 +462,7 @@ export interface DbFunctions {
   set_my_season_match: { p_on: boolean | null };
   set_my_season_notes: { p_on: boolean | null };
   set_my_skill_status: { p_skill: string | null; p_status: string | null };
+  set_pronouns_shown: { p_on: boolean | null };
   set_superlatives_running: { p_in: boolean | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
   shift_membership_end: { p_user: string | null; p_days: number | null };
@@ -801,6 +803,7 @@ export interface DbFunctionReturns {
   guard_features: unknown;
   guard_pack_credit: unknown;
   handle_new_user: unknown;
+  hide_emptied_pronouns: unknown;
   history_for: Json;
   history_totals: Json;
   in_quiet: boolean | null;
@@ -988,6 +991,7 @@ export interface DbFunctionReturns {
   set_my_season_match: null;
   set_my_season_notes: null;
   set_my_skill_status: null;
+  set_pronouns_shown: null;
   set_superlatives_running: null;
   shift_counting: string | null;
   shift_membership_end: null;

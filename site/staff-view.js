@@ -744,7 +744,6 @@ const COACH_GROUPS = [
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 export let scheduling,
   coachPayments,
-  coachReports,
   coachMembers,
   coachCheckin,
   coachData,
@@ -754,12 +753,11 @@ export function loadCoach() {
   return coachLoad ??= Promise.all([
     import("./coach-members.js?v=__BUILD__"),
     import("./coach-payments.js?v=__BUILD__"),
-    import("./coach-reports.js?v=__BUILD__"),
     import("./coach-checkin.js?v=__BUILD__"),
     import("./coach-practices.js?v=__BUILD__"),
     import("./practice-scheduling.js?v=__BUILD__"),
-  ]).then(([members, payments, reports, checkin, practices, sched]) => {
-    createCoachTools({ members, payments, reports, checkin, scheduling: sched });
+  ]).then(([members, payments, checkin, practices, sched]) => {
+    createCoachTools({ members, payments, checkin, scheduling: sched });
     coachData = {
       readCoachMembers: members.readCoachMembers,
       readCoachPayments: payments.readCoachPayments,
@@ -780,6 +778,31 @@ export function loadUsawp() {
     return mod;
   }).catch((e) => {
     usawpLoad = null;
+    throw e;
+  });
+}
+// Reports open for admins on their own tab, and for other coaches as their first screen (app.js loads it early for both).
+export let coachReports = null, reportsLoad = null;
+export function loadReports() {
+  return reportsLoad ??= import("./coach-reports.js?v=__BUILD__").then((mod) => {
+    coachReports = mod.createCoachReports({
+      act,
+      ask,
+      modal,
+      render,
+      refresh,
+      toast,
+      stripeMode: cfg.stripeMode,
+      kindName: (kind) => KIND[kind] || kind,
+      featureOn,
+      invalidate: () => {
+        S.rep = null;
+      },
+      isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
+    });
+    return mod;
+  }).catch((e) => {
+    reportsLoad = null;
     throw e;
   });
 }
@@ -912,22 +935,6 @@ function createCoachTools(mods) {
     },
   });
 
-  coachReports = mods.reports.createCoachReports({
-    act,
-    ask,
-    modal,
-    render,
-    refresh,
-    toast,
-    stripeMode: cfg.stripeMode,
-    kindName: (kind) => KIND[kind] || kind,
-    featureOn,
-    invalidate: () => {
-      S.rep = null;
-    },
-    isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
-  });
-
   coachMembers = mods.members.createCoachMembers({
     act,
     ask,
@@ -948,7 +955,8 @@ function createCoachTools(mods) {
       refresh();
     },
     openPackRefund: coachPayments.packRefundDialog,
-    openActivity: coachReports.showActivity,
+    // The link then opens Reports, which waits for the same code. If it can't load, that screen says so.
+    openActivity: (id, name) => loadReports().then(() => coachReports.showActivity(id, name), () => {}),
   });
 
   coachCheckin = mods.checkin.createCoachCheckin({
@@ -1061,7 +1069,7 @@ export function coachView() {
       now: S.now,
     })
     : S.coachTab === "reports"
-    ? coachReports.view(S.rep)
+    ? (coachReports ? coachReports.view(S.rep) : [loading("Loading…")])
     : S.coachTab === "teamup"
     ? (coachTeamUp ? coachTeamUp.view(S.tu) : [loading("Loading…")])
     : S.coachTab === "usawp"
@@ -1077,7 +1085,7 @@ export function coachView() {
       "div",
       { class: "banner bad", role: "status" },
       h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " review. " }),
-      h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems }),
+      h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(

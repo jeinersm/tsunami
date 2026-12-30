@@ -1,4 +1,4 @@
-\i supabase/migrations/20270104060000_member_feedback.sql
+\i supabase/migrations/20270105012000_member_feedback.sql
 
 begin;
 select gen_random_uuid() as fb_ann, gen_random_uuid() as fb_bea, gen_random_uuid() as fb_coach,

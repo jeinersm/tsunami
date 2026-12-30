@@ -194,6 +194,7 @@ public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
 public.set_my_discount_code(text) | authenticated | own
+public.set_pronouns_shown(boolean) | authenticated | own
 # What the caller may see on rosters; the practice_roster view runs it as the caller.
 public.roster_access() | authenticated | coach,own
 public.set_my_practice_reminder(integer) | authenticated | own

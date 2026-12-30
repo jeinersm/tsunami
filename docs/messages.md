@@ -228,7 +228,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Confirmations
 
+- Only coaches can see your pronouns. _(account-details.js)_
 - Playing status saved. _(account-details.js)_
+- Teammates can see your pronouns on rosters. _(account-details.js)_
 - Thanks, saved. _(account-details.js)_
 - Thanks, you're all set. Go pick a practice. _(account-details.js)_
 - Thanks. Your USA Water Polo membership is saved. _(account-details.js)_

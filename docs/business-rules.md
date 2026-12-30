@@ -150,6 +150,9 @@ Migration from TeamUp
   notes after January 31, and closing an account deletes the notes that person wrote.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
+- **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
+  teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
+  answer" is never shown, and emptying the pronouns turns it off.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
@@ -291,7 +294,7 @@ Migration from TeamUp
 - Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
   the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
-- Questions, comments and concerns (`member_feedback`, off until an admin turns it on; James, Dec 30; built in 20270104060000): signed-in members write
+- Questions, comments and concerns (`member_feedback`, off until an admin turns it on; James, Dec 30; built in 20270105012000): signed-in members write
   to the board (admins). It replaces the club's Google Form and, like it, leaves the name off unless the sender adds it.
   Without a name, `member_feedback` has no account and only the day it was sent. Anyone with access to the database
   itself, or to Supabase's request logs, is outside this promise.

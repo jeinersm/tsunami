@@ -1,4 +1,4 @@
-// The award jar: adding and removing notes, and coaches turning them into superlatives (20270104080000).
+// The award jar: adding and removing notes, and coaches turning them into superlatives (20270105016000).
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const jar = (rest) => ({
   reading: null,

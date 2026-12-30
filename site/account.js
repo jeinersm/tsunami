@@ -98,13 +98,20 @@ export function createAccount({
     ui.detailsStep = 0;
   }
 
-  const { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel, dragNamePanel } =
-    createAccountDetails({
-      act,
-      render,
-      ui: () => ui,
-      startEditing,
-    });
+  const {
+    usawStatusNotice,
+    usawChoiceCard,
+    detailsPanel,
+    agreementsPanel,
+    capNumbersPanel,
+    pronounsPanel,
+    dragNamePanel,
+  } = createAccountDetails({
+    act,
+    render,
+    ui: () => ui,
+    startEditing,
+  });
   const { membershipPanel, creditPanel, packPanel } = createAccountMembership({ act, ui: () => ui, isBusy, leaveFor });
 
   // 033: phone alerts (web push) for this device. Needs the club's public alert key in config.js (vapidPublicKey).
@@ -535,6 +542,7 @@ export function createAccount({
       usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked),
       capNumbersPanel(me),
+      pronounsPanel(me),
       dragNamePanel(me),
       agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
       membershipPanel(context, data),
