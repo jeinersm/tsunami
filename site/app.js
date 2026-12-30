@@ -277,7 +277,7 @@ function goldenGate() {
   const subtitle = $(".brand small");
   dressUp(on);
   const label = olympic ? "Olympic Club day" : S.session && S.seasonal?.label() ||
-    (tournament ? "Tournament week" : "Practice signup");
+    (tournament ? "Tournament week" : "Team app");
   if (subtitle.textContent !== label) subtitle.textContent = label;
   if (root.classList.contains("gate") === on) return;
   root.classList.toggle("gate", on);

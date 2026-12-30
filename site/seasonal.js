@@ -88,7 +88,7 @@ export const styled = () =>
     );
   });
 
-// Under the team name, where it usually says "Practice signup".
+// Under the team name, where it usually says "Team app".
 export function label() {
   if (!SCREENS.has(S.view)) return null;
   const trip = montreal();
