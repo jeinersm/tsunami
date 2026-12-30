@@ -6,6 +6,11 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const USAWP_URL = "https://usawaterpolo.org/safesport";
 const CENTER_URL = "https://uscenterforsafesport.org/report-a-concern/";
+// Both are run by LGBTQ people. Their hours change, so the page links to them instead of listing them.
+const LINES = [
+  ["Trans Lifeline", "+18775658860", "877-565-8860", "https://translifeline.org/hotline/"],
+  ["LGBT National Hotline", "+18888434564", "888-843-4564", "https://lgbthotline.org/"],
+];
 const out = (href, text, cls = "btn") => h("a", { class: cls, href, target: "_blank", rel: "noopener", text });
 
 function safetyView() {
@@ -29,6 +34,10 @@ function safetyView() {
           ? "Talk to a coach or board member you trust."
           : "Sign in to see the club's report form, or talk to a coach.",
       }),
+      h("p", {
+        text: "You can also report someone for telling other people that someone is gay, trans or living with HIV " +
+          "without their permission, or for using the wrong name or pronouns for someone on purpose.",
+      }),
       /^https:\/\//i.test(club || "") ? out(club, "Open the club's report form") : null,
     ),
     h(
@@ -41,6 +50,32 @@ function safetyView() {
       out(CENTER_URL, "Report to the Center for SafeSport"),
       h("p", { text: "For other misconduct, and to see who handles what." }),
       out(USAWP_URL, "USA Water Polo reporting options"),
+    ),
+    h(
+      "section",
+      { class: "panel", id: "support-lines" },
+      h("h2", { text: "Talk to someone outside the club" }),
+      h("p", { text: "These phone lines are free and answered by LGBTQ people. They aren't for emergencies." }),
+      LINES.map(([name, tel, number, site]) =>
+        h(
+          "div",
+          { class: "li" },
+          h("b", { text: name }),
+          h(
+            "div",
+            { class: "row" },
+            h("a", { class: "btn sm", href: "tel:" + tel, text: number, "aria-label": "Call " + name + ": " + number }),
+            h("a", {
+              class: "btn sm",
+              href: site,
+              target: "_blank",
+              rel: "noopener",
+              text: "See hours",
+              "aria-label": "See hours for " + name,
+            }),
+          ),
+        )
+      ),
     ),
   ];
 }

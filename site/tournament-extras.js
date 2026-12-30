@@ -5,6 +5,8 @@ import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
 const DIVISIONS = { competitive: "Competitive", rec: "Rec", wtnb: "Women, trans and nonbinary (WTNB)" };
+const WTNB_ABOUT = "The WTNB division is for women, trans players and nonbinary players. The tournament decides who can " +
+  "enter, so check its rules. You don't have to explain your choice.";
 const field = (label, input) => h("label", { class: "f" }, label, input);
 // A menu for one of the player's choices. It writes the choice to mine, so it stays while the page redraws around a save.
 const pick = (mine, key, options) =>
@@ -27,6 +29,7 @@ export function myExtras(tournament, x, act) {
   const notes = [
     x.note ? h("p", { text: x.note }) : null,
     x.divisions.length ? h("p", { text: "Divisions: " + x.divisions.map((d) => DIVISIONS[d]).join(", ") }) : null,
+    x.divisions.includes("wtnb") ? h("p", { text: WTNB_ABOUT }) : null,
     x.silver_needed
       ? h("p", {
         text: "Needs a USA Water Polo Silver membership or higher. " +
@@ -144,7 +147,7 @@ export function extrasForm(tournament, x, act, close, saved) {
     "aria-describedby": noteHelpId,
     maxLength: 500,
     rows: 3,
-    placeholder: "The Olympic Club enters teams by gender. Talk to a coach about which team fits you.",
+    placeholder: "The Olympic Club enters teams by gender. Tell us which team you want to play on.",
   });
   note.value = has.note;
   return h(
