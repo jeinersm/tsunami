@@ -85,6 +85,39 @@ function checkEmailPanel() {
     ),
   );
 }
+function closedGoodbyePanel() {
+  return h(
+    "section",
+    { class: "panel", id: "closed-goodbye", role: "status" },
+    h("h2", { text: "Your account is closed" }),
+    h("p", {
+      text:
+        "Your account is closed. Thanks for playing with SF Tsunami. You're welcome back anytime if you'd like to create a new account later.",
+    }),
+    h("h3", { text: "What was removed" }),
+    h(
+      "ul",
+      { class: "tips" },
+      h("li", { text: "Your sign-in and active sessions." }),
+      h("li", {
+        text:
+          "Your profile details: name, email, phone, address, birthday, emergency contacts, medical notes, allergies, USA Water Polo details, and cap numbers.",
+      }),
+      h("li", { text: "Your saved card, any renewing membership, and any unused session credits." }),
+      h("li", { text: "Your imported TeamUp history (a one-way code keeps future imports from adding it back)." }),
+      h("li", { text: "Your phone alerts, event RSVPs, volunteer shifts, and coach notes." }),
+    ),
+    h("h3", { text: "What the club keeps (without your name or email)" }),
+    h(
+      "ul",
+      { class: "tips" },
+      h("li", { text: "Payment, refund, and account credit records, for club accounting." }),
+      h("li", { text: "Past practice signups." }),
+      h("li", { text: "Club agreements you accepted." }),
+      h("li", { text: 'Club activity log entries, with your name and email replaced by "Closed account".' }),
+    ),
+  );
+}
 export function authView() {
   const d = S.authDraft || (S.authDraft = { email: "", password: "", first: "", last: "" });
   const inp = (label, key, type, ac) =>
@@ -199,13 +232,7 @@ export function authView() {
     ),
   );
   return [
-    S.closedNotice
-      ? h("div", {
-        class: "banner",
-        role: "status",
-        text: "Your account is closed. Thanks for playing with SF Tsunami.",
-      })
-      : null,
+    S.closedNotice ? closedGoodbyePanel() : null,
     welcome,
     h(
       "section",

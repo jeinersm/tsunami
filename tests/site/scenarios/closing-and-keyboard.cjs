@@ -92,10 +92,15 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.getByText(
     "Your account is closed. Thanks for playing with SF Tsunami.",
   ).waitFor();
+  const goodbye = t.p.locator("#closed-goodbye");
   ok(
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
-      await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
-    "closing calls close-account, signs out and says the account is closed",
+      await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
+      await goodbye.getByRole("heading", { name: "What was removed" }).isVisible() &&
+      await goodbye.getByRole("heading", { name: "What the club keeps (without your name or email)" }).isVisible() &&
+      await goodbye.getByText(/Payment, refund, and account credit records/).isVisible() &&
+      await goodbye.getByText(/Your saved card, any renewing membership/).isVisible(),
+    "closing calls close-account, signs out, and shows the goodbye summary of what was removed and kept",
   );
   await done(t);
   t = await page(
