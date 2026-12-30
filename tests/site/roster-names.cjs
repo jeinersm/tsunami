@@ -1,6 +1,7 @@
 // Who sees names on rosters (20261229210000): what a player reads when the database leaves names out, and the choice in
 // Setup. The rule itself is tested in tests/db_test.sql.
 const { OTHER } = require("./fixtures.cjs");
+const { openSetup } = require("./harness.cjs");
 
 async function testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME }) {
   const counts = (id, field, goalie, wait) => ({
@@ -103,6 +104,7 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
 
   // An admin picks, sees what it means for each player, and saves.
   t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
   const panel = t.p.locator("#roster-names");
   const example = (who) => panel.locator(".li").filter({ has: t.p.getByText(who, { exact: true }) });
   await panel.getByLabel("Players who have been to a practice").waitFor();

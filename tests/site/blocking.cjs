@@ -2,6 +2,7 @@
 // themselves are tested in tests/db_test.sql.
 const { OTHER } = require("./fixtures.cjs");
 const { ALEX } = require("./safety.cjs");
+const { openSetup } = require("./harness.cjs");
 
 async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
   const spotsHeld = {
@@ -72,6 +73,7 @@ async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
   await done(t);
 
   t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
   const panel = t.p.locator("#blocked-players");
   await panel.getByLabel("Decide each time").waitFor();
   ok(

@@ -21,6 +21,22 @@ import {
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
 
+// Draws a part of another file once it has loaded; once loaded, draws right away so redraws don't shift the page.
+const parts = {
+  lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
+  "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
+};
+const loaded = {};
+export function later(draw, part = "lifecycle") {
+  if (loaded[part]) return h("div", {}, draw(loaded[part]));
+  const box = h("div", {});
+  parts[part]().then((m) => {
+    loaded[part] = m;
+    fill(box, draw(m));
+  }).catch(() => {});
+  return box;
+}
+
 // Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
 export const GRANT_REASONS = [
   ["scholarship", "Financial aid"],

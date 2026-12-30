@@ -2,6 +2,7 @@
 // the Members tab. The rule itself is tested in tests/db_test.sql.
 const { OTHER } = require("./fixtures.cjs");
 const { ALEX } = require("./safety.cjs");
+const { openSetup } = require("./harness.cjs");
 
 async function testNewAccounts(
   { browser, base, page, done, ok, fixtures, coachFixtures },
@@ -24,6 +25,7 @@ async function testNewAccounts(
   await done(t);
 
   t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
   const panel = t.p.locator("#new-accounts");
   await panel.getByLabel("Any practice").waitFor();
   ok(
