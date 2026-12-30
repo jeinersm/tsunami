@@ -491,7 +491,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No payments yet. _(coach-payments.js, history-view.js)_
 - Nothing scheduled. Add a practice to get started. _(coach-practices.js)_
 - Nothing waiting. Refunds that haven't gone through show up here. _(coach-practices.js)_
-- It hasn't run yet. _(coach-reports.js)_
 - No errors or reports. _(coach-reports.js)_
 - No pauses. _(coach-reports.js)_
 - No payments in this period. _(coach-reports.js)_

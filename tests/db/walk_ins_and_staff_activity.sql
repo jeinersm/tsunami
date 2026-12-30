@@ -221,6 +221,8 @@ select pg_temp.as_user(:'A1');
 select pg_temp.fails('014: players cannot record a money check',
   'select public.record_money_check(now(), 3, ''[]'', ''[]'', null)', 'permission denied');
 select pg_temp.fails('...or read the problems list', 'select public.coach_problems()', 'Coaches only');
+select pg_temp.fails('014: players cannot read money-check results', 'select * from public.coach_money_checks()',
+  'Coaches only');
 select pg_temp.as_user(:'COACH');
 set role authenticated;
 select pg_temp.chk('014: a coach''s problems list says the money check has not run yet',
