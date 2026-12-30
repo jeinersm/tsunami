@@ -58,6 +58,7 @@ import {
   openSeason,
   payFromLink,
   practicesView,
+  readNextClubEvent,
   syncClubAlerts,
 } from "./practices-view.js?v=__BUILD__";
 import { clearProblems, keepProblems, showProblem, whereTapped } from "./problems.js?v=__BUILD__";
@@ -290,7 +291,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked] = await Promise.all([
+  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, nextClubEvent] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
         sb.from("practice_roster").select("*").in("practice_id", rosterIds)
@@ -310,6 +311,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
       : null,
     readTeamupLink(),
+    readNextClubEvent(settings),
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -347,6 +349,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
     myHistory,
     news,
+    nextClubEvent,
     lifecycle,
     mine,
     prices: prices || {},
@@ -1290,6 +1293,7 @@ async function main() {
         tu: null,
         usawp: null,
         club: null,
+        nextClubEvent: null,
         news: null,
         rep: null,
         problems: [],
