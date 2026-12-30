@@ -109,4 +109,8 @@ rollback;
 \i supabase/migrations/20270101050000_checkin_first_practice.sql
 \ir db/checkin_first_practice.sql
 
+-- ---- Health notes only around practice time (20270101060000) ----
+\i supabase/migrations/20270101060000_health_notes_practice_window.sql
+\ir db/health_notes_window.sql
+
 \echo ALL DB TESTS PASSED
