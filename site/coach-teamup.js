@@ -2,7 +2,7 @@
 // Coach tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
-import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
+import { allRows, client as sb, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   downloadCsv,
   dt,
@@ -370,6 +370,7 @@ export function createCoachTeamUp({
       const sorted = [...rows].sort((a, b) =>
         Number(b.needs_attention) - Number(a.needs_attention) || String(a.name).localeCompare(String(b.name))
       );
+      await logExport("renewal_handoff");
       downloadCsv(
         "sf-tsunami-renewal-handoff-" + isoDay(Date.now()) + ".csv",
         [

@@ -132,6 +132,9 @@ match, deploys stop before changing anything, in either order.
 If step 3 or 4 stops with "Nothing was changed", a migration was deployed after the file was made: go back to step 1. To
 undo, run the lines at the end of `combined_history.sql` on both databases and revert the pull request.
 
+A backup made before step 4 still holds the full list. After restoring one, run `combined_history.sql` on the restored
+database before the next deploy.
+
 ## Alerts
 
 Two checks watch the app:

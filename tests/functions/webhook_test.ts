@@ -359,6 +359,35 @@ Deno.test("invoice.paid records the membership payment once, for old and new Str
   ]);
 });
 
+Deno.test("invoice.paid saves the days the payment covers, and a later message leaves them alone", opts, async () => {
+  const { send } = setup();
+  const uid = await player(sql, "Covered");
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const line = (amount: number, from: string, to: string) => ({ amount, period: { start: at(from), end: at(to) } });
+  const invoice = {
+    id: uniq("in"),
+    object: "invoice",
+    amount_paid: 13500,
+    customer: "cus_covered",
+    payments: { data: [{ payment: { payment_intent: uniq("pi") } }] },
+    parent: { subscription_details: { metadata: { user_id: uid } } },
+    lines: {
+      data: [
+        line(-3000, "2026-12-16T20:00:00Z", "2027-12-31T20:00:00Z"), // unused time on the old plan, given back
+        line(16500, "2026-12-16T20:00:00Z", "2027-03-16T19:00:00Z"),
+      ],
+    },
+  };
+  await send(event("invoice.paid", invoice));
+  await send(event("invoice.paid", {
+    ...invoice,
+    lines: { data: [line(16500, "2028-01-01T20:00:00Z", "2028-04-01T20:00:00Z")] },
+  }));
+  const rows = await sql`select covers_from::text, covers_through::text from public.payments
+    where stripe_id = ${invoice.id}`;
+  assertEquals(rows.map((r) => [r.covers_from, r.covers_through]), [["2026-12-16", "2027-03-15"]]);
+});
+
 Deno.test(
   "a deferred membership Checkout follows its first paid invoice, even if a renewal arrives first",
   opts,

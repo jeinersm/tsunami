@@ -157,6 +157,10 @@ Migration from TeamUp
   settings, members list or practice changes. Checks: `is_admin()`, `is_staff()` (admin or coach); `is_coach()` is kept
   for the ~150 older checks and now means admin. Bootstrap the first admin in SQL: `update profiles set role='admin'
   where email='james@...';` then use `coach_set_role(email, role)` (admins only; the last admin can't be demoted).
+  There are only these two levels (James, Dec 28): officers fill in for each other, so no report is locked to a title.
+  Instead, Reports, Activity says who used what (20270102010000): who opened the Money or Treasurer report (once per 30
+  minutes for the same dates), downloaded members' details or copied their emails, and gave refunds. **Money and
+  downloads** shows only those. A file with members' details isn't saved unless its line is. Kept for two years.
   Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
   admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
   is refused by Edge Functions still checking for `coach`.
@@ -273,6 +277,13 @@ Migration from TeamUp
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.
+- Money reports stay the same (20270102020000). A membership payment saves the days it paid for
+  (`payments.covers_from`, `covers_through`), a confirmed spot saves why it was aided (`signups.aid_reason`), a code
+  used on a membership saves its reason (`discount_uses.grant_reason`), and a TeamUp membership saves its term
+  (`carried_terms`). The Treasurer report reads those, so a renewal, a new price or a changed reason only affects what
+  comes after it. Three things still move past figures, on purpose: Stripe's fee arriving, corrected TeamUp dates, and
+  corrected attendance. Pausing a membership doesn't move the days its payment covered. Payments from before this
+  without known days are left out of deferred revenue.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

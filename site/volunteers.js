@@ -1,7 +1,7 @@
 // @ts-check
 // Volunteer shifts: a member's own count on their Account page, and the club's record in Reports. An admin
 // switches this on in Setup, Features.
-import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, fill, h, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
@@ -135,11 +135,14 @@ export function recordView(r, act, period, changePeriod) {
           text: "Download record (CSV)",
           disabled: !r.shifts.length,
           onclick: () =>
-            downloadCsv(
-              "tsunami-volunteers-" + r.from + "-to-" + r.to + ".csv",
-              ["Name", "Date", "Shift"],
-              r.shifts.map((s) => [s.name, s.done_on, s.what]),
-            ),
+            act(async () => {
+              await logExport("volunteers", r);
+              downloadCsv(
+                "tsunami-volunteers-" + r.from + "-to-" + r.to + ".csv",
+                ["Name", "Date", "Shift"],
+                r.shifts.map((s) => [s.name, s.done_on, s.what]),
+              );
+            }),
         }),
       ),
       r.shifts.length

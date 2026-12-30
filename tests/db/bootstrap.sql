@@ -138,6 +138,8 @@
 \i supabase/migrations/20270101040000_pool_closure_checklist.sql
 \i supabase/migrations/20270101050000_checkin_first_practice.sql
 \i supabase/migrations/20270101060000_health_notes_practice_window.sql
+\i supabase/migrations/20270102010000_access_log.sql
+\i supabase/migrations/20270102020000_steady_money_reports.sql
 \i supabase/migrations/20270107000000_missing_foreign_key_indexes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).

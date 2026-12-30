@@ -87,6 +87,12 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
       csv.includes(`Can't vote yet,"USA Water Polo, Code of conduct"`),
     "club records: the register has each member's address, membership class and voting standing",
   );
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+      k === "export" && a.p_what === "member_register"
+    ),
+    "access log: downloading the member register is noted",
+  );
 
   const list = (await deadlines.innerText()).replace(/\s+/g, " ");
   ok(

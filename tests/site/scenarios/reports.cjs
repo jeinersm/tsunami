@@ -1,9 +1,10 @@
 // Coach tools, Reports.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openReport, page } = require("../harness.cjs");
+const { done, ok, openReport, page, SCREENS } = require("../harness.cjs");
 const { OTHER } = require("../fixtures.cjs");
 const { coachFixtures, member } = require("../staff-fixtures.cjs");
+const { photograph } = require("../screens.cjs");
 
 async function testReports({ browser, base }) {
   let t;
@@ -356,6 +357,23 @@ async function testReports({ browser, base }) {
       ),
     "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula",
   );
+  const exported = () => t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "export").map(([, a]) => a));
+  ok(
+    (await exported()).length === 1 && (await exported())[0].p_what === "payments" &&
+      /^\d{4}-01-01$/.test((await exported())[0].p_from),
+    "access log: downloading every payment is noted first, with its dates",
+  );
+  let saved = 0;
+  t.p.on("download", () => saved++);
+  await t.p.evaluate(() => {
+    window.__FIXTURES.rpcErrors = { staff_log_export: "Couldn't note that." };
+  });
+  await t.p.getByRole("button", { name: "Every payment (CSV)" }).click();
+  await t.p.getByText("Couldn't note that.").first().waitFor();
+  ok(saved === 0, "access log: ...and nothing is saved if the note fails");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.rpcErrors = null;
+  });
   const bigLines = Array.from(
     { length: 1234 },
     (_, i) => ({
@@ -665,6 +683,16 @@ async function testReports({ browser, base }) {
 
   const acts = [
     {
+      id: 10,
+      at: "2026-12-13T20:00:00Z",
+      actor_name: "Jamie Rivera",
+      action: "report_opened",
+      subject_user: null,
+      subject_name: "",
+      practice_id: null,
+      summary: "Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026",
+    },
+    {
       id: 9,
       at: "2026-12-12T20:00:00Z",
       actor_name: "Jamie Rivera",
@@ -686,8 +714,8 @@ async function testReports({ browser, base }) {
     },
   ];
   const olderActivity = Array.from(
-    { length: 99 },
-    (_, i) => ({ ...acts[1], id: 7 - i, summary: "Older staff change " + i }),
+    { length: 98 },
+    (_, i) => ({ ...acts[2], id: 7 - i, summary: "Older staff change " + i }),
   );
   t = await page(
     browser,
@@ -712,6 +740,16 @@ async function testReports({ browser, base }) {
   await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3")
     .waitFor();
   ok(true, "...and Show everyone lists all changes, newest first");
+  await t.p.getByRole("button", { name: "Money and downloads" }).click();
+  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor({ state: "detached" });
+  ok(
+    await t.p.getByText("Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026").isVisible() &&
+      !(await t.p.getByText("Blocked Alex Park").count()),
+    "access log: Money and downloads lists only reports opened, downloads and refunds",
+  );
+  if (SCREENS) await photograph(t.p, SCREENS, "activity-money-and-downloads"); // the scenario ends elsewhere
+  await t.p.getByRole("button", { name: "Everything" }).click();
+  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor();
   await t.p.evaluate(() => {
     window.__FIXTURES.holdRpc = "coach_activity";
   });
