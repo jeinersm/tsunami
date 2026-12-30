@@ -41,7 +41,6 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import {
   downloadCsv,
-  dropList,
   explain,
   getAppCtx,
   h,
@@ -296,7 +295,7 @@ export function manageBlock(p) {
         { class: "msg warn" },
         h("b", { text: "Canceled" }),
         p.fee > 0
-          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Coach tools, Today, under Needs attention."
+          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Coach tools, Practices, under Needs attention."
           : "Everyone was taken off the list.",
       )
       : null,
@@ -712,13 +711,17 @@ async function removePlayer(s) {
   );
 }
 /* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
-// Four groups in one row. A group with one section opens it; the others open a short list.
 /** @type {[name: string, sections: [key: string, label: string][]][]} */
 const COACH_GROUPS = [
-  ["Today", [["practices", "Practices"]]],
-  ["People", [["members", "Members"], ["usawp", "USA Water Polo"], ["teamup", "TeamUp"], ["club", "Club records"]]],
+  ["Deck", [["practices", "Practices"]]],
+  ["Club", [
+    ["members", "Members"],
+    ["usawp", "USA Water Polo"],
+    ["teamup", "TeamUp"],
+    ["club", "Club records"],
+    ["setup", "Setup"],
+  ]],
   ["Money", [["payments", "Payments"], ["reports", "Reports"]]],
-  ["Setup", [["setup", "Setup"]]],
 ];
 // Coach tools' code loads only for coaches and admins (when their role is known), or when someone opens coach tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
@@ -959,22 +962,26 @@ function createCoachTools(mods) {
 }
 
 export function coachNav() {
-  /** @param {[string, string]} section @param {string} text */
-  const link = ([k], text) =>
-    h("a", {
-      href: "#coach" + (k === "practices" ? "" : "/" + k),
-      "aria-current": S.coachTab === k ? "page" : null,
-      text,
-    });
   const clubOn = featureOn("voting_standing") || featureOn("compliance_tracker");
   return h(
     "nav",
     { class: "tabs coach-tabs", "aria-label": "Coach tools" },
     COACH_GROUPS.map(([name, sections]) =>
-      sections.length === 1 ? link(sections[0], name) : dropList(
-        name,
-        sections.some(([k]) => k === S.coachTab),
-        sections.filter(([k]) => k !== "club" || clubOn).map((x) => link(x, x[1])),
+      h(
+        "div",
+        { class: "coach-group", role: "group", "aria-label": name },
+        h("span", { class: "coach-group-name", "aria-hidden": true, text: name }),
+        h(
+          "div",
+          { class: "coach-links" },
+          sections.filter(([key]) => key !== "club" || clubOn).map(([key, label]) =>
+            h("a", {
+              href: key === "practices" ? "#coach" : "#coach/" + key,
+              "aria-current": S.coachTab === key ? "page" : null,
+              text: label,
+            })
+          ),
+        ),
       )
     ),
   );
