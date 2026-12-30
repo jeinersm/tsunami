@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, OTHER, practice } = require("../fixtures.cjs");
+const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testSchedule({ browser, base }) {
   let t;
@@ -460,5 +461,57 @@ async function testSchedule({ browser, base }) {
     "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout",
   );
   await done(t);
+
+  const at = (iso) => (p) => p.clock.setFixedTime(new Date(iso));
+  const accent = (p) =>
+    p.locator("header.top").evaluate((header) => {
+      const style = getComputedStyle(header);
+      return {
+        image: style.backgroundImage,
+        size: style.backgroundSize,
+        background: style.backgroundColor,
+        title: getComputedStyle(header.querySelector(".brand")).color,
+      };
+    });
+  let ordinary;
+  for (
+    const [time, june, name] of [
+      ["2027-06-01T06:59:59Z", false, "Pride accent starts at midnight Pacific"],
+      ["2027-06-01T07:00:00Z", true, "Pride accent is a thin stripe on Practices in June"],
+      ["2027-07-01T06:59:59Z", true, "Pride accent stays through June 30 Pacific time"],
+      ["2027-07-01T07:00:00Z", false, "Pride accent ends at midnight Pacific on July 1"],
+    ]
+  ) {
+    t = await page(browser, base, fixtures(), "#practices", "", at(time));
+    await t.p.getByRole("tablist", { name: "Which practices" }).waitFor();
+    const header = await accent(t.p);
+    ordinary ??= header;
+    ok(
+      june
+        ? header.image.includes("linear-gradient") && header.size === "100% 2px" &&
+          header.background === ordinary.background && header.title === ordinary.title
+        : header.image === "none",
+      name,
+    );
+    await done(t);
+  }
+
+  t = await page(browser, base, coachFixtures(), "#training", "", at("2027-06-15T18:00:00Z"));
+  await t.p.locator("#training-hub").waitFor();
+  ok((await accent(t.p)).image.includes("linear-gradient"), "Pride accent also shows on Training in June");
+  await done(t);
+  for (
+    const [hash, ready] of [
+      ["#coach/payments", "nav[aria-label='Coach tools']"],
+      ["#coach/reports", "nav[aria-label='Coach tools']"],
+      ["#account", "#your-data"],
+      ["#safety", "#safety"],
+    ]
+  ) {
+    t = await page(browser, base, coachFixtures(), hash, "", at("2027-06-15T18:00:00Z"));
+    await t.p.locator(ready).waitFor();
+    ok((await accent(t.p)).image === "none", "Pride accent is absent on " + hash + " in June");
+    await done(t);
+  }
 }
 module.exports = { testSchedule };
