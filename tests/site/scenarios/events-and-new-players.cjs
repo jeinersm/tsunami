@@ -72,6 +72,69 @@ async function testEventsAndNewPlayers({ browser, base }) {
   );
   await done(t);
 
+  const checklist = {
+    pool_called_at: null,
+    pool_called_by: null,
+    players_to_tell: 2,
+    players_told: 0,
+    refunds_needed: 1,
+    refunds_sent: 0,
+    refunds_due_cents: 1500,
+  };
+  const coachClosure = coachFixtures({
+    tables: { practices: [practice("p-open", 2)] },
+    poolClosureChecklist: checklist,
+  });
+  coachClosure.tables.profiles[0].role = "coach";
+  t = await page(browser, base, coachClosure, "#practices");
+  await t.p.getByRole("button", { name: /Roster and attendance/ }).click();
+  await t.p.getByRole("button", { name: "Pool closure", exact: true }).click();
+  await t.p.getByRole("button", { name: "Cancel and alert" }).click();
+  const coachList = t.p.getByRole("dialog", { name: "Pool closure checklist" });
+  await coachList.getByText("0 of 2 notified. Contact the rest yourself.").waitFor();
+  ok(
+    await coachList.getByRole("checkbox", { name: "Pool called" }).isEnabled() &&
+      await coachList.getByRole("checkbox").count() === 1 &&
+      await coachList.getByText("0 of 1 complete.").isVisible() && !(await coachList.getByText(/\$15/).count()),
+    "pool closure: canceling opens the staff checklist with one manual step and no refund amounts",
+  );
+  await coachList.getByRole("checkbox", { name: "Pool called" }).check();
+  await coachList.getByText(/Test Coach recorded this/).waitFor();
+  await coachList.getByRole("button", { name: "Close", exact: true }).click();
+  await t.p.getByRole("button", { name: /^Pool closure checklist for/ }).click();
+  await coachList.getByText(/Test Coach recorded this/).waitFor();
+  ok(
+    await coachList.getByRole("checkbox", { name: "Pool called" }).isDisabled() &&
+      t.calls.some((c) => c.name === "staff_mark_pool_called" && c.values.p_practice === "p-open"),
+    "pool closure: the recorded call is shown when a staff member reopens the checklist",
+  );
+  await done(t);
+
+  t = await page(
+    browser,
+    base,
+    coachFixtures({
+      tables: { practices: [practice("p-open", 2, { cancelled: true })] },
+      poolClosureChecklist: checklist,
+    }),
+    "#practices",
+  );
+  await t.p.getByRole("button", { name: /^Pool closure checklist for/ }).click();
+  const adminList = t.p.getByRole("dialog", { name: "Pool closure checklist" });
+  await adminList.getByText("0 of 1 complete. $15 still due.").waitFor();
+  await t.p.evaluate(() => {
+    window.__FIXTURES.poolClosureChecklist.players_told = 2;
+    window.__FIXTURES.poolClosureChecklist.refunds_sent = 1;
+    window.__FIXTURES.poolClosureChecklist.refunds_due_cents = 0;
+  });
+  await adminList.getByRole("button", { name: "Refresh checklist" }).click();
+  await adminList.getByText("2 of 2 notified.", { exact: true }).waitFor();
+  ok(
+    await adminList.getByText("1 of 1 complete.").isVisible() && !(await adminList.getByText(/still due/).count()),
+    "pool closure: admins see amounts still due and refresh shows the recorded deliveries and refunds",
+  );
+  await done(t);
+
   // 12. Event card for a player: name, tags, dates, and the database's reason they cannot sign up.
   const ev = practice("p-event", 10, {
     kind: "event",

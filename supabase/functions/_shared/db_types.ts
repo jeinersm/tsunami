@@ -370,6 +370,7 @@ export interface DbFunctions {
   refuse_tier_changes_when_off: Record<string, never>;
   rejected_pack_checkouts_settled: { p_purchase: string | null };
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
+  release_tournament_payment_hold: Record<string, never>;
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
@@ -421,6 +422,8 @@ export interface DbFunctions {
   staff_check_in: { p_signup: string | null; p_here: boolean | null };
   staff_checkin_code: { p_practice: string | null };
   staff_find_players: { p_query: string | null };
+  staff_mark_pool_called: { p_practice: string | null };
+  staff_pool_closure_checklist: { p_practice: string | null };
   staff_rank: { r: "player" | "coach" | "admin" | null };
   staff_referees: { p_practice: string | null };
   staff_roster: { p_practices: string[] | null };
@@ -442,6 +445,7 @@ export interface DbFunctions {
   tournament_extras_feed: Record<string, never>;
   tournament_has_payments: { p_tournament: string | null };
   tournament_join_problem: { p_user: string | null };
+  tournament_player_pay_by: { t: unknown | null; p: unknown | null };
   tournament_published_team: { t: unknown | null; p: unknown | null };
   tournament_refund_refused: { p_payment: string | null; p_try: number | null };
   tournament_refunds_due: { p_payment?: string | null };
@@ -826,6 +830,7 @@ export interface DbFunctionReturns {
   refuse_tier_changes_when_off: unknown;
   rejected_pack_checkouts_settled: boolean | null;
   release_failed_pack_refund: null;
+  release_tournament_payment_hold: unknown;
   release_uncreated_pack_checkout: boolean | null;
   remove_my_pause: Json;
   remove_push_subscription: null;
@@ -877,6 +882,8 @@ export interface DbFunctionReturns {
   staff_check_in: string | null;
   staff_checkin_code: string | null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
+  staff_mark_pool_called: Json;
+  staff_pool_closure_checklist: Json;
   staff_rank: number | null;
   staff_referees: { user_id: string | null; level: string | null }[];
   staff_roster: { signup_id: string | null; practice_id: string | null; user_id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null; role: string | null; status: string | null; place: number | null; paid_via: string | null; owes_cents: number | null; no_show: boolean | null; created_at: string | null; phone: string | null; emergency_name: string | null; emergency_relationship: string | null; emergency_phone: string | null; medical_notes: string | null; usaw_expires: string | null; warning: string | null; no_shows: number | null; birthday_days: number | null; checked_in_at: string | null; team: string | null; walk_in: boolean | null; cohort: string | null; email: string | null; allergies: string | null; staff_note: string | null; usaw_status: string | null; usaw_status_as_of: string | null; cap_numbers: string[] | null; plays_set: boolean | null; plays_hole_d: boolean | null; lefty: boolean | null }[];
@@ -898,6 +905,7 @@ export interface DbFunctionReturns {
   tournament_extras_feed: Json;
   tournament_has_payments: boolean | null;
   tournament_join_problem: string | null;
+  tournament_player_pay_by: string | null;
   tournament_published_team: number | null;
   tournament_refund_refused: null;
   tournament_refunds_due: { payment_id: string | null; payment_intent: string | null; amount_cents: number | null; owed_since: string | null; tries: number | null }[];
