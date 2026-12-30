@@ -147,6 +147,10 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
       rows.includes("Blair Chen,Complimentary (paused),Can vote,") && !rows.includes("Pool Way"),
     "voting lists: the download has names and standing, and no addresses",
   );
+  ok(
+    t.calls.filter((c) => c.name === "coach_log_voting_list_download").at(-1)?.values.p_id === "list-new",
+    "voting lists: a download is noted in the activity log",
+  );
   await voting.getByRole("button", { name: /^Remove the voting list for Annual meeting/ }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Voting list removed.").waitFor();

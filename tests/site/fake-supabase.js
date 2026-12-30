@@ -739,6 +739,7 @@
       }, ...(F.votingLists || [])];
       return "list-new";
     },
+    coach_log_voting_list_download: () => null,
     coach_remove_voting_list: (a) => {
       F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
       return null;

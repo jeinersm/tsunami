@@ -240,6 +240,7 @@ public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
 public.coach_invite_new_player(uuid,uuid) | authenticated | admin,own
+public.coach_log_voting_list_download(uuid) | authenticated | admin,own
 public.coach_new_players() | authenticated | admin
 public.coach_remove_new_player(uuid,boolean) | authenticated | admin,own
 public.coach_set_new_player_host(uuid,uuid) | authenticated | admin,own

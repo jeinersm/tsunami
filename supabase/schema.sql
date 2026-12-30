@@ -3871,6 +3871,24 @@ end;
 $$;
 
 --
+-- Name: coach_log_voting_list_download(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_log_voting_list_download(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare what text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select 'Downloaded the voting list for ' || l.meeting || ', ' || to_char(l.held_on, 'Mon FMDD, YYYY') into what
+    from public.voting_lists l where l.id = p_id;
+  if what is null then raise exception 'That voting list was removed. Reload the page.'; end if;
+  perform public.log_action(auth.uid(), 'details_exported', null, null, what);
+end;
+$$;
+
+--
 -- Name: coach_mark_paid(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -25002,6 +25020,14 @@ GRANT ALL ON FUNCTION public.coach_invite_staff(p_email text, p_role public.app_
 REVOKE ALL ON FUNCTION public.coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_log_voting_list_download(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_log_voting_list_download(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_log_voting_list_download(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_log_voting_list_download(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_mark_paid(p_signup uuid); Type: ACL; Schema: public; Owner: -

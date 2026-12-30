@@ -91,6 +91,7 @@ export interface DbFunctions {
   coach_invite_new_player: { p_user: string | null; p_practice: string | null };
   coach_invite_staff: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
   coach_log_volunteer: { p_user: string | null; p_on: string | null; p_what: string | null; p_shift?: string | null };
+  coach_log_voting_list_download: { p_id: string | null };
   coach_mark_paid: { p_signup: string | null };
   coach_mark_registered: { p_tournament: string | null; p_user: string | null; p_registered: boolean | null };
   coach_mark_tournament_paid: { p_tournament: string | null; p_user: string | null; p_paid?: boolean | null };
@@ -593,6 +594,7 @@ export interface DbFunctionReturns {
   coach_invite_new_player: null;
   coach_invite_staff: string | null;
   coach_log_volunteer: null;
+  coach_log_voting_list_download: null;
   coach_mark_paid: null;
   coach_mark_registered: null;
   coach_mark_tournament_paid: null;

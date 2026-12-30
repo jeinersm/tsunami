@@ -128,4 +128,6 @@ rollback;
 -- ---- Voting rules as settings, and saved voting lists (20270104030000) ----
 \ir db/voting_lists.sql
 
+\ir db/voting_list_downloads.sql
+
 \echo ALL DB TESTS PASSED
