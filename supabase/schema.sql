@@ -3625,9 +3625,9 @@ begin
   end if;
   if i.practice_id = p_practice then raise exception 'They are already invited to that practice.'; end if;
   perform public.withdraw_new_player_invite(p_user);
-  -- The invites table logs this for the activity list.
-  insert into public.invites (practice_id, user_id, invited_by) values (p_practice, p_user, auth.uid())
-    on conflict do nothing;
+  -- Leave an existing practice invite in place, with its original source.
+  insert into public.invites (practice_id, user_id, invited_by, from_new_player_waitlist)
+    values (p_practice, p_user, auth.uid(), true) on conflict do nothing;
   update public.player_intros set practice_id = p_practice where user_id = p_user;
   select st.site_url into address from public.settings st where st.id = 1;
   select nullif(btrim(h.first_name), '') into host from public.profiles h
@@ -15548,7 +15548,7 @@ CREATE FUNCTION public.withdraw_new_player_invite(p_user uuid) RETURNS void
     SET search_path TO ''
     AS $$
   delete from public.invites v using public.player_intros i
-  where i.user_id = p_user and v.user_id = p_user and v.practice_id = i.practice_id
+  where i.user_id = p_user and v.user_id = p_user and v.practice_id = i.practice_id and v.from_new_player_waitlist
     and not exists (select 1 from public.signups g where g.user_id = p_user and g.practice_id = v.practice_id
                       and g.status in ('pending', 'confirmed', 'waitlist'))
 $$;
@@ -17599,8 +17599,15 @@ CREATE TABLE public.invites (
     practice_id uuid NOT NULL,
     user_id uuid NOT NULL,
     invited_by uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    from_new_player_waitlist boolean DEFAULT false NOT NULL
 );
+
+--
+-- Name: COLUMN invites.from_new_player_waitlist; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.invites.from_new_player_waitlist IS 'The new player waitlist created this invite and may withdraw it if the practice is not booked.';
 
 --
 -- Name: membership_checkout_attempts; Type: TABLE; Schema: public; Owner: -

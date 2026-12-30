@@ -10,6 +10,9 @@ alter table public.player_intros
   add column cleared_at timestamptz,
   add column removed_at timestamptz,
   add constraint player_intros_not_own_host check (host_id <> user_id);
+alter table public.invites add column from_new_player_waitlist boolean not null default false;
+comment on column public.invites.from_new_player_waitlist is
+  'The new player waitlist created this invite and may withdraw it if the practice is not booked.';
 drop function public.coach_intros();
 drop function public.coach_welcome_intro(uuid, boolean);
 drop function public.my_intro();
@@ -111,7 +114,7 @@ grant execute on function public.join_new_player_waitlist(text, boolean, text) t
 create function public.withdraw_new_player_invite(p_user uuid) returns void
 language sql security definer set search_path = '' as $$
   delete from public.invites v using public.player_intros i
-  where i.user_id = p_user and v.user_id = p_user and v.practice_id = i.practice_id
+  where i.user_id = p_user and v.user_id = p_user and v.practice_id = i.practice_id and v.from_new_player_waitlist
     and not exists (select 1 from public.signups g where g.user_id = p_user and g.practice_id = v.practice_id
                       and g.status in ('pending', 'confirmed', 'waitlist'))
 $$;
@@ -209,9 +212,9 @@ begin
   end if;
   if i.practice_id = p_practice then raise exception 'They are already invited to that practice.'; end if;
   perform public.withdraw_new_player_invite(p_user);
-  -- The invites table logs this for the activity list.
-  insert into public.invites (practice_id, user_id, invited_by) values (p_practice, p_user, auth.uid())
-    on conflict do nothing;
+  -- Leave an existing practice invite in place, with its original source.
+  insert into public.invites (practice_id, user_id, invited_by, from_new_player_waitlist)
+    values (p_practice, p_user, auth.uid(), true) on conflict do nothing;
   update public.player_intros set practice_id = p_practice where user_id = p_user;
   select st.site_url into address from public.settings st where st.id = 1;
   select nullif(btrim(h.first_name), '') into host from public.profiles h

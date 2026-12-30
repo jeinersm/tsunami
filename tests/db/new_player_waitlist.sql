@@ -172,5 +172,20 @@ reset role;
 select pg_temp.chk('new players: leaving the list deletes what they said and their unused invitation',
   not exists (select 1 from public.player_intros where user_id = :'NP_NEW')
   and not exists (select 1 from public.invites where user_id = :'NP_NEW'));
+-- A practice invitation already sent by a coach belongs to that practice, even if the waitlist uses it.
+update public.practices set cancelled = false where id = :'NP_SAT';
+insert into public.invites (practice_id, user_id, invited_by) values (:'NP_NEXT', :'NP_OTHER', :'NP_ADMIN');
+set role authenticated;
+select pg_temp.as_user(:'NP_OTHER');
+select public.join_new_player_waitlist('new', false, '');
+select pg_temp.as_user(:'NP_ADMIN');
+select public.coach_invite_new_player(:'NP_OTHER', :'NP_NEXT');
+select public.coach_invite_new_player(:'NP_OTHER', :'NP_SAT');
+select public.coach_remove_new_player(:'NP_OTHER', true);
+reset role;
+select pg_temp.chk('new players: replacing and removing a waitlist invite keeps the separate practice invitation',
+  (select array_agg(practice_id) = array[:'NP_NEXT'::uuid]
+    from public.invites where user_id = :'NP_OTHER'));
+
 select pg_temp.as_user(null);
 rollback;
