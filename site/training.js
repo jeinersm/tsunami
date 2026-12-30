@@ -17,7 +17,7 @@ const CARDS = [
   {
     href: "#sets",
     title: "Swim sets & dryland",
-    desc: "Pool-deck conditioning sets, dryland circuits, the practice drill bank, and a deck timer.",
+    desc: "Pool-deck conditioning sets, dryland circuits, drills, scrimmage rules, and a deck timer.",
   },
   {
     href: "#new-player",

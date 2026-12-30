@@ -53,10 +53,12 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   - **Dropping out**: for a set price, through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's coach tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
-  swim sets and drills, and the plays, in the order you'll run them. Players see a line about it on the practice's card
+  swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Players see a line about it on the practice's card
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.
+- **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
+  pass goals counting double. Anyone can read them, with no connection too, and a coach can put one in a plan.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
   editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs

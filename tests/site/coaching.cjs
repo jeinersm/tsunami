@@ -25,6 +25,35 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
       await sets.getByRole("button", { name: "30 m", exact: true }).getAttribute("aria-pressed") === "true",
     "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",
   );
+  await sets.getByRole("button", { name: "Scrimmage rules" }).click();
+  ok(
+    await sets.locator(".set-card").count() === 10 &&
+      await sets.getByRole("heading", { name: "Skip pass goals count double" }).isVisible() &&
+      await sets.getByText("Pick one rule and tell both teams").isVisible() &&
+      !await sets.getByRole("group", { name: "Pool length" }).count(),
+    "scrimmage rules: ten cards, with no pool length to choose",
+  );
+  await done(t);
+
+  // A coach puts a rule in the plan, and it reads as a scrimmage rule among the sets.
+  const plan = {
+    ...coachOnly(),
+    plays: [],
+    plans: {},
+    skills: { skills: [], statuses: {}, notes: {} },
+  };
+  const soon = new Date(Date.now() + 20 * 60_000).toISOString(), later = new Date(Date.now() + 140 * 60_000);
+  plan.tables.practices.push(practice("p-rule", 0, { starts_at: soon, ends_at: later.toISOString() }));
+  t = await page(browser, base, plan, "#plan/p-rule");
+  await t.p.getByRole("button", { name: "Make a plan" }).click();
+  await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
+  await t.p.getByRole("dialog").getByLabel("Scrimmage: No shot until set touches it").check();
+  await t.p.getByRole("button", { name: "Save plan" }).click();
+  await t.p.locator("#plan-sets").getByRole("heading", { name: "Scrimmage: No shot until set touches it" }).waitFor();
+  ok(
+    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "scrim-set",
+    "scrimmage rules: a coach adds one to a practice plan",
+  );
   await done(t);
 
   // The deck timer. The clock is moved forward rather than waited for.

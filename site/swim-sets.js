@@ -1,5 +1,5 @@
 // @ts-check
-// Swim sets and dryland: pool-deck cards readable at arm's length and cached offline.
+// Swim sets, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
@@ -242,9 +242,114 @@ const GROUPS = [
       },
     ],
   },
+  {
+    id: "scrimmage",
+    label: "Scrimmage rules",
+    hint: "Pick one rule and tell both teams before the first sprint.",
+    sets: [
+      {
+        id: "scrim-first-goal",
+        title: "Your first goal counts double",
+        time: "Works on spreading the shots around",
+        steps: [
+          "Each player's first goal of the scrimmage is worth 2. After that, their goals are worth 1.",
+          "Good for a mixed group: teams look for the players who haven't scored yet.",
+        ],
+      },
+      {
+        id: "scrim-everyone",
+        title: "Everyone touches it first",
+        time: "Works on passing and getting open",
+        steps: [
+          "Every field player on the team has to touch the ball before anyone shoots.",
+          "If the other team wins the ball, the count starts over.",
+          "A shot before that is a turnover.",
+        ],
+      },
+      {
+        id: "scrim-names",
+        title: "Say the name, then pass",
+        time: "Works on talking",
+        steps: [
+          "Say the name of the player you're passing to before you let go of the ball.",
+          "A pass without a name is a turnover.",
+          "Do a round of names before you start if there are new players.",
+        ],
+      },
+      {
+        id: "scrim-skip",
+        title: "Skip pass goals count double",
+        time: "Works on moving the goalie",
+        steps: [
+          "A goal is worth 2 if the last pass before the shot skipped at least one teammate on the perimeter.",
+          "Other goals are worth 1.",
+        ],
+      },
+      {
+        id: "scrim-set",
+        title: "No shot until set touches it",
+        time: "Works on entry passes and holding position",
+        steps: [
+          "The ball has to reach set before anyone can shoot.",
+          "Once set has touched it, anyone can shoot for the rest of that possession.",
+          "On a counterattack the rule is off. If you're ahead of the defense, shoot.",
+        ],
+      },
+      {
+        id: "scrim-no-swimming",
+        title: "No swimming with the ball",
+        time: "Works on driving without the ball",
+        steps: [
+          "Past half, you can't swim with the ball. Pass it or shoot it.",
+          "Move by driving, then get the ball back.",
+          "Swimming with it past half is a turnover.",
+        ],
+      },
+      {
+        id: "scrim-counter",
+        title: "Counterattack goals count double",
+        time: "Works on the first strokes after a turnover",
+        steps: [
+          "A goal within 10 seconds of winning the ball is worth 2.",
+          "A coach counts the 10 seconds out loud.",
+          "Other goals are worth 1.",
+        ],
+      },
+      {
+        id: "scrim-20-seconds",
+        title: "20 seconds to shoot",
+        time: "Works on deciding quickly",
+        steps: [
+          "Each possession is 20 seconds. Set the deck timer to 20 s and restart it when the ball changes hands.",
+          "No shot in 20 seconds is a turnover.",
+          "For newer players, start at 30 and work down.",
+        ],
+      },
+      {
+        id: "scrim-press",
+        title: "Press the whole time",
+        time: "Works on defending one-on-one",
+        steps: [
+          "Every defender stays within arm's reach of their player. Nobody drops back to help on set.",
+          "The first time someone drops, remind them. After that, the other team gets a point.",
+          "Switch who guards set every few minutes.",
+        ],
+      },
+      {
+        id: "scrim-6-on-5",
+        title: "Every third possession is 6-on-5",
+        time: "Works on 6-on-5, both ways",
+        steps: [
+          "Every third time a team has the ball, one defender waits in the corner for 20 seconds, then comes back in.",
+          "Count each team's possessions out loud so both sides know when it's coming.",
+          "With fewer players, take one defender out the same way.",
+        ],
+      },
+    ],
+  },
 ];
 
-// Everything a coach can put in a plan: each set, and each drill by itself.
+// Everything a coach can put in a plan: each set, each drill by itself, and each scrimmage rule.
 export const PLAN_ITEMS = GROUPS.flatMap((g) =>
   g.sets.flatMap((s) =>
     s.drills
@@ -258,7 +363,12 @@ export const PLAN_ITEMS = GROUPS.flatMap((g) =>
           steps: [text[0].toUpperCase() + text.slice(1)],
         };
       })
-      : [{ ...s, group: g.label, swim: / yd \/ m/.test(s.time) }]
+      : [{
+        ...s,
+        title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
+        group: g.label,
+        swim: / yd \/ m/.test(s.time),
+      }]
   )
 );
 
@@ -396,6 +506,8 @@ export function swimSetsView({ offline = false } = {}) {
             text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
           }),
         )
+        : active.hint
+        ? h("p", { class: "muted", text: active.hint })
         : null,
       ...active.sets.map((s) => setCard(s, swim)),
     );
