@@ -878,6 +878,21 @@
     report_app_error: () => !F.reportsFull,
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
     coach_refunds_due: () => F.refundsDue || [],
+    staff_pool_closure_checklist: () => {
+      const { refunds_due_cents, ...checklist } = F.poolClosureChecklist;
+      return F.tables.profiles.find((p) => p.id === F.signInAs).role === "admin"
+        ? { ...checklist, refunds_due_cents }
+        : checklist;
+    },
+    staff_mark_pool_called: () => {
+      F.poolClosureChecklist.pool_called_at = new Date().toISOString();
+      F.poolClosureChecklist.pool_called_by = "Test Coach";
+      return rpcs.staff_pool_closure_checklist();
+    },
+    coach_crisis_cancel_practice: (a) => {
+      F.tables.practices.find((p) => p.id === a.p_practice).cancelled = true;
+      return { notified: 2, refunds_queued: 1, signup_ids: [] };
+    },
     coach_edit_practices: (a) => a.p_token ? { count: 1 } : F.scheduleEdit,
     coach_add_practices: (a) => a.p_token ? { count: 1 } : F.scheduleAdd,
     coach_money_checks: () => F.moneyChecks || [],

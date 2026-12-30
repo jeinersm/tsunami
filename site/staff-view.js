@@ -824,6 +824,11 @@ const withCoach =
     ? go(...args)
     : loadCoach().then(() => go(...args), () =>
       toast("Couldn't load coach tools. Check your connection and try again.", true)));
+export const openPoolClosureChecklist = withCoach((p) =>
+  import("./pool-closure-dialog.js?v=__BUILD__").then((m) => m.showPoolClosureChecklist(p, { act, modal })).catch(() =>
+    toast("Couldn't load the pool closure checklist.", true)
+  )
+);
 const cancelPractice = withCoach((p, urgentOnly) => scheduling.cancelPractice(p, urgentOnly));
 export function dismissClubAlert(id) {
   act(() => rpc("coach_dismiss_club_alert", { p_alert: id }), "Pool closure alert dismissed.");

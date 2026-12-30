@@ -53,7 +53,7 @@ import {
   WELCOME,
   welcomeBack,
 } from "./booking.js?v=__BUILD__";
-import { manageBlock, staffBlock } from "./staff-view.js?v=__BUILD__";
+import { manageBlock, openPoolClosureChecklist, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
   dateBox,
   dt,
@@ -717,6 +717,18 @@ export function card(p) {
         }),
       ),
     );
+  }
+  if (p.cancelled && !isEvent(p) && isStaff()) {
+    kids.push(h(
+      "div",
+      { class: "row" },
+      h("button", {
+        class: "btn sm",
+        text: "Pool closure checklist",
+        "aria-label": "Pool closure checklist for " + p.title + " " + dt(p.start),
+        onclick: () => openPoolClosureChecklist(p),
+      }),
+    ));
   }
   if (isAdmin()) {
     kids.push(
