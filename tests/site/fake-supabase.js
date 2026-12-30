@@ -752,10 +752,6 @@
       return null;
     },
     coach_save_tournament_extras: () => null,
-    coach_mark_registered: (a) => {
-      F.tournamentExtras[a.p_tournament].players.find((p) => p.user_id === a.p_user).registered = a.p_registered;
-      return null;
-    },
     team_news_feed: () => (F.teamNews || []),
     coach_post_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };

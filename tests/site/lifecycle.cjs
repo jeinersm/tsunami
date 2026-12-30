@@ -140,7 +140,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   );
   await done(t);
 
-  const extras = (players, registered = false) => ({
+  const extras = (players) => ({
     "igla": {
       divisions: ["rec", "wtnb"],
       silver_needed: true,
@@ -151,7 +151,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
         division: null,
         ride: null,
         housing: null,
-        registered,
+        registered: true,
         silver: false,
         shifts: 1,
       },
@@ -182,11 +182,12 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     ),
     "#tournaments",
   );
-  await t.p.getByText("The host hasn't confirmed you yet.").waitFor();
+  await t.p.getByText("Bring a photo ID.").waitFor();
+  const registrationCopy = /The host has(n't)? confirmed you|You're registered with the organizers/;
   ok(
-    await t.p.getByText("You have a Tsunami spot as a field player.")
-      .isVisible(),
-    "tournament: a Tsunami spot is shown while host confirmation is pending",
+    await t.p.getByText("You have a Tsunami spot as a field player.").isVisible() &&
+      !(await t.p.getByText(registrationCopy).count()),
+    "tournament: a player sees their Tsunami spot without a host status, even with a legacy registration mark",
   );
   await t.p.getByText("Your division and travel").click();
   await t.p.getByLabel("Division").selectOption("wtnb");
@@ -208,27 +209,9 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     browser,
     base,
     withOn(
-      fixtures({ tournaments: [cup], tournamentExtras: extras(null, true) }),
-      "tournaments_igla",
-    ),
-    "#tournaments",
-  );
-  await t.p.getByText("The host has confirmed you.").waitFor();
-  ok(
-    await t.p.getByText("You have a Tsunami spot as a field player.")
-      .isVisible() &&
-      !(await t.p.getByText("The host hasn't confirmed you yet.").count()),
-    "tournament: a confirmed player sees both the Tsunami spot and the host confirmation",
-  );
-  await done(t);
-
-  t = await page(
-    browser,
-    base,
-    withOn(
       fixtures({
         tournaments: [{ ...cup, my_status: "waitlist", my_place: 1 }],
-        tournamentExtras: extras(null, true),
+        tournamentExtras: extras(null),
       }),
       "tournaments_igla",
     ),
@@ -237,10 +220,9 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.getByText("You're number 1 on the field waitlist.").waitFor();
   await t.p.getByText("Bring a photo ID.").waitFor();
   ok(
-    !(await t.p.getByText(
-      /You have a Tsunami spot|The host has(n't)? confirmed you/,
-    ).count()),
-    "tournament: a waitlisted player sees their place without spot or host confirmation",
+    !(await t.p.getByText("You have a Tsunami spot", { exact: false }).count()) &&
+      !(await t.p.getByText(registrationCopy).count()),
+    "tournament: a waitlisted player sees their place",
   );
   await done(t);
 
@@ -263,7 +245,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     },
   ].map((p) => ({
     housing: null,
-    registered: false,
+    registered: p.status === "spot",
     silver: p.user_id === "u-2" ? true : null,
     shifts: 0,
     ...p,
@@ -280,49 +262,41 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     ),
     "#tournaments",
   );
-  await t.p.getByText("Host confirmations (0 of 1)").click();
-  await t.p.getByText(
-    "After the host confirms a player, select Mark host confirmed. Select Undo host confirmed to clear it.",
-  ).waitFor();
-  const markHost = t.p.getByRole("button", { name: "Mark host confirmed for Blair Baker" });
-  const undoHost = t.p.getByRole("button", { name: "Undo host confirmed for Blair Baker" });
-  await markHost.waitFor();
-  ok(await markHost.innerText() === "Mark host confirmed", "tournament extras: the coach can mark host confirmation");
-  await markHost.click();
-  await t.p.getByText("Host confirmations (1 of 1)").waitFor();
-  const list = await flat(t.p.locator("article"));
+  const playerDetails = t.p.locator("details").filter({ hasText: "Player details" });
+  await playerDetails.locator("summary").click();
+  const list = await flat(playerDetails);
   ok(
     /Blair Baker Tsunami spot · Rec · 0 of 2 shifts/.test(list) &&
-      /Casey Lane Interested · Silver not confirmed · 0 of 2 shifts/.test(
-        list,
-      ) &&
-      /Need a ride: Casey Lane/.test(list) &&
-      await undoHost.innerText() === "Undo host confirmed" &&
-      !(await markHost.count()) &&
-      !(await t.p.getByRole("button", { name: /host confirmed for Casey Lane$/ }).count()),
-    "tournament extras: a coach records host confirmation for a player with a Tsunami spot",
+      /Casey Lane Interested · Silver not confirmed · 0 of 2 shifts/.test(list) &&
+      /Need a ride: Casey Lane/.test(list) && /Can drive: Blair Baker/.test(list) &&
+      !(await playerDetails.getByRole("button").count()) &&
+      !(await t.p.getByText(/Host confirmations|Registration \(/).count()),
+    "tournament extras: coaches see player details and rides without registration controls",
   );
-  await undoHost.click();
-  await t.p.getByText("Host confirmations (0 of 1)").waitFor();
-  const marks = t.calls.filter((c) => c.name === "coach_mark_registered").map((
-    c,
-  ) => c.values.p_registered);
+  const editExtras = t.p.getByRole("button", { name: "Divisions and travel IGLA Championships" });
+  await editExtras.click();
+  const note = t.p.getByLabel("Note for players (optional)");
+  const help = t.p.getByText("Say how players enter: on their own with the host, or as a Tsunami team.", {
+    exact: true,
+  });
+  const helpId = await help.getAttribute("id");
   ok(
-    marks.join() === "true,false" && await markHost.innerText() === "Mark host confirmed" && !(await undoHost.count()),
-    "tournament extras: a coach can clear the mark",
+    !!helpId && await help.isVisible() && await note.getAttribute("aria-describedby") === helpId,
+    "tournament extras: the coach's note explains the two ways players enter",
   );
-  await t.p.getByRole("button", {
-    name: "Divisions and travel IGLA Championships",
-  }).click();
+  await note.fill("Tsunami enters a team.");
   await t.p.getByLabel("Competitive").check();
   await t.p.getByRole("button", { name: "Save extras" }).click();
   await t.p.getByText("Extras saved.").waitFor();
   const saved = t.calls.find((c) => c.name === "coach_save_tournament_extras").values;
   ok(
     saved.p_divisions.join() === "competitive,rec,wtnb" && saved.p_silver &&
-      saved.p_shifts === 2,
-    "tournament extras: a coach changes the divisions",
+      saved.p_shifts === 2 && saved.p_note === "Tsunami enters a team." &&
+      !t.calls.some((c) => c.name === "coach_mark_registered"),
+    "tournament extras: the coach saves changes to divisions and the tournament note",
   );
+  await editExtras.click();
+  await help.waitFor();
   await done(t);
 
   // The plan page names the practice lead and shows the pool's notes and the month's focus.

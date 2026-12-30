@@ -1,6 +1,6 @@
 // @ts-check
-// Tournament extras: divisions, USA Water Polo Silver, volunteer shifts, travel and host confirmation.
-// The registration flag records the host's confirmation. An admin enables extras in Setup, Features.
+// Tournament extras: divisions, USA Water Polo Silver, volunteer shifts and travel.
+// An admin enables extras in Setup, Features.
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -85,21 +85,15 @@ export function myExtras(tournament, x, act) {
   ];
 }
 
-// The coach's list shows Tsunami spots and lets staff record a confirmation from the host.
-export function coachExtras(tournament, x, act) {
+// The coach's list shows where players stand and what they need.
+export function coachExtras(tournament, x) {
   if (!x?.players?.length) return null;
   const wants = (key, value) => x.players.filter((p) => p[key] === value).map((p) => p.name).join(", ");
   const line = (title, names) => names ? h("p", {}, h("b", { text: title + ": " }), names) : null;
-  const spots = x.players.filter((p) => p.status === "spot");
-  const confirmed = spots.filter((p) => p.registered).length;
   return h(
     "details",
-    { "data-k": "registration:" + tournament.id },
-    h("summary", { text: "Host confirmations (" + confirmed + " of " + spots.length + ")" }),
-    h("p", {
-      class: "muted",
-      text: "After the host confirms a player, select Mark host confirmed. Select Undo host confirmed to clear it.",
-    }),
+    { "data-k": "player-details:" + tournament.id },
+    h("summary", { text: "Player details" }),
     h(
       "div",
       { class: "list" },
@@ -108,7 +102,6 @@ export function coachExtras(tournament, x, act) {
           x.silver_needed && !p.silver ? (p.silver === false ? "Needs Silver" : "Silver not confirmed") : null,
           x.volunteer_shifts > (p.shifts || 0) ? p.shifts + " of " + plural(x.volunteer_shifts, "shift") : null,
         ].filter(Boolean);
-        const confirmationAction = p.registered ? "Undo host confirmed" : "Mark host confirmed";
         return h(
           "div",
           { class: "li" },
@@ -122,24 +115,6 @@ export function coachExtras(tournament, x, act) {
               ),
             }),
           ),
-          p.status === "spot"
-            ? h("button", {
-              class: "btn sm" + (p.registered ? " host-confirmed" : ""),
-              type: "button",
-              text: confirmationAction,
-              "aria-label": confirmationAction + " for " + p.name,
-              onclick: () =>
-                act(
-                  () =>
-                    rpc("coach_mark_registered", {
-                      p_tournament: tournament.id,
-                      p_user: p.user_id,
-                      p_registered: !p.registered,
-                    }),
-                  p.registered ? "Host confirmation cleared." : "Host confirmation saved.",
-                ),
-            })
-            : null,
         );
       }),
     ),
@@ -164,7 +139,9 @@ export function extrasForm(tournament, x, act, close, saved) {
   const [silver, silverRow] = check("Players need USA Water Polo Silver or higher", has.silver_needed);
   const [travel, travelRow] = check("Ask about rides and housing", has.travel);
   const shifts = h("input", { type: "number", min: 0, max: 10, step: 1, value: has.volunteer_shifts });
+  const noteHelpId = "tournament-entry-help-" + tournament.id;
   const note = h("textarea", {
+    "aria-describedby": noteHelpId,
     maxLength: 500,
     rows: 3,
     placeholder: "The Olympic Club enters teams by gender. Talk to a coach about which team fits you.",
@@ -195,6 +172,11 @@ export function extrasForm(tournament, x, act, close, saved) {
     travelRow,
     field("Volunteer shifts each player works this year", shifts),
     field("Note for players (optional)", note),
+    h("small", {
+      id: noteHelpId,
+      class: "muted",
+      text: "Say how players enter: on their own with the host, or as a Tsunami team.",
+    }),
     h(
       "div",
       { class: "row" },

@@ -390,7 +390,7 @@ function moneyBack(tournament) {
 }
 
 // Where the player stands, and the buttons to answer.
-function myAnswer(tournament, act, hostConfirmed) {
+function myAnswer(tournament, act) {
   const { my_answer: answer, my_status: status, my_role: role } = tournament;
   const answerIt = async (next, position) => {
     if (answer === "in" && next !== "in") {
@@ -434,9 +434,6 @@ function myAnswer(tournament, act, hostConfirmed) {
     : null;
   return [
     standing ? h("p", {}, h("b", { text: standing })) : null,
-    status === "spot" && typeof hostConfirmed === "boolean"
-      ? h("p", { text: hostConfirmed ? "The host has confirmed you." : "The host hasn't confirmed you yet." })
-      : null,
     tournament.my_cap ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
     myPayment(tournament, act),
     status === "spot" && tournament.teams_published
@@ -611,7 +608,7 @@ export function tournamentsPage(tournaments, act) {
     const teams = tournament.team_count > 1 && roster.length;
     return [
       tournament.field_cap != null ? coachRoster(tournament, players, act) : null,
-      extras && extrasPage ? extrasPage.coachExtras(tournament, extras[tournament.id], act) : null,
+      extras && extrasPage ? extrasPage.coachExtras(tournament, extras[tournament.id]) : null,
       h(
         "div",
         { class: "row end" },
@@ -707,7 +704,7 @@ export function tournamentsPage(tournaments, act) {
                   [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
               })
               : null,
-            myAnswer(tournament, act, extras?.[tournament.id]?.mine?.registered),
+            myAnswer(tournament, act),
             extras && extrasPage ? extrasPage.myExtras(tournament, extras[tournament.id], act) : null,
             isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
           );

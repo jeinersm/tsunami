@@ -183,9 +183,10 @@ Migration from TeamUp
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
-  answering In, because the club's USA Water Polo list can be out of date. A Tsunami spot and the host's confirmation
-  are shown separately. A coach selects **Mark host confirmed** after the host confirms the player.
-  **Undo host confirmed** clears the confirmation. The volunteer count is this calendar year's finished shifts.
+  answering In, because the club's USA Water Polo list can be out of date. Players with a spot see that they have a
+  Tsunami spot. The coach uses the tournament note to explain whether players enter with the host on their own or
+  Tsunami enters a team. The app leaves `tournament_player_extras.registered_at` unused. The volunteer count is this
+  calendar year's finished shifts.
 - Tournament payments (James, Dec 26; built Dec 28 in 20261228150000): each player with a spot pays the tournament's
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,

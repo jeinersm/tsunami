@@ -92,8 +92,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **New player introductions** (off until an admin turns them on): players who haven't been to a practice can say hello.
   Members lists them, Tsunami Swim members first, with a button to mark each one welcomed.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
-  rides and housing, and host confirmations. After the host confirms a player, select **Mark host confirmed**.
-  Select **Undo host confirmed** to clear the confirmation.
+  rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
+  **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off:

@@ -101,7 +101,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
       await mine.getByRole("button", { name: "In", exact: true }).getAttribute(
           "aria-pressed",
         ) === "true" &&
-      !(await answers.p.getByText(/The host has(n't)? confirmed you/).count()),
+      !(await answers.p.getByText(/The host has(n't)? confirmed you|You're registered with the organizers/).count()),
     "tournaments: a player answers In and sees their Tsunami spot with tournament extras off",
   );
   await mine.getByRole("button", { name: "Out" }).click();
