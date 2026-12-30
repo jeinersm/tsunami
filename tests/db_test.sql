@@ -85,5 +85,6 @@ select pg_temp.as_user(null);
 rollback;
 
 \ir db/tournament_individual_entry.sql
+\ir db/tournament_team_cost.sql
 
 \echo ALL DB TESTS PASSED
