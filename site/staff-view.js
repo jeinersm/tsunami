@@ -644,6 +644,7 @@ function addedMessage(r) {
     membership: who + ". Covered by their membership" + (r.plan ? " (" + r.plan + ")" : "") + ".",
     comp: who + " (Complimentary).",
     credit: who + ". Used one of their credits.",
+    credit_account: who + ". Paid from their account credit.",
     free: who + ". No charge.",
     manual: who + ", marked paid.",
     owe: who + ". They owe " + money(r.amount) +

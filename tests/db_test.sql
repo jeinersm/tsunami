@@ -128,4 +128,7 @@ rollback;
 -- ---- Voting rules as settings, and saved voting lists (20270104030000) ----
 \ir db/voting_lists.sql
 
+-- ---- Account credit on spots staff settle, and spots still owed for (20270104040000) ----
+\ir db/credit_and_owed_spots.sql
+
 \echo ALL DB TESTS PASSED

@@ -144,6 +144,9 @@ Migration from TeamUp
 - Refunds (`cancel_signup_db`): full until `full_refund_by`, `late_refund_pct` until `cancel_by`, then none; a coach
   removal or practice cancellation refunds in full; `refund_policy = 'none'` events refund nothing. What is owed is saved
   with the cancellation and sent from `refunds_due()`, so every caller can be repeated safely.
+- A player can't cancel a spot they still owe for. They pay it, or a coach takes them off or waives it.
+- Account credit put toward a spot counts when staff settle it: the player owes, or is marked paid for, only the rest.
+  Credit that isn't needed goes back to their balance, and canceling a spot marked paid returns it by the rules above.
 - A practice the club cancels stays on the schedule of each player who had a spot or waitlist place, until it would have
   ended or their card refund arrives. It says where that player's own payment is: on its way, refunded, not through yet,
   given as account credit, or back on their membership. Nobody else sees it, and it never speaks for other players.
