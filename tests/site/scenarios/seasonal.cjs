@@ -112,8 +112,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 12 && !broken.length,
-    "seasonal: all 12 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 14 && !broken.length,
+    "seasonal: all 14 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 

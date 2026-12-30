@@ -28,17 +28,23 @@
 .narwhal.crown{background-image:url("seasonal/narwhal-crown.svg")}
 
 /* Holidays dress the header only. Folsom and Halloween darken it, so they give way to Olympic Club orange (dress). */
-:is(.trans-day,.rainbow) header.top::after{content:"";display:block;height:10px}
+/* These three are tall, so the header scrolls away with the page on every screen, as it always does on a phone. */
+:is(.trans-day,.folsom,.ribbon) header.top{position:relative}
+.rainbow header.top::after{content:"";display:block;height:10px}
+.trans-day header.top::after{content:"";display:block;height:50px}
 .trans-day header.top::after{background:linear-gradient(#5bcefa 20%,#f5a9b8 20% 40%,#fff 40% 60%,#f5a9b8 60% 80%,#5bcefa 80%)}
 .rainbow header.top::after{background:linear-gradient(90deg,#e54a44 16.67%,#f28a37 16.67% 33.33%,#f0cb4b 33.33% 50%,#5aae6e 50% 66.67%,#438bc9 66.67% 83.33%,#8d61bd 83.33%)}
-:is(.eurovision,.folsom,.halloween,.easter,.ribbon) header.top::after{content:"";display:block;height:21px}
+:is(.eurovision,.halloween,.easter) header.top::after{content:"";display:block;height:21px}
 .eurovision header.top::after{background:url("seasonal/sequins-gold.svg") repeat-x center/auto 21px}
-.folsom header.top{--head:#141414;--head-ink:#fff;--head-muted:#cfcfcf}
-.folsom header.top::after{background:url("seasonal/studs.svg") repeat-x center}
+.folsom header.top{--head:#141414;--head-ink:#fff;--head-muted:#f2f2f2;text-shadow:0 1px 3px #000,0 0 6px #000}
+.folsom header.top :is(.mebtn,.mebtn *){text-shadow:none}
+/* Grained black leather with a shine across it, and a stitched, buckled belt along the bottom. */
+.folsom header.top{background:linear-gradient(115deg,#0000 15%,#ffffff24 32%,#0000 48%,#0000 62%,#ffffff1f 78%,#0000 92%),url("seasonal/leather.webp") center/200px}
+.folsom header.top::after{content:"";display:block;height:58px;background:url("seasonal/buckle.svg") no-repeat center,url("seasonal/belt.svg") repeat-x center,linear-gradient(#0000 7px,#ffffff52 7px,#ffffff2b 14px,#ffffff0f 32px,#00000080 51px,#0000 51px),url("seasonal/leather.webp") center/200px}
 .halloween header.top{--head:#1c1210;--head-ink:#fff;--head-muted:#ffb070}
 .halloween header.top::after{background:url("seasonal/bats.svg") repeat-x center}
 .easter header.top::after{background:url("seasonal/eggs.svg") repeat-x center}
-.ribbon header.top::after{background:url("seasonal/ribbon.svg") no-repeat center}
+.ribbon header.top::after{content:"";display:block;height:92px;background:url("seasonal/ribbon.svg") no-repeat center top}
 
 /* The week after a first practice, pull to refresh is a narwhal. */
 .first-week .tide i{width:112px;background:url("seasonal/narwhal.svg") center/contain no-repeat;-webkit-mask:none;mask:none}
