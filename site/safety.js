@@ -6,6 +6,12 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const USAWP_URL = "https://usawaterpolo.org/safesport";
 const CENTER_URL = "https://uscenterforsafesport.org/report-a-concern/";
+const REPORTS = [
+  "Harassment or unsafe behavior",
+  "A team injury",
+  "Telling other people that someone is gay, trans or living with HIV without their permission",
+  "Using the wrong name or pronouns for someone on purpose",
+];
 // Both are run by LGBTQ people. Their hours change, so the page links to them instead of listing them.
 const LINES = [
   ["Trans Lifeline", "+18775658860", "877-565-8860", "https://translifeline.org/hotline/"],
@@ -29,14 +35,12 @@ function safetyView() {
       "section",
       { class: "panel" },
       h("h2", { text: "Tell the club" }),
-      club ? h("p", { text: "Report harassment, unsafe behavior or a team injury on the club's form." }) : h("p", {
+      h("p", { text: club ? "Use the club's form to report any of these:" : "You can report any of these:" }),
+      h("ul", { class: "plain np-list" }, REPORTS.map((text) => h("li", { text }))),
+      club ? null : h("p", {
         text: S.session
           ? "Talk to a coach or board member you trust."
           : "Sign in to see the club's report form, or talk to a coach.",
-      }),
-      h("p", {
-        text: "You can also report someone for telling other people that someone is gay, trans or living with HIV " +
-          "without their permission, or for using the wrong name or pronouns for someone on purpose.",
       }),
       /^https:\/\//i.test(club || "") ? out(club, "Open the club's report form") : null,
     ),
@@ -55,7 +59,7 @@ function safetyView() {
       "section",
       { class: "panel", id: "support-lines" },
       h("h2", { text: "Talk to someone outside the club" }),
-      h("p", { text: "These phone lines are free and answered by LGBTQ people. They aren't for emergencies." }),
+      h("p", { text: "These phone lines are free and answered by LGBTQ people." }),
       LINES.map(([name, tel, number, site]) =>
         h(
           "div",

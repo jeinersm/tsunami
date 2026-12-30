@@ -45,8 +45,8 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   );
   const safetyText = await t.p.locator("main").innerText();
   ok(
-    /telling other people that someone is gay, trans or living with HIV without their permission/.test(safetyText) &&
-      /using the wrong name or pronouns for someone on purpose/.test(safetyText) &&
+    /Telling other people that someone is gay, trans or living with HIV without their permission/.test(safetyText) &&
+      /Using the wrong name or pronouns for someone on purpose/.test(safetyText) &&
       await t.p.locator("a[href='tel:+18775658860']").isVisible() &&
       await t.p.locator("a[href='tel:+18888434564']").isVisible(),
     "safety: outing and deliberate misgendering can be reported, and two LGBTQ support lines can be called",
