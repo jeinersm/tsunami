@@ -127,6 +127,13 @@ export const FEATURES = [
     on: "Tournaments can have divisions, a USA Water Polo Silver check, volunteer shifts, rides and housing.",
     off: "The extras are hidden. Choices are kept.",
   },
+  {
+    key: "superlatives",
+    group: "Community",
+    name: "Season superlatives",
+    on: "Coaches can start a vote for awards such as Best Speedo. Only players who say yes can be voted for.",
+    off: "The vote and the results are hidden. They are kept.",
+  },
 ];
 
 export function featuresPanel(settings, act) {

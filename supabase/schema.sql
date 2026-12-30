@@ -1233,6 +1233,17 @@ CREATE FUNCTION public.can_see_plays() RETURNS boolean
 $$;
 
 --
+-- Name: can_vote_superlatives(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.can_vote_superlatives(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select not public.is_suspended(p_user) and public.been_to_practice(p_user)
+$$;
+
+--
 -- Name: cancel_practice_db(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8284,7 +8295,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "new_player_dropin_cap": false, "voting_standing": true, "compliance_tracker": true, "club_notices": false,
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
-    "waitlist_intake": false, "tournaments_igla": false}'::jsonb
+    "waitlist_intake": false, "tournaments_igla": false,
+    "superlatives": false}'::jsonb
 $$;
 
 --
@@ -8696,6 +8708,21 @@ begin
   delete from public.player_skill_status where user_id = new.id;
   delete from public.player_skill_notes where player_id = new.id;
   update public.player_skill_notes set author_id = null where author_id = new.id;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_superlatives(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_superlatives() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.superlative_votes where voter = new.id;
+  delete from public.superlative_players where user_id = new.id;
   return new;
 end;
 $$;
@@ -9499,6 +9526,20 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     SET search_path TO ''
     AS $$
   select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
+    select 'Season superlatives' as title, q.opened_at as at, jsonb_build_object('record', 'Season superlatives',
+      'season', q.season, 'taking_part', exists (select 1 from public.superlative_players p
+        where p.season = q.season and p.user_id = auth.uid()),
+      'awards', coalesce((select jsonb_agg(a.title order by a.sort) from public.superlative_winners w
+        join public.superlative_awards a on a.id = w.award_id
+        where w.season = q.season and w.user_id = auth.uid() and q.shared_at is not null), '[]'::jsonb),
+      'votes', coalesce((select jsonb_agg(jsonb_build_object('award', a.title,
+          'for', public.superlative_name(v.choice)) order by a.sort)
+        from public.superlative_votes v join public.superlative_awards a on a.id = v.award_id
+        where v.season = q.season and v.voter = auth.uid()), '[]'::jsonb)) as record
+    from public.superlative_seasons q
+    where exists (select 1 from public.superlative_players p where p.season = q.season and p.user_id = auth.uid())
+      or exists (select 1 from public.superlative_votes v where v.season = q.season and v.voter = auth.uid())
+    union all
     select i.title, i.due_on::timestamptz as at,
       jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
     from public.compliance_items() i where i.person_id = auth.uid()
@@ -13550,6 +13591,30 @@ end;
 $$;
 
 --
+-- Name: set_superlatives_running(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_superlatives_running(p_in boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); s public.superlative_seasons;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select * into s from public.superlative_seasons order by season desc limit 1 for share;
+  if not found then raise exception 'There is no vote right now.'; end if;
+  if not coalesce(p_in, false) then
+    delete from public.superlative_players where season = s.season and user_id = me;
+    return;
+  end if;
+  perform public.require_feature('superlatives', 'Season superlatives');
+  if s.shared_at is not null or s.closes_at <= now() then raise exception 'Voting has ended.'; end if;
+  if not public.can_vote_superlatives(me) then raise exception 'This opens after your first practice.'; end if;
+  insert into public.superlative_players (season, user_id) values (s.season, me) on conflict do nothing;
+end;
+$$;
+
+--
 -- Name: settle_tournament_spot(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13841,6 +13906,20 @@ end;
 $$;
 
 --
+-- Name: staff_end_superlatives(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_end_superlatives() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  update public.superlative_seasons set closes_at = now() where shared_at is null and closes_at > now();
+end;
+$$;
+
+--
 -- Name: staff_find_players(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14001,6 +14080,20 @@ end;
 $$;
 
 --
+-- Name: staff_remove_superlatives(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_remove_superlatives() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  delete from public.superlative_seasons where season = (select max(season) from public.superlative_seasons);
+end;
+$$;
+
+--
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14035,6 +14128,45 @@ begin
   left join lateral (select string_agg(c.notes, E'\n' order by c.name) as notes from teamup.customers c
                      where c.linked_user = s.user_id and nullif(trim(c.notes), '') is not null) tc on true
   where s.practice_id = any (p_practices) and s.status in ('pending', 'confirmed', 'waitlist');
+end;
+$$;
+
+--
+-- Name: staff_save_superlatives(date, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_save_superlatives(p_last_day date, p_titles text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare today date := (now() at time zone 'America/Los_Angeles')::date; s public.superlative_seasons; titles text[];
+  this_season integer := extract(year from today) - case when extract(month from today) = 1 then 1 else 0 end;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  perform public.require_feature('superlatives', 'Season superlatives');
+  if p_last_day is null or p_last_day < today or p_last_day > today + 60 then
+    raise exception 'Pick a last day in the next 60 days.';
+  end if;
+  select array_agg(btrim(t) order by n) into titles from unnest(p_titles) with ordinality x(t, n) where btrim(t) <> '';
+  if coalesce(cardinality(titles), 0) not between 1 and 12 then raise exception 'Add between 1 and 12 awards.'; end if;
+  if exists (select 1 from unnest(titles) t where length(t) > 60) then
+    raise exception 'Keep each award to 60 characters.';
+  end if;
+  insert into public.superlative_seasons (season, closes_at, opened_by) values (this_season, now(), auth.uid())
+    on conflict (season) do nothing;
+  select * into s from public.superlative_seasons where season = this_season for update;
+  if s.shared_at is not null then raise exception 'The results for % are already shared.', this_season; end if;
+  update public.superlative_seasons set closes_at = (p_last_day + 1)::timestamp at time zone 'America/Los_Angeles'
+    where season = this_season;
+  if titles is distinct from (select array_agg(a.title order by a.sort) from public.superlative_awards a
+                              where a.season = this_season) then
+    if exists (select 1 from public.superlative_votes v where v.season = this_season) then
+      raise exception 'People have voted, so the awards can''t change. You can still change the last day.';
+    end if;
+    delete from public.superlative_awards where season = this_season;
+    insert into public.superlative_awards (season, title, sort)
+      select this_season, t, n from unnest(titles) with ordinality x(t, n);
+  end if;
 end;
 $$;
 
@@ -14106,6 +14238,32 @@ begin
     n := n + 1;
   end loop;
   return n;
+end;
+$$;
+
+--
+-- Name: staff_share_superlatives(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_share_superlatives(p_awards uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare s public.superlative_seasons;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  perform public.require_feature('superlatives', 'Season superlatives');
+  select * into s from public.superlative_seasons order by season desc limit 1 for update;
+  if not found or s.shared_at is not null then raise exception 'There is nothing to share.'; end if;
+  if s.closes_at > now() then raise exception 'Voting is still open.'; end if;
+  insert into public.superlative_winners (award_id, season, user_id)
+    select l.award_id, s.season, l.user_id from public.superlative_leaders(s.season) l
+    where l.award_id = any (p_awards);
+  if not found then raise exception 'Pick at least one award with a winner.'; end if;
+  delete from public.superlative_votes where season = s.season;
+  delete from public.superlative_awards a where a.season = s.season
+    and not exists (select 1 from public.superlative_winners w where w.award_id = a.id);
+  update public.superlative_seasons set shared_at = now() where season = s.season;
 end;
 $$;
 
@@ -14258,6 +14416,73 @@ $$;
 --
 
 COMMENT ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) IS 'For create-checkout: the payment to open Checkout for, or why this player can''t pay now.';
+
+--
+-- Name: superlative_leaders(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.superlative_leaders(p_season integer) RETURNS TABLE(award_id uuid, user_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select x.award_id, x.choice from (
+    select v.award_id, v.choice, count(*) as n, rank() over (partition by v.award_id order by count(*) desc) as place
+    from public.superlative_votes v join public.profiles p on p.id = v.choice and p.closed_at is null
+    where v.season = p_season group by v.award_id, v.choice) x
+  where x.place = 1 and x.n >= 2
+$$;
+
+--
+-- Name: superlative_name(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.superlative_name(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1) || '.' else '' end)
+  from public.profiles p where p.id = p_user
+$$;
+
+--
+-- Name: superlatives_feed(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.superlatives_feed() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); s public.superlative_seasons; staff boolean := public.is_staff();
+  votes boolean; phase text;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('superlatives', 'Season superlatives');
+  votes := public.can_vote_superlatives(me);
+  select * into s from public.superlative_seasons order by season desc limit 1;
+  if not found or not (votes or staff) then return jsonb_build_object('phase', 'none', 'can_vote', votes); end if;
+  phase := case when s.shared_at is not null then 'shared' when s.closes_at > now() then 'open' else 'closed' end;
+  return jsonb_build_object('phase', phase, 'season', s.season, 'closes_at', s.closes_at, 'shared_at', s.shared_at,
+    'can_vote', votes,
+    'in', exists (select 1 from public.superlative_players p where p.season = s.season and p.user_id = me),
+    'players', case when phase = 'open' then coalesce((
+      select jsonb_agg(jsonb_build_object('id', p.user_id, 'name', public.superlative_name(p.user_id))
+        order by public.superlative_name(p.user_id), p.user_id)
+      from public.superlative_players p where p.season = s.season and p.user_id <> me), '[]'::jsonb) end,
+    'voters', case when staff and phase <> 'shared' then
+      (select count(distinct v.voter) from public.superlative_votes v where v.season = s.season) end,
+    'awards', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'title', a.title,
+        'my_vote', (select v.choice from public.superlative_votes v where v.award_id = a.id and v.voter = me),
+        'winners', case
+          when phase = 'shared' then (
+            select coalesce(jsonb_agg(public.superlative_name(w.user_id) order by public.superlative_name(w.user_id)),
+              '[]'::jsonb) from public.superlative_winners w where w.award_id = a.id)
+          when phase = 'closed' and staff then (
+            select coalesce(jsonb_agg(public.superlative_name(l.user_id) order by public.superlative_name(l.user_id)),
+              '[]'::jsonb) from public.superlative_leaders(s.season) l where l.award_id = a.id) end)
+        order by a.sort), '[]'::jsonb)
+      from public.superlative_awards a where a.season = s.season));
+end;
+$$;
 
 --
 -- Name: switch_role(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -15274,6 +15499,35 @@ CREATE FUNCTION public.volunteer_shifts_this_year(p_user uuid) RETURNS integer
     AS $$
   select count(*)::int from public.volunteer_shifts
   where user_id = p_user and done_on >= date_trunc('year', now() at time zone 'America/Los_Angeles')::date
+$$;
+
+--
+-- Name: vote_superlative(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); s public.superlative_seasons;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  perform public.require_feature('superlatives', 'Season superlatives');
+  select x.* into s from public.superlative_seasons x join public.superlative_awards a on a.season = x.season
+    where a.id = p_award for share of x;
+  if not found then raise exception 'That award is gone. Reload the page.'; end if;
+  if s.shared_at is not null or s.closes_at <= now() then raise exception 'Voting has ended.'; end if;
+  if not public.can_vote_superlatives(me) then raise exception 'This opens after your first practice.'; end if;
+  if p_choice is null then
+    delete from public.superlative_votes where award_id = p_award and voter = me;
+    return;
+  end if;
+  if p_choice = me then raise exception 'You can''t vote for yourself.'; end if;
+  perform 1 from public.superlative_players p where p.season = s.season and p.user_id = p_choice for key share;
+  if not found then raise exception 'They''re no longer taking part. Pick someone else.'; end if;
+  insert into public.superlative_votes (award_id, season, voter, choice) values (p_award, s.season, me, p_choice)
+    on conflict (award_id, voter) do update set choice = excluded.choice;
+end;
 $$;
 
 --
@@ -18393,6 +18647,93 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
+-- Name: superlative_awards; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.superlative_awards (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    season integer NOT NULL,
+    title text NOT NULL,
+    sort integer NOT NULL,
+    CONSTRAINT superlative_awards_title_check CHECK (((length(btrim(title)) >= 1) AND (length(btrim(title)) <= 60)))
+);
+
+--
+-- Name: TABLE superlative_awards; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.superlative_awards IS 'Season superlatives. Only functions use it.';
+
+--
+-- Name: superlative_players; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.superlative_players (
+    season integer NOT NULL,
+    user_id uuid NOT NULL,
+    joined_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE superlative_players; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.superlative_players IS 'Season superlatives. Only functions use it.';
+
+--
+-- Name: superlative_seasons; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.superlative_seasons (
+    season integer NOT NULL,
+    closes_at timestamp with time zone NOT NULL,
+    opened_by uuid,
+    opened_at timestamp with time zone DEFAULT now() NOT NULL,
+    shared_at timestamp with time zone,
+    CONSTRAINT superlative_seasons_season_check CHECK (((season >= 2026) AND (season <= 2100)))
+);
+
+--
+-- Name: TABLE superlative_seasons; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.superlative_seasons IS 'Season superlatives. Only functions use it.';
+
+--
+-- Name: superlative_votes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.superlative_votes (
+    award_id uuid NOT NULL,
+    season integer NOT NULL,
+    voter uuid NOT NULL,
+    choice uuid NOT NULL,
+    CONSTRAINT superlative_votes_check CHECK ((voter <> choice))
+);
+
+--
+-- Name: TABLE superlative_votes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.superlative_votes IS 'Season superlatives. Only functions use it.';
+
+--
+-- Name: superlative_winners; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.superlative_winners (
+    award_id uuid NOT NULL,
+    season integer NOT NULL,
+    user_id uuid NOT NULL
+);
+
+--
+-- Name: TABLE superlative_winners; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.superlative_winners IS 'Season superlatives. Only functions use it.';
+
+--
 -- Name: team_news; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19362,6 +19703,48 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_pkey PRIMARY KEY (user_id);
 
 --
+-- Name: superlative_awards superlative_awards_id_season_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_awards
+    ADD CONSTRAINT superlative_awards_id_season_key UNIQUE (id, season);
+
+--
+-- Name: superlative_awards superlative_awards_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_awards
+    ADD CONSTRAINT superlative_awards_pkey PRIMARY KEY (id);
+
+--
+-- Name: superlative_players superlative_players_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_players
+    ADD CONSTRAINT superlative_players_pkey PRIMARY KEY (season, user_id);
+
+--
+-- Name: superlative_seasons superlative_seasons_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_seasons
+    ADD CONSTRAINT superlative_seasons_pkey PRIMARY KEY (season);
+
+--
+-- Name: superlative_votes superlative_votes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_votes
+    ADD CONSTRAINT superlative_votes_pkey PRIMARY KEY (award_id, voter);
+
+--
+-- Name: superlative_winners superlative_winners_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_winners
+    ADD CONSTRAINT superlative_winners_pkey PRIMARY KEY (award_id, user_id);
+
+--
 -- Name: team_news team_news_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20171,6 +20554,42 @@ CREATE INDEX signups_user_idx ON public.signups USING btree (user_id);
 CREATE INDEX staff_notes_updated_by_idx ON public.staff_notes USING btree (updated_by);
 
 --
+-- Name: superlative_awards_season; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_awards_season ON public.superlative_awards USING btree (season, sort);
+
+--
+-- Name: superlative_players_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_players_user ON public.superlative_players USING btree (user_id);
+
+--
+-- Name: superlative_seasons_opened_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_seasons_opened_by ON public.superlative_seasons USING btree (opened_by);
+
+--
+-- Name: superlative_votes_choice; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_votes_choice ON public.superlative_votes USING btree (season, choice);
+
+--
+-- Name: superlative_votes_voter; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_votes_voter ON public.superlative_votes USING btree (voter);
+
+--
+-- Name: superlative_winners_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_winners_user ON public.superlative_winners USING btree (season, user_id);
+
+--
 -- Name: team_news_author_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20445,6 +20864,12 @@ CREATE TRIGGER forget_closed_lifecycle AFTER UPDATE OF closed_at ON public.profi
 --
 
 CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_referee();
+
+--
+-- Name: profiles forget_closed_superlatives; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_superlatives AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_superlatives();
 
 --
 -- Name: settings keep_new_accounts_since; Type: TRIGGER; Schema: public; Owner: -
@@ -21472,6 +21897,69 @@ ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: superlative_awards superlative_awards_season_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_awards
+    ADD CONSTRAINT superlative_awards_season_fkey FOREIGN KEY (season) REFERENCES public.superlative_seasons(season) ON DELETE CASCADE;
+
+--
+-- Name: superlative_players superlative_players_season_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_players
+    ADD CONSTRAINT superlative_players_season_fkey FOREIGN KEY (season) REFERENCES public.superlative_seasons(season) ON DELETE CASCADE;
+
+--
+-- Name: superlative_players superlative_players_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_players
+    ADD CONSTRAINT superlative_players_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: superlative_seasons superlative_seasons_opened_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_seasons
+    ADD CONSTRAINT superlative_seasons_opened_by_fkey FOREIGN KEY (opened_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: superlative_votes superlative_votes_award_id_season_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_votes
+    ADD CONSTRAINT superlative_votes_award_id_season_fkey FOREIGN KEY (award_id, season) REFERENCES public.superlative_awards(id, season) ON DELETE CASCADE;
+
+--
+-- Name: superlative_votes superlative_votes_season_choice_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_votes
+    ADD CONSTRAINT superlative_votes_season_choice_fkey FOREIGN KEY (season, choice) REFERENCES public.superlative_players(season, user_id) ON DELETE CASCADE;
+
+--
+-- Name: superlative_votes superlative_votes_voter_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_votes
+    ADD CONSTRAINT superlative_votes_voter_fkey FOREIGN KEY (voter) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: superlative_winners superlative_winners_award_id_season_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_winners
+    ADD CONSTRAINT superlative_winners_award_id_season_fkey FOREIGN KEY (award_id, season) REFERENCES public.superlative_awards(id, season) ON DELETE CASCADE;
+
+--
+-- Name: superlative_winners superlative_winners_season_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.superlative_winners
+    ADD CONSTRAINT superlative_winners_season_user_id_fkey FOREIGN KEY (season, user_id) REFERENCES public.superlative_players(season, user_id) ON DELETE CASCADE;
+
+--
 -- Name: team_news team_news_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22197,6 +22685,36 @@ ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: superlative_awards; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.superlative_awards ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: superlative_players; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.superlative_players ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: superlative_seasons; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.superlative_seasons ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: superlative_votes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.superlative_votes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: superlative_winners; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.superlative_winners ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: team_news; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -22597,6 +23115,13 @@ GRANT ALL ON FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid) 
 --
 
 REVOKE ALL ON FUNCTION public.can_see_plays() FROM PUBLIC;
+
+--
+-- Name: FUNCTION can_vote_superlatives(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.can_vote_superlatives(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_vote_superlatives(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION cancel_practice_db(p_practice uuid, p_actor uuid); Type: ACL; Schema: public; Owner: -
@@ -24598,6 +25123,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_skills() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_skills() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_superlatives(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_superlatives() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_superlatives() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_tournament_answers(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26116,6 +26648,14 @@ GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO
 GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO authenticated;
 
 --
+-- Name: FUNCTION set_superlatives_running(p_in boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_superlatives_running(p_in boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_superlatives_running(p_in boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_superlatives_running(p_in boolean) TO authenticated;
+
+--
 -- Name: FUNCTION settle_tournament_spot(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26200,6 +26740,14 @@ GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO service_role
 GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO authenticated;
 
 --
+-- Name: FUNCTION staff_end_superlatives(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_end_superlatives() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_end_superlatives() TO service_role;
+GRANT ALL ON FUNCTION public.staff_end_superlatives() TO authenticated;
+
+--
 -- Name: FUNCTION staff_find_players(p_query text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26247,12 +26795,28 @@ GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO service_role;
 GRANT ALL ON FUNCTION public.staff_referees(p_practice uuid) TO authenticated;
 
 --
+-- Name: FUNCTION staff_remove_superlatives(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_remove_superlatives() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_remove_superlatives() TO service_role;
+GRANT ALL ON FUNCTION public.staff_remove_superlatives() TO authenticated;
+
+--
 -- Name: FUNCTION staff_roster(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.staff_roster(p_practices uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.staff_roster(p_practices uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION staff_save_superlatives(p_last_day date, p_titles text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_save_superlatives(p_last_day date, p_titles text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_save_superlatives(p_last_day date, p_titles text[]) TO service_role;
+GRANT ALL ON FUNCTION public.staff_save_superlatives(p_last_day date, p_titles text[]) TO authenticated;
 
 --
 -- Name: FUNCTION staff_set_referee(p_user uuid, p_level text); Type: ACL; Schema: public; Owner: -
@@ -26269,6 +26833,14 @@ GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO aut
 REVOKE ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION staff_share_superlatives(p_awards uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO authenticated;
 
 --
 -- Name: FUNCTION stamp_change(); Type: ACL; Schema: public; Owner: -
@@ -26296,6 +26868,28 @@ GRANT ALL ON FUNCTION public.start_pack_purchase(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) TO service_role;
+
+--
+-- Name: FUNCTION superlative_leaders(p_season integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.superlative_leaders(p_season integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.superlative_leaders(p_season integer) TO service_role;
+
+--
+-- Name: FUNCTION superlative_name(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.superlative_name(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.superlative_name(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION superlatives_feed(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.superlatives_feed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.superlatives_feed() TO service_role;
+GRANT ALL ON FUNCTION public.superlatives_feed() TO authenticated;
 
 --
 -- Name: FUNCTION switch_role(p_signup uuid); Type: ACL; Schema: public; Owner: -
@@ -26598,6 +27192,14 @@ GRANT ALL ON FUNCTION public.valid_video_clip_url(p_url text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.volunteer_shifts_this_year(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.volunteer_shifts_this_year(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION vote_superlative(p_award uuid, p_choice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION apply(p_customer uuid, p_user uuid); Type: ACL; Schema: teamup; Owner: -
@@ -27323,6 +27925,36 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.staff_notes TO service_role;
+
+--
+-- Name: TABLE superlative_awards; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.superlative_awards TO service_role;
+
+--
+-- Name: TABLE superlative_players; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.superlative_players TO service_role;
+
+--
+-- Name: TABLE superlative_seasons; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.superlative_seasons TO service_role;
+
+--
+-- Name: TABLE superlative_votes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.superlative_votes TO service_role;
+
+--
+-- Name: TABLE superlative_winners; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.superlative_winners TO service_role;
 
 --
 -- Name: TABLE team_news; Type: ACL; Schema: public; Owner: -

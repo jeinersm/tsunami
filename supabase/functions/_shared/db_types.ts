@@ -28,6 +28,7 @@ export interface DbFunctions {
   bookings_paused_message: Record<string, never>;
   bootcamp_scheduled: Record<string, never>;
   can_see_health_notes: { p_user: string | null; p_practice?: string | null };
+  can_vote_superlatives: { p_user: string | null };
   cancel_practice_db: { p_practice: string | null; p_actor: string | null };
   cancel_signup_after_checkout_check: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null; p_force_refund: boolean | null };
   cancel_signup_db: { p_signup: string | null; p_actor: string | null; p_force_refund?: boolean | null };
@@ -236,6 +237,7 @@ export interface DbFunctions {
   forget_closed_recurring_checkout: Record<string, never>;
   forget_closed_referee: Record<string, never>;
   forget_closed_skills: Record<string, never>;
+  forget_closed_superlatives: Record<string, never>;
   forget_closed_tournament_answers: Record<string, never>;
   guard_bookings_pause: Record<string, never>;
   guard_features: Record<string, never>;
@@ -412,6 +414,7 @@ export interface DbFunctions {
   set_my_season_match: { p_on: boolean | null };
   set_my_season_notes: { p_on: boolean | null };
   set_my_skill_status: { p_skill: string | null; p_status: string | null };
+  set_superlatives_running: { p_in: boolean | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
   shift_membership_end: { p_user: string | null; p_days: number | null };
   signup_cancellation_matches: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null };
@@ -422,18 +425,25 @@ export interface DbFunctions {
   spots_taken: { p_practice: string | null; p_role: string | null };
   staff_check_in: { p_signup: string | null; p_here: boolean | null };
   staff_checkin_code: { p_practice: string | null };
+  staff_end_superlatives: Record<string, never>;
   staff_find_players: { p_query: string | null };
   staff_first_practice_players: { p_practice: string | null };
   staff_mark_pool_called: { p_practice: string | null };
   staff_pool_closure_checklist: { p_practice: string | null };
   staff_rank: { r: "player" | "coach" | "admin" | null };
   staff_referees: { p_practice: string | null };
+  staff_remove_superlatives: Record<string, never>;
   staff_roster: { p_practices: string[] | null };
+  staff_save_superlatives: { p_last_day: string | null; p_titles: string[] | null };
   staff_set_referee: { p_user: string | null; p_level: string | null };
   staff_set_teams: { p_teams: Json | null; p_expected?: Json | null };
+  staff_share_superlatives: { p_awards: string[] | null };
   stamp_change: Record<string, never>;
   start_pack_purchase: { p_user: string | null };
   start_tournament_payment: { p_user: string | null; p_tournament: string | null };
+  superlative_leaders: { p_season: number | null };
+  superlative_name: { p_user: string | null };
+  superlatives_feed: Record<string, never>;
   switch_role: { p_signup: string | null };
   take_event_shift: { p_shift: string | null; p_take: boolean | null };
   team_news_feed: Record<string, never>;
@@ -464,6 +474,7 @@ export interface DbFunctions {
   user_for_stripe: { p_user: string | null; p_customer: string | null };
   valid_video_clip_url: { p_url: string | null };
   volunteer_shifts_this_year: { p_user: string | null };
+  vote_superlative: { p_award: string | null; p_choice: string | null };
 }
 
 export interface DbFunctionReturns {
@@ -490,6 +501,7 @@ export interface DbFunctionReturns {
   bookings_paused_message: string | null;
   bootcamp_scheduled: boolean | null;
   can_see_health_notes: boolean | null;
+  can_vote_superlatives: boolean | null;
   cancel_practice_db: Json;
   cancel_signup_after_checkout_check: Json;
   cancel_signup_db: Json;
@@ -698,6 +710,7 @@ export interface DbFunctionReturns {
   forget_closed_recurring_checkout: unknown;
   forget_closed_referee: unknown;
   forget_closed_skills: unknown;
+  forget_closed_superlatives: unknown;
   forget_closed_tournament_answers: unknown;
   guard_bookings_pause: unknown;
   guard_features: unknown;
@@ -874,6 +887,7 @@ export interface DbFunctionReturns {
   set_my_season_match: null;
   set_my_season_notes: null;
   set_my_skill_status: null;
+  set_superlatives_running: null;
   shift_counting: string | null;
   shift_membership_end: null;
   signup_cancellation_matches: boolean | null;
@@ -884,18 +898,25 @@ export interface DbFunctionReturns {
   spots_taken: number | null;
   staff_check_in: string | null;
   staff_checkin_code: string | null;
+  staff_end_superlatives: null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
   staff_first_practice_players: { user_id: string | null }[];
   staff_mark_pool_called: Json;
   staff_pool_closure_checklist: Json;
   staff_rank: number | null;
   staff_referees: { user_id: string | null; level: string | null }[];
+  staff_remove_superlatives: null;
   staff_roster: { signup_id: string | null; practice_id: string | null; user_id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null; role: string | null; status: string | null; place: number | null; paid_via: string | null; owes_cents: number | null; no_show: boolean | null; created_at: string | null; phone: string | null; emergency_name: string | null; emergency_relationship: string | null; emergency_phone: string | null; medical_notes: string | null; usaw_expires: string | null; warning: string | null; no_shows: number | null; birthday_days: number | null; checked_in_at: string | null; team: string | null; walk_in: boolean | null; cohort: string | null; email: string | null; allergies: string | null; staff_note: string | null; usaw_status: string | null; usaw_status_as_of: string | null; cap_numbers: string[] | null; plays_set: boolean | null; plays_hole_d: boolean | null; lefty: boolean | null }[];
+  staff_save_superlatives: null;
   staff_set_referee: null;
   staff_set_teams: number | null;
+  staff_share_superlatives: null;
   stamp_change: unknown;
   start_pack_purchase: Json;
   start_tournament_payment: Json;
+  superlative_leaders: { award_id: string | null; user_id: string | null }[];
+  superlative_name: string | null;
+  superlatives_feed: Json;
   switch_role: unknown;
   take_event_shift: null;
   team_news_feed: Json;
@@ -926,4 +947,5 @@ export interface DbFunctionReturns {
   user_for_stripe: string | null;
   valid_video_clip_url: boolean | null;
   volunteer_shifts_this_year: number | null;
+  vote_superlative: null;
 }

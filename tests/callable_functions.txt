@@ -231,3 +231,10 @@ public.coach_volunteer_record(date,date) | authenticated | admin
 public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
+public.set_superlatives_running(boolean) | authenticated | own
+public.staff_end_superlatives() | authenticated | coach
+public.staff_remove_superlatives() | authenticated | coach
+public.staff_save_superlatives(date,text[]) | authenticated | coach,own
+public.staff_share_superlatives(uuid[]) | authenticated | coach
+public.superlatives_feed() | authenticated | coach,own
+public.vote_superlative(uuid,uuid) | authenticated | own

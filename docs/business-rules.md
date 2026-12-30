@@ -127,6 +127,12 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
+- **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
+  and choose the awards and the last day; in January it is for the season that just ended. Players who have been to a
+  practice can vote, once for each award and not for themselves, and only for players who said yes. An award needs 2
+  votes for the same player, and a tie goes to everyone in it. The app shows no one the votes: coaches see how many
+  people voted, then the winners once voting ends. A coach shares the awards they choose, which deletes the votes. A
+  winner can take their name off at any time.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,

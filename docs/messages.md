@@ -377,6 +377,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Two-step sign-in done. Coach tools are open. _(staff-view.js)_
 - Waived. _(staff-view.js)_
 - to their _(staff-view.js)_
+- Changes saved. _(superlatives.js)_
+- Results shared. _(superlatives.js)_
+- Superlatives deleted. _(superlatives.js)_
+- Teammates can vote for you. _(superlatives.js)_
+- Vote removed. _(superlatives.js)_
+- Vote saved. _(superlatives.js)_
+- Voting has ended. _(superlatives.js)_
+- Voting is open. _(superlatives.js)_
+- Your name is off the list. _(superlatives.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_
@@ -459,6 +468,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
 - Remove …? _(staff-view.js, tournaments.js)_
+- Any award you won disappears for everyone. _(superlatives.js)_
+- Delete the … superlatives? _(superlatives.js)_
+- End voting _(superlatives.js)_
+- End voting now? _(superlatives.js)_
+- Nobody can vote or change a vote after this. _(superlatives.js)_
+- Take my name off _(superlatives.js)_
+- Take your name off? _(superlatives.js)_
+- The awards, votes and results are gone for everyone. _(superlatives.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
@@ -525,5 +542,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Ask an admin if you need access. _(staff-view.js)_
+- No award has 2 votes for the same player. _(superlatives.js)_
+- No results to show. _(superlatives.js)_
+- No teammates have joined yet. Check back in a day or two. _(superlatives.js)_
 - No announcements. Get your gossip on deck. _(team-news.js)_
 - No upcoming tournaments. _(tournaments.js)_

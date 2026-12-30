@@ -15,6 +15,7 @@ const { testNewAccounts } = require("../new-accounts.cjs");
 const { testPracticeLeads } = require("../practice-leads.cjs");
 const { testRosterNames } = require("../roster-names.cjs");
 const { testSafety } = require("../safety.cjs");
+const { testSuperlatives } = require("../superlatives.cjs");
 const { testTournaments } = require("../tournaments.cjs");
 
 async function testClub({ browser, base }) {
@@ -26,6 +27,7 @@ async function testClub({ browser, base }) {
   await testBlocking({ browser, base, page, done, ok, coachFixtures });
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }

@@ -312,28 +312,32 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
   const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
-  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, clubEvents] = await Promise.all([
-    rosterIds.length
-      ? allRows(() =>
-        sb.from("practice_roster").select("*").in("practice_id", rosterIds)
-          .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")
-      ).catch(() => null)
-      : [],
-    ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
-    priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
-    readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
-    ids.length
-      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
-      : [],
-    featureOn("club_notices", settings)
-      ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
-      : null,
-    featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
-      ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
-      : null,
-    readTeamupLink(),
-    readClubEvents(settings),
-  ]);
+  const [rows, myHistory, prices, staff, counts, news, lifecycle, teamupLinked, clubEvents, superlatives] =
+    await Promise.all([
+      rosterIds.length
+        ? allRows(() =>
+          sb.from("practice_roster").select("*").in("practice_id", rosterIds)
+            .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")
+        ).catch(() => null)
+        : [],
+      ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
+      priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
+      readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
+      ids.length
+        ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
+        : [],
+      featureOn("club_notices", settings)
+        ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
+        : null,
+      featureOn("alumni_mode", settings) || featureOn("waitlist_intake", settings)
+        ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render)).catch(() => null)
+        : null,
+      readTeamupLink(),
+      readClubEvents(settings),
+      featureOn("superlatives", settings)
+        ? import("./superlatives.js?v=__BUILD__").then((m) => m.readLine(render)).catch(() => null)
+        : null,
+    ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
   const paidIds = myHistory.filter((s) => s.paid_via === "stripe" && s.stripe_payment_intent).map((s) =>
@@ -372,6 +376,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     news,
     ...clubEvents,
     lifecycle,
+    superlatives,
     mine,
     prices: prices || {},
     practicePayments,
@@ -478,6 +483,12 @@ async function readEventsScreen() {
   eventsPage = feature.eventsPage;
   return { settings, events: await feature.readEvents() };
 }
+let superlativesPage = null;
+async function readSuperlativesScreen() {
+  const [feature, settings] = await Promise.all([import("./superlatives.js?v=__BUILD__"), readSettings()]);
+  superlativesPage = feature.superlativesPage;
+  return { settings, superlativesFeed: await feature.readSuperlatives() };
+}
 // The Account page's sections for features an admin has switched on.
 async function readExtras() {
   const settings = S.settings || await readSettings().catch(() => null);
@@ -573,6 +584,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
         else if (view === "events") data = await readEventsScreen();
+        else if (view === "superlatives") data = await readSuperlativesScreen();
         else if (view === "news") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
@@ -654,6 +666,7 @@ function drawMe(updateInPlace = false) {
       link("#training", "Training"),
       link("#tournaments", "Tournaments"),
       featureOn("club_events") ? link("#events", "Club events") : null,
+      featureOn("superlatives") ? link("#superlatives", "Season superlatives") : null,
       link("#account", "Account and receipts"),
       isStaffRole() ? link("#coach", "Coach tools") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
@@ -733,6 +746,7 @@ const PRIDE_SCREENS = new Set([
   "news",
   "tournaments",
   "events",
+  "superlatives",
 ]);
 function showJunePride() {
   const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
@@ -849,6 +863,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       tournaments: "Loading tournaments…",
       safety: "Loading…",
       events: "Loading events…",
+      superlatives: "Loading superlatives…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -913,6 +928,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? tournamentsPage(S.tournaments || [], act)
     : S.view === "events"
     ? eventsPage(S.events, act, render)
+    : S.view === "superlatives"
+    ? superlativesPage(S.superlativesFeed, act)
     : practicesView();
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1179,6 +1196,7 @@ function route() {
       "tournaments",
       "safety",
       "events",
+      "superlatives",
     ]
       .includes(x)
     ? x

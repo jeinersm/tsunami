@@ -742,6 +742,43 @@
     },
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
+    superlatives_feed: () => F.superlatives || { phase: "none", can_vote: true },
+    set_superlatives_running: ({ p_in }) => {
+      F.superlatives.in = p_in;
+      return null;
+    },
+    vote_superlative: ({ p_award, p_choice }) => {
+      F.superlatives.awards.find((a) => a.id === p_award).my_vote = p_choice;
+      return null;
+    },
+    staff_save_superlatives: (a) => {
+      (F.log = F.log || []).push(["superlatives", a]);
+      if (a.p_titles.length > 12) return { error: { message: "Add between 1 and 12 awards." } };
+      F.superlatives = {
+        phase: "open",
+        can_vote: true,
+        in: false,
+        season: 2026,
+        players: [],
+        voters: 0,
+        closes_at: new Date(Date.parse(a.p_last_day) + 32 * 36e5).toISOString(),
+        awards: a.p_titles.map((title, i) => ({ id: "aw-" + i, title, my_vote: null, winners: null })),
+      };
+      return null;
+    },
+    staff_end_superlatives: () => {
+      F.superlatives.phase = "closed";
+      return null;
+    },
+    staff_share_superlatives: ({ p_awards }) => {
+      const awards = F.superlatives.awards.filter((a) => p_awards.includes(a.id));
+      F.superlatives = { ...F.superlatives, phase: "shared", shared_at: new Date().toISOString(), awards };
+      return null;
+    },
+    staff_remove_superlatives: () => {
+      F.superlatives = null;
+      return null;
+    },
     my_volunteering: () => F.volunteering,
     set_my_abc_certificate: (a) => {
       F.volunteering.abc_cert_expires = a.p_expires;

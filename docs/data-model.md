@@ -64,6 +64,11 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__superlative_awards
+  public__superlative_players
+  public__superlative_seasons
+  public__superlative_votes
+  public__superlative_winners
   public__team_news
   public__tiers
   public__tournament_extras
@@ -180,6 +185,15 @@ erDiagram
   public__profiles ||--o{ public__signups : "user_id"
   public__profiles |o--o{ public__staff_notes : "updated_by"
   public__profiles ||--o{ public__staff_notes : "user_id"
+  public__superlative_seasons ||--o{ public__superlative_awards : "season"
+  public__superlative_seasons ||--o{ public__superlative_players : "season"
+  public__profiles ||--o{ public__superlative_players : "user_id"
+  public__profiles |o--o{ public__superlative_seasons : "opened_by"
+  public__superlative_awards ||--o{ public__superlative_votes : "award_id, season"
+  public__superlative_players ||--o{ public__superlative_votes : "season, choice"
+  public__profiles ||--o{ public__superlative_votes : "voter"
+  public__superlative_awards ||--o{ public__superlative_winners : "award_id, season"
+  public__superlative_players ||--o{ public__superlative_winners : "season, user_id"
   public__profiles |o--o{ public__team_news : "created_by"
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
