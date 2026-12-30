@@ -160,6 +160,10 @@ Migration from TeamUp
   Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
   admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
   is refused by Edge Functions still checking for `coach`.
+- Health notes around practice time (20270101060000): non-admin coaches see a player's `medical_notes` and `allergies`
+  only for practices that player is booked in, from 24 hours before the start to 24 hours after the end. Admins and the
+  player always see them, and emergency contacts stay as they are. The offline check-in copy drops health notes once
+  that window ends.
 - Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
   end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before

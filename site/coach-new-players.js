@@ -105,13 +105,15 @@ function personRow(p, practices, act) {
       h("b", { text: p.name }),
       h("small", { text: facts(p) }),
       p.about ? h("p", { text: p.about }) : null,
-      p.email ? h("a", { class: "link", href: "mailto:" + p.email, text: p.email }) : null,
     ),
     h(
       "div",
       { class: "row" },
       p.stage === "tried" ? [clear, invite] : [invite, clear],
       button(p.host ? "Change host" : "Choose host", () => hostDialog(p, act)),
+      p.email
+        ? h("a", { class: "btn sm", href: "mailto:" + p.email, text: "Email", "aria-label": "Email: " + p.name })
+        : null,
       button("Remove", remove),
     ),
   );
