@@ -134,4 +134,8 @@ rollback;
 -- ---- Fixes from the bug hunt of December 30, 2026 (20270104050000) ----
 \ir db/bug_hunt_fixes.sql
 
+-- ---- Pronouns on practice rosters, by choice (20270105010000) ----
+\i supabase/migrations/20270105010000_pronouns_on_rosters.sql
+\ir db/pronouns_on_rosters.sql
+
 \echo ALL DB TESTS PASSED

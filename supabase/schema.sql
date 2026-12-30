@@ -1845,6 +1845,7 @@ CREATE TABLE public.profiles (
     practice_reminder_hours smallint,
     drag_name text,
     no_check_ins text,
+    pronouns_shown boolean DEFAULT false NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -1875,7 +1876,7 @@ COMMENT ON COLUMN public.profiles.gender IS 'Gender identity in the player''s ow
 -- Name: COLUMN profiles.pronouns; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.pronouns IS 'Pronouns in the player''s own words or choices (several allowed). Player and coaches only.';
+COMMENT ON COLUMN public.profiles.pronouns IS 'Pronouns in the player''s own words or choices (several allowed). Player and coaches only, unless pronouns_shown.';
 
 --
 -- Name: COLUMN profiles.marketing_preference; Type: COMMENT; Schema: public; Owner: -
@@ -1966,6 +1967,12 @@ COMMENT ON COLUMN public.profiles.drag_name IS 'Optional. On practice rosters in
 --
 
 COMMENT ON COLUMN public.profiles.no_check_ins IS 'Asked not to be contacted when they stop coming. Who saved it: the player, or the staff they told. Empty: fine.';
+
+--
+-- Name: COLUMN profiles.pronouns_shown; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.pronouns_shown IS 'The player chose to show their pronouns to teammates on practice rosters. Set by set_pronouns_shown.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -9361,6 +9368,20 @@ end;
 $$;
 
 --
+-- Name: hide_emptied_pronouns(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.hide_emptied_pronouns() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  new.pronouns_shown := false;
+  return new;
+end;
+$$;
+
+--
 -- Name: history_for(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14506,6 +14527,22 @@ end;
 $$;
 
 --
+-- Name: set_pronouns_shown(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_pronouns_shown(p_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  update public.profiles set pronouns_shown = coalesce(p_on, false) where id = auth.uid() and closed_at is null
+    and (p_on is not true or coalesce(btrim(pronouns), '') not in ('', 'Prefer not to answer'));
+  if not found then raise exception 'Add your pronouns to your details first.'; end if;
+end;
+$$;
+
+--
 -- Name: settle_tournament_spot(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19489,7 +19526,11 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
                        FROM public.club_events e
                       WHERE ((e.title ~~* '%splish%'::text) AND (e.cancelled_at IS NULL) AND (e.ends_at > now()) AND ((((e.starts_at AT TIME ZONE 'America/Los_Angeles'::text))::date - ((now() AT TIME ZONE 'America/Los_Angeles'::text))::date) < 7)))) AS "exists")) THEN r.drag_name
             ELSE NULL::text
-        END AS drag_name
+        END AS drag_name,
+        CASE
+            WHEN (pr.kind <> 'event'::text) THEN r.pronouns
+            ELSE NULL::text
+        END AS pronouns
    FROM (( SELECT s.practice_id,
             s.user_id,
             s.role,
@@ -19504,7 +19545,11 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
                     ELSE NULL::bigint
                 END AS place,
             s.created_at,
-            p.drag_name
+            p.drag_name,
+                CASE
+                    WHEN (p.pronouns_shown AND (p.pronouns <> 'Prefer not to answer'::text)) THEN p.pronouns
+                    ELSE NULL::text
+                END AS pronouns
            FROM (public.signups s
              JOIN public.profiles p ON ((p.id = s.user_id)))
           WHERE ((s.status = ANY (ARRAY['confirmed'::public.signup_status, 'waitlist'::public.signup_status])) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now())))
@@ -19516,6 +19561,7 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
             (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
             NULL::bigint AS int8,
             a.starts_at,
+            NULL::text AS text,
             NULL::text AS text
            FROM (teamup.attendances a
              JOIN teamup.customers c ON ((c.email = a.email)))
@@ -22153,6 +22199,12 @@ CREATE TRIGGER profiles_coc_accept AFTER UPDATE OF code_of_conduct_at ON public.
 --
 
 CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.profile_delete_guard();
+
+--
+-- Name: profiles profiles_pronouns_emptied; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_pronouns_emptied BEFORE UPDATE ON public.profiles FOR EACH ROW WHEN ((new.pronouns_shown AND (COALESCE(btrim(new.pronouns), ''::text) = ANY (ARRAY[''::text, 'Prefer not to answer'::text])))) EXECUTE FUNCTION public.hide_emptied_pronouns();
 
 --
 -- Name: profiles reset_closed_member_status; Type: TRIGGER; Schema: public; Owner: -
@@ -26470,6 +26522,13 @@ REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.handle_new_user() TO service_role;
 
 --
+-- Name: FUNCTION hide_emptied_pronouns(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.hide_emptied_pronouns() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.hide_emptied_pronouns() TO service_role;
+
+--
 -- Name: FUNCTION history_for(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -28031,6 +28090,14 @@ GRANT ALL ON FUNCTION public.set_my_season_notes(p_on boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_skill_status(p_skill text, p_status text) TO authenticated;
+
+--
+-- Name: FUNCTION set_pronouns_shown(p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_pronouns_shown(p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_pronouns_shown(p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_pronouns_shown(p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION settle_tournament_spot(); Type: ACL; Schema: public; Owner: -

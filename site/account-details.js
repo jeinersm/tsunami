@@ -506,7 +506,10 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
             : "Fill these in and confirm before signing up.",
         )
         : null,
-      explain("Teammates see only your first name and last initial.", "Only you and the coaches see the rest."),
+      explain(
+        "Teammates see only your first name and last initial.",
+        "Only you and the coaches see the rest, unless you choose to show your pronouns.",
+      ),
       h("p", {
         class: "muted",
         id: "details-step-label",
@@ -828,6 +831,36 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
 
+  // Off until the player turns it on (20270105010000). practice_roster leaves them out otherwise.
+  function pronounsPanel(me) {
+    if (!me?.pronouns || me.pronouns === PNTA) return null;
+    return h(
+      "section",
+      { class: "panel", id: "pronouns-shown" },
+      h("h2", { text: "Pronouns on rosters" }),
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          id: "show_pronouns",
+          checked: !!me.pronouns_shown,
+          "aria-describedby": "show-pronouns-help",
+          onchange: (e) => {
+            const on = e.target.checked;
+            e.target.blur();
+            act(
+              () => rpc("set_pronouns_shown", { p_on: on }),
+              on ? "Teammates can see your pronouns on rosters." : "Only coaches can see your pronouns.",
+            );
+          },
+        }),
+        h("span", { text: "Show teammates my pronouns (" + me.pronouns + ")" }),
+      ),
+      h("small", { id: "show-pronouns-help", class: "muted", text: "Shown next to your name on practice rosters." }),
+    );
+  }
+
   // Optional (20261231130000). The database gives it to teammates only in the week of Splish.
   function dragNamePanel(me) {
     if (!me) return null;
@@ -862,5 +895,13 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
 
-  return { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel, dragNamePanel };
+  return {
+    usawStatusNotice,
+    usawChoiceCard,
+    detailsPanel,
+    agreementsPanel,
+    capNumbersPanel,
+    pronounsPanel,
+    dragNamePanel,
+  };
 }
