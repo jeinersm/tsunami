@@ -57,15 +57,31 @@ export function createCoachCheckin({
   birthdayText,
 }) {
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
+  const HEALTH_WINDOW_MS = 24 * 3600_000;
+  const healthWindowOpen = (p) =>
+    isAdmin() || (now() >= p.start - HEALTH_WINDOW_MS && now() <= p.end + HEALTH_WINDOW_MS);
+  function scrubOfflineHealth(d, t) {
+    if (isAdmin() || !d || !Array.isArray(d.rows) || !d.healthUntil || t <= d.healthUntil) return false;
+    let changed = false;
+    for (const r of d.rows) {
+      if (r.medical_notes || r.allergies) {
+        r.medical_notes = "";
+        r.allergies = "";
+        changed = true;
+      }
+    }
+    return changed;
+  }
   function purgeExpiredIce() {
     try {
       const t = now();
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (!k || !k.startsWith(DECK_SHEET)) continue;
+        if (!k || (!k.startsWith(DECK_SHEET) && !k.startsWith("tsunami_checkin_list_"))) continue;
         try {
           const d = JSON.parse(localStorage.getItem(k) || "null");
           if (!d || !d.expiresAt || t > d.expiresAt) localStorage.removeItem(k);
+          else if (scrubOfflineHealth(d, t)) localStorage.setItem(k, JSON.stringify(d));
         } catch (_) {
           localStorage.removeItem(k);
         }
@@ -86,15 +102,17 @@ export function createCoachCheckin({
   function saveDeckIce(p, going) {
     purgeExpiredIce();
     const expiresAt = Math.min(p.end + 15 * 60_000, now() + 2 * 3600_000);
+    const showHealth = healthWindowOpen(p);
     const payload = {
       title: label(p),
       when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
       expiresAt,
+      healthUntil: p.end + HEALTH_WINDOW_MS,
       rows: going.map((s) => ({
         name: fullName(s),
         role: s.role,
-        medical_notes: s.medical_notes || "",
-        allergies: s.allergies || "",
+        medical_notes: showHealth ? s.medical_notes || "" : "",
+        allergies: showHealth ? s.allergies || "" : "",
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",

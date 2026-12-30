@@ -90,4 +90,8 @@ rollback;
 \i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
 
+-- ---- Health notes only around practice time (20270101030000) ----
+\i supabase/migrations/20270101030000_health_notes_practice_window.sql
+\ir db/health_notes_window.sql
+
 \echo ALL DB TESTS PASSED
