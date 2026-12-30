@@ -22301,6 +22301,7 @@ GRANT ALL ON FUNCTION public.bootcamp_scheduled() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_see_health_notes(p_user uuid, p_practice uuid) TO service_role;
 
 --
 -- Name: FUNCTION can_see_plays(); Type: ACL; Schema: public; Owner: -
