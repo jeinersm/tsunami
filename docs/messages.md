@@ -70,6 +70,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your internet address kept changing while the code was checked (a VPN or iCloud Private Relay can do this). Turn it off for a moment, or try another network, then enter the newest code. _(staff-view.js)_
 - That didn't work. Try again in a minute. _(supabase-client.js)_
 - We couldn't confirm that went through. The page has been refreshed, so check it before trying again. _(supabase-client.js)_
+- Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 
 ## Banners
 
@@ -268,7 +269,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their account credit is now …. _(coach-members.js)_
 - Unused credits taken back. _(coach-members.js)_
 - Done. They see their tools after a refresh and two-step sign-in. _(coach-members.js, coach-setup-club.js)_
-- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
+- Saved. _(coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
 - Tier saved. _(coach-members.js, coach-setup-plans.js)_
 - coach_invite_new_player… is invited. _(coach-new-players.js)_
 - coach_remove_new_player… is back on the list. _(coach-new-players.js)_
@@ -385,6 +386,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Two-step sign-in done. Coach tools are open. _(staff-view.js)_
 - Waived. _(staff-view.js)_
 - to their _(staff-view.js)_
+- Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_

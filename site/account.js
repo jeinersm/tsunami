@@ -17,7 +17,7 @@ export async function readAccount(uid, current, {
   readTeamupLink,
   readPayments,
 }) {
-  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings] =
+  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings, chat] =
     await Promise
       .all([
         readPlans(),
@@ -32,6 +32,12 @@ export async function readAccount(uid, current, {
         readTeamupLink(),
         rpc("my_season").catch(() => null),
         readSettings(),
+        // The WhatsApp invite, which only current members get. Its code loads only for them.
+        rpc("my_team_chat_link").then(async (link) => {
+          if (!link) return null;
+          const { chatPanel } = await import("./team-chat.js?v=__BUILD__");
+          return () => chatPanel(link);
+        }).catch(() => null),
       ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
@@ -44,7 +50,7 @@ export async function readAccount(uid, current, {
     teamupLinked,
     myCode,
     season,
-    accountData: { plans: plans.filter((p) => p.active), terms: terms || {}, hist, credit, pack, payments },
+    accountData: { plans: plans.filter((p) => p.active), terms: terms || {}, hist, credit, pack, payments, chat },
   };
 }
 
@@ -511,6 +517,7 @@ export function createAccount({
       dragNamePanel(me),
       agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
       membershipPanel(context, data),
+      data.chat?.() || null,
       creditPanel(credit),
       packPanel(pack, credit),
       alertsPanel(),

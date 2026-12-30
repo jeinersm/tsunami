@@ -253,6 +253,10 @@ Migration from TeamUp
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
+- Team WhatsApp (James, Dec 30; 20270106090000): current members get the group's invite link after they pay and on their
+  Account page, with a note that the group can see their phone number. A paused membership counts; a blocked player gets
+  nothing. An admin sets the link in Setup. It is in `team_chat`, not `settings`, because every account can read
+  `settings`. The app can't add or remove anyone in WhatsApp, so an admin removes people whose membership ended.
 - New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
   new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
   waitlisted practices count; canceled ones and ones a membership, credit or coach covered don't. Olympic Club,

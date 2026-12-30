@@ -66,6 +66,7 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__team_chat
   public__team_news
   public__tiers
   public__tournament_extras

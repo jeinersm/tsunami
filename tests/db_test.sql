@@ -119,4 +119,6 @@ rollback;
 
 \ir db/new_player_waitlist.sql
 
+\ir db/team_chat_link.sql
+
 \echo ALL DB TESTS PASSED

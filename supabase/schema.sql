@@ -6218,6 +6218,34 @@ end;
 $$;
 
 --
+-- Name: coach_set_team_chat_link(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_team_chat_link(p_url text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare url text := nullif(btrim(p_url), ''); before text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if url !~ '^https://chat\.whatsapp\.com/[^[:space:]]+$' or char_length(url) > 300 then
+    raise exception 'Use a WhatsApp invite link. It starts with https://chat.whatsapp.com/.';
+  end if;
+  select t.invite_url into before from public.team_chat t where t.id = 1 for update;
+  if url is not distinct from before then return; end if;
+  if url is null then
+    delete from public.team_chat where id = 1;
+  else
+    insert into public.team_chat (id, invite_url) values (1, url)
+      on conflict (id) do update set invite_url = excluded.invite_url;
+  end if;
+  perform public.log_action(auth.uid(), 'settings', null, null,
+    case when url is null then 'Removed' when before is null then 'Added' else 'Changed' end
+      || ' the team WhatsApp link');
+end;
+$_$;
+
+--
 -- Name: coach_set_tier(uuid, uuid, date, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6451,6 +6479,20 @@ $$;
 --
 
 COMMENT ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) IS 'Coach-only: a cap number for each player with a spot, and which of their choices it was. Saves nothing.';
+
+--
+-- Name: coach_team_chat_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_team_chat_link() RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return (select t.invite_url from public.team_chat t where t.id = 1);
+end;
+$$;
 
 --
 -- Name: coach_teamup_duplicates(); Type: FUNCTION; Schema: public; Owner: -
@@ -10281,6 +10323,18 @@ begin
       )), '{}'::jsonb) from public.player_skill_notes n where n.player_id = auth.uid())
   );
 end;
+$$;
+
+--
+-- Name: my_team_chat_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_team_chat_link() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select t.invite_url from public.team_chat t
+  where t.id = 1 and public.member_covers(auth.uid(), now()) and not public.is_suspended(auth.uid())
 $$;
 
 --
@@ -19059,6 +19113,23 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
+-- Name: team_chat; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.team_chat (
+    id integer DEFAULT 1 NOT NULL,
+    invite_url text NOT NULL,
+    CONSTRAINT team_chat_invite_url_check CHECK (((invite_url ~ '^https://chat\.whatsapp\.com/[^[:space:]]+$'::text) AND (char_length(invite_url) <= 300))),
+    CONSTRAINT team_chat_one_row CHECK ((id = 1))
+);
+
+--
+-- Name: TABLE team_chat; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.team_chat IS 'The team WhatsApp invite link, or no row. Read it only through my_team_chat_link() and coach_team_chat_link().';
+
+--
 -- Name: team_news; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -20047,6 +20118,13 @@ ALTER TABLE ONLY public.staff_invites
 
 ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: team_chat team_chat_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.team_chat
+    ADD CONSTRAINT team_chat_pkey PRIMARY KEY (id);
 
 --
 -- Name: team_news team_news_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -22947,6 +23025,12 @@ ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: team_chat; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.team_chat ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: team_news; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -24682,6 +24766,14 @@ GRANT ALL ON FUNCTION public.coach_set_staff_note(p_user uuid, p_note text) TO s
 GRANT ALL ON FUNCTION public.coach_set_staff_note(p_user uuid, p_note text) TO authenticated;
 
 --
+-- Name: FUNCTION coach_set_team_chat_link(p_url text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_team_chat_link(p_url text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_team_chat_link(p_url text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_team_chat_link(p_url text) TO authenticated;
+
+--
 -- Name: FUNCTION coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_note text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24728,6 +24820,14 @@ GRANT ALL ON FUNCTION public.coach_staff_invites() TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_team_chat_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_team_chat_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_team_chat_link() TO service_role;
+GRANT ALL ON FUNCTION public.coach_team_chat_link() TO authenticated;
 
 --
 -- Name: FUNCTION coach_teamup_duplicates(); Type: ACL; Schema: public; Owner: -
@@ -25885,6 +25985,14 @@ GRANT ALL ON FUNCTION public.my_season() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_skills() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_skills() TO service_role;
 GRANT ALL ON FUNCTION public.my_skills() TO authenticated;
+
+--
+-- Name: FUNCTION my_team_chat_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_team_chat_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_team_chat_link() TO service_role;
+GRANT ALL ON FUNCTION public.my_team_chat_link() TO authenticated;
 
 --
 -- Name: FUNCTION my_teamup_history(); Type: ACL; Schema: public; Owner: -
@@ -28233,6 +28341,12 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.staff_notes TO service_role;
+
+--
+-- Name: TABLE team_chat; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.team_chat TO service_role;
 
 --
 -- Name: TABLE team_news; Type: ACL; Schema: public; Owner: -

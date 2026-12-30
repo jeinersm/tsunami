@@ -239,3 +239,6 @@ public.join_new_player_waitlist(text,boolean,text) | authenticated | own
 public.leave_new_player_waitlist() | authenticated | own
 public.my_new_player_waitlist() | authenticated | own
 public.my_new_players() | authenticated | own
+public.my_team_chat_link() | authenticated | own
+public.coach_team_chat_link() | authenticated | admin
+public.coach_set_team_chat_link(text) | authenticated | admin,own

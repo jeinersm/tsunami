@@ -545,6 +545,12 @@
       (F.log = F.log || []).push(["save_code", a]);
       return "code-new";
     },
+    my_team_chat_link: () => F.membership?.active ? F.chatLink || null : null,
+    coach_team_chat_link: () => F.chatLink || null,
+    coach_set_team_chat_link: ({ p_url }) => {
+      F.chatLink = p_url || null;
+      return null;
+    },
     my_season: () => F.season || { on: true, milestone: null, recap: null },
     set_my_season_notes: ({ p_on }) => {
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };

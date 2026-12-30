@@ -532,8 +532,11 @@ export async function afterCheckout() {
     );
   } else if (pack && result === "failed") toast("Your pack didn't go through. Try again from your Account page.", true);
   else if (pack) toast("Still confirming your pack. Refresh in a minute; you won't be charged twice.", true);
-  else if (result === "member") toast("Your membership is on. Welcome! Go book a practice.");
-  else if (result === "owed") toast("Got it, thank you! That one's paid.");
+  else if (result === "member") {
+    const link = await rpc("my_team_chat_link").catch(() => null);
+    const chat = link ? await import("./team-chat.js?v=__BUILD__").catch(() => null) : null;
+    if (current() && !chat?.offerChat(link)) toast("Your membership is on. Welcome! Go book a practice.");
+  } else if (result === "owed") toast("Got it, thank you! That one's paid.");
   else if (result === "confirmed") toast("You're in! See you at the pool.");
   else if (member && result === "failed") {
     toast("Your membership payment didn't go through. Try again from your Account page.", true);

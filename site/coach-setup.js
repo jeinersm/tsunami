@@ -7,7 +7,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The Features panel (coach-features.js), read with the rest of Setup.
-let drawFeatures;
+let drawFeatures, drawChat;
 export async function readCoachSetup(current, {
   readSettings,
   readVenues,
@@ -18,7 +18,7 @@ export async function readCoachSetup(current, {
   readEditor,
   byId,
 }) {
-  const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites] = await Promise.all([
+  const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites, chatLink] = await Promise.all([
     readSettings(),
     readVenues(),
     readPlans(),
@@ -27,8 +27,12 @@ export async function readCoachSetup(current, {
     rpc("my_pack").catch(() => null),
     rpc("coach_discount_codes").catch(() => []),
     rpc("coach_staff_invites").catch(() => []),
+    rpc("coach_team_chat_link"),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
+    }),
+    import("./team-chat.js?v=__BUILD__").then((m) => {
+      drawChat = m.chatSetupPanel;
     }),
   ]);
   if (!current()) return {};
@@ -50,6 +54,7 @@ export async function readCoachSetup(current, {
       pack,
       codes: codes || [],
       staffInvites: staffInvites || [],
+      chatLink,
     },
   };
 }
@@ -79,7 +84,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
     draft = null;
   }
 
-  function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites }) {
+  function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites, chatLink }) {
     return [
       pausePanel(settings),
       settingsPanel(settings, pack),
@@ -88,6 +93,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       newAccountsPanel(settings),
       blockedPanel(settings),
       safetyPanel(settings),
+      drawChat(chatLink, act),
       featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
       featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       agreementsAdminPanel(agreements),

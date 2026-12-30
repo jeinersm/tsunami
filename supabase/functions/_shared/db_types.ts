@@ -156,12 +156,14 @@ export interface DbFunctions {
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
   coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
+  coach_set_team_chat_link: { p_url: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
   coach_set_tournament_share: { p_tournament: string | null; p_share_cents: number | null };
   coach_set_tournament_teams: { p_tournament: string | null; p_teams: Json | null };
   coach_spots_held: { p_user: string | null; p_until?: string | null };
   coach_staff_invites: Record<string, never>;
   coach_suggest_tournament_caps: { p_tournament: string | null };
+  coach_team_chat_link: Record<string, never>;
   coach_teamup_duplicates: Record<string, never>;
   coach_teamup_history: { p_customer: string | null };
   coach_teamup_import: { p_kind: string | null; p_rows: Json | null; p_replace?: boolean | null; p_file?: string | null };
@@ -302,6 +304,7 @@ export interface DbFunctions {
   my_profile: Record<string, never>;
   my_season: Record<string, never>;
   my_skills: Record<string, never>;
+  my_team_chat_link: Record<string, never>;
   my_teamup_history: Record<string, never>;
   my_video_clips: Record<string, never>;
   my_volunteering: Record<string, never>;
@@ -638,12 +641,14 @@ export interface DbFunctionReturns {
   coach_set_role: null;
   coach_set_skill_note: null;
   coach_set_staff_note: null;
+  coach_set_team_chat_link: null;
   coach_set_tier: null;
   coach_set_tournament_share: null;
   coach_set_tournament_teams: null;
   coach_spots_held: Json;
   coach_staff_invites: { email: string | null; role: "player" | "coach" | "admin" | null; invited_by_name: string | null; created_at: string | null }[];
   coach_suggest_tournament_caps: Json;
+  coach_team_chat_link: string | null;
   coach_teamup_duplicates: { a: Json | null; b: Json | null; matches: string[] | null; differences: string[] | null; can_merge: boolean | null }[];
   coach_teamup_history: Json;
   coach_teamup_import: Json;
@@ -784,6 +789,7 @@ export interface DbFunctionReturns {
   my_profile: unknown;
   my_season: Json;
   my_skills: Json;
+  my_team_chat_link: string | null;
   my_teamup_history: Json;
   my_video_clips: Json;
   my_volunteering: Json;
