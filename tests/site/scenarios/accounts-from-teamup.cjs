@@ -1,8 +1,9 @@
 // Accounts brought over from TeamUp, agreements, and claiming a spot.
 // Called by smoke.cjs.
-const { done, ok, page } = require("../harness.cjs");
+const { done, ok, page, SCREENS } = require("../harness.cjs");
 const { DETAILS, fixtures, ME, signup, USAW, USAW2 } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
+const { photograph } = require("../screens.cjs");
 
 async function testAccountsFromTeamUp({ browser, base }) {
   let t, added;
@@ -245,6 +246,7 @@ async function testAccountsFromTeamUp({ browser, base }) {
     "tapping a step tab scrolls to the top on a phone and preserves edits made on step 2",
   );
   await t.p.setViewportSize(prevVp);
+  if (SCREENS) await photograph(t.p, SCREENS, "profile-form-step-2"); // the scenario ends elsewhere
   // If Confirm fails because of a field on an earlier step (e.g. missing phone), jump back to that step and show the error there.
   await t.p.locator("#details").getByRole("button", { name: "1. About you" }).click();
   const savedPhone = await t.p.locator("#a_phone").inputValue();
@@ -254,6 +256,7 @@ async function testAccountsFromTeamUp({ browser, base }) {
     (await t.p.locator("#details-step-label").innerText()) === "Step 3 of 3",
     "step 3 shows USA Water Polo and health fields",
   );
+  if (SCREENS) await photograph(t.p, SCREENS, "profile-form-step-3");
   await t.p.getByRole("button", { name: "Confirm my details" }).click();
   await t.p.locator(".fault").getByText(/phone number/).waitFor();
   ok(
