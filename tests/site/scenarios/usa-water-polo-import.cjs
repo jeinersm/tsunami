@@ -243,7 +243,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
     "the preview counts rows with no member number, rows with no name, dates it couldn't read, and memberships that need action",
   );
   ok(
-    /Nothing changes until you press Apply/.test(uwText) &&
+    /These changes aren't saved yet\. Press Apply to save them/.test(uwText) &&
       !/gender/i.test(uwText),
     "nothing changes before Apply, and gender is never shown",
   );
@@ -316,7 +316,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
   );
   await t.p.locator("#uw_answers").getByRole("button", { name: "Undo" })
     .click();
-  await t.p.getByText("Forgotten. Details already filled in stay.").waitFor();
+  await t.p.getByText("Answer removed. Details it filled in are still there.").waitFor();
   ok(
     t.calls.some((c) => c.name === "coach_usawp_undo" && c.values.p_answer === "ans-1"),
     "Undo forgets a remembered answer",
@@ -359,7 +359,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
       "Upload the export again: a newer one was uploaded since.",
     )
       .isVisible() &&
-      /can't be applied anymore/.test(
+      /You can't apply this upload anymore/.test(
         await t.p.locator("#uw_note").innerText(),
       ) &&
       !(await t.p.locator("#uw_preview").count()) &&
@@ -489,7 +489,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
     "a card with two possible matches lists both, each with its own Same person",
   );
   ok(
-    /point at the same player or share a member number, so neither is filled\. Fix the record manually, or leave them for the next import\./
+    /match the same player or have the same member number, so neither was filled in\. Fix the record yourself, or leave them for the next import\./
       .test(await several.innerText()) &&
       /Skipped at Apply: 1 person in a clash with another row in the file \(the same player, or a shared member number\)\./
         .test(await t.p.locator("#uw_preview").innerText()),

@@ -20,12 +20,13 @@ public.accept_agreement(uuid,integer[],boolean) | authenticated | own
 public.bookings_paused_message() | authenticated | public
 public.checkout_status(text,text) | authenticated | own
 public.choose_usawp_membership(text) | authenticated | own
+public.claim_comeback_practice() | authenticated | own
 public.claim_held_spot(uuid) | authenticated | own
 public.claim_open_spot(uuid) | authenticated | own
 public.claim_spot(uuid,text) | authenticated | own
 public.clear_my_discount_code() | authenticated | own
 public.coach_account_credit(uuid) | authenticated | admin
-public.coach_activity(uuid,bigint,integer) | authenticated | coach
+public.coach_activity(uuid,bigint,integer,boolean) | authenticated | coach
 public.coach_add_player(uuid,uuid,text,text) | authenticated | admin,coach,own
 public.coach_add_practices(uuid,time without time zone,time without time zone,integer,integer,date,date,integer[],date[],text) | authenticated | admin
 public.coach_app_errors() | authenticated | coach
@@ -35,6 +36,7 @@ public.coach_attendance_weeks(integer) | authenticated | coach
 public.coach_birthdays(integer) | authenticated | admin
 public.coach_cancel_staff_invite(text) | authenticated | admin,own
 public.coach_change_account_credit(uuid,integer,text) | authenticated | admin,own
+public.coach_comeback_summary() | authenticated | admin
 public.coach_compliance() | authenticated | admin
 public.coach_credit_balances() | authenticated | admin
 public.coach_discount_codes() | authenticated | coach
@@ -44,7 +46,6 @@ public.coach_end_pause(uuid) | authenticated | admin,own
 public.coach_failed_payments(integer) | authenticated | coach
 public.coach_find_walk_in_players(uuid,text) | authenticated | admin
 public.coach_grant_credits(uuid,text[],integer,date,text,text) | authenticated | coach,own
-public.coach_intros() | authenticated | admin
 public.coach_invite_staff(text,public.app_role) | authenticated | admin,own
 public.coach_invite(uuid,text) | authenticated | coach,own
 public.coach_mark_paid(uuid) | authenticated | coach
@@ -65,7 +66,7 @@ public.coach_crisis_cancel_practice(uuid,text,timestamp with time zone,boolean) 
 public.coach_dismiss_club_alert(uuid) | authenticated | coach
 public.coach_money_checks(integer) | authenticated | coach
 public.coach_money_lines(date,date) | authenticated | coach
-public.coach_money_report(date,date) | authenticated | coach
+public.coach_money_report(date,date) | authenticated | admin
 public.coach_owed() | authenticated | coach
 public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
@@ -94,6 +95,7 @@ public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text,date) | authenticated | coach
 public.coach_spots_held(uuid,date) | authenticated | admin
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
+public.coach_set_cohort_days(text,date,date,integer[]) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
 public.coach_set_cleared(uuid,boolean) | authenticated | admin,own
@@ -132,7 +134,6 @@ public.coach_usawp_preview(uuid) | authenticated | coach
 public.coach_usawp_stage(text,jsonb) | authenticated | coach,own
 public.coach_usawp_undo(uuid) | authenticated | coach
 public.coach_waive_owed(uuid) | authenticated | coach
-public.coach_welcome_intro(uuid,boolean) | authenticated | admin,own
 public.confirm_my_profile(jsonb) | authenticated | own
 public.is_admin() | authenticated | own
 public.is_coach() | authenticated | admin
@@ -140,19 +141,21 @@ public.is_staff() | authenticated | own
 public.my_account_closing() | authenticated | own
 public.my_account_credit() | authenticated | own
 public.my_cancellation_quote(uuid) | authenticated | own
+public.my_comeback_practice() | authenticated | own
 public.my_data() | authenticated | own
-public.my_intro() | authenticated | own
 public.my_pause_options() | authenticated | own
 public.my_welcome_back() | authenticated | own
 public.pause_my_membership(date,date) | authenticated | own
 public.remove_my_pause(uuid) | authenticated | own
-public.save_my_intro(text,boolean,text) | authenticated | own
 public.save_my_tournament_extras(uuid,text,text,text) | authenticated | own
 public.set_my_member_status(text) | authenticated | own
 public.admin_grants_by_reason(date,date) | authenticated | admin
 public.admin_treasurer_summary(date,date) | authenticated | admin
 public.admin_deferred_revenue(date) | authenticated | admin
 public.admin_pool_permit_roi(date,date) | authenticated | admin
+public.admin_practice_costs(date,date) | authenticated | admin
+public.admin_remove_practice_cost(uuid) | authenticated | admin,own
+public.admin_save_practice_cost(text,text,integer,text,date) | authenticated | admin,own
 public.answer_tournament(uuid,text,text) | authenticated | own
 public.coach_find_tournament_players(uuid,text) | authenticated | admin,coach
 public.coach_give_tournament_spot(uuid,uuid,text) | authenticated | coach,own
@@ -191,6 +194,7 @@ public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
 public.set_my_discount_code(text) | authenticated | own
+public.set_pronouns_shown(boolean) | authenticated | own
 # What the caller may see on rosters; the practice_roster view runs it as the caller.
 public.roster_access() | authenticated | coach,own
 public.set_my_practice_reminder(integer) | authenticated | own
@@ -200,6 +204,7 @@ public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
 public.staff_find_players(text) | authenticated | coach
+public.staff_log_export(text,uuid,date,date) | authenticated | admin,coach,own
 public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
@@ -224,11 +229,41 @@ public.coach_add_off_stripe(date,text,text,integer,text) | authenticated | admin
 public.coach_cancel_club_event(uuid) | authenticated | coach,own
 public.coach_log_volunteer(uuid,date,text,uuid) | authenticated | coach,own
 public.coach_off_stripe(date,date) | authenticated | admin
+public.coach_players_without_cohort() | authenticated | admin
 public.coach_other_plans(uuid) | authenticated | coach
 public.coach_remove_off_stripe(uuid) | authenticated | admin,own
+public.coach_remove_voting_list(uuid) | authenticated | admin,own
 public.coach_save_club_event(uuid,text,text,text,timestamp with time zone,timestamp with time zone,text,text,boolean,jsonb) | authenticated | coach,own
+public.coach_save_voting_list(text,date,text) | authenticated | admin,own
 public.coach_unlog_volunteer(uuid) | authenticated | coach,own
 public.coach_volunteer_record(date,date) | authenticated | admin
+public.coach_voting_lists() | authenticated | admin
 public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
+public.coach_invite_new_player(uuid,uuid) | authenticated | admin,own
+public.coach_new_players() | authenticated | admin
+public.coach_remove_new_player(uuid,boolean) | authenticated | admin,own
+public.coach_set_new_player_host(uuid,uuid) | authenticated | admin,own
+public.join_new_player_waitlist(text,boolean,text) | authenticated | own
+public.leave_new_player_waitlist() | authenticated | own
+public.my_new_player_waitlist() | authenticated | own
+public.my_new_players() | authenticated | own
+public.set_my_no_check_ins(boolean) | authenticated | own
+public.staff_mark_contacted(uuid,boolean) | authenticated | coach,own
+public.staff_set_no_check_ins(uuid,boolean) | authenticated | coach,own
+public.admin_feedback() | authenticated | admin,own
+public.admin_set_feedback_done(uuid,boolean) | authenticated | admin,own
+public.feedback_readers() | authenticated | own
+public.feedback_pass() | authenticated | own
+public.send_feedback(text,text,boolean,uuid[],uuid) | authenticated | own
+public.set_superlatives_running(boolean) | authenticated | own
+public.staff_end_superlatives() | authenticated | coach
+public.staff_remove_superlatives() | authenticated | coach
+public.staff_save_superlatives(date,text[]) | authenticated | coach,own
+public.staff_share_superlatives(uuid[]) | authenticated | coach
+public.superlatives_feed() | authenticated | coach,own
+public.vote_superlative(uuid,uuid) | authenticated | own
+public.add_award_note(text,text) | authenticated | own
+public.award_jar_feed() | authenticated | own
+public.remove_award_note(uuid) | authenticated | own
