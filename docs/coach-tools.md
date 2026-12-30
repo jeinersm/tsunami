@@ -101,6 +101,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   up to the last import.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
+- **Season superlatives** (account menu; off until an admin turns them on): start a vote, change the last day, end it early,
+  look over the winners and share the ones you choose.
+- **Award jar** (account menu; off until an admin turns it on): read the notes players wrote during the year.
+  Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
@@ -139,6 +143,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   changes the statements), memberships, **discount codes** (% off,
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
+
+**Questions and concerns** (off until an admin turns it on). Members write to the board from the account menu, with or without their name. Admins read the
+messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
+discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
 
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses

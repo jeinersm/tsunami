@@ -105,6 +105,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   compliance_tracker: true,
   club_notices: false,
   incident_reporting: true,
+  member_feedback: false,
   financial_aid_signpost: true,
   new_player_dropin_cap: false,
   attrition_radar: true,
@@ -118,6 +119,8 @@ export const FEATURE_DEFAULTS = Object.freeze({
   waitlist_intake: false,
   tournaments_igla: false,
   comeback_practice: false,
+  superlatives: false,
+  award_jar: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;

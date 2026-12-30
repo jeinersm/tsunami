@@ -138,4 +138,10 @@ rollback;
 \i supabase/migrations/20270105010000_pronouns_on_rosters.sql
 \ir db/pronouns_on_rosters.sql
 
+\ir db/member_feedback.sql
+
+\ir db/season_superlatives.sql
+
+\ir db/award_jar.sql
+
 \echo ALL DB TESTS PASSED
