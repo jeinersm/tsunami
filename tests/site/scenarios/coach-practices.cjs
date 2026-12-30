@@ -6,7 +6,7 @@ const { coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
 
 async function testCoachPractices({ browser, base }) {
   let t;
-  // 10. Coach tools: four tabs; the Practices tab adds a practice.
+  // 10. Coach tools: the Practices screen adds a practice.
   const scheduled = [
     practice("p-open", 2),
     practice("p-past", -4),
@@ -234,25 +234,32 @@ async function testCoachPractices({ browser, base }) {
   t = await page(browser, base, booked, "#coach");
   await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
   const nav = t.p.getByRole("navigation", { name: "Coach tools" });
-  await t.p.setViewportSize({ width: 375, height: 667 });
+  await t.p.setViewportSize({ width: 320, height: 667 });
   ok(
-    await nav.evaluate((el) =>
-      el.children.length === 4 && el.offsetHeight < 60 &&
-      new Set([...el.children].map((x) => Math.round(x.getBoundingClientRect().top))).size === 1
-    ),
-    "coach navigation is four groups in one row on a 375-pixel phone",
+    (await nav.getByRole("group").evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label"))))
+      .join(", ") === "Deck, Club, Money",
+    "coach navigation has three groups in order",
   );
-  const sections = async (group) => {
-    await nav.getByText(group, { exact: true }).click();
-    return (await nav.locator("details[open] a").allInnerTexts()).join(", ");
-  };
+  const sections = async (group) =>
+    (await nav.getByRole("group", { name: group }).getByRole("link").allInnerTexts())
+      .join(", ");
   ok(
-    await sections("People") === "Members, USA Water Polo, TeamUp, Club records" &&
-      await sections("Money") === "Payments, Reports",
-    "a group's other sections open in a list, one list at a time",
+    await sections("Deck") === "Practices" &&
+      await sections("Club") === "Members, USA Water Polo, TeamUp, Club records, Setup" &&
+      await sections("Money") === "Payments, Reports" &&
+      await nav.getByRole("link").evaluateAll((links) =>
+        links.every((link) => {
+          const box = link.getBoundingClientRect();
+          return box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= innerWidth;
+        })
+      ),
+    "every coach navigation link is directly available with a full tap target at 320 pixels",
   );
-  await t.p.keyboard.press("Escape");
-  ok(!(await nav.locator("details[open]").count()), "Escape closes the list");
+  ok(
+    await nav.getByRole("link", { name: "Practices", exact: true }).getAttribute("aria-current") === "page" &&
+      await nav.locator('[aria-current="page"]').count() === 1,
+    "the coach navigation marks the current destination",
+  );
   ok(
     await t.p.getByRole("heading", { name: "Practices and events" })
       .isVisible(),
