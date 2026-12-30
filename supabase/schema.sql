@@ -89,8 +89,8 @@ begin
     where amount_left > 0;
   update public.signups set status = 'cancelled', cancelled_at = now(), late_cancel = false, hold_expires_at = null,
       cancel_reason = 'practice_cancelled',
-      refund_pct = case when status = 'confirmed' and paid_via in ('stripe', 'membership', 'credit', 'credit_account')
-        then 100 end
+      refund_pct = case when status = 'confirmed'
+        and (credit_cents > 0 or paid_via in ('stripe', 'membership', 'credit', 'credit_account')) then 100 end
     where practice_id = p_practice and status in ('pending', 'confirmed', 'waitlist');
   return jsonb_build_object('refunds', refunds);
 end;
@@ -1394,14 +1394,19 @@ begin
   select exists (select 1 from public.profiles where id = p_actor and role = 'admin') into coach;
   if s.user_id <> p_actor and not coach then raise exception 'Not allowed.'; end if;
   if s.status = 'cancelled' then raise exception 'Already canceled.'; end if;
+  if s.user_id = p_actor and not coach and s.status = 'confirmed' and s.owed_since is not null
+    and s.paid_via is null and s.amount_cents > 0 then
+    raise exception 'You owe % for this spot, so you can''t cancel it. Pay it, or ask a coach if it''s wrong.',
+      public.fmt_money(s.amount_cents);
+  end if;
   select * into pr from public.practices where id = s.practice_id for update;
   self := s.user_id = p_actor;
   late := s.status = 'confirmed' and self and now() > pr.full_refund_by;
   pct := case
-    when s.status <> 'confirmed' or coalesce(s.paid_via, '') not in ('stripe', 'membership', 'credit',
-      'credit_account') then null
+    when s.status <> 'confirmed' or (s.credit_cents = 0
+      and coalesce(s.paid_via, '') not in ('stripe', 'membership', 'credit', 'credit_account')) then null
     when not self or (p_force_refund and coach) then 100
-    when s.paid_via in ('stripe', 'membership', 'credit', 'credit_account') and pr.refund_policy = 'none' then 0
+    when pr.refund_policy = 'none' then 0
     when now() <= pr.full_refund_by then 100
     when now() <= pr.cancel_by then case when s.paid_via in ('membership', 'credit') then 100 else pr.late_refund_pct
       end
@@ -1463,6 +1468,10 @@ begin
     end);
   end if;
   select * into pr from public.practices where id = s.practice_id;
+  if s.owed_since is not null and s.paid_via is null and s.amount_cents > 0 then
+    return jsonb_build_object('status', s.status, 'pct', null, 'amount_cents', 0,
+      'text', 'You owe ' || public.fmt_money(s.amount_cents) || ' for this spot, so you can''t cancel it.');
+  end if;
   if s.paid_via = 'teamup' then
     return jsonb_build_object('status', s.status, 'pct', 100, 'amount_cents', 0,
       'text', 'You booked this in TeamUp. Canceling frees your spot. If you paid in TeamUp, ask a coach about a refund.'
@@ -1480,11 +1489,11 @@ begin
     return jsonb_build_object('status', s.status, 'pct', 100, 'amount_cents', 0,
       'text', 'Your membership practice is returned when you cancel.');
   end if;
-  if s.paid_via in ('credit', 'credit_account') then
+  if s.paid_via in ('credit', 'credit_account') or (s.paid_via = 'manual' and s.credit_cents > 0) then
     if pr.refund_policy = 'none' or now() > pr.cancel_by then
       return jsonb_build_object('status', s.status, 'pct', 0, 'amount_cents', 0, 'text',
         case
-          when s.paid_via = 'credit_account' then 'No account credit is returned. Canceling still frees your spot.'
+          when s.paid_via <> 'credit' then 'No account credit is returned. Canceling still frees your spot.'
           when pr.refund_policy = 'none' then 'This event keeps its practice credit when you cancel.'
           else 'This cancellation is after the no-refund cutoff, so the practice credit is used.'
         end);
@@ -2801,7 +2810,7 @@ CREATE FUNCTION public.coach_add_player(p_practice uuid, p_user uuid, p_role tex
     SET search_path TO 'public'
     AS $_$
 declare pr public.practices; p public.profiles; st public.settings; s public.signups; price jsonb; via text;
-        amt int := 0; owed boolean := false; code uuid; credit uuid;
+        amt int := 0; owed boolean := false; code uuid; credit uuid; keep int := 0;
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   if p_how not in ('owe', 'manual', 'waive') then raise exception 'Pick owe, paid another way or no charge.'; end if;
@@ -2845,10 +2854,23 @@ begin
     credit := (price ->> 'credit_id')::uuid;
   end if;
 
+  -- Credit they put toward a held spot counts toward the price. The rest goes back to their balance.
+  if s.credit_cents > 0 then
+    keep := least(s.credit_cents, amt);
+    amt := amt - keep;
+    if s.credit_cents > keep then
+      insert into public.account_credit (user_id, cents, reason, signup_id, note)
+        values (p_user, s.credit_cents - keep, 'returned', s.id, public.session_label(p_practice));
+    end if;
+    if owed and amt = 0 then
+      via := 'credit_account'; owed := false;
+    end if;
+  end if;
+
   if s.id is not null then
     -- On the waitlist, or holding a spot to pay for: this replaces that.
     update public.signups set status = 'confirmed', role = p_role, paid_via = via, amount_cents = amt,
-        credit_id = credit, hold_expires_at = null, owed_since = case when owed then now() end,
+        credit_cents = keep, credit_id = credit, hold_expires_at = null, owed_since = case when owed then now() end,
         discount_code_id = code, added_by = auth.uid()
       where id = s.id returning * into s;
   else
@@ -7881,11 +7903,18 @@ CREATE FUNCTION public.coach_waive_owed(p_signup uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+declare s public.signups;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
-  update public.signups set paid_via = 'free', amount_cents = 0, owed_since = null
-    where id = p_signup and status = 'confirmed' and owed_since is not null and paid_via is null;
+  select * into s from public.signups
+    where id = p_signup and status = 'confirmed' and owed_since is not null and paid_via is null for update;
   if not found then raise exception 'Nothing is owed for that spot.'; end if;
+  if s.credit_cents > 0 then
+    insert into public.account_credit (user_id, cents, reason, signup_id, note)
+      values (s.user_id, s.credit_cents, 'returned', s.id, public.session_label(s.practice_id));
+  end if;
+  update public.signups set paid_via = 'free', amount_cents = 0, credit_cents = 0, owed_since = null
+    where id = p_signup;
 end;
 $$;
 
