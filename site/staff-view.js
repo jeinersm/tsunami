@@ -153,7 +153,7 @@ function twoStepPanel() {
   const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
   const help = explain(
     "Lost your phone? You can set this up again.",
-    "Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here.",
+    "Ask whoever manages the club's Supabase project to remove your two-step sign-in (Authentication, Users, your account). Then set it up again here.",
   );
   if (S.mfa.err) {
     return h(
@@ -1023,7 +1023,7 @@ export function coachView() {
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
       h("p", {
         class: "muted",
-        text: "Rosters, with no-show marking, are under each practice (Roster and attendance).",
+        text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
       }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
@@ -1066,7 +1066,7 @@ export function coachView() {
     ? h(
       "div",
       { class: "banner bad", role: "status" },
-      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }),
+      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " review. " }),
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems }),
     )
     : null;

@@ -39,11 +39,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
 - Use a link that starts with https://. _(coach-setup.js)_
-- Full refunds must end before (or when) refunds end. _(coach-setup.js, practice-scheduling.js)_
+- The full refund cutoff can't be later than the no-refund cutoff. _(coach-setup.js, practice-scheduling.js)_
 - Enter an email. _(coach-teamup.js)_
 - No account with that email yet. They need to sign up first. _(coach-teamup.js)_
 - Pick a record from the list. _(coach-teamup.js)_
-- Publication is still queued. Check the TeamUp import status before trying again. _(coach-teamup.js)_
+- The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - They're connected to two different accounts. Disconnect one first. _(coach-teamup.js)_
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
@@ -62,7 +62,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter your first name. _(sign-in-view.js)_
 - Enter your password. _(sign-in-view.js)_
 - First name _(sign-in-view.js)_
-- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(sign-in-view.js)_
+- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?". _(sign-in-view.js)_
 - Reset code _(sign-in-view.js)_
 - 6-digit code _(staff-view.js)_
 - Enter the 6-digit code from your authenticator app. _(staff-view.js)_
@@ -81,7 +81,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You can't sign up right now. Talk to a coach for help. _(account-membership.js)_
 - Your last payment didn't go through. Stripe will try again, but your membership only covers practices until _(account-membership.js)_
 - Your membership is _(account-membership.js)_
-- Your membership payment didn't go through, so it isn't covering practices right now. Stripe will try again; open Manage billing to update your card or bank account, and it covers practices again as soon as a payment goes through. _(account-membership.js)_
+- Your membership payment didn't go through, so your membership isn't covering practices right now. Open Manage billing to update your card or bank account. Stripe will also try again. Your membership covers practices again once a payment goes through. _(account-membership.js)_
 - day… later. _(account-membership.js)_
 - tomorrow… unless a payment goes through. Open Manage billing to update your card or bank account. _(account-membership.js)_
 - … membership didn't go through, so it hasn't started. Buy it again below with a card or another bank account. _(account-membership.js)_
@@ -138,7 +138,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - We can't reach the server. _(saved-schedule.js)_
 - You're offline. _(saved-schedule.js)_
 - Open Reports _(staff-view.js)_
-- need… a look. _(staff-view.js)_
+- need… review. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
 - Payment missed: _(tournaments.js)_
 
@@ -165,12 +165,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js, staff-view.js)_
 - , … needing attention. _(coach-teamup.js)_
 - Choose only one … report at a time. Nothing was imported. _(coach-teamup.js)_
-- Couldn't confirm the import's status. Check the TeamUp summary before retrying. _(coach-teamup.js)_
+- Couldn't check whether the import finished. Check the TeamUp summary before trying again. _(coach-teamup.js)_
 - Import failed.… Nothing was imported. _(coach-teamup.js)_
-- Import failed.… The live import wasn't changed. _(coach-teamup.js)_
-- Published … _(coach-teamup.js)_
-- TeamUp publication failed. Check the TeamUp summary before trying again. _(coach-teamup.js)_
-- The import is still queued for atomic publication. Check TeamUp before trying again. _(coach-teamup.js)_
+- Import failed.… Your current TeamUp data hasn't changed. _(coach-teamup.js)_
+- Imported … _(coach-teamup.js)_
+- The TeamUp import failed. Check the TeamUp summary before trying again. _(coach-teamup.js)_
+- The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
@@ -284,7 +284,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Canceled. _(coach-setup-club.js)_
 - Pool removed. _(coach-setup-club.js)_
 - Pool saved. _(coach-setup-club.js)_
-- Published. Earlier agreements still count; new players agree to this version. _(coach-setup-club.js)_
+- Published. Earlier agreements still count. New players agree to this version. _(coach-setup-club.js)_
 - Published. Players are asked to agree next time. _(coach-setup-club.js)_
 - Published. Players see it on their Account page. _(coach-setup-club.js)_
 - a coach… after signing up and confirming that email. _(coach-setup-club.js)_
@@ -297,10 +297,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter a limit from 1 to 50. _(coach-setup.js)_
 - Enter an email address. _(coach-setup.js)_
 - Full refund until (hours before) _(coach-setup.js)_
-- Full refunds must end before (or when) refunds end. _(coach-setup.js)_
 - Note updated. _(coach-setup.js)_
 - Paused. _(coach-setup.js)_
 - Resumed. _(coach-setup.js)_
+- The full refund cutoff can't be later than the no-refund cutoff. _(coach-setup.js)_
 - Use a link that starts with https://. _(coach-setup.js)_
 - held spot… got back the time lost. _(coach-setup.js)_
 - Connected. They confirm their details next time they open the app. _(coach-teamup.js)_
@@ -310,12 +310,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Noted. They won't be suggested again. _(coach-teamup.js)_
 - booking… matched to sessions. _(coach-teamup.js)_
 - people… newly connected, _(coach-teamup.js)_
+- Answer removed. Details it filled in are still there. _(coach-usawp.js)_
 - Couldn't apply the import. Try again. _(coach-usawp.js)_
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - Couldn't save that answer. Try again. _(coach-usawp.js)_
-- Forgotten. Details already filled in stay. _(coach-usawp.js)_
 - Import applied. _(coach-usawp.js)_
-- Preview ready. Nothing changes until you press Apply. _(coach-usawp.js)_
+- Preview ready. Press Apply to save the changes. _(coach-usawp.js)_
 - Event canceled. _(events-view.js)_
 - Event saved. _(events-view.js)_
 - Removed from the volunteer record. _(events-view.js)_
@@ -359,7 +359,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter your first name. _(sign-in-view.js)_
 - Enter your password. _(sign-in-view.js)_
 - First name _(sign-in-view.js)_
-- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?". _(sign-in-view.js)_
+- Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?". _(sign-in-view.js)_
 - Invalid login credentials _(sign-in-view.js)_
 - Password saved. _(sign-in-view.js)_
 - Reset code _(sign-in-view.js)_
@@ -420,15 +420,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
 - Players can't book or pay until you resume. Payments already made are still recorded. _(coach-setup.js)_
-- An empty replacement report will clear its existing rows. _(coach-teamup.js)_
 - Combine with their other TeamUp record? _(coach-teamup.js)_
+- Import reports _(coach-teamup.js)_
+- Import these TeamUp reports?…. _(coach-teamup.js)_
 - Merge and connect _(coach-teamup.js)_
 - Merge these two TeamUp records?… and … become one record with both sets of sessions, payments and memberships. Later uploads, and signing up with either email, go to that record. This can't be undone here. _(coach-teamup.js)_
-- Publish TeamUp reports?…. _(coach-teamup.js)_
-- Publish reports _(coach-teamup.js)_
+- One of these reports is empty, so importing it deletes the rows you have for it now. _(coach-teamup.js)_
 - That account already has TeamUp history from …. Connecting … too merges the two records into one. Only do this if they are the same person. _(coach-teamup.js)_
 - Their TeamUp history no longer shows on that account and they aren't connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account. _(coach-teamup.js)_
-- …Publish these reports together? _(coach-teamup.js)_
+- …They replace the last upload of each report. _(coach-teamup.js)_
 - Apply this import? _(coach-usawp.js)_
 - This fills in details for … under Will fill in _(coach-usawp.js)_
 - card… marked Same person _(coach-usawp.js)_

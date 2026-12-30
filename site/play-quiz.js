@@ -414,7 +414,7 @@ export function playQuiz(play, { onClose, recordScores = true }) {
               "stroke-linejoin": "round",
             }),
           ),
-          h("b", { text: "Perfect round — locked in." }),
+          h("b", { text: "Perfect round!" }),
         )
         : null;
       fill(

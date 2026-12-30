@@ -312,7 +312,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         ? h("p", {
           class: "muted",
           text:
-            "One list of spots, with no field or goalie split. Members pay for Olympic Club separately; only Complimentary makes it free.",
+            "Olympic Club has one list of spots for field players and goalies together. Everyone pays, members included, unless they have a Complimentary plan.",
         })
         : null,
       bc ? h("p", { class: "muted", text: "Bootcamp credits from a pack pay for bootcamps only." }) : null,
@@ -408,7 +408,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
               return showProblem("Pick at least one tier, or let everyone sign up.", "p_eligibility");
             }
             if (+v.full < +v.cancel) {
-              return showProblem("Full refunds must end before (or when) refunds end.", "p_full");
+              return showProblem("The full refund cutoff can't be later than the no-refund cutoff.", "p_full");
             }
             const before = (x) => new Date(start - Math.max(0, +x || 0) * 36e5).toISOString();
             const byTier = String(v.byTier) === "true";
