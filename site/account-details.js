@@ -635,7 +635,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       { class: "panel", id: "agreements" },
       h("h2", { text: "Agreements" }),
       explain(
-        "Agree to these before you sign up for a practice. Some are optional and marked that way.",
+        "Agree to these before you sign up. Optional ones are marked.",
         "If the club changes one, you may be asked to agree again.",
       ),
       h(

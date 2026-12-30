@@ -113,7 +113,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             ". Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
         })
         : explain(
-          "Stops new bookings and payments. Players keep the spots they already have.",
+          "Stop new bookings and payments. Players keep their spots.",
           "Use this for the switch from TeamUp, or if something goes wrong. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. They can still cancel and check in, and coaches can still add people. Refunds and emails still go out, and payments Stripe already took are still recorded. When you resume, players get back the time they lost on held spots.",
         ),
       h(
@@ -220,8 +220,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       { class: "panel", id: "roster-names" },
       h("h2", { text: "Who sees names" }),
       explain(
-        "Choose who can see players' names on practices, tournaments and club events.",
-        "Coaches and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
+        "Choose who can see players' names on rosters.",
+        "This covers practices, tournaments and club events. Coaches and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
       ),
       radios("roster_names", "Who sees names", choices, choice, (value) => {
         choice = value;
@@ -248,8 +248,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       { class: "panel", id: "new-accounts" },
       h("h2", { text: "What new accounts can book" }),
       explain(
-        "Limit what someone with a new account can book until an admin clears them on the Members tab.",
-        "Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. A coach can still invite them to a practice or add them as a walk-in. Spots they booked before you set a limit stay booked.",
+        "Limit what new accounts can book until an admin clears them.",
+        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. A coach can still invite them to a practice or add them as a walk-in. Spots they booked before you set a limit stay booked.",
       ),
       radios(
         "new_account_booking",

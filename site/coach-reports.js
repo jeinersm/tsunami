@@ -259,7 +259,7 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "Pauses" }),
         explain(
-          "Memberships that are paused now, will be soon, or were paused in the last 60 days.",
+          "Current and upcoming pauses, and any from the last 60 days.",
           "To change a pause, open the member on the Members page.",
         ),
         r.pauses.length
@@ -1020,7 +1020,7 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "What coaches changed" }),
         explain(
-          "What coaches and admins changed, opened or downloaded. The newest is first.",
+          "What coaches and admins changed, opened or downloaded.",
           "This covers changes to practices, players, refunds, credits and settings, and TeamUp imports. It also shows who opened the Money or Treasurer report, and who downloaded members' details or copied their emails. Players' own signups and cancellations aren't here. Entries are deleted after two years.",
         ),
         h(

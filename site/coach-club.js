@@ -229,7 +229,7 @@ export function createCoachClub({ act, ask, modal, render }) {
       { class: "panel", id: "deadlines" },
       h("h2", { text: "Club deadlines" }),
       explain(
-        "Due dates for safety meetings, insurance and coach certifications. The next one due is first.",
+        "Due dates for safety meetings, insurance and coach certifications.",
         "Pool safety meetings are due every 90 days, and the warning starts on day 75. For everything else, the warning starts 30 days before it expires. Warnings also show in Reports, under Problems. Only admins see this page.",
       ),
       items.length
