@@ -7,7 +7,7 @@ const { fixtures, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
-async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", birthday } = {}) {
+async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", mine, birthday } = {}) {
   const now = RealDate.parse(iso);
   let fx;
   globalThis.Date = class extends RealDate {
@@ -35,6 +35,7 @@ async function openAt(browser, base, iso, over = {}, { features = {}, going = 0,
     globalThis.Date = RealDate;
   }
   fx.tables.settings[0].features = features;
+  if (mine) fx.tables.signups.push(mine);
   if (birthday !== undefined) fx.tables.profiles[0].birthday = birthday;
   if (going) {
     fx.tables.practice_signup_counts = [
@@ -113,8 +114,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 19 && !broken.length,
-    "seasonal: all 19 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 27 && !broken.length,
+    "seasonal: all 27 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 
@@ -423,6 +424,61 @@ async function testSeasonal({ browser, base }) {
     );
     await done(t);
   }
+
+  // Tapping the art throws something. It's a surprise, so nothing on screen says so.
+  const tapArt = async (x) => {
+    const box = await x.p.locator("header.top").boundingBox();
+    await x.p.mouse.click(box.x + box.width / 2, box.y + box.height - 5);
+    return x.p.locator(".bits > i").count();
+  };
+  t = await at("2027-06-26T18:00:00Z");
+  await t.p.locator("html.rings").waitFor({ state: "attached" });
+  ok(
+    await tapArt(t) > 10 && await t.p.locator('.bits[aria-hidden="true"]').count() === 1,
+    "holidays: tapping the wedding rings throws confetti, which screen readers skip",
+  );
+  await t.p.locator(".bits").waitFor({ state: "detached", timeout: 5000 });
+  await t.p.locator(".brand").click();
+  ok(
+    await t.p.locator(".bits").count() === 0,
+    "holidays: it cleans up after itself, and the team name is still a link",
+  );
+  await t.p.emulateMedia({ reducedMotion: "reduce" });
+  ok(await tapArt(t) === 0, "holidays: with Reduce Motion on, nothing is thrown");
+  await done(t);
+  for (const [day, name] of [["2027-11-20", "trans-day"], ["2027-12-01", "ribbon"], ["2027-03-31", "trans-day"]]) {
+    t = await at(day + "T18:00:00Z");
+    await t.p.locator("html." + name).waitFor({ state: "attached" });
+    const thrown = await tapArt(t);
+    ok(
+      day === "2027-03-31" ? thrown > 10 : thrown === 0,
+      "holidays: " + (thrown ? "confetti for Trans Day of Visibility" : "nothing is thrown on " + day),
+    );
+    // The narwhal that comes with pull to refresh is dressed for the week, except on days of remembrance.
+    const pull = await t.p.evaluate(() => {
+      document.querySelector(".tide").innerHTML = "<i></i>";
+      return getComputedStyle(document.querySelector(".tide i")).backgroundImage;
+    });
+    ok(
+      day === "2027-03-31" ? pull.includes("narwhal-trans.svg") : !pull.includes("narwhal"),
+      "holidays: pull to refresh on " + day + (pull.includes("narwhal") ? " is a dressed-up narwhal" : " is the wave"),
+    );
+    await done(t);
+  }
+  // A full pool in June: a narwhal comes up in it, for the people on the roster.
+  const narwhalIn = (x) =>
+    x.p.locator("#p-p-member .filling").evaluate((el) => getComputedStyle(el, "::after").backgroundImage);
+  t = await at("2027-06-08T18:00:00Z", {}, {
+    going: 15,
+    mine: signup("s-in", "p-member", { status: "confirmed", paid_via: "membership", amount_cents: 0 }),
+  });
+  await t.p.locator("html.pride").waitFor({ state: "attached" });
+  ok((await narwhalIn(t)).includes("narwhal.svg"), "Pride: a full pool has a narwhal in it if you're on the roster");
+  await done(t);
+  t = await at("2027-06-08T18:00:00Z", {}, { going: 15 });
+  await t.p.locator("html.pride").waitFor({ state: "attached" });
+  ok(await narwhalIn(t) === "none", "Pride: anyone else sees only the full pool");
+  await done(t);
 
   // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.
   for (

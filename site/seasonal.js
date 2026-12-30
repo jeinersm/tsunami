@@ -2,7 +2,7 @@
 // How the app dresses up for Pride, Splish, Montreal, a few holidays, lifetime milestones, a player's birthday and first practice. app.js loads this and seasonal.css
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
-import { daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
+import { $, daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
@@ -43,7 +43,7 @@ function easter(year) {
   const n = d + e - 7 * Math.floor((a + 11 * d + 22 * e) / 451) + 114;
   return "0" + Math.floor(n / 31) + "-" + String(n % 31 + 1).padStart(2, "0");
 }
-/** @type {{on: (year: number) => string | undefined, look: string, label: string, bar?: string}[]} */
+/** @type {{on: (year: number) => string | undefined, look: string, label: string, bar?: string, solemn?: boolean}[]} */
 const HOLIDAYS = [
   { on: easter, look: "easter", label: "Hunky Jesus week" },
   { on: () => "03-31", look: "trans-day", label: "Trans Visibility Week" },
@@ -57,8 +57,8 @@ const HOLIDAYS = [
   { on: (year) => sunday(year, "10-07"), look: "rainbow", label: "Castro Street Fair" },
   { on: () => "10-11", look: "rainbow", label: "Coming Out Day" },
   { on: () => "10-31", look: "halloween", label: "Happy Halloween", bar: "#1c1210" },
-  { on: () => "11-20", look: "trans-day", label: "Trans Day of Remembrance" },
-  { on: () => "12-01", look: "ribbon", label: "World AIDS Day" },
+  { on: () => "11-20", look: "trans-day", label: "Trans Day of Remembrance", solemn: true },
+  { on: () => "12-01", look: "ribbon", label: "World AIDS Day", solemn: true },
 ];
 function holiday() {
   const year = Number(today().slice(0, 4));
@@ -149,8 +149,68 @@ export function dress(gate = false) {
   const day = shown && !show ? holiday() : null, on = day && !(gate && day.bar) ? day : null;
   for (const look of LOOKS) list.toggle(look, on?.look === look);
   list.toggle("birthday", shown && icing());
+  list.toggle("solemn", !!on?.solemn);
   statusBar(on?.bar);
 }
+
+// A surprise: tap the header while it is dressed up and the art throws something. Nothing on screen says so, nothing
+// depends on it, and it never happens on a solemn day. The shapes are in seasonal.css, under .bits.
+const PRIDE = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
+/** @type {Record<string, [colors: string[], shape?: string]>} */
+const BITS = {
+  "easter": [["#f5a9b8", "#ffd75e", "#a3cdbd", "#c9b3f0"], "egg"],
+  "trans-day": [["#5bcefa", "#f5a9b8", "#fff"]],
+  "lesbian": [["#d52d00", "#ff9a56", "#fff", "#d362a4", "#a30262"]],
+  "eurovision": [["#ffd75e", "#f4c64e", "#c98a22"], "sequin"],
+  "rainbow": [PRIDE],
+  "rings": [["#fff", "#f2c14e", "#f7dc93"]],
+  "dore": [["#0000"], "heart"],
+  "bi": [["#d60270", "#9b4f96", "#0038a8"]],
+  "folsom": [["#1f3a93", "#d62839", "#f0cb4b", "#161413", "#e8e8e8", "#5aae6e"], "hanky"],
+  "halloween": [["#0000"], "bat"],
+};
+const THROWN = 28;
+function toss(look, x, y) {
+  const [colors, shape = ""] = BITS[look];
+  const bits = Array.from(
+    { length: THROWN },
+    (_, i) => h("i", { class: shape, style: "background-color:" + colors[i % colors.length] }),
+  );
+  const all = h("div", { class: "bits", "aria-hidden": "true" }, bits);
+  add(document.body, all);
+  const thrown = bits.map((bit) => {
+    const side = (Math.random() - .5) * 340, up = 40 + Math.random() * 110, turn = (Math.random() - .5) * 900;
+    // Bats fly off. Everything else goes up and falls.
+    const end = shape === "bat"
+      ? `translate(${x + side * 3}px,${y - 60 - up * 3}px) rotate(${turn / 30}deg)`
+      : `translate(${x + side}px,${y + 260 + up}px) rotate(${turn}deg)`;
+    return bit.animate([
+      { transform: `translate(${x}px,${y}px)`, easing: "ease-out" },
+      {
+        transform: `translate(${x + side * .7}px,${y - up * .5}px) rotate(${turn / (shape === "bat" ? 60 : 3)}deg)`,
+        offset: .3,
+        easing: "ease-in",
+      },
+      { transform: end, opacity: 1, offset: .85 },
+      { transform: end, opacity: 0 },
+    ], { duration: 1300 + Math.random() * 500, fill: "forwards" }).finished;
+  });
+  Promise.allSettled(thrown).then(() => all.remove());
+}
+$("header.top").addEventListener("click", (e) => {
+  const look = LOOKS.find((name) => document.documentElement.classList.contains(name));
+  // The empty parts of the header, art included; its links and buttons keep their own taps.
+  if (!look || !e.target.matches("header.top, #topin") || holiday()?.solemn) return;
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches || document.querySelectorAll(".bits").length > 4) return;
+  toss(look, e.clientX, e.clientY);
+  if (look === "rings") {
+    const size = (px) => ({ backgroundSize: px + "px, 100% 100%" });
+    e.currentTarget.animate(["auto 68", "auto 80", "auto 64", "auto 68"].map(size), {
+      duration: 450,
+      pseudoElement: "::after",
+    });
+  }
+});
 
 const card = (id, picture, title, ...kids) =>
   h(

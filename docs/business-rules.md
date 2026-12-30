@@ -126,6 +126,10 @@ Migration from TeamUp
   Dore Alley (last Sunday of July), Folsom (last Sunday of September), the Castro Street Fair (first Sunday of October)
   and Halloween. If two weeks overlap, the later one starts when the earlier one ends and still gets seven days. They
   change nothing about booking or money.
+- **Holiday surprises**: tapping the empty part of a dressed-up header throws confetti, hearts, eggs, hankies or bats.
+  Trans Day of Remembrance and World AIDS Day are `solemn`, so nothing happens. In the installed app, the narwhal that
+  comes with pull to refresh is dressed for the week. In June, a pool with 15 players has a narwhal in it, seen only by
+  players with a spot. With Reduce Motion on, nothing is thrown.
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
   birthday, a player sees icing on the header and a card on Practices. Only they see it, it never gives their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
