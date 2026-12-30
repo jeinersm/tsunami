@@ -229,11 +229,11 @@ export function practiceCostsPanel(r, from, to, act) {
       h("summary", { text: "How this is worked out" }),
       h("p", {
         text:
-          "Money in is what players paid for the practice, after refunds and card fees, plus the members' share. The members' share splits each month's dues evenly across that month's member visits, so this month's figures move until it ends.",
+          "Money in is what players paid for the practice after refunds and card fees, plus a share of members' dues. Each month's dues are split evenly across every time a member came to practice that month, so this month's figures change until the month ends.",
       }),
       h("p", {
         text:
-          "People to break even divides the cost by what the average person brought in that month, free spots included. Canceled practices, events and Olympic Club days aren't counted, and neither is account credit or anything booked and paid only in TeamUp.",
+          "People to break even is the cost divided by what the average person brought in that month, counting people who came free. Canceled practices, events, Olympic Club, account credit and anything booked and paid only in TeamUp aren't included.",
       }),
       r.undated_memberships
         ? h("p", {

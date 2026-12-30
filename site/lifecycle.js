@@ -69,7 +69,7 @@ export async function readMyPause(act) {
       h("h2", { text: "Pause membership" }),
       explain(
         "For " + o.min_days + " to " + o.max_days + " days, up to " + plural(o.per_year, "time") + " a year.",
-        "Practices on paused days aren't covered, and your next payment moves later by as many days. Start the pause before your next renewal.",
+        "Your membership doesn't cover practices on paused days. Your next payment moves later by the same number of days. Start the pause before your next renewal.",
       ),
       o.upcoming.length
         ? h(
@@ -107,7 +107,7 @@ export async function readMyPause(act) {
         ? h("button", {
           class: "linkish",
           text: "Update billing",
-          title: "Moves your next payment again if it didn't move",
+          title: "If your next payment date didn't move, tap this to try again",
           onclick: () =>
             act(async () => {
               await fn("pause-membership", { user_id: S.me.id });

@@ -355,7 +355,7 @@ export function createCoachMembers({
         h("p", {
           class: "muted",
           text:
-            "Practices on paused days aren't covered, and the renewal (or end date) moves later by as many days. A pause has to start before their next renewal.",
+            "Their membership doesn't cover practices on paused days. The renewal (or end date) moves later by the same number of days. The pause has to start before their next renewal.",
         }),
         list.length
           ? h(
@@ -444,7 +444,7 @@ export function createCoachMembers({
         h("button", {
           class: "btn sm ghost",
           text: "Update billing",
-          title: "Moves the Stripe renewal again if it didn't move",
+          title: "If the Stripe renewal date didn't move, tap this to try again",
           onclick: () => {
             close();
             act(() => fn("pause-membership", { user_id: m.id }), "Stripe's renewal date is up to date.");
@@ -917,7 +917,7 @@ export function createCoachMembers({
       h("h4", { text: "Complimentary" }),
       h("p", {
         class: "muted",
-        text: "Covers practices, Olympic Club, and bootcamps for financial aid. Assigned by coaches only.",
+        text: "Free practices, Olympic Club and bootcamps for someone on financial aid. Only coaches can give it.",
       }),
       grantReasonField("", (x) => {
         g.compReason = x;
@@ -1071,7 +1071,7 @@ export function createCoachMembers({
       tiersEnabled()
         ? h("p", {
           class: "muted",
-          text: "Tiers control signup eligibility and early access (not pricing).",
+          text: "Tiers set who can sign up and who can sign up early. They don't change prices.",
         })
         : null,
       !tiersEnabled() ? null : h(

@@ -104,7 +104,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await setup.getByLabel("Link to the club's incident report form").fill(form);
   await setup.getByLabel("Email for financial aid requests").fill("aid@example.com");
   await setup.getByLabel("Drop-in practices a new player can book before a membership").fill("4");
-  await setup.getByLabel("A first practice from this day on makes someone a new player").fill("2027-02-01");
+  await setup.getByLabel("Someone is a new player if their first practice is on or after").fill("2027-02-01");
   await setup.getByRole("button", { name: "Save safety settings" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const saved = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
