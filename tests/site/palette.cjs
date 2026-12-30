@@ -104,8 +104,9 @@ function paletteChecks(site) {
     check(weak(SHAPES, shapeMin), `colours: buttons, bars and focus rings stand out ${shapeMin}:1 in ${mode} mode`);
   }
   const rules = css.slice(rest);
+  const seasonal = fs.readFileSync(path.join(site, "seasonal.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   check(
-    [...rules.matchAll(
+    [...(rules + seasonal).matchAll(
       /(?:^|[;{\s])((?:font-size|font|border-radius|(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z]+)?):[^;}]+)/g,
     )].map((m) => m[1].trim()).filter((d) => /\d(?:px|r?em|%)/.test(d.replace(/\/\d+px/, "")) && !FIXED.includes(d)),
     "sizes: every text size, padding, margin, gap and corner in styles.css is a named step",
@@ -136,7 +137,7 @@ function paletteChecks(site) {
     "colours: no blue in everyday controls",
   );
   // Every static CSS class token referenced in site JS/HTML must be defined in styles.css (catches typos like .msg.err).
-  const definedClasses = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
+  const definedClasses = new Set([...(css + seasonal).matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
   // Semantic / DOM query hook classes intentionally unstyled in styles.css (keep minimal; never add visual state classes here).
   const JS_HOOK_CLASSES = new Set([
     "wrap",

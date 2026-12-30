@@ -1,0 +1,28 @@
+/* Pride, Splish and a first practice (seasonal.js loads this only while one of them is on). Decoration only: the colors
+   and pictures here never carry a meaning, and nothing here is used on a payment or safety screen. */
+
+/* June: the water in each pool and the "You're in!" wave are rainbows. The water still rises with the count,
+   starting 8px up so that one person already makes a whole wave. */
+.pride .filling{height:44px}
+.pride .filling i{background:url("seasonal/rainbow-water.svg") repeat-x;-webkit-mask:none;mask:none;transform:translateY(calc((100% - 8px)*(1 - var(--at)) + 8px*(1 - min(1,15*var(--at)))))}
+.pride .just-in>.wave{height:46px;transform:none;background:url("seasonal/rainbow-wave.svg") repeat-x;-webkit-mask:none;mask:none}
+.pride .just-in.new>.wave{animation:drift 1.4s ease-out}
+@keyframes drift{from{background-position-x:-320px}}
+
+/* The week of Splish: sequins under the header, and a curtain that drops on "You're in!". */
+.splish header.top::after{content:"";display:block;height:21px;background:url("seasonal/sequins.svg") repeat-x center/auto 21px}
+.splish .just-in>.wave{height:54px;transform:none;background:url("seasonal/curtain.svg") 0 0/100% 100% no-repeat;-webkit-mask:none;mask:none}
+.splish .just-in.new>.wave{animation:curtain .6s ease-out}
+@keyframes curtain{from{background-position-y:-54px}}
+
+.seasonal{overflow:hidden}
+.seasonal .words{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-3);padding:var(--sp-6)}
+.seasonal h2{margin:0;font:500 var(--fs-5)/1.1 var(--display);font-variant-numeric:lining-nums}
+.seasonal :is(p,ul){margin:0}
+.seasonal ul{padding-left:var(--sp-6)}
+.seasonal .acts{margin-top:var(--sp-3)}
+.sequins{height:42px;background:url("seasonal/sequins-gold.svg") repeat-x center/auto 42px}
+.narwhal{height:134px;background:var(--foam) url("seasonal/narwhal.svg") center/auto 108px no-repeat}
+
+/* The week after a first practice, pull to refresh is a narwhal. */
+.first-week .tide i{width:112px;background:url("seasonal/narwhal.svg") center/contain no-repeat;-webkit-mask:none;mask:none}
