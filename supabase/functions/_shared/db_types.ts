@@ -430,6 +430,7 @@ export interface DbFunctions {
   tournament_checkouts_to_close: Record<string, never>;
   tournament_extras_feed: Record<string, never>;
   tournament_join_problem: { p_user: string | null };
+  tournament_published_team: { t: unknown | null; p: unknown | null };
   tournament_refund_refused: { p_payment: string | null; p_try: number | null };
   tournament_refunds_due: { p_payment?: string | null };
   tournament_rosters: Record<string, never>;
@@ -872,6 +873,7 @@ export interface DbFunctionReturns {
   tournament_checkouts_to_close: { payment_id: string | null; session_id: string | null }[];
   tournament_extras_feed: Json;
   tournament_join_problem: string | null;
+  tournament_published_team: number | null;
   tournament_refund_refused: null;
   tournament_refunds_due: { payment_id: string | null; payment_intent: string | null; amount_cents: number | null; owed_since: string | null; tries: number | null }[];
   tournament_rosters: Json;

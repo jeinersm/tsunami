@@ -711,7 +711,9 @@ export function tournamentsPage(tournaments, act) {
             tournament.response_due_on
               ? h("p", { text: "Reply by " + calendarDate(tournament.response_due_on) })
               : null,
-            tournament.payment_due_on ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) }) : null,
+            !tournament.individual_entry && tournament.payment_due_on
+              ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) })
+              : null,
             tournament.refund_until && tournament.price_cents
               ? h("p", { text: "Full refund until " + calendarDate(tournament.refund_until) })
               : null,

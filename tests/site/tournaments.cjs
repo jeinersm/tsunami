@@ -158,6 +158,8 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     individual_entry: true,
     team_count: 1,
     name: "Individual Open",
+    price_cents: 6000,
+    payment_due_on: "2027-02-28",
     field_taken: 0,
     goalie_taken: 0,
   };
@@ -173,7 +175,8 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await individualCard.getByRole("button", { name: "In as field" }).click();
   await individualCard.getByText("You're waiting for a team assignment.", { exact: true }).waitFor();
   ok(
-    !(await individualCard.getByText(/Tsunami spot|Register individually with the host/).count()),
+    !(await individualCard.getByText(/Tsunami spot|Register individually with the host|^Pay by /).count()) &&
+      !(await individualCard.getByRole("button", { name: /^Pay / }).count()),
     "tournaments: answering In for individual entry shows a pending team assignment",
   );
   await done(pending);
@@ -184,7 +187,15 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     base,
     fixtures({
       tournaments: [
-        spring({ ...individual, ...assigned, teams_published: true, my_team: 1 }),
+        spring({
+          ...individual,
+          ...assigned,
+          teams_published: true,
+          my_team: 1,
+          my_payment: "due",
+          my_payment_cents: 6000,
+          my_pay_by: "2027-03-04",
+        }),
         spring({ ...individual, ...assigned, id: "draft", name: "Unpublished team", my_team: 2 }),
         spring({ ...individual, ...assigned, id: "late", name: "Later addition", teams_published: true }),
         spring({
@@ -211,6 +222,12 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
       await card("Full tournament").getByText("You're number 1 on the field waitlist.", { exact: true }).isVisible() &&
       await publication.p.getByText(instruction, { exact: true }).count() === 1,
     "tournaments: only a published assignment confirms a Tsunami team and tells the player to register",
+  );
+  ok(
+    await card("Individual Open").getByText(/Pay \$60 by .*Mar 4, 2027 to keep your spot/).isVisible() &&
+      await publication.p.getByRole("button", { name: /^Pay / }).count() === 1 &&
+      !(await publication.p.getByText(/^Pay by /).count()),
+    "tournaments: individual entry shows the player's payment deadline only after publication",
   );
   await done(publication);
 

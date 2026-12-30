@@ -3,6 +3,80 @@ alter table public.tournaments add column individual_entry boolean not null defa
 comment on column public.tournaments.individual_entry is
   'Players with a published Tsunami team assignment register individually with the host.';
 
+-- The same published assignment controls the roster, the calendar and payment eligibility.
+create function public.tournament_published_team(t public.tournaments, p public.tournament_players) returns smallint
+language sql stable set search_path = '' as $$
+  select case when t.teams_published_at is not null and p.status = 'spot' then
+    case when t.team_count > 1 then p.team when p.spot_at <= t.teams_published_at then 1::smallint end
+  end
+$$;
+revoke all on function public.tournament_published_team(public.tournaments, public.tournament_players)
+from public, anon, authenticated;
+
+create or replace function public.tournament_pay_by(t public.tournaments, p_spot_at timestamptz) returns date
+language sql stable set search_path = '' as $$
+  select case when t.price_cents > 0 and p_spot_at is not null
+      and (not t.individual_entry or t.teams_published_at is not null)
+    then greatest(t.payment_due_on, (greatest(p_spot_at,
+      case when t.individual_entry then t.teams_published_at end) at time zone 'America/Los_Angeles')::date + 3) end
+  where t.payment_due_on is not null
+$$;
+comment on function public.tournament_pay_by(public.tournaments, timestamptz) is
+  'The last Pacific day to pay, with at least 3 days after getting a spot or individual-entry roster publication.';
+
+create or replace function public.tournament_payment_state(t public.tournaments, p public.tournament_players)
+returns text
+language sql stable security definer set search_path = '' as $$
+  select case
+    when p.status = 'spot' then coalesce(
+      (select case tp.method when 'coach' then 'paid_outside' else 'paid' end from public.tournament_payments tp
+       where tp.tournament_id = t.id and tp.user_id = p.user_id and tp.status = 'paid'),
+      case when public.tournament_payable(t)
+        and (not t.individual_entry or public.tournament_published_team(t, p) is not null) then
+        case when public.tournament_pay_by(t, p.spot_at) < public.pacific_today() then 'late' else 'due' end end)
+    else (
+      select case when tp.status = 'refund' and public.refunded_so_far(tp.payment_intent) >= tp.amount_cents
+                  then 'refunded' else tp.status end
+      from public.tournament_payments tp
+      where tp.tournament_id = t.id and tp.user_id = p.user_id and tp.status in ('dropped', 'refund')
+      order by greatest(tp.refund_owed_at, tp.left_at) desc limit 1
+    ) end
+$$;
+
+create or replace function public.start_tournament_payment(p_user uuid, p_tournament uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  t public.tournaments;
+  player public.tournament_players;
+  mine public.tournament_payments;
+  problem text;
+begin
+  perform public.refuse_if_bookings_paused();
+  select * into t from public.tournaments where id = p_tournament for update;
+  select p.* into player from public.tournament_players p join public.profiles pf on pf.id = p.user_id
+  where p.tournament_id = t.id and p.user_id = p_user and p.status = 'spot' and pf.closed_at is null;
+  problem := case
+    when t.id is null then 'Tournament not found.'
+    when player.user_id is null then 'You need a spot on the roster to pay.'
+    when exists (select 1 from public.tournament_payments tp
+                 where tp.tournament_id = t.id and tp.user_id = p_user and tp.status = 'paid')
+      then 'You already paid for this tournament.'
+    when t.starts_on <= public.pacific_today() then 'This tournament has started. Talk to a coach about paying.'
+    when t.individual_entry and public.tournament_published_team(t, player) is null
+      then 'Your team assignment needs to be published before you can pay.'
+    when not public.tournament_payable(t) then 'This tournament isn''t taking payments yet.'
+  end;
+  if problem is not null then return jsonb_build_object('problem', problem); end if;
+  insert into public.tournament_payments as tp (tournament_id, user_id, role, amount_cents)
+  values (t.id, p_user, player.role, t.price_cents)
+  on conflict (tournament_id, user_id) where status = 'open'
+    do update set amount_cents = excluded.amount_cents, role = excluded.role
+  returning * into mine;
+  return jsonb_build_object('problem', null, 'id', mine.id, 'amount_cents', mine.amount_cents, 'name', t.name,
+    'starts_on', t.starts_on, 'stripe_session_id', mine.stripe_session_id);
+end;
+$$;
+
 -- Replace the signatures while keeping earlier callers compatible with the optional new argument.
 drop function public.coach_save_tournament(
   text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer,date
@@ -160,16 +234,17 @@ begin
         where w.tournament_id = t.id and w.role = me.role and w.status = 'waitlist'
           and (w.said_in_at, w.user_id) <= (me.said_in_at, me.user_id)
       ) end,
-      case when t.teams_published_at is not null and me.status = 'spot' then
-        case when t.team_count > 1 then me.team when me.spot_at <= t.teams_published_at then 1::smallint end end,
+      published.team,
       t.refund_until, public.tournament_payment_state(t, me),
       coalesce((select tp.amount_cents from public.tournament_payments tp
                 where tp.tournament_id = t.id and tp.user_id = auth.uid() and tp.status in ('paid', 'dropped', 'refund')
                 order by tp.status = 'paid' desc, greatest(tp.refund_owed_at, tp.left_at) desc limit 1), t.price_cents),
-      case when me.status = 'spot' then public.tournament_pay_by(t, me.spot_at) end, me.cap,
+      case when me.status = 'spot' and (not t.individual_entry or published.team is not null)
+        then public.tournament_pay_by(t, me.spot_at) end, me.cap,
       t.individual_entry
     from public.tournaments t
     left join public.tournament_players me on me.tournament_id = t.id and me.user_id = auth.uid()
+    cross join lateral (select public.tournament_published_team(t, me) as team) published
     cross join lateral (
       select count(*) filter (where p.role = 'field')::integer as field,
         count(*) filter (where p.role = 'goalie')::integer as goalie
@@ -187,7 +262,9 @@ grant execute on function public.tournament_calendar() to authenticated, service
 
 create or replace function public.coach_publish_tournament_teams(p_tournament uuid, p_published boolean) returns void
 language plpgsql security definer set search_path = '' as $$
-declare t public.tournaments;
+declare
+  t public.tournaments;
+  published public.tournaments;
 begin
   if not public.is_staff() then raise exception 'Coaches only.'; end if;
   select * into t from public.tournaments where id = p_tournament for update;
@@ -202,7 +279,18 @@ begin
   end if;
   -- For a one-team roster, the publication time identifies the players who held spots when the coach published.
   update public.tournaments set teams_published_at = case when p_published then clock_timestamp() end
-  where id = p_tournament;
+  where id = p_tournament returning * into published;
+  if p_published and t.individual_entry and public.tournament_payable(published) then
+    update public.tournament_players p set pay_reminded_at = null, pay_late_told_at = null
+    where p.tournament_id = t.id and public.tournament_payment_state(published, p) = 'due'
+      and (public.tournament_published_team(t, p) is null
+        or public.tournament_pay_by(t, p.spot_at) is distinct from public.tournament_pay_by(published, p.spot_at));
+    perform public.queue_email(p.user_id, 'tournament', 'Pay for ' || t.name,
+      'You can now pay for ' || t.name || '.' || chr(10) || chr(10) || public.tournament_pay_line(t.id, p.user_id))
+    from public.tournament_players p
+    where p.tournament_id = t.id and public.tournament_published_team(t, p) is null
+      and public.tournament_payment_state(published, p) = 'due';
+  end if;
   perform public.log_action(auth.uid(), 'tournament', null, null,
     case when p_published then 'Published teams for ' else 'Hid teams for ' end || t.name);
 end;
@@ -260,7 +348,9 @@ begin
           'status', p.status, 'said_in_at', p.said_in_at,
           'team', case when t.team_count = 1 then published.team else p.team end,
           'cap_numbers', pf.cap_numbers, 'cap', p.cap,
-          'payment', public.tournament_payment_state(t, p), 'pay_by', public.tournament_pay_by(t, p.spot_at)
+          'payment', public.tournament_payment_state(t, p),
+          'pay_by', case when not t.individual_entry or published.team is not null
+            then public.tournament_pay_by(t, p.spot_at) end
         ) else jsonb_build_object(
           'name', coalesce(nullif(btrim(pf.first_name || case when pf.last_name <> ''
             then ' ' || left(pf.last_name, 1) || '.' else '' end), ''), 'Player'),
@@ -272,9 +362,7 @@ begin
       from public.tournament_players p
       join public.tournaments t on t.id = p.tournament_id
       join public.profiles pf on pf.id = p.user_id
-      cross join lateral (select case when t.teams_published_at is not null and p.status = 'spot' then
-        case when t.team_count > 1 then p.team when p.spot_at <= t.teams_published_at then 1::smallint end
-      end as team) published
+      cross join lateral (select public.tournament_published_team(t, p) as team) published
       where t.ends_on >= public.pacific_today() and (staff or p.status = 'spot')
         and (p.user_id = auth.uid() or access in ('staff', 'all') or (access = 'going' and exists (
           select 1 from public.tournament_players me

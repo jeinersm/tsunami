@@ -196,8 +196,11 @@ Migration from TeamUp
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
   Pacific time) gives everything back. After it, the money goes back when another player takes a spot in the same
   position; whoever dropped out first is refunded first. The same dates apply when a coach removes a player.
-- A spot always comes with at least 3 days to pay, even when it is given after the pay-by date. Each morning, a spot that
-  is past its date and unpaid goes to the next player waiting. With nobody waiting, the player keeps it. Nobody loses a
+- For individual entry, the app opens payment, sends payment requests and reminders, and enforces the deadline after
+  the player's team assignment is published. Their deadline is the latest of the scheduled pay-by date, three Pacific
+  days after getting the spot, or three Pacific days after publication.
+- Each morning, an unpaid spot past its deadline goes to the next player waiting. For all tournaments, the deadline
+  allows at least three days from when the player got the spot. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that
   arrives for a spot the player no longer has goes back in full.
 - Tournament cap numbers (James, Dec 23; built Dec 28 in 20261228180000): a coach asks for suggestions, changes anything

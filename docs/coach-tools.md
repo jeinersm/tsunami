@@ -40,9 +40,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
     team has its own set. Players who missed all their picks, or had none, are marked **Needs review**. Change anything,
     then save, and each player sees their own number. Changing a player's team or position clears their number.
   - **Tournament payments**: players with a spot can pay by card once the tournament has a price, a pay-by date and a
-    refund date. The roster shows who paid. Two days before the date, players who haven't paid get a reminder. The
-    morning after it, an unpaid spot goes to the next player waiting, and coaches get an email saying who lost the spot
-    and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
+    refund date. For individual entry, payment opens once the player's team is published. The deadline gives them at
+    least three days from publication, or until the scheduled pay-by date if that is later. The roster shows who paid.
+    Players who haven't paid get a reminder two days before their deadline. The morning after the deadline, an unpaid
+    spot goes to the next player waiting, and coaches get an email saying who lost the spot and who got it. With nobody waiting, the player keeps the spot, can still pay, and shows under **Payment missed**.
     Admins can tap **Mark paid** for a player who paid outside the app.
   - **Dropping out**: through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
