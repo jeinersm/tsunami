@@ -17,7 +17,12 @@ const CARDS = [
   {
     href: "#sets",
     title: "Swim sets & dryland",
-    desc: "Pool-deck conditioning sets, dryland circuits, drills, scrimmage rules, and a deck timer.",
+    desc: "Pool sets, swims to do alone, dryland circuits, drills, scrimmage rules, and a deck timer.",
+  },
+  {
+    href: "#at-home",
+    title: "Train at home",
+    desc: "A 12-week strength program for water polo, with every exercise explained.",
   },
   {
     href: "#new-player",

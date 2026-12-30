@@ -14,6 +14,7 @@ const SCREENS = new Set([
   "plays",
   "skills",
   "sets",
+  "at-home",
   "new-player",
   "news",
   "tournaments",

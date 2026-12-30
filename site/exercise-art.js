@@ -1,0 +1,799 @@
+// @ts-check
+// The drawings on Train at home: a player in a cap, in two or three positions per exercise, and the same positions
+// played as a loop when someone asks to see it move. A pose names where the hips, chest, hands and feet are; the knees
+// and elbows are worked out from the length of the limbs, so every position in between is one a body can make.
+import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
+import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { svg } from "./pool-svg.js?v=__BUILD__";
+
+const THIGH = 30, SHIN = 30, UPPER = 20, FORE = 20, FLOOR = 151;
+// The caps are the pride colors, one for each kind of exercise, with the trans flag's pink and blue for the last two.
+const CAPS = {
+  warm: "#e54a44",
+  legs: "#f28a37",
+  push: "#f0cb4b",
+  pull: "#5aae6e",
+  core: "#438bc9",
+  power: "#8d61bd",
+  ball: "#f5a9b8",
+  stretch: "#5bcefa",
+};
+const BALL = "#f2c230", BAND = "#c0362c", PACK = "#8a5200";
+
+/** A point. @typedef {[number, number]} P */
+/** h hips, c chest, n and f the near and far hand, a and b the near and far foot. kn, kf, en and ef put a knee or elbow
+ * somewhere exact. kb and eb say which way they bend. arch curves the back.
+ * @typedef {{ h: P, c: P, n: P, f?: P, a: P, b?: P, kn?: P, kf?: P, en?: P, ef?: P, kb?: number, eb?: number,
+ *   head?: P, ball?: P, arch?: number }} Pose */
+/** @typedef {{ front?: boolean, above?: boolean, chair?: P, wall?: number, post?: P, band?: string, pack?: string,
+ *   still?: number[], arrow?: string, says: string[], poses: Pose[] }} Drawing */
+
+/** @type {Pose} */
+const STAND = { h: [95, 88], c: [95, 48], n: [100, 87], f: [92, 87], a: [97, 147], b: [93, 147] };
+/** @type {Pose} */
+const PLANK = { h: [101, 124], c: [139, 111], n: [141, 148], a: [45, 144] };
+/** @type {Pose} */
+const LOW = { h: [102, 138], c: [141, 133], n: [141, 148], a: [45, 144] };
+/** @type {Pose} */
+const FOURS = { h: [85, 117], c: [124, 111], n: [124, 148], a: [56, 147] };
+/** @type {Pose} */
+const FRONT = { h: [100, 88], c: [100, 48], n: [118, 86], f: [82, 86], a: [108, 147], b: [92, 147] };
+/** @type {Pose} */
+const BACK = { h: [102, 143], c: [62, 143], head: [43, 142], n: [98, 146], a: [131, 147] };
+/** @type {Pose} */
+const BRIDGE = { h: [99, 122], c: [64, 140], head: [44, 143], n: [98, 146], a: [131, 147] };
+/** @type {Pose} */
+const KNEEL = { h: [90, 117], c: [90, 77], n: [96, 114], a: [61, 147] };
+
+/** @type {Record<string, Drawing>} */
+export const ART = {
+  march: {
+    says: ["Stand tall", "Knee up, reach up"],
+    arrow: "a",
+    poses: [STAND, { ...STAND, a: [124, 117], n: [82, 84], f: [112, 14] }],
+  },
+  hipSwitch: {
+    front: true,
+    says: ["Knees to one side", "Knees up", "Roll to the other side"],
+    still: [0, 2],
+    arrow: "kn",
+    poses: [
+      {
+        h: [100, 130],
+        c: [100, 92],
+        n: [132, 140],
+        f: [68, 140],
+        a: [130, 147],
+        b: [62, 147],
+        kn: [92, 142],
+        kf: [46, 138],
+      },
+      {
+        h: [100, 130],
+        c: [100, 92],
+        n: [132, 140],
+        f: [68, 140],
+        a: [134, 147],
+        b: [66, 147],
+        kn: [126, 116],
+        kf: [74, 116],
+      },
+      {
+        h: [100, 130],
+        c: [100, 92],
+        n: [132, 140],
+        f: [68, 140],
+        a: [138, 147],
+        b: [70, 147],
+        kn: [154, 138],
+        kf: [108, 142],
+      },
+    ],
+  },
+  inchworm: {
+    says: ["Fold and touch the floor", "Walk your hands out"],
+    arrow: "n",
+    poses: [
+      { h: [55, 88], c: [84, 114], n: [90, 147], a: [45, 147] },
+      PLANK,
+    ],
+  },
+  wallSlide: {
+    wall: 131,
+    says: ["Forearms on the wall", "Slide up"],
+    arrow: "n",
+    poses: [
+      { ...STAND, c: [99, 48], n: [127, 32], f: [127, 34] },
+      { ...STAND, c: [99, 48], n: [126, 18], f: [126, 20] },
+    ],
+  },
+  pullApart: {
+    front: true,
+    band: "hands",
+    says: ["Arms out in front", "Pull to your chest"],
+    arrow: "n",
+    poses: [
+      { ...FRONT, n: [110, 62], f: [90, 62], en: [115, 56], ef: [85, 56] },
+      { ...FRONT, n: [151, 52], f: [49, 52] },
+    ],
+  },
+  plusPushUp: {
+    says: ["Let your chest sink", "Push the floor away"],
+    arrow: "c",
+    poses: [{ ...FOURS, c: [124, 114], arch: 9 }, { ...FOURS, c: [124, 108], arch: -12 }],
+  },
+  openBook: {
+    above: true,
+    says: ["Arms together", "Open the top arm"],
+    arrow: "n",
+    poses: [
+      { h: [82, 96], c: [122, 96], n: [128, 58], f: [122, 58], a: [57, 70], b: [54, 74], kb: -1 },
+      { h: [82, 96], c: [122, 96], n: [130, 135], f: [122, 58], a: [57, 70], b: [54, 74], kb: -1, eb: 1 },
+    ],
+  },
+  squat: {
+    says: ["Stand tall", "Sit back, heels down"],
+    arrow: "h",
+    poses: [STAND, { h: [72, 122], c: [98, 92], n: [137, 90], f: [137, 93], a: [97, 147], b: [93, 147] }],
+  },
+  splitSquat: {
+    says: ["Long step", "Drop your back knee"],
+    arrow: "h",
+    poses: [
+      { h: [97, 94], c: [97, 54], n: [100, 91], a: [126, 147], b: [66, 144] },
+      { h: [97, 118], c: [97, 78], n: [100, 115], a: [126, 147], b: [66, 144] },
+    ],
+  },
+  lateralLunge: {
+    front: true,
+    says: ["Stand tall", "Sit into one hip"],
+    arrow: "h",
+    poses: [FRONT, { h: [128, 120], c: [120, 81], n: [127, 96], f: [115, 96], a: [142, 147], b: [66, 147] }],
+  },
+  hinge: {
+    says: ["Balance on one leg", "Hips back, back flat"],
+    arrow: "b",
+    poses: [
+      { ...STAND, b: [82, 143] },
+      { h: [83, 92], c: [121, 82], n: [124, 121], f: [121, 121], a: [97, 147], b: [25, 84] },
+    ],
+  },
+  bridge: { says: ["Feet flat", "Lift your hips"], arrow: "h", poses: [BACK, BRIDGE] },
+  hamWalkout: {
+    says: ["Hips up", "Walk your heels out"],
+    arrow: "a",
+    poses: [BRIDGE, { ...BRIDGE, h: [100, 130], c: [63, 142], a: [156, 147] }],
+  },
+  adductor: {
+    chair: [122, 114],
+    says: ["Top leg on the chair", "Press down, hips up"],
+    arrow: "h",
+    poses: [
+      { h: [100, 139], c: [62, 126], n: [92, 130], f: [83, 148], ef: [62, 146], a: [156, 110], b: [157, 147] },
+      { h: [100, 122], c: [62, 118], n: [92, 114], f: [83, 148], ef: [64, 146], a: [156, 110], b: [155, 140] },
+    ],
+  },
+  seatedEgg: {
+    front: true,
+    chair: [78, 118],
+    says: ["One foot sweeps in", "", "Then the other", ""],
+    still: [0, 2],
+    arrow: "a",
+    poses: [
+      {
+        h: [100, 112],
+        c: [100, 72],
+        n: [130, 92],
+        f: [70, 92],
+        kn: [130, 110],
+        kf: [70, 110],
+        a: [110, 134],
+        b: [48, 132],
+      },
+      {
+        h: [100, 112],
+        c: [100, 72],
+        n: [126, 94],
+        f: [74, 94],
+        kn: [130, 110],
+        kf: [70, 110],
+        a: [128, 142],
+        b: [62, 124],
+      },
+      {
+        h: [100, 112],
+        c: [100, 72],
+        n: [130, 92],
+        f: [70, 92],
+        kn: [130, 110],
+        kf: [70, 110],
+        a: [152, 132],
+        b: [90, 134],
+      },
+      {
+        h: [100, 112],
+        c: [100, 72],
+        n: [126, 94],
+        f: [74, 94],
+        kn: [130, 110],
+        kf: [70, 110],
+        a: [138, 124],
+        b: [72, 142],
+      },
+    ],
+  },
+  wideHold: {
+    front: true,
+    says: ["Feet wide", "Sink and hold, hands up"],
+    arrow: "h",
+    poses: [
+      { ...FRONT, h: [100, 96], c: [100, 56], n: [118, 93], f: [82, 93], a: [138, 147], b: [62, 147] },
+      { h: [100, 119], c: [100, 79], n: [134, 54], f: [66, 54], a: [138, 147], b: [62, 147] },
+    ],
+  },
+  pushUp: { says: ["Straight line", "Lower your chest"], arrow: "c", poses: [PLANK, LOW] },
+  press: {
+    pack: "hands",
+    says: ["At your shoulders", "Press straight up"],
+    arrow: "n",
+    poses: [{ ...STAND, n: [108, 48], f: [106, 48] }, { ...STAND, n: [98, 18], f: [96, 18] }],
+  },
+  row: {
+    chair: [120, 110],
+    pack: "near",
+    says: ["Let it hang", "Pull to your hip"],
+    arrow: "n",
+    poses: [
+      { h: [72, 92], c: [106, 72], n: [106, 111], f: [128, 107], a: [68, 147], b: [86, 147] },
+      { h: [72, 92], c: [106, 72], n: [88, 90], f: [128, 107], a: [68, 147], b: [86, 147] },
+    ],
+  },
+  rotation: {
+    front: true,
+    band: "near",
+    post: [22, 70],
+    says: ["Elbow at your side", "Turn your forearm out"],
+    arrow: "n",
+    poses: [{ ...FRONT, en: [115, 68], n: [96, 70] }, { ...FRONT, en: [115, 68], n: [136, 68] }],
+  },
+  ytw: {
+    front: true,
+    above: true,
+    says: ["Y", "T", "W"],
+    poses: [
+      { h: [100, 98], c: [100, 58], n: [138, 26], f: [62, 26], a: [108, 156], b: [92, 156] },
+      { h: [100, 98], c: [100, 58], n: [151, 58], f: [49, 58], a: [108, 156], b: [92, 156] },
+      {
+        h: [100, 98],
+        c: [100, 58],
+        n: [138, 50],
+        f: [62, 50],
+        en: [128, 70],
+        ef: [72, 70],
+        a: [108, 156],
+        b: [92, 156],
+      },
+    ],
+  },
+  swimPull: {
+    wall: 184,
+    band: "near",
+    post: [183, 14],
+    says: ["Arms straight out", "Pull down to your thighs"],
+    arrow: "n",
+    poses: [
+      { ...STAND, h: [76, 88], c: [84, 49], n: [122, 38], a: [80, 147], b: [74, 147] },
+      { ...STAND, h: [76, 88], c: [86, 49], n: [90, 88], a: [80, 147], b: [74, 147] },
+    ],
+  },
+  deadBug: {
+    says: ["Arms and knees up", "Opposite arm and leg out"],
+    arrow: "a",
+    poses: [
+      { ...BACK, n: [66, 104], f: [60, 104], a: [132, 113], b: [128, 111] },
+      { ...BACK, n: [66, 104], f: [24, 133], a: [161, 137], b: [128, 111] },
+    ],
+  },
+  sidePlank: {
+    says: ["Elbow under shoulder", "Lift into a straight line"],
+    arrow: "h",
+    poses: [
+      { h: [100, 144], c: [62, 128], n: [92, 136], f: [83, 148], ef: [62, 146], a: [159, 146], b: [159, 146] },
+      { h: [99, 130], c: [62, 118], n: [64, 79], f: [83, 148], ef: [64, 146], a: [156, 146], b: [156, 146] },
+    ],
+  },
+  bearTaps: {
+    says: ["Knees an inch up", "Tap your shoulder"],
+    arrow: "n",
+    poses: [
+      { ...FOURS, h: [85, 111], c: [124, 110], a: [58, 143] },
+      { ...FOURS, h: [85, 111], c: [124, 110], n: [134, 116], f: [124, 148], a: [58, 143] },
+    ],
+  },
+  hollow: {
+    says: ["Lie flat", "Shoulders and legs up"],
+    arrow: "a",
+    poses: [
+      { ...BACK, a: [161, 146] },
+      { ...BACK, c: [66, 131], head: [50, 121], n: [104, 126], a: [157, 121] },
+    ],
+  },
+  chop: {
+    front: true,
+    band: "near",
+    post: [18, 72],
+    says: ["Hands toward the band", "Turn away from it"],
+    arrow: "n",
+    poses: [
+      {
+        h: [100, 116],
+        c: [100, 76],
+        n: [80, 80],
+        f: [74, 80],
+        kn: [122, 118],
+        a: [124, 147],
+        kf: [90, 145],
+        b: [80, 147],
+      },
+      {
+        h: [100, 116],
+        c: [102, 76],
+        n: [146, 76],
+        f: [138, 80],
+        kn: [122, 118],
+        a: [124, 147],
+        kf: [90, 145],
+        b: [80, 147],
+      },
+    ],
+  },
+  squatJump: {
+    says: ["Dip quickly", "Jump, then land softly"],
+    arrow: "h",
+    poses: [
+      { h: [76, 114], c: [100, 82], n: [70, 104], a: [97, 147], b: [93, 147] },
+      { h: [95, 76], c: [95, 38], n: [108, 6], f: [104, 6], a: [95, 134], b: [91, 133] },
+    ],
+  },
+  skater: {
+    front: true,
+    says: ["Land on one leg", "", "Jump to the other"],
+    still: [0, 2],
+    arrow: "h",
+    poses: [
+      { h: [68, 104], c: [78, 66], n: [100, 92], f: [52, 86], a: [104, 136], b: [62, 147] },
+      { h: [100, 86], c: [100, 46], n: [132, 62], f: [68, 62], a: [118, 138], b: [82, 138] },
+      { h: [132, 104], c: [122, 66], n: [148, 86], f: [100, 92], a: [138, 147], b: [96, 136] },
+    ],
+  },
+  fastPushUp: {
+    says: ["Lower with control", "Push up fast"],
+    arrow: "c",
+    poses: [LOW, { ...PLANK, h: [101, 121], c: [139, 104], n: [143, 140] }],
+  },
+  sprawl: {
+    says: ["Start face down", "Hands and feet under you", "Up with high hands"],
+    arrow: "h",
+    poses: [
+      { h: [88, 143], c: [128, 141], n: [134, 147], a: [30, 146] },
+      { h: [78, 112], c: [112, 96], n: [124, 134], a: [92, 147], b: [84, 147] },
+      { ...STAND, n: [112, 14], f: [104, 12], a: [122, 118] },
+    ],
+  },
+  intervals: {
+    says: ["Mountain climbers: one knee in", "Switch, fast"],
+    arrow: "b",
+    poses: [
+      { h: [98, 111], c: [138, 107], n: [141, 147], a: [44, 143], b: [110, 141] },
+      { h: [98, 111], c: [138, 107], n: [141, 147], a: [110, 141], b: [44, 143] },
+    ],
+  },
+  ballFingers: {
+    says: ["Palm down, let go, catch", "Roll under and lift"],
+    arrow: "n",
+    poses: [
+      { ...STAND, n: [134, 50], ball: [138, 60] },
+      { ...STAND, n: [114, 26], ball: [115, 15] },
+    ],
+  },
+  ballBack: {
+    says: ["Elbow on the floor", "Flick it straight up"],
+    arrow: "ball",
+    poses: [
+      { ...BACK, en: [67, 144], n: [66, 124], f: [44, 128], ball: [66, 114] },
+      { ...BACK, en: [67, 144], n: [65, 121], f: [44, 128], ball: [66, 46] },
+    ],
+  },
+  ballWall: {
+    wall: 184,
+    says: ["Elbow high, ball back", "Turn and throw"],
+    arrow: "ball",
+    poses: [
+      {
+        h: [82, 89],
+        c: [78, 50],
+        en: [60, 46],
+        n: [58, 26],
+        f: [112, 58],
+        a: [68, 146],
+        b: [104, 147],
+        ball: [55, 17],
+      },
+      { h: [88, 89], c: [94, 50], n: [130, 38], f: [86, 80], a: [66, 145], b: [104, 147], ball: [168, 34] },
+    ],
+  },
+  ballFakes: {
+    says: ["Ball back, elbow high", "Start to throw, then stop"],
+    arrow: "ball",
+    poses: [
+      { ...KNEEL, en: [72, 74], n: [70, 54], f: [122, 86], ball: [67, 45] },
+      { ...KNEEL, c: [94, 77], n: [122, 58], f: [104, 108], ball: [127, 49] },
+    ],
+  },
+  hipFlexor: {
+    says: ["Half kneel", "Hips forward, reach up"],
+    arrow: "h",
+    poses: [
+      { h: [88, 117], c: [88, 77], n: [96, 112], a: [118, 147], b: [59, 147] },
+      { h: [102, 121], c: [98, 82], n: [106, 116], f: [94, 43], a: [118, 147], b: [55, 147] },
+    ],
+  },
+  rockBack: {
+    front: true,
+    above: true,
+    says: ["One leg out to the side", "Rock your hips back"],
+    arrow: "h",
+    poses: [
+      { h: [100, 90], c: [100, 52], n: [112, 22], f: [88, 22], a: [164, 92], b: [94, 128], kf: [94, 98] },
+      { h: [100, 118], c: [100, 78], n: [114, 40], f: [86, 40], a: [160, 94], b: [94, 132], kf: [92, 100] },
+    ],
+  },
+  cornerReach: {
+    front: true,
+    says: ["Ready position", "Lunge and reach to the corner"],
+    arrow: "n",
+    poses: [
+      { h: [84, 112], c: [84, 72], n: [116, 62], f: [52, 62], a: [112, 147], b: [56, 147] },
+      { h: [114, 114], c: [122, 75], n: [160, 50], f: [146, 42], a: [140, 147], b: [56, 147] },
+    ],
+  },
+  wallBlock: {
+    wall: 184,
+    says: ["Push the ball at the wall", "Stop it with both palms"],
+    arrow: "ball",
+    poses: [
+      { h: [72, 104], c: [84, 66], n: [122, 60], f: [122, 64], a: [92, 147], b: [64, 147], ball: [172, 50] },
+      { h: [72, 104], c: [82, 66], n: [116, 46], f: [116, 52], a: [92, 147], b: [64, 147], ball: [126, 48] },
+    ],
+  },
+  // The same exercises for someone with no band.
+  rotationNoBand: {
+    says: ["Lie on your side, bottle at your belly", "Lift it toward the ceiling"],
+    arrow: "n",
+    poses: [
+      {
+        h: [100, 136],
+        c: [62, 134],
+        head: [44, 138],
+        n: [98, 140],
+        en: [82, 130],
+        f: [30, 146],
+        a: [156, 144],
+        b: [152, 147],
+      },
+      {
+        h: [100, 136],
+        c: [62, 134],
+        head: [44, 138],
+        n: [84, 108],
+        en: [82, 130],
+        f: [30, 146],
+        a: [156, 144],
+        b: [152, 147],
+      },
+    ],
+    pack: "bottle",
+  },
+  swimPullNoBand: {
+    front: true,
+    above: true,
+    says: ["Face down, arms overhead", "Sweep down to your hips"],
+    arrow: "n",
+    poses: [
+      { h: [100, 98], c: [100, 58], n: [122, 20], f: [78, 20], a: [108, 156], b: [92, 156] },
+      { h: [100, 98], c: [100, 58], n: [124, 94], f: [76, 94], a: [108, 156], b: [92, 156] },
+    ],
+  },
+  chopNoBand: {
+    front: true,
+    pack: "chest",
+    says: ["Backpack at your chest", "Turn to one side, then the other"],
+    arrow: "n",
+    poses: [
+      {
+        h: [100, 116],
+        c: [100, 76],
+        n: [106, 90],
+        f: [94, 90],
+        kn: [122, 118],
+        a: [124, 147],
+        kf: [90, 145],
+        b: [80, 147],
+      },
+      {
+        h: [100, 116],
+        c: [103, 76],
+        n: [134, 86],
+        f: [122, 90],
+        kn: [122, 118],
+        a: [124, 147],
+        kf: [90, 145],
+        b: [80, 147],
+      },
+    ],
+  },
+  crossBody: {
+    front: true,
+    says: ["Arm out in front", "Hold it across you"],
+    arrow: "n",
+    poses: [
+      { ...FRONT, n: [140, 62], f: [82, 86] },
+      { ...FRONT, n: [73, 58], en: [92, 57], f: [98, 58], ef: [84, 74] },
+    ],
+  },
+  doorway: {
+    front: true,
+    wall: 141,
+    says: ["Forearm on the frame", "Step through"],
+    arrow: "c",
+    poses: [
+      { ...FRONT, en: [130, 54], n: [136, 34] },
+      { ...FRONT, h: [90, 90], c: [90, 51], en: [121, 54], n: [136, 34], f: [70, 88], a: [104, 147], b: [74, 147] },
+    ],
+  },
+  child: {
+    says: ["Hands and knees", "Sit back and reach"],
+    arrow: "h",
+    poses: [
+      { ...FOURS, kn: [87, 146], kf: [87, 146] },
+      { h: [66, 128], c: [104, 134], head: [121, 141], n: [142, 147], kn: [88, 146], kf: [88, 146], a: [58, 147] },
+    ],
+  },
+};
+
+/** Where the joint between two bones goes. A target out of reach is pulled in.
+ * @param {P} from @param {P} to @param {number} upper @param {number} lower @param {number} bend
+ * @returns {[P, P]} the joint and the end */
+function reach(from, to, upper, lower, bend) {
+  let dx = to[0] - from[0], dy = to[1] - from[1];
+  const long = Math.hypot(dx, dy) || 0.01, far = Math.min(long, upper + lower - 0.01);
+  dx /= long;
+  dy /= long;
+  const along = (far * far + upper * upper - lower * lower) / (2 * far);
+  // An almost straight limb is drawn straight, so a player standing up doesn't look like they're crouching.
+  const slack = Math.min(1, Math.max(0, 1 - far / (upper + lower) - 0.01) / 0.05);
+  const out = Math.sqrt(Math.max(0, upper * upper - along * along)) * bend * slack;
+  return [
+    [from[0] + dx * along + dy * out, Math.min(FLOOR - 4, from[1] + dy * along - dx * out)],
+    [from[0] + dx * far, from[1] + dy * far],
+  ];
+}
+
+/** Every point of a pose, with the knees and elbows filled in. @param {Pose} p @param {boolean} front */
+function joints(p, front) {
+  const s = front ? 11 : 0, hip = front ? 6 : 0;
+  /** @type {P} */ const cn = [p.c[0] + s, p.c[1]];
+  /** @type {P} */ const cf = [p.c[0] - s, p.c[1]];
+  /** @type {P} */ const hn = [p.h[0] + hip, p.h[1]];
+  /** @type {P} */ const hf = [p.h[0] - hip, p.h[1]];
+  /** @param {P} from @param {P | undefined} at @param {P} to @param {number} side */
+  const limb = (from, at, to, one, two, bend, side) => {
+    if (at) return [at, to];
+    if (!front) return reach(from, to, one, two, bend);
+    // From the front, knees and elbows point away from the body.
+    const a = reach(from, to, one, two, 1), b = reach(from, to, one, two, -1);
+    return (a[0][0] - b[0][0]) * side > 0 ? a : b;
+  };
+  const [kn, a] = limb(hn, p.kn, p.a, THIGH, SHIN, p.kb ?? 1, 1);
+  const [kf, b] = limb(hf, p.kf, p.b || p.a, THIGH, SHIN, p.kb ?? 1, -1);
+  const [en, n] = limb(cn, p.en, p.n, UPPER, FORE, p.eb ?? -1, 1);
+  const [ef, f] = limb(cf, p.ef, p.f || p.n, UPPER, FORE, -1, -1);
+  const tall = Math.hypot(p.c[0] - p.h[0], p.c[1] - p.h[1]) || 1;
+  /** @type {P} */
+  const head = p.head || [p.c[0] + (p.c[0] - p.h[0]) / tall * 19, p.c[1] + (p.c[1] - p.h[1]) / tall * 19];
+  return { cn, cf, hn, hf, kn, a, kf, b, en, n, ef, f, head, h: p.h, c: p.c, ball: p.ball, arch: p.arch || 0 };
+}
+/** @typedef {ReturnType<typeof joints>} Joints */
+
+const line = (cls, ...points) =>
+  svg("path", { class: cls, d: "M" + points.map((q) => q.map(round).join(" ")).join("L") });
+const round = (x) => Math.round(x * 10) / 10;
+
+/** The head in a cap: the cap covers the far side from the neck, with the ear guard in the middle.
+ * @param {Joints} j @param {string} cap */
+function head(j, cap) {
+  const [x, y] = j.head, turn = Math.atan2(y - j.c[1], x - j.c[0]) * 180 / Math.PI + 90;
+  return svg(
+    "g",
+    { transform: `translate(${round(x)} ${round(y)}) rotate(${round(turn)})` },
+    svg("circle", { class: "ex-face", r: 10 }),
+    svg("path", { class: "ex-cap", fill: cap, d: "M-10.5 3A10.8 10.8 0 1 1 10.5 3Q0 -1 -10.5 3Z" }),
+    svg("circle", { class: "ex-ear", r: 3.4 }),
+  );
+}
+
+/** @param {Drawing} art @param {Joints} j @param {string} cap */
+function body(art, j, cap) {
+  const mid = [(j.h[0] + j.c[0]) / 2, (j.h[1] + j.c[1]) / 2 + j.arch * 2];
+  const back = (d) => svg("path", { class: "ex-body", d });
+  const trunk = art.front ? back(`M${j.cn}L${j.hn}L${j.hf}L${j.cf}Z`) : back(`M${j.h}Q${mid.map(round)} ${j.c}`);
+  const hipsTo = [j.h[0] + (j.c[0] - j.h[0]) * 0.2, j.h[1] + (j.c[1] - j.h[1]) * 0.2];
+  // Each near limb has an edge the color of the water, so it shows where it crosses the body.
+  return [
+    line("ex-arm far", j.cf, j.ef, j.f),
+    line("ex-leg far", j.hf, j.kf, j.b),
+    trunk,
+    art.front
+      ? svg("path", { class: "ex-suit", d: `M${j.hf}L${j.hn}` })
+      : svg("path", { class: "ex-suit", d: `M${j.h}L${hipsTo.map(round)}` }),
+    art.front ? null : line("ex-leg edge", j.kn, j.a),
+    line("ex-leg", j.hn, j.kn, j.a),
+    head(j, cap),
+    line("ex-arm edge", j.en, j.n),
+    line("ex-arm", j.cn, j.en, j.n),
+  ];
+}
+
+/** What stands behind the player. @param {Drawing} art */
+function room(art) {
+  const parts = [];
+  if (!art.above) parts.push(svg("path", { class: "ex-floor", d: `M8 ${FLOOR + 3}H192` }));
+  if (art.wall) parts.push(svg("path", { class: "ex-prop", d: `M${art.wall + 5} 6V${FLOOR + 3}` }));
+  if (art.chair) {
+    const [x, y] = art.chair, right = x + 42;
+    parts.push(
+      svg("path", {
+        class: "ex-prop",
+        d: `M${x} ${y + 4}H${right}M${x + 3} ${y + 4}V${FLOOR}M${right - 3} ${y + 4}V${FLOOR}`,
+      }),
+    );
+  }
+  return parts;
+}
+/** What the player holds. @param {Drawing} art @param {Joints} j */
+function kit(art, j) {
+  const parts = [];
+  if (art.band) {
+    const to = art.band === "hands" ? j.f : art.post;
+    if (art.post) parts.push(svg("circle", { cx: art.post[0], cy: art.post[1], r: 4, fill: BAND }));
+    parts.push(svg("path", { class: "ex-band", stroke: BAND, d: `M${j.n}L${to}` }));
+  }
+  if (art.pack) {
+    const [x, y] = j.n, bottle = art.pack === "bottle";
+    const spot = art.pack === "chest" ? [(x + j.f[0]) / 2, y] : [x, art.pack === "near" ? y + 13 : bottle ? y : y - 9];
+    const wide = bottle ? 18 : 20, tall = bottle ? 8 : 20;
+    parts.push(svg("rect", {
+      x: round(spot[0] - wide / 2),
+      y: round(spot[1] - tall / 2),
+      width: wide,
+      height: tall,
+      rx: bottle ? 3 : 6,
+      fill: PACK,
+    }));
+  }
+  if (j.ball) parts.push(svg("circle", { class: "ex-ball", cx: j.ball[0], cy: j.ball[1], r: 8, fill: BALL }));
+  return parts;
+}
+
+/** The way the body moved to get here. @param {Joints} from @param {Joints} to @param {string} [what] */
+function arrow(from, to, what) {
+  const p = what && from[what], q = what && to[what];
+  if (!p || !q) return null;
+  const dx = q[0] - p[0], dy = q[1] - p[1], long = Math.hypot(dx, dy);
+  if (long < 5) return null;
+  const ux = dx / long, uy = dy / long;
+  const tip = [q[0], q[1]], tail = long < 16 ? [q[0] - ux * 16, q[1] - uy * 16] : p;
+  const wing = (s) => [tip[0] - ux * 8 + uy * 6 * s, tip[1] - uy * 8 - ux * 6 * s];
+  return svg("path", { class: "ex-arrow", d: `M${tail}L${tip}M${wing(1).map(round)}L${tip}L${wing(-1).map(round)}` });
+}
+
+const canvas = () => svg("svg", { viewBox: "0 0 200 160", class: "ex-art", "aria-hidden": "true" });
+
+/** Halfway between two poses, for a t from 0 to 1. @param {Joints} a @param {Joints} b @param {number} t */
+function between(a, b, t) {
+  /** @type {any} */
+  const out = {};
+  for (const k of Object.keys(a)) {
+    const x = a[k], y = b[k];
+    out[k] = Array.isArray(x) && Array.isArray(y)
+      ? x.map((v, i) => v + (y[i] - v) * t)
+      : k === "arch"
+      ? x + (y - x) * t
+      : x;
+  }
+  return out;
+}
+/** A pose between two others, worked out from the hands and feet so the limbs keep their length.
+ * @param {Drawing} art @param {Pose} a @param {Pose} b @param {number} t */
+function poseBetween(art, a, b, t) {
+  const from = joints(a, !!art.front), to = joints(b, !!art.front), at = between(from, to, t);
+  /** @type {any} */
+  const mix = { h: at.h, c: at.c, n: at.n, f: at.f, a: at.a, b: at.b, head: at.head, ball: at.ball, arch: at.arch };
+  // A joint that a pose puts somewhere exact is moved in a straight line.
+  for (const k of ["kn", "kf", "en", "ef"]) if (a[k] || b[k]) mix[k] = at[k];
+  return joints({ ...mix, kb: a.kb, eb: a.eb }, !!art.front);
+}
+
+const MOVE_MS = 900, HOLD_MS = 450;
+const stillOnly = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The drawing of an exercise. @param {string} id @param {string} name @param {{ moving?: boolean }} [opts] */
+export function exerciseArt(id, name, { moving = false } = {}) {
+  const art = ART[id];
+  if (!art) return null;
+  const cap = CAPS[EXERCISES[id.replace("NoBand", "")].group];
+  const all = art.poses.map((p) => joints(p, !!art.front));
+  const shown = art.still || art.poses.map((_, i) => i);
+  let timer = 0;
+  const frames = h("div", { class: "ex-frames" });
+  const button = h("button", {
+    class: "btn sm",
+    "aria-label": "See it move: " + name,
+    onclick: () => (timer ? stop() : play()),
+  });
+
+  function stop() {
+    cancelAnimationFrame(timer);
+    timer = 0;
+    button.textContent = "See it move";
+    button.setAttribute("aria-label", "See it move: " + name);
+    frames.classList.remove("one");
+    fill(
+      frames,
+      shown.map((i, at) =>
+        h(
+          "figure",
+          {},
+          fill(
+            canvas(),
+            room(art),
+            body(art, all[i], cap),
+            kit(art, all[i]),
+            at ? arrow(all[shown[at - 1]], all[i], art.arrow) : null,
+          ),
+          h("figcaption", { text: shown.length > 1 ? at + 1 + ". " + art.says[i] : art.says[i] }),
+        )
+      ),
+    );
+  }
+  function play() {
+    const stage = canvas(), started = performance.now(), step = MOVE_MS + HOLD_MS;
+    // There and back again, or round and round when the last pose leads into the first.
+    const loop = id === "seatedEgg" ? [0, 1, 2, 3] : [...all.keys(), ...[...all.keys()].slice(1, -1).reverse()];
+    const hold = id === "seatedEgg" ? 0 : HOLD_MS, each = id === "seatedEgg" ? 260 : step;
+    button.textContent = "Stop";
+    button.setAttribute("aria-label", "Stop: " + name);
+    frames.classList.add("one");
+    fill(frames, stage);
+    const tick = (now) => {
+      // It starts just before it is put on the page, so give it a moment.
+      if (!stage.isConnected && now - started > 500) return void (timer = 0);
+      const past = Math.max(0, now - started), i = Math.floor(past / each) % loop.length;
+      const t = Math.min(1, Math.max(0, (past % each) - hold) / (each - hold));
+      const eased = hold ? t * t * (3 - 2 * t) : t;
+      const j = poseBetween(art, art.poses[loop[i]], art.poses[loop[(i + 1) % loop.length]], eased);
+      fill(stage, room(art), body(art, j, cap), kit(art, j));
+      timer = requestAnimationFrame(tick);
+    };
+    timer = requestAnimationFrame(tick);
+  }
+  stop();
+  if (moving && !stillOnly()) play();
+  return h(
+    "div",
+    { class: "ex" },
+    art.above ? h("span", { class: "muted ex-view", text: "Seen from above" }) : null,
+    frames,
+    stillOnly() ? null : button,
+  );
+}

@@ -1,5 +1,5 @@
 // @ts-check
-// Swim sets, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
+// Swim sets, swims to do alone, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
@@ -178,8 +178,94 @@ const GROUPS = [
     ],
   },
   {
+    id: "solo",
+    label: "Swim on your own",
+    hint: "Lap pool swims with no ball or partner. Swim only when a lifeguard is on duty.",
+    sets: [
+      {
+        id: "solo-easy",
+        title: "Easy laps & legs",
+        time: "25 min · 800 yd / m",
+        steps: [
+          "200 easy, any stroke",
+          "4 × 50 on 1:20: breaststroke kick on your back, hands resting on your belly",
+          "8 × 25 on :45: head-up freestyle for the first half, easy freestyle for the second",
+          "4 × :30 eggbeater / :30 rest. In a shallow lane, swap in 4 × 25 breaststroke kick.",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-turns",
+        title: "Hip turns & head-up",
+        time: "25 min · 900 yd / m",
+        steps: [
+          "200 easy, alternating a length of freestyle and a length of backstroke",
+          "4 × 50 on 1:15: start each length on your back, then turn to your stomach after 6 strokes",
+          "8 × 25 on :45: stop at mid-pool, eggbeater for 3 seconds, then sprint to the wall",
+          "4 × 50 on 1:15: easy down, fast back",
+          "100 easy",
+        ],
+      },
+      {
+        id: "solo-steady",
+        title: "Steady 100s",
+        time: "35 min · 1200 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 25 on :45: start easy and finish fast",
+          "6 × 100 on 2:20: the same steady speed for all six",
+          "4 × :40 eggbeater / :20 rest, hands at the surface",
+          "4 × 25 on :50: breaststroke kick with your head up",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-sprint",
+        title: "Sprint & recover",
+        time: "30 min · 1000 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:15: get faster from the first to the fourth",
+          "12 × 25 on :50: odd ones are head-up sprints, even ones are easy backstroke",
+          "4 × :20 eggbeater with your hands out of the water / :40 rest",
+          "2 × 100 on 2:20: steady",
+          "100 easy",
+        ],
+      },
+      {
+        id: "solo-counter",
+        title: "Counterattack 50s",
+        time: "35 min · 1200 yd / m",
+        steps: [
+          "300 easy",
+          "4 × 25 on :45: start easy and finish fast",
+          "2 rounds of 4 × 50 on 1:15: six all-out strokes, then hold a hard pace. Rest 1 minute between rounds.",
+          "8 × 25 on :50: start from eggbeater without the wall, sprint to half, then easy",
+          "5 × :30 eggbeater with 3 jumps / :30 rest",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-game",
+        title: "Game pace",
+        time: "40 min · 1300 yd / m",
+        steps: [
+          "300 easy",
+          "4 rounds, with 1 minute of rest between rounds:",
+          "↳ 1 × 50 on 1:05 hard",
+          "↳ 2 × 25 on :35 head-up sprints",
+          "↳ :30 eggbeater with your hands up",
+          "6 × 50 on 1:15: steady, breathing to both sides",
+          "4 × 25 on :50: breaststroke kick on your back",
+          "200 easy",
+        ],
+      },
+    ],
+  },
+  {
     id: "dryland",
     label: "Dryland",
+    hint: "Short sessions for the pool deck or your living room.",
     sets: [
       {
         id: "dry-amrap",
@@ -212,6 +298,120 @@ const GROUPS = [
           "6 side lunges each way. Sit back and shift gently until you feel the inner thigh open.",
           "6 slow 90/90 hip switches each way, using your hands for support as needed.",
           "6 standing upper-back rotations each way. Cross your arms and turn your ribs while keeping hips forward.",
+        ],
+      },
+      {
+        id: "dry-shoulder-care",
+        title: "Shoulder care",
+        time: "10 min · band or water bottle",
+        steps: [
+          "2 × 15 band pull-aparts. Without a band, pull hard on both ends of a towel.",
+          "2 × 12 shoulder rotations per arm: elbow bent at your side, turn your forearm out, 3 seconds back",
+          "2 × 10 shoulder blade push-ups on your hands and knees, with straight elbows",
+          "2 × 6 of each: lie face down and lift your arms into a Y, a T and a W",
+          "6 open books each side, then a cross-body stretch for 30 seconds each arm",
+          "Do it two or three times a week, on days you haven't thrown hard.",
+        ],
+      },
+      {
+        id: "dry-egg-legs",
+        title: "Eggbeater legs from a chair",
+        time: "15 min · chair",
+        steps: [
+          "3 × 40 seconds seated eggbeater / 20 seconds rest: front edge of the chair, feet off the floor",
+          "3 × 30 seconds wide squat hold with your hands up",
+          "3 × 8 side lunges per leg",
+          "2 × 6 inner thigh lifts per side, top knee on the chair. Easier: squeeze a ball between your knees.",
+          "2 × 12 glute bridges, then 6 hip switches each way",
+        ],
+      },
+      {
+        id: "dry-core",
+        title: "Core for throwing",
+        time: "10 min · bodyweight",
+        steps: [
+          "3 rounds, with 45 seconds of rest between rounds:",
+          "↳ 8 dead bugs per side",
+          "↳ 20 seconds side plank per side",
+          "↳ 8 bear shoulder taps per side, knees an inch off the floor",
+          "↳ 20 seconds hollow hold, or with your knees bent",
+          "↳ 10 slow turns per side with a backpack at your chest",
+        ],
+      },
+      {
+        id: "dry-quiet",
+        title: "Small apartment session (no jumping)",
+        time: "20 min · backpack and chair",
+        steps: [
+          "3 rounds, with 1 minute of rest between rounds. Nothing here will bother the neighbors.",
+          "↳ 10 slow squats, 3 seconds down",
+          "↳ 8 push-ups, on the floor or a counter",
+          "↳ 10 one-arm rows per side with a loaded backpack",
+          "↳ 8 split squats per leg",
+          "↳ 6 hamstring walkouts",
+          "↳ 20 seconds side plank per side",
+        ],
+      },
+      {
+        id: "dry-ball-wall",
+        title: "Ball and a wall",
+        time: "15 min · ball and an outside wall",
+        steps: [
+          "Stand or kneel 8 to 10 feet from a solid wall. Throw at half speed and stop if your shoulder aches.",
+          "20 two-handed catches, one-handed throws, to warm up",
+          "2 × 20 one-handed passes with your stronger hand",
+          "2 × 20 one-handed passes with your other hand, a step closer",
+          "2 × 10 catch, fake twice, then pass",
+          "20 quick passes: get rid of the ball within a second",
+        ],
+      },
+      {
+        id: "dry-ball-inside",
+        title: "Ball work indoors",
+        time: "10 min · ball",
+        steps: [
+          "1 minute per hand: ball in one hand, palm down, let go and catch it before it drops",
+          "2 × 20 lying throws per hand: on your back, flick the ball straight up so it spins backward",
+          "2 × 10 fakes per hand, kneeling tall with your elbow high",
+          "1 minute per hand: pick the ball up off the floor by rolling your hand under it, and lift it into a throw",
+        ],
+      },
+      {
+        id: "dry-intervals",
+        title: "Counterattack intervals",
+        time: "12 min · bodyweight",
+        steps: [
+          "2 minutes of easy marching or jogging in place to warm up",
+          "8 rounds: 20 seconds hard, 40 seconds easy. Set the deck timer to 1:00 and Repeat.",
+          "Rounds 1 and 5: high knees. Rounds 2 and 6: mountain climbers.",
+          "Rounds 3 and 7: from face down, get up and take 3 quick steps. Rounds 4 and 8: fast squats.",
+          "2 minutes of easy walking to finish",
+        ],
+      },
+      {
+        id: "dry-goalie",
+        title: "Goalie legs & hands at home",
+        time: "15 min · ball and a wall",
+        steps: [
+          "3 × 30 seconds wide squat hold, hands sculling in front of you",
+          "3 × 5 side lunges per leg, reaching both hands to that corner",
+          "3 × 5 squat jumps with both hands to the crossbar, landing back in your ready position",
+          "2 × 20 two-handed blocks: throw the ball at a wall from 6 feet and stop the rebound with both palms",
+          "2 × 10 one-handed catches per hand from the same spot",
+          "8 hip switches each way",
+        ],
+      },
+      {
+        id: "dry-stretch",
+        title: "Day-after stretch",
+        time: "10 min · floor and a doorway",
+        steps: [
+          "6 open books each side",
+          "45 seconds per side: kneeling hip stretch",
+          "8 inner thigh rock-backs per side",
+          "30 seconds per side: doorway chest stretch",
+          "30 seconds per side: cross-body shoulder stretch",
+          "1 minute child's pose, walking your hands to each side",
         ],
       },
     ],
@@ -433,7 +633,8 @@ const GROUPS = [
 ];
 
 // Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
-export const PLAN_ITEMS = GROUPS.flatMap((g) =>
+// The swims to do alone aren't for a practice.
+export const PLAN_ITEMS = GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
   g.sets.map((s) => ({
     ...s,
     title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
@@ -441,6 +642,8 @@ export const PLAN_ITEMS = GROUPS.flatMap((g) =>
     swim: / yd \/ m/.test(s.time),
   }))
 );
+
+export const SOLO_SWIMS = (GROUPS.find((g) => g.id === "solo")?.sets || []).map((s) => ({ ...s, swim: true }));
 
 function readBig() {
   try {
@@ -585,6 +788,14 @@ export function swimSetsView({ offline = false } = {}) {
         )
         : active.hint
         ? h("p", { class: "muted", text: active.hint })
+        : null,
+      active.id === "solo" ? h("p", { class: "muted", text: active.hint }) : null,
+      !offline && (active.id === "dryland" || active.id === "solo")
+        ? h("a", {
+          class: "btn",
+          href: "#at-home",
+          text: "Open the 12-week program",
+        })
         : null,
       ...active.sets.map((s) => setCard(s, swim)),
     );

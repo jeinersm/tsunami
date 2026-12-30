@@ -512,7 +512,10 @@ let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
   if (S.authKnown) syncClubAlerts(replace);
   if (S.view !== "tournaments") syncTournamentWeeks();
-  if (!sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player") {
+  if (
+    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
+    S.view === "new-player"
+  ) {
     render();
     return Promise.resolve();
   }
@@ -680,7 +683,11 @@ function primaryNav() {
   if (!S.session || S.me?.closed_at) return null;
   const items = [
     ["#practices", "Practices", S.view === "practices"],
-    ["#training", "Training", ["training", "plays", "skills", "sets", "new-player", "news"].includes(S.view)],
+    [
+      "#training",
+      "Training",
+      ["training", "plays", "skills", "sets", "at-home", "new-player", "news"].includes(S.view),
+    ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
   if (isStaffRole()) items.push(["#coach", "Coach", S.view === "coach" || S.view === "checkin"]);
@@ -740,6 +747,7 @@ const PRIDE_SCREENS = new Set([
   "plays",
   "skills",
   "sets",
+  "at-home",
   "new-player",
   "news",
   "tournaments",
@@ -788,6 +796,13 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "sets") {
     import("./swim-sets.js?v=__BUILD__").then((sets) => {
       if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView());
+    });
+    return;
+  }
+  if (S.view === "at-home") {
+    import("./home-training.js?v=__BUILD__").then(async (home) => {
+      await home.styled();
+      if (S.view === "at-home" && !$("#at-home")) fill(app, ...clubAlertsBanner(), ...home.homeTrainingView());
     });
     return;
   }
@@ -1188,6 +1203,7 @@ function route() {
       "skills",
       "new-player",
       "sets",
+      "at-home",
       "news",
       "tournaments",
       "safety",

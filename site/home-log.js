@@ -1,0 +1,169 @@
+// @ts-check
+// What someone has done on Train at home, and what it adds up to: the saved log, weeks in a row, badges and tests.
+// It stays on their own device (localStorage), so it works with no signal and without an account.
+import { DAYS, WEEKS } from "./home-exercises.js?v=__BUILD__";
+import { pacificDate } from "./view-helpers.js?v=__BUILD__";
+
+const STORE = "tsunami.home_program";
+export const LEVELS = ["Easier", "Standard", "Harder"];
+export const DAY_KEYS = Object.keys(DAYS);
+export const TOTAL = WEEKS.length * DAY_KEYS.length;
+export const FEELS = { easy: "Too easy", right: "About right", hard: "Too hard" };
+const DAY_MS = 864e5;
+
+/** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string,
+ *   feel?: string, note?: string, sets?: Record<string, string> }} Entry */
+/** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
+/** @typedef {{ level: string, band: boolean, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
+ *   live: Live | null }} Saved */
+
+/** @returns {Saved} */
+export function read() {
+  /** @type {any} */
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORE) || "null");
+  } catch (_) { /* no storage, or something else wrote there: start fresh */ }
+  return {
+    level: LEVELS.includes(saved?.level) ? saved.level : "Standard",
+    band: saved?.band !== false,
+    ball: saved?.ball !== false,
+    goalie: saved?.goalie === true,
+    log: Array.isArray(saved?.log) ? saved.log.filter((e) => e && /^\d{4}-\d\d-\d\d$/.test(e.on)) : [],
+    numbers: saved?.numbers && typeof saved.numbers === "object" ? saved.numbers : {},
+    live: saved?.live?.week >= 1 && saved.live.week <= WEEKS.length && DAY_KEYS.includes(saved.live.day)
+      ? saved.live
+      : null,
+  };
+}
+/** @param {Saved} data */
+export function save(data) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(data));
+    return true;
+  } catch (_) {
+    return false; // storage is off or full: it still works until the page closes
+  }
+}
+
+export const today = () => pacificDate(Date.now());
+/** @param {Saved} data @param {Omit<Entry, "id">} entry */
+export function addEntry(data, entry) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  data.log.push({ id, ...entry });
+  data.log.sort((a, b) => a.on.localeCompare(b.on));
+  return save(data);
+}
+/** @param {Saved} data @param {number} week @param {string} day */
+export const isDone = (data, week, day) => data.log.some((e) => e.week === week && e.day === day);
+/** Sessions of the program that are done, each counted once. @param {Saved} data */
+export const doneCount = (data) =>
+  WEEKS.reduce((sum, _, i) => sum + DAY_KEYS.filter((d) => isDone(data, i + 1, d)).length, 0);
+/** The first session that isn't done. @param {Saved} data */
+export function nextUp(data) {
+  for (let week = 1; week <= WEEKS.length; week++) {
+    const day = DAY_KEYS.find((d) => !isDone(data, week, d));
+    if (day) return { week, day };
+  }
+  return null;
+}
+/** The last thing someone wrote for an exercise. @param {Saved} data @param {string} exercise */
+export const lastTime = (data, exercise) =>
+  [...data.log].reverse().find((e) => e.sets?.[exercise])?.sets?.[exercise] || "";
+
+/** Which week a day is in, counted from a Monday. @param {string} day */
+const weekOf = (day) => Math.floor((Date.parse(day) / DAY_MS + 3) / 7);
+/** Weeks in a row with something logged. This week counts once there's something in it. @param {Saved} data */
+export function weeksInARow(data, now = today()) {
+  const weeks = new Set(data.log.map((e) => weekOf(e.on)));
+  let week = weekOf(now), count = 0;
+  if (!weeks.has(week)) week--;
+  while (weeks.has(week--)) count++;
+  return count;
+}
+/** The most weeks in a row there have ever been. @param {Saved} data */
+function bestRun(data) {
+  let best = 0, run = 0, last = NaN;
+  for (const week of [...new Set(data.log.map((e) => weekOf(e.on)))].sort((a, b) => a - b)) {
+    run = week === last + 1 ? run + 1 : 1;
+    last = week;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+/** The days of the last 12 weeks, a column for each week from Monday. @param {Saved} data */
+export function calendar(data, now = today()) {
+  const on = new Set(data.log.map((e) => e.on)), monday = (weekOf(now) - 11) * 7 - 3;
+  return Array.from({ length: 84 }, (_, i) => {
+    const day = new Date((monday + i) * DAY_MS).toISOString().slice(0, 10);
+    return { day, on: on.has(day), now: day === now, later: day > now };
+  });
+}
+
+/** After two sessions in a row that felt the same way, the version to try. @param {Saved} data */
+export function suggestLevel(data) {
+  const last = data.log.filter((e) => e.feel).slice(-2);
+  if (last.length < 2 || last.some((e) => e.level !== data.level || e.feel !== last[0].feel)) return null;
+  const to = LEVELS[LEVELS.indexOf(data.level) + (last[0].feel === "easy" ? 1 : last[0].feel === "hard" ? -1 : 0)];
+  return to && to !== data.level ? to : null;
+}
+
+/** @param {Saved} data */
+function counts(data) {
+  const day = (d) => data.log.filter((e) => e.day === d).length;
+  const week = (w) => DAY_KEYS.every((d) => isDone(data, w, d));
+  const days = [...new Set(data.log.map((e) => e.on))].sort();
+  return {
+    all: data.log.length,
+    legs: day("a"),
+    arms: day("b"),
+    whole: day("c"),
+    swims: data.log.filter((e) => e.day === "swim" || e.title === "Swim").length,
+    fullWeek: WEEKS.some((_, i) => week(i + 1)),
+    base: [1, 2, 3, 4].every(week),
+    strong: [5, 6, 7, 8].every(week),
+    run: bestRun(data),
+    back: days.some((d, i) => i > 0 && Date.parse(d) - Date.parse(days[i - 1]) >= 14 * DAY_MS),
+    tested: ["push", "plank", "hold", "sit"].every((t) => data.numbers[t + 0] && data.numbers[t + 1]),
+    done: doneCount(data),
+  };
+}
+/** @type {{ id: string, face: string, name: string, how: string, got: (c: ReturnType<typeof counts>) => boolean }[]} */
+const BADGES = [
+  { id: "first", face: "1", name: "Feet wet", how: "Log your first workout", got: (c) => c.all >= 1 },
+  { id: "week", face: "3", name: "Hat trick", how: "Finish all 3 sessions in a week", got: (c) => c.fullWeek },
+  { id: "legs", face: "🦵", name: "Serving legs", how: "6 legs & hips sessions", got: (c) => c.legs >= 6 },
+  { id: "arms", face: "💪", name: "Arms for days", how: "6 shoulders & core sessions", got: (c) => c.arms >= 6 },
+  { id: "whole", face: "🔥", name: "The whole fantasy", how: "6 whole body sessions", got: (c) => c.whole >= 6 },
+  { id: "swim", face: "🏊", name: "Lane hog", how: "3 swims on your own", got: (c) => c.swims >= 3 },
+  { id: "run", face: "💍", name: "In a committed relationship", how: "Train 4 weeks in a row", got: (c) => c.run >= 4 },
+  { id: "back", face: "↩", name: "It's giving comeback", how: "Come back after two weeks off", got: (c) => c.back },
+  { id: "base", face: "⛺", name: "Base camp", how: "Finish weeks 1 to 4", got: (c) => c.base },
+  { id: "strong", face: "🏋️", name: "Strong suit", how: "Finish weeks 5 to 8", got: (c) => c.strong },
+  { id: "tested", face: "🧾", name: "Receipts", how: "Test your numbers in weeks 1 and 12", got: (c) => c.tested },
+  { id: "all", face: "🌊", name: "You are the tsunami", how: "Finish all 36 sessions", got: (c) => c.done >= TOTAL },
+];
+/** @param {Saved} data */
+export function badges(data) {
+  const c = counts(data);
+  return BADGES.map(({ got, ...b }) => ({ ...b, got: got(c) }));
+}
+
+const CHEERS = [
+  "Somewhere, a goalie just got nervous.",
+  "Your eggbeater got a little meaner today.",
+  "You did that. In your living room, no less.",
+  "Hydrate, diva.",
+  "Those thighs are going to have opinions tomorrow.",
+  "Set defenders hate this one weird program.",
+  "Nobody saw that. We believe you.",
+  "The pool is not ready for you.",
+];
+/** What to say after a session. @param {Saved} data @param {number} [week] */
+export function cheer(data, week) {
+  const done = doneCount(data);
+  if (data.log.length === 1) return "First one done. You're really doing this.";
+  if (week && done >= TOTAL) return "Twelve weeks. You are the tsunami.";
+  if (week && DAY_KEYS.every((d) => isDone(data, week, d))) return "All three sessions this week. That's a hat trick.";
+  return CHEERS[data.log.length % CHEERS.length];
+}

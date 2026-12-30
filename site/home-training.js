@@ -1,0 +1,847 @@
+// @ts-check
+// Train at home (#at-home): a 12-week program with a guided workout, a log and every exercise drawn. Anyone can open
+// it, signed in or not. It makes no database calls, and sw.js keeps it for days with no signal.
+import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { DAYS, EXERCISES, GROUPS, PHASES, session, TESTS, WEEKS, weekSwim } from "./home-exercises.js?v=__BUILD__";
+import {
+  addEntry,
+  badges,
+  calendar,
+  cheer,
+  DAY_KEYS,
+  doneCount,
+  FEELS,
+  isDone,
+  lastTime,
+  LEVELS,
+  nextUp,
+  read,
+  save,
+  suggestLevel,
+  today,
+  TOTAL,
+  weeksInARow,
+} from "./home-log.js?v=__BUILD__";
+import { workout } from "./home-workout.js?v=__BUILD__";
+import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
+import { add, F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+
+const OTHER = [
+  "Swim",
+  "Shoulder care",
+  "Ball work",
+  "Gym",
+  "Run or bike",
+  "Yoga or stretching",
+  "Dance floor",
+  "Something else",
+];
+const dayText = (on) => F(on + "T12:00:00Z", { weekday: "short", month: "short", day: "numeric" });
+
+let styles;
+/** Its styles load with it, so the first screen stays small. */
+export const styled = () =>
+  styles ??= new Promise((done) => {
+    const link = h("link", { rel: "stylesheet", href: "home-training.css?v=__BUILD__", onload: done, onerror: done });
+    add(document.head, link);
+  });
+
+const versions = (names, levels) =>
+  h("dl", { class: "set-levels" }, names.map((n) => h("div", {}, h("dt", { text: n }), h("dd", { text: levels[n] }))));
+const howTo = (x, noBand) => [
+  noBand ? h("p", { text: noBand }) : null,
+  h("ul", { class: "set-steps" }, x.how.map((line) => h("li", { text: line }))),
+  x.noBand && !noBand ? h("p", { class: "muted", text: "No band? " + x.noBand }) : null,
+];
+const fold = (title, small, body, props = {}) =>
+  h(
+    "details",
+    { class: "fold", ...props },
+    h("summary", {}, h("span", {}, title, h("small", { text: small }))),
+    h("div", { class: "fold-body" }, body),
+  );
+
+export function homeTrainingView({ offline = false } = {}) {
+  const saved = read();
+  /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any }} */
+  const state = { tab: "program", screen: "home", week: 1, day: "a", short: false, clearing: false, news: null };
+  const host = h("section", { class: "panel sets-panel", id: "at-home" });
+  const keep = () => save(saved);
+  const planFor = (week, day, short) => session(week, day, { short, ball: saved.ball, goalie: saved.goalie });
+  const artId = (id) => (!saved.band && ["rotation", "swimPull", "chop"].includes(id) ? id + "NoBand" : id);
+  const swapped = (id) => (saved.band ? undefined : EXERCISES[id].noBand);
+
+  /** Draws, and moves focus to what the tap opened. @param {string} [focus] */
+  function draw(focus) {
+    const screens = { home, session: sessionScreen, workout: workoutScreen, finish: finishScreen };
+    fill(host, screens[state.screen]());
+    if (!focus) return;
+    host.querySelector(focus)?.focus({ preventScroll: true });
+    host.scrollIntoView({ block: "start" });
+  }
+  /** @param {string} screen @param {Partial<typeof state>} [more] */
+  function show(screen, more = {}) {
+    Object.assign(state, { news: null }, more, { screen });
+    draw("h3");
+  }
+
+  // ---- one session ----
+  const levelPicker = () =>
+    h(
+      "div",
+      { class: "sets-course" },
+      h(
+        "div",
+        { class: "seg three", role: "group", "aria-label": "Version of each exercise" },
+        LEVELS.map((level) =>
+          h("button", {
+            text: level,
+            "data-level": level,
+            "aria-pressed": String(level === saved.level),
+            onclick: () => {
+              saved.level = level;
+              keep();
+              draw();
+              host.querySelector(`[data-level="${level}"]`)?.focus({ preventScroll: true });
+            },
+          })
+        ),
+      ),
+      h("p", {
+        class: "muted",
+        text: "Sets which version of each exercise you see. Mix them as you like. The drawings show the standard one.",
+      }),
+    );
+  /** The words for one exercise, in the version chosen. */
+  function words(id) {
+    const x = EXERCISES[id], other = swapped(id);
+    return [
+      h("p", { text: other || x.levels[saved.level] }),
+      h(
+        "details",
+        {},
+        h("summary", { text: "How to do it", "aria-label": "How to do it: " + x.name }),
+        howTo(x, other),
+        versions(LEVELS.filter((n) => n !== saved.level), x.levels),
+      ),
+    ];
+  }
+  const exerciseCard = (item) =>
+    h(
+      "article",
+      { class: "set-card" },
+      h(
+        "div",
+        { class: "row sets-head" },
+        h("h4", { text: EXERCISES[item.id].name }),
+        h("b", { text: item.sets > 1 ? item.sets + " × " + item.amount : item.amount }),
+      ),
+      exerciseArt(artId(item.id), EXERCISES[item.id].name),
+      words(item.id),
+    );
+
+  function sessionScreen() {
+    const { week, day, short } = state;
+    const swim = day === "swim" ? SOLO_SWIMS.find((s) => s.id === weekSwim(week)) : null;
+    const plan = swim ? null : planFor(week, day, short);
+    const kit = plan &&
+      [
+        ...new Set(
+          plan.parts.flatMap((p) => p.items.map((e) => swapped(e.id) ? null : EXERCISES[e.id].kit)).filter(Boolean),
+        ),
+      ];
+    const log = (primary) =>
+      h("button", {
+        class: primary ? "btn primary" : "btn",
+        text: isDone(saved, week, day) ? "Log it again" : "Log it as done",
+        onclick: () => show("finish"),
+      });
+    return [
+      h("button", { class: "btn sm", text: "← All weeks", onclick: () => show("home") }),
+      h("h3", { tabIndex: -1, text: "Week " + week + ": " + (plan ? plan.title : "Swim") }),
+      h("p", {
+        class: "muted",
+        text: plan
+          ? "About " + plan.minutes + " minutes. " + plan.about
+          : "This swim is extra. Do it if you can get to a lap pool with a lifeguard.",
+      }),
+      plan
+        ? [
+          h("button", {
+            class: "btn primary home-go",
+            text: "Start workout",
+            onclick: () => {
+              saved.live = { week, day, short, step: 0, started: Date.now(), sets: {} };
+              keep();
+              show("workout");
+            },
+          }),
+          h("p", { class: "muted", text: "Shows one exercise at a time, counts your sets and times your rests." }),
+          h("button", {
+            class: "btn sm",
+            text: "Short on time",
+            "aria-pressed": String(short),
+            onclick: () => {
+              state.short = !short;
+              draw();
+              /** @type {any} */ (host.querySelector("[data-short]"))?.focus({ preventScroll: true });
+            },
+            "data-short": "",
+          }),
+          kit?.length ? h("p", {}, h("b", { text: "What helps: " }), kit.join(", ").toLowerCase() + ".") : null,
+          levelPicker(),
+        ]
+        : [setCard(swim), log(true)],
+      ...(plan ? plan.parts : []).map((part) =>
+        h(
+          "section",
+          { class: "home-part" },
+          h("h3", { text: part.title }),
+          part.title === "Main work"
+            ? h("p", { class: "muted", text: "Rest 45 to 60 seconds between sets, or longer if you need it." })
+            : null,
+          part.items.map(exerciseCard),
+        )
+      ),
+      plan ? log(false) : null,
+    ];
+  }
+
+  // ---- the guided workout, and logging it ----
+  function workoutScreen() {
+    const live = saved.live;
+    if (!live) return home();
+    Object.assign(state, { week: live.week, day: live.day, short: live.short });
+    return [workout({
+      plan: planFor(live.week, live.day, live.short),
+      live,
+      art: artId,
+      words,
+      last: (id) => lastTime(saved, id),
+      onChange: keep,
+      onDone: () => show("finish"),
+      onStop: () => show("home"),
+    })];
+  }
+
+  function finishScreen() {
+    const { week, day, short } = state;
+    const live = saved.live?.week === week && saved.live.day === day ? saved.live : null;
+    const plan = day === "swim" ? null : planFor(week, day, short);
+    const title = plan ? plan.title : "Swim";
+    const usual = plan ? plan.minutes : 30;
+    // A workout left open overnight didn't take all night.
+    const took = live ? Math.round((Date.now() - live.started) / 60_000) : usual;
+    let feel = "";
+    const minutes = h("input", {
+      type: "number",
+      min: "1",
+      max: "300",
+      inputMode: "numeric",
+      value: String(took >= 1 && took <= usual * 2 ? took : usual),
+    });
+    const on = h("input", { type: "date", value: today(), max: today() });
+    const note = h("input", { maxLength: 200, placeholder: "Left hip was tight. Playlist was perfect." });
+    const feels = h(
+      "div",
+      { class: "seg three", role: "group", "aria-label": "How it felt" },
+      Object.entries(FEELS).map(([id, text]) =>
+        h("button", {
+          text,
+          "data-feel": id,
+          "aria-pressed": "false",
+          onclick: () => {
+            feel = feel === id ? "" : id;
+            for (const b of feels.children) b.setAttribute("aria-pressed", String(b.dataset.feel === feel));
+          },
+        })
+      ),
+    );
+    return [
+      h("h3", { tabIndex: -1, text: live ? "That's a wrap" : "Log your session" }),
+      h("p", { class: "muted", text: "Week " + week + ": " + title }),
+      h("p", {}, h("b", { text: "How did it feel?" })),
+      feels,
+      h(
+        "div",
+        { class: "home-pair home-form" },
+        h("label", { class: "f" }, "Minutes", minutes),
+        h("label", { class: "f" }, "Day", on),
+      ),
+      h("label", { class: "f home-form" }, "Note to yourself (optional)", note),
+      h("button", {
+        class: "btn primary home-go",
+        text: "Save to my log",
+        onclick: () => {
+          const sets = Object.fromEntries(Object.entries(live?.sets || {}).filter(([, v]) => v.trim()));
+          finish({
+            on: on.value && on.value <= today() ? on.value : today(),
+            title,
+            week,
+            day,
+            level: saved.level,
+            minutes: Math.min(300, Math.max(1, Math.round(Number(minutes.value)) || usual)),
+            feel,
+            note: note.value.trim(),
+            sets,
+          });
+        },
+      }),
+      h("button", { class: "btn ghost", text: "Not now", onclick: () => show("home") }),
+    ];
+  }
+  /** Saves a workout and says well done. @param {any} entry */
+  function finish(entry) {
+    const had = new Set(badges(saved).filter((b) => b.got).map((b) => b.id));
+    if (saved.live?.week === entry.week && saved.live?.day === entry.day) saved.live = null;
+    const stored = addEntry(saved, entry);
+    show("home", {
+      tab: "program",
+      news: {
+        text: cheer(saved, entry.week),
+        won: badges(saved).filter((b) => b.got && !had.has(b.id)),
+        stored,
+        title: entry.title,
+      },
+    });
+  }
+  async function share(e) {
+    const button = e.currentTarget, url = location.origin + "/#at-home";
+    const text = "I just did " + state.news.title + " from Tsunami's at-home program. Do the next one with me?";
+    try {
+      if (navigator.share) await navigator.share({ text, url });
+      else {
+        await navigator.clipboard.writeText(text + " " + url);
+        button.textContent = "Copied. Paste it to them.";
+      }
+    } catch (_) { /* they closed the share sheet */ }
+  }
+  const badge = (b) => h("span", { class: "home-badge", "aria-hidden": "true", text: b.face });
+  function newsCard() {
+    const { text, won, stored } = state.news;
+    return h(
+      "div",
+      { class: "home-cheer", id: "home-cheer" },
+      h(
+        "div",
+        { class: "home-drops", "aria-hidden": "true" },
+        Array.from(
+          { length: 24 },
+          (_, i) => h("i", { style: "left:" + (i * 37) % 100 + "%;animation-delay:" + (i * 83) % 700 + "ms" }),
+        ),
+      ),
+      h("h3", { tabIndex: -1, text }),
+      won.map((b) =>
+        h(
+          "div",
+          { class: "row" },
+          badge(b),
+          h("div", {}, h("small", { text: "New badge" }), h("p", {}, h("b", { text: b.name }))),
+        )
+      ),
+      stored
+        ? null
+        : h("p", { text: "This device isn't letting the app save, so this will be gone when you close it." }),
+      h(
+        "div",
+        { class: "row" },
+        h("button", { class: "btn", text: "Invite a teammate", onclick: share }),
+        offline ? null : h("a", { class: "btn", href: "#practices", text: "See the next practice" }),
+      ),
+    );
+  }
+
+  // ---- the program ----
+  function lane() {
+    const count = doneCount(saved), at = count / TOTAL;
+    return h(
+      "div",
+      { class: "home-lane", role: "img", "aria-label": count + " of " + TOTAL + " sessions done" },
+      h(
+        "div",
+        { class: "home-rope" },
+        Array.from({ length: TOTAL }, (_, i) => h("b", { class: i < count ? "on" : "" })),
+      ),
+      h("i", {
+        class: at >= 1 ? "all" : at >= 0.5 ? "half" : "",
+        style: "left:calc((100% - 112px) * " + at.toFixed(3) + ")",
+      }),
+    );
+  }
+
+  function sessionButton(week, day) {
+    const swim = day === "swim" ? SOLO_SWIMS.find((s) => s.id === weekSwim(week)) : null;
+    const plan = swim ? null : planFor(week, day, false);
+    const done = isDone(saved, week, day);
+    return h(
+      "button",
+      {
+        class: "play-link home-session" + (done ? " done" : ""),
+        onclick: () => show("session", { week, day, short: false }),
+      },
+      h("b", { text: (done ? "✓ " : "") + (plan ? plan.title : "Swim: " + swim?.title) }),
+      h("small", {
+        text: (done ? "Done. " : "") + (plan ? "About " + plan.minutes + " minutes" : "Extra, if you have a pool"),
+      }),
+    );
+  }
+  function weeks() {
+    const now = nextUp(saved)?.week;
+    return PHASES.map((phase) =>
+      h(
+        "section",
+        { class: "home-part" },
+        h("h3", { text: phase.title }),
+        h("p", { class: "muted", text: "Weeks " + phase.weeks.join(" to ") + ". " + phase.about }),
+        h(
+          "div",
+          {},
+          WEEKS.map((w, i) => ({ ...w, week: i + 1 })).filter((w) =>
+            w.week >= phase.weeks[0] && w.week <= phase.weeks[1]
+          )
+            .map((w) => {
+              const done = DAY_KEYS.filter((d) => isDone(saved, w.week, d)).length;
+              return fold(
+                "Week " + w.week,
+                done === 3 ? "✓ All 3 sessions done" : done + " of 3 sessions done",
+                [
+                  h("p", { text: w.note }),
+                  h("div", { class: "play-list" }, [...DAY_KEYS, "swim"].map((d) => sessionButton(w.week, d))),
+                ],
+                { open: w.week === now },
+              );
+            }),
+        ),
+      )
+    );
+  }
+
+  /** What you have and how you play, which changes the exercises. */
+  function setup() {
+    const pick = (key, value, text) =>
+      h("button", {
+        class: "btn sm",
+        text,
+        "aria-pressed": String(value ? saved[key] : !saved[key]),
+        "data-pick": key + value,
+        onclick: () => {
+          saved[key] = key === "goalie" ? value : !saved[key];
+          keep();
+          draw();
+          const details = host.querySelector("#home-setup");
+          details.open = true;
+          details.querySelector(`[data-pick="${key}${value}"]`)?.focus({ preventScroll: true });
+        },
+      });
+    const says = [
+      saved.goalie ? "Goalie" : "Field player",
+      saved.band ? "band" : "no band",
+      saved.ball ? "ball" : "no ball",
+    ];
+    return fold("Make it yours", says.join(", "), [
+      h("p", { text: "I play" }),
+      h(
+        "div",
+        { class: "row", role: "group", "aria-label": "I play" },
+        pick("goalie", false, "Field"),
+        pick("goalie", true, "Goalie"),
+      ),
+      h("p", { text: "I have" }),
+      h(
+        "div",
+        { class: "row", role: "group", "aria-label": "I have" },
+        pick("band", true, "A band"),
+        pick("ball", true, "A ball"),
+      ),
+      h("p", { class: "muted", text: "The program swaps in exercises that need only what you have." }),
+    ], { id: "home-setup" });
+  }
+
+  const advice = () =>
+    fold(
+      "Before you start",
+      "Equipment, how hard to go, and when to stop",
+      h(
+        "ul",
+        { class: "set-steps" },
+        [
+          "You need a chair that won't slide, a backpack with books in it, and some floor. A resistance band and a ball " +
+          "help.",
+          "Every body on this team can do this program. There are three versions of each exercise and no targets by " +
+          "gender, age or size. The only numbers to compare are your own.",
+          "Leave a day between sessions. Monday, Wednesday and Saturday works, and so does any other three days. Two a " +
+          "week works too and just takes longer.",
+          "On a practice day, do your session earlier in the day or skip to the next day. Practice comes first.",
+          "Do the leg session at least two days before a tournament.",
+          "If you miss a week, carry on from where you stopped. If you miss more than two, go back a week.",
+          "Being sore for a day or two is fine. Stop an exercise that causes sharp pain, or pain in a joint, and try an " +
+          "easier version next time.",
+          "See a doctor or physical therapist about pain that lasts more than a week, numbness, or a shoulder that feels " +
+          "loose. Stop and get help right away for chest pain, fainting or trouble breathing.",
+          "Check with your doctor first if you have a heart condition, are pregnant, are coming back from an injury or " +
+          "surgery, or haven't exercised for a long time.",
+          "This is general training advice. It isn't medical advice or a plan made for you.",
+        ].map((text) => h("li", { text })),
+      ),
+    );
+
+  const trans = () =>
+    fold(
+      "For trans and nonbinary players",
+      "Binding, tucking, hormones and surgery",
+      [
+        h(
+          "ul",
+          { class: "set-steps" },
+          [
+            [
+              "Binding",
+              "Change out of your binder for these workouts. A sports bra or a looser top lets you take a full " +
+              "breath. Take a binder off right away if your ribs or chest hurt or you're short of breath.",
+            ],
+            [
+              "Tucking",
+              "Wide squats and hip exercises may feel better without tape. Take breaks, and stop if anything " +
+              "hurts or goes numb.",
+            ],
+            [
+              "Testosterone",
+              "You may get stronger quickly, most of all in the first year. Add weight a little at a time " +
+              "even when it feels easy, so your joints and tendons can keep up.",
+            ],
+            [
+              "Estrogen or blockers",
+              "Your strength may stay the same or drop, most of all in the first year. That " +
+              "doesn't mean you're training wrong. Use the version that fits you now.",
+            ],
+            [
+              "After top surgery",
+              "Wait for your surgeon's OK before you lift, push, pull or reach overhead. Many people " +
+              "wait four to six weeks, and some longer. Stay out of the pool until your incisions have fully healed. Then " +
+              "start at week 1 with the easier versions.",
+            ],
+            [
+              "After other surgery",
+              "Ask your surgeon when you can squat, sit on a hard chair and swim, because the " +
+              "program has all three.",
+            ],
+          ].map(([what, text]) => h("li", {}, h("b", { text: what + ": " }), text)),
+        ),
+        h("p", { text: "Wear whatever you feel good in. The program is the same for everyone, and so is the team." }),
+        h("p", {
+          class: "muted",
+          text:
+            "This is general advice, so go with what your own doctor or surgeon says. The app doesn't record that " +
+            "you opened this.",
+        }),
+      ],
+      { id: "home-trans" },
+    );
+
+  function program() {
+    const up = nextUp(saved), plan = up && planFor(up.week, up.day, false), live = saved.live;
+    const move = suggestLevel(saved), run = weeksInARow(saved);
+    return [
+      state.news ? newsCard() : null,
+      h(
+        "div",
+        { class: "set-card", id: "home-next" },
+        lane(),
+        h("p", {
+          class: "muted",
+          text: doneCount(saved) + " of " + plural(TOTAL, "session") + " done" +
+            (run > 1 ? " · " + run + " weeks in a row" : ""),
+        }),
+        h("h3", {
+          tabIndex: -1,
+          text: live
+            ? "Pick up where you left off"
+            : up && plan
+            ? "Next: week " + up.week + ", " + plan.title
+            : "You finished all 12 weeks",
+        }),
+        h("p", {
+          text: live
+            ? "Week " + live.week + ": " + DAYS[live.day].title
+            : plan
+            ? "About " + plan.minutes + " minutes. " + plan.about
+            : "Test your numbers again in Progress, then start over with a harder version.",
+        }),
+        live
+          ? h("button", { class: "btn primary", text: "Carry on", onclick: () => show("workout") })
+          : up
+          ? h("button", {
+            class: "btn primary",
+            text: "Open session",
+            onclick: () => show("session", { ...up, short: false }),
+          })
+          : null,
+        move
+          ? h(
+            "div",
+            { class: "row" },
+            h("p", {
+              text: "Your last two sessions felt " +
+                (move === "Easier" || saved.level === "Harder" ? "too hard." : "too easy."),
+            }),
+            h("button", {
+              class: "btn sm",
+              text: "Switch to " + move,
+              onclick: () => {
+                saved.level = move;
+                keep();
+                draw("h3");
+              },
+            }),
+          )
+          : null,
+      ),
+      h("div", {}, setup(), advice(), trans()),
+      ...weeks(),
+    ];
+  }
+
+  // ---- progress ----
+  function logOther() {
+    const what = h("select", {}, OTHER.map((text) => h("option", { value: text, text })));
+    const minutes = h("input", { type: "number", min: "1", max: "300", inputMode: "numeric", value: "30" });
+    const on = h("input", { type: "date", value: today(), max: today() });
+    const note = h("input", { maxLength: 200 });
+    return fold("Log something else", "A swim, the gym, a run, a night of dancing", [
+      h("label", { class: "f home-form" }, "What you did", what),
+      h(
+        "div",
+        { class: "home-pair home-form" },
+        h("label", { class: "f" }, "Minutes", minutes),
+        h("label", { class: "f" }, "Day", on),
+      ),
+      h("label", { class: "f home-form" }, "Note to yourself (optional)", note),
+      h("button", {
+        class: "btn primary",
+        text: "Add to my log",
+        onclick: () =>
+          finish({
+            on: on.value && on.value <= today() ? on.value : today(),
+            title: what.value,
+            minutes: Math.min(300, Math.max(1, Math.round(Number(minutes.value)) || 30)),
+            note: note.value.trim(),
+          }),
+      }),
+    ]);
+  }
+  function numbers() {
+    return fold(
+      "Your numbers",
+      "Four quick tests in week 1 and again in week 12",
+      TESTS.map((t) => {
+        const change = h("p", { role: "status" });
+        const compare = () => {
+          const [a, b] = [saved.numbers[t.id + 0], saved.numbers[t.id + 1]], up = Number(b) - Number(a);
+          change.textContent = a && b
+            ? (up > 0 ? "Up " + up + ". Look at you." : up ? "Down " + -up + ". That happens." : "The same.")
+            : "";
+        };
+        compare();
+        return h(
+          "fieldset",
+          { class: "home-test" },
+          h("legend", { text: t.name + " (" + t.unit + ")" }),
+          h("p", { class: "muted", text: t.how }),
+          h(
+            "div",
+            { class: "home-pair home-form" },
+            ["Week 1", "Week 12"].map((when, i) =>
+              h(
+                "label",
+                { class: "f" },
+                when,
+                h("input", {
+                  type: "number",
+                  min: "0",
+                  max: "999",
+                  inputMode: "numeric",
+                  value: saved.numbers[t.id + i] || "",
+                  oninput: (e) => {
+                    saved.numbers[t.id + i] = e.currentTarget.value;
+                    keep();
+                    compare();
+                  },
+                }),
+              )
+            ),
+          ),
+          change,
+        );
+      }),
+      { id: "home-numbers" },
+    );
+  }
+  function history() {
+    if (!saved.log.length) return h("p", { class: "muted", text: "Your workouts show here once you log one." });
+    return h(
+      "ul",
+      { class: "home-log" },
+      [...saved.log].reverse().slice(0, 60).map((e) =>
+        h(
+          "li",
+          {},
+          h(
+            "div",
+            { class: "row between" },
+            h("b", { text: (e.week ? "Week " + e.week + ": " : "") + e.title }),
+            h("button", {
+              class: "btn sm",
+              text: "Delete",
+              "aria-label": "Delete " + e.title + ", " + dayText(e.on),
+              onclick: () => {
+                saved.log = saved.log.filter((x) => x.id !== e.id);
+                keep();
+                draw("h3");
+              },
+            }),
+          ),
+          h("small", {
+            text: [dayText(e.on), e.minutes + " min", e.level, e.feel && FEELS[e.feel]].filter(Boolean).join(" · "),
+          }),
+          Object.entries(e.sets || {}).map(([id, text]) =>
+            EXERCISES[id] ? h("p", { text: EXERCISES[id].name + ": " + text }) : null
+          ),
+          e.note ? h("p", { class: "muted", text: e.note }) : null,
+        )
+      ),
+    );
+  }
+  function progress() {
+    const days = calendar(saved),
+      all = badges(saved),
+      hours = saved.log.reduce((sum, e) => sum + (e.minutes || 0), 0) / 60;
+    const stat = (n, text) => h("div", {}, h("b", { text: n }), h("small", { text }));
+    const run = weeksInARow(saved);
+    const trained = days.filter((d) => d.on).length;
+    return [
+      h("h3", { tabIndex: -1, text: "Your progress" }),
+      h(
+        "div",
+        { class: "home-stats" },
+        stat(saved.log.length, "workouts"),
+        stat(hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10, "hours"),
+        stat(run, run === 1 ? "week in a row" : "weeks in a row"),
+      ),
+      h(
+        "div",
+        { class: "home-part" },
+        h("p", { class: "muted", text: "The last 12 weeks, Monday at the top of each column" }),
+        h(
+          "div",
+          {
+            class: "home-cal",
+            role: "img",
+            "aria-label": "You trained on " + plural(trained, "day") + " in the last 12 weeks",
+          },
+          days.map((d) =>
+            h("i", { class: [d.on && "on", d.now && "now", d.later && "later"].filter(Boolean).join(" ") })
+          ),
+        ),
+      ),
+      h("div", {}, logOther(), numbers()),
+      h("h3", { text: "Badges" }),
+      h(
+        "ul",
+        { class: "home-badges" },
+        all.map((b) =>
+          h(
+            "li",
+            { class: b.got ? "" : "to-go" },
+            badge(b),
+            h("b", { text: b.name }),
+            h("small", { text: (b.got ? "Got it. " : "") + b.how }),
+          )
+        ),
+      ),
+      h("h3", { text: "Your log" }),
+      history(),
+      h("p", { class: "muted", text: "Your log is saved on this device only. Nobody else can see it." }),
+      saved.log.length || Object.values(saved.numbers).some(Boolean) ? reset() : null,
+    ];
+  }
+  function reset() {
+    if (!state.clearing) {
+      return h("button", {
+        class: "btn ghost sm",
+        text: "Erase my log",
+        onclick: () => {
+          state.clearing = true;
+          draw();
+          host.querySelector("#home-clear")?.focus();
+        },
+      });
+    }
+    const button = (cls, text, erase) =>
+      h("button", {
+        class: cls,
+        id: erase ? "home-clear" : null,
+        text,
+        onclick: () => {
+          if (erase) Object.assign(saved, { log: [], numbers: {}, live: null });
+          state.clearing = false;
+          keep();
+          draw("h3");
+        },
+      });
+    return h(
+      "div",
+      { class: "row" },
+      h("p", { text: "Erase every workout, badge and number? You can't undo this." }),
+      button("btn danger sm", "Erase", true),
+      button("btn sm", "Keep", false),
+    );
+  }
+
+  // ---- every exercise ----
+  const library = () =>
+    Object.entries(GROUPS).map(([group, title]) =>
+      h(
+        "section",
+        { class: "home-part" },
+        h("h3", { text: title }),
+        h(
+          "div",
+          {},
+          Object.entries(EXERCISES).filter(([, x]) => x.group === group).map(([id, x]) =>
+            fold(x.name, x.kit || "No equipment", [exerciseArt(id, x.name), howTo(x), versions(LEVELS, x.levels)])
+          ),
+        ),
+      )
+    );
+
+  const TABS = { program: ["Program", program], progress: ["Progress", progress], exercises: ["Exercises", library] };
+  function home() {
+    return [
+      h(
+        "div",
+        { class: "seg three", role: "group", "aria-label": "Show" },
+        Object.entries(TABS).map(([id, [text]]) =>
+          h("button", {
+            text,
+            "data-tab": id,
+            "aria-pressed": String(state.tab === id),
+            onclick: () => {
+              Object.assign(state, { tab: id, news: null, clearing: false });
+              draw();
+              host.querySelector(`[data-tab="${id}"]`)?.focus({ preventScroll: true });
+            },
+          })
+        ),
+      ),
+      .../** @type {any} */ (TABS[state.tab][1])(),
+    ];
+  }
+
+  draw();
+  return [
+    offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
+    h("h2", { class: "page-title", text: "Train at home" }),
+    h("p", { class: "sub", text: "A 12-week strength program for water polo, three sessions a week." }),
+    host,
+  ];
+}
