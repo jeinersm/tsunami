@@ -57,6 +57,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270105030000_new_name.sql` | A changed name also changes in the activity log, on saved voting lists, and on rosters for a linked TeamUp booking. |
 | `20270106010000_reusable_plans.sql` | Minutes for each part of a practice plan, and `coach_other_plans`, the plans a coach can copy. |
 | `20270106180000_real_practice_times.sql` | How long each part of a practice plan took (`practice_plans.took`), marked with `coach_save_plan_times`. A copied plan starts from those times. |
+| `20270106190000_season_plan.sql` | The season plan: skills and a coaches' note for each month (`season_months`), `coach_season_plan`, `coach_save_season_month`, and `coach_team_skills`, totals from players' skills checklists. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

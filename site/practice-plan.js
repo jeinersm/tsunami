@@ -8,7 +8,7 @@ import { STATUSES } from "./skills.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
-import { F, getAppCtx, h, ms, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
+import { F, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
 
 const day = (p) => F(p.start, { weekday: "long", month: "short", day: "numeric" });
 const playsOf = (data, p) => (data.plans[p.id] || []).map((id) => data.plays.find((x) => x.id === id)).filter(Boolean);
@@ -242,7 +242,7 @@ function timesPanel(p, act) {
 // With minutes, each part that is picked gets a box for its time.
 /** @param {{ most?: number, hint?: string, open?: boolean, minutes?: Record<string, number>,
  * changed?: () => void }} [opts] */
-function picker(name, list, chosen, opts = {}) {
+export function picker(name, list, chosen, opts = {}) {
   const { most, hint, open, minutes, changed } = opts;
   const picked = chosen.filter((id) => list.some((x) => x.id === id));
   const count = h("span", { class: "chip" });
@@ -348,17 +348,19 @@ function copyFrom(others, use) {
   );
 }
 
-const TIER_NAMES = {
+export const TIER_NAMES = {
   recreational: "Recreational Fundamentals",
   intermediate: "Intermediate",
   competitive: "Competitive",
   goalie: "Goalie",
 };
 export async function choosePlan(p, act) {
-  const [data, checklist, others] = await Promise.all([
+  const [year, month] = pacificDate(p.start).split("-").map(Number);
+  const [data, checklist, others, season] = await Promise.all([
     rpc("my_plays"),
     rpc("my_skills"),
     rpc("coach_other_plans", { p_practice: p.id }).catch(() => []),
+    p.kind === "practice" ? rpc("coach_season_plan", { p_year: year }).catch(() => null) : null,
   ]);
   const session = data.sessions?.[p.id];
   const minutes = session?.minutes || {}, length = Math.round((p.end - p.start) / 6e4);
@@ -372,9 +374,17 @@ export async function choosePlan(p, act) {
       ? planned + " minutes planned, " + (planned - length) + " more than this practice has."
       : planned + " of " + length + " minutes planned.";
   };
+  // The month's skills from the season plan come first, with how many practices have worked on each.
+  const thisMonth = season?.[month - 1];
+  const listed = checklist.skills.map((s) => ({ id: s.id, title: s.title, group: TIER_NAMES[s.tier] }));
+  const monthly = (thisMonth?.skills || []).map((id) => listed.find((s) => s.id === id)).filter(Boolean).map((s) => ({
+    ...s,
+    title: s.title + " (in " + plural(thisMonth.covered[s.id] || 0, "plan") + " this month)",
+    group: F(p.start, { month: "long" }) + ", from the season plan",
+  }));
   const focus = picker(
     "Focus",
-    checklist.skills.map((s) => ({ id: s.id, title: s.title, group: TIER_NAMES[s.tier] })),
+    [...monthly, ...listed.filter((s) => !monthly.some((x) => x.id === s.id))],
     (session?.skills || []).map((s) => s.id),
     { most: 3, hint: "Up to 3 skills. After practice, players can rate themselves on each one." },
   );

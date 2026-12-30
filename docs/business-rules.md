@@ -115,6 +115,10 @@ Migration from TeamUp
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
   practice started.
+- **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
+  with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
+  see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
+  for a skill at least 5 of them have rated.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.

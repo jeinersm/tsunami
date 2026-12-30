@@ -505,6 +505,9 @@ ul.plain li{margin:var(--sp-2) 0}
 .plan-line input[type=number]{flex:none;width:88px}
 .plan-copy{display:flex;align-items:flex-end;gap:var(--sp-4);margin-bottom:var(--sp-5)}
 .plan-copy .f{flex:1;min-width:0;margin:0}
+.season-dates{margin:0;padding-left:var(--sp-6)}
+.season-past{display:flex;flex-direction:column;gap:var(--sp-5);margin-top:var(--sp-5)}
+.season-month .li>div,#team-skills .li>div{min-width:0;overflow-wrap:anywhere}
 #plan-copied:empty{display:none}
 .took-line{padding:var(--sp-5) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .took-line small{display:block}

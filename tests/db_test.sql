@@ -156,4 +156,6 @@ rollback;
 
 \ir db/real_practice_times.sql
 
+\ir db/season_plan.sql
+
 \echo ALL DB TESTS PASSED

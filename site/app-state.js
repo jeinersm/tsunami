@@ -47,6 +47,7 @@ export const S = {
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
+  seasonYear: null,
   playId: null, // the play that is open on the Plays page
   play: null,
   goTo: null, // the section of the Account page to open at
@@ -308,6 +309,7 @@ export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
   if (S.view === "plan") return "plan/" + S.planId;
+  if (S.view === "season-plan") return "season-plan/" + (S.seasonYear || "");
   if (S.view === "plays") return "plays/" + (S.playId || "");
   return S.view;
 }

@@ -11,9 +11,13 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they turned on Coach charges on their Account page.
-- **Led by**, in a practice's form, puts a coach's or admin's short name on the card. **Monthly focus** sets what the
-  club is working on for each of the next six months. Players with a spot see it, along with the pool's notes (Setup,
-  Pools).
+- **Led by**, in a practice's form, puts a coach's or admin's short name on the card. Players with a spot
+  also see the pool's notes (Setup, Pools).
+- **Season plan** (Coach tools, Practices; for coaches, on the Coach page): each month of a year with its tournaments,
+  events and how many practices have a plan. For a month, set what the team is working on, which players with a spot see on
+  their practice, up to 6 skills, and a note only coaches see. Each skill shows how many practice plans it is in. When you
+  plan a practice, that month's skills come first. The top of the page lists the skills most players aren't comfortable
+  with yet, from the checklists of players who came in the last 90 days.
 - **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
   Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
   saving is blocked if a lower limit would displace a booked or held spot.
