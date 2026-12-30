@@ -273,6 +273,13 @@ Migration from TeamUp
 - Reasons for aid (`grant_reason` on discount codes, Complimentary and coaches' credits): Financial aid
   (`scholarship`), Board member discount (`board_50`), Coach, Promotion or Other. The Treasurer report adds up the value
   by reason; free practices and credits are valued at the practice's drop-in price.
+- Money reports stay the same (20270102020000). A membership payment saves the days it paid for
+  (`payments.covers_from`, `covers_through`), a confirmed spot saves why it was aided (`signups.aid_reason`), a code
+  used on a membership saves its reason (`discount_uses.grant_reason`), and a TeamUp membership saves its term
+  (`carried_terms`). The Treasurer report reads those, so a renewal, a new price or a changed reason only affects what
+  comes after it. Three things still move past figures, on purpose: Stripe's fee arriving, corrected TeamUp dates, and
+  corrected attendance. Pausing a membership doesn't move the days its payment covered. Payments from before this
+  without known days are left out of deferred revenue.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
