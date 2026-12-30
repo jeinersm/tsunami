@@ -261,6 +261,7 @@ function fixtures(over = {}) {
         season_notes_off: false,
         season_match_on: true,
         practice_reminder_hours: null,
+        no_check_ins: null,
       }],
       settings: [{
         id: 1,

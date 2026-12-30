@@ -68,7 +68,7 @@ export const FEATURES = [
     key: "attrition_radar",
     group: "Coaching",
     name: "Check-in radar",
-    on: "The attendance report lists regulars who stopped coming and newcomers who came once.",
+    on: "The attendance report lists regulars who stopped coming and newcomers who came once, for a year.",
     off: "The list is hidden.",
   },
   {

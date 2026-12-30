@@ -239,3 +239,6 @@ public.join_new_player_waitlist(text,boolean,text) | authenticated | own
 public.leave_new_player_waitlist() | authenticated | own
 public.my_new_player_waitlist() | authenticated | own
 public.my_new_players() | authenticated | own
+public.set_my_no_check_ins(boolean) | authenticated | own
+public.staff_mark_contacted(uuid,boolean) | authenticated | coach,own
+public.staff_set_no_check_ins(uuid,boolean) | authenticated | coach,own
