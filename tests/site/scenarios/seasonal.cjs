@@ -383,7 +383,7 @@ async function testSeasonal({ browser, base }) {
     await t.p.locator("#birthday-card").waitFor();
     ok(
       await words(t, "#birthday-card") === said && await iced(t) &&
-        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Happy birthday week"),
+        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Birthday week"),
       "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " + await words(t, "#birthday-card"),
     );
     await done(t);

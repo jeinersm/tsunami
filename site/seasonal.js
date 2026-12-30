@@ -122,7 +122,7 @@ export function label() {
   if (splish()?.week) return "Splish week";
   const day = holiday();
   if (day) return day.label;
-  if (isMyBirthdayWeek()) return daysToMyBirthday() ? "Happy birthday week" : "Happy birthday";
+  if (isMyBirthdayWeek()) return daysToMyBirthday() ? "Birthday week" : "Happy birthday";
   if (inJune()) return "Happy Pride";
   return trip && trip.days <= COUNTDOWN ? "Montreal in " + plural(trip.days, "day") : null;
 }
