@@ -15,6 +15,9 @@ every step and part in light and dark. Nothing in the app links to that page.
 - Text people read is 16 px, small print 14 px. 12 px is only for labels and badges.
 - The colors and what each is for are in the comment at the top of `site/styles.css`.
 
+The June Pride accent is a 2 px stripe at the bottom of the header on signed-in player pages such as Practices,
+Training and Tournaments. It follows the Pacific calendar. The header text and backgrounds use the active theme.
+
 ## Rules
 
 - Every text size, padding, margin, gap and corner uses a step. If none fits, use the nearest one.
