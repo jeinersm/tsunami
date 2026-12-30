@@ -11,11 +11,13 @@ export interface DbFunctions {
   account_closing: { p_user: string | null };
   account_credit_of: { p_user: string | null };
   activity_trigger: Record<string, never>;
+  admin_board_summary: { p_month: string | null };
   admin_deferred_revenue: { p_as_of: string | null };
   admin_grants_by_reason: { p_start: string | null; p_end: string | null };
   admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
   admin_practice_costs: { p_start: string | null; p_end: string | null };
   admin_remove_practice_cost: { p_id: string | null };
+  admin_save_good_thing: { p_month: string | null; p_text: string | null };
   admin_save_practice_cost: { p_pool: string | null; p_what: string | null; p_cents: number | null; p_per: string | null; p_starts_on: string | null };
   admin_treasurer_summary: { p_start: string | null; p_end: string | null };
   after_owed_settled: Record<string, never>;
@@ -27,6 +29,7 @@ export interface DbFunctions {
   apply_subscription: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_sub: string | null; p_status: string | null; p_period_end: string | null; p_cancel_at_end: boolean | null };
   attendance_sessions: { p_from: string | null };
   birthday_days: { p_birthday: string | null; p_on: string | null };
+  board_month: { p_month: string | null };
   booking_closes_at: { p_practice: string | null };
   bookings_paused_message: Record<string, never>;
   bootcamp_scheduled: Record<string, never>;
@@ -484,11 +487,13 @@ export interface DbFunctionReturns {
   account_closing: Json;
   account_credit_of: Json;
   activity_trigger: unknown;
+  admin_board_summary: Json;
   admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
   admin_grants_by_reason: { reason: string | null; source: string | null; players: number | null; uses: number | null; value_cents: number | null }[];
   admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
   admin_practice_costs: Json;
   admin_remove_practice_cost: null;
+  admin_save_good_thing: null;
   admin_save_practice_cost: null;
   admin_treasurer_summary: Json;
   after_owed_settled: unknown;
@@ -500,6 +505,7 @@ export interface DbFunctionReturns {
   apply_subscription: Json;
   attendance_sessions: { session_key: string | null; source: string | null; starts_at: string | null; kind: string | null; place: string | null; came: number | null; goalies: number | null; no_shows: number | null; late_cancels: number | null; waitlisted: number | null; spots: number | null; people: string[] | null }[];
   birthday_days: number | null;
+  board_month: Json;
   booking_closes_at: string | null;
   bookings_paused_message: string | null;
   bootcamp_scheduled: boolean | null;

@@ -116,5 +116,6 @@ rollback;
 \ir db/access_log.sql
 \ir db/steady_money_reports.sql
 \ir db/practice_costs.sql
+\ir db/board_summary.sql
 
 \echo ALL DB TESTS PASSED

@@ -290,6 +290,12 @@ Migration from TeamUp
   practice after refunds and card fees, a bootcamp pack's price per session, and the members' share: each month's dues
   split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
   month. A membership refund lowers every month that payment covered.
+- Board summary (20270106070000; Reports, admins only). One month beside the month before and the same month a year
+  earlier. Attendance counts the app and TeamUp, without club events, no-shows or canceled practices. A new player is
+  someone whose first practice ever was that month. Money is the Money report's, in the month it was paid; months before
+  the app took payments say so. Costs are the practice costs above, and a practice missing one leaves "Left after costs"
+  not known. Amounts are rounded to whole dollars. Figures are worked out when the page opens, so a late TeamUp import or corrected attendance changes them. An
+  admin writes the good thing at the end (`board_summary_notes`). Opening the page is in the activity log.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

@@ -154,6 +154,8 @@ public.admin_treasurer_summary(date,date) | authenticated | admin
 public.admin_deferred_revenue(date) | authenticated | admin
 public.admin_pool_permit_roi(date,date) | authenticated | admin
 public.admin_practice_costs(date,date) | authenticated | admin
+public.admin_board_summary(date) | authenticated | admin
+public.admin_save_good_thing(date,text) | authenticated | admin,own
 public.admin_remove_practice_cost(uuid) | authenticated | admin,own
 public.admin_save_practice_cost(text,text,integer,text,date) | authenticated | admin,own
 public.answer_tournament(uuid,text,text) | authenticated | own
