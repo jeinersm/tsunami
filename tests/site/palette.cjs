@@ -45,6 +45,7 @@ const FIXED = [
   "font:700 30px var(--body)",
   "font-size:25px",
   "font-size:22px",
+  "border-radius:50%/60% 60% 40% 40%", // an egg, thrown in Hunky Jesus week
   "font:800 min(38vw,220px)/1 var(--body)", // the deck timer, read from the water
 ];
 
