@@ -138,4 +138,8 @@ rollback;
 \i supabase/migrations/20270105010000_pronouns_on_rosters.sql
 \ir db/pronouns_on_rosters.sql
 
+-- ---- Fixes from the second bug hunt (20270105017000) ----
+\i supabase/migrations/20270105017000_second_bug_hunt_fixes.sql
+\ir db/second_bug_hunt.sql
+
 \echo ALL DB TESTS PASSED

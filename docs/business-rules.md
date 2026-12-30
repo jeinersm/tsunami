@@ -244,7 +244,11 @@ Migration from TeamUp
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early. An admin's pause of someone else leaves their spots
-  alone and says how many they still have in that time.
+  alone and says how many they still have in that time. On a membership from TeamUp, each upload adds the paused days to
+  TeamUp's own end date, and they still count after TeamUp's membership ends.
+- TeamUp uploads (20270105017000): a practice whose time changes here keeps the spots carried over from TeamUp. Packs
+  with the same name are added up, and an older pack's sessions are used first. A Complimentary membership that a coach
+  ended here stays ended.
 - Free practice for coming back (James, Dec 30: built off, with settings, so the board and treasurer can choose; in
   20270104020000; the `comeback_practice` switch). A player whose last practice was at least `settings.comeback_months`
   ago (6) and who had been to at least `settings.comeback_min_practices` (1) can add one practice credit that never
@@ -259,7 +263,9 @@ Migration from TeamUp
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
   Pacific time) gives everything back. After it, the money goes back when another player takes a spot in the same
-  position; whoever dropped out first is refunded first. The same dates apply when a coach removes a player.
+  position; whoever dropped out first is refunded first. If the spot is taken by a player changing position, the refund
+  waits for the spot that player left. The same dates apply when a coach removes a player. A payment refunded in full no
+  longer counts as paid: a player still on the roster has to pay again, unless an admin marks them as paid.
 - Splitting a team cost (James, Dec 29; built in 20261230030000), for tournaments the club enters as a team: a coach
   enters what the host charges per team. The cost of all the teams is split evenly between every player with a spot,
   whichever team they are on, rounded up to the cent. Players see an estimated share until a coach sets it; only then can

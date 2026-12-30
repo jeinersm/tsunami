@@ -39,7 +39,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter an amount up to …. _(coach-payments.js)_
 - Enter an email address. _(coach-setup-club.js, coach-setup.js)_
 - Add a name and a price. _(coach-setup-plans.js)_
+- Add how many days it lasts. _(coach-setup-plans.js)_
 - Give the tier a name. _(coach-setup-plans.js)_
+- Lasts (days) _(coach-setup-plans.js)_
 - Name (e.g. Monthly) _(coach-setup-plans.js)_
 - Price ($) _(coach-setup-plans.js)_
 - Choose a day. _(coach-setup.js)_
