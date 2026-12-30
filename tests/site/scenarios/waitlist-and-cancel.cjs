@@ -365,6 +365,7 @@ async function testWaitlistAndCancel({ browser, base }) {
     name: "Edit my details",
   }).click();
   await t.p.getByLabel("Phone", { exact: true }).fill("415-555-0100");
+  await t.p.locator("#details").getByRole("button", { name: "3. USAWP & health" }).click();
   await t.p.getByRole("button", { name: "Save and confirm" }).click();
   await t.p.getByText("Thanks, you're all set. Go pick a practice.").waitFor();
   await t.p.locator("#details").getByRole("button", {
