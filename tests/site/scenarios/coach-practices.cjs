@@ -240,6 +240,20 @@ async function testCoachPractices({ browser, base }) {
       .join(", ") === "Deck, Club, Money",
     "coach navigation has three groups in order",
   );
+  ok(
+    await nav.locator(".coach-group-name").evaluateAll((labels) =>
+      labels.every((label) => {
+        label.style.fontSize = "150%";
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const fits = text.getClientRects().length === 1 &&
+          text.getBoundingClientRect().right <= label.getBoundingClientRect().right;
+        label.style.removeProperty("font-size");
+        return fits;
+      })
+    ),
+    "each coach group label fits on one line with large text at 320 pixels",
+  );
   const sections = async (group) =>
     (await nav.getByRole("group", { name: group }).getByRole("link").allInnerTexts())
       .join(", ");
