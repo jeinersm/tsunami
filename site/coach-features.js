@@ -32,8 +32,10 @@ export const FEATURES = [
     key: "member_feedback",
     group: "Community",
     name: "Questions and concerns",
-    on: "Members can write to the board, with or without their name. Admins read it in Reports.",
-    off: "The form and the list are hidden. Messages are kept.",
+    on:
+      "Members can send the board a question, comment or concern, with or without their name. Admins read the messages in Reports.",
+    off:
+      "Members can send the board a question, comment or concern, with or without their name. Admins read the messages in Reports.",
   },
   {
     key: "financial_aid_signpost",

@@ -75,7 +75,8 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
   const list = t.p.locator("#feedback-list");
   await list.waitFor();
   ok(
-    await list.getByText("Don't discuss this with Bea Board. The sender kept it from them.").isVisible() &&
+    await list.getByText("Don't discuss this with Bea Board. The sender asked us not to show it to them.")
+      .isVisible() &&
       await list.getByText("No name · Thu Dec 10").isVisible() &&
       await list.getByRole("link", { name: "Email Pat Player" }).getAttribute("href") === "mailto:pat@example.test",
     "feedback: the board sees who a concern was kept from, and can email someone who gave a name",

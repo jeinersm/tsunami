@@ -58,7 +58,11 @@ function formPanel(readers, sent) {
         "fieldset",
         { class: "f" },
         h("legend", { text: "Is it about someone on the board?" }),
-        h("p", { class: "sub", text: "Check anyone who shouldn't see it. The others will see who you checked." }),
+        h("p", {
+          class: "sub",
+          text:
+            "Check the name of anyone who shouldn't see this. Everyone else on the board can see which names you checked.",
+        }),
         keep.map((r) => h("label", { class: "check" }, r.box, " " + r.name)),
       )
       : null,
@@ -140,7 +144,8 @@ function message(f, act) {
       f.kept_from_names?.length
         ? h("p", {
           class: "msg warn",
-          text: "Don't discuss this with " + f.kept_from_names.join(", ") + ". The sender kept it from them.",
+          text: "Don't discuss this with " + f.kept_from_names.join(", ") +
+            ". The sender asked us not to show it to them.",
         })
         : null,
     ),
@@ -165,12 +170,12 @@ export function feedbackReport(rows, act) {
       { class: "panel", id: "feedback-list" },
       h("h2", { text: TITLE }),
       explain(
-        "What members sent the board.",
-        "Every admin can read these, except one a member kept from someone. Messages marked done are deleted after two years.",
+        "Messages that members sent to the board.",
+        "Every admin can read these. If a member keeps a concern from an admin, that admin won't see it here. Messages are deleted two years after they're marked done.",
       ),
       open.length
         ? h("div", { class: "list" }, open.map((f) => message(f, act)))
-        : h("div", { class: "empty", text: "Nothing new." }),
+        : h("div", { class: "empty", text: "No new messages." }),
       done.length
         ? h(
           "details",

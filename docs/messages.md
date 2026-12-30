@@ -518,7 +518,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing imported yet. _(coach-teamup.js)_
 - Club events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
-- Nothing new. _(feedback.js)_
+- No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
 - No introductions yet. _(lifecycle.js)_

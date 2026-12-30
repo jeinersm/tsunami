@@ -24,7 +24,7 @@ const REPORTS = [
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
-  ["feedback", "Questions and concerns", "What members sent the board"],
+  ["feedback", "Questions and concerns", "Messages that members sent to the board"],
   ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
   ["activity", "Activity", "Who changed, opened or downloaded what"],
 ];
