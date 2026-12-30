@@ -68,6 +68,35 @@ const WHOLE_PAGE = `html{position:relative!important;min-height:100vh}
   header.top,.ci-foot{position:static!important}
   @media (max-width:560px){.primary-nav{position:absolute!important}}`;
 
+// The scenarios run without the app's web fonts, but the pictures have them: with a wider font a word can break in two
+// that never does in the app. The page only accepts fonts from Google's address, so that is where these seem to be.
+const FONTS = { "Inter": "inter", "Jost": "jost", "Playfair Display": "playfairdisplay" };
+async function useFonts(page) {
+  await page.route(
+    "https://fonts.gstatic.com/pictures/*",
+    (r) =>
+      r.fulfill({
+        contentType: "font/woff2",
+        headers: { "access-control-allow-origin": "*" },
+        path: path.join(__dirname, "fonts", new URL(r.request().url()).pathname.split("/").pop()),
+      }),
+  );
+  await page.addStyleTag({
+    content: Object.entries(FONTS).map(([family, file]) =>
+      `@font-face{font-family:"${family}";font-weight:100 900;src:url(https://fonts.gstatic.com/pictures/${file}.woff2)}`
+    ).join(""),
+  });
+  const loaded = await page.evaluate(
+    async (families) =>
+      (await Promise.all(families.map((f) => document.fonts.load(`600 16px "${f}"`)))).every((f) => f.length),
+    Object.keys(FONTS),
+  );
+  if (!loaded) throw new Error("The fonts for the pictures didn't load.");
+}
+
+// What is behind an open dialog has its own pictures. Here it would show the same change again, dimmed.
+const DIALOG_ONLY = "body>:not(#modal){visibility:hidden!important}";
+
 // scrolled: how far down the page to be, for a picture of what is on screen there instead of the whole page.
 async function photograph(page, folder, name, { scrolled = null } = {}) {
   fs.mkdirSync(folder, { recursive: true });
@@ -82,23 +111,29 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
     null,
     { timeout: 5000 },
   ).catch(() => {});
+  await useFonts(page);
   fs.writeFileSync(path.join(folder, `${name}.page.txt`), await page.evaluate(pageName));
   // An open dialog covers the screen, not the page, so then the picture is of the screen.
-  const whole = scrolled === null && !(await page.locator(".back").count());
+  const dialog = await page.locator("#modal .back").count() > 0, whole = scrolled === null && !dialog;
   const before = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme });
-      // The header sticks to wherever the page is scrolled to.
-      await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), scrolled || 0);
+      // The header sticks to wherever the page is scrolled to. A long dialog scrolls by itself, and is shown from its top.
+      await page.evaluate((top) => {
+        scrollTo({ top, behavior: "instant" });
+        for (const el of document.querySelectorAll("#modal *")) {
+          if (el.scrollTop) el.scrollTo({ top: 0, behavior: "instant" });
+        }
+      }, scrolled || 0);
       const picture = () =>
         page.screenshot({
           fullPage: whole,
           animations: "disabled",
           // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
           // of code, which move with any edit.
-          style: "#toast,#debug-panel{visibility:hidden!important}" + (whole ? WHOLE_PAGE : ""),
+          style: "#toast,#debug-panel{visibility:hidden!important}" + (whole ? WHOLE_PAGE : dialog ? DIALOG_ONLY : ""),
         });
       // Chromium sometimes takes the picture before it has drawn all of the page: a practice card came out blank, and
       // so did a table that scrolls sideways. A screen can also still be scrolling. So take it until two in a row match.

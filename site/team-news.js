@@ -155,7 +155,7 @@ export function teamNewsView(act) {
           )
         ),
       )
-      : h("p", { class: "empty", text: "No active announcements right now." });
+      : h("p", { class: "empty", text: "No announcements. Get your gossip on deck." });
 
     const coachForm = coach
       ? h(

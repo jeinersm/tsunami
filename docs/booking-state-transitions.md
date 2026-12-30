@@ -29,6 +29,8 @@ stateDiagram-v2
   [*] --> waitlist: claim_spot, the role is full
   waitlist --> pending: promote_waitlist
   waitlist --> confirmed: promote_waitlist, nothing to pay
+  waitlist --> pending: claim_open_spot, first to claim
+  waitlist --> confirmed: claim_open_spot, nothing to pay
   pending --> confirmed: paid by Checkout or account credit, or claimed
   pending --> cancelled: hold lapses, or cancelled
   waitlist --> cancelled: cancelled
@@ -43,6 +45,7 @@ stateDiagram-v2
 | — | `pending` / `confirmed` | `claim_spot` when a spot in the role is free (confirmed when nothing is owed) |
 | — | `waitlist` | `claim_spot` when the role is full |
 | `waitlist` | `pending` / `confirmed` | `promote_waitlist`, earliest first, skipping anyone who owes for a session |
+| `waitlist` | `pending` / `confirmed` | `claim_open_spot`, by whoever claims first, only in the last `open_claim_minutes` before the start |
 | `pending` | `confirmed` | `confirm_paid` (Stripe Checkout), `claim_held_spot` (nothing to pay), account credit |
 | `pending` | `cancelled` (`expired`) | The hold worker (`expire_holds`), the next `claim_spot` at that practice, or a late payment in `confirm_paid` |
 | `cancelled` (`expired`) | `confirmed` | A late payment for that hold, if a spot is still free, its role has no waitlist, and the player has not booked again |
@@ -51,7 +54,8 @@ stateDiagram-v2
 Whenever a spot frees (a cancellation, an expired hold, a raised limit), `promote_waitlist` runs for that practice.
 
 For a late payment, `confirm_paid` releases the expired hold and offers the spot to the role's waitlist under the
-practice lock. It can reclaim a free spot only if that role had no one waiting.
+practice lock. It can reclaim a free spot only if that role had no one waiting, or if spots are
+already first to claim.
 
 A payment `confirm_paid` cannot honour is recorded and returned by the webhook. The reasons include `duplicate`
 (already booked), `closed`, `full` (capacity or waitlist priority), `cancelled` (the booking was withdrawn or canceled)
@@ -65,6 +69,10 @@ These hold after every step:
 2. Once lapsed holds are cleared, nobody waits for a role that has a free spot.
 3. The waitlist moves in order: whoever is given a spot is the longest-waiting player who hasn't canceled.
 4. A new claim gets a spot only when everyone already waiting for that role has one.
+
+   Rules 2 to 4 stop applying in the last `open_claim_minutes` (30) before the start, when an open spot goes to the first
+   to claim it. `tests/db/practice_types_reminders_and_waitlist.sql` covers that stretch.
+
 5. One active booking per player per practice, one Stripe payment per paid booking, and one payment record for it.
 6. Every confirmed booking is paid in full, and only once: a membership, session credit or pack session covers it
    with nothing else on it; otherwise card and account credit together make up the price, less any discount code.

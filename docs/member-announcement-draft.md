@@ -35,7 +35,8 @@ TeamUp stops taking bookings at **[TIME, DATE]**. Please don't book or pay there
 
 **Waitlists.** If a practice is full, join the waitlist. If a spot opens more than 3 hours before practice, members get
 it automatically. Closer to the start, the next person gets 30 minutes to claim it by email (and by phone alert if you
-turn those on under Account). Claim windows pause from 8 PM to 9 AM.
+turn those on under Account), or 15 minutes in the last 3 hours. In the last 30 minutes, the first person to claim it
+gets it. The 30-minute windows pause from 8 PM to 9 AM.
 
 **Something look wrong?** A missing membership, pack or booking, or a charge you didn't expect: email
 **[CLUB CONTACT]** and we'll fix it. Check your spam folder for emails from SF Tsunami, and mark them as not spam.

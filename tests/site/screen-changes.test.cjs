@@ -13,7 +13,7 @@ const WIDTH = 60;
 // A page of rows, each with its own look. The same number always looks the same.
 function page(rows) {
   const pixels = Buffer.alloc(WIDTH * rows.length * 3, 255);
-  rows.forEach((n, y) => pixels.set([n & 255, n >> 8, 7], (y * WIDTH + 5) * 3));
+  rows.forEach((n, y) => pixels.set([(n * 97) & 255, n >> 8, 7], (y * WIDTH + 5 + (n >> 10) * 5) * 3));
   return { width: WIDTH, height: rows.length, pixels };
 }
 const from = (start, length) => Array.from({ length }, (_, i) => start + i);
@@ -35,7 +35,7 @@ function run(before, after) {
 }
 
 test("one change on several screens is shown once, with the change outlined", () => {
-  const panel = from(5000, 100);
+  const panel = from(5001, 100);
   const { out, dir } = run(
     { a: from(1, 300), b: from(1000, 400), other: from(2000, 300), same: from(3000, 50) },
     {
@@ -55,8 +55,8 @@ test("one change on several screens is shown once, with the change outlined", ()
   const picture = readPng(`${dir}/report/comment/a.png`);
   assert.deepEqual([picture.width, picture.height], [WIDTH * 2 + 20, 400]);
   const red = (x, y) => [...picture.pixels.subarray((y * picture.width + x) * 3).subarray(0, 3)].join() === "209,36,47";
-  assert(red(WIDTH + 20 + 30, 91), "the top of the outline, just above the new panel");
-  assert(!from(0, 400).some((y) => red(30, y)), "no outline on the before");
+  assert(red(WIDTH + 20 + 25, 91), "the top of the outline, just above the new panel");
+  assert(!from(0, 400).some((y) => red(25, y)), "no outline on the before");
   fs.rmSync(dir, { recursive: true });
 });
 
@@ -80,5 +80,49 @@ test("a renamed test whose screen also changed still has its before", () => {
   assert.match(out, /\*\*Page new name\.\*\* Before on the left, after on the right\./);
   assert(!out.includes("No longer pictured"));
   assert.equal(readPng(`${dir}/report/comment/new name.png`).width, WIDTH * 2 + 20);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("new screens are shown apart when even a thin line differs, and once when they look the same", () => {
+  const plain = from(1, 300), striped = [...from(1, 40), 8000, 8001, ...from(43, 258)];
+  const { out, dir } = run(
+    { kept: from(900, 100) },
+    { "a before june": plain, "b in june": striped, "c late june": striped, "d in july": plain, kept: from(900, 100) },
+  );
+  assert.match(out, /^### 2 changes to look at/);
+  assert.match(out, /\*\*Page a before june\.\*\* .* The same picture shows on 1 more screen\./);
+  assert.match(out, /\*\*Page b in june\.\*\* .* The same picture shows on 1 more screen\./);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("the outline goes around what changed, not across the screen or around a shift too small to see", () => {
+  const draw = (words) => {
+    const image = { width: 200, height: 300, pixels: Buffer.alloc(200 * 300 * 3, 255) };
+    // A thin mark at the left of every row, so the rows can be told apart.
+    for (let y = 0; y < 300; y++) image.pixels.set([y & 255, y >> 8, 7], y * 200 * 3);
+    for (const [left, top, wide, tall] of words) {
+      for (let y = top; y < top + tall; y++) image.pixels.fill(0, (y * 200 + left) * 3, (y * 200 + left + wide) * 3);
+    }
+    return image;
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "screens-"));
+  fs.mkdirSync(`${dir}/before`);
+  fs.mkdirSync(`${dir}/after`);
+  // The word at the top is one pixel further right. The one at the bottom is new.
+  writePng(`${dir}/before/a.phone.light.png`, draw([[50, 40, 60, 10]]));
+  writePng(`${dir}/after/a.phone.light.png`, draw([[51, 40, 60, 10], [120, 200, 30, 10]]));
+  for (const args of [["compare", `${dir}/before`, `${dir}/after`, `${dir}/report/1`], ["combine", `${dir}/report`]]) {
+    execFileSync("node", [screens, ...args]);
+  }
+  const picture = readPng(`${dir}/report/comment/a.png`), red = [];
+  for (let y = 0; y < picture.height; y++) {
+    for (let x = 0; x < picture.width; x++) {
+      const at = (y * picture.width + x) * 3;
+      if ([...picture.pixels.subarray(at, at + 3)].join() === "209,36,47") red.push([x - 220, y]);
+    }
+  }
+  const [xs, ys] = [0, 1].map((i) => red.map((at) => at[i]));
+  const box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  assert.deepEqual(box, [110, 159, 190, 219]);
   fs.rmSync(dir, { recursive: true });
 });

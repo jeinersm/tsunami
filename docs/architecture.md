@@ -63,8 +63,9 @@ place.
    - `pending`: the spot is held for 35 minutes and the player goes to Checkout (next section).
    - `waitlist`: their place in line.
 3. When a spot opens, `promote_waitlist` either signs the next covered member up automatically (more than 3 hours
-   before the start) or offers the spot to the next person for 30 minutes, with an email and a phone alert.
-4. `expire_holds` runs every 5 minutes and releases holds nobody paid for, which moves the waitlist again.
+   before the start) or offers the spot to the next person for 30 minutes (15 in the last 3 hours), with an email and a
+   phone alert. In the last 30 minutes it tells everyone waiting, and `claim_open_spot` gives it to the first to claim it.
+4. `expire_holds` runs every minute and releases holds nobody paid for, which moves the waitlist again.
 5. Canceling goes through the `cancel-signup` function. The database cancels and saves the refund owed in one step;
    then the function asks Stripe for it. If Stripe can't be reached, the hourly `refund-retry` job sends the rest, and
    never twice.

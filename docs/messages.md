@@ -215,6 +215,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Thanks. Your USA Water Polo membership is saved. _(account-details.js)_
 - Your cap numbers are cleared. _(account-details.js)_
 - Your cap numbers are saved. _(account-details.js)_
+- Your drag name is cleared. _(account-details.js)_
+- Your drag name is saved. _(account-details.js)_
 - Code removed. You can add another any time. _(account-membership.js)_
 - Opening billing… _(account-membership.js)_
 - Paid from your account credit. Your … bootcamp sessions are on your account. _(account-membership.js)_
@@ -231,17 +233,19 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - are on. _(account.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
+- Practice reminders are off. _(booking.js)_
 - Saving your spot… _(booking.js)_
+- She's full. You're on the … waitlist. If a spot opens you get first chance at it. _(booking.js)_
 - Spot canceled. _(booking.js)_
 - Spot canceled. Your refund is on its way. _(booking.js)_
 - Spot canceled. … is on its way back to your card. _(booking.js)_
 - Switched to _(booking.js)_
+- You'll get a reminder … each practice. _(booking.js)_
 - You're checked in. Have a good …! _(booking.js)_
 - You're in (Complimentary). _(booking.js)_
 - You're in. _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
-- You're on the … waitlist. If a spot opens you get first chance at it. _(booking.js)_
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
@@ -378,6 +382,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Answer saved. _(tournaments.js)_
 - Cap numbers saved. _(tournaments.js)_
 - Players can see the teams. _(tournaments.js)_
+- Share set. Players can pay now. _(tournaments.js)_
 - Teams are hidden from players. _(tournaments.js)_
 - Teams saved. _(tournaments.js)_
 - Tournament saved. _(tournaments.js)_
@@ -455,10 +460,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
+- Not yet _(tournaments.js)_
 - The next player waiting can move up. _(tournaments.js)_
-- Their card refund follows this tournament's refund date. _(tournaments.js)_
+- Their card refund follows this tournament's refund rules. _(tournaments.js)_
 - Withdraw your answer? _(tournaments.js)_
 - Your spot goes to the next player waiting. _(tournaments.js)_
+- player… will get an email asking them to pay. You can change the share until someone pays. _(tournaments.js)_
+- … to …? _(tournaments.js)_
 - …If you answer In again later, you go to the end of the line. _(tournaments.js)_
 - …The app doesn't tell them, so let them know. _(tournaments.js)_
 - Remove clip _(video-clips.js)_
@@ -483,7 +491,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No payments yet. _(coach-payments.js, history-view.js)_
 - Nothing scheduled. Add a practice to get started. _(coach-practices.js)_
 - Nothing waiting. Refunds that haven't gone through show up here. _(coach-practices.js)_
-- It hasn't run yet. _(coach-reports.js)_
 - No errors or reports. _(coach-reports.js)_
 - No pauses. _(coach-reports.js)_
 - No payments in this period. _(coach-reports.js)_
@@ -496,7 +503,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - Club events aren't open right now. _(events-view.js)_
-- No events coming up. _(events-view.js)_
+- No events coming up. Somebody throw a party. _(events-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
 - No introductions yet. _(lifecycle.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
@@ -506,14 +513,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Plays open up after your first practice. See you in the water. _(plays.js)_
 - Read the new player guide _(plays.js)_
 - No plan for this practice yet. _(practice-plan.js)_
-- No practices up yet. Check back soon. _(practices-view.js)_
 - No practices yet. Add one in Coach tools. _(practices-view.js)_
-- You're not signed up for anything yet. Pick a practice under All. _(practices-view.js)_
+- Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
+- Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
 - This page is turned off. _(safety.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Coach tools are for coaches. Ask an admin if you need access. _(staff-view.js)_
-- No active announcements right now. _(team-news.js)_
+- No announcements. Get your gossip on deck. _(team-news.js)_
 - No upcoming tournaments. _(tournaments.js)_
