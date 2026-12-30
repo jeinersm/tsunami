@@ -611,6 +611,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-others .ci-row{margin-top:var(--sp-4)}
 .ci-foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);background:var(--bg);padding:var(--sp-5) 0 calc(var(--sp-5) + env(safe-area-inset-bottom))}
 .ci-foot .btn{min-height:50px}
+.ci-foot .banner{grid-column:1/-1;margin:0}
 .btn.dark{background:var(--panel);border-color:var(--panel);color:var(--panel-text)}
 .ci-open{display:flex;align-items:center;gap:var(--sp-5)}
 /* Keep two and three teams in a single row. Four teams share two rows. */
