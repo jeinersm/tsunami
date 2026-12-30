@@ -29,7 +29,8 @@ export function showPoolClosureChecklist(p, { act, modal }) {
       ? "Delivery records aren't available for this cancellation."
       : r.players_to_tell === 0
       ? "No players to notify."
-      : (r.players_told || 0) + " of " + r.players_to_tell + " notified.";
+      : (r.players_told || 0) + " of " + r.players_to_tell + " notified." +
+        ((r.players_told || 0) < r.players_to_tell ? " Contact the rest yourself." : "");
     const refunds = r.refunds_needed === 0
       ? "No card refunds needed."
       : r.refunds_sent + " of " + r.refunds_needed + " complete." +

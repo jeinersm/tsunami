@@ -186,6 +186,7 @@ public.public_schedule(integer) | anon | public
 public.report_app_error(text,text,text,text,text,text,text) | anon | own
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
+public.save_my_drag_name(text) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own

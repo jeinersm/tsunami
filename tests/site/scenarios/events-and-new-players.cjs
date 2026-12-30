@@ -91,7 +91,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await t.p.getByRole("button", { name: "Pool closure", exact: true }).click();
   await t.p.getByRole("button", { name: "Cancel and alert" }).click();
   const coachList = t.p.getByRole("dialog", { name: "Pool closure checklist" });
-  await coachList.getByText("0 of 2 notified.").waitFor();
+  await coachList.getByText("0 of 2 notified. Contact the rest yourself.").waitFor();
   ok(
     await coachList.getByRole("checkbox", { name: "Pool called" }).isEnabled() &&
       await coachList.getByRole("checkbox").count() === 1 &&
@@ -128,7 +128,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
     window.__FIXTURES.poolClosureChecklist.refunds_due_cents = 0;
   });
   await adminList.getByRole("button", { name: "Refresh checklist" }).click();
-  await adminList.getByText("2 of 2 notified.").waitFor();
+  await adminList.getByText("2 of 2 notified.", { exact: true }).waitFor();
   ok(
     await adminList.getByText("1 of 1 complete.").isVisible() && !(await adminList.getByText(/still due/).count()),
     "pool closure: admins see amounts still due and refresh shows the recorded deliveries and refunds",

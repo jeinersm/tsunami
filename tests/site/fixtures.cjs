@@ -254,6 +254,7 @@ function fixtures(over = {}) {
         usaw_choice: null,
         cap_numbers: null,
         cap_numbers_added: null,
+        drag_name: null,
         abc_cert_expires: null,
         season_notes_off: false,
         season_match_on: true,

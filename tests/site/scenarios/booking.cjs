@@ -591,7 +591,8 @@ async function testBooking({ browser, base }) {
   const quiet = t.p.locator(".need.again");
   await quiet.waitFor();
   ok(
-    await quiet.count() === 1 && await quiet.textContent() === "Your 10th practice this season. Nice work.",
+    await quiet.count() === 1 &&
+      await quiet.textContent() === "Your 10th practice this season. Your towel hasn't been dry in weeks.",
     "a milestone is one quiet line, and the recap waits its turn",
   );
   await done(t);
@@ -720,7 +721,7 @@ async function testBooking({ browser, base }) {
     "someone who has been away sees nothing about it until they book",
   );
   await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
-  const hello = "Welcome back! It's good to have you in the water again.";
+  const hello = "Welcome back! Look who it is.";
   await t.p.locator("#p-p-free .just-in").getByText(hello).waitFor();
   ok(await t.p.getByText("Welcome back!").count() === 1, "booking again after a break says welcome back, once");
   await done(t);

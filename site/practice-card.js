@@ -200,6 +200,13 @@ const directionsUrl = (p) =>
   (isIOS() ? "https://maps.apple.com/?daddr=" : "https://www.google.com/maps/dir/?api=1&destination=") +
   encodeURIComponent([p.title, p.address].filter(Boolean).join(", "));
 const wave = () => h("div", { class: "wave", "aria-hidden": "true" });
+// One line under "You're in!", the same one each time that practice is drawn.
+const BOOKED = [
+  "Hydrate, diva.",
+  "Moisturize after. Chlorine is not a skincare routine.",
+  "Hair is optional. Caps are not.",
+];
+const bookedLine = (p) => BOOKED[[...String(p.id)].reduce((sum, c) => sum + c.charCodeAt(0), 0) % BOOKED.length];
 // Just booked, paid for or claimed: good news first, then what people do next.
 function justInBlock(p, s) {
   const won = !!s.promoted_at, spot = p.goalieCap === 0 ? "Your spot" : roleName(s.role);
@@ -213,6 +220,7 @@ function justInBlock(p, s) {
     h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
     welcomeBack() ? h("p", { text: "Welcome back! " + WELCOME }) : null,
     s.role === "goalie" ? h("p", { text: "Thank you for playing goalie. We can't play without you." }) : null,
+    welcomeBack() || s.role === "goalie" || isEvent(p) ? null : h("p", { text: bookedLine(p) }),
     h(
       "div",
       { class: "acts" },
@@ -582,7 +590,7 @@ function rosterBlock(p, b) {
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: x.display_name + you }),
+      h("span", { text: x.display_name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
       h("span", { text: detail }),
     );
   };
@@ -599,7 +607,14 @@ function rosterBlock(p, b) {
       text: isPast(p) ? "Players can't see names once it's over." : whyNoNames(),
     }));
   }
-  return h("div", { class: "roster" }, rows.length ? rows : h("span", { class: "eyebrow", text: "No one yet" }));
+  return h(
+    "div",
+    { class: "roster" },
+    rows.length ? rows : h("span", {
+      class: "eyebrow",
+      text: isPast(p) || p.cancelled ? "No one yet" : "No one yet. Someone has to go first.",
+    }),
+  );
 }
 // The plan in short; it opens practice-plan.js. my_plays leaves out plays the person may not see.
 function planBlock(p) {
@@ -721,7 +736,7 @@ export function card(p) {
   if (p.cancelled && !isEvent(p) && isStaff()) {
     kids.push(h(
       "div",
-      { class: "row" },
+      { class: "going" },
       h("button", {
         class: "btn sm",
         text: "Pool closure checklist",

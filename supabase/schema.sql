@@ -1697,11 +1697,13 @@ CREATE TABLE public.profiles (
     abc_cert_expires date,
     cleared boolean,
     practice_reminder_hours smallint,
+    drag_name text,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
     CONSTRAINT profiles_closed_member_status_reset CHECK (((closed_at IS NULL) OR (member_status = 'active'::text))),
     CONSTRAINT profiles_closed_without_legal_name CHECK (((closed_at IS NULL) OR (legal_name IS NULL))),
+    CONSTRAINT profiles_drag_name_check CHECK (((drag_name = btrim(drag_name)) AND ((char_length(drag_name) >= 1) AND (char_length(drag_name) <= 40)))),
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
@@ -1804,6 +1806,12 @@ COMMENT ON COLUMN public.profiles.cleared IS 'Whether they can book like everyon
 --
 
 COMMENT ON COLUMN public.profiles.practice_reminder_hours IS 'Hours before a practice the player wants a reminder. Empty: no reminders.';
+
+--
+-- Name: COLUMN profiles.drag_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.drag_name IS 'Optional. On practice rosters in the week of Splish only (null: none). Set by save_my_drag_name.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -8574,6 +8582,20 @@ end;
 $$;
 
 --
+-- Name: forget_closed_drag_name(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_drag_name() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  new.drag_name := null;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_events(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12873,6 +12895,24 @@ end;
 $_$;
 
 --
+-- Name: save_my_drag_name(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_my_drag_name(p_name text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare wanted text := nullif(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), '');
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if char_length(wanted) > 40 then raise exception 'Keep your drag name to 40 characters.'; end if;
+  update public.profiles set drag_name = wanted where id = auth.uid() and closed_at is null;
+  if not found then raise exception 'Account not found.'; end if;
+  return wanted;
+end;
+$$;
+
+--
 -- Name: save_my_intro(text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13076,7 +13116,7 @@ CREATE FUNCTION public.season_for(p_user uuid, p_now timestamp with time zone) R
 declare today date := (p_now at time zone 'America/Los_Angeles')::date;
   this_year int := extract(year from today); recap_year int; mine jsonb; milestone int; recap jsonb; back boolean;
   my_rank int; my_match jsonb; match_on boolean;
-  first boolean;
+  first boolean; lifetime int;
 begin
   select p.season_match_on into match_on
     from public.profiles p where p.id = p_user and p.closed_at is null and not p.season_notes_off;
@@ -13102,6 +13142,12 @@ begin
   select case when count(*) in (5, 10, 25, 50, 75, 100, 150, 200) and max((x ->> 'at')::timestamptz)
     > p_now - interval '7 days' then count(*) end into milestone
   from jsonb_array_elements(mine) x where extract(year from (x ->> 'day')::date) = this_year;
+
+  -- Every practice they have been to, TeamUp history included. Only the exact count shows, so someone who passed a
+  -- number before this existed, or whose TeamUp history is linked later, waits for the next one.
+  select case when count(*) > 0 and (count(*) in (10, 25) or count(*) % 50 = 0)
+    and max((x ->> 'at')::timestamptz) > p_now - interval '7 days' then count(*) end into lifetime
+  from jsonb_array_elements(mine) x;
 
   select coalesce(max((x ->> 'at')::timestamptz) < p_now - interval '60 days', false) into back
   from jsonb_array_elements(mine) x;
@@ -13198,7 +13244,7 @@ begin
   from days having count(*) > 0;
 
   return jsonb_build_object('on', true, 'milestone', milestone, 'recap', recap, 'back', back, 'match_on', match_on,
-    'first', coalesce(first, false));
+    'first', coalesce(first, false), 'lifetime', lifetime);
 end;
 $$;
 
@@ -17664,266 +17710,6 @@ CREATE TABLE public.practice_plays (
 COMMENT ON TABLE public.practice_plays IS 'The plays a coach attached to a practice: its Plan for tonight.';
 
 --
--- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
---
-
-CREATE TABLE teamup.attendances (
-    id bigint NOT NULL,
-    email text NOT NULL,
-    customer_name text,
-    starts_at timestamp with time zone,
-    class_type text,
-    venue text,
-    instructors text,
-    booking_method text,
-    membership text,
-    booking_source text,
-    status text,
-    practice_id uuid,
-    role text,
-    CONSTRAINT attendances_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text])))
-);
-
---
--- Name: customers; Type: TABLE; Schema: teamup; Owner: -
---
-
-CREATE TABLE teamup.customers (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    email text,
-    fingerprint text,
-    name text DEFAULT ''::text NOT NULL,
-    other_names text[] DEFAULT '{}'::text[] NOT NULL,
-    phone text,
-    usaw_number text,
-    gender text,
-    pronouns text,
-    address_line1 text,
-    address_line2 text,
-    city text,
-    region text,
-    postcode text,
-    country text,
-    marketing_preference text,
-    birthday date,
-    birthday_left_out boolean DEFAULT false NOT NULL,
-    emergency_name text,
-    emergency_relationship text,
-    emergency_phone text,
-    sign_up_date date,
-    registration_blocked boolean,
-    failed_payments boolean,
-    active_memberships text,
-    total_spend_cents integer,
-    last_payment_cents integer,
-    events_count integer,
-    next_registration timestamp with time zone,
-    last_registration timestamp with time zone,
-    notes text,
-    in_customer_list boolean DEFAULT false NOT NULL,
-    linked_user uuid,
-    linked_at timestamp with time zone,
-    linked_by uuid,
-    no_auto_link boolean DEFAULT false NOT NULL,
-    applied_at timestamp with time zone,
-    applied jsonb,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    merged_events_count integer DEFAULT 0 NOT NULL,
-    merged_last_seen timestamp with time zone,
-    usaw_expires date,
-    usaw_status text,
-    usaw_status_as_of date,
-    usaw_choice jsonb,
-    CONSTRAINT customers_email_check CHECK (((email = lower(TRIM(BOTH FROM email))) AND (email <> ''::text)))
-);
-
---
--- Name: practice_roster; Type: VIEW; Schema: public; Owner: -
---
-
-CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
- SELECT r.practice_id,
-    r.user_id,
-    r.role,
-    r.status,
-    r.display_name,
-    r.place,
-    r.created_at
-   FROM (( SELECT s.practice_id,
-            s.user_id,
-            s.role,
-            (s.status)::text AS status,
-            COALESCE(NULLIF(TRIM(BOTH FROM (p.first_name ||
-                CASE
-                    WHEN (p.last_name <> ''::text) THEN ((' '::text || "left"(p.last_name, 1)) || '.'::text)
-                    ELSE ''::text
-                END)), ''::text), 'Player'::text) AS display_name,
-                CASE
-                    WHEN (s.status = 'waitlist'::public.signup_status) THEN row_number() OVER (PARTITION BY s.practice_id, s.role, s.status ORDER BY s.created_at, s.id)
-                    ELSE NULL::bigint
-                END AS place,
-            s.created_at
-           FROM (public.signups s
-             JOIN public.profiles p ON ((p.id = s.user_id)))
-          WHERE ((s.status = ANY (ARRAY['confirmed'::public.signup_status, 'waitlist'::public.signup_status])) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now())))
-        UNION ALL
-         SELECT a.practice_id,
-            NULL::uuid AS uuid,
-            a.role,
-            'confirmed'::text,
-            (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
-            NULL::bigint AS int8,
-            a.starts_at
-           FROM (teamup.attendances a
-             JOIN teamup.customers c ON ((c.email = a.email)))
-          WHERE ((a.practice_id IS NOT NULL) AND (a.status = 'registered'::text) AND (NOT (EXISTS ( SELECT 1
-                   FROM public.signups s2
-                  WHERE ((s2.user_id = c.linked_user) AND (s2.practice_id = a.practice_id))))))) r
-     JOIN public.practices pr ON ((pr.id = r.practice_id)))
-  WHERE ((r.user_id = ( SELECT auth.uid() AS uid)) OR
-        CASE ( SELECT public.roster_access() AS roster_access)
-            WHEN 'staff'::text THEN true
-            WHEN 'all'::text THEN (pr.ends_at > now())
-            WHEN 'going'::text THEN ((pr.ends_at > now()) AND (EXISTS ( SELECT 1
-               FROM public.signups me
-              WHERE ((me.practice_id = r.practice_id) AND (me.user_id = ( SELECT auth.uid() AS uid)) AND (me.status = 'confirmed'::public.signup_status)))))
-            ELSE false
-        END);
-
---
--- Name: practice_signup_counts; Type: VIEW; Schema: public; Owner: -
---
-
-CREATE VIEW public.practice_signup_counts AS
- SELECT pr.id AS practice_id,
-    (count(*) FILTER (WHERE ((s.role = 'field'::text) AND ((s.status = 'confirmed'::public.signup_status) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now()))))) + teamup.reserved(pr.id, 'field'::text)) AS field_taken,
-    (count(*) FILTER (WHERE ((s.role = 'goalie'::text) AND ((s.status = 'confirmed'::public.signup_status) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now()))))) + teamup.reserved(pr.id, 'goalie'::text)) AS goalie_taken,
-    count(*) FILTER (WHERE ((s.role = 'field'::text) AND (s.status = 'waitlist'::public.signup_status))) AS field_waitlist,
-    count(*) FILTER (WHERE ((s.role = 'goalie'::text) AND (s.status = 'waitlist'::public.signup_status))) AS goalie_waitlist
-   FROM (public.practices pr
-     LEFT JOIN public.signups s ON ((s.practice_id = pr.id)))
-  GROUP BY pr.id;
-
---
--- Name: push_outbox; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.push_outbox (
-    id bigint NOT NULL,
-    user_id uuid NOT NULL,
-    kind text NOT NULL,
-    title text NOT NULL,
-    body text DEFAULT ''::text NOT NULL,
-    url text DEFAULT '/'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    taken_at timestamp with time zone,
-    sent_at timestamp with time zone,
-    attempts integer DEFAULT 0 NOT NULL,
-    last_error text,
-    practice_id uuid
-);
-
---
--- Name: push_outbox_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.push_outbox ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.push_outbox_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: push_subscriptions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.push_subscriptions (
-    id bigint NOT NULL,
-    user_id uuid NOT NULL,
-    endpoint text NOT NULL,
-    p256dh text NOT NULL,
-    auth text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT push_subscriptions_auth_check CHECK ((char_length(auth) <= 100)),
-    CONSTRAINT push_subscriptions_endpoint_check CHECK (((endpoint ~~ 'https://%'::text) AND (char_length(endpoint) <= 1000))),
-    CONSTRAINT push_subscriptions_p256dh_check CHECK ((char_length(p256dh) <= 200))
-);
-
---
--- Name: push_subscriptions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.push_subscriptions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.push_subscriptions_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
---
--- Name: recurring_checkouts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.recurring_checkouts (
-    user_id uuid NOT NULL,
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    plan_id uuid NOT NULL,
-    terms jsonb NOT NULL,
-    params jsonb NOT NULL,
-    created_at bigint DEFAULT (floor(EXTRACT(epoch FROM now())))::bigint NOT NULL,
-    expires_at bigint DEFAULT ((floor(EXTRACT(epoch FROM now())))::bigint + 7200) NOT NULL,
-    stripe_session_id text
-);
-
---
--- Name: referees; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.referees (
-    user_id uuid NOT NULL,
-    level text NOT NULL,
-    CONSTRAINT referees_level_check CHECK ((level = ANY (ARRAY['trainee'::text, 'mentor'::text])))
-);
-
---
--- Name: TABLE referees; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.referees IS 'Members learning to referee, and those who can mentor them.';
-
---
--- Name: refund_failures; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.refund_failures (
-    refund_id text NOT NULL,
-    payment_id uuid,
-    payment_intent text,
-    amount_cents integer NOT NULL,
-    reason text NOT NULL,
-    back_cents integer,
-    failed_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
-);
-
---
--- Name: rejected_pack_checkouts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.rejected_pack_checkouts (
-    payment_intent text NOT NULL,
-    purchase_id uuid NOT NULL,
-    session_id text,
-    refund_id text,
-    refund_state text
-);
-
---
 -- Name: settings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -18127,6 +17913,276 @@ COMMENT ON COLUMN public.settings.late_claim_minutes IS 'Minutes to claim a wait
 --
 
 COMMENT ON COLUMN public.settings.open_claim_minutes IS 'Within this many minutes of the start, an open spot goes to the first person to claim it. 0: never.';
+
+--
+-- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
+--
+
+CREATE TABLE teamup.attendances (
+    id bigint NOT NULL,
+    email text NOT NULL,
+    customer_name text,
+    starts_at timestamp with time zone,
+    class_type text,
+    venue text,
+    instructors text,
+    booking_method text,
+    membership text,
+    booking_source text,
+    status text,
+    practice_id uuid,
+    role text,
+    CONSTRAINT attendances_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text])))
+);
+
+--
+-- Name: customers; Type: TABLE; Schema: teamup; Owner: -
+--
+
+CREATE TABLE teamup.customers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text,
+    fingerprint text,
+    name text DEFAULT ''::text NOT NULL,
+    other_names text[] DEFAULT '{}'::text[] NOT NULL,
+    phone text,
+    usaw_number text,
+    gender text,
+    pronouns text,
+    address_line1 text,
+    address_line2 text,
+    city text,
+    region text,
+    postcode text,
+    country text,
+    marketing_preference text,
+    birthday date,
+    birthday_left_out boolean DEFAULT false NOT NULL,
+    emergency_name text,
+    emergency_relationship text,
+    emergency_phone text,
+    sign_up_date date,
+    registration_blocked boolean,
+    failed_payments boolean,
+    active_memberships text,
+    total_spend_cents integer,
+    last_payment_cents integer,
+    events_count integer,
+    next_registration timestamp with time zone,
+    last_registration timestamp with time zone,
+    notes text,
+    in_customer_list boolean DEFAULT false NOT NULL,
+    linked_user uuid,
+    linked_at timestamp with time zone,
+    linked_by uuid,
+    no_auto_link boolean DEFAULT false NOT NULL,
+    applied_at timestamp with time zone,
+    applied jsonb,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    merged_events_count integer DEFAULT 0 NOT NULL,
+    merged_last_seen timestamp with time zone,
+    usaw_expires date,
+    usaw_status text,
+    usaw_status_as_of date,
+    usaw_choice jsonb,
+    CONSTRAINT customers_email_check CHECK (((email = lower(TRIM(BOTH FROM email))) AND (email <> ''::text)))
+);
+
+--
+-- Name: practice_roster; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
+ SELECT r.practice_id,
+    r.user_id,
+    r.role,
+    r.status,
+    r.display_name,
+    r.place,
+    r.created_at,
+        CASE
+            WHEN (( SELECT COALESCE(((st.features -> 'club_events'::text))::boolean, false) AS "coalesce"
+               FROM public.settings st
+              WHERE (st.id = 1)) AND ( SELECT (EXISTS ( SELECT 1
+                       FROM public.club_events e
+                      WHERE ((e.title ~~* '%splish%'::text) AND (e.cancelled_at IS NULL) AND (e.ends_at > now()) AND ((((e.starts_at AT TIME ZONE 'America/Los_Angeles'::text))::date - ((now() AT TIME ZONE 'America/Los_Angeles'::text))::date) < 7)))) AS "exists")) THEN r.drag_name
+            ELSE NULL::text
+        END AS drag_name
+   FROM (( SELECT s.practice_id,
+            s.user_id,
+            s.role,
+            (s.status)::text AS status,
+            COALESCE(NULLIF(TRIM(BOTH FROM (p.first_name ||
+                CASE
+                    WHEN (p.last_name <> ''::text) THEN ((' '::text || "left"(p.last_name, 1)) || '.'::text)
+                    ELSE ''::text
+                END)), ''::text), 'Player'::text) AS display_name,
+                CASE
+                    WHEN (s.status = 'waitlist'::public.signup_status) THEN row_number() OVER (PARTITION BY s.practice_id, s.role, s.status ORDER BY s.created_at, s.id)
+                    ELSE NULL::bigint
+                END AS place,
+            s.created_at,
+            p.drag_name
+           FROM (public.signups s
+             JOIN public.profiles p ON ((p.id = s.user_id)))
+          WHERE ((s.status = ANY (ARRAY['confirmed'::public.signup_status, 'waitlist'::public.signup_status])) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now())))
+        UNION ALL
+         SELECT a.practice_id,
+            NULL::uuid AS uuid,
+            a.role,
+            'confirmed'::text,
+            (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
+            NULL::bigint AS int8,
+            a.starts_at,
+            NULL::text AS text
+           FROM (teamup.attendances a
+             JOIN teamup.customers c ON ((c.email = a.email)))
+          WHERE ((a.practice_id IS NOT NULL) AND (a.status = 'registered'::text) AND (NOT (EXISTS ( SELECT 1
+                   FROM public.signups s2
+                  WHERE ((s2.user_id = c.linked_user) AND (s2.practice_id = a.practice_id))))))) r
+     JOIN public.practices pr ON ((pr.id = r.practice_id)))
+  WHERE ((r.user_id = ( SELECT auth.uid() AS uid)) OR
+        CASE ( SELECT public.roster_access() AS roster_access)
+            WHEN 'staff'::text THEN true
+            WHEN 'all'::text THEN (pr.ends_at > now())
+            WHEN 'going'::text THEN ((pr.ends_at > now()) AND (EXISTS ( SELECT 1
+               FROM public.signups me
+              WHERE ((me.practice_id = r.practice_id) AND (me.user_id = ( SELECT auth.uid() AS uid)) AND (me.status = 'confirmed'::public.signup_status)))))
+            ELSE false
+        END);
+
+--
+-- Name: practice_signup_counts; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.practice_signup_counts AS
+ SELECT pr.id AS practice_id,
+    (count(*) FILTER (WHERE ((s.role = 'field'::text) AND ((s.status = 'confirmed'::public.signup_status) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now()))))) + teamup.reserved(pr.id, 'field'::text)) AS field_taken,
+    (count(*) FILTER (WHERE ((s.role = 'goalie'::text) AND ((s.status = 'confirmed'::public.signup_status) OR ((s.status = 'pending'::public.signup_status) AND (s.hold_expires_at > now()))))) + teamup.reserved(pr.id, 'goalie'::text)) AS goalie_taken,
+    count(*) FILTER (WHERE ((s.role = 'field'::text) AND (s.status = 'waitlist'::public.signup_status))) AS field_waitlist,
+    count(*) FILTER (WHERE ((s.role = 'goalie'::text) AND (s.status = 'waitlist'::public.signup_status))) AS goalie_waitlist
+   FROM (public.practices pr
+     LEFT JOIN public.signups s ON ((s.practice_id = pr.id)))
+  GROUP BY pr.id;
+
+--
+-- Name: push_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.push_outbox (
+    id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    kind text NOT NULL,
+    title text NOT NULL,
+    body text DEFAULT ''::text NOT NULL,
+    url text DEFAULT '/'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    taken_at timestamp with time zone,
+    sent_at timestamp with time zone,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text,
+    practice_id uuid
+);
+
+--
+-- Name: push_outbox_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.push_outbox ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.push_outbox_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: push_subscriptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.push_subscriptions (
+    id bigint NOT NULL,
+    user_id uuid NOT NULL,
+    endpoint text NOT NULL,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT push_subscriptions_auth_check CHECK ((char_length(auth) <= 100)),
+    CONSTRAINT push_subscriptions_endpoint_check CHECK (((endpoint ~~ 'https://%'::text) AND (char_length(endpoint) <= 1000))),
+    CONSTRAINT push_subscriptions_p256dh_check CHECK ((char_length(p256dh) <= 200))
+);
+
+--
+-- Name: push_subscriptions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.push_subscriptions ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.push_subscriptions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: recurring_checkouts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.recurring_checkouts (
+    user_id uuid NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    plan_id uuid NOT NULL,
+    terms jsonb NOT NULL,
+    params jsonb NOT NULL,
+    created_at bigint DEFAULT (floor(EXTRACT(epoch FROM now())))::bigint NOT NULL,
+    expires_at bigint DEFAULT ((floor(EXTRACT(epoch FROM now())))::bigint + 7200) NOT NULL,
+    stripe_session_id text
+);
+
+--
+-- Name: referees; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.referees (
+    user_id uuid NOT NULL,
+    level text NOT NULL,
+    CONSTRAINT referees_level_check CHECK ((level = ANY (ARRAY['trainee'::text, 'mentor'::text])))
+);
+
+--
+-- Name: TABLE referees; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.referees IS 'Members learning to referee, and those who can mentor them.';
+
+--
+-- Name: refund_failures; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.refund_failures (
+    refund_id text NOT NULL,
+    payment_id uuid,
+    payment_intent text,
+    amount_cents integer NOT NULL,
+    reason text NOT NULL,
+    back_cents integer,
+    failed_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
+);
+
+--
+-- Name: rejected_pack_checkouts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rejected_pack_checkouts (
+    payment_intent text NOT NULL,
+    purchase_id uuid NOT NULL,
+    session_id text,
+    refund_id text,
+    refund_state text
+);
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -20381,6 +20437,12 @@ CREATE TRIGGER profiles_closed_cap_numbers BEFORE UPDATE OF closed_at ON public.
 --
 
 CREATE TRIGGER profiles_closed_compliance AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_compliance();
+
+--
+-- Name: profiles profiles_closed_drag_name; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_drag_name BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_drag_name();
 
 --
 -- Name: profiles profiles_closed_recurring_checkout; Type: TRIGGER; Schema: public; Owner: -
@@ -24355,6 +24417,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_compliance() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_compliance() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_drag_name(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_drag_name() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_drag_name() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_events(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -25736,6 +25805,14 @@ GRANT ALL ON FUNCTION public.save_my_cap_numbers(p_numbers text[]) TO service_ro
 GRANT ALL ON FUNCTION public.save_my_cap_numbers(p_numbers text[]) TO authenticated;
 
 --
+-- Name: FUNCTION save_my_drag_name(p_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_my_drag_name(p_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_my_drag_name(p_name text) TO service_role;
+GRANT ALL ON FUNCTION public.save_my_drag_name(p_name text) TO authenticated;
+
+--
 -- Name: FUNCTION save_my_intro(p_experience text, p_swim_member boolean, p_about text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26989,6 +27066,14 @@ GRANT ALL ON TABLE public.practice_plans TO service_role;
 GRANT ALL ON TABLE public.practice_plays TO service_role;
 
 --
+-- Name: TABLE settings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO anon;
+GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO authenticated;
+GRANT ALL ON TABLE public.settings TO service_role;
+
+--
 -- Name: TABLE practice_roster; Type: ACL; Schema: public; Owner: -
 --
 
@@ -27053,14 +27138,6 @@ GRANT ALL ON TABLE public.refund_failures TO service_role;
 --
 
 GRANT ALL ON TABLE public.rejected_pack_checkouts TO service_role;
-
---
--- Name: TABLE settings; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO anon;
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO authenticated;
-GRANT ALL ON TABLE public.settings TO service_role;
 
 --
 -- Name: TABLE signup_checkout_attempts; Type: ACL; Schema: public; Owner: -
