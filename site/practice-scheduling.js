@@ -178,6 +178,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         cancel: hrs(p.start, p.cancelBy),
         pct: String(p.latePct),
         note: p.note || "",
+        neighbor: p.neighborNote,
         eligibility: p.eligibility,
         tiers: [...p.eligibleTiers],
         byTier: p.opensByTier,
@@ -200,6 +201,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         cancel: String(st.cancel_hours || 0),
         pct: String(st.late_refund_pct == null ? 0 : st.late_refund_pct),
         note: "",
+        neighbor: "",
         eligibility: "everyone",
         tiers: [],
         byTier: !ev,
@@ -383,6 +385,16 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
           text: v.note,
         }),
       ),
+      ev ? null : inp("Good-neighbor note (optional)", "neighbor", "text", {
+        maxLength: 160,
+        placeholder: "Lane lines come out at 6:45.",
+        "aria-describedby": "neighbor-help",
+      }),
+      ev ? null : h("p", {
+        id: "neighbor-help",
+        class: "muted",
+        text: "One line about sharing the pool. Players with a spot see it.",
+      }),
       h(
         "div",
         { class: "row end" },
@@ -427,6 +439,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
               note: String(v.note).trim(),
             };
             if (v.lead !== init.lead) row.lead_user_id = v.lead || null;
+            if (v.neighbor !== init.neighbor) row.neighbor_note = v.neighbor.trim();
             if (types) row.types = types.value();
             // A new one gets every deadline. An edit sends only the ones whose hours changed (a new date moves the rest
             // with it).

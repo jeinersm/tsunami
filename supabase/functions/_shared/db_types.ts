@@ -257,6 +257,7 @@ export interface DbFunctions {
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
   lock_recurring_checkout: { p_user: string | null };
   log_action: { p_actor: string | null; p_action: string | null; p_subject: string | null; p_practice: string | null; p_summary: string | null; p_details?: Json | null };
+  log_neighbor_note: Record<string, never>;
   log_owed_charge: { p_signup: string | null; p_actor: string | null; p_amount: number | null; p_card: string | null };
   log_refund: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_refund: string | null };
   log_safety_settings: Record<string, never>;
@@ -719,6 +720,7 @@ export interface DbFunctionReturns {
   lock_membership_bucket: null;
   lock_recurring_checkout: null;
   log_action: null;
+  log_neighbor_note: unknown;
   log_owed_charge: null;
   log_refund: null;
   log_safety_settings: unknown;

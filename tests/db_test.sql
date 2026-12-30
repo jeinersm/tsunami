@@ -113,4 +113,8 @@ rollback;
 \i supabase/migrations/20270101060000_health_notes_practice_window.sql
 \ir db/health_notes_window.sql
 
+-- ---- A good-neighbor note on a practice (20270105020000) ----
+\i supabase/migrations/20270105020000_neighbor_note.sql
+\ir db/neighbor_note.sql
+
 \echo ALL DB TESTS PASSED

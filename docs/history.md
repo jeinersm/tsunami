@@ -49,6 +49,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261231120000_faster_waitlist.sql` | 15-minute waitlist turns in the last 3 hours, then first to claim in the last 30 minutes (`claim_open_spot`). The three times are in Setup. `expire-holds` runs every minute. |
 | `20261231130000_drag_names.sql` | An optional drag name (`profiles.drag_name`), on practice rosters in the week of Splish only. |
 | `20261231131000_lifetime_milestones.sql` | `my_season` also says when a player reaches a lifetime milestone, TeamUp history included. |
+| `20270105020000_neighbor_note.sql` | A one-line good-neighbor note on a practice (`practices.neighbor_note`) for players with a spot. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

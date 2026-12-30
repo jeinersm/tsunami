@@ -31,6 +31,19 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "practice leads: a player with a spot sees the pool notes and the month's focus",
   );
   await done(t);
+  const neighborly = "Lane lines come out at 6:45. Tighten them well after.";
+  for (const booked of [true, false]) {
+    const fx = booked ? structuredClone(going) : fixtures();
+    delete fx.deckInfo;
+    fx.tables.practices.find((p) => p.id === "p-open").neighbor_note = neighborly;
+    t = await page(browser, base, fx, "#practices");
+    await card(t).locator(".spot").waitFor();
+    ok(
+      (await flat(card(t))).includes("Good neighbors " + neighborly) === booked,
+      "good-neighbor note: " + (booked ? "on the card of a player with a spot" : "not before someone has a spot"),
+    );
+    await done(t);
+  }
 
   t = await page(browser, base, coachFixtures({ radar: [] }), "#coach/practices");
   await t.p.getByRole("button", { name: "Monthly focus" }).click();

@@ -129,6 +129,9 @@ Migration from TeamUp
   the next.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
+- **Good-neighbor note** (`practices.neighbor_note`): one line an admin writes on a practice, session or bootcamp about
+  sharing the pool. Players with a spot see it on the card. What is true at every practice there goes in the pool's
+  notes.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.

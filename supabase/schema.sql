@@ -9107,6 +9107,24 @@ CREATE FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p
 $$;
 
 --
+-- Name: log_neighbor_note(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_neighbor_note() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is not null then
+    perform public.log_action(auth.uid(), 'practice_edited', null, new.id,
+      case when new.neighbor_note = '' then 'Removed' else 'Set' end || ' the good-neighbor note for '
+      || public.session_label(new.id));
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: log_owed_charge(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -17585,6 +17603,7 @@ CASE
 END) STORED,
     lead_user_id uuid,
     types text[] DEFAULT '{}'::text[] NOT NULL,
+    neighbor_note text DEFAULT ''::text NOT NULL,
     CONSTRAINT practices_check CHECK ((ends_at > starts_at)),
     CONSTRAINT practices_eligibility_check CHECK ((eligibility = ANY (ARRAY['everyone'::text, 'tiers'::text, 'invite'::text]))),
     CONSTRAINT practices_fee_cents_check CHECK ((fee_cents >= 0)),
@@ -17592,6 +17611,7 @@ END) STORED,
     CONSTRAINT practices_goalie_cap_check CHECK ((goalie_cap >= 0)),
     CONSTRAINT practices_kind_check CHECK ((kind = ANY (ARRAY['practice'::text, 'event'::text, 'olympic_club'::text, 'bootcamp'::text]))),
     CONSTRAINT practices_late_refund_pct_check CHECK (((late_refund_pct >= 0) AND (late_refund_pct <= 100))),
+    CONSTRAINT practices_neighbor_note_check CHECK (((neighbor_note = btrim(neighbor_note)) AND (char_length(neighbor_note) <= 160) AND (neighbor_note !~ '[\r\n]'::text))),
     CONSTRAINT practices_refund_policy_check CHECK ((refund_policy = ANY (ARRAY['standard'::text, 'none'::text]))),
     CONSTRAINT practices_types_check CHECK (((types <@ ARRAY['foundations'::text, 'skills'::text, 'conditioning'::text, 'scrimmage'::text]) AND (array_position(types, NULL::text) IS NULL) AND ((kind = 'practice'::text) OR (types = '{}'::text[]))))
 );
@@ -17607,6 +17627,12 @@ COMMENT ON COLUMN public.practices.lead_user_id IS 'The coach or admin leading t
 --
 
 COMMENT ON COLUMN public.practices.types IS 'What kind of practice it is. Empty: not said.';
+
+--
+-- Name: COLUMN practices.neighbor_note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practices.neighbor_note IS 'One line about sharing the pool, shown to players with a spot. Empty: none.';
 
 --
 -- Name: payment_list; Type: VIEW; Schema: public; Owner: -
@@ -20499,6 +20525,12 @@ CREATE TRIGGER practices_defaults BEFORE INSERT OR UPDATE ON public.practices FO
 --
 
 CREATE TRIGGER practices_limits BEFORE INSERT OR UPDATE OF title, starts_at, kind, cancelled, field_cap, goalie_cap ON public.practices FOR EACH ROW EXECUTE FUNCTION public.practice_limits();
+
+--
+-- Name: practices practices_neighbor_note; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practices_neighbor_note AFTER UPDATE OF neighbor_note ON public.practices FOR EACH ROW WHEN ((old.neighbor_note IS DISTINCT FROM new.neighbor_note)) EXECUTE FUNCTION public.log_neighbor_note();
 
 --
 -- Name: practices practices_no_delete; Type: TRIGGER; Schema: public; Owner: -
@@ -24794,6 +24826,13 @@ GRANT ALL ON FUNCTION public.lock_recurring_checkout(p_user uuid) TO service_rol
 
 REVOKE ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) TO service_role;
+
+--
+-- Name: FUNCTION log_neighbor_note(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_neighbor_note() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_neighbor_note() TO service_role;
 
 --
 -- Name: FUNCTION log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text); Type: ACL; Schema: public; Owner: -
