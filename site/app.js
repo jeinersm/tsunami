@@ -700,8 +700,27 @@ const testNotice = () =>
       "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code.",
     ),
   );
+const PRIDE_SCREENS = new Set([
+  "practices",
+  "training",
+  "plan",
+  "plays",
+  "skills",
+  "sets",
+  "new-player",
+  "news",
+  "tournaments",
+  "events",
+]);
+function showJunePride() {
+  const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
+    PRIDE_SCREENS.has(S.view) && isoDay(S.now).slice(5, 7) === "06";
+  $("header.top")?.classList.toggle("pride-accent", Boolean(visible));
+}
+
 function render({ updatePractices = false, updateCheckin = false } = {}) {
   goldenGate();
+  showJunePride();
   if (S.editing || (S.view === "checkin" && S.ci?.dragging)) {
     S.pending = true;
     return;
@@ -1326,6 +1345,7 @@ async function main() {
     if (document.visibilityState === "hidden") return;
     checkVersion(5 * 60e3);
     goldenGate();
+    showJunePride();
     syncClubAlerts();
     const live = !S.session || S.view === "practices" || S.view === "checkin" ||
       (S.view === "coach" && S.coachTab === "practices" && isAdmin());
@@ -1342,6 +1362,7 @@ async function main() {
     if (document.visibilityState !== "visible") return;
     S.now = Date.now();
     goldenGate();
+    showJunePride();
     checkVersion(60e3);
     if (!quiet()) refresh({ background: true });
   });

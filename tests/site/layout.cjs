@@ -136,6 +136,13 @@ const broken = (page) =>
         }
       }
     }
+    // A long label must not squeeze the tick box beside it.
+    for (const box of root.querySelectorAll("input[type=checkbox], input[type=radio]")) {
+      const { width, height } = box.getBoundingClientRect();
+      if (shown(box) && Math.abs(width - height) > 0.5) {
+        found.add(`squeezed to ${Math.round(width)}x${Math.round(height)}: ${describe(box.closest("label") || box)}`);
+      }
+    }
     for (const chart of root.querySelectorAll(".chart")) {
       const labels = [...chart.querySelectorAll(".xl span, .ytick")].filter((el) => el.textContent && shown(el)).map(
         (el) => {
