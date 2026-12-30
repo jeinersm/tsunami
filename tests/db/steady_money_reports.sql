@@ -45,6 +45,7 @@ delete from public.payments where user_id in (:'st_once', :'st_sub');
 delete from public.signups where practice_id = :'st_practice';
 delete from public.practices where id = :'st_practice';
 delete from public.memberships where user_id in (:'st_once', :'st_sub', :'st_teamup', :'st_comp');
+delete from public.carried_terms where user_id = :'st_teamup';
 delete from public.plans where id in (:'st_annual', :'st_quarter', :'st_free');
 
 begin;
