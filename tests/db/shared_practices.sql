@@ -11,7 +11,8 @@ insert into teamup.customers (email, name, linked_user) values
   ('ana-sp@x.com', 'Ana Able', :'SP_A'), ('bo-sp@x.com', 'Bo Best', :'SP_B');
 create function pg_temp.shares(p_user uuid, p_ago interval default '0') returns jsonb language sql as $$
   select public.shared_practices_for(p_user, now() - p_ago) $$;
-create function pg_temp.together(p_ago interval, p_who uuid[], p_no_show uuid default null, p_kind text default 'practice')
+create function pg_temp.together(p_ago interval, p_who uuid[], p_no_show uuid default null,
+  p_kind text default 'practice')
   returns uuid language sql as $$
   with p as (insert into public.practices (title, starts_at, ends_at, kind, name, fee_cents)
     values ('Shared Pool', now() - p_ago, now() - p_ago + interval '1 hour', p_kind,
@@ -58,7 +59,8 @@ select pg_temp.chk('shared practices: only for the seven days after',
 select pg_temp.chk('shared practices: not before the tenth', pg_temp.shares(:'SP_A', '2 days') is null);
 
 update public.settings set roster_names = 'numbers';
-select pg_temp.chk('shared practices: no names while rosters show only numbers', public.my_season() -> 'shared' is null);
+select pg_temp.chk('shared practices: no names while rosters show only numbers',
+  public.my_season() -> 'shared' is null);
 update public.settings set roster_names = 'been';
 select public.set_my_season_notes(false);
 select pg_temp.chk('shared practices: turning milestones off hides them from both',

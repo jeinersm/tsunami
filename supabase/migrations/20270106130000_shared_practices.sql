@@ -1,5 +1,5 @@
--- The number of practices two teammates have been to together, at the 10th, the 25th and every 50th. Off until each of them
--- turns it on, and only those two see it. The column has no grants, so nobody can look up who turned it on.
+-- The number of practices two teammates have been to together, at the 10th, the 25th and every 50th. Off until each of
+-- them turns it on, and only those two see it. The column has no grants, so nobody can look up who turned it on.
 alter table public.profiles add column shared_practices_on boolean not null default false;
 comment on column public.profiles.shared_practices_on is
   'The player has asked to see milestones shared with a teammate, and to be named to that teammate.';
@@ -31,7 +31,7 @@ language sql stable security definer set search_path = '' as $$
     group by theirs.user_id
   )
   select jsonb_build_object('name', trim(coalesce(pf.first_name, '')
-      || case when nullif(trim(pf.last_name), '') is not null then ' ' || left(trim(pf.last_name), 1) || '.' else '' end),
+      || coalesce(' ' || left(nullif(trim(pf.last_name), ''), 1) || '.', '')),
     'practices', shared.practices)
   from shared join public.profiles pf on pf.id = shared.user_id
   where (shared.practices in (10, 25) or shared.practices % 50 = 0) and shared.last_at > p_now - interval '7 days'

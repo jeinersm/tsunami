@@ -48,7 +48,7 @@ export const FEATURES = [
     group: "Club administration",
     name: "Voting members",
     about:
-      "Shows admins who can vote at the annual meeting and how many people make a quorum. Admins can also download a list of members. Find it in Club records.",
+      "Shows admins who can vote at a club meeting and how many people make a quorum. Admins can save the voting list for a meeting and download a list of members. Find it in Club records.",
   },
   {
     key: "compliance_tracker",

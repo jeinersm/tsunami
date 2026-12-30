@@ -231,9 +231,12 @@ public.coach_log_volunteer(uuid,date,text,uuid) | authenticated | coach,own
 public.coach_off_stripe(date,date) | authenticated | admin
 public.coach_players_without_cohort() | authenticated | admin
 public.coach_remove_off_stripe(uuid) | authenticated | admin,own
+public.coach_remove_voting_list(uuid) | authenticated | admin,own
 public.coach_save_club_event(uuid,text,text,text,timestamp with time zone,timestamp with time zone,text,text,boolean,jsonb) | authenticated | coach,own
+public.coach_save_voting_list(text,date,text) | authenticated | admin,own
 public.coach_unlog_volunteer(uuid) | authenticated | coach,own
 public.coach_volunteer_record(date,date) | authenticated | admin
+public.coach_voting_lists() | authenticated | admin
 public.my_volunteering() | authenticated | own
 public.set_my_abc_certificate(date) | authenticated | own
 public.take_event_shift(uuid,boolean) | authenticated | own
