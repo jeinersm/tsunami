@@ -1,7 +1,7 @@
 // @ts-check
 // Coach Reports loaders, charts, tables, and exports. The shell selects the reports each staff role can access.
 import { pacificToUtc } from "./practice-scheduling.js?v=__BUILD__";
-import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
+import { allRows, client as sb, fn, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   downloadCsv,
   dropList,
@@ -21,11 +21,11 @@ import {
 const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
-  ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and pool permits"],
+  ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
   ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
-  ["activity", "Activity", "Who changed what, and when"],
+  ["activity", "Activity", "Who changed, opened or downloaded what"],
 ];
 const dollars = (c) => (c / 100).toFixed(2);
 
@@ -67,6 +67,7 @@ export function createCoachReports(
     period = "this_year",
     subject = null,
     subjectName = "",
+    sensitive = false,
     treasurer,
     radar,
     volunteers,
@@ -78,6 +79,7 @@ export function createCoachReports(
     period = "this_year";
     subject = null;
     subjectName = "";
+    sensitive = false;
     failedMoneyCheckAt = 0;
   }
 
@@ -91,6 +93,7 @@ export function createCoachReports(
     selectedView = "activity";
     subject = id;
     subjectName = name;
+    sensitive = false;
     invalidate();
   }
 
@@ -147,7 +150,12 @@ export function createCoachReports(
       return { renewals: renewals || [], birthdays: birthdays || [], balances: balances || [], pauses: pauses || [] };
     }
     if (view === "activity") {
-      const rows = await rpc("coach_activity", { p_user: subject, p_before: null, p_limit: 100 });
+      const rows = await rpc("coach_activity", {
+        p_user: subject,
+        p_before: null,
+        p_limit: 100,
+        p_sensitive: sensitive,
+      });
       return { rows, more: rows.length === 100 };
     }
     const [problems, checks, packHolds, appErrors] = await Promise.all([
@@ -710,6 +718,7 @@ export function createCoachReports(
         sb.rpc("coach_money_lines", { p_from: from, p_to: to }).order("paid_at").order("stripe_id")
       );
       if (!isCurrent(report)) return;
+      await logExport("payments", { from, to });
       downloadCsv(
         "sf-tsunami-payments-" + from + "-to-" + to + ".csv",
         ["Date", "Receipt", "Name", "What for", "Type", "Description", "Amount", "Stripe fee", "Stripe id"],
@@ -1008,8 +1017,22 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "What coaches changed" }),
         explain(
-          "What coaches changed, newest first.",
-          "Practices, players, refunds, credits, settings and TeamUp imports. Players' own signups and cancels are not listed here.",
+          "What coaches and admins changed, opened or downloaded, newest first.",
+          "Practices, players, refunds, credits, settings and TeamUp imports. It also lists who opened the Money or Treasurer report, and who downloaded members' details or copied their emails. Players' own signups and cancels are not listed here. Lines are kept for two years.",
+        ),
+        h(
+          "div",
+          { class: "seg", role: "group", "aria-label": "Show" },
+          [false, true].map((k) =>
+            h("button", {
+              text: k ? "Money and downloads" : "Everything",
+              "aria-pressed": sensitive === k,
+              onclick: () => {
+                sensitive = k;
+                reload();
+              },
+            })
+          ),
         ),
         subject
           ? h(
@@ -1067,6 +1090,7 @@ export function createCoachReports(
                     p_user: subject,
                     p_before: rows[rows.length - 1].id,
                     p_limit: 100,
+                    p_sensitive: sensitive,
                   });
                   if (!isCurrent(report)) return;
                   report.rows = rows.concat(more);

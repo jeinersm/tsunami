@@ -116,9 +116,9 @@ export const FEATURES = [
   {
     key: "waitlist_intake",
     group: "Community",
-    name: "New player introductions",
-    on: "Players who haven't been to a practice can introduce themselves. Admins read it in Members.",
-    off: "The form and the list are hidden. Introductions are kept.",
+    name: "New player waitlist",
+    on: "New people join a waitlist. In Members, admins invite them to a practice, give each a host, and clear them.",
+    off: "The waitlist is hidden. People on it and their hosts are kept.",
   },
   {
     key: "tournaments_igla",

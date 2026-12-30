@@ -113,6 +113,12 @@ rollback;
 \i supabase/migrations/20270101060000_health_notes_practice_window.sql
 \ir db/health_notes_window.sql
 
+\ir db/access_log.sql
+\ir db/steady_money_reports.sql
+\ir db/practice_costs.sql
+
+\ir db/new_player_waitlist.sql
+
 \ir db/checkin_radar_year.sql
 
 \echo ALL DB TESTS PASSED
