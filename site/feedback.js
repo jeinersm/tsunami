@@ -65,11 +65,14 @@ function formPanel(readers, sent) {
         }),
         keep.map((r) => h("label", { class: "check" }, r.box, " " + r.name)),
       )
-      : null,
+      : h("p", { class: "sub", text: "Everyone on the board can read this." }),
   );
   function showConcern() {
     concern.hidden = kind.value !== "concern";
   }
+  // Asked for when the form opens, not when it is sent, so the database can't tell who sent a message.
+  const askPass = () => rpc("feedback_pass").then((id) => ({ id, error: null }), (error) => ({ id: null, error }));
+  let pass = askPass();
   const send = h("button", {
     class: "btn primary",
     text: "Send",
@@ -78,15 +81,19 @@ function formPanel(readers, sent) {
       if (!text.value.trim()) return showProblem("Write your message first.", "Your message");
       send.disabled = true;
       try {
+        const { id, error } = named.checked ? { id: null, error: null } : await pass;
+        if (error) throw error;
         await rpc("send_feedback", {
           p_kind: kind.value,
           p_body: text.value,
           p_named: named.checked,
           p_kept_from: kind.value === "concern" ? keep.filter((r) => r.box.checked).map((r) => r.id) : [],
+          p_pass: id,
         });
         sent(named.checked);
       } catch (e) {
         send.disabled = false;
+        pass = askPass();
         showProblem(e.message || "That didn't send. Check your connection and try again.");
       }
     },

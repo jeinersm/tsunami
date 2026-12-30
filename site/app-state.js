@@ -103,7 +103,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   compliance_tracker: true,
   club_notices: false,
   incident_reporting: true,
-  member_feedback: true,
+  member_feedback: false,
   financial_aid_signpost: true,
   new_player_dropin_cap: false,
   attrition_radar: true,

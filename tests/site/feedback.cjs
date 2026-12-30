@@ -4,7 +4,11 @@ const ANN = "aaaaaaaa-0000-4000-8000-000000000001", BEA = "aaaaaaaa-0000-4000-80
 
 async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixtures }) {
   const feedbackReaders = [{ id: ANN, name: "Ann A." }, { id: BEA, name: "Bea B." }];
-  let t = await page(browser, base, fixtures({ feedbackReaders }), "#practices");
+  const on = (F) => {
+    F.tables.settings[0].features = { member_feedback: true };
+    return F;
+  };
+  let t = await page(browser, base, on(fixtures({ feedbackReaders })), "#practices");
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Questions and concerns" }).click();
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
@@ -21,7 +25,7 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
   await t.p.getByLabel("Bea B.").check();
   await done(t);
 
-  t = await page(browser, base, fixtures({ feedbackReaders }), "#feedback");
+  t = await page(browser, base, on(fixtures({ feedbackReaders })), "#feedback");
   await t.p.getByLabel("What is it?").selectOption("concern");
   await t.p.getByLabel("Your message").fill("Practice starts late when Bea opens the pool.");
   await t.p.getByLabel("Bea B.").check();
@@ -30,7 +34,8 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
   const sent = () => t.p.evaluate(() => window.__FIXTURES.log);
   const [, first] = (await sent()).find(([k]) => k === "feedback");
   ok(
-    first.p_kind === "concern" && first.p_named === false && JSON.stringify(first.p_kept_from) === `["${BEA}"]`,
+    first.p_kind === "concern" && first.p_named === false && first.p_pass &&
+      JSON.stringify(first.p_kept_from) === `["${BEA}"]`,
     "feedback: a concern goes without a name and is kept from the board member it is about",
   );
   await t.p.getByRole("button", { name: "Send another" }).click();
@@ -44,17 +49,27 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
   await t.p.getByText("They'll see your name and can email you back.").waitFor();
   const second = (await sent()).filter(([k]) => k === "feedback")[1][1];
   ok(
-    second.p_named === true && second.p_kept_from.length === 0,
+    second.p_named === true && second.p_pass === null && second.p_kept_from.length === 0,
     "feedback: a question can carry a name, and a hidden choice isn't sent",
   );
   await done(t);
 
-  const off = fixtures();
-  off.tables.settings[0].features = { member_feedback: false };
-  t = await page(browser, base, off, "#feedback");
+  t = await page(browser, base, on(fixtures()), "#feedback");
+  await t.p.getByLabel("What is it?").selectOption("concern");
+  await t.p.getByText("Everyone on the board can read this.").waitFor();
+  ok(
+    !(await t.p.getByText("Is it about someone on the board?").count()),
+    "feedback: someone who can't see the board's names is told the whole board reads it",
+  );
+  await done(t);
+
+  t = await page(browser, base, fixtures(), "#feedback");
   await t.p.getByText("This page is turned off.").waitFor();
   await t.p.locator(".mebtn").click();
-  ok(!(await t.p.locator("a[href='#feedback']").count()), "feedback: turned off, the page and its link are gone");
+  ok(
+    !(await t.p.locator("a[href='#feedback']").count()),
+    "feedback: until an admin turns it on, the page and its link are gone",
+  );
   await done(t);
 
   const row = {
@@ -69,7 +84,7 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
     { ...row, id: "f1", kind: "concern", body: "Practice starts late.", kept_from_names: ["Bea Board"] },
     { ...row, id: "f2", kind: "question", body: "Are there new caps?", name: "Pat Player", email: "pat@example.test" },
   ];
-  t = await page(browser, base, coachFixtures({ feedback }), "#coach/reports");
+  t = await page(browser, base, on(coachFixtures({ feedback })), "#coach/reports");
   await t.p.locator("#feedback-waiting").getByText("2 messages from members for the board").waitFor();
   await t.p.locator("#feedback-waiting").getByRole("button", { name: "Read" }).click();
   const list = t.p.locator("#feedback-list");

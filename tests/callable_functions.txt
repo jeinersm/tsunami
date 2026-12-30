@@ -238,4 +238,5 @@ public.take_event_shift(uuid,boolean) | authenticated | own
 public.admin_feedback() | authenticated | admin,own
 public.admin_set_feedback_done(uuid,boolean) | authenticated | admin,own
 public.feedback_readers() | authenticated | own
-public.send_feedback(text,text,boolean,uuid[]) | authenticated | own
+public.feedback_pass() | authenticated | own
+public.send_feedback(text,text,boolean,uuid[],uuid) | authenticated | own

@@ -905,6 +905,7 @@
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
     feedback_readers: () => F.feedbackReaders || [],
+    feedback_pass: () => "aaaaaaaa-0000-4000-8000-0000000000ff",
     send_feedback: (a) => {
       (F.log = F.log || []).push(["feedback", a]);
       return null;

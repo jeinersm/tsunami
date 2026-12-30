@@ -49,7 +49,7 @@ Dec 22, 2026, without changes to the wording.
 | `20261231120000_faster_waitlist.sql` | 15-minute waitlist turns in the last 3 hours, then first to claim in the last 30 minutes (`claim_open_spot`). The three times are in Setup. `expire-holds` runs every minute. |
 | `20261231130000_drag_names.sql` | An optional drag name (`profiles.drag_name`), on practice rosters in the week of Splish only. |
 | `20261231131000_lifetime_milestones.sql` | `my_season` also says when a player reaches a lifetime milestone, TeamUp history included. |
-| `20270106080000_member_feedback.sql` | Questions, comments and concerns for the board (`member_feedback`), without a name unless the sender adds it. A concern can be kept from particular admins. Deleted two years after it is marked done. |
+| `20270106080000_member_feedback.sql` | Questions, comments and concerns for the board (`member_feedback`), without a name unless the sender adds it. A concern can be kept from particular admins. Passes given when the form opens limit each account without recording who sent what. Deleted two years after it is marked done. Off until an admin turns it on. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

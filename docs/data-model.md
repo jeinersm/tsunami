@@ -31,6 +31,8 @@ erDiagram
   public__event_rsvps
   public__event_shift_people
   public__event_shifts
+  public__feedback_openings
+  public__feedback_passes
   public__invites
   public__member_feedback
   public__membership_checkout_attempts
@@ -130,6 +132,7 @@ erDiagram
   public__event_shifts ||--o{ public__event_shift_people : "shift_id"
   public__profiles ||--o{ public__event_shift_people : "user_id"
   public__club_events ||--o{ public__event_shifts : "event_id"
+  public__profiles ||--o{ public__feedback_openings : "user_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"

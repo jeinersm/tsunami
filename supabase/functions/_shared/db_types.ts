@@ -222,6 +222,7 @@ export interface DbFunctions {
   feature_defaults: Record<string, never>;
   feature_enabled: { p_key: string | null };
   feedback_name: { p_user: string | null };
+  feedback_pass: Record<string, never>;
   feedback_readers: Record<string, never>;
   fill_tournament: { p_tournament: string | null; p_skip_notice?: string | null };
   finish_coach_charge: { p_attempt: string | null; p_intent: string | null; p_amount: number | null; p_receipt: string | null };
@@ -414,7 +415,7 @@ export interface DbFunctions {
   saves_card: { p_user: string | null };
   self_check_in: { p_practice: string | null; p_code: string | null };
   self_pauses_used: { p_user: string | null };
-  send_feedback: { p_kind: string | null; p_body: string | null; p_named: boolean | null; p_kept_from?: string[] | null };
+  send_feedback: { p_kind: string | null; p_body: string | null; p_named: boolean | null; p_kept_from?: string[] | null; p_pass?: string | null };
   session_label: { p_practice: string | null };
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
@@ -701,6 +702,7 @@ export interface DbFunctionReturns {
   feature_defaults: Json;
   feature_enabled: boolean | null;
   feedback_name: string | null;
+  feedback_pass: string | null;
   feedback_readers: { id: string | null; name: string | null }[];
   fill_tournament: null;
   finish_coach_charge: Json;

@@ -12,16 +12,26 @@ select pg_temp.acct(:'fb_player', 'Pat', 'Player', date '1990-01-01');
 select pg_temp.acct(:'fb_other', 'Ollie', 'Other', date '1990-01-01');
 update public.profiles set role = 'admin' where id in (:'fb_ann', :'fb_bea');
 update public.profiles set role = 'coach' where id = :'fb_coach';
-select count(*) as fb_log from public.activity_log \gset
 select count(*) as fb_mail from public.email_outbox \gset
 
+select gen_random_uuid() as fb_practice \gset
+insert into public.practices (id, title, starts_at, ends_at)
+  values (:'fb_practice', 'Feedback pool', now() - interval '3 days', now() - interval '70 hours');
+insert into public.signups (practice_id, user_id, role, status)
+  values (:'fb_practice', :'fb_player', 'field', 'confirmed');
+update public.settings set roster_names = 'numbers' where id = 1;
+select pg_temp.chk('feedback: the form starts off', not public.feature_enabled('member_feedback'));
+select pg_temp.as_user(:'fb_ann');
+select public.coach_set_features('{"member_feedback": true}');
+select count(*) as fb_log from public.activity_log \gset
 select pg_temp.as_user(:'fb_player');
 set local role authenticated;
-select pg_temp.chk('feedback: a member can see who reads it, by first name and initial',
+select pg_temp.chk('feedback: someone who has been sees who reads it, whatever rosters show',
   (select array_agg(name) = array['Ann A.', 'Bea B.'] from public.feedback_readers()));
-select public.send_feedback('question', '  Can we get new balls?  ', false);
+select public.send_feedback('question', '  Can we get new balls?  ', false, '{}', public.feedback_pass());
 select public.send_feedback('comment', 'Loved the bootcamp', true);
-select public.send_feedback('concern', 'About Bea', false, array[:'fb_bea'::uuid, :'fb_bea'::uuid]);
+select public.send_feedback('concern', 'About Bea', false, array[:'fb_bea'::uuid, :'fb_bea'::uuid],
+  public.feedback_pass());
 select pg_temp.fails('feedback: an empty message is refused', $$select public.send_feedback('question', ' ', false)$$,
   'Write your message first');
 select pg_temp.fails('feedback: so is an unknown kind', $$select public.send_feedback('rant', 'x', false)$$, 'Choose');
@@ -98,13 +108,39 @@ select pg_temp.chk('feedback: ...and an old one nobody has marked done stays',
 
 -- Limits
 insert into public.member_feedback (kind, body, author) select 'comment', 'x', :'fb_player' from generate_series(1, 9);
-insert into public.member_feedback (kind, body) select 'comment', 'x' from generate_series(1, 50);
 select pg_temp.as_user(:'fb_player');
 set local role authenticated;
 select pg_temp.fails('feedback: ten a day with a name',
   $$select public.send_feedback('comment', 'x', true)$$, '10 mess');
-select pg_temp.fails('feedback: fifty a day without one, from everyone together',
-  $$select public.send_feedback('comment', 'x', false)$$, 'too many');
+select public.feedback_pass() as fb_pass \gset
+select public.send_feedback('comment', 'once', false, '{}', :'fb_pass');
+select pg_temp.fails('feedback: a pass works once',
+  format('select public.send_feedback(''comment'', ''x'', false, ''{}'', %L)', :'fb_pass'), 'open too long');
+select pg_temp.fails('feedback: ...and nothing goes without a name or a pass',
+  $$select public.send_feedback('comment', 'x', false)$$, 'open too long');
+select count(public.feedback_pass()) from generate_series(1, 17) \g /dev/null
+select pg_temp.fails('feedback: one account opens the form 20 times a day',
+  'select public.feedback_pass()', '20 times');
+reset role;
+select pg_temp.as_user(:'fb_other');
+set local role authenticated;
+select pg_temp.chk('feedback: someone who hasn''t been to a practice gets no board names',
+  not exists (select 1 from public.feedback_readers()));
+select public.send_feedback('comment', 'still works', false, '{}', public.feedback_pass());
+select pg_temp.fails('feedback: nobody reads the passes', 'select * from public.feedback_passes', 'permission denied');
+select pg_temp.fails('feedback: ...or who opened the form', 'select * from public.feedback_openings',
+  'permission denied');
+reset role;
+select pg_temp.chk('feedback: another member can still send after someone reaches the limit',
+  exists (select 1 from public.member_feedback where body = 'still works' and author is null));
+select pg_temp.chk('feedback: a pass has nothing but its number and its day',
+  (select array_agg(column_name::text order by column_name) = array['given_on', 'id'] from information_schema.columns
+   where table_schema = 'public' and table_name = 'feedback_passes'));
+update public.feedback_openings set opened_on = opened_on - 1;
+update public.feedback_passes set given_on = given_on - 2;
+select public.prune_old_records() is not null as pruned \gset
+select pg_temp.chk('feedback: who opened the form is gone the next day, and old passes with it',
+  not exists (select 1 from public.feedback_openings) and not exists (select 1 from public.feedback_passes));
 reset role;
 
 select pg_temp.as_user(:'fb_ann');

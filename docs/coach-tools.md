@@ -124,7 +124,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
 
-**Questions and concerns.** Members write to the board from the account menu, with or without their name. Admins read the
+**Questions and concerns** (off until an admin turns it on). Members write to the board from the account menu, with or without their name. Admins read the
 messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
 discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
 

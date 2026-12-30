@@ -8430,7 +8430,7 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "attrition_radar": true, "referee_program": false, "practice_plans": true, "club_events": false,
     "volunteer_ledger": false, "off_stripe_ledger": false, "self_service_pause": false, "alumni_mode": false,
     "waitlist_intake": false, "tournaments_igla": false,
-    "member_feedback": true}'::jsonb
+    "member_feedback": false}'::jsonb
 $$;
 
 --
@@ -8461,6 +8461,32 @@ CREATE FUNCTION public.feedback_name(p_user uuid) RETURNS text
 $$;
 
 --
+-- Name: feedback_pass(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.feedback_pass() RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); today date := public.pacific_today(); pass uuid; opened integer;
+begin
+  if not exists (select 1 from public.profiles where id = me and closed_at is null) then
+    raise exception 'Sign in first.';
+  end if;
+  if not public.feature_enabled('member_feedback') then raise exception 'This form is turned off.'; end if;
+  insert into public.feedback_openings as o (user_id, opened_on, times) values (me, today, 1)
+    on conflict (user_id) do update set opened_on = today,
+      times = case when o.opened_on = today then o.times + 1 else 1 end
+    returning times into opened;
+  if opened > 20 then
+    raise exception 'You''ve opened this form 20 times today. Try again tomorrow, or include your name.';
+  end if;
+  insert into public.feedback_passes (given_on) values (today) returning id into pass;
+  return pass;
+end;
+$$;
+
+--
 -- Name: feedback_readers(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8471,7 +8497,9 @@ CREATE FUNCTION public.feedback_readers() RETURNS TABLE(id uuid, name text)
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return query select p.id, public.feedback_name(p.id) from public.profiles p
-    where p.role = 'admin' and p.closed_at is null and p.id <> auth.uid() order by 2, 1;
+    where p.role = 'admin' and p.closed_at is null and p.id <> auth.uid()
+      and (public.been_to_practice(auth.uid()) or public.roster_access() in ('all', 'staff'))
+    order by 2, 1;
 end;
 $$;
 
@@ -8823,6 +8851,7 @@ CREATE FUNCTION public.forget_closed_feedback() RETURNS trigger
     AS $$
 begin
   update public.member_feedback set author = null where author = new.id;
+  delete from public.feedback_openings where user_id = new.id;
   return new;
 end;
 $$;
@@ -11533,6 +11562,8 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('activity_log', n);
   delete from public.member_feedback where done_at < now() - interval '2 years';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('member_feedback', n);
+  delete from public.feedback_openings where opened_on < public.pacific_today();
+  delete from public.feedback_passes where given_on < public.pacific_today() - 1;
   -- pg_cron's own log, which nothing else trims. It only exists where pg_cron does.
   if to_regclass('cron.job_run_details') is not null then
     execute $q$ delete from cron.job_run_details where start_time < now() - interval '14 days' $q$;
@@ -13640,10 +13671,10 @@ CREATE FUNCTION public.self_pauses_used(p_user uuid) RETURNS integer
 $$;
 
 --
--- Name: send_feedback(text, text, boolean, uuid[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: send_feedback(text, text, boolean, uuid[], uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[] DEFAULT '{}'::uuid[]) RETURNS void
+CREATE FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[] DEFAULT '{}'::uuid[], p_pass uuid DEFAULT NULL::uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -13667,14 +13698,16 @@ begin
       where p.role = 'admin' and p.closed_at is null and p.id <> me and p.id <> all (hidden)) then
     raise exception 'Leave at least one board member who can read this.';
   end if;
-  -- An unnamed message can't be counted against its sender, so those share one limit.
-  perform pg_advisory_xact_lock(hashtext('member_feedback'));
   if coalesce(p_named, false) then
+    perform pg_advisory_xact_lock(hashtextextended('tsunami.feedback:' || me, 0));
     if (select count(*) from public.member_feedback where author = me and sent_on = today) >= 10 then
       raise exception 'You''ve sent 10 messages today. Send more tomorrow.';
     end if;
-  elsif (select count(*) from public.member_feedback where author is null and sent_on = today) >= 50 then
-    raise exception 'The board has had too many messages without a name today. Try tomorrow, or include your name.';
+  else
+    delete from public.feedback_passes where id = p_pass and given_on >= today - 1;
+    if not found then
+      raise exception 'This page has been open too long. Copy your message, reload the page and send it again.';
+    end if;
   end if;
   insert into public.member_feedback (kind, body, author, kept_from, sent_on)
     values (p_kind, btrim(p_body), case when p_named then me end, hidden, today);
@@ -17845,6 +17878,37 @@ CREATE TABLE public.event_shifts (
 );
 
 --
+-- Name: feedback_openings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.feedback_openings (
+    user_id uuid NOT NULL,
+    opened_on date NOT NULL,
+    times integer NOT NULL
+);
+
+--
+-- Name: TABLE feedback_openings; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.feedback_openings IS 'How often someone opened the form today, whether or not they sent anything. Only functions use it.';
+
+--
+-- Name: feedback_passes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.feedback_passes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    given_on date DEFAULT public.pacific_today() NOT NULL
+);
+
+--
+-- Name: TABLE feedback_passes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.feedback_passes IS 'Each lets one message without a name through. It must never say whose it is. Only functions use it.';
+
+--
 -- Name: invites; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19648,6 +19712,20 @@ ALTER TABLE ONLY public.event_shift_people
 
 ALTER TABLE ONLY public.event_shifts
     ADD CONSTRAINT event_shifts_pkey PRIMARY KEY (id);
+
+--
+-- Name: feedback_openings feedback_openings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.feedback_openings
+    ADD CONSTRAINT feedback_openings_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: feedback_passes feedback_passes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.feedback_passes
+    ADD CONSTRAINT feedback_passes_pkey PRIMARY KEY (id);
 
 --
 -- Name: invites invites_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -21739,6 +21817,13 @@ ALTER TABLE ONLY public.event_shifts
     ADD CONSTRAINT event_shifts_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.club_events(id) ON DELETE CASCADE;
 
 --
+-- Name: feedback_openings feedback_openings_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.feedback_openings
+    ADD CONSTRAINT feedback_openings_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: invites invites_invited_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22548,6 +22633,18 @@ ALTER TABLE public.event_shift_people ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.event_shifts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: feedback_openings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.feedback_openings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: feedback_passes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.feedback_passes ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: invites; Type: ROW SECURITY; Schema: public; Owner: -
@@ -25182,6 +25279,14 @@ REVOKE ALL ON FUNCTION public.feedback_name(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.feedback_name(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION feedback_pass(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.feedback_pass() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.feedback_pass() TO service_role;
+GRANT ALL ON FUNCTION public.feedback_pass() TO authenticated;
+
+--
 -- Name: FUNCTION feedback_readers(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26799,12 +26904,12 @@ REVOKE ALL ON FUNCTION public.self_pauses_used(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.self_pauses_used(p_user uuid) TO service_role;
 
 --
--- Name: FUNCTION send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[], p_pass uuid); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]) TO service_role;
-GRANT ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[], p_pass uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[], p_pass uuid) TO service_role;
+GRANT ALL ON FUNCTION public.send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[], p_pass uuid) TO authenticated;
 
 --
 -- Name: FUNCTION send_tournament_refunds_soon(); Type: ACL; Schema: public; Owner: -
@@ -27888,6 +27993,18 @@ GRANT ALL ON TABLE public.event_shift_people TO service_role;
 --
 
 GRANT ALL ON TABLE public.event_shifts TO service_role;
+
+--
+-- Name: TABLE feedback_openings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.feedback_openings TO service_role;
+
+--
+-- Name: TABLE feedback_passes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.feedback_passes TO service_role;
 
 --
 -- Name: TABLE invites; Type: ACL; Schema: public; Owner: -
