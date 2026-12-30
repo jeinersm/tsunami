@@ -101,21 +101,28 @@ function closedGoodbyePanel() {
       h("li", { text: "Your sign-in and active sessions." }),
       h("li", {
         text:
-          "Your profile details: name, email, phone, address, birthday, emergency contacts, medical notes, allergies, USA Water Polo details, and cap numbers.",
+          "Your profile details: name, email, phone, address, birthday, emergency contacts, medical notes, allergies, the USA Water Polo details on your profile, and cap numbers.",
       }),
       h("li", { text: "Your saved card, any renewing membership, and any unused session credits." }),
       h("li", { text: "Your imported TeamUp history (a one-way code keeps future imports from adding it back)." }),
       h("li", { text: "Your phone alerts, event RSVPs, volunteer shifts, and coach notes." }),
     ),
-    h("h3", { text: "What the club keeps (without your name or email)" }),
+    h("h3", { text: "What the club keeps" }),
+    h("p", { class: "muted", text: "Without your name or email:" }),
     h(
       "ul",
       { class: "tips" },
       h("li", { text: "Payment, refund, and account credit records, for club accounting." }),
       h("li", { text: "Past practice signups." }),
+      h("li", { text: "Tournament spots and payments." }),
       h("li", { text: "Club agreements you accepted." }),
       h("li", { text: 'Club activity log entries, with your name and email replaced by "Closed account".' }),
     ),
+    h("p", {
+      class: "muted",
+      text:
+        "Your entry in the club's USA Water Polo membership list, which includes your name, birthday and member number.",
+    }),
   );
 }
 export function authView() {

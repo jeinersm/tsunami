@@ -596,7 +596,7 @@ export function createAccount({
       h("p", {
         class: "muted",
         text:
-          "Without your name or email, the club keeps payment, refund, and credit records, past practice signups, agreements you accepted, and club activity log entries for its accounts. Download your data first if you want a copy.",
+          "Without your name or email, the club keeps payment, refund, and credit records, past practice signups, tournament spots and payments, agreements you accepted, and club activity log entries for its accounts. The club also keeps your entry in the club's USA Water Polo membership list, which includes your name, birthday and member number. Download your data first if you want a copy.",
       }),
       h(
         "label",

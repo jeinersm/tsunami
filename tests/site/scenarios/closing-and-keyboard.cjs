@@ -95,8 +95,11 @@ async function testClosingAndKeyboard({ browser, base }) {
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
       await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
       await goodbye.getByRole("heading", { name: "What was removed" }).isVisible() &&
-      await goodbye.getByRole("heading", { name: "What the club keeps (without your name or email)" }).isVisible() &&
+      await goodbye.getByRole("heading", { name: "What the club keeps" }).isVisible() &&
       await goodbye.getByText(/Payment, refund, and account credit records/).isVisible() &&
+      await goodbye.getByText(/Tournament spots and payments/).isVisible() &&
+      await goodbye.getByText(/USA Water Polo membership list, which includes your name, birthday and member number/)
+        .isVisible() &&
       await goodbye.getByText(/Your saved card, any renewing membership/).isVisible(),
     "closing calls close-account, signs out, and shows the goodbye summary of what was removed and kept",
   );
