@@ -330,7 +330,7 @@ function capsForm(tournament, roster, act, close) {
     h("div", { class: "row" }, suggest),
     problem,
     teams.flatMap((team) => {
-      const mine = rows.filter(({ player }) => (player.team || null) === team);
+      const mine = tournament.team_count > 1 ? rows.filter(({ player }) => (player.team || null) === team) : rows;
       return mine.length
         ? [
           tournament.team_count > 1 ? h("h4", { text: team ? teamName(team) : "No team" }) : null,

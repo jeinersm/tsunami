@@ -257,6 +257,13 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
           .length === 2,
     "tournaments: a coach publishes a one-team roster and republishes to include an added player",
   );
+  await singleCoach.p.getByRole("button", { name: "Cap numbers Spring Open" }).click();
+  ok(
+    await singleCoach.p.getByRole("combobox", { name: /^Ana Alpha/ }).isVisible() &&
+      await singleCoach.p.getByRole("combobox", { name: /^Bo Bravo/ }).isVisible(),
+    "tournaments: the published one-team roster still shows every cap number field to the coach",
+  );
+  await singleCoach.p.getByRole("button", { name: "Cancel", exact: true }).click();
   await done(singleCoach);
 
   const run = fixtures({
