@@ -430,6 +430,7 @@ export interface DbFunctions {
   staff_check_in: { p_signup: string | null; p_here: boolean | null };
   staff_checkin_code: { p_practice: string | null };
   staff_find_players: { p_query: string | null };
+  staff_first_practice_players: { p_practice: string | null };
   staff_mark_pool_called: { p_practice: string | null };
   staff_pool_closure_checklist: { p_practice: string | null };
   staff_rank: { r: "player" | "coach" | "admin" | null };
@@ -899,6 +900,7 @@ export interface DbFunctionReturns {
   staff_check_in: string | null;
   staff_checkin_code: string | null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
+  staff_first_practice_players: { user_id: string | null }[];
   staff_mark_pool_called: Json;
   staff_pool_closure_checklist: Json;
   staff_rank: number | null;

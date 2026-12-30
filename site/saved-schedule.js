@@ -7,6 +7,8 @@ import { dateBox, F, h, pacificDate, tm, whenText } from "./view-helpers.js?v=__
 const STORE = "tsunami.schedule";
 // Emergency sheets a coach saved from check-in (coach-checkin.js), one for each practice.
 export const DECK_SHEET = "tsunami_deck_ice_";
+// Check-in lists saved for offline use on this device (coach-checkin.js), one for each practice.
+export const CHECKIN_LIST = "tsunami_checkin_list_";
 // Check-in taps waiting for a signal (checkin-queue.js).
 export const CHECKIN_QUEUE = "tsunami.checkins";
 
@@ -23,14 +25,31 @@ export function saveSchedule(practices) {
     localStorage.setItem(STORE, JSON.stringify({ at: Date.now(), list }));
   } catch (_) { /* private browsing can refuse storage */ }
 }
-// Signing out or changing accounts: the saved schedule goes, and so do emergency sheets, which hold medical notes, and
-// check-ins that never reached the server.
+// Signing out or changing accounts: the saved schedule goes, and so do emergency sheets (which hold medical notes),
+// saved check-in lists, and check-ins that never reached the server.
 export function forgetSchedule() {
   try {
     for (const k of Object.keys(localStorage)) {
-      if (k === STORE || k === CHECKIN_QUEUE || k.startsWith(DECK_SHEET)) localStorage.removeItem(k);
+      if (k === STORE || k === CHECKIN_QUEUE || k.startsWith(DECK_SHEET) || k.startsWith(CHECKIN_LIST)) {
+        localStorage.removeItem(k);
+      }
     }
   } catch (_) { /* nothing saved */ }
+}
+// Remove expired emergency sheets and saved check-in lists (both expire 15 minutes after practice ends).
+export function purgeExpiredOffline(nowMs = Date.now()) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || (!k.startsWith(DECK_SHEET) && !k.startsWith(CHECKIN_LIST))) continue;
+      try {
+        const d = JSON.parse(localStorage.getItem(k) || "null");
+        if (!d || !d.expiresAt || nowMs > d.expiresAt) localStorage.removeItem(k);
+      } catch (_) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch (_) { /* private browsing can refuse storage */ }
 }
 export function savedSchedule() {
   try {

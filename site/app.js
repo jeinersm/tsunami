@@ -66,6 +66,7 @@ import {
   forgetSchedule,
   noAnswer,
   offlineBanner,
+  purgeExpiredOffline,
   savedList,
   savedSchedule,
   saveSchedule,
@@ -1216,6 +1217,7 @@ function route() {
 async function main() {
   const fonts = $("#fonts"); // index.html: loaded without holding up the first draw
   if (fonts) fonts.media = "all";
+  purgeExpiredOffline();
   goldenGate();
   listenForInstall();
   // The app puts the page back itself (render() and savePlace()): the browser's own attempt runs before the
@@ -1383,6 +1385,7 @@ async function main() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     S.now = Date.now();
+    purgeExpiredOffline(S.now);
     goldenGate();
     showJunePride();
     checkVersion(60e3);
