@@ -2,7 +2,7 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
-import { CHECKIN_LIST, DECK_SHEET, noAnswer } from "./saved-schedule.js?v=__BUILD__";
+import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
@@ -57,23 +57,7 @@ export function createCoachCheckin({
   birthdayText,
 }) {
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
-  function purgeExpiredIce() {
-    try {
-      const t = now();
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i);
-        if (!k || (!k.startsWith(DECK_SHEET) && !k.startsWith(CHECKIN_LIST))) continue;
-        try {
-          const d = JSON.parse(localStorage.getItem(k) || "null");
-          if (!d || !d.expiresAt || t > d.expiresAt) localStorage.removeItem(k);
-        } catch (_) {
-          localStorage.removeItem(k);
-        }
-      }
-    } catch (_) {
-      // Storage unavailable.
-    }
-  }
+  const purgeExpiredIce = () => purgeExpiredOffline(now());
   function readCheckinList(practiceId) {
     purgeExpiredIce();
     try {
@@ -86,9 +70,23 @@ export function createCoachCheckin({
   function saveCheckinList(p, rows, code) {
     purgeExpiredIce();
     try {
-      const expiresAt = p.end + 24 * 3600_000;
+      const expiresAt = p.end + 15 * 60_000;
       if (now() > expiresAt) return;
-      localStorage.setItem(CHECKIN_LIST + p.id, JSON.stringify({ expiresAt, at: now(), rows, code: code || null }));
+      const slim = rows.filter((s) => s.status === "confirmed").map((s) => ({
+        signup_id: s.signup_id,
+        first_name: s.first_name || "",
+        last_name: s.last_name || "",
+        role: s.role,
+        team: s.team || null,
+        status: s.status,
+        checked_in_at: s.checked_in_at || null,
+        no_show: !!s.no_show,
+        first_practice: !!s.first_practice,
+      }));
+      localStorage.setItem(
+        CHECKIN_LIST + p.id,
+        JSON.stringify({ expiresAt, at: now(), rows: slim, code: code || null }),
+      );
     } catch (_) {
       // Storage unavailable.
     }
@@ -617,7 +615,7 @@ export function createCoachCheckin({
         h("button", {
           class: "btn sm ghost",
           text: "Emergency sheet",
-          onclick: () => openEmergencySheet(p, going),
+          onclick: () => openEmergencySheet(p, going, c.offline ? readDeckIce(p.id) : null),
         }),
       ),
     );
@@ -810,7 +808,7 @@ export function createCoachCheckin({
     const nm = fullName(s), more = !!c.open[s.signup_id], bday = birthdayText(s, p);
     const chips = [
       h("span", { class: "chip", text: roleName(s.role, p) }),
-      h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
+      c.offline ? null : h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
       teamChip(s.team),
       s.first_practice ? h("span", { class: "chip good", text: "First practice" }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,

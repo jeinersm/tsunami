@@ -25,8 +25,8 @@ export function saveSchedule(practices) {
     localStorage.setItem(STORE, JSON.stringify({ at: Date.now(), list }));
   } catch (_) { /* private browsing can refuse storage */ }
 }
-// Signing out or changing accounts: the saved schedule goes, and so do emergency sheets, saved check-in lists (which
-// hold medical notes), and check-ins that never reached the server.
+// Signing out or changing accounts: the saved schedule goes, and so do emergency sheets (which hold medical notes),
+// saved check-in lists, and check-ins that never reached the server.
 export function forgetSchedule() {
   try {
     for (const k of Object.keys(localStorage)) {
@@ -35,6 +35,21 @@ export function forgetSchedule() {
       }
     }
   } catch (_) { /* nothing saved */ }
+}
+// Remove expired emergency sheets and saved check-in lists (both expire 15 minutes after practice ends).
+export function purgeExpiredOffline(nowMs = Date.now()) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || (!k.startsWith(DECK_SHEET) && !k.startsWith(CHECKIN_LIST))) continue;
+      try {
+        const d = JSON.parse(localStorage.getItem(k) || "null");
+        if (!d || !d.expiresAt || nowMs > d.expiresAt) localStorage.removeItem(k);
+      } catch (_) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch (_) { /* private browsing can refuse storage */ }
 }
 export function savedSchedule() {
   try {

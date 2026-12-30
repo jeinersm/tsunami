@@ -113,6 +113,20 @@ async function testCheckIn({ browser, base }) {
       await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: marks a first-timer with First practice and leaves returning players unmarked",
   );
+  const savedCopy = await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-now"));
+  const savedParsed = JSON.parse(savedCopy || "null");
+  const expectedExpiry = Date.parse(firstFx.tables.practices.find((p) => p.id === "p-now").ends_at) + 15 * 60_000;
+  ok(
+    savedParsed &&
+      Math.abs(savedParsed.expiresAt - expectedExpiry) < 2000 &&
+      savedParsed.rows.length === 2 &&
+      savedParsed.rows.every((r) =>
+        Object.keys(r).sort().join(",") ===
+          "checked_in_at,first_name,first_practice,last_name,no_show,role,signup_id,status,team"
+      ) &&
+      !/Asthma|inhaler|415-555-0111|medical_notes|allergies|staff_note|phone|email|emergency_/i.test(savedCopy),
+    "check-in: saved offline list keeps only check-in fields (no health or contact details) and expires 15 min after practice",
+  );
   await t.p.evaluate(() => {
     window.__FIXTURES.rpcErrors = {
       staff_roster: "Failed to fetch",
@@ -125,6 +139,18 @@ async function testCheckIn({ browser, base }) {
     await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
       await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: First practice still shows when the check-in list is loaded from the offline copy",
+  );
+  await t.p.evaluate(() => {
+    localStorage.setItem(
+      "tsunami_checkin_list_p-expired",
+      JSON.stringify({ expiresAt: Date.now() - 1000, at: Date.now() - 60_000, rows: [], code: null }),
+    );
+  });
+  await t.p.goto(base + "/#practices");
+  await t.p.locator("#p-p-now").waitFor();
+  ok(
+    await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-expired") === null),
+    "check-in: opening the app clears expired offline check-in lists without visiting Check-in",
   );
   await done(t);
 
