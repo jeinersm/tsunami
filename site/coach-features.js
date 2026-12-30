@@ -131,7 +131,7 @@ export const FEATURES = [
     key: "after_practice",
     group: "Community",
     name: "After practice",
-    on: "Coaches and players with a spot can post where people are going after practice, and tap I'm in.",
+    on: "Coaches and players with a spot can suggest places to go after practice, and tap I'm in on one.",
     off: "Plans are hidden. They're deleted a week after the practice.",
   },
 ];

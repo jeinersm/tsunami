@@ -133,6 +133,11 @@
     }
   }
 
+  // A place for after practice, with Jamie in or not.
+  function afterIn(a, on) {
+    const names = a.names && [...a.names.filter((n) => n !== "Jamie R."), ...(on ? ["Jamie R."] : [])];
+    return { ...a, in: on, names, count: a.count + (on ? 1 : 0) - (a.in ? 1 : 0) };
+  }
   // Like the agreement_status view: for each player and current agreement, the latest acceptance of a version from
   // counts_from on (fixtures may list earlier versions in an agreements table).
   function agreementStatus() {
@@ -743,19 +748,23 @@
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
     after_practice_feed: () => F.after || {},
-    save_after_practice: ({ p_practice, p_place, p_details }) => {
-      const now = F.after?.[p_practice] || { in: true, can_edit: true, count: 1, names: ["Jamie R."] };
-      F.after = { ...F.after, [p_practice]: { ...now, place: p_place, details: p_details } };
+    save_after_practice: ({ p_practice, p_plan, p_place, p_details }) => {
+      const list = F.after?.[p_practice] || [], words = { place: p_place, details: p_details };
+      const plan = { id: "after-new", ...words, mine: true, can_edit: true, in: true, count: 1, names: ["Jamie R."] };
+      F.after = {
+        ...F.after,
+        [p_practice]: p_plan
+          ? list.map((a) => (a.id === p_plan ? { ...a, ...words } : a))
+          : [...list.map((a) => afterIn(a, false)), plan],
+      };
       return null;
     },
-    remove_after_practice: ({ p_practice }) => {
-      delete F.after[p_practice];
+    remove_after_practice: ({ p_plan }) => {
+      for (const id in F.after) F.after[id] = F.after[id].filter((a) => a.id !== p_plan);
       return null;
     },
-    join_after_practice: ({ p_practice, p_in }) => {
-      const a = F.after[p_practice], names = (a.names || []).filter((x) => x !== "Jamie R.");
-      if (p_in) names.push("Jamie R.");
-      F.after[p_practice] = { ...a, in: p_in, count: a.count + (p_in ? 1 : -1), names: a.names && names };
+    join_after_practice: ({ p_plan, p_in }) => {
+      for (const id in F.after) F.after[id] = F.after[id].map((a) => afterIn(a, a.id === p_plan && p_in));
       return null;
     },
     my_volunteering: () => F.volunteering,

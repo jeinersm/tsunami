@@ -14,7 +14,7 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
     if (on) fx.tables.settings[0].features = { after_practice: true };
     return fx;
   };
-  const post = (t) => t.p.getByRole("button", { name: "Post a plan for after practice" });
+  const post = (t) => t.p.getByRole("button", { name: "Suggest a place for after practice" });
   let t = await page(browser, base, going({}, false));
   await t.p.locator("#p-p-open").waitFor();
   ok(
@@ -30,36 +30,56 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
   const form = t.p.getByRole("dialog");
   await form.getByLabel("Where").fill("Lookout");
   await form.getByLabel("Details (optional)").fill("Upstairs, from 9");
-  await form.getByRole("button", { name: "Post" }).click();
-  await t.p.getByText("Posted. You're in.").waitFor();
+  await form.getByRole("button", { name: "Suggest" }).click();
+  await t.p.getByText("Place added. You're in.").waitFor();
   const line = lineOf(t);
-  await line.getByText("After practice: Lookout").waitFor();
+  await line.getByText("Lookout").waitFor();
   ok(
-    await flat(line) === "After practice: Lookout Upstairs, from 9 In: Jamie R. ✓ I'm in Change",
-    "after practice: a player posts where people are going, and is in",
+    await flat(line) === "After practice Lookout Upstairs, from 9 In: Jamie R. ✓ I'm in Change",
+    "after practice: a player suggests a place, is in, and can suggest only one",
   );
-  await line.getByRole("button", { name: "Change the plan for after practice" }).click();
+  await line.getByRole("button", { name: "Change Lookout" }).click();
   await form.getByRole("button", { name: "Remove" }).click();
-  await form.getByRole("button", { name: "Remove plan" }).click();
-  await t.p.getByText("Plan removed.").waitFor();
+  await form.getByRole("button", { name: "Remove place" }).click();
+  await t.p.getByText("Place removed.").waitFor();
   await post(t).waitFor();
-  ok(true, "after practice: whoever posted the plan can remove it");
+  ok(true, "after practice: whoever suggested the place can remove it");
   await done(t);
 
-  const plan = { place: "Lookout", details: "", can_edit: false, in: false, count: 2, names: ["Alex P.", "Sam R."] };
-  t = await page(browser, base, going({ after: { "p-open": plan } }));
-  await lineOf(t).getByRole("button", { name: "I'm in" }).click();
-  await t.p.getByText("You're in.").waitFor();
+  const place = (id, name, names) => ({
+    id,
+    place: name,
+    details: "",
+    mine: false,
+    can_edit: false,
+    in: false,
+    count: names.length,
+    names,
+  });
+  const two = [place("a1", "Lookout", ["Alex P.", "Sam R."]), place("a2", "Beaux", ["Morgan T."])];
+  t = await page(browser, base, going({ after: { "p-open": two } }));
+  await lineOf(t).getByRole("button", { name: "I'm in: Lookout" }).click();
   await lineOf(t).getByText("In: Alex P., Sam R., Jamie R.").waitFor();
+  await lineOf(t).getByRole("button", { name: "I'm in: Beaux" }).click();
+  await lineOf(t).getByText("In: Morgan T., Jamie R.").waitFor();
   ok(
-    !(await lineOf(t).getByRole("button", { name: "Change" }).count()),
-    "after practice: others tap I'm in, and can't change the plan",
+    await flat(lineOf(t)) ===
+      "After practice Lookout In: Alex P., Sam R. I'm in Beaux In: Morgan T., Jamie R. ✓ I'm in Suggest another place",
+    "after practice: several places show, I'm in moves to the one tapped, and others can't change them",
+  );
+  await lineOf(t).getByRole("button", { name: "Suggest another place" }).click();
+  await t.p.getByRole("dialog").getByLabel("Where").fill("Toad Hall");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Suggest" }).click();
+  await lineOf(t).getByText("Toad Hall").waitFor();
+  ok(
+    !(await lineOf(t).getByRole("button", { name: "Suggest another place" }).count()),
+    "after practice: a second player can add another place",
   );
   await done(t);
-  t = await page(browser, base, going({ after: { "p-open": { ...plan, names: null } } }));
+  t = await page(browser, base, going({ after: { "p-open": [{ ...two[0], names: null }] } }));
   await lineOf(t).waitFor();
   ok(
-    await flat(lineOf(t)) === "After practice: Lookout 2 in I'm in",
+    await flat(lineOf(t)) === "After practice Lookout 2 in I'm in Suggest another place",
     "after practice: only the count shows when the club hides names",
   );
   await done(t);

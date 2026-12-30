@@ -87,8 +87,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   spot coming up, on a break, paused or blocked are left out. TeamUp history counts up to the last import.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
-- **After practice** (practice cards; off until an admin turns it on): anyone with a spot posts where people are going, and
-  others tap **I'm in**. Coaches can change or remove a plan.
+- **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
+  people tap **I'm in** on the one they want. Coaches can change or remove any place.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.

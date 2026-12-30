@@ -250,7 +250,7 @@ export interface DbFunctions {
   is_coach: Record<string, never>;
   is_staff: Record<string, never>;
   is_suspended: { p_user: string | null };
-  join_after_practice: { p_practice: string | null; p_in: boolean | null };
+  join_after_practice: { p_plan: string | null; p_in: boolean | null };
   join_problem: { p_user: string | null; p_practice: string | null };
   keep_new_accounts_since: Record<string, never>;
   leave_after_practice: Record<string, never>;
@@ -377,7 +377,7 @@ export interface DbFunctions {
   release_failed_pack_refund: { p_purchase: string | null; p_key: string | null; p_refund?: string | null };
   release_tournament_payment_hold: Record<string, never>;
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
-  remove_after_practice: { p_practice: string | null };
+  remove_after_practice: { p_plan: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
@@ -393,7 +393,7 @@ export interface DbFunctions {
   reset_closed_member_status: Record<string, never>;
   reset_practice_teams: Record<string, never>;
   roster_access: Record<string, never>;
-  save_after_practice: { p_practice: string | null; p_place: string | null; p_details?: string | null };
+  save_after_practice: { p_practice: string | null; p_plan: string | null; p_place: string | null; p_details?: string | null };
   save_booking_checkout: { p_kind: string | null; p_booking: string | null; p_reservation: string | null; p_session: string | null };
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };

@@ -232,9 +232,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
-- Plan removed. _(after-practice.js)_
-- Plan saved. _(after-practice.js)_
-- Posted. You're in. _(after-practice.js)_
+- Place added. You're in. _(after-practice.js)_
+- Place removed. _(after-practice.js)_
+- Place saved. _(after-practice.js)_
 - You're off the list. _(after-practice.js)_
 - You're in. _(after-practice.js, booking.js)_
 - Joining the waitlist… _(booking.js)_
@@ -411,8 +411,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Questions before doing something
 
 - It goes away for everyone who said they're in. _(after-practice.js)_
-- Remove plan _(after-practice.js)_
-- Remove this plan? _(after-practice.js)_
+- Remove place _(after-practice.js)_
+- Remove …? _(after-practice.js, staff-view.js, tournaments.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
@@ -465,7 +465,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
-- Remove …? _(staff-view.js, tournaments.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_

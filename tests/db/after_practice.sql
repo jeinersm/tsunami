@@ -18,10 +18,15 @@ insert into public.practices (id, title, starts_at, ends_at, fee_cents)
   values (:'AP_P', 'MLK Pool', now() + interval '1 hour', now() + interval '3 hours', 0);
 insert into public.signups (practice_id, user_id, role, status, paid_via)
   values (:'AP_P', :'AP_A', 'field', 'confirmed', 'free'), (:'AP_P', :'AP_B', 'field', 'confirmed', 'free');
-create function pg_temp.ap_post(p_place text default 'Lookout') returns void language sql as $$
-  select public.save_after_practice('f7200000-0000-0000-0000-000000000011', p_place, 'Upstairs, from 9')
+create function pg_temp.ap_post(p_place text default 'Lookout', p_plan uuid default null) returns void
+language sql as $$
+  select public.save_after_practice('f7200000-0000-0000-0000-000000000011', p_plan, p_place, 'Upstairs, from 9')
 $$;
-grant execute on function pg_temp.ap_post(text) to authenticated;
+create function pg_temp.ap_id(p_place text) returns uuid language sql security definer as $$
+  select id from public.after_practice where place = p_place $$;
+create function pg_temp.ap_feed(p_n integer) returns jsonb language sql as $$
+  select public.after_practice_feed() -> 'f7200000-0000-0000-0000-000000000011' -> p_n $$;
+grant execute on function pg_temp.ap_post(text, uuid), pg_temp.ap_id(text), pg_temp.ap_feed(integer) to authenticated;
 
 select pg_temp.as_user(:'AP_A');
 select pg_temp.fails('after practice: off to begin with', 'select pg_temp.ap_post()', 'are off');
@@ -30,43 +35,65 @@ select public.coach_set_features('{"after_practice": true}');
 reset role;
 update public.settings set roster_names = 'going' where id = 1;
 select pg_temp.as_user(:'AP_OUT');
-select pg_temp.fails('after practice: someone without a spot cannot post', 'select pg_temp.ap_post()',
+select pg_temp.fails('after practice: someone without a spot cannot suggest a place', 'select pg_temp.ap_post()',
   'players with a spot');
 select pg_temp.as_user(:'AP_A');
 select pg_temp.fails('after practice: a place is needed', $$select pg_temp.ap_post('  ')$$, 'Say where');
 select pg_temp.ap_post();
-select pg_temp.chk('after practice: whoever posts it is in and can change it',
-  public.after_practice_feed() -> :'AP_P' @> '{"place": "Lookout", "in": true, "can_edit": true, "count": 1}');
+select pg_temp.chk('after practice: whoever suggests a place is in and can change it',
+  pg_temp.ap_feed(0) @> '{"place": "Lookout", "in": true, "mine": true, "can_edit": true, "count": 1}');
+select pg_temp.fails('after practice: one suggestion each', $$select pg_temp.ap_post('Beaux')$$, 'already suggested');
 select pg_temp.as_user(:'AP_B');
-select pg_temp.fails('after practice: one plan for each practice', $$select pg_temp.ap_post('Elsewhere')$$,
-  'already posted');
-select pg_temp.fails('after practice: another player cannot remove it',
-  format('select public.remove_after_practice(%L)', :'AP_P'), 'Only a coach');
-select public.join_after_practice(:'AP_P', true);
+select pg_temp.fails('after practice: the same place is not listed twice', $$select pg_temp.ap_post(' lookout ')$$,
+  'already on the list');
+select public.join_after_practice(pg_temp.ap_id('Lookout'), true);
 select pg_temp.chk('after practice: players with a spot see who is in',
-  public.after_practice_feed() -> :'AP_P' @> '{"in": true, "can_edit": false, "names": ["Alex A.", "Blair B."]}');
+  pg_temp.ap_feed(0) @> '{"in": true, "can_edit": false, "names": ["Alex A.", "Blair B."]}');
+select pg_temp.ap_post('Beaux');
+select pg_temp.chk('after practice: a second player can suggest another place, and is then in there only',
+  pg_temp.ap_feed(0) @> '{"in": false, "names": ["Alex A."]}'
+  and pg_temp.ap_feed(1) @> '{"place": "Beaux", "in": true, "names": ["Blair B."]}');
+select pg_temp.fails('after practice: another player cannot change a place',
+  $$select pg_temp.ap_post('Elsewhere', pg_temp.ap_id('Lookout'))$$, 'someone else suggested');
+select pg_temp.fails('after practice: or remove it',
+  $$select public.remove_after_practice(pg_temp.ap_id('Lookout'))$$, 'Only a coach');
+select pg_temp.as_user(:'AP_A');
+select public.join_after_practice(pg_temp.ap_id('Beaux'), true);
+select pg_temp.chk('after practice: tapping another place moves the player there',
+  pg_temp.ap_feed(0) @> '{"in": false, "count": 0}' and pg_temp.ap_feed(1) @> '{"in": true, "count": 2}');
+select public.join_after_practice(pg_temp.ap_id('Beaux'), false);
+select pg_temp.chk('after practice: and tapping again takes them off',
+  pg_temp.ap_feed(1) @> '{"in": false, "count": 1}');
+select public.join_after_practice(pg_temp.ap_id('Lookout'), true);
 select pg_temp.fails('after practice: players cannot read the tables', 'select * from public.after_practice_people',
   'permission denied');
 select pg_temp.chk('after practice: it is in the data download',
-  public.my_club_records() @> '[{"record": "After practice", "place": "Lookout", "posted": false}]');
+  public.my_club_records() @> '[{"record": "After practice", "place": "Lookout", "posted": true, "in": true}]');
 select pg_temp.as_user(:'AP_OUT');
 select pg_temp.chk('after practice: others do not see it', public.after_practice_feed() = '{}');
-select pg_temp.fails('after practice: or join', format('select public.join_after_practice(%L, true)', :'AP_P'),
-  'is gone');
+select pg_temp.fails('after practice: or join',
+  $$select public.join_after_practice(pg_temp.ap_id('Lookout'), true)$$, 'is gone');
 reset role;
 update public.settings set roster_names = 'been' where id = 1;
 select pg_temp.as_user(:'AP_B');
 select pg_temp.chk('after practice: the setting for names hides them here too, and the count stays',
-  public.after_practice_feed() -> :'AP_P' @> '{"names": null, "count": 2}');
+  pg_temp.ap_feed(0) @> '{"names": null, "count": 1}');
 reset role;
 update public.signups set status = 'cancelled' where user_id = :'AP_B' and practice_id = :'AP_P';
 select pg_temp.as_user(:'AP_COACH');
-select pg_temp.chk('after practice: canceling a spot leaves the plan too',
-  public.after_practice_feed() -> :'AP_P' @> '{"names": ["Alex A."], "count": 1}');
-select pg_temp.ap_post('Beaux');
-select pg_temp.chk('after practice: a coach can change it, and is not added by that',
-  public.after_practice_feed() -> :'AP_P' @> '{"place": "Beaux", "in": false, "count": 1}');
+select pg_temp.chk('after practice: canceling a spot takes the player off, and their place if nobody else is in',
+  jsonb_array_length(public.after_practice_feed() -> :'AP_P') = 1);
+select pg_temp.ap_post('Toad Hall', pg_temp.ap_id('Lookout'));
+select pg_temp.chk('after practice: a coach can change a place, and is not added by that',
+  pg_temp.ap_feed(0) @> '{"place": "Toad Hall", "in": false, "names": ["Alex A."], "count": 1}');
 reset role;
+insert into public.after_practice (practice_id, place, posted_by)
+  select :'AP_P', 'Place ' || row_number() over (), p.id
+  from (select id from public.profiles where id not in (:'AP_COACH', :'AP_A') limit 5) p;
+select pg_temp.as_user(:'AP_COACH');
+select pg_temp.fails('after practice: 6 places at most', $$select pg_temp.ap_post('One more')$$, 'already 6 places');
+reset role;
+delete from public.after_practice where place like 'Place %';
 update public.practices set starts_at = now() - interval '7 hours', ends_at = now() - interval '5 hours'
   where id = :'AP_P';
 select pg_temp.as_user(:'AP_A');

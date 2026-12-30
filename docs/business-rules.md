@@ -127,10 +127,11 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
-- **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): one plan for each practice, posted
-  by a coach or a player with a confirmed spot, from the day before. Only they see it, until 4 hours after practice. The
-  club's setting for names on rosters decides whether they see who is in or only how many. Coaches can change or remove
-  any plan. The nightly cleanup deletes plans a week after the practice.
+- **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
+  confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
+  tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
+  decides whether they see who is in or only how many. Coaches can change or remove any place. The nightly cleanup
+  deletes them a week after the practice.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,

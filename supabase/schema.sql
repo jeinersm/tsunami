@@ -790,18 +790,20 @@ begin
   perform public.require_feature('after_practice', 'Plans for after practice');
   access := public.roster_access();
   return coalesce((
-    select jsonb_object_agg(a.practice_id, jsonb_build_object(
-      'place', a.place, 'details', a.details, 'can_edit', public.is_staff() or a.posted_by = me,
-      'in', exists (select 1 from public.after_practice_people w
-        where w.practice_id = a.practice_id and w.user_id = me),
-      'count', (select count(*) from public.after_practice_people w where w.practice_id = a.practice_id),
-      -- The club's setting for names on rosters decides here too.
-      'names', case when access in ('staff', 'all', 'going') then (
-        select coalesce(jsonb_agg(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1)
-          || '.' else '' end) order by w.joined_at, w.user_id), '[]'::jsonb)
-        from public.after_practice_people w join public.profiles p on p.id = w.user_id
-        where w.practice_id = a.practice_id) end))
-    from public.after_practice a where public.sees_after_practice(a.practice_id, me)), '{}'::jsonb);
+    select jsonb_object_agg(x.practice_id, x.plans) from (
+      select a.practice_id, jsonb_agg(jsonb_build_object(
+        'id', a.id, 'place', a.place, 'details', a.details, 'mine', a.posted_by = me,
+        'can_edit', public.is_staff() or a.posted_by = me,
+        'in', exists (select 1 from public.after_practice_people w where w.plan_id = a.id and w.user_id = me),
+        'count', (select count(*) from public.after_practice_people w where w.plan_id = a.id),
+        -- The club's setting for names on rosters decides here too.
+        'names', case when access in ('staff', 'all', 'going') then (
+          select coalesce(jsonb_agg(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1)
+            || '.' else '' end) order by w.joined_at, w.user_id), '[]'::jsonb)
+          from public.after_practice_people w join public.profiles p on p.id = w.user_id
+          where w.plan_id = a.id) end) order by a.posted_at, a.id) as plans
+      from public.after_practice a where public.sees_after_practice(a.practice_id, me)
+      group by a.practice_id) x), '{}'::jsonb);
 end;
 $$;
 
@@ -8990,23 +8992,25 @@ $$;
 -- Name: join_after_practice(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) RETURNS void
+CREATE FUNCTION public.join_after_practice(p_plan uuid, p_in boolean) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare me uuid := auth.uid();
+declare me uuid := auth.uid(); practice uuid;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if not coalesce(p_in, false) then
-    delete from public.after_practice_people w where w.practice_id = p_practice and w.user_id = me;
+    delete from public.after_practice_people w where w.plan_id = p_plan and w.user_id = me;
     return;
   end if;
   perform public.require_feature('after_practice', 'Plans for after practice');
-  perform 1 from public.after_practice a where a.practice_id = p_practice for key share;
-  if not found or not public.sees_after_practice(p_practice, me) then
-    raise exception 'That plan is gone. Reload the page.';
+  select a.practice_id into practice from public.after_practice a where a.id = p_plan for key share;
+  if not found or not public.sees_after_practice(practice, me) then
+    raise exception 'That place is gone. Reload the page.';
   end if;
-  insert into public.after_practice_people (practice_id, user_id) values (p_practice, me) on conflict do nothing;
+  insert into public.after_practice_people (practice_id, user_id, plan_id) values (practice, me, p_plan)
+    on conflict (practice_id, user_id) do update set plan_id = excluded.plan_id, joined_at = clock_timestamp()
+    where public.after_practice_people.plan_id <> excluded.plan_id;
 end;
 $$;
 
@@ -9085,6 +9089,8 @@ CREATE FUNCTION public.leave_after_practice() RETURNS trigger
     AS $$
 begin
   delete from public.after_practice_people where practice_id = new.practice_id and user_id = new.user_id;
+  delete from public.after_practice a where a.practice_id = new.practice_id and a.posted_by = new.user_id
+    and not exists (select 1 from public.after_practice_people w where w.plan_id = a.id);
   return new;
 end;
 $$;
@@ -9584,10 +9590,11 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
   select coalesce(jsonb_agg(x.record order by x.title, x.at), '[]'::jsonb) from (
     select 'After practice' as title, pr.starts_at as at, jsonb_build_object('record', 'After practice',
       'practice', pr.title, 'starts_at', pr.starts_at, 'place', a.place, 'posted', a.posted_by = auth.uid(),
-      'details', case when a.posted_by = auth.uid() then a.details end) as record
+      'details', case when a.posted_by = auth.uid() then a.details end, 'in', exists (
+        select 1 from public.after_practice_people w where w.plan_id = a.id and w.user_id = auth.uid())) as record
     from public.after_practice a join public.practices pr on pr.id = a.practice_id
     where a.posted_by = auth.uid() or exists (select 1 from public.after_practice_people w
-      where w.practice_id = a.practice_id and w.user_id = auth.uid())
+      where w.plan_id = a.id and w.user_id = auth.uid())
     union all
     select i.title, i.due_on::timestamptz as at,
       jsonb_build_object('record', i.title, 'expires_on', i.due_on, 'note', i.note) as record
@@ -12429,15 +12436,14 @@ $_$;
 -- Name: remove_after_practice(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.remove_after_practice(p_practice uuid) RETURNS void
+CREATE FUNCTION public.remove_after_practice(p_plan uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
-  delete from public.after_practice a
-    where a.practice_id = p_practice and (public.is_staff() or a.posted_by = auth.uid());
-  if not found and exists (select 1 from public.after_practice a where a.practice_id = p_practice) then
-    raise exception 'Only a coach or whoever posted it can remove this.';
+  delete from public.after_practice a where a.id = p_plan and (public.is_staff() or a.posted_by = auth.uid());
+  if not found and exists (select 1 from public.after_practice a where a.id = p_plan) then
+    raise exception 'Only a coach or whoever suggested it can remove this.';
   end if;
 end;
 $$;
@@ -12967,35 +12973,46 @@ $$;
 COMMENT ON FUNCTION public.run_tournament_payments() IS 'Scheduled every morning: payment reminders, and spots that were not paid for in time.';
 
 --
--- Name: save_after_practice(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: save_after_practice(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text DEFAULT ''::text) RETURNS void
+CREATE FUNCTION public.save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text DEFAULT ''::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare me uuid := auth.uid(); mine uuid;
+declare me uuid := auth.uid(); place_ text := btrim(coalesce(p_place, '')); details_ text; plan uuid;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   perform public.require_feature('after_practice', 'Plans for after practice');
   if not public.sees_after_practice(p_practice, me) then
-    raise exception 'Only coaches and players with a spot can post this.';
+    raise exception 'Only coaches and players with a spot can suggest a place.';
   end if;
-  if btrim(coalesce(p_place, '')) = '' then raise exception 'Say where people are going.'; end if;
-  if length(btrim(p_place)) > 80 then raise exception 'Keep the place to 80 characters.'; end if;
-  if length(btrim(coalesce(p_details, ''))) > 200 then raise exception 'Keep the details to 200 characters.'; end if;
-  insert into public.after_practice (practice_id, place, details, posted_by)
-    values (p_practice, btrim(p_place), btrim(coalesce(p_details, '')), me) on conflict (practice_id) do nothing;
-  if found then
-    insert into public.after_practice_people (practice_id, user_id) values (p_practice, me);
+  details_ := btrim(coalesce(p_details, ''));
+  if place_ = '' then raise exception 'Say where to go.'; end if;
+  if length(place_) > 80 then raise exception 'Keep the place to 80 characters.'; end if;
+  if length(details_) > 200 then raise exception 'Keep the details to 200 characters.'; end if;
+  -- One at a time for each practice, so the checks below hold.
+  perform pg_advisory_xact_lock(hashtextextended('after_practice:' || p_practice, 0));
+  if exists (select 1 from public.after_practice a where a.practice_id = p_practice
+             and lower(a.place) = lower(place_) and a.id is distinct from p_plan) then
+    raise exception 'That place is already on the list. Tap I''m in on it.';
+  end if;
+  if p_plan is not null then
+    update public.after_practice a set place = place_, details = details_
+      where a.id = p_plan and a.practice_id = p_practice and (public.is_staff() or a.posted_by = me);
+    if not found then raise exception 'That place is gone, or someone else suggested it. Reload the page.'; end if;
     return;
   end if;
-  select a.posted_by into mine from public.after_practice a where a.practice_id = p_practice for update;
-  if mine is distinct from me and not public.is_staff() then
-    raise exception 'Someone already posted a plan. Reload the page to see it.';
+  if exists (select 1 from public.after_practice a where a.practice_id = p_practice and a.posted_by = me) then
+    raise exception 'You already suggested a place. Change that one instead.';
   end if;
-  update public.after_practice set place = btrim(p_place), details = btrim(coalesce(p_details, ''))
-    where practice_id = p_practice;
+  if (select count(*) from public.after_practice a where a.practice_id = p_practice) >= 6 then
+    raise exception 'There are already 6 places. Pick one of those.';
+  end if;
+  insert into public.after_practice (practice_id, place, details, posted_by)
+    values (p_practice, place_, details_, me) returning id into plan;
+  insert into public.after_practice_people (practice_id, user_id, plan_id) values (p_practice, me, plan)
+    on conflict (practice_id, user_id) do update set plan_id = excluded.plan_id, joined_at = clock_timestamp();
 end;
 $$;
 
@@ -17109,11 +17126,12 @@ ALTER TABLE public.activity_log ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY
 --
 
 CREATE TABLE public.after_practice (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     practice_id uuid NOT NULL,
     place text NOT NULL,
     details text DEFAULT ''::text NOT NULL,
-    posted_by uuid,
-    posted_at timestamp with time zone DEFAULT now() NOT NULL,
+    posted_by uuid NOT NULL,
+    posted_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     CONSTRAINT after_practice_details_check CHECK ((length(details) <= 200)),
     CONSTRAINT after_practice_place_check CHECK (((length(btrim(place)) >= 1) AND (length(btrim(place)) <= 80)))
 );
@@ -17131,7 +17149,8 @@ COMMENT ON TABLE public.after_practice IS 'Where people are going after a practi
 CREATE TABLE public.after_practice_people (
     practice_id uuid NOT NULL,
     user_id uuid NOT NULL,
-    joined_at timestamp with time zone DEFAULT now() NOT NULL
+    plan_id uuid NOT NULL,
+    joined_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
 );
 
 --
@@ -19081,6 +19100,13 @@ ALTER TABLE ONLY public.activity_log
     ADD CONSTRAINT activity_log_pkey PRIMARY KEY (id);
 
 --
+-- Name: after_practice after_practice_id_practice_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice
+    ADD CONSTRAINT after_practice_id_practice_id_key UNIQUE (id, practice_id);
+
+--
 -- Name: after_practice_people after_practice_people_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19092,7 +19118,14 @@ ALTER TABLE ONLY public.after_practice_people
 --
 
 ALTER TABLE ONLY public.after_practice
-    ADD CONSTRAINT after_practice_pkey PRIMARY KEY (practice_id);
+    ADD CONSTRAINT after_practice_pkey PRIMARY KEY (id);
+
+--
+-- Name: after_practice after_practice_practice_id_posted_by_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.after_practice
+    ADD CONSTRAINT after_practice_practice_id_posted_by_key UNIQUE (practice_id, posted_by);
 
 --
 -- Name: agreement_acceptances agreement_acceptances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -19870,10 +19903,22 @@ CREATE INDEX activity_log_subject_idx ON public.activity_log USING btree (subjec
 CREATE INDEX activity_log_usawp_record_idx ON public.activity_log USING btree (((details ->> 'record'::text))) WHERE (action = ANY (ARRAY['usawp_fill'::text, 'usawp_answer'::text, 'usawp_undo'::text]));
 
 --
+-- Name: after_practice_people_plan; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX after_practice_people_plan ON public.after_practice_people USING btree (plan_id, practice_id);
+
+--
 -- Name: after_practice_people_user; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX after_practice_people_user ON public.after_practice_people USING btree (user_id);
+
+--
+-- Name: after_practice_place; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX after_practice_place ON public.after_practice USING btree (practice_id, lower(place));
 
 --
 -- Name: after_practice_posted_by; Type: INDEX; Schema: public; Owner: -
@@ -21131,11 +21176,11 @@ ALTER TABLE ONLY public.account_credit
     ADD CONSTRAINT account_credit_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
--- Name: after_practice_people after_practice_people_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: after_practice_people after_practice_people_plan_id_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.after_practice_people
-    ADD CONSTRAINT after_practice_people_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.after_practice(practice_id) ON DELETE CASCADE;
+    ADD CONSTRAINT after_practice_people_plan_id_practice_id_fkey FOREIGN KEY (plan_id, practice_id) REFERENCES public.after_practice(id, practice_id) ON DELETE CASCADE;
 
 --
 -- Name: after_practice_people after_practice_people_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -25021,12 +25066,12 @@ GRANT ALL ON FUNCTION public.is_suspended(p_user uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.is_under_18(p_user uuid) FROM PUBLIC;
 
 --
--- Name: FUNCTION join_after_practice(p_practice uuid, p_in boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION join_after_practice(p_plan uuid, p_in boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) TO service_role;
-GRANT ALL ON FUNCTION public.join_after_practice(p_practice uuid, p_in boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.join_after_practice(p_plan uuid, p_in boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.join_after_practice(p_plan uuid, p_in boolean) TO service_role;
+GRANT ALL ON FUNCTION public.join_after_practice(p_plan uuid, p_in boolean) TO authenticated;
 
 --
 -- Name: FUNCTION join_problem(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -26109,12 +26154,12 @@ REVOKE ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p
 GRANT ALL ON FUNCTION public.release_uncreated_pack_checkout(p_purchase uuid, p_reservation uuid, p_actor uuid, p_stripe_case text) TO service_role;
 
 --
--- Name: FUNCTION remove_after_practice(p_practice uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION remove_after_practice(p_plan uuid); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.remove_after_practice(p_practice uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.remove_after_practice(p_practice uuid) TO service_role;
-GRANT ALL ON FUNCTION public.remove_after_practice(p_practice uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.remove_after_practice(p_plan uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_after_practice(p_plan uuid) TO service_role;
+GRANT ALL ON FUNCTION public.remove_after_practice(p_plan uuid) TO authenticated;
 
 --
 -- Name: FUNCTION remove_my_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
@@ -26233,12 +26278,12 @@ GRANT ALL ON FUNCTION public.roster_access() TO authenticated;
 REVOKE ALL ON FUNCTION public.run_tournament_payments() FROM PUBLIC;
 
 --
--- Name: FUNCTION save_after_practice(p_practice uuid, p_place text, p_details text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text) TO service_role;
-GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_place text, p_details text) TO authenticated;
+REVOKE ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text) TO service_role;
+GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text) TO authenticated;
 
 --
 -- Name: FUNCTION save_booking_checkout(p_kind text, p_booking uuid, p_reservation uuid, p_session text); Type: ACL; Schema: public; Owner: -
