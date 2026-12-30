@@ -5669,6 +5669,42 @@ end;
 $$;
 
 --
+-- Name: coach_set_cohort_days(text, date, date, integer[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_cohort_days(p_cohort text, p_from date, p_through date, p_weekdays integer[]) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare changed integer;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if p_cohort is not null and public.cohort_name(p_cohort) is null then raise exception 'Choose a cohort.'; end if;
+  if p_from is null or p_through is null or p_through < p_from then
+    raise exception 'Choose a first day and a last day on or after it.';
+  end if;
+  if coalesce(cardinality(p_weekdays), 0) = 0
+    or exists (select 1 from unnest(p_weekdays) d(day) where d.day is null or d.day not between 1 and 7) then
+    raise exception 'Pick one or more weekdays.';
+  end if;
+  perform set_config('app.cohort_days_batch', 'on', true);
+  update public.practices pr set cohort = p_cohort
+    where pr.kind = 'practice' and not pr.cancelled and pr.starts_at > now()
+      and (pr.starts_at at time zone 'America/Los_Angeles')::date between p_from and p_through
+      and extract(isodow from pr.starts_at at time zone 'America/Los_Angeles') = any (p_weekdays)
+      and pr.cohort is distinct from p_cohort;
+  get diagnostics changed = row_count;
+  perform set_config('app.cohort_days_batch', '', true);
+  if changed > 0 then
+    perform public.log_action((select auth.uid()), 'practice_edited', null, null,
+      'Set the cohort for ' || public.plural_text(changed, 'practice') || ' from ' || to_char(p_from, 'FMMon FMDD')
+        || ' to ' || to_char(p_through, 'FMMon FMDD') || ': ' || coalesce(public.cohort_name(p_cohort), 'none'));
+  end if;
+  return changed;
+end;
+$$;
+
+--
 -- Name: coach_set_complimentary(uuid, boolean, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7589,6 +7625,32 @@ CREATE FUNCTION public.code_uses(p_code uuid) RETURNS integer
 $$;
 
 --
+-- Name: cohort_limit(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cohort_limit(p_user uuid, p_practice uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select st.cohort_days
+  from public.practices pr join public.settings st on st.id = 1
+  where pr.id = p_practice and pr.cohort is not null and st.cohort_days <> 'any'
+    and pr.lead_user_id is distinct from coalesce(p_user, '00000000-0000-0000-0000-000000000000')
+    and not exists (select 1 from public.player_cohorts c where c.user_id = p_user and c.cohort = pr.cohort)
+    and not exists (select 1 from public.profiles p where p.id = p_user and p.role = 'admin')
+    and not exists (select 1 from public.invites i where i.practice_id = pr.id and i.user_id = p_user)
+$$;
+
+--
+-- Name: cohort_name(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cohort_name(p_cohort text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select case p_cohort when 'A' then 'Nauti Nymphs' when 'B' then 'Merthems' when 'C' then 'Otters' end $$;
+
+--
 -- Name: complete_pack_purchase(uuid, text, text, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8936,6 +8998,10 @@ begin
       select string_agg(name, ', ' order by sort) into names from public.tiers where id = any (pr.eligible_tiers);
       return 'This is open to ' || coalesce(names, 'invited players') || ' only.';
     end if;
+    if public.cohort_limit(p_user, p_practice) = 'only' then
+      return 'This practice is for ' || public.cohort_name(pr.cohort)
+        || ' only. A coach can tell you which cohort you''re in.';
+    end if;
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
   if not invited then
@@ -9079,6 +9145,29 @@ CREATE FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p
 $$;
 
 --
+-- Name: log_cohort_settings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_cohort_settings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+  words jsonb := '{"any": "no limit", "first": "that cohort first, then everyone", "only": "that cohort only"}';
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(
+    to_jsonb(old) || jsonb_build_object('cohort_days', words -> old.cohort_days),
+    to_jsonb(new) || jsonb_build_object('cohort_days', words -> new.cohort_days),
+    '{"cohort_days": "cohort days", "cohort_first_hours": "cohort days open to everyone (hours before)"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: log_owed_charge(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9093,6 +9182,24 @@ begin
   perform public.log_action(p_actor, 'card_charged', s.user_id, s.practice_id,
     'Charged ' || public.person_name(s.user_id) || '''s saved card ' || coalesce(p_card, '') || ' '
     || public.fmt_money(p_amount) || ' for ' || public.session_label(s.practice_id), jsonb_build_object('signup_id', p_signup));
+end;
+$$;
+
+--
+-- Name: log_practice_cohort(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_practice_cohort() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor();
+begin
+  if actor is not null and current_setting('app.cohort_days_batch', true) is distinct from 'on' then
+    perform public.log_action(actor, 'practice_edited', null, new.id, 'Set the cohort for '
+      || public.session_label(new.id) || ': ' || coalesce(public.cohort_name(new.cohort), 'none'));
+  end if;
+  return null;
 end;
 $$;
 
@@ -10072,14 +10179,23 @@ CREATE FUNCTION public.opens_for(p_user uuid, p_practice uuid) RETURNS timestamp
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare pr public.practices; t public.tiers; hrs int;
+declare pr public.practices; t public.tiers; hrs int; opens timestamptz;
 begin
   select * into pr from public.practices where id = p_practice;
-  if exists (select 1 from public.invites where practice_id = p_practice and user_id = p_user) then return '-infinity'; end if;
-  if not pr.opens_by_tier then return pr.opens_at; end if;
-  t := public.tier_of(p_user, pr.starts_at);
-  hrs := case pr.kind when 'event' then t.event_open_hours else t.practice_open_hours end;
-  return case when hrs is null then pr.opens_at else pr.starts_at - make_interval(hours => hrs) end;
+  if exists (select 1 from public.invites where practice_id = p_practice and user_id = p_user) then
+    return '-infinity';
+  end if;
+  opens := pr.opens_at;
+  if pr.opens_by_tier then
+    t := public.tier_of(p_user, pr.starts_at);
+    hrs := case pr.kind when 'event' then t.event_open_hours else t.practice_open_hours end;
+    if hrs is not null then opens := pr.starts_at - make_interval(hours => hrs); end if;
+  end if;
+  if public.cohort_limit(p_user, p_practice) = 'first' then
+    opens := greatest(opens, pr.starts_at - make_interval(hours =>
+      (select st.cohort_first_hours from public.settings st where st.id = 1)));
+  end if;
+  return opens;
 end;
 $$;
 
@@ -11290,19 +11406,24 @@ $$;
 -- Name: public_schedule(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.public_schedule(p_days integer DEFAULT 28) RETURNS TABLE(id uuid, kind text, name text, title text, address text, starts_at timestamp with time zone, ends_at timestamp with time zone, opens_at timestamp with time zone, fee_cents integer, field_cap integer, goalie_cap integer, field_taken integer, goalie_taken integer, waiting integer, cancelled boolean, types text[])
+CREATE FUNCTION public.public_schedule(p_days integer DEFAULT 28) RETURNS TABLE(id uuid, kind text, name text, title text, address text, starts_at timestamp with time zone, ends_at timestamp with time zone, opens_at timestamp with time zone, fee_cents integer, field_cap integer, goalie_cap integer, field_taken integer, goalie_taken integer, waiting integer, cancelled boolean, types text[], cohort text, cohort_limit text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select p.id, p.kind, p.name, p.title, p.address, p.starts_at, p.ends_at, p.opens_at, p.fee_cents,
-         p.field_cap, p.goalie_cap,
+  select p.id, p.kind, p.name, p.title, p.address, p.starts_at, p.ends_at,
+         case when x.rule = 'first'
+           then greatest(p.opens_at, p.starts_at - make_interval(hours => st.cohort_first_hours))
+           else p.opens_at end,
+         p.fee_cents, p.field_cap, p.goalie_cap,
          (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'field'
             and s.status in ('pending', 'confirmed'))::int,
          (select count(*) from public.signups s where s.practice_id = p.id and s.role = 'goalie'
             and s.status in ('pending', 'confirmed'))::int,
          (select count(*) from public.signups s where s.practice_id = p.id and s.status = 'waitlist')::int,
-         p.cancelled, p.types
+         p.cancelled, p.types, p.cohort, x.rule
   from public.practices p
+  join public.settings st on st.id = 1
+  cross join lateral (select public.cohort_limit(null, p.id) as rule) x
   where p.ends_at > now()
     and p.starts_at < now() + make_interval(days => least(greatest(coalesce(p_days, 28), 1), 90))
     and coalesce(p.eligibility, 'everyone') = 'everyone'
@@ -17514,7 +17635,9 @@ CASE
 END) STORED,
     lead_user_id uuid,
     types text[] DEFAULT '{}'::text[] NOT NULL,
+    cohort text,
     CONSTRAINT practices_check CHECK ((ends_at > starts_at)),
+    CONSTRAINT practices_cohort_check CHECK (((cohort IS NULL) OR ((cohort = ANY (ARRAY['A'::text, 'B'::text, 'C'::text])) AND (kind = 'practice'::text)))),
     CONSTRAINT practices_eligibility_check CHECK ((eligibility = ANY (ARRAY['everyone'::text, 'tiers'::text, 'invite'::text]))),
     CONSTRAINT practices_fee_cents_check CHECK ((fee_cents >= 0)),
     CONSTRAINT practices_field_cap_check CHECK ((field_cap >= 0)),
@@ -17536,6 +17659,12 @@ COMMENT ON COLUMN public.practices.lead_user_id IS 'The coach or admin leading t
 --
 
 COMMENT ON COLUMN public.practices.types IS 'What kind of practice it is. Empty: not said.';
+
+--
+-- Name: COLUMN practices.cohort; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practices.cohort IS 'Which practice cohort this day is for (as in player_cohorts), or null. settings.cohort_days says what it limits.';
 
 --
 -- Name: payment_list; Type: VIEW; Schema: public; Owner: -
@@ -17814,9 +17943,13 @@ CREATE TABLE public.settings (
     late_claim_hours integer DEFAULT 3 NOT NULL,
     late_claim_minutes integer DEFAULT 15 NOT NULL,
     open_claim_minutes integer DEFAULT 30 NOT NULL,
+    cohort_days text DEFAULT 'any'::text NOT NULL,
+    cohort_first_hours integer DEFAULT 48 NOT NULL,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
+    CONSTRAINT settings_cohort_days_check CHECK ((cohort_days = ANY (ARRAY['any'::text, 'first'::text, 'only'::text]))),
+    CONSTRAINT settings_cohort_first_hours_check CHECK (((cohort_first_hours >= 0) AND (cohort_first_hours <= 336))),
     CONSTRAINT settings_drop_in_cents_check CHECK ((drop_in_cents >= 0)),
     CONSTRAINT settings_features_check CHECK ((jsonb_typeof(features) = 'object'::text)),
     CONSTRAINT settings_financial_aid_email_check CHECK (((financial_aid_email ~* '^[^@[:space:]?&]+@[^@[:space:]?&]+\.[^@[:space:]?&]+$'::text) AND (char_length(financial_aid_email) <= 200))),
@@ -17970,6 +18103,18 @@ COMMENT ON COLUMN public.settings.late_claim_minutes IS 'Minutes to claim a wait
 --
 
 COMMENT ON COLUMN public.settings.open_claim_minutes IS 'Within this many minutes of the start, an open spot goes to the first person to claim it. 0: never.';
+
+--
+-- Name: COLUMN settings.cohort_days; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.cohort_days IS 'Who can sign up on a cohort''s day: any (everyone), first (that cohort, then everyone) or only (that cohort).';
+
+--
+-- Name: COLUMN settings.cohort_first_hours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.cohort_first_hours IS 'With cohort_days = first, how many hours before the start signups open to everyone else.';
 
 --
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
@@ -20380,6 +20525,18 @@ CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profile
 --
 
 CREATE TRIGGER keep_new_accounts_since BEFORE UPDATE OF new_account_booking, new_accounts_since ON public.settings FOR EACH ROW EXECUTE FUNCTION public.keep_new_accounts_since();
+
+--
+-- Name: settings log_cohort_settings; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_cohort_settings AFTER UPDATE OF cohort_days, cohort_first_hours ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_cohort_settings();
+
+--
+-- Name: practices log_practice_cohort; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_practice_cohort AFTER UPDATE OF cohort ON public.practices FOR EACH ROW WHEN ((old.cohort IS DISTINCT FROM new.cohort)) EXECUTE FUNCTION public.log_practice_cohort();
 
 --
 -- Name: settings log_safety_settings; Type: TRIGGER; Schema: public; Owner: -
@@ -23705,6 +23862,14 @@ GRANT ALL ON FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) T
 GRANT ALL ON FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) TO authenticated;
 
 --
+-- Name: FUNCTION coach_set_cohort_days(p_cohort text, p_from date, p_through date, p_weekdays integer[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_cohort_days(p_cohort text, p_from date, p_through date, p_weekdays integer[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_cohort_days(p_cohort text, p_from date, p_through date, p_weekdays integer[]) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_cohort_days(p_cohort text, p_from date, p_through date, p_weekdays integer[]) TO authenticated;
+
+--
 -- Name: FUNCTION coach_set_complimentary(p_user uuid, p_on boolean, p_note text, p_grant_reason text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -24128,6 +24293,20 @@ GRANT ALL ON FUNCTION public.code_summary(c public.discount_codes) TO service_ro
 
 REVOKE ALL ON FUNCTION public.code_uses(p_code uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.code_uses(p_code uuid) TO service_role;
+
+--
+-- Name: FUNCTION cohort_limit(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cohort_limit(p_user uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cohort_limit(p_user uuid, p_practice uuid) TO service_role;
+
+--
+-- Name: FUNCTION cohort_name(p_cohort text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cohort_name(p_cohort text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cohort_name(p_cohort text) TO service_role;
 
 --
 -- Name: FUNCTION complete_pack_purchase(p_purchase uuid, p_intent text, p_session text, p_amount integer, p_receipt text); Type: ACL; Schema: public; Owner: -
@@ -24720,11 +24899,25 @@ REVOKE ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject 
 GRANT ALL ON FUNCTION public.log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb) TO service_role;
 
 --
+-- Name: FUNCTION log_cohort_settings(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_cohort_settings() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_cohort_settings() TO service_role;
+
+--
 -- Name: FUNCTION log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text) TO service_role;
+
+--
+-- Name: FUNCTION log_practice_cohort(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_practice_cohort() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_practice_cohort() TO service_role;
 
 --
 -- Name: FUNCTION log_refund(p_payment uuid, p_actor uuid, p_amount integer, p_refund text); Type: ACL; Schema: public; Owner: -

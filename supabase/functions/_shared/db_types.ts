@@ -136,6 +136,7 @@ export interface DbFunctions {
   coach_set_blocked: { p_user: string | null; p_blocked: boolean | null; p_note: string | null; p_until?: string | null };
   coach_set_bookings_paused: { p_paused: boolean | null; p_note?: string | null };
   coach_set_cleared: { p_user: string | null; p_cleared: boolean | null };
+  coach_set_cohort_days: { p_cohort: string | null; p_from: string | null; p_through: string | null; p_weekdays: number[] | null };
   coach_set_complimentary: { p_user: string | null; p_on: boolean | null; p_note: string | null; p_grant_reason?: string | null };
   coach_set_features: { p_features: Json | null };
   coach_set_monthly_focus: { p_month: string | null; p_focus: string | null };
@@ -188,6 +189,8 @@ export interface DbFunctions {
   code_membership_action: { m: unknown | null };
   code_summary: { c: unknown | null };
   code_uses: { p_code: string | null };
+  cohort_limit: { p_user: string | null; p_practice: string | null };
+  cohort_name: { p_cohort: string | null };
   complete_pack_purchase: { p_purchase: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   complete_tournament_payment: { p_payment: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   compliance_items: Record<string, never>;
@@ -256,7 +259,9 @@ export interface DbFunctions {
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
   lock_recurring_checkout: { p_user: string | null };
   log_action: { p_actor: string | null; p_action: string | null; p_subject: string | null; p_practice: string | null; p_summary: string | null; p_details?: Json | null };
+  log_cohort_settings: Record<string, never>;
   log_owed_charge: { p_signup: string | null; p_actor: string | null; p_amount: number | null; p_card: string | null };
+  log_practice_cohort: Record<string, never>;
   log_refund: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_refund: string | null };
   log_safety_settings: Record<string, never>;
   log_stripe_dispute: { p_action: string | null; p_dispute_id: string | null; p_summary: string | null; p_details: Json | null };
@@ -596,6 +601,7 @@ export interface DbFunctionReturns {
   coach_set_blocked: null;
   coach_set_bookings_paused: Json;
   coach_set_cleared: null;
+  coach_set_cohort_days: number | null;
   coach_set_complimentary: null;
   coach_set_features: Json;
   coach_set_monthly_focus: null;
@@ -648,6 +654,8 @@ export interface DbFunctionReturns {
   code_membership_action: string | null;
   code_summary: Json;
   code_uses: number | null;
+  cohort_limit: string | null;
+  cohort_name: string | null;
   complete_pack_purchase: Json;
   complete_tournament_payment: Json;
   compliance_items: { id: string | null; kind: string | null; person_id: string | null; name: string | null; title: string | null; label: string | null; held_on: string | null; due_on: string | null; note: string | null; status: string | null }[];
@@ -716,7 +724,9 @@ export interface DbFunctionReturns {
   lock_membership_bucket: null;
   lock_recurring_checkout: null;
   log_action: null;
+  log_cohort_settings: unknown;
   log_owed_charge: null;
+  log_practice_cohort: unknown;
   log_refund: null;
   log_safety_settings: unknown;
   log_stripe_dispute: boolean | null;
@@ -799,7 +809,7 @@ export interface DbFunctionReturns {
   prune_app_errors: number | null;
   prune_booking_checkout_requests: null;
   prune_teamup_imports: number | null;
-  public_schedule: { id: string | null; kind: string | null; name: string | null; title: string | null; address: string | null; starts_at: string | null; ends_at: string | null; opens_at: string | null; fee_cents: number | null; field_cap: number | null; goalie_cap: number | null; field_taken: number | null; goalie_taken: number | null; waiting: number | null; cancelled: boolean | null; types: string[] | null }[];
+  public_schedule: { id: string | null; kind: string | null; name: string | null; title: string | null; address: string | null; starts_at: string | null; ends_at: string | null; opens_at: string | null; fee_cents: number | null; field_cap: number | null; goalie_cap: number | null; field_taken: number | null; goalie_taken: number | null; waiting: number | null; cancelled: boolean | null; types: string[] | null; cohort: string | null; cohort_limit: string | null }[];
   push_batch: Json;
   push_done: null;
   queue_email: null;

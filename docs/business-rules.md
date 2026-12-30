@@ -174,7 +174,7 @@ Migration from TeamUp
 - Admins set practice cohorts in the expanded check-in row. A is Nauti Nymphs, B is Merthems and C is Otters.
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
-  Practice cohorts are independent of billing and signup eligibility.
+  Practice cohorts are independent of billing. They matter for signups only on a cohort day (below).
 - Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
   over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
   who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
@@ -258,6 +258,13 @@ Migration from TeamUp
   Francisco. Default rules: staff, players with linked TeamUp history and accounts made before the rule was turned on
   count as cleared, though an admin can hold one back; tournaments wait for an admin under both rules; an invite gets
   past it for one practice; coaches can add walk-ins; spots, holds and waitlist places people already have stay theirs.
+- Cohort days (James, Dec 30: a setting, so the board can choose; built in 20270104010000). An admin says which cohort a
+  practice is for (`practices.cohort`), one at a time or for a run of weekdays. Setup, "Cohort days"
+  (`settings.cohort_days`) says what that means: no limit (the start), that cohort first and everyone else from
+  `settings.cohort_first_hours` before the practice (48 to begin with), or that cohort only. Default rules: admins, the
+  practice's lead and anyone invited to it can always book; a player without a cohort counts as everyone else; coaches
+  can add walk-ins; spots, holds and waitlist places people already have stay theirs. The card and the public schedule
+  name the cohort under every rule.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The

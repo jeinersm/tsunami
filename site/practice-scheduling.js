@@ -2,7 +2,19 @@
 // Practice editor and scheduling dialogs. Saved schedules still go through Supabase and its database rules.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { add, F, fill, h, ms, pacificDate, plural, range, typePicker, TZ } from "./view-helpers.js?v=__BUILD__";
+import {
+  add,
+  COHORTS,
+  F,
+  fill,
+  h,
+  ms,
+  pacificDate,
+  plural,
+  range,
+  typePicker,
+  TZ,
+} from "./view-helpers.js?v=__BUILD__";
 
 // "2026-12-08" + "18:45" in Pacific time -> epoch ms, whatever the viewer's own time zone.
 export function pacificToUtc(date, time) {
@@ -183,6 +195,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         byTier: p.opensByTier,
         refunds: p.refundPolicy,
         lead: p.raw?.lead_user_id || "",
+        cohort: p.cohort || "",
       }
       : {
         name: "",
@@ -205,6 +218,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         byTier: !ev,
         refunds: "standard",
         lead: "",
+        cohort: "",
       };
     const init = { ...v };
     const types = kind === "practice" ? typePicker(p?.types || []) : null;
@@ -317,6 +331,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         : null,
       bc ? h("p", { class: "muted", text: "Bootcamp credits from a pack pay for bootcamps only." }) : null,
       types?.el,
+      kind === "practice" ? pick("Cohort day", "cohort", [["", "Not a cohort day"], ...Object.entries(COHORTS)]) : null,
       venuePick,
       title,
       address,
@@ -428,6 +443,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
             };
             if (v.lead !== init.lead) row.lead_user_id = v.lead || null;
             if (types) row.types = types.value();
+            if (v.cohort !== init.cohort) row.cohort = v.cohort || null;
             // A new one gets every deadline. An edit sends only the ones whose hours changed (a new date moves the rest
             // with it).
             const moved = (k) => !p || String(v[k]) !== String(init[k]) || (k === "opens" && byTier !== p.opensByTier);

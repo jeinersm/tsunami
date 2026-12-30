@@ -94,6 +94,7 @@ public.coach_save_video_clip(text,text,text,text) | authenticated | coach,own
 public.coach_set_blocked(uuid,boolean,text,date) | authenticated | coach
 public.coach_spots_held(uuid,date) | authenticated | admin
 public.coach_set_bookings_paused(boolean,text) | authenticated | admin,own
+public.coach_set_cohort_days(text,date,date,integer[]) | authenticated | admin,own
 public.coach_set_complimentary(uuid,boolean,text,text) | authenticated | coach,own
 public.coach_set_features(jsonb) | authenticated | admin,own
 public.coach_set_cleared(uuid,boolean) | authenticated | admin,own
