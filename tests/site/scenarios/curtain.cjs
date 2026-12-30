@@ -23,7 +23,7 @@ async function testCurtain({ browser, base }) {
     });
   const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
   const files = ["index.html", "offline.html"].map(read);
-  const early = files.map((html) => /<script>(.*?)<\/script>/s.exec(html)[1]);
+  const early = files.map((html) => html.split("<script>")[1].split("</script>")[0]);
   const hash = "'sha256-" + crypto.createHash("sha256").update(early[0]).digest("base64") + "'";
   ok(
     early[0] === early[1] && [...files, read("_headers")].every((text) => text.includes(hash)),
