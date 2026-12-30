@@ -116,6 +116,58 @@ async function testReports({ browser, base }) {
   );
   await done(t);
 
+  const first = {
+    id: 10,
+    ran_at: "2027-03-11T11:23:00Z",
+    ran_by_name: "nightly",
+    days: 12,
+    charges_checked: 14,
+    other_apps: 0,
+    fees_updated: 0,
+    problems: 0,
+  };
+  const latest = { ...first, id: 11, ran_at: "2027-03-20T11:23:00Z" };
+  const matched = "Every payment matched this month.";
+  for (
+    const [label, checks, problems, message] of [
+      ["full coverage", [latest, first], [], matched],
+      [
+        "missing coverage",
+        [latest, { ...first, ran_at: "2027-03-07T11:23:00Z" }],
+        [],
+        "Money checks haven't covered the whole month so far.",
+      ],
+      ["a reported failure", [latest, first], [{
+        kind: "job_failed",
+        level: "bad",
+        message: 'The scheduled job "money-check" failed 1 time in the last 2 days.',
+      }], "A recent money check failed."],
+      ["an earlier problem", [latest, { ...first, problems: 1 }], [], "A money check found a problem this month."],
+      ["no checks", [], [], "The money check hasn't run yet."],
+      [
+        "checks ending before today",
+        [{ ...latest, ran_at: "2027-03-19T11:23:00Z" }, first],
+        [],
+        "Money checks haven't covered the whole month so far.",
+      ],
+    ]
+  ) {
+    t = await page(
+      browser,
+      base,
+      coachFixtures({ problems, moneyChecks: checks }),
+      "#coach/reports",
+      "",
+      (p) => p.clock.setFixedTime(new Date("2027-03-20T19:00:00Z")),
+    );
+    await t.p.getByText(message, { exact: true }).waitFor();
+    ok(
+      await t.p.getByText(matched, { exact: true }).count() === (message === matched ? 1 : 0),
+      "monthly money check reports " + label,
+    );
+    await done(t);
+  }
+
   const hold = {
     id: "pack-hold",
     name: "Alex Park",
