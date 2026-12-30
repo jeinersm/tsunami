@@ -49,10 +49,103 @@
 \i supabase/migrations/20261219182000_teamup_staged_import.sql
 \i supabase/migrations/20261219183000_checkout_status.sql
 \i supabase/migrations/20261219184000_browser_authority.sql
+\i supabase/migrations/20261219185000_coach_charge_attempts.sql
+\i supabase/migrations/20261219190000_teamup_import_review_fixes.sql
+\i supabase/migrations/20261219191000_checkout_refund_integrity.sql
+\i supabase/migrations/20261219223518_mark_failure_first_signup_refunds.sql
+\i supabase/migrations/20261219223959_practice_card_summaries.sql
+\i supabase/migrations/20261219230157_scope_walk_in_player_lookup.sql
+\i supabase/migrations/20261219233500_coach_charge_refund_status.sql
+\i supabase/migrations/20261219234300_guard_checkout_credit.sql
+\i supabase/migrations/20261219235400_reconcile_expired_pack_checkouts.sql
+\i supabase/migrations/20261220033342_staff_pack_checkout_recovery.sql
+\i supabase/migrations/20261220060149_resolve_checkout_review_followups.sql
+\i supabase/migrations/20261220205045_grant_practice_availability_count.sql
+\i supabase/migrations/20261221003400_pack_refund_rounding.sql
+\i supabase/migrations/20261221033000_pending_cancellation_refunds.sql
+\i supabase/migrations/20261221070000_late_payment_for_cancelled_booking.sql
+\i supabase/migrations/20261221071000_claim_respects_waitlist.sql
+\i supabase/migrations/20261221090000_credit_on_covered_holds_and_discounts.sql
+\i supabase/migrations/20261221095000_usaw_warning_no_trial.sql
+\i supabase/migrations/20261221120000_usawp_import.sql
+\i supabase/migrations/20261221130000_clear_test_mode_data.sql
+\i supabase/migrations/20261222030000_annual_bank_failure_notice.sql
+\i supabase/migrations/20261222040000_send_email_outbox.sql
+\i supabase/migrations/20261222050000_usawp_two_memberships.sql
+\i supabase/migrations/20261222060000_renewal_handoff.sql
+\i supabase/migrations/20261222070000_bookings_pause.sql
+\i supabase/migrations/20261222080000_usawp_agreement_trial_choice.sql
+\i supabase/migrations/20261222090000_fk_indexes_credit_policy.sql
+\i supabase/migrations/20261222100000_least_privilege_grants.sql
+\i supabase/migrations/20261223080000_preferred_cap_numbers.sql
+\i supabase/migrations/20261223200000_data_retention.sql
+\i supabase/migrations/20261223230000_app_errors.sql
+\i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
+\i supabase/migrations/20261224010000_app_alerts.sql
+\i supabase/migrations/20261224040000_free_plan_limits.sql
+\i supabase/migrations/20261224180000_adults_only.sql
+\i supabase/migrations/20261225040000_season.sql
+\i supabase/migrations/20261225160000_welcome_back.sql
+\i supabase/migrations/20261225210000_app_address.sql
+\i supabase/migrations/20261225220000_plays.sql
+\i supabase/migrations/20261226000000_skills_checklist.sql
+\i supabase/migrations/20261226010000_plays_formation_and_rename.sql
+\i supabase/migrations/20261226020000_season_rank_match.sql
+\i supabase/migrations/20261227000000_video_clips.sql
+\i supabase/migrations/20261227003000_coach_refund_reservations.sql
+\i supabase/migrations/20261227010000_team_news.sql
+\i supabase/migrations/20261227020000_tournament_calendar.sql
+\i supabase/migrations/20261227030000_split_cron_tokens.sql
+\i supabase/migrations/20261227040000_harden_app_errors_and_alerts.sql
+\i supabase/migrations/20261227050000_copy_polish.sql
+\i supabase/migrations/20261227070000_close_account_wipe_allergies.sql
+\i supabase/migrations/20261227100000_legal_usawp_name.sql
+\i supabase/migrations/20261227110000_pool_closure_crisis.sql
+\i supabase/migrations/20261227130000_treasurer_reports.sql
+\i supabase/migrations/20261227140000_social_only_status.sql
+\i supabase/migrations/20261228000000_coach_reviewed_skill_progression.sql
+\i supabase/migrations/20261228090000_feature_switches.sql
+\i supabase/migrations/20261228120000_tournament_rosters.sql
+\i supabase/migrations/20261228150000_tournament_payments.sql
+\i supabase/migrations/20261228180000_tournament_caps.sql
+\i supabase/migrations/20261228190000_consolidate_booking_functions.sql
+\i supabase/migrations/20261228200000_declarative_invariants.sql
+\i supabase/migrations/20261229020000_club_records.sql
+\i supabase/migrations/20261229060000_player_positions.sql
+\i supabase/migrations/20261229100000_safety_and_money.sql
+\i supabase/migrations/20261229110000_validate_video_clip_urls.sql
+\i supabase/migrations/20261229120000_practice_leads_and_radar.sql
+\i supabase/migrations/20261229140000_practice_plans.sql
+\i supabase/migrations/20261229150000_club_events_and_volunteers.sql
+\i supabase/migrations/20261229160000_player_lifecycle.sql
+\i supabase/migrations/20261229170000_late_payment_notices.sql
+\i supabase/migrations/20261229180000_audit_concurrency_accounting_and_roles.sql
+\i supabase/migrations/20261229190000_audit_pass3_to_6_fixes.sql
+\i supabase/migrations/20261229200000_us_english_copy_sweep.sql
+\i supabase/migrations/20261229210000_roster_privacy.sql
+\i supabase/migrations/20261229220000_new_account_booking.sql
+\i supabase/migrations/20261229230000_suspensions.sql
+\i supabase/migrations/20261229235000_block_reason_for_coaches.sql
+\i supabase/migrations/20261230005442_tournament_individual_entry.sql
+\i supabase/migrations/20261230020500_first_practice.sql
+\i supabase/migrations/20261230030000_tournament_team_cost.sql
+\i supabase/migrations/20261231100000_practice_types.sql
+\i supabase/migrations/20261231110000_practice_reminders.sql
+\i supabase/migrations/20261231120000_faster_waitlist.sql
+\i supabase/migrations/20261231130000_drag_names.sql
+\i supabase/migrations/20261231131000_lifetime_milestones.sql
+\i supabase/migrations/20270101010000_tournament_payment_hold_release.sql
+\i supabase/migrations/20270101040000_pool_closure_checklist.sql
+\i supabase/migrations/20270101050000_checkin_first_practice.sql
+\i supabase/migrations/20270107000000_missing_foreign_key_indexes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
   promo_hold_minutes = 120, auto_promote_hours = 0, quiet_start = null, quiet_end = null;
+-- Newer choices that start another way: names on rosters are shown to everyone signed in until roster_privacy.sql, and
+-- player tiers are on until legal_name_and_feature_settings.sql. Each puts back what a new club starts with.
+select set_config('tsunami.feature_switch', 'on', false);   -- what coach_set_features() does to write the switches
+update public.settings set roster_names = 'signed_in', features = '{"tiers": true}';
 
 -- Test players get a complete, confirmed profile when they sign up, so every section can sign them up (005 checks
 -- what happens when fields are missing). Tests only: real players fill in and confirm their own details.

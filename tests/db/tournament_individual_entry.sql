@@ -1,4 +1,3 @@
-\i supabase/migrations/20261230005442_tournament_individual_entry.sql
 
 begin;
 select gen_random_uuid() as entry_coach, gen_random_uuid() as entry_player, gen_random_uuid() as entry_later,

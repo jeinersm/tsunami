@@ -1,6 +1,5 @@
 -- USA Water Polo import, one person with two memberships (20261222050000): two rows that land on the same record and
 -- are one person fold into one card, keeping the newest membership. Made-up people only.
-\i supabase/migrations/20261222050000_usawp_two_memberships.sql
 begin;
 select pg_temp.tc('Pia Pairing', date '2000-05-05') as pia \gset
 select pg_temp.tc('Margaret Mock', date '2001-03-03') as mock \gset

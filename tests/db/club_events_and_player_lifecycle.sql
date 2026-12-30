@@ -115,10 +115,10 @@ select public.coach_cancel_club_event(:'ce');
 select public.coach_cancel_club_event(:'ce');
 reset role;
 select pg_temp.chk('events: cancelling tells people who are going, once',
-  (select count(*) from public.push_outbox where user_id = :'CE_A' and title = 'Cancelled: Picnic') = 1);
+  (select count(*) from public.push_outbox where user_id = :'CE_A' and title = 'Canceled: Picnic') = 1);
 select pg_temp.as_user(:'CE_A');
 select pg_temp.fails('events: a cancelled event takes no answers',
-  format('select public.answer_club_event(%L, true)', :'ce'), 'That event is cancelled');
+  format('select public.answer_club_event(%L, true)', :'ce'), 'That event is canceled');
 reset role;
 select public.close_account(:'CE_B');
 select pg_temp.chk('events and volunteers: closing an account removes its records',
@@ -180,7 +180,7 @@ select pg_temp.fails('own pause: before the next renewal', 'select pg_temp.lc_pa
 select pg_temp.lc_pause(6, 14) as lc_pause \gset
 reset role;
 select pg_temp.chk('own pause: Stripe is told to move the renewal by the same days, and it is logged',
-  public.pause_stripe_target(:'LC_A') = '{"subscription": "sub_lc", "days": 14}'
+  public.pause_stripe_target(:'LC_A') - 'rev' = '{"subscription": "sub_lc", "days": 14}'
   and exists (select 1 from public.activity_log where action = 'membership_pause' and actor = :'LC_A'));
 select pg_temp.as_user(:'LC_A');
 select pg_temp.chk('own pause: the form knows none are left, and lists the one coming up',

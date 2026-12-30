@@ -33,7 +33,7 @@ select public.confirm_paid(:'a6', 'pi_a6', 'cs_a6', 1500, null) as r \gset
 select pg_temp.chk('payment after an expired hold, spot since taken -> refused as full',
   not (:'r'::jsonb ->> 'ok')::boolean and (:'r'::jsonb ->> 'reason') = 'full');
 select pg_temp.chk('...so the 1-spot field list is not overbooked', public.spots_taken(:'P6', 'field') = 1
-  and (select status = 'pending' from public.signups where id = :'a6'));
+  and (select status = 'cancelled' from public.signups where id = :'a6'));
 select pg_temp.chk('...and the refused charge is in alice''s history',
   (select amount_cents = 1500 and user_id = :'A' from public.payments where stripe_id = 'pi_a6'));
 select public.record_refund_for_intent('pi_a6', 're_a6', 1500);

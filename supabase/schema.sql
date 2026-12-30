@@ -19660,6 +19660,12 @@ CREATE INDEX app_errors_last_at_idx ON public.app_errors USING btree (last_at);
 CREATE INDEX booking_checkout_reservations_user_idx ON public.booking_checkout_reservations USING btree (user_id);
 
 --
+-- Name: club_alerts_practice_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_alerts_practice_id_idx ON public.club_alerts USING btree (practice_id);
+
+--
 -- Name: club_compliance_editor_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -19694,6 +19700,12 @@ CREATE INDEX coach_charge_attempts_actor_idx ON public.coach_charge_attempts USI
 --
 
 CREATE UNIQUE INDEX coach_charge_one_pending ON public.coach_charge_attempts USING btree (signup_id) WHERE (state = 'pending'::text);
+
+--
+-- Name: coach_refund_attempts_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX coach_refund_attempts_actor_id_idx ON public.coach_refund_attempts USING btree (actor_id);
 
 --
 -- Name: coach_refund_attempts_payment_open_idx; Type: INDEX; Schema: public; Owner: -
@@ -20210,6 +20222,12 @@ CREATE INDEX tournament_players_user_idx ON public.tournament_players USING btre
 --
 
 CREATE INDEX tournaments_calendar_idx ON public.tournaments USING btree (ends_on, starts_on);
+
+--
+-- Name: tournaments_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournaments_created_by_idx ON public.tournaments USING btree (created_by);
 
 --
 -- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -

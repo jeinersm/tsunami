@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s tests -p test_schema_drift.py"""
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -111,13 +112,15 @@ class SchemaDriftTests(unittest.TestCase):
         self.assertEqual(self.drift_after(sql).differences, [])
 
     def test_a_merged_migration_not_deployed_yet_is_not_a_difference(self):
-        db = f"{TEMPLATE}_behind"
-        self.addCleanup(subprocess.run, ["dropdb", "--if-exists", db], check=True, capture_output=True)
-        drift.build_database(ROOT, db, VERSIONS[:-1])
-        record(db, VERSIONS[:-1])
-        result = drift.check(ROOT, db)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("scripts", "tests"):
+                (root / name).symlink_to(ROOT / name)
+            shutil.copytree(ROOT / "supabase" / "migrations", root / "supabase" / "migrations")
+            (root / "supabase" / "migrations" / "20990101000000_next.sql").write_text("create table public.next ();")
+            result = drift.check(root, TEMPLATE)
         self.assertEqual(result.differences, [])
-        self.assertEqual(result.waiting, [VERSIONS[-1]])
+        self.assertEqual(result.waiting, ["20990101000000"])
 
     def test_a_migration_main_does_not_have_is_a_difference(self):
         sql = "insert into supabase_migrations.schema_migrations values ('20990101000000')"

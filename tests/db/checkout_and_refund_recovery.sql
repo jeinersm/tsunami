@@ -484,9 +484,6 @@ select pg_temp.as_user(null);
 
 
 -- Checkout and refund outcomes (apply after the historical rule tests above).
-\i supabase/migrations/20261219185000_coach_charge_attempts.sql
-\i supabase/migrations/20261219190000_teamup_import_review_fixes.sql
-\i supabase/migrations/20261219191000_checkout_refund_integrity.sql
 
 insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
   values ('Checkout outcome test', now() + interval '40 days 37 minutes', now() + interval '40 days 2 hours 37 minutes',
@@ -721,7 +718,7 @@ drop trigger test_cancel_teamup_customer on teamup.customers;
 select public.coach_teamup_import_status(:'tu_cancel_run') as tu_cancel_status \gset
 select pg_temp.chk('a query-cancelled TeamUp publication is failed safely, not left queued for endless retries',
   (:'tu_cancel_status'::jsonb ->> 'status') = 'failed'
-  and :'tu_cancel_status'::jsonb ->> 'failure' like 'The database cancelled publication%'
+  and :'tu_cancel_status'::jsonb ->> 'failure' like 'The database canceled publication%'
   and not exists (select 1 from teamup.customers where email = 'query-cancel@example.test')
   and not exists (select 1 from teamup.import_chunks where run_id = :'tu_cancel_run'));
 
@@ -781,8 +778,8 @@ select pg_temp.chk('pending coach attempt reports an already settled signup',
 -- Checkout retry data is removed on account closure and from aged reservations.
 insert into auth.users (id,email,raw_user_meta_data)
 values ('1bf00000-0000-0000-0000-000000000001','booking-privacy@example.test','{"full_name":"Booking Privacy"}');
-insert into public.pack_purchases(user_id,bootcamp,price_cents,amount_cents,status)
-values ('1bf00000-0000-0000-0000-000000000001','Retention Test',6500,6500,'pending')
+insert into public.pack_purchases(user_id,bootcamp,price_cents,amount_cents,status,hold_expires_at)
+values ('1bf00000-0000-0000-0000-000000000001','Retention Test',6500,6500,'pending',now()+interval '30 minutes')
 returning id as bp_private \gset
 select public.reserve_booking_checkout('pack', :'bp_private',
   '{"customer":"cus_private","payment_intent_data":{"receipt_email":"booking-privacy@example.test"}}') ->> 'id' as
@@ -796,8 +793,9 @@ select pg_temp.chk('closing the account removes its pending Checkout request and
   and public.reserve_booking_checkout('pack', :'bp_private','{"customer":"cus_private"}')->>'problem' is not null
   and not public.save_booking_checkout('pack', :'bp_private', :'bp_private_res', 'cs_closed'));
 
-select public.reserve_booking_checkout('practice', :'co_signup', '{"customer":"cus_old_reservation"}')
-  ->> 'id' as bp_aged \gset
+insert into public.booking_checkout_reservations(kind, booking_id, user_id, params, stripe_customer_id)
+values ('practice', :'co_signup', :'LF', '{"customer":"cus_old_reservation"}', 'cus_old_reservation')
+returning id as bp_aged \gset
 update public.booking_checkout_reservations set created_at=clock_timestamp() - interval '25 hours'
  where booking_id=:'co_signup';
 select public.prune_booking_checkout_requests();
@@ -805,7 +803,6 @@ select pg_temp.chk('aged booking requests retain reconciliation references witho
   (select params is null and id=:'bp_aged' and stripe_customer_id='cus_old_reservation'
    from public.booking_checkout_reservations where booking_id=:'co_signup'));
 
-\i supabase/migrations/20261219223518_mark_failure_first_signup_refunds.sql
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by)
 values ('Failure-first refund',now()+interval '61 days',now()+interval '61 days 1 hour',now()-interval '1 day',
         now()+interval '60 days',now()+interval '60 days')
@@ -828,7 +825,6 @@ select pg_temp.chk('failure before the refund record is shown to the player with
   and (select count(*)=2 from public.payments where refund_for='pi_failure_first')
   and not exists (select 1 from public.refunds_due() where signup_id=:'ff_signup' and not failed));
 
-\i supabase/migrations/20261219223959_practice_card_summaries.sql
 insert into public.signups(practice_id,user_id,role,status,created_at)
 values (:'ff_practice',:'LF','field','waitlist',now()-interval '1 minute'),
   (:'ff_practice',:'SC_ADMIN','field','waitlist',now());
@@ -839,10 +835,6 @@ select pg_temp.chk('a compact practice summary preserves authoritative counts an
   and not has_function_privilege('anon','public.practice_card_summaries(uuid[])','execute'));
 select pg_temp.as_user(null);
 
-\i supabase/migrations/20261219230157_scope_walk_in_player_lookup.sql
-\i supabase/migrations/20261219233500_coach_charge_refund_status.sql
-\i supabase/migrations/20261219234300_guard_checkout_credit.sql
-\i supabase/migrations/20261219235400_reconcile_expired_pack_checkouts.sql
 
 -- Expired pack Checkout reconciliation is tested only after its reservation and reconciliation migrations exist.
 \set BP_R 20310000-0000-0000-0000-0000000000a5
@@ -978,7 +970,6 @@ select pg_temp.fails('a player cannot use admin walk-in search',
 select pg_temp.as_user(null);
 
 
-\i supabase/migrations/20261220033342_staff_pack_checkout_recovery.sql
 
 \set BP_REVIEW 20310000-0000-0000-0000-0000000000aa
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -1046,7 +1037,6 @@ select pg_temp.chk('a late payment for the released checkout goes to the refund 
     where id = (:'bp_review_replacement'::jsonb ->> 'id')::uuid)
   and exists (select 1 from public.rejected_pack_checkouts where payment_intent = 'pi_review_late'));
 
-\i supabase/migrations/20261220060149_resolve_checkout_review_followups.sql
 
 
 -- Waitlist promotion and Checkout replacement must invalidate the exact cancellation snapshot.
@@ -1109,7 +1099,6 @@ select pg_temp.chk('the refunded pack return reports a failed card refund',
   public.checkout_status('pack','cs_review_pack')->>'status'='refund_failed');
 select pg_temp.as_user(null);
 
-\i supabase/migrations/20261220205045_grant_practice_availability_count.sql
 
 set role authenticated;
 select pg_temp.as_user(:'LF', 'aal1');
@@ -1122,7 +1111,6 @@ select pg_temp.chk('the counts fix leaves TeamUp records private and grants noth
   and not has_function_privilege('anon','teamup.reserved(uuid,text)','execute'));
 select pg_temp.as_user(null);
 
-\i supabase/migrations/20261221003400_pack_refund_rounding.sql
 
 begin;
 insert into public.credits (user_id, kinds, granted, note, source)
@@ -1146,7 +1134,6 @@ select pg_temp.chk('pack refund: an all-credit payment returns its pro-rata shar
 
 rollback;
 
-\i supabase/migrations/20261221033000_pending_cancellation_refunds.sql
 
 begin;
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by)

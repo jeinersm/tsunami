@@ -1,7 +1,8 @@
 -- Local database regression suite with a stub of Supabase auth.
 -- Usage (from the repo root): createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql   (see README,
 -- "Testing")
--- Run these areas in order. Some check a historical schema before a later migration replaces it.
+-- Run these areas in order: later ones use what earlier ones leave behind. bootstrap.sql loads every migration first,
+-- so each check is about the rules as they are now.
 
 \ir db/bootstrap.sql
 \ir db/signups_and_capacity.sql
@@ -46,7 +47,6 @@
 \ir db/suspensions.sql
 
 -- ---- The reason for a block is for coaches (20261229235000) ----
-\i supabase/migrations/20261229235000_block_reason_for_coaches.sql
 begin;
 \set BR_P 'f8000000-0000-0000-0000-000000000001'
 \set BR_ADMIN 'f8000000-0000-0000-0000-000000000002'
@@ -87,7 +87,6 @@ rollback;
 \ir db/tournament_individual_entry.sql
 
 -- ---- my_season() says when someone has just been to their first practice (20261230020500) ----
-\i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
 
 \ir db/tournament_team_cost.sql
@@ -95,18 +94,15 @@ rollback;
 \ir db/practice_types_reminders_and_waitlist.sql
 
 -- ---- Drag names, on rosters in the week of Splish (20261231130000) ----
-\i supabase/migrations/20261231130000_drag_names.sql
 \ir db/drag_names.sql
 
 -- ---- my_season() says when someone reaches a lifetime milestone (20261231131000) ----
-\i supabase/migrations/20261231131000_lifetime_milestones.sql
 \ir db/lifetime_milestones.sql
 
 \ir db/tournament_payment_hold_release.sql
 \ir db/pool_closure_checklist.sql
 
 -- ---- Staff check-in marks first-timers (20270101050000) ----
-\i supabase/migrations/20270101050000_checkin_first_practice.sql
 \ir db/checkin_first_practice.sql
 
 \echo ALL DB TESTS PASSED

@@ -73,8 +73,9 @@ formatted. Text players read stays one unbroken string, even past 120 characters
 `python3 scripts/list_messages.py --check` holds the site's messages to the list in `docs/messages.md`.
 
 `python3 tests/check_sql_lines.py` holds SQL to the same 120 characters: every migration newer than
-`20261222100000` (older ones are applied history and are never edited), and the SQL suite in `tests/db_test.sql` and `tests/db/`. Postgres joins string literals that are
-separated by a line break, so a long message can be split across lines without changing it.
+`LAST_EXEMPT` in that file (older ones are applied history and are never edited), and the SQL suite in
+`tests/db_test.sql` and `tests/db/`. Postgres joins string literals that are separated by a line
+break, so a long message can be split across lines without changing it.
 
 ```bash
 deno task test:functions

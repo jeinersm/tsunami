@@ -1,4 +1,3 @@
-\i supabase/migrations/20270101040000_pool_closure_checklist.sql
 
 begin;
 select gen_random_uuid() as pc_coach, gen_random_uuid() as pc_admin, gen_random_uuid() as pc_player,
