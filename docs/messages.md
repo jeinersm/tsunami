@@ -136,7 +136,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This is what loaded …, so it may have changed. _(saved-schedule.js)_
 - We can't reach the server. _(saved-schedule.js)_
 - You're offline. _(saved-schedule.js)_
-- Your account is closed. Thanks for playing with SF Tsunami. _(sign-in-view.js)_
 - Open Reports _(staff-view.js)_
 - need… a look. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
