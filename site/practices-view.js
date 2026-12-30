@@ -6,6 +6,7 @@ import {
   build,
   cfg,
   copyText,
+  featureOn,
   isAdmin,
   isEvent,
   isIOS,
@@ -254,6 +255,31 @@ export function installButton() {
     },
   });
 }
+export async function readNextClubEvent(settings) {
+  if (!featureOn("club_events", settings)) return null;
+  // The feed is ordered by start time. Keep only the information the Practices card uses.
+  const events = await rpc("club_events_feed").catch(() => []);
+  const event = events?.find((e) => !e.cancelled && ms(e.starts_at) > S.now);
+  if (!event) return null;
+  const { title, starts_at, place, count } = event;
+  return { title, starts_at, place, count };
+}
+
+function nextClubEventCard() {
+  const event = S.nextClubEvent, start = ms(event?.starts_at);
+  if (!event || !featureOn("club_events") || start <= S.now) return null;
+  return h(
+    "section",
+    { class: "panel", id: "next-club-event", "aria-labelledby": "next-club-event-title" },
+    h("div", { class: "eyebrow", text: "Next club event" }),
+    h("h2", { id: "next-club-event-title", text: event.title }),
+    h("p", { text: F(start, { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(start) }),
+    event.place ? h("p", { text: event.place }) : null,
+    h("p", { class: "muted", text: event.count + " going" }),
+    h("a", { class: "btn sm", href: "#events", text: "View club events" }),
+  );
+}
+
 export function practicesView() {
   shownHints.clear();
   // Players see a canceled practice only if they had a spot in it: until it would have ended, or their refund arrives.
@@ -315,6 +341,7 @@ export function practicesView() {
     needsYou(),
     rebookRow(),
     seasonRow(),
+    nextClubEventCard(),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
   ];
   // Under Mine, canceled ones come after what the player is signed up for.

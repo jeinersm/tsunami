@@ -37,6 +37,47 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.getByRole("button", { name: /Jamie/ }).click();
   await done(t);
 
+  const coming = [
+    event("past", "Past event", -24),
+    event("canceled", "Canceled event", 12, { cancelled: true }),
+    event("next", "Club picnic", 48, {
+      count: 3,
+      names_hidden: true,
+      going: ["Restricted roster entry +1"],
+    }),
+    event("later", "Later event", 72),
+  ];
+  t = await page(browser, base, fixtures({ clubEvents: coming }), "#practices");
+  await t.p.locator("#p-p-open").waitFor();
+  ok(
+    !(await t.p.locator("#next-club-event").count()) && !t.calls.some((c) => c.name === "club_events_feed"),
+    "next club event: Practices skips the card and event request while the feature is off",
+  );
+  await done(t);
+
+  t = await page(browser, base, withOn(fixtures({ clubEvents: coming }), "club_events"), "#practices");
+  const next = t.p.getByRole("region", { name: "Club picnic" });
+  await next.waitFor();
+  ok(
+    await next.getByText("3 going", { exact: true }).isVisible() &&
+      await next.getByText("Dolores Park", { exact: true }).isVisible() &&
+      await next.getByRole("link", { name: "View club events" }).getAttribute("href") === "#events" &&
+      !(await t.p.getByText("Restricted roster entry +1").count()) &&
+      !(await t.p.getByRole("heading", { name: /Past event|Canceled event|Later event/ }).count()),
+    "next club event: Practices shows the first upcoming event and its count without roster names",
+  );
+  await done(t);
+
+  t = await page(
+    browser,
+    base,
+    withOn(fixtures({ clubEvents: coming.slice(0, 2) }), "club_events"),
+    "#practices",
+  );
+  await t.p.locator("#p-p-open").waitFor();
+  ok(!(await t.p.locator("#next-club-event").count()), "next club event: no card when no upcoming event is scheduled");
+  await done(t);
+
   const fx = withOn(
     fixtures({
       clubEvents: [event("e-1", "Pride Picnic", 72, {
