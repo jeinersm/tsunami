@@ -609,11 +609,18 @@
         before && (row.team_count !== before.team_count ||
           row.individual_entry !== (before.individual_entry || false))
       ) row.teams_published = false;
+      row.team_fee_cents = row.team_fee_cents || null;
+      if (row.team_fee_cents) row.price_cents = null;
       F.tournaments = [
         ...F.tournaments.filter((t) => t !== before),
         { field_taken: 0, goalie_taken: 0, ...before, ...row, id },
       ];
       return id;
+    },
+    coach_set_tournament_share: ({ p_tournament, p_share_cents }) => {
+      F.tournaments.find((t) => t.id === p_tournament).price_cents = p_share_cents;
+      for (const player of F.tournamentRosters[p_tournament]) if (player.status === "spot") player.payment = "due";
+      return null;
     },
     my_skills: () => F.skills || { skills: [], statuses: {}, notes: {} },
     set_my_skill_status: ({ p_skill, p_status }) => {
