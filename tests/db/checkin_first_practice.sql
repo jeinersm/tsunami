@@ -22,10 +22,10 @@ insert into public.memberships (user_id, source, status)
 values (:'CFP_TU_M', 'teamup', 'active');
 
 -- Longtime member with TeamUp attendance history.
-insert into teamup.customers (teamup_id, name, email, linked_user)
-values ('tu-cfp-h', 'Tess History', 'tess-cfp@example.test', :'CFP_TU_H');
-insert into teamup.attendances (teamup_id, email, starts_at, venue, status)
-values ('tu-att-cfp-h', 'tess-cfp@example.test', now() - interval '60 days', 'MLK Pool', 'Attended');
+insert into teamup.customers (name, email, fingerprint, linked_user)
+values ('Tess History', 'tess-cfp@example.test', 'cfp-h-1', :'CFP_TU_H');
+insert into teamup.attendances (email, starts_at, venue, status)
+values ('tess-cfp@example.test', now() - interval '60 days', 'MLK Pool', 'Attended');
 
 -- A past practice and a current practice.
 insert into public.practices (id, title, starts_at, ends_at, fee_cents) values

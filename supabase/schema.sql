@@ -25920,7 +25920,6 @@ GRANT ALL ON FUNCTION public.staff_find_players(p_query text) TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO service_role;
 GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
 
 --
