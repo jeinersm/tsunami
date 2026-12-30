@@ -7,7 +7,7 @@ import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
 const INVITE = /^https:\/\/chat\.whatsapp\.com\/\S+$/;
-const NUMBER_NOTE = "Everyone in the group can see your phone number.";
+const NUMBER_NOTE = "Everyone in the team's group chat can see your phone number.";
 const joinLink = (link, cls, onclick) =>
   h("a", {
     class: cls,
@@ -34,7 +34,9 @@ export function offerChat(link) {
   if (!INVITE.test(link || "")) return false;
   const close = modal([
     h("h3", { text: "Your membership is on. Welcome!" }),
-    h("p", { text: "You can join the team WhatsApp now, or later from your Account page. " + NUMBER_NOTE }),
+    h("p", {
+      text: "You can join the team WhatsApp now, or later from your Account page. " + NUMBER_NOTE,
+    }),
     h(
       "div",
       { class: "row end" },
@@ -70,7 +72,7 @@ export function chatSetupPanel(saved, act) {
     h("p", {
       class: "muted",
       text:
-        "Members see this link after they pay and on their Account page. Leave it blank to hide it. A member could pass the link on, so turn on admin approval for new people in the group's settings on WhatsApp. When a membership ends, remove the person from the group yourself.",
+        "Members can use this link to join the team's WhatsApp group. They see it after they pay for a membership and on their Account page. Leave it blank to stop showing it. Anyone who gets the link can use it, so turn on admin approval for new people in the group's WhatsApp settings. When a membership ends, remove that person from the group in WhatsApp.",
     }),
     h(
       "div",

@@ -1,6 +1,6 @@
 // The team WhatsApp invite: after paying for a membership, on the Account page, and in Setup.
 const LINK = "https://chat.whatsapp.com/Fake123";
-const NOTE = "Everyone in the group can see your phone number.";
+const NOTE = "Everyone in the team's group chat can see your phone number.";
 
 async function testTeamChat({ browser, base, page, fixtures, coachFixtures, ok, done }) {
   const member = { ...fixtures().membership, active: true, plan: "Monthly", status: "active" };
