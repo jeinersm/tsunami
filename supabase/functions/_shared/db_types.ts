@@ -229,6 +229,7 @@ export interface DbFunctions {
   forget_closed_booking_checkouts: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
+  forget_closed_drag_name: Record<string, never>;
   forget_closed_events: Record<string, never>;
   forget_closed_lifecycle: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
@@ -389,6 +390,7 @@ export interface DbFunctions {
   save_coach_charge_refund: { p_attempt: string | null; p_refund: string | null; p_status: string | null };
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
   save_my_cap_numbers: { p_numbers: string[] | null };
+  save_my_drag_name: { p_name: string | null };
   save_my_intro: { p_experience: string | null; p_swim_member: boolean | null; p_about: string | null };
   save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null };
   save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
@@ -683,6 +685,7 @@ export interface DbFunctionReturns {
   forget_closed_booking_checkouts: unknown;
   forget_closed_cap_numbers: unknown;
   forget_closed_compliance: unknown;
+  forget_closed_drag_name: unknown;
   forget_closed_events: unknown;
   forget_closed_lifecycle: unknown;
   forget_closed_recurring_checkout: unknown;
@@ -843,6 +846,7 @@ export interface DbFunctionReturns {
   save_coach_charge_refund: null;
   save_membership_checkout_attempt: null;
   save_my_cap_numbers: string[] | null;
+  save_my_drag_name: string | null;
   save_my_intro: null;
   save_my_tournament_extras: null;
   save_pause: Json;

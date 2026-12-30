@@ -284,7 +284,9 @@ export function eventsPage(events, act, redraw) {
       )
       : null,
     editor?.id === "new" ? editor.form : null,
-    ...(coming.length ? coming.map(draw) : [h("div", { class: "empty", text: "No events coming up." })]),
+    ...(coming.length
+      ? coming.map(draw)
+      : [h("div", { class: "empty", text: "No events coming up. Somebody throw a party." })]),
     over.length
       ? h(
         "details",
