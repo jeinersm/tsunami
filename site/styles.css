@@ -218,6 +218,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .tips{margin:0;padding-left:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-4)}
 .panel .sub{color:var(--muted);font-size:var(--fs-3);margin-top:calc(-1*var(--sp-3))}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5)}
+.grid2>label.f{justify-content:flex-end} /* boxes line up when one label wraps */
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-5);align-items:end}
 label.f{display:flex;flex-direction:column;gap:var(--sp-2);font-weight:600;font-size:var(--fs-2)}

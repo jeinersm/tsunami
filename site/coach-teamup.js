@@ -921,7 +921,7 @@ export function createCoachTeamUp({
         { class: "row between" },
         x.linked_user
           ? h("button", {
-            class: "btn sm ghost",
+            class: "btn ghost",
             text: "Disconnect",
             onclick: async () => {
               if (
