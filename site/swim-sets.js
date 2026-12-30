@@ -30,7 +30,8 @@ export function forCourse(line, key) {
     .replace(/(^|[^:\d])(25|50|100|200|300)\b/g, (_, before, n) => before + n * course.length / 25);
 }
 
-// Practice plans keep these ids (practice_plans.sets), so don't change one. "drills" names each line of a drill bank card.
+// Practice plans keep these ids (practice_plans.sets), so don't change one. A drill's "levels" are the
+// same drill made easier or harder, all shown on its card.
 const GROUPS = [
   {
     id: "rec",
@@ -218,48 +219,117 @@ const GROUPS = [
   {
     id: "drills",
     label: "Drill bank",
+    hint: "Each drill has three versions, so newer and stronger players can do it side by side.",
     sets: [
       {
-        drills: ["drill-3s", "drill-monkey", "drill-triangle", "drill-2-line", "drill-post-to-post"],
-        title: "Passing & shooting warm-up drills",
-        time: "Practice drill bank",
+        id: "drill-3s",
+        title: "3s passing",
+        time: "Passing",
         steps: [
-          "3s passing: 3 players in a line, 4–5 m apart. Pass through the middle; catch dry with hips up and elbow high.",
-          "Monkey in the middle: 2 passers 5 m apart and 1 defender between them. Show one lane, pass through the other. Rotate on a steal.",
-          "UCLA triangle: 3 players in a 4–5 m triangle, 1 ball. Pass around the triangle, then reverse on a call. Get your hips up before the catch.",
-          "2-line shots with blockers: put one line at each flat with a blocker between the shooter and goalie. Alternate sides. Call who takes each corner.",
-          "Post-to-post at 5 m: one feeder and two shooters across the face of goal. Skip the pass across the cage for a one-touch finish.",
+          "Three players in a row, 4–5 m apart, with one ball. Every pass goes through the middle player.",
+          "Change who is in the middle every minute.",
         ],
+        levels: {
+          Easier: "Move in to 3 m. Let the pass land on the water in front of you, then pick it up and throw.",
+          Standard: "Catch dry with your hips up and your elbow high.",
+          Harder:
+            "The middle player has 2 seconds to catch, turn and pass. If you have a fourth player, have them guard the middle.",
+        },
       },
       {
-        drills: ["drill-counter", "drill-whistle"],
-        title: "Transition & game-IQ drills",
-        time: "Practice drill bank",
+        id: "drill-monkey",
+        title: "Monkey in the middle",
+        time: "Passing",
         steps: [
-          "Counter with a chaser: start at mid-pool with one attacker and add players until you have 3v2. Release the chaser a stroke behind. Keep the wings wide until a defender commits.",
-          "Follow the whistle: line up across the pool. One whistle means sprint; two means hip-pivot; three means drop toward the ball. Keep your head up to see the next cue.",
+          "Two passers 5 m apart, with one ball and one defender between them.",
+          "After a steal, the player who threw the ball goes in the middle.",
         ],
+        levels: {
+          Easier: "The defender stays halfway between the passers. Take as long as you need to throw.",
+          Standard: "The defender can press whoever has the ball. Show one lane, then pass through the other.",
+          Harder: "You have 3 seconds to throw. A pass that lands on the water counts as a steal.",
+        },
+      },
+      {
+        id: "drill-triangle",
+        title: "UCLA triangle",
+        time: "Passing",
+        steps: [
+          "Three players in a triangle, 4–5 m apart, with one ball. Pass it around the triangle.",
+        ],
+        levels: {
+          Easier: "Move in to 3 m and pass one way only. Let the ball land on the water, then pick it up and throw.",
+          Standard: "Reverse direction when the coach calls it. Get your hips up before you catch.",
+          Harder:
+            "Fake before every pass. After you throw, swim three strokes out and back before the ball reaches you again.",
+        },
+      },
+      {
+        id: "drill-2-line",
+        title: "2-line shots with blockers",
+        time: "Shooting",
+        steps: [
+          "Put one line at each flat, with a blocker between the shooter and the goalie. Alternate sides.",
+          "The blocker and goalie call which corner each one takes.",
+        ],
+        levels: {
+          Easier: "The blocker holds one arm up and keeps it still. Set your legs, then shoot around the arm.",
+          Standard: "The blocker moves to cover their corner. Shoot for whichever corner is open.",
+          Harder:
+            "Shoot off a pass from the other line, within 2 seconds of catching it. The blocker comes out to arm's length as the pass arrives.",
+        },
+      },
+      {
+        id: "drill-post-to-post",
+        title: "Post-to-post at 5 m",
+        time: "Shooting",
+        steps: [
+          "Two shooters set up 5 m out, one in front of each post.",
+          "One feeder passes across the face of the goal.",
+        ],
+        levels: {
+          Easier: "Play without a goalie. Catch the pass, set your legs, then shoot.",
+          Standard: "Play with a goalie. Shoot in one touch, before the goalie gets across.",
+          Harder:
+            "Add a defender between the two shooters. The feeder passes to whoever is open, and they shoot in one touch.",
+        },
+      },
+      {
+        id: "drill-counter",
+        title: "Counter with a chaser",
+        time: "Transition",
+        steps: [
+          "Start at mid-pool and attack the goal.",
+          "Begin with one attacker, then add players until you have the numbers for your version.",
+        ],
+        levels: {
+          Easier: "Play 2-on-1 with no chaser. Swim with the ball until the defender comes to you, then pass.",
+          Standard:
+            "Play 3-on-2, with a chaser who starts one stroke behind. The wings stay wide until a defender commits.",
+          Harder: "Play 3-on-2 with two chasers. Shoot within 10 seconds.",
+        },
+      },
+      {
+        id: "drill-whistle",
+        title: "Follow the whistle",
+        time: "Transition",
+        steps: [
+          "Line up across the pool.",
+          "One whistle means sprint, two means hip-pivot, and three means drop back toward the ball.",
+        ],
+        levels: {
+          Easier: "Swim at your own pace. On two whistles, stop and eggbeater while you turn around.",
+          Standard: "Sprint and pivot at full speed. Keep your head up the whole way.",
+          Harder: "Swim with a ball. Keep it with you through the hip-pivots, and leave it when you hear three.",
+        },
       },
     ],
   },
 ];
 
-// Everything a coach can put in a plan: each set, and each drill by itself.
+// Everything a coach can put in a plan: each set and each drill.
 export const PLAN_ITEMS = GROUPS.flatMap((g) =>
-  g.sets.flatMap((s) =>
-    s.drills
-      ? s.steps.map((line, i) => {
-        const [, title, text] = line.match(/^([^:]+): (.*)$/);
-        return {
-          id: s.drills[i],
-          group: g.label,
-          title,
-          time: "Drill",
-          steps: [text[0].toUpperCase() + text.slice(1)],
-        };
-      })
-      : [{ ...s, group: g.label, swim: / yd \/ m/.test(s.time) }]
-  )
+  g.sets.map((s) => ({ ...s, group: g.label, swim: / yd \/ m/.test(s.time) }))
 );
 
 function readBig() {
@@ -304,6 +374,13 @@ export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse
       h("span", { class: "muted", text: swim(s.time) }),
     ),
     h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
+    s.levels
+      ? h(
+        "dl",
+        { class: "set-levels" },
+        Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
+      )
+      : null,
   );
 
 export function swimSetsView({ offline = false } = {}) {
@@ -396,6 +473,8 @@ export function swimSetsView({ offline = false } = {}) {
             text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
           }),
         )
+        : active.hint
+        ? h("p", { class: "muted", text: active.hint })
         : null,
       ...active.sets.map((s) => setCard(s, swim)),
     );
