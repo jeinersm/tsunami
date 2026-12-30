@@ -11,6 +11,7 @@ import {
   fill,
   h,
   ms,
+  pacificDate,
   PRACTICE_TYPES,
   requiredAgreement,
   upcomingTime,
@@ -570,6 +571,25 @@ export function birthdayText(s, p) {
     ? "Birthday today"
     : "Birthday " + F(day, { weekday: "short", month: "short", day: "numeric" });
 }
+
+// Days until the player's own birthday, for their birthday week (seasonal.js). A February 29 birthday is February 28 in
+// other years.
+export function daysToMyBirthday() {
+  const born = S.me?.birthday;
+  if (!born) return null;
+  const today = pacificDate(S.now), year = Number(today.slice(0, 4));
+  const on = (y) => {
+    const leap = new Date(Date.UTC(y, 2, 0)).getUTCDate() === 29;
+    return Date.parse(y + "-" + (born.slice(5) === "02-29" && !leap ? "02-28" : born.slice(5)));
+  };
+  const from = Date.parse(today);
+  return Math.round(((on(year) < from ? on(year + 1) : on(year)) - from) / 864e5);
+}
+// The birthday and the six days before it.
+export const isMyBirthdayWeek = () => {
+  const days = daysToMyBirthday();
+  return days !== null && days < 7;
+};
 
 export const isOwed = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via;
 export const payLink = (id) =>

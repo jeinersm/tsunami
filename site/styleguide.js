@@ -237,6 +237,20 @@ function parts() {
         h("div", { class: "acts" }, button("btn", "Plain"), button("btn out", "Cancel spot")),
       ),
     ),
+    h(
+      "section",
+      { class: "card" },
+      h(
+        "details",
+        { class: "fold" },
+        h(
+          "summary",
+          {},
+          h("span", {}, h("b", { text: "A row that opens" }), h("small", { text: "How things stand now" })),
+        ),
+        h("div", { class: "fold-body" }, h("p", { text: "What is inside." })),
+      ),
+    ),
   ];
 }
 

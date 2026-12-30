@@ -33,6 +33,8 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
 - An error goes where it happened and stays: under its field (`showProblem(message, field)`, or throw `fieldError` inside
   `act()`), otherwise beside the button that was tapped. A toast only confirms something short. `site/problems.js` does
   the placing.
+- A page with many parts keeps what people came for in view and puts the rest in rows that open on tap (`.fold`). Each row
+  says how things stand under its name, so most visits need no tap.
 - An explanation before a screen's content is one line, two at most on a phone. The rest goes behind "How this works":
   `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
 - Anything that takes more than a moment says what it is doing from the tap: `act(work, done, { doing: "Saving your spot…" })`.
