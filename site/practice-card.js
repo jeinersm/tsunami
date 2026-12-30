@@ -269,7 +269,8 @@ function pool(p, b) {
   return h(
     "div",
     {
-      class: "filling" + (at === 1 ? " full" : "") + (from !== at && gone < RISE ? " moving" : ""),
+      class: "filling" + (at === 1 ? " full" : "") + (b.mine === "going" ? " in" : "") +
+        (from !== at && gone < RISE ? " moving" : ""),
       "aria-hidden": "true",
     },
     h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),

@@ -30,10 +30,13 @@
 
 /* Holidays dress the header only. Dore Alley, Folsom and Halloween darken it, so they give way to Olympic Club orange (dress). */
 /* These are tall, so the header scrolls away with the page on every screen, as it always does on a phone. */
-:is(.trans-day,.dore,.folsom,.ribbon,.birthday) header.top{position:relative}
+:is(.trans-day,.lesbian,.bi,.rings,.dore,.folsom,.ribbon,.birthday) header.top{position:relative}
 .rainbow header.top::after{content:"";display:block;height:10px}
-.trans-day header.top::after{content:"";display:block;height:50px}
+:is(.trans-day,.lesbian,.bi) header.top::after{content:"";display:block;height:50px}
 .trans-day header.top::after{background:linear-gradient(#5bcefa 20%,#f5a9b8 20% 40%,#fff 40% 60%,#f5a9b8 60% 80%,#5bcefa 80%)}
+.lesbian header.top::after{background:linear-gradient(#d52d00 20%,#ff9a56 20% 40%,#fff 40% 60%,#d362a4 60% 80%,#a30262 80%)}
+.bi header.top::after{background:linear-gradient(#d60270 40%,#9b4f96 40% 60%,#0038a8 60%)}
+.rings header.top::after{content:"";display:block;height:84px;background:url("seasonal/rings.svg") no-repeat center/auto 68px,linear-gradient(#e54a44 16.67%,#f28a37 16.67% 33.33%,#f0cb4b 33.33% 50%,#5aae6e 50% 66.67%,#438bc9 66.67% 83.33%,#8d61bd 83.33%)}
 .rainbow header.top::after{background:linear-gradient(90deg,#e54a44 16.67%,#f28a37 16.67% 33.33%,#f0cb4b 33.33% 50%,#5aae6e 50% 66.67%,#438bc9 66.67% 83.33%,#8d61bd 83.33%)}
 :is(.eurovision,.halloween,.easter) header.top::after{content:"";display:block;height:21px}
 .eurovision header.top::after{background:url("seasonal/sequins-gold.svg") repeat-x center/auto 21px}
@@ -56,3 +59,28 @@
 
 /* The week after a first practice, pull to refresh is a narwhal. */
 .first-week .tide i{width:112px;background:url("seasonal/narwhal.svg") center/contain no-repeat;-webkit-mask:none;mask:none}
+/* On a holiday it is dressed for the week. A solemn day keeps the usual wave. */
+:is(.rainbow,.lesbian,.bi,.trans-day:not(.solemn),.rings,.dore,.folsom,.halloween,.easter) .tide i{width:112px;background:var(--outfit) center/contain no-repeat;-webkit-mask:none;mask:none}
+.rainbow{--outfit:url("seasonal/narwhal-rainbow.svg")}
+.lesbian{--outfit:url("seasonal/narwhal-lesbian.svg")}
+.bi{--outfit:url("seasonal/narwhal-bi.svg")}
+.trans-day{--outfit:url("seasonal/narwhal-trans.svg")}
+.rings{--outfit:url("seasonal/narwhal-veil.svg")}
+:is(.dore,.folsom){--outfit:url("seasonal/narwhal-harness.svg")}
+.halloween{--outfit:url("seasonal/narwhal-bat.svg")}
+.easter{--outfit:url("seasonal/narwhal-bunny.svg")}
+
+/* June: at 15 players, enough for a full scrimmage, a narwhal comes up in the pool for the people on its roster. */
+.pride .filling.full.in{position:relative}
+.pride .filling.full.in::after{content:"";position:absolute;right:22px;bottom:-9px;width:92px;height:46px;background:url("seasonal/narwhal.svg") center/contain no-repeat}
+.pride .filling.full.in.moving::after{animation:surface 1.4s ease-out .5s backwards}
+@keyframes surface{from{transform:translateY(46px) rotate(-14deg)}}
+
+/* What a tap on the header throws (toss in seasonal.js). */
+.bits{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:30}
+.bits i{position:absolute;left:0;top:0;width:8px;height:13px}
+.bits .sequin{width:11px;height:11px;border-radius:var(--r-pill)}
+.bits .egg{width:16px;height:21px;border-radius:50%/60% 60% 40% 40%}
+.bits .hanky{width:20px;height:20px}
+.bits .heart{width:24px;height:22px;background:url("seasonal/heart.svg") center/contain no-repeat}
+.bits .bat{width:34px;height:16px;background:url("seasonal/bats.svg") -21px -3px no-repeat}

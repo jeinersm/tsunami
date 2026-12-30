@@ -120,10 +120,16 @@ Migration from TeamUp
 - **Seasonal touches** (`site/seasonal.js`), all Pacific time: Pride is June. Splish is a club event with "Splish" in its
   name, with a card from 21 days before and sequins from 6. Montreal is a tournament with "Montreal" in its name or
   pool, with a card from 56 days before. Holidays dress the header for seven days, the last one the day itself: Easter,
-  Trans Day of Visibility (March 31), Harvey Milk Day (May 22), National Coming Out Day (October 11), World AIDS Day
-  (December 1), the Eurovision final (its date is added by hand each year), Dore Alley (last Sunday of
-  July), Folsom (last Sunday of September), the Castro Street Fair (first Sunday of October) and Halloween. If two
-  weeks overlap, the day that comes first has it. They change nothing about booking or money.
+  Trans Day of Visibility (March 31), Lesbian Visibility Day (April 26), Harvey Milk Day (May 22), Marriage Equality Day
+  (June 26, the Obergefell ruling), Bi Visibility Day (September 23), National Coming Out Day (October 11), Trans Day of
+  Remembrance (November 20), World AIDS Day (December 1), the Eurovision final (its date is added by hand each year),
+  Dore Alley (last Sunday of July), Folsom (last Sunday of September), the Castro Street Fair (first Sunday of October)
+  and Halloween. If two weeks overlap, the later one starts when the earlier one ends and still gets seven days. They
+  change nothing about booking or money.
+- **Holiday surprises**: tapping the empty part of a dressed-up header throws confetti, hearts, eggs, hankies or bats.
+  Trans Day of Remembrance and World AIDS Day are `solemn`, so nothing happens. In the installed app, the narwhal that
+  comes with pull to refresh is dressed for the week. In June, a pool with 15 players has a narwhal in it, seen only by
+  players with a spot. With Reduce Motion on, nothing is thrown.
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
   birthday, a player sees icing on the header and a card on Practices. Only they see it, it never gives their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
