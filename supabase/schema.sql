@@ -4403,11 +4403,17 @@ begin
   if not public.feature_enabled('practice_plans') then return '[]'::jsonb; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title, 'name', x.name, 'kind', x.kind,
       'starts_at', x.starts_at, 'sets', to_jsonb(x.sets), 'skills', to_jsonb(x.skills), 'note', x.note,
-      'minutes', x.minutes, 'plays', x.plays) order by x.starts_at desc, x.id), '[]'::jsonb)
+      'minutes', x.minutes || (select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+        from jsonb_each(x.took) e where e.value <> '0'),
+      'timed', x.took <> '{}',
+      'skipped', (select coalesce(jsonb_agg(e.key order by e.key), '[]'::jsonb)
+        from jsonb_each(x.took) e where e.value = '0'),
+      'plays', x.plays) order by x.starts_at desc, x.id), '[]'::jsonb)
     from (
       select pr.id, pr.title, pr.name, pr.kind, pr.starts_at, coalesce(pl.sets, '{}') as sets,
         coalesce(pl.skills, '{}') as skills, coalesce(pl.note, '') as note,
-        coalesce(pl.minutes, '{}'::jsonb) as minutes, coalesce(a.plays, '[]'::jsonb) as plays
+        coalesce(pl.minutes, '{}'::jsonb) as minutes, coalesce(pl.took, '{}'::jsonb) as took,
+        coalesce(a.plays, '[]'::jsonb) as plays
       from public.practices pr
       left join public.practice_plans pl on pl.practice_id = pr.id
       left join lateral (select jsonb_agg(pp.play_id order by pp.sort) as plays
@@ -4510,6 +4516,28 @@ begin
                    from public.membership_pauses z
                    where z.removed_at is null and (p_user is null or z.user_id = p_user)
                      and z.ends_on >= (now() at time zone 'America/Los_Angeles')::date - 60), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: coach_plan_times(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_plan_times(p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not public.feature_enabled('practice_plans') then return null; end if;
+  return (select jsonb_build_object('sets', to_jsonb(coalesce(pl.sets, '{}')),
+      'plays', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title) order by pp.sort),
+          '[]'::jsonb)
+        from public.practice_plays pp join public.plays p on p.id = pp.play_id and p.removed_at is null
+        where pp.practice_id = pr.id),
+      'minutes', coalesce(pl.minutes, '{}'::jsonb), 'took', coalesce(pl.took, '{}'::jsonb))
+    from public.practices pr left join public.practice_plans pl on pl.practice_id = pr.id
+    where pr.id = p_practice);
 end;
 $$;
 
@@ -5780,6 +5808,46 @@ begin
       || ' minutes planned' end) into summary;
   perform public.log_action(auth.uid(), 'plan', null, p_practice,
     case when summary = '' then 'Cleared the plan' else 'Set the plan: ' || summary end);
+end;
+$_$;
+
+--
+-- Name: coach_save_plan_times(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare pr public.practices; kept jsonb; skipped integer;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not public.feature_enabled('practice_plans') then
+    raise exception 'Practice plans are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  if jsonb_typeof(p_took) is distinct from 'object' then
+    raise exception 'Couldn''t read those times. Reload and try again.';
+  end if;
+  if exists (select 1 from jsonb_each(p_took) e where jsonb_typeof(e.value) <> 'number'
+      or e.value::text !~ '^[0-9]{1,3}$' or e.value::text::int > 180) then
+    raise exception 'Each part can take up to 180 minutes.';
+  end if;
+  select * into pr from public.practices where id = p_practice for update;
+  if not found then raise exception 'Practice not found.'; end if;
+  if pr.cancelled then raise exception 'This practice was canceled.'; end if;
+  if pr.starts_at > now() then raise exception 'You can mark the times once practice starts.'; end if;
+
+  -- Only what is in the plan.
+  select coalesce(jsonb_object_agg(e.key, e.value), '{}'), count(*) filter (where e.value = '0') into kept, skipped
+  from jsonb_each(p_took) e
+  where exists (select 1 from public.practice_plans pl where pl.practice_id = p_practice and e.key = any (pl.sets))
+    or exists (select 1 from public.practice_plays pp where pp.practice_id = p_practice and pp.play_id::text = e.key);
+  if kept = '{}' then raise exception 'Mark at least one part of the plan.'; end if;
+  insert into public.practice_plans (practice_id, took) values (p_practice, kept)
+    on conflict (practice_id) do update set took = excluded.took, updated_at = now();
+  perform public.log_action(auth.uid(), 'plan', null, p_practice, 'Marked how long the plan took: '
+    || (select sum(e.value::int) from jsonb_each_text(kept) e) || ' minutes'
+    || case when skipped > 0 then ', ' || skipped || ' skipped' else '' end);
 end;
 $_$;
 
@@ -19847,10 +19915,12 @@ CREATE TABLE public.practice_plans (
     note text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     minutes jsonb DEFAULT '{}'::jsonb NOT NULL,
+    took jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT practice_plans_minutes_check CHECK ((jsonb_typeof(minutes) = 'object'::text)),
     CONSTRAINT practice_plans_note_check CHECK ((length(note) <= 500)),
     CONSTRAINT practice_plans_sets_check CHECK ((cardinality(sets) <= 8)),
-    CONSTRAINT practice_plans_skills_check CHECK ((cardinality(skills) <= 3))
+    CONSTRAINT practice_plans_skills_check CHECK ((cardinality(skills) <= 3)),
+    CONSTRAINT practice_plans_took_check CHECK ((jsonb_typeof(took) = 'object'::text))
 );
 
 --
@@ -19864,6 +19934,12 @@ COMMENT ON TABLE public.practice_plans IS 'What a coach planned for a practice b
 --
 
 COMMENT ON COLUMN public.practice_plans.minutes IS 'Minutes for each part of the plan, by set or drill id or play id. A part with no time isn''t in it.';
+
+--
+-- Name: COLUMN practice_plans.took; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practice_plans.took IS 'Minutes each part really took, by set or drill id or play id. 0 means it was skipped. Empty until a coach marks it.';
 
 --
 -- Name: practice_plays; Type: TABLE; Schema: public; Owner: -
@@ -26463,6 +26539,14 @@ GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO authenticated;
 
 --
+-- Name: FUNCTION coach_plan_times(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_plan_times(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_plan_times(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_plan_times(p_practice uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_player_skills(p_player uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26712,6 +26796,14 @@ GRANT ALL ON FUNCTION public.coach_save_pause(p_user uuid, p_starts date, p_ends
 REVOKE ALL ON FUNCTION public.coach_save_plan(p_practice uuid, p_plan jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_plan(p_practice uuid, p_plan jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_plan(p_practice uuid, p_plan jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_plan_times(p_practice uuid, p_took jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean); Type: ACL; Schema: public; Owner: -

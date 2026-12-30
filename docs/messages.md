@@ -392,6 +392,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Cost saved. _(practice-costs.js)_
 - Plan cleared. _(practice-plan.js)_
 - Plan saved. Players see it on the practice. _(practice-plan.js)_
+- Times saved. They're used when you copy this plan. _(practice-plan.js)_
 - Bootcamp added. _(practice-scheduling.js)_
 - Deleted. _(practice-scheduling.js)_
 - Event added. _(practice-scheduling.js)_

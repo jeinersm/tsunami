@@ -1010,6 +1010,12 @@
       return null;
     },
     coach_other_plans: () => F.otherPlans || [],
+    // Real times (20270106180000_real_practice_times.sql).
+    coach_plan_times: ({ p_practice }) => F.planTimes?.[p_practice] || null,
+    coach_save_plan_times: ({ p_practice, p_took }) => {
+      F.planTimes[p_practice].took = p_took;
+      return null;
+    },
     coach_save_plan: ({ p_practice, p_plan }) => {
       F.plans = { ...F.plans, [p_practice]: p_plan.plays };
       const skills = p_plan.skills.map((id) => ({ ...F.skills.skills.find((s) => s.id === id), status: null }));

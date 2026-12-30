@@ -154,4 +154,6 @@ rollback;
 
 \ir db/reusable_plans.sql
 
+\ir db/real_practice_times.sql
+
 \echo ALL DB TESTS PASSED

@@ -109,7 +109,9 @@ Migration from TeamUp
 - **Practice plans** (`coach_save_plan`, `my_plays`; the `practice_plans` switch in Setup, Features, on to start with):
   coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Each set, drill or play can have a time, 1 to
   180 minutes. A coach can start from a starter plan (`STARTERS` in `site/practice-plan.js`) or copy the plan of another
-  practice (`coach_other_plans`, the latest 30). Anyone signed
+  practice (`coach_other_plans`, the latest 30). Once a practice has started, a coach can mark how long each part took or
+  that it was skipped (`coach_save_plan_times`). A copy starts with those times. A skipped part stays in the copy with its
+  planned time. Players never see the marked times. Anyone signed
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
   practice started.

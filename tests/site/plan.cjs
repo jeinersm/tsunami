@@ -139,6 +139,77 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   await done(t);
 
+  // How long it took: a coach marks it once practice has started, and a copy says where its minutes come from.
+  const ran = coach();
+  ran.tables.practices.push(practice("p-ran", 0, { starts_at: at(-100), ends_at: at(20), opens_at: at(-10080) }));
+  Object.assign(ran, {
+    skills: checklist,
+    plays: reuse.plays,
+    plans: { "p-ran": ["zone"] },
+    sessions: {
+      "p-ran": { sets: ["rec-warm-up", "drill-monkey"], note: "", skills: [], check: false, minutes: { zone: 20 } },
+    },
+    planTimes: {
+      "p-ran": {
+        sets: ["rec-warm-up", "drill-monkey"],
+        plays: [{ id: "zone", title: "M Zone" }],
+        minutes: { "rec-warm-up": 15, zone: 20 },
+        took: {},
+      },
+    },
+  });
+  t = await page(browser, base, ran, "#plan/p-ran");
+  const timed = t.p.locator("#plan-times");
+  await timed.waitFor();
+  const save = timed.getByRole("button", { name: "Save times" });
+  ok(!await save.isVisible(), "plan times: nothing to save until something is tapped");
+  const more = (name) => timed.getByRole("button", { name: "5 minutes more: " + name });
+  await more("Pool warm-up & hip pivots").click();
+  await more("Pool warm-up & hip pivots").click();
+  await more("Monkey in the middle").click();
+  const skip = timed.getByRole("button", { name: "Skipped: Monkey in the middle" });
+  await skip.click();
+  await skip.click();
+  ok(
+    /Pool warm-up & hip pivots\s+Planned: 15 min\s+−5\s+25 min/.test(await timed.innerText()) &&
+      /Monkey in the middle\s+−5\s+No time/.test(await timed.innerText()),
+    "plan times: each tap is 5 minutes, and a part that wasn't skipped after all goes back to its plan",
+  );
+  await skip.click();
+  await t.p.evaluate(() => dispatchEvent(new Event("online"))); // reads the page again in the background
+  await t.p.waitForTimeout(300);
+  await save.click();
+  await t.p.getByText("Times saved.").waitFor();
+  await save.waitFor({ state: "hidden" });
+  ok(
+    JSON.stringify(t.calls.find((c) => c.name === "coach_save_plan_times").values.p_took) ===
+        JSON.stringify({ "rec-warm-up": 25, "drill-monkey": 0, zone: 20 }) &&
+      await skip.getAttribute("aria-pressed") === "true",
+    "plan times: saving keeps what was tapped, with the planned time for the rest",
+  );
+  await done(t);
+  const again = {
+    ...reuse,
+    otherPlans: [{
+      ...reuse.otherPlans[0],
+      sets: ["rec-warm-up", "drill-monkey"],
+      timed: true,
+      skipped: ["drill-monkey"],
+    }],
+  };
+  t = await page(browser, base, again, "#plan/p-now");
+  ok(!await t.p.locator("#plan-times").count(), "plan times: not before practice starts");
+  await t.p.getByRole("button", { name: "Make a plan" }).click();
+  const second = t.p.getByRole("dialog").first();
+  await second.getByLabel("Start from another plan").selectOption({ index: 2 });
+  await second.getByRole("button", { name: "Copy plan" }).click();
+  ok(
+    await second.locator("#plan-copied").innerText() ===
+      "The minutes are how long each part took last time. Skipped last time: Monkey in the middle.",
+    "plan times: a copied plan says its minutes are real, and what was skipped",
+  );
+  await done(t);
+
   // A player who was there rates the focus afterwards, from the top of Practices.
   const over = practice("p-over", 0, { starts_at: at(-180), ends_at: at(-60), opens_at: at(-10080) });
   const player = fixtures({ skills: checklist, plays: [], plans: {} });

@@ -505,6 +505,11 @@ ul.plain li{margin:var(--sp-2) 0}
 .plan-line input[type=number]{flex:none;width:88px}
 .plan-copy{display:flex;align-items:flex-end;gap:var(--sp-4);margin-bottom:var(--sp-5)}
 .plan-copy .f{flex:1;min-width:0;margin:0}
+#plan-copied:empty{display:none}
+.took-line{padding:var(--sp-5) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.took-line small{display:block}
+.took-line .row{margin-top:var(--sp-4)}
+.took{min-width:64px;text-align:center;font-weight:600}
 .plan-part h4{margin:var(--sp-5) 0 var(--sp-3)}
 #coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
 .jar-notes .li>div:first-child,#my-jar-notes .li>div:first-child{min-width:0;overflow-wrap:anywhere}

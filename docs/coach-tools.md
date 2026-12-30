@@ -58,6 +58,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.
+- **How long it took**, on the plan page once practice has started: tap 5 minutes more or less for each part, or mark it
+  skipped, then save. The next time you copy that plan, it starts with those times and names what was skipped.
 - **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
   pass goals counting double. Anyone can read them, with no connection too, and a coach can put one in a plan.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same

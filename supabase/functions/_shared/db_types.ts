@@ -117,6 +117,7 @@ export interface DbFunctions {
   coach_pack_checkout_holds: Record<string, never>;
   coach_pack_refund_quote: { p_credit: string | null; p_payment: string | null };
   coach_pauses: { p_user?: string | null };
+  coach_plan_times: { p_practice: string | null };
   coach_player_skills: { p_player: string | null };
   coach_players_without_cohort: Record<string, never>;
   coach_post_team_news: { p_title: string | null; p_body: string | null; p_expires_on: string | null; p_link_url?: string | null; p_link_label?: string | null; p_starts_on?: string | null; p_pinned?: boolean | null };
@@ -148,6 +149,7 @@ export interface DbFunctions {
   coach_save_discount_code: { p_id: string | null; p_code: string | null; p_percent: number | null; p_starts: string | null; p_ends: string | null; p_max_uses: number | null; p_practices: boolean | null; p_plans: string[] | null; p_active: boolean | null; p_note: string | null; p_grant_reason?: string | null };
   coach_save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   coach_save_plan: { p_practice: string | null; p_plan: Json | null };
+  coach_save_plan_times: { p_practice: string | null; p_took: Json | null };
   coach_save_play: { p_title: string | null; p_kind: string | null; p_body: Json | null; p_formation?: string | null; p_id?: string | null; p_allow_replace?: boolean | null };
   coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null; p_field_cap?: number | null; p_goalie_cap?: number | null; p_team_count?: number | null; p_refund_until?: string | null; p_individual_entry?: boolean | null; p_team_fee_cents?: number | null };
   coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
@@ -649,6 +651,7 @@ export interface DbFunctionReturns {
   coach_pack_checkout_holds: Json;
   coach_pack_refund_quote: Json;
   coach_pauses: Json;
+  coach_plan_times: Json;
   coach_player_skills: Json;
   coach_players_without_cohort: Json;
   coach_post_team_news: string | null;
@@ -680,6 +683,7 @@ export interface DbFunctionReturns {
   coach_save_discount_code: string | null;
   coach_save_pause: Json;
   coach_save_plan: null;
+  coach_save_plan_times: null;
   coach_save_play: string | null;
   coach_save_tournament: string | null;
   coach_save_tournament_caps: null;

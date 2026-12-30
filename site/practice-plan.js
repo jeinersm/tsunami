@@ -44,9 +44,17 @@ const total = (minutes) => Object.values(minutes || {}).reduce((sum, n) => sum +
 /* ---------- the page ---------- */
 let clock = null; // the open deck timer, kept while the page redraws around it
 let info = null; // who leads it, the pool's notes and the month's focus
+let times = null; // what a coach reads to mark how long each part took
 export async function readPlan(practice, settings, summaries) {
-  const [plays, planPractice, saved, rows] = await Promise.all([rpc("my_plays"), practice, settings, summaries]);
+  const [plays, planPractice, saved, rows, marked] = await Promise.all([
+    rpc("my_plays"),
+    practice,
+    settings,
+    summaries,
+    isStaff() ? rpc("coach_plan_times", { p_practice: S.planId }).catch(() => null) : null,
+  ]);
   info = rows?.[0];
+  times = marked;
   return { plays, planPractice, settings: saved };
 }
 export function planPage(act) {
@@ -58,7 +66,8 @@ export function planPage(act) {
   const skills = session?.skills || [], plays = playsOf(data, p);
   const items = (session?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean);
   const edit = isStaff() && !isPast(p) && !p.cancelled && featureOn("practice_plans");
-  const empty = !session && !plays.length;
+  const took = isStaff() && !p.cancelled && p.start <= S.now ? timesPanel(p, act) : null;
+  const empty = !session && !plays.length && !took;
   const minutes = session?.minutes || {}, planned = total(minutes);
   if (clock?.practice !== p.id) clock = null;
   return [
@@ -118,6 +127,7 @@ export function planPage(act) {
         ),
       )
       : null,
+    took,
     clock?.el || (empty ? null : h("button", {
       class: "btn",
       text: "Deck timer",
@@ -156,6 +166,76 @@ const focusCard = (s, p, act) =>
       )
       : null,
   );
+
+// Once practice has started, a coach marks how long each part took, or that it was skipped. The next copy of the plan
+// starts from these times (coach_other_plans). What was tapped and not saved yet is kept while the page redraws.
+let marks = null;
+const STEP = 5;
+function timesPanel(p, act) {
+  const parts = [
+    ...(times?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean),
+    ...(times?.plays || []),
+  ];
+  if (!parts.length) return null;
+  if (marks?.practice !== p.id) marks = { practice: p.id, changed: {} };
+  const changed = marks.changed;
+  // What the coach just tapped, what was saved, or what was planned. 0 is skipped, and null has no time.
+  const value = (id) => id in changed ? changed[id] : times.took[id] ?? times.minutes[id] ?? null;
+  const save = h("button", {
+    class: "btn primary",
+    text: "Save times",
+    onclick: () => {
+      const all = parts.filter((x) => value(x.id) !== null).map((x) => [x.id, value(x.id)]);
+      act(async () => {
+        await rpc("coach_save_plan_times", { p_practice: p.id, p_took: Object.fromEntries(all) });
+        marks = null;
+      }, "Times saved. They're used when you copy this plan.");
+    },
+  });
+  const ready = () => save.hidden = !Object.keys(changed).length;
+  const line = (part) => {
+    const text = h("span", { class: "took", role: "status" });
+    const button = (label, name, go) =>
+      h("button", {
+        class: "btn sm",
+        text: label,
+        "aria-label": name + ": " + part.title,
+        onclick: () => {
+          changed[part.id] = go(value(part.id));
+          draw();
+          ready();
+        },
+      });
+    // A skipped part starts again from its planned time.
+    const from = (n) => n || times.minutes[part.id] || 0;
+    const less = button("−" + STEP, STEP + " minutes less", (n) => Math.max(1, from(n) - STEP));
+    const more = button("+" + STEP, STEP + " minutes more", (n) => Math.min(180, from(n) + STEP));
+    const skip = button("Skipped", "Skipped", (n) => n === 0 ? times.minutes[part.id] ?? null : 0);
+    function draw() {
+      const n = value(part.id);
+      text.textContent = n === null ? "No time" : n + " min";
+      skip.setAttribute("aria-pressed", String(n === 0));
+    }
+    draw();
+    const planned = times.minutes[part.id];
+    return h(
+      "div",
+      { class: "took-line" },
+      h("b", { text: part.title }),
+      planned ? h("small", { class: "muted", text: "Planned: " + planned + " min" }) : null,
+      h("div", { class: "row" }, less, text, more, skip),
+    );
+  };
+  ready();
+  return h(
+    "section",
+    { class: "panel", id: "plan-times" },
+    h("h2", { text: "How long it took" }),
+    h("p", { class: "sub", text: "When you copy this plan, the copy starts with these times." }),
+    parts.map(line),
+    h("div", { class: "row end" }, save),
+  );
+}
 
 /* ---------- the coach's dialog ---------- */
 // A list to tick, in the order it will run.
@@ -322,6 +402,7 @@ export async function choosePlan(p, act) {
       minutes: { ...sets.times(), ...plays.times() },
     });
   const before = now();
+  const copied = h("p", { class: "muted", id: "plan-copied", role: "status" });
   const from = copyFrom(others, async (plan) => {
     const { skills, sets: s, plays: y, note: text } = JSON.parse(now()).plan;
     if (
@@ -340,11 +421,17 @@ export async function choosePlan(p, act) {
     sets.use(plan.sets, times);
     plays.use(ids, times);
     note.value = plan.note;
+    const skipped = [...PLAN_ITEMS, ...data.plays].filter((x) => plan.skipped?.includes(x.id)).map((x) => x.title);
+    copied.textContent = [
+      plan.timed ? "The minutes are how long each part took last time." : "",
+      skipped.length ? "Skipped last time: " + skipped.join(", ") + "." : "",
+    ].filter(Boolean).join(" ");
   });
   const close = modal([
     h("h3", { text: "Plan" }),
     h("p", { class: "muted", text: label(p) + ", " + day(p) }),
     from,
+    copied,
     types?.el,
     h("label", { class: "f" }, "Note for players", note),
     focus.el,
