@@ -1,4 +1,4 @@
-// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones and a player's first practice (site/seasonal.js).
+// What the app dresses up for: Pride in June, Splish, Montreal, holidays, milestones, a birthday and a first practice (site/seasonal.js).
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
@@ -7,7 +7,7 @@ const { fixtures, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
-async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "" } = {}) {
+async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", birthday } = {}) {
   const now = RealDate.parse(iso);
   let fx;
   globalThis.Date = class extends RealDate {
@@ -35,6 +35,7 @@ async function openAt(browser, base, iso, over = {}, { features = {}, going = 0,
     globalThis.Date = RealDate;
   }
   fx.tables.settings[0].features = features;
+  if (birthday !== undefined) fx.tables.profiles[0].birthday = birthday;
   if (going) {
     fx.tables.practice_signup_counts = [
       { practice_id: "p-member", field_taken: going, goalie_taken: 0, field_waitlist: 0, goalie_waitlist: 0 },
@@ -112,8 +113,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 14 && !broken.length,
-    "seasonal: all 14 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 16 && !broken.length,
+    "seasonal: all 16 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 
@@ -329,6 +330,63 @@ async function testSeasonal({ browser, base }) {
   await t.p.waitForFunction(() => document.querySelector(".brand small").textContent === "Happy Halloween");
   ok(await look(t) === "", "holidays: Halloween doesn't darken a tournament week's orange header");
   await done(t);
+
+  // A birthday week: the birthday and the six days before it, Pacific time, for that player only.
+  const born = (birthday, iso, over, more) => at(iso, over, { ...more, birthday });
+  const iced = (t) => root(t, "birthday");
+  for (
+    const [birthday, iso, said] of [
+      ["1990-02-11", "2027-02-05T08:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+      [
+        "1990-02-11",
+        "2027-02-12T07:59:00Z",
+        "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
+      ],
+      ["1990-01-03", "2027-12-29T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+      [
+        "1992-02-29",
+        "2027-02-28T18:00:00Z",
+        "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
+      ],
+      ["1992-02-29", "2028-02-28T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
+    ]
+  ) {
+    t = await born(birthday, iso);
+    await t.p.locator("#birthday-card").waitFor();
+    ok(
+      await words(t, "#birthday-card") === said && await iced(t) &&
+        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Happy birthday week"),
+      "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " + await words(t, "#birthday-card"),
+    );
+    await done(t);
+  }
+  for (
+    const [birthday, iso] of [
+      ["1990-02-11", "2027-02-05T07:59:00Z"],
+      ["1990-02-11", "2027-02-12T08:00:00Z"],
+      [null, "2027-02-09T18:00:00Z"],
+    ]
+  ) {
+    t = await born(birthday, iso);
+    await t.p.waitForTimeout(200);
+    ok(!await has(t, "#birthday-card") && !await iced(t), "birthday: nothing for " + birthday + " at " + iso);
+    await done(t);
+  }
+  // A holiday or the show keeps the header, and the card still shows.
+  for (
+    const [iso, birthday, name, label, over, more] of [
+      ["2027-10-29T18:00:00Z", "1990-10-30", "halloween", "Happy Halloween"],
+      ["2027-05-04T18:00:00Z", "1990-05-06", "splish", "Splish week", { clubEvents }, on],
+    ]
+  ) {
+    t = await born(birthday, iso, over, more);
+    await t.p.locator("#birthday-card").waitFor();
+    ok(
+      await root(t, name) && !await iced(t) && await subtitle(t) === label,
+      "birthday: " + label + " keeps the header, with the birthday card under it",
+    );
+    await done(t);
+  }
 
   // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.
   for (
