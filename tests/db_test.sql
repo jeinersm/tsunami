@@ -93,7 +93,6 @@ rollback;
 \ir db/tournament_team_cost.sql
 
 \ir db/practice_types_reminders_and_waitlist.sql
-\ir db/tournament_payment_hold_release.sql
 
 -- ---- Drag names, on rosters in the week of Splish (20261231130000) ----
 \i supabase/migrations/20261231130000_drag_names.sql
@@ -102,5 +101,7 @@ rollback;
 -- ---- my_season() says when someone reaches a lifetime milestone (20261231131000) ----
 \i supabase/migrations/20261231131000_lifetime_milestones.sql
 \ir db/lifetime_milestones.sql
+
+\ir db/tournament_payment_hold_release.sql
 
 \echo ALL DB TESTS PASSED

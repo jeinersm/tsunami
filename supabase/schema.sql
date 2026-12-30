@@ -12199,6 +12199,13 @@ declare
   opened_at timestamptz := clock_timestamp();
   recipient uuid;
 begin
+  -- Preserve the publication-based deadline for players whose team was already published.
+  if old.teams_published_at is not null then
+    update public.tournament_players p
+    set payment_hold_released_at = greatest(p.payment_hold_released_at, old.teams_published_at)
+    where p.tournament_id = new.id and p.status = 'spot'
+      and public.tournament_published_team(old, p) is not null;
+  end if;
   if not coalesce(public.tournament_payable(new), false) then return null; end if;
   for recipient in
     update public.tournament_players p set payment_hold_released_at = opened_at,
