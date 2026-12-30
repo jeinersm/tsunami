@@ -590,13 +590,13 @@ export function createAccount({
       h("h3", { text: "Close your account?" }),
       h("p", {
         text:
-          "This can't be undone. You'll be signed out, and your details, your TeamUp history and any saved card are deleted.",
+          "This can't be undone. You'll be signed out, and your profile details, saved card, TeamUp history, alerts, and notes are removed.",
       }),
       warnings.length ? h("ul", { class: "plain" }, warnings.map((w) => h("li", { text: w }))) : null,
       h("p", {
         class: "muted",
         text:
-          "The club keeps its record of your past signups, payments and the agreements you accepted, without your name, because its accounts need them. Download your data first if you want a copy.",
+          "Without your name or email, the club keeps payment, refund, and credit records, past practice signups, tournament spots and payments, agreements you accepted, and club activity log entries for its accounts. The club also keeps your entry in the club's USA Water Polo membership list, which includes your name, birthday and member number. Download your data first if you want a copy.",
       }),
       h(
         "label",

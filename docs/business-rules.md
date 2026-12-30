@@ -160,7 +160,7 @@ Migration from TeamUp
   Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
   admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
   is refused by Edge Functions still checking for `coach`.
-- Health notes around practice time (20270101030500): non-admin coaches see a player's `medical_notes` and `allergies`
+- Health notes around practice time (20270101060000): non-admin coaches see a player's `medical_notes` and `allergies`
   only for practices that player is booked in, from 24 hours before the start to 24 hours after the end. Admins and the
   player always see them, and emergency contacts stay as they are. The offline check-in copy drops health notes once
   that window ends.
@@ -232,7 +232,8 @@ Migration from TeamUp
   player added later pays the same share, and anything over the cost stays with the club.
 - For individual entry, the app opens payment, sends payment requests and reminders, and enforces the deadline after
   the player's team assignment is published. Their deadline is the latest of the scheduled pay-by date, three Pacific
-  days after getting the spot, or three Pacific days after publication.
+  days after getting the spot, or three Pacific days after publication. If a coach turns off individual entry while
+  payment is held, the player gets a payment request and at least three Pacific days from that change to pay.
 - Each morning, an unpaid spot past its deadline goes to the next player waiting. For all tournaments, the deadline
   allows at least three days from when the player got the spot. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that

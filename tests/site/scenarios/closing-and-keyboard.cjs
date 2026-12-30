@@ -89,13 +89,19 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   await t.p.locator("#close_confirm").fill("close");
   await closeBtn.click();
-  await t.p.getByText(
-    "Your account is closed. Thanks for playing with SF Tsunami.",
-  ).waitFor();
+  await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
+  const goodbye = t.p.locator("#closed-goodbye");
   ok(
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
-      await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
-    "closing calls close-account, signs out and says the account is closed",
+      await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
+      await goodbye.getByRole("heading", { name: "What was removed" }).isVisible() &&
+      await goodbye.getByRole("heading", { name: "What the club keeps" }).isVisible() &&
+      await goodbye.getByText(/Payment, refund, and account credit records/).isVisible() &&
+      await goodbye.getByText(/Tournament spots and payments/).isVisible() &&
+      await goodbye.getByText(/USA Water Polo membership list, which includes your name, birthday and member number/)
+        .isVisible() &&
+      await goodbye.getByText(/Your saved card, any renewing membership/).isVisible(),
+    "closing calls close-account, signs out, and shows the goodbye summary of what was removed and kept",
   );
   await done(t);
   t = await page(
@@ -115,9 +121,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.getByRole("heading", { name: "Your account is closing" })
     .waitFor();
   await t.p.getByRole("button", { name: "Finish closing" }).click();
-  await t.p.getByText(
-    "Your account is closed. Thanks for playing with SF Tsunami.",
-  ).waitFor();
+  await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
     true,
     "a closing that stopped partway shows one button that finishes it",
@@ -141,9 +145,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     }),
   );
   await t.p.getByRole("button", { name: "Finish closing" }).click();
-  await t.p.getByText(
-    "Your account is closed. Thanks for playing with SF Tsunami.",
-  ).waitFor();
+  await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
     await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
       !await t.p.getByRole("heading", { name: "Your account is closing" })

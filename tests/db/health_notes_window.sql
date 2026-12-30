@@ -1,4 +1,4 @@
--- Health notes only around practice time for non-admin coaches (20270101030500).
+-- Health notes only around practice time for non-admin coaches (20270101060000).
 begin;
 \set HNW_ADMIN  'f8030000-0000-0000-0000-000000000001'
 \set HNW_COACH  'f8030000-0000-0000-0000-000000000002'
