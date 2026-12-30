@@ -1,8 +1,8 @@
 // @ts-check
-// How the app dresses up for Pride, Splish, Montreal, a few holidays, lifetime milestones and a player's first practice. app.js loads this and seasonal.css
+// How the app dresses up for Pride, Splish, Montreal, a few holidays, lifetime milestones, a player's birthday and first practice. app.js loads this and seasonal.css
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
-import { S } from "./app-state.js?v=__BUILD__";
+import { daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
@@ -86,6 +86,8 @@ const LOOKS = [
   "bi",
   "rings",
 ];
+// Icing on the header, unless the week already belongs to a holiday, Splish or Montreal. Only that player sees it.
+const icing = () => isMyBirthdayWeek() && !holiday() && !splish()?.week && !montreal()?.week;
 
 function splish() {
   const event = S.splish;
@@ -120,6 +122,7 @@ export function label() {
   if (splish()?.week) return "Splish week";
   const day = holiday();
   if (day) return day.label;
+  if (isMyBirthdayWeek()) return daysToMyBirthday() ? "Happy birthday week" : "Happy birthday";
   if (inJune()) return "Happy Pride";
   return trip && trip.days <= COUNTDOWN ? "Montreal in " + plural(trip.days, "day") : null;
 }
@@ -145,6 +148,7 @@ export function dress(gate = false) {
   list.toggle("first-week", shown && !!S.season?.first);
   const day = shown && !show ? holiday() : null, on = day && !(gate && day.bar) ? day : null;
   for (const look of LOOKS) list.toggle(look, on?.look === look);
+  list.toggle("birthday", shown && icing());
   statusBar(on?.bar);
 }
 
@@ -170,6 +174,20 @@ function narwhalCard() {
         (next
           ? "See you " + F(next.start, soon ? { weekday: "long" } : { month: "long", day: "numeric" }) + "."
           : "Sign up for your next one below."),
+    }),
+  );
+}
+
+// Never the age, on the card or anywhere else.
+function birthdayCard() {
+  if (!isMyBirthdayWeek()) return null;
+  const on = !daysToMyBirthday(), name = S.me?.first_name?.trim();
+  return card(
+    "birthday-card",
+    "narwhal cake",
+    on ? "Happy birthday" + (name ? ", " + name : "") : "It's your birthday week",
+    h("p", {
+      text: on ? "Please leave the birthday suit in the locker room." : "Blow out the narwhal and make a wish.",
     }),
   );
 }
@@ -293,5 +311,5 @@ export function cards() {
   const both = [splishCard(), montrealCard()];
   if (show && trip && trip.days < show.days) both.reverse();
   const first = both.find(Boolean);
-  return [narwhalCard(), milestoneCard(), first].filter(Boolean);
+  return [birthdayCard(), narwhalCard(), milestoneCard(), first].filter(Boolean);
 }

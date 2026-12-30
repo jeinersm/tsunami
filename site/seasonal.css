@@ -1,4 +1,4 @@
-/* Pride, Splish, holidays, milestones and a first practice (seasonal.js loads this only while one of them is on). Decoration only: the colors
+/* Pride, Splish, holidays, milestones, a birthday and a first practice (seasonal.js loads this only while one of them is on). Decoration only: the colors
    and pictures here never carry a meaning, and nothing here is used on a payment or safety screen. */
 
 /* June: the water in each pool and the "You're in!" wave are rainbows. The water still rises with the count,
@@ -26,10 +26,11 @@
 
 .narwhal.sash{background-image:url("seasonal/narwhal-sash.svg")}
 .narwhal.crown{background-image:url("seasonal/narwhal-crown.svg")}
+.narwhal.cake{height:178px;background-image:url("seasonal/narwhal-cake.svg");background-size:auto 162px}
 
 /* Holidays dress the header only. Dore Alley, Folsom and Halloween darken it, so they give way to Olympic Club orange (dress). */
 /* These are tall, so the header scrolls away with the page on every screen, as it always does on a phone. */
-:is(.trans-day,.lesbian,.bi,.rings,.dore,.folsom,.ribbon) header.top{position:relative}
+:is(.trans-day,.lesbian,.bi,.rings,.dore,.folsom,.ribbon,.birthday) header.top{position:relative}
 .rainbow header.top::after{content:"";display:block;height:10px}
 :is(.trans-day,.lesbian,.bi) header.top::after{content:"";display:block;height:50px}
 .trans-day header.top::after{background:linear-gradient(#5bcefa 20%,#f5a9b8 20% 40%,#fff 40% 60%,#f5a9b8 60% 80%,#5bcefa 80%)}
@@ -48,6 +49,13 @@
 .halloween header.top::after{background:url("seasonal/bats.svg") repeat-x center}
 .easter header.top::after{background:url("seasonal/eggs.svg") repeat-x center}
 .ribbon header.top::after{content:"";display:block;height:92px;background:url("seasonal/ribbon.svg") no-repeat center top}
+
+/* A player's birthday week: icing drips from the header onto the page. */
+.birthday header.top{border-bottom:0}
+.birthday header.top::after{content:"";display:block;height:46px;background:var(--bg) url("seasonal/icing.svg") repeat-x center top}
+/* In June both are rainbows. */
+.birthday.pride header.top::after{background-image:url("seasonal/icing-pride.svg")}
+.pride .narwhal.cake{background-image:url("seasonal/narwhal-cake-pride.svg")}
 
 /* The week after a first practice, pull to refresh is a narwhal. */
 .first-week .tide i{width:112px;background:url("seasonal/narwhal.svg") center/contain no-repeat;-webkit-mask:none;mask:none}

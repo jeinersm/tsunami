@@ -17,6 +17,7 @@ import {
   isAdmin,
   isCoachOnly,
   isIOS,
+  isMyBirthdayWeek,
   isPast,
   isStaff,
   isStaffRole,
@@ -248,7 +249,7 @@ function rememberGate(practices) {
     localStorage.setItem(GATE, JSON.stringify(gateDays));
   } catch { /* as above */ }
 }
-// Pride, Splish, Montreal, holidays, lifetime milestones and a first practice: their code and styles load only while one of
+// Pride, Splish, Montreal, holidays, lifetime milestones, a birthday week and a first practice: their code and styles load only while one of
 // them is on. HOLIDAYS is the days a holiday can fall on, Pacific time; seasonal.js knows which of them it is.
 const HOLIDAYS =
   /^(03-(1[6-9]|2.|3.)|04-..|05-([01].|2[0-8])|06-..|07-(19|2.|3.)|09-(1[7-9]|2.|3.)|10-(0.|1[0-4]|2[5-9]|3.)|11-(1[4-9]|2[05-9]|30)|12-01)$/;
@@ -257,7 +258,8 @@ function dressUp(gate) {
   if (S.seasonal) return S.seasonal.dress(gate);
   if (
     dressing || !S.session ||
-    !(S.season?.first || S.season?.lifetime || S.splish || HOLIDAYS.test(isoDay(S.now).slice(5)) ||
+    !(S.season?.first || S.season?.lifetime || S.splish || isMyBirthdayWeek() ||
+      HOLIDAYS.test(isoDay(S.now).slice(5)) ||
       S.tournaments?.some((t) => /montr[eé]al/i.test(t.name + t.pool_name)))
   ) return;
   dressing = import("./seasonal.js?v=__BUILD__").then(async (m) => {
