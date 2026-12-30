@@ -223,6 +223,12 @@ Migration from TeamUp
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early.
+- Free practice for coming back (James, Dec 30: built off, with settings, so the board and treasurer can choose; in
+  20270104020000; the `comeback_practice` switch). A player whose last practice was at least `settings.comeback_months`
+  ago (6) and who had been to at least `settings.comeback_min_practices` (1) can add one practice credit that never
+  expires, once per person or once after each break that long (`settings.comeback_repeat`). App and linked TeamUp
+  history count; events and no-shows don't. Not for a blocked player or one whose membership covers practices. The
+  Treasurer report counts it under Promotion, at the drop-in price.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
   answering In, because the club's USA Water Polo list can be out of date. The coach uses the tournament note to
   explain how players enter and include any event-specific instructions. The app leaves

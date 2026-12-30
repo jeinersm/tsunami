@@ -53,6 +53,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't read the file.… Nothing was changed. _(coach-usawp.js)_
 - CSV record … has a different number of fields than its header. _(csv.js)_
 - The CSV ends inside a quoted field. _(csv.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
@@ -270,7 +272,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter 0 to 336 hours. _(coach-cohorts.js)_
 - Pick one or more weekdays. _(coach-cohorts.js)_
 - practice… changed. _(coach-cohorts.js)_
-- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, practice-plan.js, practice-scheduling.js)_
+- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_
@@ -343,6 +345,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Added. It covers the next practice you sign up for. _(lifecycle.js)_
+- Enter 1 to 100 practices. _(lifecycle.js)_
+- Enter 1 to 60 months. _(lifecycle.js)_
 - Pause limits saved. _(lifecycle.js)_
 - Pause removed. _(lifecycle.js)_
 - Playing status set to Active. _(lifecycle.js)_

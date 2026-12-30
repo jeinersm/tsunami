@@ -123,4 +123,6 @@ rollback;
 
 \ir db/cohort_days.sql
 
+\ir db/free_practice_back.sql
+
 \echo ALL DB TESTS PASSED

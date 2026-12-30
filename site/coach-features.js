@@ -110,6 +110,13 @@ export const FEATURES = [
     about: "Shows players coming back after 90 days or a break what they need to do before they play again.",
   },
   {
+    key: "comeback_practice",
+    group: "Membership",
+    name: "Free practice for coming back",
+    about:
+      "Players who come back after a long break get one free practice. Set who qualifies below. Free practices players already have still work while this is off.",
+  },
+  {
     key: "waitlist_intake",
     group: "Community",
     name: "New player waitlist",

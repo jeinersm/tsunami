@@ -69,7 +69,7 @@ const imports = {
   "coach-focus.js": ["supabase-client.js", "view-helpers.js"],
   "events-view.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "volunteers.js": ["supabase-client.js", "view-helpers.js"],
-  "lifecycle.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": ["app-state.js", "new-players.js", "supabase-client.js", "view-helpers.js"],
   "tournament-extras.js": ["supabase-client.js", "view-helpers.js"],

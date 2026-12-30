@@ -824,6 +824,12 @@
       return { id: "pause-1", shift_days: 0, stripe_subscription_id: "sub_1" };
     },
     coach_set_pause_limits: () => null,
+    my_comeback_practice: () => F.comeback || null,
+    claim_comeback_practice: () => {
+      F.comeback = null;
+      return null;
+    },
+    coach_comeback_summary: () => F.comebackTotals || { given: 0, used: 0, value_cents: 0 },
     my_welcome_back: () => F.welcomeBack || null,
     // The new player waitlist (20270103010000_new_player_waitlist.sql).
     my_new_player_waitlist: () => F.newPlayer || null,
