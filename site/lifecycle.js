@@ -1,9 +1,10 @@
 // @ts-check
-// Pausing your own membership (Account page), and the two cards above the practices: coming back after a break, and a
-// new player's introduction. Each has a switch in Setup, Features (20261229160000_player_lifecycle.sql).
-import { ask, S } from "./app-state.js?v=__BUILD__";
-import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { explain, fill, h, loading, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+// Pausing your own membership (Account page), and the cards above the practices for coming back after a break. Each has a
+// switch in Setup, Features (20261229160000_player_lifecycle.sql).
+import { ask, featureOn, S } from "./app-state.js?v=__BUILD__";
+import { fieldError } from "./problems.js?v=__BUILD__";
+import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { explain, F, fill, h, loading, money, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 const DAY = 864e5;
@@ -69,7 +70,7 @@ export async function readMyPause(act) {
       h("h2", { text: "Pause membership" }),
       explain(
         "For " + o.min_days + " to " + o.max_days + " days, up to " + plural(o.per_year, "time") + " a year.",
-        "Practices on paused days aren't covered, and your next payment moves later by as many days. Start the pause before your next renewal.",
+        "Your membership doesn't cover practices on paused days. Your next payment moves later by the same number of days. Start the pause before your next renewal.",
       ),
       o.upcoming.length
         ? h(
@@ -107,7 +108,7 @@ export async function readMyPause(act) {
         ? h("button", {
           class: "linkish",
           text: "Update billing",
-          title: "Moves your next payment again if it didn't move",
+          title: "If your next payment date didn't move, tap this to try again",
           onclick: () =>
             act(async () => {
               await fn("pause-membership", { user_id: S.me.id });
@@ -199,72 +200,44 @@ function welcomeBack(back, act, render) {
   );
 }
 
-export const EXPERIENCE = {
-  new: "New to water polo",
-  swimmer: "Swimmer, new to water polo",
-  played: "Played before",
-  club: "Playing at another club",
-};
-
-let typed = null; // an introduction not saved yet, kept if saving fails
-function introCard(saved, act) {
-  const me = S.session?.user.id;
-  const v = (typed?.me === me && typed) || saved || { experience: "", swim_member: false, about: "" };
-  const experience = h(
-    "select",
-    {},
-    h("option", { value: "", text: "Choose one" }),
-    Object.entries(EXPERIENCE).map(([value, text]) => h("option", { value, text, selected: value === v.experience })),
-  );
-  const swim = h("input", { type: "checkbox", checked: v.swim_member });
-  const about = h("textarea", { maxLength: 500, rows: 3 });
-  about.value = v.about;
-  const keep = () => {
-    typed = { me, experience: experience.value, swim_member: swim.checked, about: about.value };
-  };
-  return h(
-    "details",
-    { class: "panel gaps", id: "intro", "data-k": "intro", oninput: keep },
-    h("summary", { text: saved ? "Your introduction" : "Introduce yourself to the club" }),
-    h("p", { class: "muted", text: "Admins read this so someone can say hello and answer questions." }),
-    field("Water polo experience", experience),
-    h("label", { class: "check" }, swim, h("span", { text: "I'm a Tsunami Swim member" })),
-    field("About you (optional)", about),
+// One free practice for coming back (20270104020000_free_practice_back.sql). It becomes a credit, so the cards below
+// show it as covered.
+const freePractice = (lastOn, act) =>
+  h(
+    "section",
+    { class: "first-steps", id: "free-practice" },
+    h("h3", { text: "Welcome back! Your first practice is on us" }),
+    h("p", {
+      text: "You last came on " +
+        F(Date.parse(lastOn + "T12:00:00Z"), { month: "long", day: "numeric", year: "numeric" }) +
+        ". Add your free practice, then sign up for any regular practice. It doesn't expire.",
+    }),
     h(
       "div",
       { class: "row end" },
       h("button", {
-        class: "btn",
-        text: saved ? "Save changes" : "Send introduction",
-        onclick: () =>
-          act(
-            () =>
-              rpc("save_my_intro", {
-                p_experience: experience.value || null,
-                p_swim_member: swim.checked,
-                p_about: about.value,
-              }).then(() => {
-                typed = null;
-              }),
-            "Introduction saved.",
-          ),
+        class: "btn sm",
+        text: "Add my free practice",
+        onclick: () => act(() => rpc("claim_comeback_practice"), "Added. It covers the next practice you sign up for."),
       }),
     ),
   );
-}
 
 // What shows above the practices. back stays set while the welcome back card is up, so its steps aren't listed twice.
-export async function readCards(act, render) {
-  const [back, intro] = await Promise.all([
-    hiddenLately() ? null : rpc("my_welcome_back"),
-    rpc("my_intro"),
+export async function readCards(act, render, settings) {
+  const [back, newPlayers, lastOn] = await Promise.all([
+    hiddenLately() || !featureOn("alumni_mode", settings) ? null : rpc("my_welcome_back"),
+    featureOn("waitlist_intake", settings)
+      ? import("./new-players.js?v=__BUILD__").then((m) => m.readNewPlayers(act)).catch(() => null)
+      : null,
+    featureOn("comeback_practice", settings) ? rpc("my_comeback_practice") : null,
   ]);
   const undone = back && (back.status !== "active" || Object.values(back.steps).includes(false));
   const cards = { back: undone ? back : null };
-  let introduction = null;
   cards.view = () => [
+    lastOn ? freePractice(lastOn, act) : null,
     cards.back ? welcomeBack(cards.back, act, render) : null,
-    intro?.show ? introduction ||= introCard(intro.intro, act) : null,
+    ...(newPlayers?.() || []),
   ];
   return cards;
 }
@@ -300,6 +273,96 @@ export function pauseLimits(settings, act) {
               }),
             "Pause limits saved.",
           ),
+      }),
+    ),
+  );
+}
+
+// Setup, for admins: who gets a free practice for coming back. Kept if the page draws itself again before saving.
+let comebackDraft = null;
+let comebackTotals = null;
+export function comebackPractice(settings, act) {
+  const v = comebackDraft ?? {
+    months: String(settings.comeback_months ?? 6),
+    before: String(settings.comeback_min_practices ?? 1),
+    repeat: settings.comeback_repeat || "once",
+  };
+  const number = (key, id, max) =>
+    h("input", {
+      id,
+      type: "number",
+      min: 1,
+      max,
+      value: v[key],
+      oninput: (e) => {
+        v[key] = e.target.value;
+        comebackDraft = v;
+      },
+    });
+  const repeat = h(
+    "select",
+    {
+      id: "c_comeback_repeat",
+      onchange: (e) => {
+        v.repeat = e.target.value;
+        comebackDraft = v;
+      },
+    },
+    [["once", "Once per person"], ["each_break", "Again after each break that long"]].map(([value, text]) =>
+      h("option", { value, text, selected: value === v.repeat })
+    ),
+  );
+  const totals = h("p", { class: "muted" });
+  const count = () => {
+    const t = comebackTotals;
+    totals.textContent = t
+      ? plural(t.given, "free practice") + " given so far, " + t.used + " used (" + money(t.value_cents) +
+        " at drop-in prices)."
+      : "Counting the free practices given so far…";
+  };
+  count();
+  rpc("coach_comeback_summary").then((t) => {
+    comebackTotals = t;
+    count();
+  }).catch(() => {});
+  return h(
+    "section",
+    { class: "panel", id: "comeback-setup" },
+    h("h2", { text: "Free practice for coming back" }),
+    explain(
+      featureOn("comeback_practice", settings)
+        ? "On. Players who qualify see it above the practices."
+        : "Off. Turn it on under Features when the club has agreed to it.",
+      "The free practice covers one regular practice and doesn't expire. It doesn't cover Olympic Club, bootcamps or events. Practices from TeamUp count once a player's TeamUp history is connected. Members and blocked players don't get one. The Treasurer report lists the ones used under Promotion.",
+    ),
+    h(
+      "div",
+      { class: "grid2" },
+      field("Months since their last practice", number("months", "c_comeback_months", 60)),
+      field("Practices they came to before", number("before", "c_comeback_before", 100)),
+    ),
+    field("How often", repeat),
+    totals,
+    h(
+      "div",
+      { class: "row end" },
+      h("button", {
+        class: "btn",
+        text: "Save who qualifies",
+        onclick: () =>
+          act(async () => {
+            const months = Math.round(+v.months), before = Math.round(+v.before);
+            if (!(months >= 1 && months <= 60)) throw fieldError("Enter 1 to 60 months.", "c_comeback_months");
+            if (!(before >= 1 && before <= 100)) throw fieldError("Enter 1 to 100 practices.", "c_comeback_before");
+            await q(
+              sb.from("settings").update({
+                comeback_months: months,
+                comeback_min_practices: before,
+                comeback_repeat: v.repeat,
+              }).eq("id", 1),
+            );
+            comebackDraft = null;
+          }, "Saved."),
       }),
     ),
   );
@@ -354,64 +417,3 @@ const accountToClear = (r, act) =>
         ),
     }),
   );
-
-// Members, for admins: new players' introductions, Tsunami Swim members first, then the longest waiting.
-let intros = null;
-export function introsPanel(act) {
-  const box = h("div", {});
-  const draw = () => {
-    const waiting = intros.filter((i) => !i.welcomed).length;
-    fill(
-      box,
-      h(
-        "details",
-        { class: "panel", id: "intros", "data-k": "intros" },
-        h("summary", { text: "New player introductions (" + waiting + ")" }),
-        intros.length ? null : h("p", { class: "empty", text: "No introductions yet." }),
-        h(
-          "div",
-          { class: "list" },
-          intros.map((i) =>
-            h(
-              "div",
-              { class: "li" },
-              h(
-                "div",
-                {},
-                h("b", { text: i.name }),
-                h("small", {
-                  text: [
-                    EXPERIENCE[i.experience],
-                    i.swim_member ? "Tsunami Swim member" : null,
-                    i.came ? "Has been to a practice" : null,
-                    "Sent " + day(i.sent_on),
-                  ].filter(Boolean).join(" · "),
-                }),
-                i.about ? h("p", { text: i.about }) : null,
-                i.email ? h("a", { class: "link", href: "mailto:" + i.email, text: i.email }) : null,
-              ),
-              h("button", {
-                class: "btn sm",
-                text: i.welcomed ? "Undo welcomed" : "Mark welcomed",
-                "aria-label": (i.welcomed ? "Undo welcomed: " : "Mark welcomed: ") + i.name,
-                onclick: () =>
-                  act(
-                    () => rpc("coach_welcome_intro", { p_user: i.user_id, p_welcomed: !i.welcomed }),
-                    i.welcomed ? "Moved back to new." : i.name + " is marked as welcomed.",
-                  ),
-              }),
-            )
-          ),
-        ),
-      ),
-    );
-  };
-  if (intros) draw();
-  rpc("coach_intros").then((rows) => {
-    const open = box.querySelector("details")?.open;
-    intros = rows;
-    draw();
-    if (open) box.querySelector("details").open = true;
-  }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
-  return box;
-}

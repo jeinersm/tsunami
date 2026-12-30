@@ -401,7 +401,7 @@ async function testLoadingAndInstall({ browser, base }) {
       t = await page(browser, base, clubNight(over), "#practices");
       await t.p.locator("#p-p-open").waitFor();
       look = await wears(t.p);
-      ok(!look.orange && look.words === "Practice signup" && look.bar === "#436e5b", "the usual colours on " + why);
+      ok(!look.orange && look.words === "Team app" && look.bar === "#436e5b", "the usual colours on " + why);
       await done(t);
     }
   }

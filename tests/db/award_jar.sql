@@ -1,5 +1,5 @@
--- The award jar: adding notes, who reads them and when, and when they are deleted (20270106060000).
-\i supabase/migrations/20270106060000_award_jar.sql
+-- The award jar: adding notes, who reads them and when, and when they are deleted (20270104080000).
+\i supabase/migrations/20270104080000_award_jar.sql
 begin;
 \set AJ_ADMIN f7400000-0000-0000-0000-000000000001
 \set AJ_COACH f7400000-0000-0000-0000-000000000002

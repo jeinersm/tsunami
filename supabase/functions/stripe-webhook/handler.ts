@@ -352,6 +352,14 @@ function invoiceIntent(inv: Stripe.Invoice): string | null {
   return idOf(x.payment_intent) ?? idOf(x.payments?.data?.[0]?.payment?.payment_intent) ?? null;
 }
 
+// The time the invoice paid for: its paid line that runs longest. A change of plan adds credit lines, which don't count.
+function invoicePeriod(inv: Stripe.Invoice): { start: string; end: string } | null {
+  const paid = (inv.lines?.data ?? []).filter((l) => l.amount > 0 && l.period?.start && l.period.end > l.period.start);
+  if (!paid.length) return null;
+  const { start, end } = paid.reduce((a, b) => (b.period.end > a.period.end ? b : a)).period;
+  return { start: new Date(start * 1000).toISOString(), end: new Date(end * 1000).toISOString() };
+}
+
 async function invoiceIntentOrRetrieve(inv: Stripe.Invoice, deps: Deps): Promise<string | null> {
   const fromEvent = invoiceIntent(inv);
   if (fromEvent) return fromEvent;
@@ -364,6 +372,7 @@ async function invoiceIntentOrRetrieve(inv: Stripe.Invoice, deps: Deps): Promise
 async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
   if (!inv.amount_paid || inv.amount_paid <= 0) return { ignored: "nothing paid" };
   const eventIntent = invoiceIntent(inv);
+  const period = invoicePeriod(inv);
   const invoiceArgs = {
     p_user: invoiceUser(inv),
     p_customer: idOf(inv.customer),
@@ -371,6 +380,8 @@ async function invoicePaid(inv: Stripe.Invoice, deps: Deps) {
     p_amount: inv.amount_paid,
     p_receipt: inv.hosted_invoice_url ?? null,
     p_description: inv.lines?.data?.[0]?.description ?? "Membership",
+    p_period_start: period?.start ?? null,
+    p_period_end: period?.end ?? null,
   };
   const res = await deps.rpc<{ ok: boolean }>("record_membership_invoice", {
     ...invoiceArgs,

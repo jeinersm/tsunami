@@ -2,7 +2,7 @@
 // Coach tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
-import { allRows, client as sb, rpc } from "./supabase-client.js?v=__BUILD__";
+import { allRows, client as sb, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   downloadCsv,
   dt,
@@ -108,8 +108,7 @@ export function createCoachTeamUp({
   const initialView = () => ({ filter: "look", query: "", report: null });
   let ui = initialView();
 
-  const stalled =
-    "The TeamUp publication worker is stalled. Your import is still queued. Contact an administrator before retrying.";
+  const stalled = "The TeamUp import is stuck. Your files are uploaded and waiting. Ask an admin before trying again.";
   const importMessage = (result) =>
     result.worker_stalled ? stalled : result.failure ||
       (result.status === "unavailable"
@@ -165,7 +164,7 @@ export function createCoachTeamUp({
       }));
       state.report = { files: report, sync: published.sync };
       say("");
-      toast("Published " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
+      toast("Imported " + report.map((r) => r.rows + " " + tuName(r.kind)).join(", ") + ".");
     };
     const awaitPublication = async () => {
       const first = await rpc("coach_teamup_import_publish", { p_run: runId }).catch((error) => {
@@ -175,16 +174,16 @@ export function createCoachTeamUp({
       if (first.status === "rejected") return first;
       if (first.published) return first;
       const deadline = Date.now() + 120000;
-      say("Publication is queued. Your current TeamUp data stays in place until all reports are ready…");
+      say("Waiting for the import to start. Your current TeamUp data stays until every report is ready…");
       while (Date.now() < deadline) {
         const progress = await rpc("coach_teamup_import_status", { p_run: runId });
         if (progress.status === "published") return progress;
         if (progress.status === "failed") return progress;
         if (progress.worker_stalled) throw new Error(stalled);
-        say("Waiting for atomic publication. Your current TeamUp data is unchanged…");
+        say("Still importing. Your current TeamUp data hasn't changed yet…");
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
-      throw new Error("Publication is still queued. Check the TeamUp import status before trying again.");
+      throw new Error("The import is still waiting. Tap Check import status before trying again.");
     };
     try {
       // The CSV reader loads only when someone uploads, so opening Coach tools fetches one file fewer.
@@ -217,7 +216,7 @@ export function createCoachTeamUp({
       keepRun(runId);
       for (const { file, kind, rows } of parsed) {
         for (let i = 0, chunk = 0; i < rows.length; i += 500, chunk++) {
-          say("Staging " + tuName(kind) + ": " + i + " of " + rows.length + " rows…");
+          say("Uploading " + tuName(kind) + ": " + i + " of " + rows.length + " rows…");
           await rpc("coach_teamup_import_chunk", {
             p_run: runId,
             p_kind: kind,
@@ -230,22 +229,22 @@ export function createCoachTeamUp({
       const summary = manifest.map((file) => tuName(file.kind) + " (" + file.row_count + " rows)").join(", ");
       const empty = manifest.some((file) => file.row_count === 0);
       const confirmed = await ask(
-        "Publish TeamUp reports?",
+        "Import these TeamUp reports?",
         summary + ". " +
-          (empty ? "An empty replacement report will clear its existing rows. " : "") +
-          "Publish these reports together?",
-        "Publish reports",
+          (empty ? "One of these reports is empty, so importing it deletes the rows you have for it now. " : "") +
+          "They replace the last upload of each report.",
+        "Import reports",
         true,
       );
       if (state !== ui) return;
       if (!confirmed) {
         await rpc("coach_teamup_import_fail", {
           p_run: runId,
-          p_error: "Publication canceled before any reports changed.",
+          p_error: "Import canceled. No reports changed.",
         });
         return;
       }
-      say("Validating and publishing all staged reports…");
+      say("Checking and importing the reports…");
       publishStarted = true;
       const result = await awaitPublication();
       if (result.published || result.status === "published") reportResult(result);
@@ -254,7 +253,7 @@ export function createCoachTeamUp({
           await rpc("coach_teamup_import_fail", { p_run: runId, p_error: result.failure }).catch(() => {});
         }
         say("");
-        toast(result.failure || "TeamUp publication failed. Check the TeamUp summary before trying again.", true);
+        toast(result.failure || "The TeamUp import failed. Check the TeamUp summary before trying again.", true);
       }
     } catch (e) {
       if (runId) {
@@ -263,7 +262,7 @@ export function createCoachTeamUp({
             () => {},
           );
           say("");
-          toast((e.message || "Import failed.") + " The live import wasn't changed.", true);
+          toast((e.message || "Import failed.") + " Your current TeamUp data hasn't changed.", true);
           return;
         }
         try {
@@ -275,14 +274,14 @@ export function createCoachTeamUp({
             toast(
               progress.worker_stalled
                 ? stalled
-                : "The import is still queued for atomic publication. Check TeamUp before trying again.",
+                : "The import is still waiting. Tap Check import status before trying again.",
               true,
             );
           } else if (progress.status === "failed") {
             say("");
             toast(
               progress.failure || e.message ||
-                "TeamUp publication failed. Check the TeamUp summary before trying again.",
+                "The TeamUp import failed. Check the TeamUp summary before trying again.",
               true,
             );
           } else {
@@ -290,11 +289,11 @@ export function createCoachTeamUp({
               () => {},
             );
             say("");
-            toast((e.message || "Import failed.") + " The live import wasn't changed.", true);
+            toast((e.message || "Import failed.") + " Your current TeamUp data hasn't changed.", true);
           }
         } catch (_) {
           say("");
-          toast("Couldn't confirm the import's status. Check the TeamUp summary before retrying.", true);
+          toast("Couldn't check whether the import finished. Check the TeamUp summary before trying again.", true);
         }
         return;
       }
@@ -370,6 +369,7 @@ export function createCoachTeamUp({
       const sorted = [...rows].sort((a, b) =>
         Number(b.needs_attention) - Number(a.needs_attention) || String(a.name).localeCompare(String(b.name))
       );
+      await logExport("renewal_handoff");
       downloadCsv(
         "sf-tsunami-renewal-handoff-" + isoDay(Date.now()) + ".csv",
         [
@@ -435,11 +435,11 @@ export function createCoachTeamUp({
           }),
           h("li", {
             text:
-              "Choose them all here at once. Each file replaces the earlier upload of the same report, so uploading again before switch-over day is safe.",
+              "Choose them all here at once. Each file replaces your last upload of the same report, so you can upload again any time before switch-over day.",
           }),
           h("li", {
             text:
-              "That's it. Anyone who signs up with the same email is connected to their history automatically, with their membership, packs and future bookings.",
+              "When someone signs up with the same email, the app connects their TeamUp history, membership, packs and future bookings.",
           }),
         ),
         h(
@@ -468,8 +468,8 @@ export function createCoachTeamUp({
           ? h("button", { class: "btn sm", text: "Check import status", disabled: isBusy(), onclick: checkImport })
           : null,
         explain(
-          "Cancel TeamUp's billing at switch-over to avoid double charges.",
-          "Do it on switch-over day, or members are charged by both systems. Imported data is only visible to coaches.",
+          "Cancel billing in TeamUp on switch-over day, or members are charged twice.",
+          "TeamUp keeps charging members until you cancel it there. Only coaches can see the data you import here.",
         ),
         rep
           ? h(
@@ -582,8 +582,8 @@ export function createCoachTeamUp({
         { class: "panel", id: "tu_handoff" },
         h("h2", { text: "Renewal handoff" }),
         explain(
-          "Who still has a TeamUp membership to stop.",
-          "Before switch-over: everyone with a TeamUp membership, when TeamUp would charge them next, how long their coverage lasts here, and which system should take their next charge. Use it to stop each TeamUp renewal so nobody is charged twice or loses paid coverage. Rows that need attention come first.",
+          "Everyone whose TeamUp membership still has to be stopped.",
+          "For each person you see when TeamUp would charge them next, how long they're covered here, and whether TeamUp or this app should take their next payment. Stop each renewal in TeamUp before the switch, so nobody pays twice. Rows that need attention come first.",
         ),
         h(
           "div",
@@ -678,7 +678,7 @@ export function createCoachTeamUp({
       h("h2", { text: "Possible duplicates" }),
       explain(
         "TeamUp records that may be the same person.",
-        "Merge combines their sessions, payments and memberships into one record; later uploads and sign-ups with either email go to it. Nothing is merged until you press Merge.",
+        "Merge puts their sessions, payments and memberships in one record. Later uploads and sign-ups with either email go to that record.",
       ),
       h(
         "div",

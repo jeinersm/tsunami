@@ -1,7 +1,7 @@
 // @ts-check
 // Season superlatives (#superlatives): the team votes for awards at the end of a season. Only players who say yes can be
 // voted for, and nobody sees who voted for whom. An admin switches this on in Setup, Features
-// (20270106050000_season_superlatives.sql).
+// (20270104070000_season_superlatives.sql).
 import { ask, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
@@ -216,7 +216,7 @@ function setup(feed, act) {
     h("h3", { text: closed ? "Reopen voting" : open ? "Change the vote" : "Start a vote" }),
     explain(
       "Players who say yes can be voted for. You share the results.",
-      "Everyone who has been to a practice can vote. The awards can change until the first vote, and the last day until you share the results. An award needs at least 2 votes for the same player. A tie goes to everyone in it.",
+      "Everyone who has been to a practice can vote. You can change the awards until the first vote, and the last day until you share the results. An award needs at least 2 votes for the same player. If players tie, they all win.",
     ),
     field(
       "Last day to vote",
@@ -271,7 +271,7 @@ function share(feed, act) {
     h("h3", { text: "Share the results" }),
     explain(
       "Only coaches see this until you share it.",
-      "Untick an award to leave it out. Sharing deletes the votes. A winner can still take their name off.",
+      "Uncheck an award to leave it out. Sharing deletes the votes. A winner can still take their name off.",
     ),
     won.length
       ? won.map((a, i) =>
