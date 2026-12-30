@@ -44,6 +44,9 @@ Dec 22, 2026, without changes to the wording.
 | `20261225160000_welcome_back.sql` | `my_season` also says when a player's last practice was over 60 days ago, so the site can welcome them back when they book again. |
 | `20261225210000_app_address.sql` | Links in emails and phone alerts use `https://app.tsunamipolo.org`, the app's address since the move from `signup.tsunamipolo.org`. |
 | `20261230020500_first_practice.sql` | `my_season` also says when a player has just been to their first practice, for a week. |
+| `20261231100000_practice_types.sql` | What kind of practice it is (`practices.types`), set by any coach with `coach_set_practice_types` and shown on the public schedule. |
+| `20261231110000_practice_reminders.sql` | A reminder the player's chosen number of hours before each practice (`profiles.practice_reminder_hours`), queued every 5 minutes by the `practice-reminders` job. |
+| `20261231120000_faster_waitlist.sql` | 15-minute waitlist turns in the last 3 hours, then first to claim in the last 30 minutes (`claim_open_spot`). The three times are in Setup. `expire-holds` runs every minute. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

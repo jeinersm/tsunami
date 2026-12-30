@@ -303,6 +303,31 @@ export const explain = (line, more) => [
   ),
 ];
 
+// What kind of practice it is; a coach can choose more than one (practices.types, in this order).
+export const PRACTICE_TYPES = {
+  foundations: "Foundations",
+  skills: "Skills",
+  conditioning: "Conditioning",
+  scrimmage: "Scrimmage",
+};
+// Choosing the types, for the practice form and the plan dialog. One or more, or none.
+/** @param {string[]} chosen */
+export function typePicker(chosen) {
+  const boxes = Object.entries(PRACTICE_TYPES).map(([value, name]) => {
+    const input = h("input", { type: "checkbox", value, checked: chosen.includes(value) });
+    return { value, input, label: h("label", { class: "check" }, input, h("span", { text: name })) };
+  });
+  return {
+    el: h(
+      "fieldset",
+      { class: "multi" },
+      h("legend", { text: "Practice type (choose any)" }),
+      h("div", { class: "two-up" }, boxes.map((b) => b.label)),
+    ),
+    value: () => boxes.filter((b) => b.input.checked).map((b) => b.value),
+  };
+}
+
 /** @typedef {{ act: (...args: any[]) => unknown, refresh: (...args: any[]) => unknown,
  * render: (...args: any[]) => unknown, account?: Record<string | symbol, any> }} AppContext */
 /** @type {Readonly<AppContext> | null} */

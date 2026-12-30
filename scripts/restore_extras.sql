@@ -30,7 +30,9 @@ do $$
 declare job record;
 begin
   for job in select * from (values
-    ('expire-holds', '*/5 * * * *', 'public.expire_holds()', 'select public.expire_holds()'),
+    ('expire-holds', '* * * * *', 'public.expire_holds()', 'select public.expire_holds()'),
+    ('practice-reminders', '*/5 * * * *', 'public.queue_practice_reminders()',
+      'select public.queue_practice_reminders()'),
     ('membership-reminders', '17 17 * * *', 'public.queue_membership_reminders()', 'select public.queue_membership_reminders()'),
     ('money-check', '23 11 * * *', 'public.request_money_check()', 'select public.request_money_check()'),
     ('push-alerts', '* * * * *', 'public.request_push_send()', 'select public.request_push_send()'),

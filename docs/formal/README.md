@@ -10,8 +10,8 @@ decisions. It distinguishes a hold that has just lapsed from one the database ha
 TLC check both a delivery that first processes the lapsed hold and a delivery that follows the worker or a new
 claim. Closing the practice or canceling an attempt prevents an open Checkout from reviving it.
 
-The model treats each database transaction on the practice as atomic. Clock rules, ineligible waitlist
-entries, credit and refund amounts, and lock ordering across practices are covered by the
+The model treats each database transaction on the practice as atomic. Clock rules (including the last 30 minutes, when an
+open spot goes to the first to claim it), ineligible waitlist entries, credit and refund amounts, and lock ordering across practices are covered by the
 [SQL and concurrency tests](../testing.md) and the [generated booking sequences](../booking-state-transitions.md#tests).
 
 ## Run the model

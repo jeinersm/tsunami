@@ -289,6 +289,20 @@
       Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null });
       return s;
     },
+    claim_open_spot: (a) => {
+      if (F.openSpot?.error) return { error: { message: F.openSpot.error } };
+      const s = F.tables.signups.find((x) => x.id === a.p_signup);
+      Object.assign(s, { status: "confirmed", paid_via: "membership" }, F.openSpot);
+      return s;
+    },
+    set_my_practice_reminder: ({ p_hours }) => {
+      F.tables.profiles.find((x) => x.id === F.signInAs).practice_reminder_hours = p_hours;
+      return null;
+    },
+    coach_set_practice_types: ({ p_practice, p_types }) => {
+      F.tables.practices.find((x) => x.id === p_practice).types = p_types;
+      return null;
+    },
     coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);

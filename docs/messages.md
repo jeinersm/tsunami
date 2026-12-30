@@ -231,11 +231,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - are on. _(account.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
+- Practice reminders are off. _(booking.js)_
 - Saving your spot… _(booking.js)_
 - Spot canceled. _(booking.js)_
 - Spot canceled. Your refund is on its way. _(booking.js)_
 - Spot canceled. … is on its way back to your card. _(booking.js)_
 - Switched to _(booking.js)_
+- You'll get a reminder … each practice. _(booking.js)_
 - You're checked in. Have a good …! _(booking.js)_
 - You're in (Complimentary). _(booking.js)_
 - You're in. _(booking.js)_

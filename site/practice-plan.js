@@ -2,12 +2,12 @@
 // Plan for tonight: one page with everything a coach planned for a practice,
 // and the dialog where the coach puts it together. Loaded when either opens. The database keeps the plan
 // (coach_save_plan) and says who sees what (my_plays); the sets and drills themselves are in swim-sets.js.
-import { ask, featureOn, isPast, isStaff, label, modal, S } from "./app-state.js?v=__BUILD__";
+import { ask, featureOn, isPast, isStaff, label, modal, S, typeNames } from "./app-state.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { STATUSES } from "./skills.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
-import { F, getAppCtx, h, whenText } from "./view-helpers.js?v=__BUILD__";
+import { F, getAppCtx, h, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
 
 const day = (p) => F(p.start, { weekday: "long", month: "short", day: "numeric" });
 const playsOf = (data, p) => (data.plans[p.id] || []).map((id) => data.plays.find((x) => x.id === id)).filter(Boolean);
@@ -36,6 +36,7 @@ export function planPage(act) {
     h("h2", { class: "page-title", text: "Practice plan" }),
     h("p", { class: "sub", text: label(p) + ", " + day(p) + ", " + whenText(p) }),
     p.cancelled ? h("div", { class: "banner bad", text: "This practice was canceled." }) : null,
+    p.types.length ? h("p", { class: "sub", id: "plan-types", text: typeNames(p).join(" · ") }) : null,
     info?.lead_name ? h("p", { class: "sub", id: "plan-lead", text: "Led by " + info.lead_name }) : null,
     info?.deck_notes ? h("div", { class: "msg info" }, h("b", { text: "At the pool" }), info.deck_notes) : null,
     info?.focus
@@ -193,12 +194,17 @@ export async function choosePlan(p, act) {
     open: !session && data.plays.length > 0,
   });
   const note = h("textarea", { id: "plan-note", rows: 2, maxLength: 500, value: session?.note || "" });
+  const types = p.kind === "practice" ? typePicker(p.types) : null;
   const now = () =>
-    JSON.stringify({ plays: plays.picked, sets: sets.picked, skills: focus.picked, note: note.value.trim() });
+    JSON.stringify({
+      types: types?.value(),
+      plan: { plays: plays.picked, sets: sets.picked, skills: focus.picked, note: note.value.trim() },
+    });
   const before = now();
   const close = modal([
     h("h3", { text: "Plan" }),
     h("p", { class: "muted", text: label(p) + ", " + day(p) }),
+    types?.el,
     h("label", { class: "f" }, "Note for players", note),
     focus.el,
     sets.el,
@@ -229,11 +235,17 @@ export async function choosePlan(p, act) {
         class: "btn primary",
         text: "Save plan",
         onclick: async () => {
-          const plan = JSON.parse(now());
+          const { types: kinds, plan } = JSON.parse(now());
           await act(
-            () => rpc("coach_save_plan", { p_practice: p.id, p_plan: plan }).then(() => close()),
+            async () => {
+              if (kinds && kinds.join() !== p.types.join()) {
+                await rpc("coach_set_practice_types", { p_practice: p.id, p_types: kinds });
+              }
+              await rpc("coach_save_plan", { p_practice: p.id, p_plan: plan });
+              close();
+            },
             () =>
-              plan.note || plan.plays.length || plan.sets.length || plan.skills.length
+              plan.note || plan.plays.length || plan.sets.length || plan.skills.length || kinds?.length
                 ? "Plan saved. Players see it on the practice."
                 : "Plan cleared.",
           );
