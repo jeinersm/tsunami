@@ -104,5 +104,6 @@ rollback;
 
 \ir db/tournament_payment_hold_release.sql
 \ir db/pool_closure_checklist.sql
+\ir db/access_log.sql
 
 \echo ALL DB TESTS PASSED

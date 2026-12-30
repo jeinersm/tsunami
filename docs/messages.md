@@ -161,7 +161,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Staff note saved. _(coach-members.js)_
 - Couldn't open the monthly focus. Try again. _(coach-practices.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
-- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js)_
+- Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js, staff-view.js)_
 - , … needing attention. _(coach-teamup.js)_
 - Choose only one … report at a time. Nothing was imported. _(coach-teamup.js)_
 - Couldn't confirm the import's status. Check the TeamUp summary before retrying. _(coach-teamup.js)_

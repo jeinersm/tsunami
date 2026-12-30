@@ -157,6 +157,10 @@ Migration from TeamUp
   settings, members list or practice changes. Checks: `is_admin()`, `is_staff()` (admin or coach); `is_coach()` is kept
   for the ~150 older checks and now means admin. Bootstrap the first admin in SQL: `update profiles set role='admin'
   where email='james@...';` then use `coach_set_role(email, role)` (admins only; the last admin can't be demoted).
+  There are only these two levels (James, Dec 28): officers fill in for each other, so no report is locked to a title.
+  Instead, Reports, Activity says who used what (20270102010000): who opened the Money or Treasurer report (once per 30
+  minutes for the same dates), downloaded members' details or copied their emails, and gave refunds. **Money and
+  downloads** shows only those. A file with members' details isn't saved unless its line is. Kept for two years.
   Both levels need two-step sign-in in the session (JWT `aal` = `aal2`); the Edge Functions treat every power as an
   admin power (`staffStatus` in `_shared/claims.ts`). Ship 023–026, the Edge Functions and the site together: an admin
   is refused by Edge Functions still checking for `coach`.

@@ -921,7 +921,12 @@
       (F.log = F.log || []).push(["activity", a]);
       return (F.activity || []).filter((r) => !a.p_user || r.subject_user === a.p_user).filter((r) =>
         !a.p_before || r.id < a.p_before
-      ).slice(0, a.p_limit || 200);
+      ).filter((r) => !a.p_sensitive || ["report_opened", "details_exported", "refund"].includes(r.action))
+        .slice(0, a.p_limit || 200);
+    },
+    staff_log_export: (a) => {
+      (F.log = F.log || []).push(["export", a]);
+      return null;
     },
     coach_owed: () => F.coachOwed || [],
     coach_add_player: (a) => {
