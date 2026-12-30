@@ -62,6 +62,12 @@ function pageName() {
   return [name || "A page", dialog && `with "${dialog}" open`].filter(Boolean).join(", ");
 }
 
+// In a picture of the whole page, what sticks to an edge of the screen would land in the middle, over the text, and
+// wherever a page that is still scrolling happens to be. So the header stays at the top and the menu bar at the bottom.
+const WHOLE_PAGE = `html{position:relative!important;min-height:100vh}
+  header.top,.ci-foot{position:static!important}
+  @media (max-width:560px){.primary-nav{position:absolute!important}}`;
+
 // scrolled: how far down the page to be, for a picture of what is on screen there instead of the whole page.
 async function photograph(page, folder, name, { scrolled = null } = {}) {
   fs.mkdirSync(folder, { recursive: true });
@@ -77,6 +83,8 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
     { timeout: 5000 },
   ).catch(() => {});
   fs.writeFileSync(path.join(folder, `${name}.page.txt`), await page.evaluate(pageName));
+  // An open dialog covers the screen, not the page, so then the picture is of the screen.
+  const whole = scrolled === null && !(await page.locator(".back").count());
   const before = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -86,11 +94,11 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
       await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), scrolled || 0);
       const picture = () =>
         page.screenshot({
-          fullPage: scrolled === null,
+          fullPage: whole,
           animations: "disabled",
           // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
           // of code, which move with any edit.
-          style: "#toast,#debug-panel{visibility:hidden!important}",
+          style: "#toast,#debug-panel{visibility:hidden!important}" + (whole ? WHOLE_PAGE : ""),
         });
       // Chromium sometimes takes the picture before it has drawn all of the page: a practice card came out blank, and
       // so did a table that scrolls sideways. A screen can also still be scrolling. So take it until two in a row match.
