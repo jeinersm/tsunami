@@ -68,7 +68,7 @@ export const FEATURES = [
     group: "Coaching",
     name: "Check-in radar",
     about:
-      "Lists players who used to come often and stopped, and new players who came once, so a coach can message them. Find it in the attendance report.",
+      "Lists players who used to come often and stopped, and new players who came once, so a coach can message them. People stay on the list for a year. Find it in the attendance report.",
   },
   {
     key: "referee_program",

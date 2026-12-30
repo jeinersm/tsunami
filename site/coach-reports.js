@@ -61,7 +61,7 @@ function monthMoneyStatus(checks, problems, now, failedAt) {
 }
 
 export function createCoachReports(
-  { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent, featureOn },
+  { act, ask, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent, featureOn },
 ) {
   let selectedView = "problems",
     period = "this_year",
@@ -767,7 +767,7 @@ export function createCoachReports(
     const wk = (d) =>
       new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     return [
-      radar?.radarPanel(report.quiet) || null,
+      radar?.radarPanel(report.quiet, act, ask) || null,
       h(
         "section",
         { class: "panel" },

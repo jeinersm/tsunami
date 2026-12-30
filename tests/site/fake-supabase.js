@@ -732,6 +732,22 @@
       F.tables.settings[0].features?.attrition_radar === false
         ? { error: { message: "Check-in radar is off." } }
         : F.radar || [],
+    // Remembering people for a year (20270103020000_checkin_radar_year.sql).
+    staff_mark_contacted: (a) => {
+      Object.assign(F.radar.find((r) => r.user_id === a.p_user), {
+        contacted_on: a.p_contacted ? "2026-12-20" : null,
+        contacted_by: a.p_contacted ? "Cody Coach" : null,
+      });
+      return null;
+    },
+    staff_set_no_check_ins: (a) => {
+      F.radar.find((r) => r.user_id === a.p_user).no_contact = a.p_no;
+      return null;
+    },
+    set_my_no_check_ins: ({ p_no }) => {
+      F.tables.profiles.find((x) => x.id === F.signInAs).no_check_ins = p_no ? "player" : null;
+      return null;
+    },
     staff_referees: () => F.referees || [],
     staff_set_referee: (a) => {
       F.referees = [...(F.referees || []).filter((r) => r.user_id !== a.p_user), {

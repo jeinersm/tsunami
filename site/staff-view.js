@@ -905,6 +905,7 @@ function createCoachTools(mods) {
 
   coachReports = mods.reports.createCoachReports({
     act,
+    ask,
     modal,
     render,
     refresh,
