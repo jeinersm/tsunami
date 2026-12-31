@@ -64,8 +64,8 @@ begin
     'select c.contacted_at, c.contacted_by, (select a.answer from public.player_contacts a'
       || ' where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null'
       || ' order by a.answered_at desc limit 1) as answer from');
-  if strpos(changed, 'answer text)') = 0 or strpos(changed, 'k.answer') = 0 then
-    or strpos(changed, 'as answer from') = 0
+  if strpos(changed, 'answer text)') = 0 or strpos(changed, 'k.answer') = 0
+      or strpos(changed, 'as answer from') = 0 then
     raise exception 'The check-in list was not found.';
   end if;
   drop function public.coach_checkin_radar();
