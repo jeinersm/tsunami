@@ -697,7 +697,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view === "body-care" ||
+    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view.startsWith("center-") ||
+    S.view === "two-seconds" || S.view === "body-care" ||
     S.view === "lessons"
   ) {
     render();
@@ -910,7 +911,21 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "goalie", "body-care", "lessons", "new-player"]
+      [
+        "training",
+        "plays",
+        "past-plans",
+        "skills",
+        "sets",
+        "at-home",
+        "goalie",
+        "center-forward",
+        "center-defender",
+        "two-seconds",
+        "body-care",
+        "lessons",
+        "new-player",
+      ]
         .includes(
           S.view,
         ),
@@ -979,6 +994,9 @@ const PRIDE_SCREENS = new Set([
   "sets",
   "at-home",
   "goalie",
+  "center-forward",
+  "center-defender",
+  "two-seconds",
   "body-care",
   "lessons",
   "new-player",
@@ -1070,9 +1088,16 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (["goalie", "body-care", "new-player"].includes(S.view) || (S.view === "lessons" && S.authKnown)) {
+  if (
+    ["goalie", "center-forward", "center-defender", "two-seconds", "body-care", "new-player"].includes(S.view) ||
+    (S.view === "lessons" && S.authKnown)
+  ) {
     const guide = S.view === "goalie"
       ? import("./goalie-guide.js?v=__BUILD__")
+      : S.view.startsWith("center-")
+      ? import("./center-guide.js?v=__BUILD__")
+      : S.view === "two-seconds"
+      ? import("./two-seconds.js?v=__BUILD__")
       : S.view === "new-player"
       ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
@@ -1556,6 +1581,9 @@ function route() {
       "sets",
       "at-home",
       "goalie",
+      "center-forward",
+      "center-defender",
+      "two-seconds",
       "body-care",
       "lessons",
       "news",

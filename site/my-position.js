@@ -1,0 +1,136 @@
+// @ts-check
+// Your position, at the top of Training: someone says once what they play, and Training opens with the guide, the plays
+// and the sets for it. Kept on this device, and changed or taken off right there. It isn't the list in Account that helps
+// make teams (positions.js).
+import { h, rowLinks } from "./view-helpers.js?v=__BUILD__";
+
+/** @typedef {{ id: string, name: string, rows: import("./view-helpers.js").RowLink[] }} Position */
+
+const plays = (/** @type {string} */ desc) => ({ href: "#plays", title: "Plays & quizzes", desc });
+const two = (/** @type {string} */ who, /** @type {string} */ desc) => ({
+  href: "#two-seconds/" + who,
+  title: "Two seconds",
+  desc,
+});
+const sets = { href: "#sets/comp", title: "Swim sets & drills", desc: "The Competitive sets, for sprints and legs" };
+const outside = [
+  two("outside", "Plays from the wings, the flats and the point"),
+  { href: "#lessons/pick", title: "Game lessons", desc: "Start with setting a pick" },
+];
+/** @type {Position[]} */
+export const POSITIONS = [
+  {
+    id: "forward",
+    name: "Center forward",
+    rows: [
+      {
+        href: "#center-forward",
+        title: "Center forward guide",
+        desc: "Hold the spot, pick the shot, earn the kickout",
+      },
+      two("forward", "Ten plays at center forward, against the clock"),
+      plays("You're 6 in these"),
+      sets,
+    ],
+  },
+  {
+    id: "defender",
+    name: "Center defender",
+    rows: [
+      { href: "#center-defender", title: "Center defender guide", desc: "Front, play behind, and stay in the game" },
+      two("defender", "Ten plays at center defender, against the clock"),
+      plays("You're X6 in these"),
+      sets,
+    ],
+  },
+  { id: "wing", name: "Wing", rows: [...outside, plays("You're 1 or 5 in these"), sets] },
+  { id: "flat", name: "Flat", rows: [...outside, plays("You're 2 or 4 in these"), sets] },
+  { id: "point", name: "Point", rows: [...outside, plays("You're 3 in these"), sets] },
+  {
+    id: "goalie",
+    name: "Goalie",
+    rows: [
+      { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
+      plays("You're G in these"),
+      { href: "#sets/goalie", title: "Swim sets & drills", desc: "The goalie sets: legs, jumps and passes" },
+    ],
+  },
+];
+
+const STORE = "tsunami.position";
+/** @returns {Position | undefined} */
+function chosen() {
+  try {
+    return POSITIONS.find((x) => x.id === localStorage.getItem(STORE));
+  } catch (_) {
+    return undefined;
+  }
+}
+
+/** The position goes above what to do today once there is one, and the question goes below it until then.
+ * @param {Element} today @param {boolean} isNew they haven't been to a practice yet, or aren't signed in */
+export function withPosition(today, isNew) {
+  const top = h("div", { id: "my-position" }), ask = h("div", { id: "ask-position" });
+  const root = h("div", { class: "row-groups" }, top, today, ask);
+  let now = chosen(), asking = false;
+  function pick(/** @type {Position | undefined} */ to) {
+    now = to;
+    asking = false;
+    try {
+      if (to) localStorage.setItem(STORE, to.id);
+      else localStorage.removeItem(STORE);
+    } catch (_) { /* no storage: it lasts until the page closes */ }
+    draw();
+    /** @type {HTMLElement} */ (root.querySelector(to ? "#my-position button" : "#ask-position button"))
+      ?.focus({ preventScroll: true });
+    if (to) scrollTo(0, 0);
+  }
+  const question = () =>
+    h(
+      "section",
+      { class: "panel" },
+      h("h3", { text: now ? "Change your position" : isNew ? "If you've played before" : "Your position" }),
+      h("p", { text: "Pick a position, and Training opens with the guides and plays for it." }),
+      h(
+        "div",
+        { class: "filters", role: "group", "aria-label": "Your position" },
+        POSITIONS.map((x) =>
+          h("button", {
+            class: "fchip",
+            text: x.name,
+            "aria-pressed": String(x.id === now?.id),
+            onclick: () => pick(x),
+          })
+        ),
+      ),
+      now && h(
+        "div",
+        { class: "row wrap" },
+        h("button", { class: "btn", text: "Keep " + now.name.toLowerCase(), onclick: () => pick(now) }),
+        h("button", { class: "btn", text: "Don't show a position", onclick: () => pick(undefined) }),
+      ),
+    );
+  function draw() {
+    top.replaceChildren(
+      ...(!now ? [] : asking ? [question()] : [h(
+        "section",
+        { class: "row-groups" },
+        ...rowLinks("Your position: " + now.name.toLowerCase(), now.rows),
+        h("button", {
+          class: "btn",
+          text: "Change your position",
+          onclick: () => {
+            asking = true;
+            draw();
+            /** @type {HTMLElement} */ (top.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
+          },
+        }),
+      )]),
+    );
+    top.hidden = !now;
+    ask.hidden = !!now;
+    ask.replaceChildren(...(now ? [] : [question()]));
+  }
+  draw();
+  return root;
+}
