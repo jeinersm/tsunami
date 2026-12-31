@@ -1,7 +1,7 @@
 // @ts-check
 // Past team news (#past-news): announcements whose last day is over, for anyone who can see team news. Loaded when it
 // opens. The PDC and admins also see the hidden ones here, and can hide, show or remove each one. The database leaves the
-// hidden ones out for players (past_team_news).
+// hidden ones out for players, and newsletters out for anyone who hasn't been to a practice (past_team_news).
 import { ask, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { hasWords, searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -37,10 +37,10 @@ export function pastNewsPage(act) {
   const list = () => {
     const found = posts.filter((n) => (!find.month || n.month === find.month) && hasWords(n.words, find.text));
     return [
-      h("p", { class: "muted", role: "status", text: found.length ? plural(found.length, "announcement") : "" }),
+      h("p", { class: "muted", role: "status", text: found.length ? plural(found.length, "post") : "" }),
       found.length
         ? h("div", { class: "list" }, found.map((n) => post(n, act)))
-        : h("div", { class: "empty" }, "No announcements match your search. ", clear()),
+        : h("div", { class: "empty" }, "Nothing matches your search. ", clear()),
     ];
   };
   const draw = () => redrawList("past-news-list", list);
@@ -82,7 +82,7 @@ export function pastNewsPage(act) {
     });
   return [
     ...top,
-    h("p", { class: "sub", text: "Look back at earlier announcements from the club." }),
+    h("p", { class: "sub", text: "Look back at earlier announcements and newsletters." }),
     h(
       "section",
       { class: "panel", id: "past-news-search" },
@@ -93,6 +93,20 @@ export function pastNewsPage(act) {
   ];
 }
 
+// A newsletter's text: # and ## start headings, - starts a list item, and every other line is a paragraph.
+function newsletterText(body) {
+  const out = [];
+  for (const line of body.split("\n").filter((l) => l.trim())) {
+    const [, mark, text] = line.match(/^(#{1,2}|-) (.*)$/) || [null, "", line];
+    if (mark !== "-") out.push(h(mark ? (mark === "#" ? "h3" : "h4") : "p", { text }));
+    else {
+      if (out.at(-1)?.tagName !== "UL") out.push(h("ul", null));
+      out.at(-1).append(h("li", { text }));
+    }
+  }
+  return out;
+}
+
 function post(n, act) {
   const keep = (on) =>
     act(
@@ -100,19 +114,36 @@ function post(n, act) {
       on ? "Players can see it now." : "Hidden from players.",
     );
   const remove = async () => {
-    if (await ask("Remove this announcement?", n.title + " will be deleted for everyone.", "Remove", true)) {
-      act(() => rpc("coach_remove_team_news", { p_id: n.id }), "Announcement removed.");
+    if (
+      await ask(
+        n.newsletter ? "Remove this newsletter?" : "Remove this announcement?",
+        n.title + " will be deleted for everyone.",
+        "Remove",
+        true,
+      )
+    ) {
+      act(
+        () => rpc("coach_remove_team_news", { p_id: n.id }),
+        n.newsletter ? "Newsletter removed." : "Announcement removed.",
+      );
     }
   };
   return h(
     "article",
     { class: "li", "data-k": "past-news:" + n.id },
-    h("b", { text: n.title }),
-    h("small", {
+    n.newsletter ? null : h("b", { text: n.title }),
+    n.newsletter ? null : h("small", {
       class: "muted",
       text: dayText(n.posted_on, { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
     }),
-    h("p", { text: n.body }),
+    n.newsletter
+      ? h(
+        "details",
+        { class: "newsletter" },
+        h("summary", { text: n.title }),
+        newsletterText(n.body),
+      )
+      : h("p", { text: n.body }),
     h(
       "div",
       { class: "row" },

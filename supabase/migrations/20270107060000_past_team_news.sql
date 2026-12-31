@@ -11,6 +11,16 @@ comment on column public.team_news.keep_after is
 comment on table public.team_news is
   'Club announcements. After expires_on they leave Team news, and Past team news lists them.';
 
+-- The monthly newsletters the board emailed are longer than an announcement and name many teammates. So only players
+-- who have been to a practice see them, as with past practice plans (James, Dec 31 2026). Their text can have headings
+-- (lines that start with # or ##) and lists (lines that start with -). They are added as content, not by a migration.
+alter table public.team_news add column newsletter boolean not null default false;
+alter table public.team_news drop constraint team_news_body_check;
+alter table public.team_news add constraint team_news_body_check
+  check (length(body) between 1 and case when newsletter then 20000 else 600 end);
+comment on column public.team_news.newsletter is
+  'A monthly newsletter, for players who have been to a practice. created_at is in its month.';
+
 drop function public.coach_post_team_news(text, text, date, text, text, date, boolean);
 create function public.coach_post_team_news(
   p_title text,
@@ -69,22 +79,23 @@ comment on function public.coach_post_team_news(text, text, date, text, text, da
 
 create function public.past_team_news() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare staff boolean := public.is_staff();
+declare staff boolean := public.is_staff(); member boolean := public.can_see_plays();
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title, 'body', x.body, 'link_url', x.link_url,
-      'link_label', x.link_label, 'posted_on', x.posted_on, 'hidden', not x.keep_after)
+      'link_label', x.link_label, 'posted_on', x.posted_on, 'hidden', not x.keep_after,
+      'newsletter', x.newsletter)
       order by x.posted_on desc, x.created_at desc, x.id desc)
     from (
       select n.*, greatest(n.starts_on, (n.created_at at time zone 'America/Los_Angeles')::date) as posted_on
       from public.team_news n
-      where n.expires_on < public.pacific_today() and (n.keep_after or staff)) x
+      where n.expires_on < public.pacific_today() and (n.keep_after or staff) and (member or not n.newsletter)) x
   ), '[]'::jsonb);
 end;
 $$;
 comment on function public.past_team_news() is
-  'Announcements whose last day is over, for anyone signed in. Only staff also get the hidden ones.';
+  'Announcements whose last day is over, for anyone signed in, and newsletters for who has been to a practice.';
 
 create function public.coach_keep_team_news(p_id uuid, p_keep boolean) returns void
 language plpgsql security definer set search_path = '' as $$

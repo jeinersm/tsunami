@@ -116,7 +116,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Past team news** (Training, Team news, Look back at past team news): an announcement moves there the day after its last
   day, and players can search it by word or month. Untick **Keep it in Past team news** when posting to leave one out. On
   that page, the PDC and admins can hide one, show it again or remove it. Keep out anything players shouldn't still read
-  months later, such as a door code or someone's phone number.
+  months later, such as a door code or someone's phone number. Monthly newsletters are on the same page, for
+  players who have been to a practice.
 - **Check-in radar** (top of the attendance report, for coaches and admins; its own switch): regulars who came at least
   8 times in 8 weeks and have been away for 30 days to a year, and newcomers who came once, 7 days to a year ago. A
   coach writes the message in their own email, then taps **Mark contacted** so the others see who wrote and when. **Don't

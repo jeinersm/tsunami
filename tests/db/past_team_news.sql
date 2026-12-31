@@ -46,10 +46,33 @@ select pg_temp.fails('past news: hiding one that is gone says so',
   format('select public.coach_keep_team_news(%L, false)', :'pn_gala'), 'Announcement not found');
 select pg_temp.as_user(:'PN_NEW');
 select pg_temp.chk('past news: staff can hide one, show one and remove one', pg_temp.past() = 'Archive lost towel');
+
+-- A newsletter: only for players who have been to a practice, and it can be longer than an announcement.
+reset role;
+\set PN_WAS 91aa0000-0000-0000-0000-0000000000a3
+select pg_temp.acct(:'PN_WAS', 'Wade', 'Was', date '1990-01-01');
+insert into public.practices (id, title, starts_at, ends_at, fee_cents) values
+  ('91aa0000-0000-0000-0000-0000000000b1', 'Archive pool', now() - interval '3 days', now() - interval '70 hours', 0);
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  ('91aa0000-0000-0000-0000-0000000000b1', :'PN_WAS', 'field', 'confirmed', 'free');
+insert into public.team_news (title, body, expires_on, created_at, newsletter) values
+  ('Archive newsletter', repeat('Long. ', 1000), :'pn_today'::date - 60, now() - interval '60 days', true);
+select pg_temp.fails('past news: an announcement keeps its length limit',
+  format('insert into public.team_news (title, body, expires_on) values (%L, repeat(%L, 601), %L)', 'A', 'x',
+    :'pn_today'), 'team_news_body_check', 'postgres');
+select pg_temp.as_user(:'PN_WAS');
+select pg_temp.chk('past news: a player who has been to a practice sees newsletters too',
+  pg_temp.past() = 'Archive lost towel, Archive newsletter');
+select pg_temp.as_user(:'PN_NEW');
+select pg_temp.chk('past news: someone with only an account doesn''t see newsletters',
+  pg_temp.past() = 'Archive lost towel');
+select pg_temp.as_user(:'PN_PDC');
+select pg_temp.chk('past news: staff see newsletters', pg_temp.past() like '%Archive newsletter');
+
 reset role;
 select public.prune_old_records();
 select pg_temp.chk('past news: the nightly cleanup leaves it alone, and hiding is logged',
-  (select count(*) from public.team_news where title like 'Archive%') = 2
+  (select count(*) from public.team_news where title like 'Archive%') = 3
   and exists (select 1 from public.activity_log where summary = 'Hid past team news from players: Archive mixer'));
 
 -- An announcement from before this migration has keep_after false; anything newer starts as true.

@@ -13070,17 +13070,18 @@ CREATE FUNCTION public.past_team_news() RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare staff boolean := public.is_staff();
+declare staff boolean := public.is_staff(); member boolean := public.can_see_plays();
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title, 'body', x.body, 'link_url', x.link_url,
-      'link_label', x.link_label, 'posted_on', x.posted_on, 'hidden', not x.keep_after)
+      'link_label', x.link_label, 'posted_on', x.posted_on, 'hidden', not x.keep_after,
+      'newsletter', x.newsletter)
       order by x.posted_on desc, x.created_at desc, x.id desc)
     from (
       select n.*, greatest(n.starts_on, (n.created_at at time zone 'America/Los_Angeles')::date) as posted_on
       from public.team_news n
-      where n.expires_on < public.pacific_today() and (n.keep_after or staff)) x
+      where n.expires_on < public.pacific_today() and (n.keep_after or staff) and (member or not n.newsletter)) x
   ), '[]'::jsonb);
 end;
 $$;
@@ -13089,7 +13090,7 @@ $$;
 -- Name: FUNCTION past_team_news(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.past_team_news() IS 'Announcements whose last day is over, for anyone signed in. Only staff also get the hidden ones.';
+COMMENT ON FUNCTION public.past_team_news() IS 'Announcements whose last day is over, for anyone signed in, and newsletters for who has been to a practice.';
 
 --
 -- Name: pause_my_membership(date, date); Type: FUNCTION; Schema: public; Owner: -
@@ -23014,7 +23015,12 @@ CREATE TABLE public.team_news (
     starts_on date,
     pinned boolean DEFAULT false NOT NULL,
     keep_after boolean DEFAULT true NOT NULL,
-    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <= 600))),
+    newsletter boolean DEFAULT false NOT NULL,
+    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <=
+CASE
+    WHEN newsletter THEN 20000
+    ELSE 600
+END))),
     CONSTRAINT team_news_dates_check CHECK (((starts_on IS NULL) OR (starts_on <= expires_on))),
     CONSTRAINT team_news_link_label_check CHECK (((link_label IS NULL) OR ((length(link_label) >= 1) AND (length(link_label) <= 60)))),
     CONSTRAINT team_news_link_url_check CHECK (((link_url IS NULL) OR ((link_url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(link_url) <= 400)))),
@@ -23032,6 +23038,12 @@ COMMENT ON TABLE public.team_news IS 'Club announcements. After expires_on they 
 --
 
 COMMENT ON COLUMN public.team_news.keep_after IS 'Whether players can still find it in Past team news once expires_on is over.';
+
+--
+-- Name: COLUMN team_news.newsletter; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.team_news.newsletter IS 'A monthly newsletter, for players who have been to a practice. created_at is in its month.';
 
 --
 -- Name: tournament_extras; Type: TABLE; Schema: public; Owner: -

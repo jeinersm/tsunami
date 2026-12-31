@@ -18,6 +18,15 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
       link_url: "https://www.tsunamipolo.org/pride",
       link_label: "Route",
     }),
+    post(
+      "n0",
+      "2026-06-01",
+      "June 2026 newsletter",
+      "Hello team!\n# Socials\n## Picnic\n- Bring snacks\n- Bring sun cream",
+      {
+        newsletter: true,
+      },
+    ),
     post("n1", "2026-06-02", "Lost towel", "It is blue.", { hidden: true }),
   ];
 
@@ -27,7 +36,7 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
   let posts = list.locator("article");
   await posts.first().waitFor();
   ok(
-    await posts.count() === 2 && /Wed, Jul 8, 2026 Bring a dish/.test(await flat(posts.first())) &&
+    await posts.count() === 3 && /Wed, Jul 8, 2026 Bring a dish/.test(await flat(posts.first())) &&
       await list.getByRole("button").count() === 0,
     "past news: Team news opens the list, the newest first, with nothing to change for a player",
   );
@@ -42,11 +51,19 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
     "past news: every word has to be in it, with or without accents",
   );
   await month.selectOption({ label: "June 2026" });
-  await list.getByText("No announcements match your search.").waitFor();
+  await list.getByText("Nothing matches your search.").waitFor();
   await list.getByRole("button", { name: "Clear search" }).click();
   ok(
-    await posts.count() === 2 && await search.inputValue() === "" && await month.inputValue() === "",
+    await posts.count() === 3 && await search.inputValue() === "" && await month.inputValue() === "",
     "past news: a word and a month have to match together, and clearing shows them all",
+  );
+  await search.fill("sun cream");
+  await list.getByText("June 2026 newsletter").click();
+  const letter = list.locator("details");
+  ok(
+    await posts.count() === 1 && await letter.locator("h3, h4").count() === 2 &&
+      await letter.locator("li").count() === 2,
+    "past news: a newsletter is found by its text, and opens with its headings and lists",
   );
   await done(t);
 
@@ -61,7 +78,7 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
   posts = t.p.locator("#past-news-list article");
   await posts.first().waitFor();
   ok(
-    await posts.count() === 3 && /Hidden from players/.test(await flat(posts.last())),
+    await posts.count() === 4 && /Hidden from players/.test(await flat(posts.last())),
     "past news: the PDC and admins also see what is hidden, marked",
   );
   await t.p.getByRole("button", { name: "Show to players: Lost towel" }).click();
@@ -71,7 +88,7 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
   await t.p.getByRole("button", { name: "Remove Lost towel" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
   await t.p.getByRole("button", { name: "Remove Lost towel" }).waitFor({ state: "detached" });
-  ok(await posts.count() === 2, "past news: they can hide one, show one, and remove one after a question");
+  ok(await posts.count() === 3, "past news: they can hide one, show one, and remove one after a question");
   await t.p.goto(base + "/#news");
   await t.p.getByLabel("Headline").fill("Door code");
   await t.p.getByLabel("Details").fill("Ask on deck.");

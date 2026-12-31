@@ -163,7 +163,8 @@ Migration from TeamUp
 - **Past team news** (`past_team_news`; James, Dec 31 2026): the day after an announcement's last day, it moves from Team
   news to Past team news, which anyone signed in can search. Whoever posts one can keep it out. The PDC and admins can
   hide one, show it again (`coach_keep_team_news`) or remove it for good. Nothing else deletes them. Announcements posted
-  before this existed stay hidden, because they were written to disappear.
+  before this existed stay hidden, because they were written to disappear. The same page has the board's monthly
+  newsletters, which name many teammates, so only players who have been to a practice see those.
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
