@@ -56,6 +56,7 @@ import {
   forgetPayLink,
   installButton,
   listenForInstall,
+  openHundred,
   openSeason,
   payFromLink,
   practicesView,
@@ -332,7 +333,6 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     teamupLinked,
     clubEvents,
     superlatives,
-    hundredth,
     afterPractice,
   ] = await Promise.all([
     rosterIds.length
@@ -357,9 +357,6 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     readClubEvents(settings),
     featureOn("superlatives", settings)
       ? import("./superlatives.js?v=__BUILD__").then((m) => m.readLine(render)).catch(() => null)
-      : null,
-    featureOn("hundredth_cap", settings)
-      ? import("./hundredth.js?v=__BUILD__").then((m) => m.readQuestion(act)).catch(() => null)
       : null,
     featureOn("after_practice", settings)
       ? import("./after-practice.js?v=__BUILD__").then((m) => m.readAfterPractice(act)).catch(() => null)
@@ -404,7 +401,6 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     ...clubEvents,
     lifecycle,
     superlatives,
-    hundredth,
     afterPractice,
     mine,
     prices: prices || {},
@@ -534,7 +530,6 @@ async function readExtras() {
   return Promise.all([
     read("self_service_pause", () => import("./lifecycle.js?v=__BUILD__").then((m) => m.readMyPause(act))),
     read("volunteer_ledger", () => import("./volunteers.js?v=__BUILD__").then((m) => m.readMyShifts(act))),
-    read("hundredth_cap", () => import("./hundredth.js?v=__BUILD__").then((m) => m.readChoice(act))),
   ]);
 }
 async function readTournamentScreen() {
@@ -1516,6 +1511,7 @@ function loadAccount() {
         isIOS,
         isStandalone,
         installButton,
+        openHundred,
         openSeason,
         vapidPublicKey: cfg.vapidPublicKey,
         minimumPassword: MIN_PASSWORD,

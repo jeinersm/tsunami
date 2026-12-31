@@ -170,13 +170,29 @@ rollback;
 \i supabase/migrations/20270106011000_neighbor_note.sql
 \ir db/neighbor_note.sql
 
-\ir db/hundredth_practice_cap.sql
+\i supabase/migrations/20270106012000_hundredth_practice_cap.sql
 
 \ir db/after_practice.sql
 
 \ir db/team_chat_link.sql
 
 \ir db/shared_practices.sql
+
+\ir db/tournament_first_games.sql
+
+-- ---- New-name day (20270106022000) ----
+\i supabase/migrations/20270106022000_new_name.sql
+\ir db/new_name.sql
+
+\i supabase/migrations/20270106023000_emergency_contact_note.sql
+\ir db/emergency_note.sql
+
+\i supabase/migrations/20270106024000_fifth_bug_hunt_fixes.sql
+\ir db/fifth_bug_hunt.sql
+
+\ir db/remove_hundredth_cap.sql
+
+\ir db/hundred_poster.sql
 
 -- ---- The sign-in sheet for a meeting (20270106170000) ----
 \ir db/meeting_sign_in.sql

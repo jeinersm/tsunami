@@ -626,6 +626,48 @@ async function testBooking({ browser, base }) {
     "...stays on Account, and opens the phone's share sheet",
   );
   await done(t);
+  // The poster for every 100 practices.
+  const hundred = {
+    practices: 100,
+    first_on: "2024-03-04",
+    since: false,
+    hours: 175,
+    about: false,
+    pool: "Martin Luther King Jr. Pool",
+  };
+  t = await page(browser, base, seasonOf({ hundred }));
+  await t.p.getByText("You've reached 100 practices. There's a poster for that.").waitFor();
+  await t.p.getByRole("button", { name: "See poster" }).click();
+  const poster = t.p.getByRole("dialog", { name: "Your 100 practices" });
+  await poster.getByRole("img").waitFor();
+  ok(
+    await poster.getByRole("img").getAttribute("aria-label") ===
+      "100 practices. First practice: March 4, 2024. Hours in the water: 175. " +
+        "Favorite pool: Martin Luther King Jr. Pool. Jamie R.",
+    "100 practices: the poster has the player's own numbers and name",
+  );
+  const saved = t.p.waitForEvent("download");
+  await poster.getByRole("button", { name: "Save image" }).click();
+  ok((await saved).suggestedFilename() === "tsunami-100-practices.png", "100 practices: the poster can be saved");
+  await poster.getByRole("button", { name: "Close" }).click();
+  ok(!await t.p.locator(".need.again").count(), "100 practices: once opened, the line leaves Practices");
+  await done(t);
+  t = await page(
+    browser,
+    base,
+    seasonOf({
+      hundred: { ...hundred, practices: 300, first_on: "2021-10-25", since: true, about: true, hours: 1510 },
+    }),
+    "#account",
+  );
+  await t.p.locator("#season").getByRole("button", { name: "See your poster" }).click();
+  ok(
+    await t.p.getByRole("dialog", { name: "Your 300 practices" }).getByRole("img").getAttribute("aria-label") ===
+      "300 practices since October 2021. Hours in the water: About 1,510. " +
+        "Favorite pool: Martin Luther King Jr. Pool. Jamie R.",
+    "100 practices: from Account, and since when for someone who was here when the records start",
+  );
+  await done(t);
   t = await page(browser, base, seasonOf({ recap: { ...recap, practices: 1, ready: false } }), "#account");
   const matching = t.p.locator("#season_match_on");
   ok(await matching.isChecked(), "practice matching starts on by default (opt-out)");
