@@ -260,7 +260,24 @@ async function testCheckIn({ browser, base }) {
       await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" }).first().isVisible(),
     "the emergency sheet opens with a tap-to-call number, and a coach can save it on this device",
   );
+  const noteBeforeNumber = (where) =>
+    where.innerText().then((text) =>
+      /Before you call: Knows me as Al\s+Emergency: Sam Park[^]*415-555-0111/.test(text)
+    );
+  ok(
+    await noteBeforeNumber(t.p.locator(".deck-ice")) &&
+      await t.p.evaluate(() =>
+        JSON.parse(localStorage.getItem("tsunami_deck_ice_p-now")).rows.some((r) =>
+          r.emergency_note === "Knows me as Al"
+        )
+      ),
+    "the emergency sheet and its saved copy say what to know before calling, above the number",
+  );
   await t.p.getByRole("button", { name: "Close", exact: true }).click();
+  await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
+  const more = t.p.locator('[data-k="ci:r-now"] .ci-more');
+  await more.waitFor();
+  ok(await noteBeforeNumber(more), "check-in: a player's details say what to know before calling, above the number");
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Account and receipts" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();

@@ -162,8 +162,6 @@ Migration from TeamUp
   Neither sees who wrote a note or when. Players see and remove only their own. Past
   years' notes are kept, and admins can look back at them (James, Dec 30). Closing an account deletes the notes that
   person wrote.
-  Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
-  notes after January 31, and closing an account deletes the notes that person wrote.
 - **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
   confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
   tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
@@ -181,6 +179,10 @@ Migration from TeamUp
 - **Good-neighbor note** (`practices.neighbor_note`): one line an admin writes on a practice, session or bootcamp about
   sharing the pool. Players with a spot see it on the card. What is true at every practice there goes in the pool's
   notes.
+- **A new name**: when a player changes the name they go by, it changes on every screen, in the coaches' activity log,
+  on saved voting lists (who could vote and the counts stay) and for Stripe's later receipts and invoices
+  (`sync-customer`). The TeamUp and USA Water Polo imports keep what those
+  services have, and emails already sent stay as they were.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
@@ -223,6 +225,9 @@ Migration from TeamUp
   only for practices that player is booked in, from 24 hours before the start to 24 hours after the end. Admins and the
   player always see them, and emergency contacts stay as they are. The offline check-in copy drops health notes once
   that window ends.
+- Emergency contact note (20270106023000): a player can say what to know before calling their emergency contact
+  (`emergency_note`, up to 300 characters). Coaches and admins see it wherever they see that phone number, and it is
+  erased with the rest when the account closes.
 - Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
   end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
@@ -263,9 +268,9 @@ Migration from TeamUp
   up. A paused membership still counts as current dues.
 - Voting rules are settings (James, Dec 30: built so the board can choose without new code; in 20270104030000). They
   start on the rules above: `voting_needs_usawp`, `voting_needs_code`, `voting_paused_counts`, `voting_comp_counts`,
-  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps the
-  names, counts and rules of that day, without addresses. A closed account's name becomes "Closed account" there. The
-  vote itself happens outside the app.
+  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps who
+  could vote, the counts and the rules of that day, without addresses. A new name replaces the old one there, and a
+  closed account's name becomes "Closed account". The vote itself happens outside the app.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
@@ -319,6 +324,9 @@ Migration from TeamUp
   allows at least three days from when the player got the spot. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that
   arrives for a spot the player no longer has goes back in full.
+- Tournament boarding pass (`site/boarding-pass.js`): a player with a spot, a published team and a cap number sees them on
+  a card, with their team's first game once a coach enters it (`coach_save_first_games`). The time is local to the
+  tournament, with no time zone. No pass while the player's payment is due or late.
 - Tournament cap numbers (James, Dec 23; built Dec 28 in 20261228180000): a coach asks for suggestions, changes anything
   and saves. Each team has its own set, and the database refuses a repeat on a team or a number that doesn't fit the
   position. Clashes go to the higher choice, then who said In first, then who attended the most sessions in the previous

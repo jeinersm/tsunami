@@ -85,6 +85,7 @@ erDiagram
   public__team_news
   public__tiers
   public__tournament_extras
+  public__tournament_first_games
   public__tournament_payments
   public__tournament_player_extras
   public__tournament_players
@@ -242,6 +243,7 @@ erDiagram
   public__profiles |o--o{ teamup__not_same : "decided_by"
   public__practices ||--o{ teamup__practice_times : "practice_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
+  public__tournaments ||--o{ public__tournament_first_games : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
   public__profiles ||--o{ public__tournament_payments : "user_id"
   public__profiles |o--o{ public__tournament_player_extras : "registered_by"
