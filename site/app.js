@@ -1069,9 +1069,11 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (S.view === "goalie" || S.view === "body-care" || (S.view === "lessons" && S.authKnown)) {
+  if (["goalie", "body-care", "new-player"].includes(S.view) || (S.view === "lessons" && S.authKnown)) {
     const guide = S.view === "goalie"
       ? import("./goalie-guide.js?v=__BUILD__")
+      : S.view === "new-player"
+      ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
       ? import("./game-lessons.js?v=__BUILD__")
       : import("./body-care.js?v=__BUILD__");
@@ -1083,12 +1085,6 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       fill(app, ...top(), page.view({ open, mark, act }));
       scrollTo(0, 0);
       if (moved) app.querySelector("h2")?.focus({ preventScroll: true });
-    });
-    return;
-  }
-  if (S.view === "new-player") {
-    import("./new-player.js?v=__BUILD__").then((np) => {
-      if (S.view === "new-player" && !$("#new-player")) fill(app, ...top(), ...np.newPlayerView());
     });
     return;
   }

@@ -536,3 +536,136 @@ export function bodySwimmer(first, onMove) {
   };
   return it;
 }
+
+// ---- The people in the new player guide ------------------------------------------------------------------------------
+
+/** Someone standing, with their arms as asked. at is how far to the side they stand.
+ * @param {(s: number, i: number) => number[][] | null} arm @param {number} time @param {number} at @param {Partial<Pose>} [more]
+ * @returns {Pose} */
+function standing(arm, time, at = 0, more = {}) {
+  const breath = sin(time / 900 + at),
+    side = (/** @type {number[][]} */ [[x, y, z], ...rest]) => [[x, y, z + at], ...rest];
+  return {
+    p: [0, 53.4, at],
+    root: [0, 0, 0, 0],
+    chest: [0, 0, 0],
+    head: [breath, sin(time / 1300 + at) * 3, 0, 0],
+    arch: [0],
+    shrug: [0, breath * 0.4],
+    arms: [1, -1].map((s, i) => side(arm(s, i) || [[5, 53, s * 17], [-1, 0, s * 0.4], [0.2, -1, 0], [0, 0, -s]])),
+    legs: [1, -1].map((s) => side([[-2, 4.5, s * 8.4], [1, 0.05, s * 0.2], [1, 0, s * 0.22]])),
+    ...more,
+  };
+}
+
+/** What the referee's arms do, over and over. @param {string} signal @param {number} time @returns {Pose} */
+function signalling(signal, time) {
+  const beat = sin(time / 260), go = still() ? 1 : min(1, max(0, (time % 2600) / 700 - 0.5));
+  if (signal === "exclusion") {
+    // At the player, then out to the side.
+    const a = mix([24, 74, 6], [5, 88, 43], go);
+    return standing((s) => s > 0 ? [a, [-0.4, -1, 0.3], mix([1, -0.3, 0], [0.1, 0.1, 1], go), [0, -1, 0]] : null, time);
+  }
+  if (signal === "penalty") {
+    return standing(
+      (s) => s > 0 ? [[5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0]] : null,
+      time,
+    );
+  }
+  if (signal === "goal") {
+    // To the middle of the pool, which is out past the picture's left.
+    return standing((s) => s > 0 ? [[25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]] : null, time);
+  }
+  if (signal === "timeout") {
+    return standing(
+      (s) =>
+        s > 0
+          ? [[19, 77, 9], [-0.3, -0.7, 1], [0, 0, -1], [0, -1, 0]]
+          : [[19, 64 + beat * 0.6, -1], [-0.3, -0.8, -1], [0, 1, 0], [0, 0, 1]],
+      time,
+    );
+  }
+  // A foul: one arm the way the ball goes next, the other to where it happened. A turnover is the same, the other way.
+  const way = signal === "turnover" ? -1 : 1;
+  const turned = (/** @type {number[][]} */ arm) => arm.map(([x, y, z]) => [x, y, z * way]);
+  return standing(
+    (s) =>
+      turned(
+        s === way
+          ? [[5, 88 + beat, 43], [-0.4, -1, 0.3], [0.1, 0.05, 1], [0, -1, 0]]
+          : [[17, 62, -30], [-0.4, 0.2, -1], [0.5, -0.8, -0.5], [0, 0, 1]],
+      ),
+    time,
+  );
+}
+
+/** A stage with people standing on the pool deck. @param {string} glow the circle behind them @param {number} zoom
+ * @param {(cam: import("./exercise-figure.js").Camera, time: number, ms: number) => void} people puts them in the picture */
+function deck(glow, zoom, people) {
+  const cam = camera([84, 5], zoom, 100, 106);
+  return stage((page, time, ms) => {
+    solid.clear();
+    for (
+      const [y, grow, color] of /** @type {[number, number, string][]} */ ([[-1.5, 4, "#4f9383"], [-0.5, 0, "#86c5b3"]])
+    ) {
+      solid.flat(
+        Array.from({ length: 40 }, (_, i) => {
+          const a = i / 20 * PI;
+          return /** @type {V} */ ([cos(a) * (26 + grow), y, sin(a) * (62 + grow)]);
+        }),
+        [0, 1, 0],
+        color,
+      );
+    }
+    const back = solid.used;
+    people(cam, time, ms);
+    show(page, solid, cam, back, back, blend(glow, "#ffffff", 0.7), EVERYWHERE);
+  });
+}
+const blinking = (/** @type {number} */ time, /** @type {number} */ from) => ({
+  blink: (time + from) % 3700 > 3580 ? 1 : 0,
+  time,
+});
+
+/** The referee, and a function to call with another signal: foul, turnover, exclusion, penalty, goal or timeout. @param {string} first */
+export function referee(first) {
+  const who = { ...CAST.honey, shirt: "#ffffff", pants: "#ffffff", trim: "#2c3870", socks: ["#ffffff"] };
+  const move = springy(signalling(first, 0), 11);
+  let signal = first;
+  const it = {
+    ...deck("#f0cb4b", 1.12, (cam, time, ms) => {
+      const b = bonesOf(move.go(signalling(signal, time), ms), who), c = headAt(b), o = b.skull;
+      player(solid, cam, b, who, "#2c3870", blinking(time, 900));
+      // The whistle, in their mouth the whole time.
+      const at = (/** @type {number[]} */ v) => plus(c, out(o, v));
+      solid.egg(at([12.6, -4.6, 0]), o, [2.6, 1.7, 1.5], GOLD, undefined, 14);
+      solid.egg(at([14.2, -5.4, 0]), o, [1.7, 1.7, 1.4], GOLD, undefined, 14);
+    }),
+    /** @param {string} to */
+    show(to) {
+      signal = to;
+      it.wake();
+    },
+  };
+  return it;
+}
+
+/** Two of the team saying hello. A third wouldn't fit in one picture: exercise-mesh.js holds 60,000 corners. */
+export function welcome() {
+  const team = /** @type {[Player, string, number, number][]} */ ([
+    [CAST.umber, "#f0cb4b", 25, 1],
+    [CAST.deep, "#f4682e", -25, -1],
+  ]);
+  return deck("#f07ab0", 1.12, (cam, time) => {
+    team.forEach(([who, color, at, side], n) => {
+      const wave = sin(time / 190 + n * 1.4) * 0.35;
+      const pose = standing(
+        (s) => s === side ? [[8, 101, s * 25 + wave * 7], [-0.4, -1, s], [0, 1, wave], [1, 0, 0]] : null,
+        time,
+        at,
+        { p: [0, 53.4 + abs(sin(time / 380 + n)) * 0.8, at] },
+      );
+      player(solid, cam, bonesOf(pose, who), who, color, blinking(time, n * 1100));
+    });
+  });
+}

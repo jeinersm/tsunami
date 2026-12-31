@@ -1,6 +1,6 @@
 // @ts-check
-// Pieces the training guides share (goalie-guide.js, body-care.js, game-lessons.js): the cover, the list of chapters, a page for one
-// chapter, and a quiz.
+// Pieces the training guides share (goalie-guide.js, body-care.js, game-lessons.js, new-player.js): the cover, the list of
+// chapters, a page for one chapter, and a quiz.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
@@ -97,13 +97,15 @@ export function guide({ id, name, cover, chapters, open, mark = () => null, more
 }
 
 /** Questions with one right answer each. @param {{ q: string, answers: string[], right: number, why: string }[]} questions
- * @param {(right: number) => string} ending @param {(right: number) => void} [finished] */
-export function quiz(questions, ending, finished) {
+ * @param {(right: number) => string} ending @param {(right: number) => void} [finished]
+ * @param {(at: number) => void} [asked] each time a question comes up, for a picture that goes with it */
+export function quiz(questions, ending, finished, asked) {
   let at = 0, right = 0;
   /** @type {number | null} */ let picked = null;
   const box = h("section", { class: "guide-quiz", "aria-label": "Quiz" });
   function draw(focus = "") {
     const ask = questions[at];
+    if (ask && picked == null) asked?.(at);
     if (!ask) {
       finished?.(right);
       fill(
@@ -174,10 +176,11 @@ export function readDone(store) {
     return [];
   }
 }
-/** @param {string} store @param {string} id */
-export function saveDone(store, id) {
+/** @param {string} store @param {string} id @param {boolean} [on] false takes it off again */
+export function saveDone(store, id, on = true) {
   try {
-    localStorage.setItem(store, JSON.stringify([...new Set([...readDone(store), id])]));
+    const rest = readDone(store).filter((x) => x !== id);
+    localStorage.setItem(store, JSON.stringify(on ? [...rest, id] : rest));
   } catch (_) { /* no storage: nothing is ticked */ }
 }
 

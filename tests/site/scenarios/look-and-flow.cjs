@@ -83,7 +83,7 @@ async function testLookAndFlow({ browser, base }) {
   );
   await t.p.getByRole("link", { name: /What happens at a first practice/ })
     .click();
-  await t.p.locator("#new-player").waitFor();
+  await t.p.locator('#guide[data-open="new-player/"]').waitFor();
   await done(t);
 
   // Team gathers what was in the account menu.

@@ -1,4 +1,4 @@
-/* The training guides (guide-parts.js, goalie-guide.js, body-care.js, game-lessons.js), loaded when one opens. */
+/* The training guides (guide-parts.js, goalie-guide.js, body-care.js, game-lessons.js, new-player.js), loaded when one opens. */
 .guide-page:not([hidden]){display:flex;flex-direction:column;gap:var(--sp-6)}
 .guide-page>.link{align-self:flex-start}
 .guide-big{font:500 var(--fs-5)/1.15 var(--display)}
@@ -50,3 +50,16 @@
 .score-codes{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-4) var(--sp-5);margin:0}
 .score-codes dt{font-weight:700}
 .score-codes dd{margin:0}
+.guide-one{align-self:stretch}
+.guide-night{list-style:none;margin:0;padding:0;display:grid}
+.guide-night li{position:relative;display:grid;gap:var(--sp-2);padding:0 0 var(--sp-7) var(--sp-7);border-left:3px solid var(--line);margin-left:var(--sp-4)}
+.guide-night li:last-child{border-color:transparent;padding-bottom:0}
+.guide-night li::before{content:"";position:absolute;left:-12px;top:0;width:21px;height:21px;border-radius:var(--r-pill);background:var(--buoy);border:3px solid var(--bg)}
+.guide-night small{color:var(--muted);font-weight:700}
+:is(.guide-night,.guide-says) p{margin:0}
+.guide-blow{align-items:center;gap:var(--sp-5)}
+.guide-card{display:grid;place-content:center;justify-items:center;gap:var(--sp-4);min-height:220px;padding:var(--sp-6);border:0;border-radius:var(--r-3);background:var(--panel);color:var(--panel-text);font:400 var(--fs-4)/1.4 var(--body);text-align:center;cursor:pointer}
+.guide-card b{font:500 var(--fs-6)/1.1 var(--display)}
+.guide-card.open b{font-size:var(--fs-5)}
+.guide-card small{color:var(--panel-muted)}
+.guide-pair{grid-template-columns:repeat(2,minmax(0,1fr))}

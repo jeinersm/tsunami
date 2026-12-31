@@ -20,6 +20,7 @@ const PAGES = [
   ["lessons/score-desk", "Training", "Game lessons", "Keep score at the desk"],
   ["body-care", "Training", "Training", "Body care"],
   ["new-player", "Training", "Training", "New player guide"],
+  ["new-player/whistles", "Training", "New player guide", "Whistles"],
   ["tournaments", "Tournaments", null, "Tournaments High Tide"],
   ["team", "Team", null, "Team The Current"],
   ["events", "Team", "Team", "Team events"],

@@ -43,7 +43,7 @@ export const HOW = {
     ],
     got: "you restart in about three seconds, and the ball reaches someone on your own team.",
     water: "drill-monkey",
-    see: [["#new-player", "New player guide", "What each whistle means"]],
+    see: [["#new-player/whistles", "Whistles", "New player guide"]],
   },
   "rec-passing": {
     how: [
@@ -93,7 +93,7 @@ export const HOW = {
       "6 meters: outside this line, a free throw can go straight at the goal. Goalies can use two hands only inside it.",
     ],
     got: "someone stops you anywhere in the pool and you can say which lines you're between.",
-    see: [["#new-player", "New player guide", "The pool, with every line on it"]],
+    see: [["#new-player/pool", "The pool", "New player guide"]],
   },
   "rec-desk": {
     how: [
@@ -103,7 +103,7 @@ export const HOW = {
     ],
     got: "the referee looks over and you've already written it down.",
     see: [
-      ["#new-player", "New player guide", "What each whistle means"],
+      ["#new-player/whistles", "Whistles", "New player guide"],
     ],
   },
   "int-dribbling": {

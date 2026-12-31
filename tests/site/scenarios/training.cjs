@@ -9,6 +9,7 @@ const { testCoachReads } = require("../coach-reads.cjs");
 const { testGuides } = require("../guides.cjs");
 const { testHomeTraining } = require("../home-training.cjs");
 const { testLessons } = require("../lessons.cjs");
+const { testNewPlayerGuide } = require("../new-player-guide.cjs");
 const { testPastNews } = require("../past-news.cjs");
 const { testPastPlans } = require("../past-plans.cjs");
 const { testPlan } = require("../plan.cjs");
@@ -28,6 +29,7 @@ async function testTraining({ browser, base }) {
   await testHomeTraining({ browser, base, page, done, ok, fixtures });
   await testGuides({ browser, base, page, done, ok, coachOnly });
   await testLessons({ browser, base, page, done, ok, coachOnly, fixtures, practice });
+  await testNewPlayerGuide({ browser, base, page, done, ok, coachOnly });
   await testCoachReads({ browser, base, page, done, ok, coachOnly, fixtures });
 }
 module.exports = { testTraining };
