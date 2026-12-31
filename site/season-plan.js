@@ -126,7 +126,7 @@ function monthPanel(m, act) {
       )
       : null,
     home.length ? h("p", {}, h("b", { text: "At home: " }), home.map((id) => EXERCISES[id].name).join(" and ")) : null,
-    m.note ? h("div", { class: "note" }, h("b", { text: "Note for coaches" }), m.note) : null,
+    m.note ? h("div", { class: "note" }, h("b", { text: "Note for the PDC and admins" }), m.note) : null,
   );
 }
 const skillLine = (title, text) => h("div", {}, h("b", { text: title }), h("small", { text }));
@@ -143,7 +143,7 @@ function editMonth(m, act) {
     m.skills,
     {
       most: 6,
-      hint: "Up to 6 skills. They come first when a coach plans a practice in " + name +
+      hint: "Up to 6 skills. They come first when someone plans a practice in " + name +
         ". Players get two at-home exercises that match.",
       open: true,
     },
@@ -163,7 +163,7 @@ function editMonth(m, act) {
     h(
       "label",
       { class: "f" },
-      "Note for coaches",
+      "Note for the PDC and admins",
       note,
       h("small", { class: "muted", text: "Players don't see this." }),
     ),

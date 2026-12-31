@@ -93,7 +93,7 @@ export function planPage(act) {
       })
       : null,
     empty ? h("div", { class: "empty", text: "No plan for this practice yet." }) : null,
-    session?.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), session.note) : null,
+    session?.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), session.note) : null,
     planned ? h("p", { class: "sub", id: "plan-minutes", text: plural(planned, "minute") + " planned" }) : null,
     skills.length
       ? h(

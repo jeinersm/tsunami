@@ -68,7 +68,7 @@ export function radarPanel(rows, act, ask) {
   const asked = async (r) => {
     const sure = await ask(
       "Did " + r.name + " ask not to be contacted?",
-      "Coaches will see them under Asked not to be contacted. Any coach can undo this.",
+      "They move to Asked not to be contacted. The PDC and admins can undo this.",
       "Don't contact them",
     );
     if (sure) noContact(r, true);
@@ -134,7 +134,7 @@ export function radarPanel(rows, act, ask) {
     h("h2", { text: "Check-in radar" }),
     explain(
       "Message players who have stopped coming.",
-      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. The app doesn't send anything. Email opens a message in your own mail with a first line you choose, and marks the player as contacted so another coach doesn't write too. The player can answer with one tap, and their answer shows here. The list leaves out players who have a spot coming up, are on a break, paused their membership or chose not to be contacted. Practices from TeamUp count up to the last import.",
+      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. The app doesn't send anything. Email opens a message in your own mail with a first line you choose, and marks the player as contacted so nobody else writes too. The player can answer with one tap, and their answer shows here. The list leaves out players who have a spot coming up, are on a break, paused their membership or chose not to be contacted. Practices from TeamUp count up to the last import.",
     ),
     rows
       ? [

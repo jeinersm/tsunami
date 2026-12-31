@@ -469,7 +469,7 @@ export function createCoachTeamUp({
           : null,
         explain(
           "Cancel billing in TeamUp on switch-over day, or members are charged twice.",
-          "TeamUp keeps charging members until you cancel it there. Only coaches can see the data you import here.",
+          "TeamUp keeps charging members until you cancel it there. Only admins can see the data you import here.",
         ),
         rep
           ? h(
@@ -755,9 +755,9 @@ export function createCoachTeamUp({
           "Connected to",
           x.linked_user
             ? (x.linked_name || "") + " · " + (x.linked_email || "") +
-              (x.linked_by_coach ? " (by a coach)" : " (automatically)")
+              (x.linked_by_coach ? " (by an admin)" : " (automatically)")
             : x.no_auto_link
-            ? "Nobody (a coach disconnected them)"
+            ? "Nobody (an admin disconnected them)"
             : "Nobody yet",
         ),
       ),

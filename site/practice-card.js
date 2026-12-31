@@ -8,6 +8,7 @@ import {
   checkinOpens,
   checkinShown,
   cohortDay,
+  contactBoard,
   full,
   hasTeams,
   heldNeedsPay,
@@ -170,7 +171,13 @@ function paidLine(s) {
       "div",
       { class: "msg warn" },
       h("b", { text: "You owe " + money(s.amount_cents) }),
-      "A coach added you, and you haven't paid yet. If you shouldn't owe this, ask a coach.",
+      h(
+        "span",
+        {},
+        "You were added to this practice and haven't paid yet. If you shouldn't owe this, ",
+        contactBoard(),
+        ".",
+      ),
       h("div", { class: "acts" }, payOwedButton()),
     );
   }
@@ -195,7 +202,7 @@ function paidLine(s) {
       h("b", { text: "Paid " + money(s.credit_cents) + " from your account credit ✓" }),
     );
   }
-  if (s.paid_via === "manual") return h("div", { class: "msg" }, h("b", { text: "Marked paid by a coach ✓" }));
+  if (s.paid_via === "manual") return h("div", { class: "msg" }, h("b", { text: "Marked as paid ✓" }));
   if (s.paid_via === "comp") return h("div", { class: "msg" }, h("b", { text: "Complimentary: free for you ✓" }));
   if (s.paid_via === "credit") return h("div", { class: "msg" }, h("b", { text: "Paid with a credit ✓" }));
   if (s.paid_via === "teamup") {
@@ -680,7 +687,7 @@ function planBlock(p) {
     "a",
     { class: "play-link plan-note", "data-k": "plan:" + p.id, href: "#plan/" + p.id },
     h("b", { text: today ? (evening ? "Plan for tonight" : "Plan for today") : "The plan" }),
-    (parts.length ? parts : ["Coach note"]).map((text) => h("small", { text })),
+    (parts.length ? parts : ["Practice note"]).map((text) => h("small", { text })),
   );
 }
 
@@ -709,7 +716,7 @@ export function card(p) {
       h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab }),
     ),
     tagsLine(p),
-    p.note ? h("div", { class: "note" }, h("b", { text: "Coach note" }), p.note) : null,
+    p.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), p.note) : null,
     planBlock(p),
     h(
       "div",
@@ -870,7 +877,7 @@ export function laterRow(p) {
   return shortCard(
     p,
     ["Opens in " + rel(opensFor(p)), ""],
-    "Signups open " + opensForMe(p) + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
+    "Signups open " + opensForMe(p) + dt(opensFor(p)) + "." + (p.note ? " Practice note: " + p.note : ""),
   );
 }
 export const canceledRow = (p) => shortCard(p, ["Canceled", "bad"], canceledLines(p));
@@ -903,7 +910,9 @@ function canceledLines(p) {
   }
   if (s.paid_via === "membership") out.push("The practice is back on your membership.");
   if (s.paid_via === "credit") out.push("Your credit is back.");
-  if (s.paid_via === "manual" && !s.owed_since) out.push("You paid the club directly, so ask a coach about a refund.");
+  if (s.paid_via === "manual" && !s.owed_since) {
+    out.push("You paid the club directly, so contact the board about a refund.");
+  }
   if (s.credit_cents > 0) out.push("Your " + money(s.credit_cents) + " of account credit is back.");
   return out;
 }

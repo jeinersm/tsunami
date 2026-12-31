@@ -126,6 +126,9 @@ export const FEATURE_DEFAULTS = Object.freeze({
   after_practice: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
+// "contact the board", linked to the form that reaches it when the form is on.
+export const contactBoard = () =>
+  featureOn("member_feedback") ? h("a", { href: "#feedback", text: "contact the board" }) : "contact the board";
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
@@ -488,7 +491,7 @@ export function reportProblem() {
         const about = window.TSUNAMI_ERRORS.about();
         const kept = await rpc("report_app_error", { p_kind: "note", p_message: text.value, p_place: "", ...about });
         close();
-        toast(kept ? "Thanks. The coaches can see it now." : "Too many reports today. Tell a coach instead.", !kept);
+        toast(kept ? "Thanks. App admins can see it now." : "Too many reports today. Try again tomorrow.", !kept);
       } catch (_) {
         send.disabled = false;
         showProblem("That didn't send. Check your connection and try again.");
@@ -501,7 +504,7 @@ export function reportProblem() {
     h("p", {
       class: "sub",
       text:
-        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
+        "App admins also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
     }),
     h(
       "div",

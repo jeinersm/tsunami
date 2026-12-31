@@ -93,7 +93,7 @@ export function cohortDaysPanel(settings, { act, radios }) {
     h("h2", { text: "Cohort days" }),
     explain(
       "Choose who can sign up when a practice is for one cohort.",
-      "Admins, the practice's lead and anyone invited to it can always sign up. A player with no cohort is treated like everyone outside the cohort. Coaches can still add walk-ins, and spots and waitlist places people already have stay theirs. Set a player's cohort on the Check-in screen.",
+      "Admins, the practice's lead and anyone invited to it can always sign up. A player with no cohort is treated like everyone outside the cohort. The PDC and admins can still add walk-ins, and spots and waitlist places people already have stay theirs. Set a player's cohort on the Check-in screen.",
     ),
     radios(
       "cohort_days",

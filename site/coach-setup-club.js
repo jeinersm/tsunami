@@ -264,7 +264,7 @@ export function createSetupClub({ act, modal, pname }) {
   function coachesPanel(profiles, waiting) {
     const staff = Object.values(profiles).filter((p) => p.role === "admin" || p.role === "coach")
       .sort((a, b) => (a.role === b.role ? pname(a.id).localeCompare(pname(b.id)) : a.role === "admin" ? -1 : 1));
-    const level = (r) => (r === "admin" ? "Admin" : "Coach");
+    const level = (r) => (r === "admin" ? "Admin" : "PDC");
     // Staff added by email before they have an account: the database applies the level once they confirm that email.
     const addStaff = () => {
       const v = { email: "", role: "coach" };
@@ -298,7 +298,7 @@ export function createSetupClub({ act, modal, pname }) {
                 v.role = e.target.value;
               },
             },
-            h("option", { value: "coach", text: "Coach: rosters, check-in and attendance", selected: true }),
+            h("option", { value: "coach", text: "PDC: rosters, check-in and attendance", selected: true }),
             h("option", { value: "admin", text: "Admin: everything, including payments and settings" }),
           ),
         ),
@@ -321,7 +321,7 @@ export function createSetupClub({ act, modal, pname }) {
                 (r) =>
                   r === "applied"
                     ? "Done. They see their tools after a refresh and two-step sign-in."
-                    : "Added. " + email + " becomes " + (v.role === "admin" ? "an admin" : "a coach") +
+                    : "Added. " + email + " gets " + (v.role === "admin" ? "admin" : "PDC") + " access" +
                       " after signing up and confirming that email.",
               );
             },
@@ -332,7 +332,7 @@ export function createSetupClub({ act, modal, pname }) {
     return h(
       "section",
       { class: "panel" },
-      h("h2", { text: "Coaches" }),
+      h("h2", { text: "Who has access" }),
       staff.length
         ? h(
           "div",
@@ -376,8 +376,8 @@ export function createSetupClub({ act, modal, pname }) {
         )
         : null,
       explain(
-        "Admins can do everything. Coaches manage rosters and check-in.",
-        "Coaches see rosters with phone, emergency contact and medical notes. They can mark no-shows and see attendance, but they can't see payments or change practices. To change someone's access, open them on the Members page. You can add staff by email before they have an account.",
+        "Admins can do everything. The PDC manages rosters and check-in.",
+        "PDC access is for the Player Development Committee. They see rosters with phone, emergency contact and medical notes. They can check people in and see attendance, run tournaments and report a pool closure, but they can't see payments or change practices. To change someone's access, open them on the Members page. You can add staff by email before they have an account.",
       ),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
     );

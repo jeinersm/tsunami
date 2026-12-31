@@ -820,7 +820,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         type: "text",
         maxLength: 300,
         value: step.say || "",
-        placeholder: "Short coaching note shown to players",
+        placeholder: "Short note shown to players",
         oninput: (e) => {
           step.say = e.target.value;
           touch();

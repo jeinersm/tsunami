@@ -270,7 +270,7 @@ function share(feed, act) {
     { class: "panel", id: "superlatives-share" },
     h("h3", { text: "Share the results" }),
     explain(
-      "Only coaches see this until you share it.",
+      "Only the PDC and admins see this until you share it.",
       "Uncheck an award to leave it out. Sharing deletes the votes. A winner can still take their name off.",
     ),
     won.length
@@ -309,7 +309,7 @@ export function superlativesPage(feed, act) {
       ? empty(feed.can_vote ? "There's no vote right now." : "This opens after your first practice.")
       : null,
     ...(phase === "open" && feed.can_vote ? ballot(feed, act) : []),
-    phase === "closed" && !staff ? empty("Voting has ended. A coach shares the results.") : null,
+    phase === "closed" && !staff ? empty("Voting has ended. The results will be shared soon.") : null,
     ...(phase === "shared" ? results(feed, act) : []),
     staff && phase === "closed" ? share(feed, act) : null,
     staff && phase === "open"

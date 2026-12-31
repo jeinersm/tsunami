@@ -724,7 +724,7 @@ function drawMe(updateInPlace = false) {
       h("span", {
         class: "tag" + (isStaffRole() ? " coach" : ""),
         text: isStaffRole()
-          ? (S.me.role === "admin" ? "Admin" : "Coach")
+          ? (S.me.role === "admin" ? "Admin" : "PDC")
           : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In"),
       }),
       "▾",

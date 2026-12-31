@@ -459,7 +459,7 @@ export function createAccount({
         "section",
         { class: "panel", id: "check-ins" },
         h("h2", { text: "Check-ins" }),
-        h("p", { class: "sub", text: "If you stop coming for a while, a coach may write to say hello." }),
+        h("p", { class: "sub", text: "If you stop coming for a while, someone from the team may write to say hello." }),
         h(
           "label",
           { class: "check" },
@@ -471,7 +471,7 @@ export function createAccount({
               event.target.blur();
               act(
                 () => rpc("set_my_no_check_ins", { p_no: no }),
-                no ? "Coaches won't write to you if you stop coming." : "Coaches can write to say hello.",
+                no ? "We won't write to you if you stop coming." : "We can write to say hello.",
               );
             },
           }),

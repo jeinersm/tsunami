@@ -41,7 +41,7 @@ export function later(draw, part = "lifecycle") {
 export const GRANT_REASONS = [
   ["scholarship", "Financial aid"],
   ["board_50", "Board member discount"],
-  ["coach", "Coach"],
+  ["coach", "PDC"],
   ["promo", "Promotion"],
   ["other", "Other"],
 ];
@@ -77,7 +77,7 @@ const memberStatus = (
 const SOURCE = {
   stripe: "pays through Stripe",
   once: "paid once",
-  coach: "given by a coach",
+  coach: "given by an admin",
   teamup: "carried over from TeamUp",
 };
 const CREDIT_KINDS = [["practice", "Practices"], ["bootcamp", "Bootcamps"], ["olympic_club", "Olympic Club"], [
@@ -161,7 +161,7 @@ export function createCoachMembers({
               m.role === "admin"
                 ? h("span", { class: "chip blue", text: "Admin" })
                 : m.role === "coach"
-                ? h("span", { class: "chip blue", text: "Coach" })
+                ? h("span", { class: "chip blue", text: "PDC" })
                 : null,
               !m.agreements_ok ? h("span", { class: "chip warn", text: "Pending" }) : null,
               h("small", {
@@ -310,7 +310,7 @@ export function createCoachMembers({
         h(
           "label",
           { class: "f" },
-          "Staff note (only coaches and admins see it)",
+          "Staff note (only the PDC and admins see it)",
           h("textarea", {
             id: "sn_note",
             rows: 2,
@@ -542,7 +542,7 @@ export function createCoachMembers({
         h(
           "label",
           { class: "f" },
-          "Reason, for coaches (optional)",
+          "Reason, for other admins (optional)",
           h("input", {
             id: "block_note",
             value: g.blockNote,
@@ -959,8 +959,7 @@ export function createCoachMembers({
             h("h4", { text: "Complimentary" }),
             h("p", {
               class: "muted",
-              text:
-                "Free practices, Olympic Club and bootcamps for someone on financial aid. Only coaches can give it.",
+              text: "Free practices, Olympic Club and bootcamps for someone on financial aid. Only admins can give it.",
             }),
             grantReasonField("", (x) => {
               g.compReason = x;
@@ -1220,7 +1219,7 @@ export function createCoachMembers({
                   },
                   h("option", {
                     value: "",
-                    text: "Automatic (now " + (m.tier_set ? "set by a coach" : m.tier_name) + ")",
+                    text: "Automatic (now " + (m.tier_set ? "set by an admin" : m.tier_name) + ")",
                     selected: !v.tier,
                   }),
                   tiers.map((t) => h("option", { value: t.id, text: t.name, selected: v.tier === t.id })),
@@ -1244,7 +1243,7 @@ export function createCoachMembers({
               ? h(
                 "label",
                 { class: "f" },
-                "Note for coaches",
+                "Note for other admins",
                 h("input", {
                   id: "t_note",
                   value: v.note,
@@ -1279,7 +1278,7 @@ export function createCoachMembers({
         ),
         row(
           "Staff access",
-          m.role === "admin" ? "Admin" : m.role === "coach" ? "Coach" : "Player, no staff access",
+          m.role === "admin" ? "Admin" : m.role === "coach" ? "PDC" : "Player, no staff access",
           [
             h(
               "label",
@@ -1300,9 +1299,9 @@ export function createCoachMembers({
                         "Make admin",
                       ],
                       coach: [
-                        "Make " + name + " a coach?",
-                        "Coaches see rosters with phone, emergency contact and medical notes, mark no-shows and see attendance. They can't see payments or change practices.",
-                        "Make coach",
+                        "Give " + name + " PDC access?",
+                        "This is for the Player Development Committee (PDC). They see rosters with phone, emergency contact and medical notes, check people in and see attendance. They can also run tournaments and report a pool closure. They can't see payments or change practices.",
+                        "Give access",
                       ],
                       player: [
                         "Remove staff access from " + name + "?",
@@ -1324,7 +1323,7 @@ export function createCoachMembers({
                     );
                   },
                 },
-                [["player", "Player"], ["coach", "Coach (attendance)"], ["admin", "Admin (everything)"]].map(([v, t]) =>
+                [["player", "Player"], ["coach", "PDC (attendance)"], ["admin", "Admin (everything)"]].map(([v, t]) =>
                   h("option", { value: v, text: t, selected: (m.role || "player") === v })
                 ),
               ),
@@ -1335,7 +1334,7 @@ export function createCoachMembers({
               h("a", {
                 href: "#coach/reports",
                 class: "btn sm ghost",
-                text: "What coaches changed for " + (m.first_name || "them"),
+                text: "What was changed for " + (m.first_name || "them"),
                 onclick: () => {
                   close();
                   openActivity(m.id, name);

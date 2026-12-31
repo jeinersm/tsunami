@@ -48,7 +48,10 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
   async function addCode(text) {
     const r = await rpc("set_my_discount_code", { p_code: text });
     if (!r || !r.ok) {
-      throw fieldError((r && r.message) || "That code didn't work. Check the spelling, or ask a coach.", "code_input");
+      throw fieldError(
+        (r && r.message) || "That code didn't work. Check the spelling, or contact the board.",
+        "code_input",
+      );
     }
     ui().codeText = "";
     return "Code " + r.code.code + " added: " + codeWhat(r.code) + ".";
@@ -173,7 +176,7 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
       kids.push(
         h("div", {
           class: "banner bad",
-          text: "You can't sign up right now. Talk to a coach for help.",
+          text: "You can't sign up right now. Contact the board for help.",
         }),
       );
     }

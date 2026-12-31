@@ -80,7 +80,7 @@ async function startEnroll() {
   }
   const { data, error } = await sb.auth.mfa.enroll({
     factorType: "totp",
-    friendlyName: "SF Tsunami coach " + new Date().toISOString().slice(0, 16),
+    friendlyName: "SF Tsunami " + new Date().toISOString().slice(0, 16),
   });
   if (error) throw new Error(error.message);
   S.mfa.enrolling = { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };

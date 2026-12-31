@@ -33,7 +33,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
         : t.auto === "member"
         ? "automatic with a membership"
         : "",
-    ].filter(Boolean).join(" · ") || "Set by a coach";
+    ].filter(Boolean).join(" · ") || "Set by an admin";
   }
   function tiersPanel(tiers) {
     const edit = (t) => {
@@ -67,7 +67,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
       const close = modal([
         h("h3", { text: t ? "Edit tier" : "Add tier" }),
         inp("Name", "name"),
-        inp("What it is for (coaches see this)", "note"),
+        inp("What it is for (admins see this)", "note"),
         h(
           "label",
           { class: "check" },
@@ -90,8 +90,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
           ? h("p", {
             class: "muted",
             text: t.auto === "member"
-              ? "Everyone with a paid membership is on this tier unless a coach sets another. Their included practices come from their membership."
-              : "Everyone without a membership is on this tier unless a coach sets another.",
+              ? "Everyone with a paid membership is on this tier unless an admin sets another. Their included practices come from their membership."
+              : "Everyone without a membership is on this tier unless an admin sets another.",
           })
           : null,
         h(
@@ -296,7 +296,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
                   {},
                   h("b", { text: pl.name + " · free" }),
                   h("small", {
-                    text: "Given by a coach on the Members page · " + planCovers(pl) +
+                    text: "Given by an admin on the Members page · " + planCovers(pl) +
                       ", Olympic Club and bootcamps · not for sale",
                   }),
                 ),
@@ -470,7 +470,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
           )
         ),
       ),
-      inp("Note for coaches (who it is for)", "note", { id: "cd_note" }),
+      inp("Note for admins (who it is for)", "note", { id: "cd_note" }),
       grantReasonField(v.reason, (x) => {
         v.reason = x;
       }, "cd_reason"),
