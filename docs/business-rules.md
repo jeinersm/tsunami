@@ -138,7 +138,13 @@ Migration from TeamUp
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
-  for a skill at least 5 of them have rated.
+  for a skill at least 5 of them have rated. `month_focus` gives anyone signed in this month's focus and skills, without
+  the note, for the two matching exercises in the at-home program.
+- **Read by a coach** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
+  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Read by a Tsunami coach".
+  The database keeps a fingerprint of the text (`site/coach-reads.js`), so the mark goes away when the text changes. Plans
+  a coach wrote have no mark, and neither does the section for trans and nonbinary players, which a clinician and
+  teammates should read.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.

@@ -1,0 +1,505 @@
+// Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
+// scenarios/training.cjs.
+async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
+  let t = await page(browser, base, {}, "#at-home");
+  const home = t.p.locator("#at-home");
+  await home.waitFor();
+  const press = (name) => home.getByRole("button", { name, exact: true }).first().click();
+  const saved = () => t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")));
+
+  // The content fits together: every exercise in the program is written, drawn and used.
+  const gaps = await t.p.evaluate(async () => {
+    const [x, art, w, c, pics, m, d] = await Promise.all(
+      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters", "home-music", "home-today"]
+        .map((f) => import(`/${f}.js?v=__BUILD__`)),
+    );
+    const bad = [], used = new Set();
+    for (let week = 1; week <= 12; week++) {
+      for (const day of ["a", "b", "c"]) {
+        for (const goalie of [false, true]) {
+          for (const [short, ball] of [[false, true], [true, true], [false, false]]) {
+            const plan = x.session(week, day, { short, ball, goalie });
+            for (const item of plan.parts.flatMap((p) => p.items)) {
+              used.add(item.id);
+              if (!x.EXERCISES[item.id]) bad.push("no exercise " + item.id);
+            }
+            if (!ball && plan.parts.some((p) => p.items.some((i) => x.EXERCISES[i.id].kit?.startsWith("Ball")))) {
+              bad.push("needs a ball: week " + week + day);
+            }
+            const list = w.steps(plan);
+            if (list[0].kind !== "work" || list.at(-1).kind !== "work") bad.push("starts or ends on a rest");
+            if (list.some((s) => /second|minute/.test(s.amount) && !s.seconds)) bad.push("no clock: " + week + day);
+            if (!(plan.minutes >= 10 && plan.minutes <= 60)) bad.push(week + day + " takes " + plan.minutes);
+          }
+        }
+      }
+    }
+    // Every class runs on the clock from start to finish, and its drawings need nothing the program doesn't explain.
+    for (const cls of c.CLASSES) {
+      const beats = c.timeline(cls), minutes = c.classMinutes(cls);
+      for (const b of beats) used.add(b.id);
+      for (const b of cls.blocks) for (const id of b.stations) if (!x.EXERCISES[id]) bad.push("no exercise " + id);
+      if (beats[0].kind !== "ready" || beats.at(-1).kind !== "work") bad.push(cls.name + " starts or ends wrong");
+      if (beats.some((b) => !(b.seconds >= 10))) bad.push(cls.name + " has no time for something");
+      if (!(minutes >= 10 && minutes <= 45)) bad.push(cls.name + " takes " + minutes);
+      if (!pics.poster(cls.id).children.length) bad.push(cls.name + " has no poster");
+      if (m.MUSIC[cls.id]?.map((p) => p.app).join() !== "Spotify,Apple Music") bad.push(cls.name + " has no music");
+      const counted = beats.filter((b) => b.count);
+      if (counted.length !== (cls.count ? 1 : 0) || counted.some((b) => b.kind !== "work" || b.id !== cls.count.id)) {
+        bad.push(cls.name + " has no round to count");
+      }
+      if (cls.easy && beats.some((b) => ["run", "jacks", "climbers", "sideHops", "skater", "sprawl"].includes(b.id))) {
+        bad.push(cls.name + " says no jumping");
+      }
+    }
+    // The ski plan: Bunny Slope first, never two days in a row, nothing hard in the last two days.
+    const plan = c.skiPlan("2027-01-01", "2027-01-12", 0).map((p) => p.on.slice(8) + p.id).join(" ");
+    if (plan !== "01bunny 03chair 05powder 07moguls 09powder 11apres") bad.push("ski plan: " + plan);
+    if (c.skiPlan("2027-01-01", "2027-01-02", 0).map((p) => p.id).join() !== "apres") bad.push("ski plan too close");
+    if (c.skiPlan("2027-01-03", "2027-01-02", 0).length) bad.push("ski plan after the trip");
+    // The team's trip is everyone's, except for someone with their own dates or who isn't going, and it ends.
+    const trip = (now, own) => c.nextTrip(now, own)?.start || "";
+    const { start, end } = c.TEAM_TRIP;
+    if (trip(end, "") !== start || trip("2027-03-15", "") || trip("2027-01-01", "none")) bad.push("team ski trip");
+    if (trip("2027-01-20", "2027-01-12") !== "2027-01-12") bad.push("their own ski trip");
+    if (trip("2027-01-22", "2027-01-12") !== start) bad.push("the team trip after their own");
+    // Everyone's class each week gets harder, and stops when people's own plans start.
+    const together = ["2027-01-08", "2027-01-18", "2027-01-31", "2027-02-01", "2027-02-13", "2027-02-14"]
+      .map((on) => d.teamClass(on, start)?.id || "").join(" ");
+    if (together !== "bunny chair powder moguls diamond ") bad.push("the class everyone does: " + together);
+    // What the card on Training says, from the practice someone booked down to something for a first day.
+    const says = (now, log = [], pool = {}, trip = "none") => d.pickToday(now, { log, trip }, { pool, program: true });
+    const at = { id: "p", name: "Practice", start: Date.parse("2027-02-20T02:45:00Z"), place: "MLK" };
+    const hard = { on: "2027-02-18", class: "dark", title: "After Dark" };
+    const week1 = { on: "2027-02-10", week: 1, day: "a", title: "Legs & hips" };
+    const cases = [
+      ["practice", says("2027-02-19", [hard], { ahead: at, today: true }).title, "Practice at 6:45 PM"],
+      ["after practice", says("2027-02-19", [], { today: true }).cls, "apres"],
+      ["already trained", says("2027-02-18", [hard]).cls, "apres"],
+      ["the day after practice", says("2027-02-19", [], { yesterday: true }).cls, "cold"],
+      ["the ski plan", says("2027-02-20", [], {}, "").cls, "bunny"],
+      ["a rest day in the ski plan", says("2027-02-21", [], {}, "").cls, "apres"],
+      ["on the ski trip", says("2027-03-12", [], {}, "").cls, "apres"],
+      ["everyone's ski class", says("2027-01-20", [], {}, "").cls, "chair"],
+      ["the next workout", says("2027-02-19", [week1]).to, "#at-home/1-b"],
+      ["a program left long ago", says("2027-04-19", [week1]).cls === undefined, false],
+      ["a first day", says("2027-02-19").cls, "tea"],
+    ];
+    for (const [name, got, want] of cases) if (got !== want) bad.push("today, " + name + ": " + got);
+    // With no trip, a hard class, and an easy one the day after a hard session.
+    const pick = (log) => c.classById(c.classForToday("2027-01-05", log).id);
+    if (pick([]).easy || pick([{ on: "2027-01-04", class: "tea" }]).easy) bad.push("today's class is too easy");
+    if (!pick([{ on: "2027-01-04", class: "dark" }]).easy || !pick([{ on: "2027-01-04", day: "a" }]).easy) {
+      bad.push("today's class is too hard");
+    }
+    if (c.skiPlan("2027-01-01", "2027-06-01", 0).length !== 13) bad.push("ski plan too long");
+    for (const [id, e] of Object.entries(x.EXERCISES)) {
+      if (!used.has(id)) bad.push(id + " is in no session");
+      if (!art.ART[id]) bad.push(id + " has no drawing");
+      if (Object.keys(e.levels).join() !== "Easier,Standard,Harder") bad.push(id + " needs three versions");
+      if (!x.GROUPS[e.group]) bad.push(id + " is in no group");
+    }
+    return bad;
+  });
+  ok(
+    !gaps.length,
+    "at home: every exercise is written, drawn, in a session and timed" + (gaps.length ? ": " + gaps : ""),
+  );
+
+  ok(
+    await home.getByRole("heading", { name: "Next: week 1, Legs & hips" }).isVisible() &&
+      await home.locator("summary", { hasText: /^Week \d+/ }).count() === 12 &&
+      await home.getByRole("img", { name: "0 of 36 sessions done" }).isVisible(),
+    "at home: opens signed out on week 1, with 12 weeks and none done",
+  );
+  const trans = home.locator("#home-trans");
+  const closed = !await trans.getByText("Binding:").isVisible();
+  await trans.locator("summary").click();
+  ok(
+    closed && await trans.getByText("Binding:").isVisible() && await saved() === null,
+    "at home: the trans and nonbinary section stays closed until tapped, and opening it saves nothing",
+  );
+  await press("Open session");
+  ok(
+    await home.locator(".ex").count() === 14 &&
+      await home.getByRole("heading", { name: "Inner thigh lift" }).isVisible() &&
+      /2 × 10/.test(await home.innerText()),
+    "at home: a session shows its warm-up, main work, ball work and cool-down, each with a drawing",
+  );
+  await press("Easier");
+  ok(
+    /Sit all the way onto a chair/.test(await home.innerText()) && (await saved()).level === "Easier",
+    "at home: choosing Easier changes every exercise, and is remembered",
+  );
+  const squat = home.locator(".set-card", { has: t.p.getByRole("heading", { name: "Squat", exact: true }) });
+  if (await squat.getByRole("button", { name: "See it move: Squat" }).count()) {
+    await squat.getByRole("button", { name: "See it move: Squat" }).click();
+    const legs = () => squat.locator(".ex-leg:not(.far):not(.edge)").getAttribute("d");
+    const before = await legs();
+    await t.p.waitForTimeout(900);
+    ok(await legs() !== before, "at home: See it move plays the drawing");
+    await squat.getByRole("button", { name: "Stop: Squat" }).click();
+    ok(await squat.locator("figure").count() === 2, "at home: Stop goes back to the two positions");
+  } else ok(await squat.locator("figure").count() === 2, "at home: with motion off, the drawings stay still");
+
+  // Short on time, then the guided workout.
+  await press("Short on time");
+  ok(await home.locator(".ex").count() === 7, "at home: the short version has fewer exercises");
+  await press("Start workout");
+  const run = home.locator("#home-workout");
+  await run.waitFor();
+  ok(
+    await run.getByRole("heading", { name: "March and reach" }).isVisible() &&
+      await run.getByRole("button", { name: "Start 2:00" }).isVisible(),
+    "at home: the guided workout starts with a timed warm-up",
+  );
+  await run.getByRole("button", { name: "Start 2:00" }).click();
+  ok(
+    await run.getByText("Get into position").isVisible() &&
+      await run.getByRole("button", { name: "Pause" }).isVisible(),
+    "at home: a timed exercise gives a moment to get ready",
+  );
+  await run.getByRole("button", { name: "Pause" }).click();
+  for (let i = 0; i < 3; i++) await run.getByRole("button", { name: "Skip", exact: true }).click();
+  ok(
+    await run.getByRole("img", { name: "Set 1 of 2" }).isVisible() &&
+      await run.getByRole("heading", { name: "Squat", exact: true }).isVisible(),
+    "at home: after the warm-up comes the first set of the main work",
+  );
+  await run.getByLabel("Reps or weight").fill("10, with 15 lb");
+  await run.getByRole("button", { name: "Set done" }).click();
+  ok(
+    await run.getByText("Rest. Next up:").isVisible() && await run.getByRole("img", { name: "Set 2 of 2" }).isVisible(),
+    "at home: finishing a set starts a rest and shows what's next",
+  );
+  // Leaving halfway keeps the place, even after the app closes.
+  await run.getByRole("button", { name: "Leave" }).click();
+  await t.p.reload();
+  await home.waitFor();
+  ok(
+    await home.getByRole("heading", { name: "Pick up where you left off" }).isVisible(),
+    "at home: a workout left halfway can be picked up later",
+  );
+  await press("Carry on");
+  for (let i = 0; i < 40 && await run.count(); i++) {
+    const skip = run.getByRole("button", { name: /^Skip/ });
+    await skip.click();
+  }
+  await home.getByRole("heading", { name: "That's a wrap" }).waitFor();
+  await press("Too easy");
+  await home.getByLabel("Note to yourself").fill("Did it in the kitchen");
+  await press("Save to my log");
+  ok(
+    await home.locator("#home-cheer").getByText("First one done.").isVisible() &&
+      await home.locator("#home-cheer").getByText("Feet wet").isVisible() &&
+      await home.getByRole("img", { name: "1 of 36 sessions done" }).isVisible() &&
+      await home.getByRole("heading", { name: "Next: week 1, Shoulders & core" }).isVisible(),
+    "at home: saving a workout cheers, gives a first badge and moves to the next session",
+  );
+  await press("Progress");
+  ok(
+    /Squat: 10, with 15 lb/.test(await home.innerText()) && /Did it in the kitchen/.test(await home.innerText()) &&
+      await home.getByRole("img", { name: "You trained on 1 day in the last 12 weeks" }).isVisible(),
+    "at home: Progress shows the workout, what was lifted, the note and the calendar",
+  );
+  await home.locator("summary", { hasText: "Log something else" }).click();
+  await home.getByLabel("What you did").selectOption("Dance floor");
+  await press("Add to my log");
+  await press("Progress");
+  ok(
+    await home.locator(".home-log li").count() === 2 && /Dance floor/.test(await home.innerText()),
+    "at home: anything else can be logged too",
+  );
+  await home.locator("#home-numbers summary").click();
+  const pushUps = home.getByRole("group", { name: "Push-ups (reps)" });
+  await pushUps.getByLabel("Week 1", { exact: true }).fill("8");
+  await pushUps.getByLabel("Week 12").fill("15");
+  ok(await pushUps.getByText("Up 7. Look at you.").isVisible(), "at home: the tests compare week 1 with week 12");
+  await done(t);
+
+  // What someone has and how they play changes the program; two sessions that felt too easy suggest a harder version.
+  t = await page(browser, base, {}, "#at-home", "", (p) =>
+    p.addInitScript(() => {
+      if (localStorage.getItem("tsunami.home_program")) return;
+      const log = ["a", "b", "c"].map((day, i) => ({
+        id: "x" + i,
+        on: "2026-12-0" + (i + 1),
+        title: "Session",
+        minutes: 40,
+        week: 1,
+        day,
+        level: "Standard",
+        feel: "easy",
+      }));
+      localStorage.setItem("tsunami.home_program", JSON.stringify({ log }));
+    }));
+  await t.p.locator("#at-home").waitFor();
+  const mine = t.p.locator("#at-home");
+  await mine.getByRole("button", { name: "Switch to Harder" }).click();
+  ok(
+    await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).level) === "Harder" &&
+      !await mine.getByRole("button", { name: /^Switch to/ }).count(),
+    "at home: two sessions that felt too easy suggest a harder version",
+  );
+  await mine.locator("#home-setup summary").click();
+  await mine.getByRole("button", { name: "Goalie" }).click();
+  await mine.getByRole("button", { name: "A band" }).click();
+  await mine.locator("details[open] .home-session", { hasText: "Whole body" }).click();
+  ok(
+    await mine.getByRole("heading", { name: "Wall blocks" }).isVisible() &&
+      /Lie face down with your arms overhead/.test(await mine.innerText()),
+    "at home: goalies get blocks, and someone with no band gets exercises without one",
+  );
+  await done(t);
+
+  // The card at the top of Training. With nothing booked it's something to do at home, and the link opens it.
+  const onThe = (day) => (p) => p.clock.install({ time: new Date(day + "T20:00:00Z") });
+  t = await page(browser, base, {}, "#training", "", onThe("2027-01-20"));
+  const card = t.p.locator("#training-today");
+  await card.getByRole("heading", { name: "First Chair" }).waitFor();
+  await card.getByRole("link", { name: "Open First Chair" }).click();
+  await t.p.locator("#at-home").getByRole("heading", { name: "First Chair" }).waitFor();
+  ok(await t.p.locator("#at-home .home-music").isVisible(), "training: today's card opens the class it names");
+  await t.p.evaluate(() => location.hash = "#at-home/2-b");
+  await t.p.locator("#at-home").getByRole("heading", { name: "Week 2: Shoulders & core" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#at-home");
+  await t.p.locator("#at-home").getByRole("button", { name: "Program", exact: true }).waitFor();
+  ok(true, "at home: a link can open one workout, and the plain address opens the program");
+  await done(t);
+  // Someone with a practice today is told about it, also when Training is the first page they open.
+  const booked = fixtures(), tonight = booked.tables.practices.find((p) => p.id === "p-open");
+  Object.assign(tonight, { starts_at: "2027-01-21T02:45:00Z", ends_at: "2027-01-21T04:30:00Z" });
+  booked.tables.signups = [{
+    id: "s-today",
+    practice_id: "p-open",
+    user_id: booked.signInAs,
+    role: "field",
+    status: "confirmed",
+    created_at: "2027-01-10T00:00:00Z",
+  }];
+  t = await page(browser, base, booked, "#training", "", onThe("2027-01-20"));
+  const theirs = t.p.locator("#training-today");
+  await theirs.getByRole("heading", { name: "Practice at 6:45 PM" }).waitFor();
+  ok(
+    await theirs.getByRole("link", { name: "See your practice" }).getAttribute("href") === "#practice-p-open",
+    "training: today's card says when someone's practice is",
+  );
+  await done(t);
+
+  // An event may be a party, so the card doesn't call it a workout, and a party yesterday isn't training.
+  Object.assign(tonight, { kind: "event", name: "Beta Test" });
+  t = await page(browser, base, booked, "#training", "", onThe("2027-01-20"));
+  await t.p.locator("#training-today").getByRole("heading", { name: "Beta Test at 6:45 PM" }).waitFor();
+  ok(
+    !await t.p.locator("#training-today").getByText("your workout").count(),
+    "training: today's card doesn't call an event a workout",
+  );
+  await done(t);
+  t = await page(browser, base, booked, "#training", "", onThe("2027-01-21"));
+  await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "signups"));
+  await t.p.waitForTimeout(300); // the card draws again once the answer is in
+  ok(
+    await t.p.locator("#training-today").getByRole("heading", { name: "First Chair" }).isVisible(),
+    "training: an event yesterday doesn't count as practice",
+  );
+  await done(t);
+
+  // A class runs by itself: the clock moves on, the screen says what's next, and it goes in the log.
+  t = await page(browser, base, {}, "#at-home", "", (p) => p.clock.install({ time: new Date("2027-01-01T20:00:00Z") }));
+  const gym = t.p.locator("#at-home"), room = t.p.locator("#home-class");
+  await gym.waitFor();
+  const tap = (where, name) => where.getByRole("button", { name, exact: true }).first().click();
+  await tap(gym, "Classes");
+  ok(
+    await gym.getByRole("heading", { name: "69 days until the ski trip" }).isVisible() &&
+      await gym.getByText("Until your own plan starts Sun, Feb 14, everyone does the same class each week.")
+        .isVisible() &&
+      !await gym.locator("#home-today").getByText("ski plan").count(),
+    "at home: everyone gets a countdown to the team's ski trip",
+  );
+  await tap(gym, "I'm not going");
+  const stay = await gym.getByRole("heading", { name: "Going skiing?" }).isVisible();
+  await tap(gym, "Use the team trip, March 11 to 14");
+  ok(
+    stay && await gym.getByRole("heading", { name: "69 days until the ski trip" }).isVisible(),
+    "at home: someone who isn't going can turn the countdown off and on",
+  );
+  await gym.getByLabel("First day of skiing").fill("2027-01-12");
+  await gym.getByLabel("First day of skiing").dispatchEvent("change");
+  ok(
+    await gym.getByRole("heading", { name: "11 days until you ski" }).isVisible() &&
+      await gym.locator("#home-trip .home-pick").first().innerText().then((s) => /Fri, Jan 1\s+Bunny Slope/.test(s)) &&
+      await gym.locator("#home-today").getByText("From your ski plan.").isVisible() &&
+      await gym.getByText("Then 3 more before you go.").isVisible(),
+    "at home: the day of a ski trip turns into a plan",
+  );
+  await tap(gym, "Open Bunny Slope");
+  await tap(gym, "Start class");
+  await room.waitFor();
+  ok(
+    await room.getByText("Welcome to Bunny Slope. First up, march and reach.").isVisible() &&
+      await room.getAttribute("data-beat") === "ready",
+    "at home: a class opens on the whole screen and says what's first",
+  );
+  await t.p.clock.runFor(10_500);
+  ok(
+    await room.getAttribute("data-beat") === "work" && await room.getByText("Warm-up, 1 of 3").isVisible(),
+    "at home: the class starts by itself",
+  );
+  await t.p.clock.runFor(41_000);
+  ok(
+    await room.getAttribute("data-beat") === "rest" && await room.getByText("Next, inchworm.").isVisible(),
+    "at home: after the work comes a rest that names the next exercise",
+  );
+  await t.p.clock.runFor(10_000 + 22_000);
+  ok(
+    !/^(Go|Next)/.test(await room.getByRole("status").innerText()),
+    "at home: the screen says something halfway through",
+  );
+  await tap(room, "Harder");
+  ok(
+    await room.getByRole("button", { name: "Harder" }).getAttribute("aria-pressed") === "true" &&
+      await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).level) === "Harder",
+    "at home: you can switch versions in the middle of a class",
+  );
+  await tap(room, "Pause");
+  const stopped = await room.getByRole("timer").innerText();
+  await t.p.clock.runFor(30_000);
+  ok(await room.getByRole("timer").innerText() === stopped, "at home: Pause stops the class");
+  await tap(room, "Carry on");
+  let counts = 0;
+  const skipAll = async () => {
+    for (let i = 0; i < 80 && await room.count(); i++) {
+      if (await room.getByText("Go, and count your reps.").count()) counts++;
+      await tap(room, "Skip");
+    }
+    await gym.getByRole("heading", { name: "That's a wrap" }).waitFor();
+  };
+  await skipAll();
+  ok(counts === 1, "at home: a class asks you to count your reps in one round");
+  await gym.getByLabel("How many squats did you count?").fill("14");
+  await tap(gym, "Save to my log");
+  const kept = await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")));
+  ok(
+    kept.log.length === 1 && kept.log[0].class === "bunny" && kept.log[0].count === 14 && !kept.log[0].week &&
+      await gym.locator("#home-cheer").isVisible() &&
+      await gym.locator("#home-trip .home-pick").first().innerText().then((s) => /Sun, Jan 3\s+First Chair/.test(s)) &&
+      await gym.getByRole("img", { name: "1 of 6 ski classes done" }).isVisible() &&
+      await gym.locator("#home-today").getByText("You did Bunny Slope today.").isVisible(),
+    "at home: a finished class is logged, gets a flag on the map, and the ski plan moves on",
+  );
+  await gym.locator(".home-pick", { hasText: "Bunny Slope" }).last().click();
+  await gym.getByText("14 squats in the last round").waitFor();
+  const songs = await gym.locator(".home-music a").evaluateAll((all) => all.map((a) => a.href));
+  ok(
+    songs.length === 2 && songs[0].startsWith("https://open.spotify.com/playlist/") &&
+      songs[1].startsWith("https://music.apple.com/us/playlist/"),
+    "at home: each class opens a playlist in Spotify or Apple Music",
+  );
+  await tap(gym, "Start class");
+  await skipAll();
+  await gym.getByLabel("How many squats did you count? Your best is 14.").fill("16");
+  await tap(gym, "Save to my log");
+  await gym.getByText("New best: 16 squats.").waitFor();
+  ok(await gym.getByText("Outdid yourself").isVisible(), "at home: beating your own score earns a badge");
+  await gym.locator(".home-pick", { hasText: "Main Stage" }).click();
+  await tap(gym, "With friends");
+  await tap(gym, "Start class");
+  for (let i = 0; i < 7; i++) await tap(room, "Skip");
+  ok(
+    await room.locator(".home-stations li").count() === 3 &&
+      await room.getByText("Opening number, round 1 of 3").isVisible(),
+    "at home: with friends, every station shows at once",
+  );
+  await t.p.keyboard.press("Escape");
+  ok(!await room.count(), "at home: Escape leaves the class");
+  await done(t);
+
+  t = await page(browser, base, {}, "#at-home");
+  await t.p.locator("#at-home").getByRole("button", { name: "Exercises" }).click();
+  await t.p.locator("#at-home summary", { hasText: "Seated eggbeater" }).click();
+  ok(
+    await t.p.locator("#at-home details[open] .ex-art").first().isVisible(),
+    "at home: every exercise can be looked up",
+  );
+  await done(t);
+
+  // The next person on a shared phone doesn't see the log, and its owner gets it back.
+  t = await page(browser, base, fixtures(), "#account");
+  const log = (id, on) => ({ id, on, title: "Tea Dance", minutes: 21, note: id });
+  const onPhone = () => t.p.evaluate(() => localStorage.getItem("tsunami.home_program"));
+  const me = await t.p.evaluate(() => window.__FIXTURES.session.user.id);
+  // One is already put away for them: they signed out before, and haven't opened the program since signing in.
+  await t.p.evaluate(([id, first, e]) => {
+    const live = { week: 1, day: "a", short: false, step: 2, started: 5, sets: {} };
+    localStorage.setItem("tsunami.home_program:" + id, JSON.stringify({ log: [first], numbers: { push0: "12" } }));
+    localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e], numbers: { plank0: "40" }, live }));
+  }, [me, log("first", "2026-11-01"), log("me", "2026-12-01")]);
+  await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
+  await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+  ok(await onPhone() === null, "at home: signing out puts the log away");
+  const back = await t.p.evaluate(async ([id, e]) => {
+    localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e] })); // added while signed out
+    const { read, putAway } = await import("/home-log.js?v=__BUILD__");
+    const other = read("someone-else").log.map((x) => x.id).join();
+    const mine = read(id);
+    return [
+      other,
+      mine.log.map((x) => x.id).join(),
+      putAway(id),
+      JSON.stringify(mine.numbers) + mine.live?.step + mine.round,
+    ];
+  }, [me, log("later", "2026-12-02")]);
+  ok(
+    back[0] === "later" && back[1] === "first,me,later" && back[2] === null,
+    "at home: signing in again brings the log back, and nobody else gets it",
+  );
+  ok(
+    /"push0":"12"/.test(back[3]) && /"plank0":"40"/.test(back[3]) && back[3].endsWith("}21"),
+    "at home: test numbers and a workout left halfway come back too",
+  );
+  await done(t);
+
+  // After all 12 weeks they can go again, with their log and badges kept.
+  t = await page(browser, base, {}, "#at-home", "", async (p) => {
+    await p.addInitScript(() => {
+      const log = [];
+      for (let week = 1; week <= 12; week++) {
+        for (const day of ["a", "b", "c"]) {
+          log.push({ id: week + day, on: "2026-12-01", title: "x", minutes: 30, week, day });
+        }
+      }
+      if (!localStorage.getItem("tsunami.home_program")) {
+        localStorage.setItem("tsunami.home_program", JSON.stringify({ log }));
+      }
+    });
+  });
+  const again = t.p.locator("#at-home");
+  await again.getByRole("heading", { name: "You finished all 12 weeks" }).waitFor();
+  await again.getByRole("button", { name: "Start the 12 weeks again" }).click();
+  await again.getByRole("heading", { name: "Next: week 1, Legs & hips" }).waitFor();
+  const round2 = await t.p.evaluate(async () => {
+    const { read, addEntry, badges, doneCount } = await import("/home-log.js?v=__BUILD__");
+    const saved = read(), got = (d) => badges(d).filter((b) => b.got).map((b) => b.id).join();
+    const before = got(saved);
+    addEntry(saved, { on: "2026-12-30", title: "x", minutes: 30, week: 1, day: "a" });
+    return [saved.log.length, doneCount(saved), /all/.test(before) && /base/.test(got(saved))].join();
+  });
+  ok(
+    await again.getByText("Round 2: 0 of 36 sessions done").isVisible() && round2 === "37,1,true",
+    "at home: someone who finished can start the 12 weeks again and keep their log and badges",
+  );
+  await done(t);
+
+  // With no signal, from the page the app shows then.
+  const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await off.goto(base + "/offline.html#at-home");
+  await off.locator("#at-home").waitFor();
+  ok(
+    await off.getByRole("heading", { name: "Next: week 1, Legs & hips" }).isVisible() &&
+      await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
+    "at home: opens with no signal",
+  );
+  await off.close();
+}
+module.exports = { testHomeTraining };

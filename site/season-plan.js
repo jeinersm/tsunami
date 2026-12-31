@@ -2,6 +2,8 @@
 // Season plan (#season-plan, coaches and admins): what the team works on each month of a year, next to that month's
 // tournaments, events and practice plans. Loaded when it opens. The database keeps it (20270105230000_season_plan.sql).
 import { ask, modal, S } from "./app-state.js?v=__BUILD__";
+import { forFocus } from "./home-focus.js?v=__BUILD__";
+import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { picker, TIER_NAMES } from "./practice-plan.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, h, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
@@ -82,6 +84,7 @@ function teamPanel() {
 }
 
 function monthPanel(m, act) {
+  const home = forFocus(m);
   const name = monthName(m.month), empty = !m.focus && !m.skills.length && !m.note;
   return h(
     "section",
@@ -122,6 +125,7 @@ function monthPanel(m, act) {
         ),
       )
       : null,
+    home.length ? h("p", {}, h("b", { text: "At home: " }), home.map((id) => EXERCISES[id].name).join(" and ")) : null,
     m.note ? h("div", { class: "note" }, h("b", { text: "Note for coaches" }), m.note) : null,
   );
 }
@@ -137,7 +141,12 @@ function editMonth(m, act) {
     "Skills",
     data.skills.map((s) => ({ id: s.id, title: s.title, group: TIER_NAMES[s.tier] })),
     m.skills,
-    { most: 6, hint: "Up to 6 skills. They come first when a coach plans a practice in " + name + ".", open: true },
+    {
+      most: 6,
+      hint: "Up to 6 skills. They come first when a coach plans a practice in " + name +
+        ". Players get two at-home exercises that match.",
+      open: true,
+    },
   );
   const now = () => ({ focus: focus.value.trim(), skills: skills.picked, note: note.value.trim() });
   const before = JSON.stringify(now());

@@ -127,8 +127,16 @@ const readSkillsScreen = async () => ({
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
   try {
+    // The at-home log has no other copy, so it's put away under their name until they sign in here again (home-log.js).
+    // If one is there already, both are kept. "local" is someone closing their account, which clears it.
+    const log = localStorage.getItem("tsunami.home_program"), away = "tsunami.home_program:" + S.session?.user.id;
+    if (scope !== "global") localStorage.removeItem(away);
+    else if (log && S.session) {
+      localStorage.setItem(away, "[" + [localStorage.getItem(away), log].filter(Boolean).join() + "]");
+    }
     for (
       const k of [
+        "tsunami.home_program",
         "tsunami_quiz_scores",
         "tsunami.pay",
         "tsunami.recap",
@@ -560,7 +568,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.authKnown) syncClubAlerts(replace);
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
-    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "new-player" || S.view === "visit"
+    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
+    S.view === "new-player" || S.view === "visit"
   ) {
     render();
     return Promise.resolve();
@@ -736,7 +745,11 @@ function primaryNav() {
   if (!S.session || S.me?.closed_at) return null;
   const items = [
     ["#practices", "Practices", S.view === "practices"],
-    ["#training", "Training", ["training", "plays", "skills", "sets", "new-player", "news"].includes(S.view)],
+    [
+      "#training",
+      "Training",
+      ["training", "plays", "skills", "sets", "at-home", "new-player", "news"].includes(S.view),
+    ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
   if (isStaffRole()) items.push(["#coach", "Coach", ["coach", "checkin", "season-plan"].includes(S.view)]);
@@ -796,6 +809,7 @@ const PRIDE_SCREENS = new Set([
   "plays",
   "skills",
   "sets",
+  "at-home",
   "new-player",
   "news",
   "tournaments",
@@ -809,6 +823,11 @@ function showJunePride() {
   $("header.top")?.classList.toggle("pride-accent", Boolean(visible));
 }
 
+// What coaches have read, and the month's focus. The sets and the at-home program open without them too.
+const readCoachMarks = () =>
+  import("./coach-reads.js?v=__BUILD__").then((reads) => reads.readMarks(act)).catch(() => undefined);
+const monthFocus = () =>
+  Promise.race([rpc("month_focus").catch(() => null), new Promise((done) => setTimeout(done, 1500, null))]);
 function render({ updatePractices = false, updateCheckin = false } = {}) {
   goldenGate();
   showJunePride();
@@ -833,19 +852,36 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "training") {
-    import("./training.js?v=__BUILD__").then((tr) => {
+    import("./training.js?v=__BUILD__").then(async (tr) => {
+      await tr.styled();
       if (S.view === "training" && !$("#training-hub")) {
         fill(
           app,
           ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView(featureOn("club_events"))].filter(Boolean),
         );
       }
+      if (S.view === "training") tr.checkToday();
     });
     return;
   }
   if (S.view === "sets") {
-    import("./swim-sets.js?v=__BUILD__").then((sets) => {
-      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView());
+    if ($("#swim-sets")) return;
+    Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(([sets, mark]) => {
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView({ mark }));
+    });
+    return;
+  }
+  if (S.view === "at-home") {
+    import("./home-training.js?v=__BUILD__").then(async (home) => {
+      await home.styled();
+      const link = () => location.hash.split("/")[1] || "";
+      const drawn = () => $("#at-home")?.dataset.open === link() && !home.putAway(S.session?.user.id);
+      if (drawn()) return;
+      const who = S.session?.user.id;
+      const [mark, month] = await Promise.all([readCoachMarks(), who ? monthFocus() : null]);
+      if (S.view === "at-home" && who === S.session?.user.id && !drawn()) {
+        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who, open: link(), mark, month }));
+      }
     });
     return;
   }
@@ -1291,6 +1327,7 @@ function route() {
       "skills",
       "new-player",
       "sets",
+      "at-home",
       "news",
       "tournaments",
       "safety",
