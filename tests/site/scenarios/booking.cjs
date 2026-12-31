@@ -389,6 +389,7 @@ async function testBooking({ browser, base }) {
     await t.p.evaluate(() => (window.__answer = "denied"));
     await t.p.locator("#push_on").click();
     await t.p.getByText("The steps to allow them are under the checkbox.").waitFor();
+    await t.p.locator("#phone-alerts").getByText("Then check the box again").waitFor(); // drawn a moment later
     const blocked = await t.p.locator("#phone-alerts").innerText();
     ok(
       blocked.includes("blocked on this " + device + ". " + steps) && /Then check the box again/.test(blocked),

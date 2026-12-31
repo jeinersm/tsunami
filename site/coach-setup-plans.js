@@ -132,9 +132,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
                 showProblem("Give the tier a name.", "Name");
                 return;
               }
-              close();
               act(
-                () => q(t ? sb.from("tiers").update(row).eq("id", t.id) : sb.from("tiers").insert(row)),
+                () => q(t ? sb.from("tiers").update(row).eq("id", t.id) : sb.from("tiers").insert(row)).then(close),
                 "Tier saved.",
               );
             },
@@ -268,9 +267,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
                 showProblem("Add how many days it lasts.", "Lasts (days)");
                 return;
               }
-              close();
               act(
-                () => q(pl ? sb.from("plans").update(row).eq("id", pl.id) : sb.from("plans").insert(row)),
+                () => q(pl ? sb.from("plans").update(row).eq("id", pl.id) : sb.from("plans").insert(row)).then(close),
                 "Membership saved.",
               );
             },
@@ -495,7 +493,6 @@ export function createSetupPlans({ act, ask, modal, now }) {
           class: "btn primary",
           text: "Save code",
           onclick: () => {
-            close();
             act(async () => {
               await rpc("coach_save_discount_code", {
                 p_id: c ? c.id : null,
@@ -510,6 +507,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
                 p_note: v.note,
                 p_grant_reason: v.reason,
               });
+              close();
               // Memberships bought with a code that has now ended must stop renewing; Stripe is told here.
               return (await fn("discount-sync", {})) || {};
             }, (r) =>

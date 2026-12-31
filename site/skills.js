@@ -24,9 +24,17 @@ export async function readSkills() {
   return await rpc("my_skills");
 }
 
+// The tier, the player and any note being written, kept while the page redraws around a save.
+let kept = null;
+addEventListener("hashchange", () => {
+  kept = null;
+});
 export function skillsPage(act) {
-  const data = S.skills || { skills: [], statuses: {}, notes: {} };
-  const state = {
+  const data = S.skills || { skills: [], statuses: {}, notes: {} }, who = S.session?.user.id;
+  const state = kept?.who === who && kept.link === S.skillId ? kept : kept = {
+    who,
+    link: S.skillId,
+    typed: {},
     tier: data.skills.find((s) => s.id === S.skillId)?.tier || "recreational",
     coachQuery: "",
     coachHits: [],
@@ -89,6 +97,7 @@ export function skillsPage(act) {
     act(
       async () => {
         await rpc("coach_set_skill_note", { p_player: playerId, p_skill: skillId, p_note: noteText });
+        delete state.typed[playerId + skillId];
         state.coachData = await rpc("coach_player_skills", { p_player: playerId });
         draw();
       },
@@ -105,7 +114,10 @@ export function skillsPage(act) {
         rows: 2,
         maxLength: 600,
         placeholder: "Add a private note only this player, the PDC and admins can see…",
-        value: noteObj?.note || "",
+        value: state.typed[state.coachPlayerId + skill.id] ?? noteObj?.note ?? "",
+        oninput: (e) => {
+          state.typed[state.coachPlayerId + skill.id] = e.target.value;
+        },
         "aria-label": "Private note for " + skill.title,
       })
       : null;

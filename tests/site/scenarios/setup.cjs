@@ -1,8 +1,9 @@
 // Club tools, Setup: rules, tiers, agreements, memberships, pools and coaches.
 // Called by smoke.cjs.
 const { done, ok, openCoach, openSetup, page } = require("../harness.cjs");
-const { OTHER, USAW } = require("../fixtures.cjs");
+const { fixtures, OTHER, USAW } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
+const { testRefusedSaves } = require("../refused-saves.cjs");
 
 async function testSetup({ browser, base }) {
   // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
@@ -429,5 +430,6 @@ async function testSetup({ browser, base }) {
   await tabs.waitFor();
   ok(await find.inputValue() === "", "setup search: starts empty after leaving Setup");
   await done(t);
+  await testRefusedSaves({ browser, base, page, done, ok, fixtures, coachFixtures });
 }
 module.exports = { testSetup };

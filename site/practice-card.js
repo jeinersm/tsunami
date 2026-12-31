@@ -701,6 +701,14 @@ function toggleManage(p) {
   if (S.manage[p.id]) refresh();
 }
 
+const waitingFor = (what) =>
+  h(
+    "div",
+    { class: "manage" },
+    S.err ? "Couldn't load " + what + ". " : "Loading " + what + "…",
+    S.err ? h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() }) : null,
+  );
+
 export function card(p) {
   const b = build(p), [lab, tone] = openState(p, b), going = S.counts[p.id]?.preview || [];
   const kids = [
@@ -811,7 +819,7 @@ export function card(p) {
     );
     if (S.manage[p.id]) {
       kids.push(
-        S.managedPractices.includes(p.id) ? manageBlock(p) : h("div", { class: "manage", text: "Loading Club tools…" }),
+        S.managedPractices.includes(p.id) ? manageBlock(p) : waitingFor("Club tools"),
       );
     }
   } else if (isCoachOnly()) {
@@ -830,7 +838,7 @@ export function card(p) {
     );
     if (S.manage[p.id]) {
       kids.push(
-        S.managedPractices.includes(p.id) ? staffBlock(p) : h("div", { class: "manage", text: "Loading the roster…" }),
+        S.managedPractices.includes(p.id) ? staffBlock(p) : waitingFor("the roster"),
       );
     }
   }

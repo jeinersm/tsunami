@@ -52,7 +52,6 @@ function form(p, plan, act) {
         text: plan ? "Save" : "Suggest",
         onclick: () => {
           if (!place.value.trim()) return place.focus();
-          close();
           act(
             () =>
               rpc("save_after_practice", {
@@ -60,7 +59,7 @@ function form(p, plan, act) {
                 p_plan: plan?.id || null,
                 p_place: place.value,
                 p_details: details.value,
-              }),
+              }).then(close),
             plan ? "Place saved." : "Place added. You're in.",
           );
         },

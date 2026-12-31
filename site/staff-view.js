@@ -873,7 +873,10 @@ export function loadTeamUp() {
       readMembers: async () => {
         if (S.members !== null) return S.members;
         const revision = sessionRevision;
-        const members = await coachData.readCoachMembers(S.membersDays).catch(() => []);
+        const members = await coachData.readCoachMembers(S.membersDays).catch(() => {
+          toast("Couldn't load Club tools. Check your connection and try again.", true);
+          return null;
+        });
         if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
         return S.members ??= members;
       },

@@ -472,9 +472,9 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
               row.late_refund_pct = Math.min(100, Math.max(0, Math.round(+v.pct || 0)));
               row.refund_policy = ev ? v.refunds : "standard";
             }
-            close();
             act(
-              () => q(p ? sb.from("practices").update(row).eq("id", p.id) : sb.from("practices").insert(row)),
+              () =>
+                q(p ? sb.from("practices").update(row).eq("id", p.id) : sb.from("practices").insert(row)).then(close),
               p
                 ? "Saved."
                 : ({ event: "Event added.", olympic_club: "Olympic Club session added.", bootcamp: "Bootcamp added." })[

@@ -33,6 +33,9 @@ export function offStripeRows(entries) {
   });
 }
 
+// What's typed but not saved: the screen is drawn again on every save, refused or not.
+const typed = {};
+
 export function offStripePanel(entries, act) {
   const total = (f) => entries.filter(f).reduce((a, o) => a + o.amount_cents, 0);
   const choose = (names) => h("select", {}, Object.entries(names).map(([value, text]) => h("option", { value, text })));
@@ -40,6 +43,10 @@ export function offStripePanel(entries, act) {
   const source = choose(SOURCES), category = choose(CATEGORIES);
   const amount = h("input", { type: "number", min: 0.01, step: 0.01, inputmode: "decimal" });
   const note = h("input", { type: "text", maxLength: 200 });
+  for (const [key, input] of Object.entries({ on, source, category, amount, note })) {
+    if (typed[key] != null) input.value = typed[key];
+    input.addEventListener("input", () => typed[key] = input.value);
+  }
   const field = (label, input) => h("label", { class: "f" }, label, input);
   return h(
     "section",
@@ -91,14 +98,16 @@ export function offStripePanel(entries, act) {
           class: "btn",
           text: "Save entry",
           onclick: () =>
-            act(() =>
-              rpc("coach_add_off_stripe", {
+            act(async () => {
+              await rpc("coach_add_off_stripe", {
                 p_on: on.value || null,
                 p_source: source.value,
                 p_category: category.value,
                 p_amount_cents: amount.value.trim() === "" ? null : Math.round(Number(amount.value) * 100),
                 p_note: note.value,
-              }), "Entry saved."),
+              });
+              for (const key of Object.keys(typed)) delete typed[key];
+            }, "Entry saved."),
         }),
       ),
     ),

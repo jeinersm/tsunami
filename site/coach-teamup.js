@@ -24,7 +24,7 @@ export async function readCoachTeamUp(runId) {
   const [summary, people, dupes, lastImport] = await Promise.all([
     rpc("coach_teamup_summary"),
     allRows(() => sb.rpc("coach_teamup_people").order("name").order("id")),
-    rpc("coach_teamup_duplicates").catch(() => []),
+    rpc("coach_teamup_duplicates"),
     runId ? rpc("coach_teamup_import_status", { p_run: runId }).catch(() => ({ status: "unavailable" })) : null,
   ]);
   return { summary: summary || {}, people: people || [], dupes: dupes || [], lastImport };
