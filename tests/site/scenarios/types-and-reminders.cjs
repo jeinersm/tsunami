@@ -79,6 +79,27 @@ async function testTypesAndReminders({ browser, base }) {
     t.calls.filter((c) => c.name === "set_my_practice_reminder").map((c) => c.values.p_hours).join() === "24,",
     "reminders: a player can turn them off",
   );
+
+  // Club news: off to start with, and the same choice on Account and on the Tournaments page.
+  const news = t.p.locator("#club-news").getByRole("checkbox");
+  ok(
+    await news.count() === 2 && !(await news.first().isChecked()) && !(await news.last().isChecked()),
+    "club news: tournaments and schedule changes, off to start with, and no club events while those are off",
+  );
+  await news.last().check();
+  await t.p.getByText("You'll hear about schedule changes.").waitFor();
+  await t.p.goto(base + "/#tournaments");
+  await t.p.getByLabel("Tell me about new tournaments and when spots open").check();
+  await t.p.getByText("You'll hear about tournaments.").waitFor();
+  await t.p.goto(base + "/#account");
+  await t.p.locator("#club-news input:checked").nth(1).waitFor();
+  await news.last().uncheck();
+  await t.p.getByText("You won't hear about these anymore.").waitFor();
+  ok(
+    t.calls.filter((c) => c.name === "set_my_news").map((c) => c.values.p_topic + c.values.p_on).join() ===
+      "scheduletrue,tournamentstrue,schedulefalse",
+    "club news: a player turns each kind on or off, on either page",
+  );
   await done(t);
 
   // The waitlist, 20 minutes before the start.

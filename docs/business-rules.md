@@ -64,6 +64,13 @@ Practices
   public schedule show them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
   a spot in. It is a phone alert if theirs are on, otherwise an email.
+- Club news (James, Dec 30; built in 20270106236000): players can ask to hear about tournaments (a new one, or spots
+  opening), club events, and schedule changes. All three start off, and are changed on Account, or on the Tournaments and
+  Club events pages. Schedule changes are practices added, canceled or moved, but not another week of the usual schedule
+  (the same pool and time a week before or after). A message goes out once nothing has changed for 15 minutes (an hour at
+  most), between 9 AM and 9 PM Pacific, with everything in one. Players aren't told about a practice they can't join, or
+  one where they have a spot, because that has its own message. Anyone who said they're interested in a tournament hears
+  when its spots open, whatever they chose here.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -138,7 +145,13 @@ Migration from TeamUp
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
-  for a skill at least 5 of them have rated.
+  for a skill at least 5 of them have rated. `month_focus` gives anyone signed in this month's focus and skills, without
+  the note, for the two matching exercises in the at-home program.
+- **Read by a coach** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
+  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Read by a Tsunami coach".
+  The database keeps a fingerprint of the text (`site/coach-reads.js`), so the mark goes away when the text changes. Plans
+  a coach wrote have no mark, and neither does the section for trans and nonbinary players, which a clinician and
+  teammates should read.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.
@@ -279,7 +292,8 @@ Migration from TeamUp
   described under tournament cap numbers below.
 - Tournament rosters (James, Dec 23; built Dec 28 in 20261228120000): players answer In, Maybe or Out until the end of
   the reply date, Pacific time. Spots go in the order players said In, with separate field and goalie limits, then a
-  waitlist in the same order. Maybe holds nothing. Leaving and coming back means the end of the line. After the reply
+  waitlist in the same order. Maybe holds nothing. Before a coach sets the
+  reply date and both limits, players can only say they're interested, which is saved as Maybe. Leaving and coming back means the end of the line. After the reply
   date a player can still answer Out, and the waitlist keeps moving until the day the tournament starts. A coach can give
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
@@ -334,6 +348,12 @@ Migration from TeamUp
   expires, once per person or once after each break that long (`settings.comeback_repeat`). App and linked TeamUp
   history count; events and no-shows don't. Not for a blocked player or one whose membership covers practices. The
   Treasurer report counts it under Promotion, at the drop-in price.
+- Early interest (James, Dec 30; built in 20270106235000): divisions are Competitive, Intermediate and Rec, all mixed, plus
+  WTNB for a tournament that has one. A coach can also ask who would play in a possible game for women, trans and
+  nonbinary players, and about team housing (yes, maybe or no). How far away it is decides
+  the travel questions: rides close by, rides and housing for a long drive such as Sacramento, Fresno or Palm Springs, and
+  only housing when it's too far to drive. These answers never change a
+  division or a spot. Only the player and coaches see them.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
   answering In, because the club's USA Water Polo list can be out of date. The coach uses the tournament note to
   explain how players enter and include any event-specific instructions. The app leaves

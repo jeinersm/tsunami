@@ -676,7 +676,17 @@ function saveCourse(key) {
   } catch (_) { /* ignore when storage is disabled */ }
 }
 
-export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line), minutes = 0) =>
+/** What a coach reads on a card, for the mark that says so (coach-reads.js). */
+const setText = (s) => [s.time, s.steps, s.levels];
+/** @param {any} s @param {(line: string) => string} [swim] @param {number} [minutes]
+ * @param {import("./coach-reads.js").Mark} [mark] @param {boolean} [button] */
+export const setCard = (
+  s,
+  swim = (line) => (s.swim ? forCourse(line, readCourse()) : line),
+  minutes = 0,
+  mark = () => null,
+  button = true,
+) =>
   h(
     "article",
     { class: "set-card" },
@@ -694,9 +704,11 @@ export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse
         Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
       )
       : null,
+    mark("set:" + s.id, s.title, setText(s), { button }),
   );
 
-export function swimSetsView({ offline = false } = {}) {
+/** @param {{ offline?: boolean, mark?: import("./coach-reads.js").Mark }} [options] */
+export function swimSetsView({ offline = false, mark } = {}) {
   const state = { group: "rec", big: readBig(), course: readCourse(), timer: null };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets" });
 
@@ -797,7 +809,7 @@ export function swimSetsView({ offline = false } = {}) {
           text: "Open the 12-week program",
         })
         : null,
-      ...active.sets.map((s) => setCard(s, swim)),
+      ...active.sets.map((s) => setCard(s, swim, 0, mark)),
     );
   }
 

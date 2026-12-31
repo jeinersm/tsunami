@@ -314,6 +314,11 @@
       Object.assign(s, { status: "confirmed", paid_via: "membership" }, F.openSpot);
       return s;
     },
+    set_my_news: ({ p_topic, p_on }) => {
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      me.news_about = (me.news_about || []).filter((x) => x !== p_topic).concat(p_on ? [p_topic] : []);
+      return null;
+    },
     set_my_practice_reminder: ({ p_hours }) => {
       F.tables.profiles.find((x) => x.id === F.signInAs).practice_reminder_hours = p_hours;
       return null;
@@ -847,6 +852,13 @@
         const blank = { focus: "", skills: [], note: "", practices: 0, planned: 0, covered: {}, dates: [] };
         return { month, ...blank, ...F.season?.[month] };
       }),
+    // At-home exercises for the focus, and what coaches have read (20270106234000_coach_reads.sql).
+    month_focus: () => F.monthFocus || null,
+    coach_read_marks: () => ({ can_mark: !!F.canMark, reads: F.reads || {} }),
+    coach_set_read: ({ p_item, p_fingerprint }) => {
+      F.reads = { ...F.reads, [p_item]: p_fingerprint };
+      return null;
+    },
     coach_team_skills: () => F.teamSkills || [],
     coach_save_season_month: ({ p_month, p_plan }) => {
       F.season = { ...F.season, [p_month]: { ...F.season?.[p_month], ...p_plan } };
@@ -1090,7 +1102,13 @@
     tournament_extras_feed: () => F.tournamentExtras || null,
     save_my_tournament_extras: (a) => {
       const { mine } = F.tournamentExtras[a.p_tournament];
-      Object.assign(mine, { division: a.p_division, ride: a.p_ride, housing: a.p_housing });
+      Object.assign(mine, {
+        division: a.p_division,
+        ride: a.p_ride,
+        housing: a.p_housing,
+        wtnb_game: a.p_wtnb_game,
+        team_housing: a.p_team_housing || null,
+      });
       return null;
     },
     coach_save_tournament_extras: () => null,

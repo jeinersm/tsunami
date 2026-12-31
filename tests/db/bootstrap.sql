@@ -181,6 +181,9 @@
 \i supabase/migrations/20270106231000_injured_socials.sql
 \i supabase/migrations/20270106232000_host_question.sql
 \i supabase/migrations/20270106233000_visitor_thanks.sql
+\i supabase/migrations/20270106234000_coach_reads.sql
+\i supabase/migrations/20270106235000_wtnb_game.sql
+\i supabase/migrations/20270106236000_club_news.sql
 \i supabase/migrations/20270107000000_missing_foreign_key_indexes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).

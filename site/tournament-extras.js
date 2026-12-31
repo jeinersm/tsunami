@@ -4,8 +4,17 @@
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
-const DIVISIONS = { competitive: "Competitive", rec: "Rec", wtnb: "Women, trans and nonbinary (WTNB)" };
+const DIVISIONS = {
+  competitive: "Competitive",
+  intermediate: "Intermediate",
+  rec: "Rec",
+  wtnb: "Women, trans and nonbinary (WTNB)",
+};
 const WTNB_ABOUT = "If you're a woman, trans or nonbinary, the WTNB division is for you.";
+const WTNB_GAME = "There might be a game for women, trans and nonbinary (WTNB) players.";
+// How far away it is decides whether players are asked about rides, housing or both.
+const asksRides = (x) => x.trip === "near" || x.trip === "drive";
+const asksHousing = (x) => x.trip === "drive" || x.trip === "far";
 const field = (label, input) => h("label", { class: "f" }, label, input);
 // A menu for one of the player's choices. It writes the choice to mine, so it stays while the page redraws around a save.
 const pick = (mine, key, options) =>
@@ -29,6 +38,7 @@ export function myExtras(tournament, x, act) {
     x.note ? h("p", { text: x.note }) : null,
     x.divisions.length ? h("p", { text: "Divisions: " + x.divisions.map((d) => DIVISIONS[d]).join(", ") }) : null,
     x.divisions.includes("wtnb") ? h("p", { text: WTNB_ABOUT }) : null,
+    x.wtnb_game ? h("p", { text: WTNB_GAME }) : null,
     x.silver_needed
       ? h("p", {
         text: "Needs a USA Water Polo Silver membership or higher. " +
@@ -46,7 +56,7 @@ export function myExtras(tournament, x, act) {
       })
       : null,
   ].filter(Boolean);
-  if (!answered || (!x.divisions.length && !x.travel)) return notes;
+  if (!answered || (!x.divisions.length && !x.trip && !x.wtnb_game)) return notes;
   const division = pick(mine, "division", [["", "No preference"], ...x.divisions.map((d) => [d, DIVISIONS[d]])]);
   const ride = pick(mine, "ride", [["", "I'm set"], ["need", "I need a ride"], ["offer", "I can drive others"]]);
   const housing = pick(mine, "housing", [
@@ -54,14 +64,29 @@ export function myExtras(tournament, x, act) {
     ["need", "I need a place to stay"],
     ["offer", "I can host or share a room"],
   ]);
+  const teamHousing = pick(mine, "team_housing", [["", "Not answered"], ["yes", "Yes"], ["maybe", "Maybe"], [
+    "no",
+    "No",
+  ]]);
+  const game = h("input", {
+    type: "checkbox",
+    checked: !!mine.wtnb_game,
+    onchange: (e) => {
+      mine.wtnb_game = e.target.checked;
+    },
+  });
   return [
     ...notes,
     h(
       "details",
       { class: "gaps", "data-k": "extras:" + tournament.id },
-      h("summary", { text: x.travel ? "Your division and travel" : "Your division" }),
+      h("summary", { text: x.wtnb_game ? "Your choices" : x.trip ? "Your division and travel" : "Your division" }),
       x.divisions.length ? field("Division", division) : null,
-      x.travel ? [field("Ride", ride), field("Housing", housing)] : null,
+      x.wtnb_game
+        ? h("label", { class: "check" }, game, h("span", { text: "I'd like to play in the WTNB game" }))
+        : null,
+      asksRides(x) ? field("Ride", ride) : null,
+      asksHousing(x) ? [field("Interested in team housing?", teamHousing), field("Housing", housing)] : null,
       h(
         "div",
         { class: "row end" },
@@ -76,8 +101,10 @@ export function myExtras(tournament, x, act) {
                 rpc("save_my_tournament_extras", {
                   p_tournament: tournament.id,
                   p_division: x.divisions.length ? division.value || null : null,
-                  p_ride: x.travel ? ride.value || null : null,
-                  p_housing: x.travel ? housing.value || null : null,
+                  p_ride: asksRides(x) ? ride.value || null : null,
+                  p_housing: asksHousing(x) ? housing.value || null : null,
+                  p_wtnb_game: !!x.wtnb_game && game.checked,
+                  p_team_housing: asksHousing(x) ? teamHousing.value : null,
                 }),
               "Choices saved.",
             ),
@@ -91,6 +118,7 @@ export function myExtras(tournament, x, act) {
 export function coachExtras(tournament, x) {
   if (!x?.players?.length) return null;
   const wants = (key, value) => x.players.filter((p) => p[key] === value).map((p) => p.name).join(", ");
+  const playing = x.players.filter((p) => p.wtnb_game);
   const line = (title, names) => names ? h("p", {}, h("b", { text: title + ": " }), names) : null;
   return h(
     "details",
@@ -120,10 +148,17 @@ export function coachExtras(tournament, x) {
         );
       }),
     ),
-    x.travel
+    x.wtnb_game
+      ? line(
+        "Would play in a WTNB game (" + playing.length + ")",
+        playing.map((p) => p.name).join(", ") || "Nobody yet",
+      )
+      : null,
+    asksRides(x) ? [line("Need a ride", wants("ride", "need")), line("Can drive", wants("ride", "offer"))] : null,
+    asksHousing(x)
       ? [
-        line("Need a ride", wants("ride", "need")),
-        line("Can drive", wants("ride", "offer")),
+        line("Want team housing", wants("team_housing", "yes")),
+        line("Might want team housing", wants("team_housing", "maybe")),
         line("Need housing", wants("housing", "need")),
         line("Can host or share", wants("housing", "offer")),
       ]
@@ -132,14 +167,25 @@ export function coachExtras(tournament, x) {
 }
 
 export function extrasForm(tournament, x, act, close, saved) {
-  const has = x || { divisions: [], silver_needed: false, volunteer_shifts: 0, travel: false, note: "" };
+  const has = x ||
+    { divisions: [], silver_needed: false, volunteer_shifts: 0, trip: null, note: "", wtnb_game: false };
   const check = (text, checked) => {
     const input = h("input", { type: "checkbox", checked });
     return [input, h("label", { class: "check" }, input, h("span", { text }))];
   };
   const divisions = Object.entries(DIVISIONS).map(([k, text]) => [k, ...check(text, has.divisions.includes(k))]);
+  const [game, gameRow] = check("Ask who would play in a WTNB game", has.wtnb_game);
   const [silver, silverRow] = check("Players need USA Water Polo Silver or higher", has.silver_needed);
-  const [travel, travelRow] = check("Ask about rides and housing", has.travel);
+  const trip = h(
+    "select",
+    {},
+    [
+      ["", "Don't ask about travel"],
+      ["near", "Close by (rides)"],
+      ["drive", "Long drive (rides, housing)"],
+      ["far", "Too far to drive (housing)"],
+    ].map(([v, text]) => h("option", { value: v, text, selected: v === (has.trip || "") })),
+  );
   const shifts = h("input", { type: "number", min: 0, max: 10, step: 1, value: has.volunteer_shifts });
   const noteHelpId = "tournament-entry-help-" + tournament.id;
   const note = h("textarea", {
@@ -161,8 +207,10 @@ export function extrasForm(tournament, x, act, close, saved) {
             p_divisions: divisions.filter(([, input]) => input.checked).map(([k]) => k),
             p_silver: silver.checked,
             p_shifts: shifts.valueAsNumber || 0,
-            p_travel: travel.checked,
+            p_travel: !!trip.value,
+            p_trip: trip.value || null,
             p_note: note.value,
+            p_wtnb_game: game.checked,
           });
           saved();
         }, "Extras saved.");
@@ -170,8 +218,9 @@ export function extrasForm(tournament, x, act, close, saved) {
     },
     h("h3", { text: "Divisions and travel" }),
     divisions.map(([, , row]) => row),
+    gameRow,
     silverRow,
-    travelRow,
+    field("How far away is it?", trip),
     field("Volunteer shifts each player works this year", shifts),
     field("Note for players (optional)", note),
     h("small", {

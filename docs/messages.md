@@ -294,6 +294,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your link is ready. Now add it to your calendar. _(calendar-link.js)_
 - staff_mark_contacted… is marked as contacted.… is marked as not contacted. _(checkin-radar.js)_
 - staff_set_no_check_ins… won't be suggested again.… is back on the list. _(checkin-radar.js)_
+- You won't hear about these anymore. _(club-news.js)_
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_
@@ -339,6 +340,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … didn't go through; _(coach-practices.js)_
 - … failed; check Reports. _(coach-practices.js)_
 - … awaiting Stripe. _(coach-practices.js, pool-closure-dialog.js)_
+- Mark taken away. _(coach-reads.js)_
+- Players now see that a coach has read this. _(coach-reads.js)_
 - : everything matches. _(coach-reports.js)_
 - Checkout hold released. The player can try again. _(coach-reports.js)_
 - Marked. It won't be listed again. _(coach-reports.js)_

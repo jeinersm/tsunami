@@ -3,6 +3,7 @@
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
 import { boardingPass, firstGamesForm, readFirstGames } from "./boarding-pass.js?v=__BUILD__";
 import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -541,12 +542,18 @@ function myAnswer(tournament, act) {
     if (tournament.field_cap > 0) choices.push([both ? "In as field" : "In", "in", "field"]);
     if (tournament.goalie_cap > 0) choices.push([both ? "In as goalie" : "In", "in", "goalie"]);
   }
-  if (tournament.answers_open) choices.push(["Maybe", "maybe"]);
-  if (tournament.answers_open || answer === "in") choices.push(["Out", "out"]);
+  // Before a coach sets the reply date and the spots, players can only say whether they're interested.
+  const early = !tournament.answers_open && tournament.starts_on > pacificDate(S.now) &&
+    (!tournament.response_due_on ||
+      (tournament.field_cap == null && tournament.response_due_on >= pacificDate(S.now)));
+  if (tournament.answers_open || early) choices.push([early ? "I'm interested" : "Maybe", "maybe"]);
+  if (tournament.answers_open || early || answer === "in") choices.push(["Out", "out"]);
   const standing = status === "spot"
     ? spotMessage
     : status === "waitlist"
     ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
+    : answer === "maybe" && early
+    ? "You're interested. We'll tell you when spots open."
     : answer === "maybe"
     ? (individual
       ? "You answered Maybe. Answer In to wait for a team assignment or join the waitlist."
@@ -697,7 +704,7 @@ function coachRoster(tournament, players, act) {
     group("Goalies", inPosition(spots, "goalie")),
     group("Field waitlist", inPosition(waiting, "field")),
     group("Goalie waitlist", inPosition(waiting, "goalie")),
-    others("Maybe", answered("maybe")),
+    others("Interested or Maybe", answered("maybe")),
     others("Out", out),
   );
   return [
@@ -782,6 +789,7 @@ export function tournamentsPage(tournaments, act) {
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Tournaments" }),
+    S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
     S.me?.cap_numbers?.length
       ? h(
         "div",

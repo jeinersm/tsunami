@@ -17,7 +17,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   events and how many practices have a plan. For a month, set what the team is working on, which players with a spot see on
   their practice, up to 6 skills, and a note only coaches see. Each skill shows how many practice plans it is in. When you
   plan a practice, that month's skills come first. The top of the page lists the skills most players aren't comfortable
-  with yet, from the checklists of players who came in the last 90 days.
+  with yet, from the checklists of players who came in the last 90 days. Each month also names two at-home exercises that
+  match its skills. Players see them in the at-home program that month.
+- **Mark as read by a coach** (Swim sets and drills, Train at home, and starter plans in a practice's Plan): press it once
+  you have read something and agree with it. Players then see "Read by a Tsunami coach". Undo takes it away.
 - **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
   Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
   saving is blocked if a lower limit would displace a booked or held spot.
@@ -30,7 +33,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Memberships and Comp do not cover events; everyone pays the event price.
   The roster and its download show each player's preferred cap numbers, if they saved any.
 - **Tournaments** (the Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
-  the rest later. Players can answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
+  the rest later. Players can say they're interested right away, and answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
@@ -144,6 +147,9 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
   rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
   **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.
+  **How far away is it?** decides whether players are asked about rides, housing or both.
+  Check **Ask who would play in a WTNB game** when there might be one. Player details lists who said yes, and who wants
+  team housing.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off:

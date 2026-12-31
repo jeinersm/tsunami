@@ -27,10 +27,10 @@ const RUNS = { green: "Green run", blue: "Blue run", black: "Black run", lodge: 
  *   draw: (focus?: string) => void, show: (screen: string, more?: object) => void, host: Element,
  *   news: () => Element | null, safety: () => Element[], fold: (title: string, small: string, body: any) => Element, howTo: (x: any, noBand?: string) => any,
  *   levelPicker: () => Element, dayText: (on: string) => string, art: (id: string) => string,
- *   swapped: (id: string) => string | undefined }} Page */
+ *   swapped: (id: string) => string | undefined, mark: import("./coach-reads.js").Mark }} Page */
 /** @param {Page} page */
 export function studio(
-  { saved, state, keep, draw, show, host, news, safety, fold, howTo, levelPicker, dayText, art, swapped },
+  { saved, state, keep, draw, show, host, news, safety, fold, howTo, levelPicker, dayText, art, swapped, mark },
 ) {
   const open = (c) => show("class", { cls: c.id });
   const tell = (id, level) => swapped(id) || EXERCISES[id].levels[level];
@@ -198,6 +198,7 @@ export function studio(
         h("h3", { tabIndex: -1, text: c.name }),
         h("p", { text: c.about }),
       ),
+      mark(`class:${c.id}`, c.name, [c.about, c.polo, c.blocks]),
       c.polo ? h("p", {}, h("b", { text: "In the pool: " }), c.polo) : null,
       top && c.count
         ? h("p", {}, h("b", { text: "Your best: " }), top + " " + c.count.what + " in the last round")

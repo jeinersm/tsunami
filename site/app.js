@@ -823,6 +823,11 @@ function showJunePride() {
   $("header.top")?.classList.toggle("pride-accent", Boolean(visible));
 }
 
+// What coaches have read, and the month's focus. The sets and the at-home program open without them too.
+const readCoachMarks = () =>
+  import("./coach-reads.js?v=__BUILD__").then((reads) => reads.readMarks(act)).catch(() => undefined);
+const monthFocus = () =>
+  Promise.race([rpc("month_focus").catch(() => null), new Promise((done) => setTimeout(done, 1500, null))]);
 function render({ updatePractices = false, updateCheckin = false } = {}) {
   goldenGate();
   showJunePride();
@@ -860,17 +865,22 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "sets") {
-    import("./swim-sets.js?v=__BUILD__").then((sets) => {
-      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView());
+    if ($("#swim-sets")) return;
+    Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(([sets, mark]) => {
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView({ mark }));
     });
     return;
   }
   if (S.view === "at-home") {
     import("./home-training.js?v=__BUILD__").then(async (home) => {
       await home.styled();
-      const who = S.session?.user.id, open = location.hash.split("/")[1] || "";
-      if (S.view === "at-home" && ($("#at-home")?.dataset.open !== open || home.putAway(who))) {
-        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who, open }));
+      const link = () => location.hash.split("/")[1] || "";
+      const drawn = () => $("#at-home")?.dataset.open === link() && !home.putAway(S.session?.user.id);
+      if (drawn()) return;
+      const who = S.session?.user.id;
+      const [mark, month] = await Promise.all([readCoachMarks(), who ? monthFocus() : null]);
+      if (S.view === "at-home" && who === S.session?.user.id && !drawn()) {
+        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who, open: link(), mark, month }));
       }
     });
     return;
