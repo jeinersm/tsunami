@@ -209,4 +209,8 @@ rollback;
 
 \ir db/socials_answer.sql
 
+\ir db/host_question.sql
+
+\ir db/visitor_thanks.sql
+
 \echo ALL DB TESTS PASSED

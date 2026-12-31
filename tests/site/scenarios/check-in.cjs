@@ -581,5 +581,29 @@ async function testCheckIn({ browser, base }) {
     "player: I'm here sends the pool code to self_check_in",
   );
   await done(t);
+
+  // A new player who hasn't finished (20270106230000): the row says what is left, the tap asks the database, and once
+  // they've finished on their phone the same tap checks them in.
+  const unready = checkinFx(20);
+  const nia = unready.staffRoster.find((r) => r.signup_id === "r-now");
+  Object.assign(nia, { still_needs: ["usa_water_polo", "membership", "details"], checked_in_at: null });
+  t = await page(browser, base, unready, "#checkin/p-now");
+  const row = t.p.locator(".ci-row", { hasText: "Alex Park" });
+  await row.getByText("Not ready to swim").waitFor();
+  ok(
+    /Before they get in the water: the USA Water Polo agreement, a USA Water Polo membership or trial, and their details\./
+      .test(norm(await row.innerText())),
+    "check-in: a new player's row says what they still need",
+  );
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+  await t.p.getByText("can't get in the water yet").first().waitFor();
+  ok(await row.getByText("Not ready to swim").isVisible(), "check-in: they can't be checked in until it's done");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.finished = true;
+  });
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+  await t.p.locator(".ci-count b").getByText("1", { exact: true }).waitFor();
+  ok(!await row.getByText("Not ready to swim").count(), "check-in: ...and then the same tap checks them in");
+  await done(t);
 }
 module.exports = { testCheckIn };

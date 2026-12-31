@@ -3,7 +3,7 @@
 // tapped (staff-view.js).
 import { copyText, isAdmin, label, modal, S, sessionRevision, toast } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { add, fill, h, money } from "./view-helpers.js?v=__BUILD__";
+import { add, fill, h, money, pacificDate, tournamentDays } from "./view-helpers.js?v=__BUILD__";
 
 export function inviteForm(p, act) {
   const v = { email: "" };
@@ -76,6 +76,47 @@ export function visitorLetterForm(p, act) {
             close();
             const site = (S.settings?.site_url || location.origin).replace(/\/$/, "");
             await copyText(site + "/#visit/" + id, "Link copied. Send it to the visitor.");
+          }),
+      }),
+    ),
+  ]);
+}
+// After the practice, the same link thanks the visitors and can invite their team to a tournament.
+export function thankVisitorsForm(p, act) {
+  const note = h("textarea", { rows: 3, maxLength: 300 });
+  const upcoming = (S.tournaments || []).filter((t) => t.ends_on >= pacificDate(Date.now()));
+  const tournament = h(
+    "select",
+    {},
+    h("option", { value: "", text: "No invitation" }),
+    upcoming.map((t) => h("option", { value: t.id, text: t.name + ", " + tournamentDays(t) })),
+  );
+  const close = modal([
+    h("h3", { text: "Thank your visitors" }),
+    h("p", {
+      class: "muted",
+      text: "Make a thank-you to send to players who visited " + label(p) + ". If you sent them a letter before " +
+        "practice, that link shows the thank-you too. Anyone with the link can read it for 30 days after practice.",
+    }),
+    h("label", { class: "f" }, "Invite their team to", tournament),
+    h("label", { class: "f" }, "A note to them (optional)", note),
+    h(
+      "div",
+      { class: "row end" },
+      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", {
+        class: "btn primary",
+        text: "Copy the link",
+        onclick: () =>
+          act(async () => {
+            const id = await rpc("staff_thank_visitors", {
+              p_practice: p.id,
+              p_note: note.value,
+              p_tournament: tournament.value || null,
+            });
+            close();
+            const site = (S.settings?.site_url || location.origin).replace(/\/$/, "");
+            await copyText(site + "/#visit/" + id, "Link copied. Send it to the visitors.");
           }),
       }),
     ),

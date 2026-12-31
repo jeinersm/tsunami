@@ -12,7 +12,10 @@ create function pg_temp.fs_full() returns jsonb language sql stable as $$
   select pg_temp.fs_basics() || jsonb_build_object('birthday', '1990-01-01', 'gender', 'Woman', 'pronouns', 'she/her',
     'address_line1', '1 Main St', 'city', 'San Francisco', 'region', 'CA', 'postcode', '94110', 'country', 'USA',
     'emergency_relationship', 'Friend', 'usaw_number', '1234567', 'usaw_expires', current_date + 14) $$;
-grant execute on function pg_temp.fs(int), pg_temp.fsp(int), pg_temp.fs_basics(), pg_temp.fs_full() to public;
+create function pg_temp.fs_needs() returns text[] language sql security definer as $$
+  select public.water_needs(pg_temp.fs(1), current_date) $$;
+grant execute on function pg_temp.fs_needs(),
+  pg_temp.fs(int), pg_temp.fsp(int), pg_temp.fs_basics(), pg_temp.fs_full() to public;
 update public.settings set new_account_booking = 'any' where id = 1;
 insert into auth.users (id, email, email_confirmed_at) select pg_temp.fs(n), 'fs' || n || '@x.test', now()
   from generate_series(1, 3) n;
@@ -51,8 +54,8 @@ select pg_temp.chk('first spot: with them it can be held', (select s.status = 'c
   from public.claim_spot(pg_temp.fsp(1), 'field') s));
 select pg_temp.chk('first spot: a second practice needs everything',
   public.my_price(pg_temp.fsp(2)) ->> 'problem' = 'Accept the code of conduct on your Account page first.');
-select pg_temp.chk('first spot: their page lists what is left before the water',
-  public.my_water_needs() = array['code_of_conduct', 'usa_water_polo', 'membership', 'details']);
+select pg_temp.chk('first spot: what is left before the water is known',
+  pg_temp.fs_needs() = array['code_of_conduct', 'usa_water_polo', 'membership', 'details']);
 reset role;
 select public.queue_first_practice_messages();
 select pg_temp.chk('first spot: the message the day before says what is left', exists (select 1
@@ -82,9 +85,9 @@ select public.accept_agreement(a.id) from public.current_agreements a
   where a.kind in ('code_of_conduct', 'usa_water_polo');
 select public.confirm_my_profile(pg_temp.fs_full() || jsonb_build_object('usaw_expires', current_date - 2));
 select pg_temp.chk('first spot: an expired membership doesn''t count',
-  public.my_water_needs() = array['membership']);
+  pg_temp.fs_needs() = array['membership']);
 select public.confirm_my_profile(pg_temp.fs_full());
-select pg_temp.chk('first spot: a trial that covers the day does', public.my_water_needs() = '{}');
+select pg_temp.chk('first spot: a trial that covers the day does', pg_temp.fs_needs() = '{}');
 select pg_temp.chk('first spot: then the code checks them in',
   public.self_check_in(pg_temp.fsp(1), '1234') is not null);
 

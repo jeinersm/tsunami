@@ -152,6 +152,18 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
       /Coaches and admins can see your answer/.test(await hello.innerText()),
     "check-in answers: one tap answers, and the page says who can see it",
   );
+  await hello.getByText("Would you like to come to socials while you heal?").waitFor();
+  await t.p.locator("#app:not(.busy)").waitFor();
+  await hello.getByRole("button", { name: "Yes, count me in" }).click();
+  await hello.getByText("We'd love to see you out of the water too.").waitFor();
+  ok(
+    t.calls.some((c) => c.name === "answer_socials" && c.values.p_yes),
+    "check-in answers: injured players can say yes to socials",
+  );
+  await t.p.locator("#app:not(.busy)").waitFor();
+  await hello.getByRole("button", { name: "See you soon" }).click();
+  await hello.getByText("Great. See you in the water.").waitFor();
+  ok(!await t.p.locator("#hello-socials").count(), "check-in answers: only injured players are asked about socials");
   await done(t);
   t = await page(browser, base, fixtures(), "#hello");
   await t.p.getByText("There's no message to answer right now.").waitFor();
@@ -210,6 +222,19 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   ok(
     t.calls.some((c) => c.name === "staff_write_visitor_letter" && c.values.p_greeter === "Vi"),
     "visitor letter: staff say who will meet them and copy the link",
+  );
+  await done(t);
+  const thanks = {
+    note: "Great game.",
+    tournament: { name: "Splish", starts_on: "2027-02-13", ends_on: "2027-02-14", pool_name: "Big Pool" },
+  };
+  t = await page(browser, base, fixtures({ session: null, letter: { ...letter, thanks } }), "#visit/" + letterId);
+  await t.p.getByRole("heading", { name: "Thanks for playing with us" }).waitFor();
+  ok(
+    /Great game\. Bring your team to Splish ?Feb 13, 2027 to Feb 14, 2027 at Big Pool\./.test(
+      await flat(t.p.locator("#visit")),
+    ) && !await t.p.getByRole("link", { name: "Sign in and book" }).count(),
+    "visitor thanks: the link thanks them and invites their team to the tournament",
   );
   await done(t);
 

@@ -25,7 +25,8 @@ begin
   is_new := public.new_to_practice(p_user);
   if not is_new and f.first_spot_at is null then return '{}'; end if;
   -- A held spot can count as a practice before anyone checked them in, so the membership date is asked until they are.
-  swam := not is_new and exists (select 1 from public.signups s where s.user_id = p_user and s.checked_in_at is not null);
+  swam := not is_new and exists (select 1 from public.signups s
+    where s.user_id = p_user and s.checked_in_at is not null);
   missing := public.profile_missing(p_user);
   return array_remove(array[
     case when public.is_under_18(p_user) then 'age' end,
@@ -68,17 +69,6 @@ revoke all on function public.water_needs_text(text[], text) from public, anon, 
 create function public.practice_day(p_at timestamptz) returns date
 language sql stable set search_path = '' as $$ select (p_at at time zone 'America/Los_Angeles')::date $$;
 revoke all on function public.practice_day(timestamptz) from public, anon, authenticated;
-
--- What the signed-in player still has to do, for their next practice or for today.
-create function public.my_water_needs() returns text[]
-language sql stable security definer set search_path = '' as $$
-  select public.water_needs(auth.uid(), public.practice_day(coalesce((select min(n.starts_at)
-    from public.signups s join public.practices n on n.id = s.practice_id
-    where s.user_id = auth.uid() and s.status in ('pending', 'confirmed', 'waitlist') and not n.cancelled
-      and n.kind <> 'event' and n.ends_at > now()), now())))
-$$;
-revoke all on function public.my_water_needs() from public, anon;
-grant execute on function public.my_water_needs() to authenticated;
 
 -- What a first spot needs: enough to know who is coming and who to call for them.
 create function public.first_spot_missing(p_user uuid) returns text[]
@@ -170,7 +160,7 @@ begin
   if n.kind = 'event' or n.ends_at <= now() then return; end if;
   needs := public.water_needs(p_user, public.practice_day(n.starts_at));
   if cardinality(needs) > 0 then
-    raise exception '% can''t get in the water yet. Still needed: %. They can finish on their phone, on their Account page.',
+    raise exception '% can''t get in the water yet. Still needed: %. They can finish on their Account page.',
       public.person_name(p_user), public.water_needs_text(needs, 'their');
   end if;
 end;

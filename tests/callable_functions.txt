@@ -292,6 +292,8 @@ public.my_check_in() | authenticated | own
 public.answer_check_in(text) | authenticated | own
 public.staff_write_visitor_letter(uuid,text,text) | authenticated | coach,own
 public.visitor_letter(uuid) | anon | public
-public.my_water_needs() | authenticated | own
 public.save_first_spot(jsonb) | authenticated | own
 public.answer_socials(boolean) | authenticated | own
+public.my_host_questions() | authenticated | own
+public.answer_host_question(uuid,text) | authenticated | own
+public.staff_thank_visitors(uuid,text,uuid) | authenticated | coach,own
