@@ -113,6 +113,47 @@ function rebook() {
   }
   return null;
 }
+// For the person who led a practice, and admins: someone who had a spot didn't check in, so were they there?
+const confirmRows = () =>
+  (S.toConfirm || []).filter((x) => x.remind && S.practices.some((p) => p.id === x.practice_id)).map((x) =>
+    h(
+      "div",
+      { class: "need again", "data-k": "confirm:" + x.practice_id },
+      h(
+        "div",
+        {},
+        h("b", { text: "Confirm who came on " + F(ms(x.starts_at), { weekday: "long" }) + "." }),
+        " ",
+        h("span", { text: (x.missing === 1 ? "1 person" : x.missing + " people") + " didn't check in." }),
+      ),
+      h("a", { class: "btn sm", href: "#checkin/" + x.practice_id, text: "Confirm" }),
+    )
+  );
+/** After a practice they had a spot in: a stretch for the pool deck, and a longer one for once they're home. */
+function stretchRow() {
+  const p = S.practices.find((p) =>
+    !p.cancelled && !isEvent(p) && S.now > p.end - 10 * 6e4 && S.now < p.end + 5 * 36e5 && S.stretched !== p.id &&
+    S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed" && !s.no_show)
+  );
+  if (!p) return null;
+  const deck = S.now < p.end + 30 * 6e4;
+  return h(
+    "div",
+    { class: "need again", "data-k": "stretch:" + p.id },
+    h(
+      "div",
+      {},
+      h("b", { text: deck ? "Stretch before you leave" : "Stretch after practice" }),
+      deck ? "Wring Out takes 8 minutes on the pool deck." : "Long and Loose takes 15 minutes at home.",
+    ),
+    h("a", {
+      class: "btn sm",
+      href: "#at-home/" + (deck ? "wring" : "loose"),
+      text: "Open the stretch",
+      onclick: () => S.stretched = p.id,
+    }),
+  );
+}
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
@@ -365,7 +406,7 @@ function nextClubEventRow(seasonal) {
           (event.place ? " at " + event.place : "") + (event.count ? ". " + event.count + " going." : "."),
       }),
     ),
-    h("a", { class: "btn sm", href: "#events", text: "See it", "aria-label": "See " + event.title }),
+    h("a", { class: "btn sm", href: "#events", text: "See it", "aria-label": "See it: " + event.title }),
   );
 }
 
@@ -444,7 +485,9 @@ export function practicesView() {
     ...(fresh ? [welcome()] : [
       ...(S.news?.() || []),
       ...(S.lifecycle?.view() || []),
+      ...confirmRows(),
       needs,
+      stretchRow(),
       rebookRow(),
       seasonRow(),
       S.superlatives?.() || null,
@@ -465,7 +508,7 @@ export function practicesView() {
   const whole = (p) =>
     S.openCards[p.id] || S.manage[p.id] || S.open[p.id] ||
     S.mine[p.id]?.status === "pending" ||
-    !!S.invites[p.id] || (p !== next && !!S.afterPractice?.(p)) ||
+    !!S.invites[p.id] ||
     (p === next && checkinOpen(p)) ||
     (!!S.justIn && S.justIn.id === S.mine[p.id]?.id);
   const row = (p) =>

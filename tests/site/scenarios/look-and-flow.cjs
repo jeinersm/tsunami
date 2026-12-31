@@ -75,7 +75,8 @@ async function testLookAndFlow({ browser, base }) {
   ok(
     await t.p.evaluate(() => {
       const top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
-      return top("#app article") < innerHeight / 2 &&
+      const first = document.querySelector("#app article").getBoundingClientRect().bottom;
+      return first < Math.min(innerHeight, top(".primary-nav") || innerHeight) &&
         top("#app article") < top("#first-run");
     }) && await t.p.locator("#app article").count() <= 3,
     "new player: the first practices are near the top, above the checklist",

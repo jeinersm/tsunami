@@ -64,6 +64,7 @@ export const S = {
   came: null, // how many practices they have been to, once something has asked (readIntro, today-card.js)
   team: null, // what the Team page shows (team.js)
   allNeeds: false, // every row of the "needs you" area, not only the first few
+  stretched: null, // the practice whose stretch they opened (practices-view.js), so it stops being suggested
   justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
@@ -86,6 +87,7 @@ export const S = {
   profiles: {},
   nextClubEvent: null,
   intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
+  toConfirm: null, // practices where someone who didn't check in may have come (staff_attendance_to_confirm)
   splish: null, // the club event with "Splish" in its name
   seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)

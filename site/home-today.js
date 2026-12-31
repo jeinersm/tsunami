@@ -45,7 +45,7 @@ export function planAhead(now, saved) {
 /** What someone booked at the pool. @typedef {{ ahead?: { id: string, name: string, start: number, place: string, event?: boolean },
  *   today?: boolean, yesterday?: boolean }} Pool */
 /** @typedef {{ lead: string, title: string, why: string, light: string, pic: string, to: string, go: string,
- *   cls?: string }} Pick */
+ *   cls?: string, also?: { to: string, go: string } }} Pick */
 /** @param {string} now @param {import("./home-log.js").Saved} saved @param {{ pool?: Pool, program?: boolean }} [more]
  * program: this is the card on Training. It can also suggest the 12-week program, and it says that these are workouts to
  * do at home, because nothing around it does. @returns {Pick} */
@@ -62,7 +62,7 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
       light: c.light,
       pic: c.id,
       to: "#at-home/" + c.id,
-      go: !program ? "Open " + c.name : id === "apres" ? "Open the stretch" : "Open the home workout",
+      go: !program ? "Open " + c.name : c.stretch ? "Open the stretch" : "Open the home workout",
       cls: c.id,
     };
   };
@@ -71,17 +71,21 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
       lead: "Today",
       title: pool.ahead.name + " at " + tm(pool.ahead.start),
       why: "At " + pool.ahead.place +
-        (pool.ahead.event ? ". See you there." : ". That's your workout for today, so save your legs for it."),
+        (pool.ahead.event ? ". See you there." : ". Loosen up on the pool deck before you get in."),
       light: "blue",
       pic: "pool",
       to: "#practice-" + pool.ahead.id,
       go: pool.ahead.event ? "See the details" : "See your practice",
+      also: pool.ahead.event ? undefined : { to: "#at-home/snap", go: "Open a warm-up" },
     };
   }
   const more = home("If you want more"), did = saved.log.filter((e) => e.on === now).at(-1);
-  if (did?.class === "apres") return cls("apres", "Done for today. See you tomorrow.", more);
-  if (did) return cls("apres", "You did " + did.title + " today. If you feel stiff, finish with this.", more);
-  if (pool.today) return cls("apres", "You had practice today. If you feel stiff, finish with this.", more);
+  if (did?.class === "lights") return cls("lights", "Done for today. See you tomorrow.", more);
+  if (classById(did?.class || "")?.stretch) return cls("lights", "You stretched today. This one is for bedtime.", more);
+  if (did) return cls("loose", "You did " + did.title + " today. Finish with a good stretch.", home("Stretch it out"));
+  if (pool.today) {
+    return cls("loose", "A good stretch for everything practice made tight.", home("Stretch after practice"));
+  }
 
   const trip = nextTrip(now, saved.trip), days = trip ? daysBetween(now, trip.start) : NaN;
   if (days <= 0) return cls("apres", "Legs up. You skied today.", "A stretch for after skiing");
@@ -91,7 +95,11 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
 
   const pick = classForToday(now, saved.log);
   if (pick.tired) return cls(pick.id, "You worked hard yesterday, so here's an easier one.");
-  if (pool.yesterday) return cls("cold", "You had practice yesterday, so this one looks after your throwing arm.");
+  // The day after practice: exercises for the shoulders one time, and a stretch for them the next.
+  if (pool.yesterday) {
+    const id = Date.parse(now) / 864e5 % 2 ? "cold" : "season";
+    return cls(id, "You had practice yesterday, so this one looks after your throwing arm.");
+  }
   const next = nextUp(saved);
   if (program && next && saved.log.some((e) => e.week && daysBetween(e.on, now) <= 21)) {
     const day = DAYS[next.day];

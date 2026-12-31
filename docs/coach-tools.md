@@ -87,7 +87,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Drill bank** (Training, Swim sets & dryland): seven drills. Each card has an easier, a standard and a harder version
   of the same drill, so a mixed group can do it together. A drill added to a plan shows all three versions to players.
 - **Train at home** (Training, Train at home): a 12-week strength program anyone can follow, with a drawing of every
-  exercise, a guided workout that counts sets and times rests, a log, and badges. Players set whether they play goalie
+  exercise, a guided workout that counts sets and times rests, timed classes, a log, and badges. Nine of the classes are
+  for stretching and mobility, and the Practices page suggests one after each practice. Players set whether they play goalie
   and what equipment they have. The log stays on the player's own device, so coaches can't see it. How it was put
   together is in [home-program.md](home-program.md).
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,

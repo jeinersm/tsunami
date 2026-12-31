@@ -39,19 +39,19 @@ async function testCheckIn({ browser, base }) {
       t.calls.some((c) => c.name === "staff_roster"),
     "Coach Check-in loads only the selected session's roster",
   );
-  // The section bar is fixed to the bottom of a phone, and these buttons stick there too: the bar must not cover them.
+  // The section bar is fixed to the bottom of a phone, and Add walk-in sticks there too: the bar must not cover it.
   const size = t.p.viewportSize();
   await t.p.setViewportSize({ width: 390, height: 500 });
   ok(
     await t.p.evaluate(() => {
       scrollTo(0, 0);
       const buttons = [...document.querySelectorAll(".ci-foot button")];
-      return buttons.length === 2 && buttons.every((b) => {
+      return buttons.length === 1 && buttons.every((b) => {
         const r = b.getBoundingClientRect(), x = r.left + r.width / 2;
         return [r.top + 2, r.bottom - 2].every((y) => b.contains(document.elementFromPoint(x, y)));
       });
     }),
-    "check-in: Add walk-in and End practice stay above the section bar on a phone",
+    "check-in: Add walk-in stays above the section bar on a phone",
   );
   await t.p.setViewportSize(size);
   ok(
@@ -329,7 +329,8 @@ async function testCheckIn({ browser, base }) {
   await refreshVisible(t.p);
   await t.p.locator('[data-team="white"] [data-player="r-now"]').waitFor();
   const dropTarget = t.p.locator('[data-team="blue"] .team-band');
-  await alexTeam.scrollIntoViewIfNeeded();
+  // In the middle of the screen, so a phone's section bar doesn't cover it.
+  await alexTeam.evaluate((button) => button.scrollIntoView({ block: "center" }));
   const source = await alexTeam.boundingBox(),
     target = await dropTarget.boundingBox();
   await t.p.mouse.move(
@@ -461,100 +462,121 @@ async function testCheckIn({ browser, base }) {
   );
   await done(t);
 
-  // After the start: End practice lists who didn't check in, ticked as no-shows.
+  // During practice nobody can be marked a no-show, so someone who is late isn't.
   t = await page(browser, base, checkinFx(-30), "#checkin/p-now");
-  await t.p.getByRole("button", { name: "End practice" }).click();
-  await t.p.getByRole("heading", { name: "Didn't check in" }).waitFor();
+  await t.p.getByRole("button", { name: "Add walk-in" }).waitFor();
   ok(
-    await t.p.getByRole("button", { name: "Mark 2 no-shows" }).isVisible(),
-    "end of practice: everyone who didn't check in is ticked as a no-show",
-  );
-  const gale = t.p.getByRole("checkbox", { name: /Gale Rivera/ });
-  await gale.evaluate((box) => {
-    window.__wrapNodes = {
-      box,
-      row: box.closest("label"),
-      save: document.querySelector("#ci-wrap-save"),
-    };
-  });
-  await gale.uncheck();
-  await t.p.getByRole("button", { name: "Mark 1 no-show" }).waitFor({
-    timeout: 3000,
-  });
-  ok(
-    await t.p.evaluate(() => {
-      const { box, row, save } = window.__wrapNodes;
-      return document.activeElement === box && !box.checked &&
-        box.closest("label") === row &&
-        save === document.querySelector("#ci-wrap-save");
-    }),
-    "unticking a no-show changes the count on the original button and keeps the original checkbox focused",
+    !(await t.p.getByRole("button", { name: /End practice|Who was here|No-show/ }).count()),
+    "who was here: not asked while practice is going on",
   );
   await done(t);
 
-  const wrapRefresh = checkinFx(-30);
-  const originalWrapRow = wrapRefresh.staffRoster.find((row) => row.signup_id === "r-now");
-  wrapRefresh.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
-    ...originalWrapRow,
-    signup_id: "wrap-refresh-" + i,
-    user_id: "u-wrap-refresh-" + i,
-    first_name: "Player " + String(i).padStart(2, "0"),
-    last_name: "Fixture",
-  })));
-  t = await page(browser, base, wrapRefresh, "#checkin/p-now");
-  await t.p.getByRole("button", { name: "End practice" }).click();
-  const wrapBox = t.p.getByRole("checkbox", { name: /Player 12 Fixture/ });
-  await wrapBox.uncheck();
-  await wrapBox.evaluate((box) => {
-    box.scrollIntoView({ block: "center" });
-    box.focus({ preventScroll: true });
-    const signup = window.__FIXTURES.staffRoster.find((row) => row.signup_id === "r-now");
-    window.__wrapRefresh = {
-      box,
-      row: box.closest("label"),
-      y: scrollY,
-      top: box.getBoundingClientRect().top,
-      stats: document.querySelector(".ci-stats"),
-    };
-    signup.checked_in_at = new Date().toISOString();
-  });
-  await refreshVisible(t.p);
-  await t.p.getByRole("button", { name: "Mark 24 no-shows" }).waitFor();
+  // Once it's over, the person who led it is reminded on Practices, and Check-in asks who was there.
+  const overFx = (more = 0) => {
+    const fx = checkinFx(-150), row = fx.staffRoster.find((r) => r.signup_id === "r-now");
+    fx.staffRoster.push(...Array.from({ length: more }, (_, i) => ({
+      ...row,
+      signup_id: "over-" + i,
+      user_id: "u-over-" + i,
+      first_name: "Player " + String(i).padStart(2, "0"),
+      last_name: "Fixture",
+    })));
+    fx.toConfirm = [{ practice_id: "p-now", starts_at: at(-150), missing: 2 + more, remind: true }];
+    return fx;
+  };
+  t = await page(browser, base, overFx(), "#practices");
+  const reminder = t.p.locator('[data-k="confirm:p-now"]');
+  await reminder.waitFor();
   ok(
-    await t.p.evaluate(() => {
-      const before = window.__wrapRefresh;
-      return before.y > 0 && before.box === document.activeElement &&
-        !before.box.checked && before.row.isConnected &&
-        before.stats === document.querySelector(".ci-stats") &&
-        /1\s*checked in/.test(before.stats.innerText) &&
-        Math.abs(before.box.getBoundingClientRect().top - before.top) <= 1;
-    }),
-    "end-of-practice refresh patches the totals and rows while preserving scroll, focus and unsaved choices",
+    /^Confirm who came on \w+day\. 2 people didn't check in\./.test(norm(await reminder.innerText())),
+    "who was here: a card on Practices asks the person who led it",
   );
-  await t.p.evaluate(() => {
-    window.__FIXTURES.staffRoster.find((row) => row.signup_id === "wrap-refresh-12").checked_in_at = new Date()
-      .toISOString();
-  });
-  await refreshVisible(t.p);
-  const nextWrapBox = t.p.getByRole("checkbox", {
-    name: /Player 13 Fixture/,
-  });
-  await wrapBox.waitFor({ state: "detached" });
+  await reminder.getByRole("link", { name: "Confirm" }).click();
+  await t.p.getByRole("heading", { name: "Who was here?" }).waitFor();
+  const alex = t.p.getByRole("group", { name: "Alex Park" }), galeIs = t.p.getByRole("group", { name: "Gale Rivera" });
   ok(
-    await nextWrapBox.evaluate((box) => box === document.activeElement),
-    "end-of-practice refresh moves focus to the next checkbox when the focused row disappears",
+    await t.p.getByRole("button", { name: "2 left to answer" }).isDisabled() &&
+      !(await t.p.locator('#ci-wrap [aria-pressed="true"]').count()),
+    "who was here: nothing is chosen in advance, and it can't be saved half done",
+  );
+  await alex.getByRole("button", { name: "No-show" }).click();
+  await t.p.getByRole("button", { name: "1 left to answer" }).waitFor();
+  await galeIs.getByRole("button", { name: "Was here" }).click();
+  await t.p.getByRole("button", { name: "Save", exact: true }).click();
+  await t.p.getByText("Saved with 1 no-show.").waitFor();
+  const answers = await logOf(t, "confirm");
+  ok(
+    answers.length === 1 && answers[0].p_practice === "p-now" && answers[0].p_no_shows.join() === "r-now",
+    "who was here: only the player marked No-show becomes one",
+  );
+  await t.p.getByRole("button", { name: "Who was here?" }).click();
+  ok(
+    await alex.getByRole("button", { name: "No-show" }).getAttribute("aria-pressed") === "true" &&
+      await galeIs.getByRole("button", { name: "Was here" }).getAttribute("aria-pressed") === "true",
+    "who was here: a mistake can be fixed later, starting from the saved answers",
+  );
+  await t.p.evaluate(() => location.hash = "practices");
+  await t.p.locator("#p-p-now").waitFor();
+  await reminder.waitFor({ state: "detached" });
+  ok(true, "who was here: the card goes away once someone has answered");
+  await done(t);
+
+  // Check-in wasn't used that night.
+  t = await page(browser, base, overFx(), "#checkin/p-now");
+  await t.p.getByRole("button", { name: "Everyone was here" }).click();
+  await t.p.getByRole("button", { name: "Save", exact: true }).click();
+  await t.p.getByText("Saved. Everyone was here.").waitFor();
+  ok(
+    (await logOf(t, "confirm"))[0].p_no_shows.length === 0,
+    "who was here: Everyone was here answers for the whole list",
   );
   await done(t);
 
-  t = await page(browser, base, checkinFx(-30), "#checkin/p-now");
-  await t.p.getByRole("button", { name: "End practice" }).click();
-  await t.p.getByRole("checkbox", { name: /Gale Rivera/ }).uncheck();
-  await t.p.getByRole("button", { name: "Mark 1 no-show" }).click();
-  await t.p.getByText("Marked 1 no-show.").waitFor();
-  const ns = await logOf(t, "no_show");
+  // Another staff member can answer, but only the person who led it and admins are reminded.
+  const otherFx = overFx();
+  otherFx.toConfirm[0].remind = false;
+  t = await page(browser, base, otherFx, "#practices");
+  await t.p.locator("#p-p-now").waitFor();
+  ok(!(await t.p.locator('[data-k="confirm:p-now"]').count()), "who was here: someone who didn't lead it sees no card");
+  await t.p.evaluate(() => location.hash = "checkin/p-now");
+  await t.p.getByRole("heading", { name: "Who was here?" }).waitFor();
+  await done(t);
+
+  // Check-in open on a phone when practice ends.
+  const endsFx = overFx(), [ended] = endsFx.toConfirm.splice(0);
+  t = await page(browser, base, endsFx, "#checkin/p-now");
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
+  await t.p.evaluate((row) => window.__FIXTURES.toConfirm = [row], ended);
+  await refreshVisible(t.p);
+  await t.p.getByRole("heading", { name: "Who was here?" }).waitFor();
+  await t.p.getByRole("button", { name: "Back to check-in" }).click();
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
+  await refreshVisible(t.p);
   ok(
-    ns.length === 1 && ns[0].p_signup === "r-now" && ns[0].p_value === true,
-    "end of practice: only the ticked player is marked a no-show",
+    await t.p.getByRole("button", { name: "Check in Alex Park" }).isVisible(),
+    "who was here: it opens by itself when practice ends, and Back to check-in stays on check-in",
+  );
+  await done(t);
+
+  // A refresh in the middle keeps the answers, the place on the page and the focus.
+  t = await page(browser, base, overFx(24), "#checkin/p-now");
+  const twelve = t.p.getByRole("group", { name: "Player 12 Fixture" }).getByRole("button", { name: "Was here" });
+  await twelve.click();
+  await twelve.evaluate((button) => {
+    button.scrollIntoView({ block: "center" });
+    button.focus({ preventScroll: true });
+    window.__over = { button, y: scrollY, top: button.getBoundingClientRect().top };
+    window.__FIXTURES.staffRoster.find((row) => row.signup_id === "over-20").checked_in_at = new Date().toISOString();
+  });
+  await refreshVisible(t.p);
+  await t.p.getByRole("button", { name: "24 left to answer" }).waitFor();
+  ok(
+    await t.p.evaluate(() => {
+      const { button, y, top } = window.__over;
+      return y > 0 && button === document.activeElement && button.getAttribute("aria-pressed") === "true" &&
+        Math.abs(button.getBoundingClientRect().top - top) <= 1;
+    }),
+    "who was here: a refresh keeps unsaved answers, scroll and focus",
   );
   await done(t);
 
