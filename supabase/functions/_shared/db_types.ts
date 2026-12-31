@@ -164,7 +164,7 @@ export interface DbFunctions {
   coach_save_season_month: { p_month: string | null; p_plan: Json | null };
   coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null; p_field_cap?: number | null; p_goalie_cap?: number | null; p_team_count?: number | null; p_refund_until?: string | null; p_individual_entry?: boolean | null; p_team_fee_cents?: number | null };
   coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
-  coach_save_tournament_extras: { p_tournament: string | null; p_divisions: string[] | null; p_silver: boolean | null; p_shifts: number | null; p_travel: boolean | null; p_note: string | null };
+  coach_save_tournament_extras: { p_tournament: string | null; p_divisions: string[] | null; p_silver: boolean | null; p_shifts: number | null; p_travel: boolean | null; p_note: string | null; p_wtnb_game?: boolean | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_save_voting_list: { p_meeting: string | null; p_held_on: string | null; p_note?: string | null };
   coach_season_plan: { p_year: number | null };
@@ -480,7 +480,7 @@ export interface DbFunctions {
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
   save_my_cap_numbers: { p_numbers: string[] | null };
   save_my_drag_name: { p_name: string | null };
-  save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null };
+  save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null; p_wtnb_game?: boolean | null; p_team_housing?: string | null };
   save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   save_push_subscription: { p_endpoint: string | null; p_p256dh: string | null; p_auth: string | null };
   save_recurring_checkout: { p_user: string | null; p_attempt: string | null; p_session: string | null };

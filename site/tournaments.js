@@ -541,12 +541,18 @@ function myAnswer(tournament, act) {
     if (tournament.field_cap > 0) choices.push([both ? "In as field" : "In", "in", "field"]);
     if (tournament.goalie_cap > 0) choices.push([both ? "In as goalie" : "In", "in", "goalie"]);
   }
-  if (tournament.answers_open) choices.push(["Maybe", "maybe"]);
-  if (tournament.answers_open || answer === "in") choices.push(["Out", "out"]);
+  // Before a coach sets the reply date and the spots, players can only say whether they're interested.
+  const early = !tournament.answers_open && tournament.starts_on > pacificDate(S.now) &&
+    (!tournament.response_due_on ||
+      (tournament.field_cap == null && tournament.response_due_on >= pacificDate(S.now)));
+  if (tournament.answers_open || early) choices.push([early ? "I'm interested" : "Maybe", "maybe"]);
+  if (tournament.answers_open || early || answer === "in") choices.push(["Out", "out"]);
   const standing = status === "spot"
     ? spotMessage
     : status === "waitlist"
     ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
+    : answer === "maybe" && early
+    ? "You're interested. Come back to answer In once a coach opens spots."
     : answer === "maybe"
     ? (individual
       ? "You answered Maybe. Answer In to wait for a team assignment or join the waitlist."
@@ -697,7 +703,7 @@ function coachRoster(tournament, players, act) {
     group("Goalies", inPosition(spots, "goalie")),
     group("Field waitlist", inPosition(waiting, "field")),
     group("Goalie waitlist", inPosition(waiting, "goalie")),
-    others("Maybe", answered("maybe")),
+    others("Interested or Maybe", answered("maybe")),
     others("Out", out),
   );
   return [

@@ -268,7 +268,8 @@ Migration from TeamUp
   described under tournament cap numbers below.
 - Tournament rosters (James, Dec 23; built Dec 28 in 20261228120000): players answer In, Maybe or Out until the end of
   the reply date, Pacific time. Spots go in the order players said In, with separate field and goalie limits, then a
-  waitlist in the same order. Maybe holds nothing. Leaving and coming back means the end of the line. After the reply
+  waitlist in the same order. Maybe holds nothing. Before a coach sets the
+  reply date and both limits, players can only say they're interested, which is saved as Maybe. Leaving and coming back means the end of the line. After the reply
   date a player can still answer Out, and the waitlist keeps moving until the day the tournament starts. A coach can give
   a spot to anyone, over the limit too, and the waitlist moves only when the roster is under the limit. Coaches sort the
   roster into up to four teams, which stay hidden until published. The database records when players could first answer
@@ -323,6 +324,10 @@ Migration from TeamUp
   expires, once per person or once after each break that long (`settings.comeback_repeat`). App and linked TeamUp
   history count; events and no-shows don't. Not for a blocked player or one whose membership covers practices. The
   Treasurer report counts it under Promotion, at the drop-in price.
+- Early interest (James, Dec 30; built in 20270106235000): divisions are Competitive, Intermediate and Rec, all mixed, plus
+  WTNB for a tournament that has one. A coach can also ask who would play in a possible game for women, trans and
+  nonbinary players, and about team housing (yes, maybe or no, with rides and housing). These answers never change a
+  division or a spot. Only the player and coaches see them.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
   answering In, because the club's USA Water Polo list can be out of date. The coach uses the tournament note to
   explain how players enter and include any event-specific instructions. The app leaves

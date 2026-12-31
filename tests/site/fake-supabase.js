@@ -1070,7 +1070,13 @@
     tournament_extras_feed: () => F.tournamentExtras || null,
     save_my_tournament_extras: (a) => {
       const { mine } = F.tournamentExtras[a.p_tournament];
-      Object.assign(mine, { division: a.p_division, ride: a.p_ride, housing: a.p_housing });
+      Object.assign(mine, {
+        division: a.p_division,
+        ride: a.p_ride,
+        housing: a.p_housing,
+        wtnb_game: a.p_wtnb_game,
+        team_housing: a.p_team_housing || null,
+      });
       return null;
     },
     coach_save_tournament_extras: () => null,

@@ -206,4 +206,7 @@ rollback;
 
 \ir db/visitor_letters.sql
 
+-- ---- Early interest and the WTNB game (20270106235000) ----
+\ir db/wtnb_game.sql
+
 \echo ALL DB TESTS PASSED

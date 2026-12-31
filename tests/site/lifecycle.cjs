@@ -105,7 +105,10 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       volunteer_shifts: 2,
       travel: true,
       note: "Bring a photo ID.",
+      wtnb_game: true,
       mine: {
+        wtnb_game: false,
+        team_housing: null,
         division: null,
         ride: null,
         housing: null,
@@ -147,9 +150,11 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       !(await t.p.getByText(registrationCopy).count()),
     "tournament: a player sees their Tsunami spot without a host status, even with a legacy registration mark",
   );
-  await t.p.getByText("Your division and travel").click();
+  await t.p.getByText("Your choices").click();
   await t.p.getByLabel("Division").selectOption("wtnb");
   await t.p.getByLabel("Ride").selectOption("need");
+  await t.p.getByLabel("Interested in team housing?").selectOption("maybe");
+  await t.p.getByLabel("I'd like to play in the WTNB game").check();
   await t.p.getByRole("button", { name: "Save choices for IGLA Championships" })
     .click();
   await t.p.getByText("Choices saved.").waitFor();
@@ -158,8 +163,12 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   ok(
     /lower level for you/.test(text) && /You have 1 to go/.test(text) &&
       chose.p_division === "wtnb" &&
-      chose.p_ride === "need" && chose.p_housing === null,
-    "tournament extras: a player sees what is needed and saves a division and a ride",
+      chose.p_ride === "need" && chose.p_housing === null && chose.p_team_housing === "maybe",
+    "tournament extras: a player sees what is needed and saves a division, a ride and team housing",
+  );
+  ok(
+    /There might be a game for women, trans and nonbinary \(WTNB\) players\./.test(text) && chose.p_wtnb_game === true,
+    "tournament extras: a player hears about a possible WTNB game and says they'd play",
   );
   await done(t);
 
@@ -192,6 +201,8 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       status: "spot",
       division: "rec",
       ride: "offer",
+      wtnb_game: true,
+      team_housing: "yes",
     },
     {
       user_id: "u-3",
@@ -227,9 +238,14 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     /Blair Baker Tsunami spot · Rec · 0 of 2 shifts/.test(list) &&
       /Casey Lane Interested · Silver not confirmed · 0 of 2 shifts/.test(list) &&
       /Need a ride: Casey Lane/.test(list) && /Can drive: Blair Baker/.test(list) &&
+      /Want team housing: Blair Baker/.test(list) &&
       !(await playerDetails.getByRole("button").count()) &&
       !(await t.p.getByText(/Host confirmations|Registration \(/).count()),
     "tournament extras: coaches see player details and rides without registration controls",
+  );
+  ok(
+    /Would play in a WTNB game \(1\): Blair Baker/.test(list),
+    "tournament extras: coaches see who would play in a WTNB game",
   );
   const editExtras = t.p.getByRole("button", { name: "Divisions and travel IGLA Championships" });
   await editExtras.click();
@@ -244,11 +260,16 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   );
   await note.fill("Tsunami enters a team.");
   await t.p.getByLabel("Competitive").check();
+  await t.p.getByLabel("Intermediate").check();
+  const askGame = t.p.getByLabel("Ask who would play in a WTNB game");
+  ok(await askGame.isChecked(), "tournament extras: the form shows that players are asked about a WTNB game");
+  await askGame.uncheck();
   await t.p.getByRole("button", { name: "Save extras" }).click();
   await t.p.getByText("Extras saved.").waitFor();
   const saved = t.calls.find((c) => c.name === "coach_save_tournament_extras").values;
   ok(
-    saved.p_divisions.join() === "competitive,rec,wtnb" && saved.p_silver &&
+    saved.p_divisions.join() === "competitive,intermediate,rec,wtnb" && saved.p_silver &&
+      saved.p_wtnb_game === false &&
       saved.p_shifts === 2 && saved.p_note === "Tsunami enters a team." &&
       !t.calls.some((c) => c.name === "coach_mark_registered"),
     "tournament extras: the coach saves changes to divisions and the tournament note",

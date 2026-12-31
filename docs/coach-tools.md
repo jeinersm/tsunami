@@ -30,7 +30,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Memberships and Comp do not cover events; everyone pays the event price.
   The roster and its download show each player's preferred cap numbers, if they saved any.
 - **Tournaments** (the Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
-  the rest later. Players can answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
+  the rest later. Players can say they're interested right away, and answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
   phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
@@ -138,6 +138,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
   rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
   **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.
+  Check **Ask who would play in a WTNB game** when there might be one. Player details lists who said yes, and who wants
+  team housing.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by
   membership). Add your own and put players on them. A tier controls who can sign up and early access in hours for
   practices and for events. It never changes a price. Blocking a player works whether tiers are on or off:
