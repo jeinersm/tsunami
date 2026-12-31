@@ -2,7 +2,7 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
 import { beforeCall, emergencyRows, savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
-import { findPeople } from "./coach-members.js?v=__BUILD__";
+import { findPeople } from "./coach-shared.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -299,11 +299,51 @@ export function createCoachCheckin({
     },
     refused: (id, here, e) => {
       const s = rowOf(id);
-      if (s) s.checked_in_at = here ? null : was.get(id) || new Date().toISOString();
-      toast((s ? fullName(s) + ": " : "") + e.message, true);
+      if (!s) return toast(e.message, true); // another screen is open
+      refuse(s, fullName(s) + ": " + e.message);
+      s.checked_in_at = here ? null : was.get(id) || new Date().toISOString();
     },
     caughtUp: (n) => toast(plural(n, "check-in") + " sent."),
   });
+  // A refusal can come seconds after the tap, when the coach is about to tap someone else, so it moves nothing: the
+  // message covers the foot of the page, and a row that had left the list comes back at its end (listed).
+  const inFilter = (c, s) => c.filter === "all" || (c.filter === "here") === !!s.checked_in_at;
+  function refuse(s, text) {
+    if (!rowOf(s.signup_id)) return toast(text, true);
+    (screen.refused ||= {})[s.signup_id] = { text, inPlace: inFilter(screen, s) };
+  }
+  function listed(c, going) {
+    const inPlace = (s) => c.refused?.[s.signup_id]?.inPlace;
+    const last = (s) => inPlace(s) === false;
+    const rows = going.filter((s) => inPlace(s) != null || inFilter(c, s));
+    return [...rows.filter((s) => !last(s)), ...rows.filter(last)];
+  }
+  function refusals(c) {
+    const said = Object.entries(c.refused || {}).filter(([, x]) => x.text);
+    if (!said.length) return null;
+    return h(
+      "div",
+      { class: "ci-refused", "data-k": "ci-refused" },
+      said.map(([id, x]) =>
+        h(
+          "div",
+          { class: "fault banner bad", role: "alert", "data-k": "ci-refused:" + id },
+          h("span", { text: x.text }),
+          h("button", {
+            type: "button",
+            "aria-label": "Dismiss",
+            text: "×",
+            onclick: () => {
+              x.text = "";
+              renderRows();
+            },
+          }),
+        )
+      ),
+    );
+  }
+  // For a screen without the check-in buttons at its foot.
+  const refusalsAlone = (c) => c.refused && h("div", { class: "ci-foot bare", "data-k": "ci-foot-bare" }, refusals(c));
   // A new player who still has something to finish (20270106230000_first_spot.sql). They may have finished since this
   // list loaded, so ask the database first and never queue the tap: a queued one would show them as checked in.
   async function checkInUnready(s) {
@@ -319,13 +359,17 @@ export function createCoachCheckin({
       renderRows();
     } catch (e) {
       if (me !== currentUser()) return;
-      toast(
-        noAnswer(e.message) ? fullName(s) + " isn't checked in. Check your connection and try again." : e.message,
-        true,
+      refuse(
+        s,
+        noAnswer(e.message)
+          ? fullName(s) + " isn't checked in. Check your connection and try again."
+          : fullName(s) + ": " + e.message,
       );
+      renderRows();
     }
   }
   function ciToggle(s) {
+    if (screen?.refused) delete screen.refused[s.signup_id];
     const here = !s.checked_in_at;
     if (here && s.still_needs?.length) return checkInUnready(s);
     was.set(s.signup_id, s.checked_in_at);
@@ -637,7 +681,7 @@ export function createCoachCheckin({
       ),
       c.wrap || !hasTeams(p) ? null : rosterMix(going, here),
     );
-    if (c.wrap) return [back, head, ...wrapView(p, c, going, here)];
+    if (c.wrap) return [back, head, ...wrapView(p, c, going, here), refusalsAlone(c)].filter(Boolean);
     const compact = h(
       "section",
       { class: "ci-head team-summary" },
@@ -673,16 +717,15 @@ export function createCoachCheckin({
         : null,
     ];
     const waiting = queue.waitingCount();
-    const unsent = waiting && c.mode === "teams"
-      ? h("div", {
-        class: "banner",
-        id: "ci-waiting",
-        role: "status",
-        text: plural(waiting, "check-in") + " waiting for a signal. This device keeps trying and sends " +
-          (waiting === 1 ? "it" : "them") + " when you're back online.",
-      })
-      : null;
-    if (unsent) out.push(unsent);
+    // A weak signal takes seconds to fail, so this line keeps its place: nothing moves under the coach's finger.
+    const unsent = h(
+      "p",
+      { class: "ci-wait", role: "status" },
+      waiting
+        ? h("span", { id: "ci-waiting", text: plural(waiting, "check-in") + " waiting for a signal. Still trying." })
+        : null,
+    );
+    if (c.mode === "teams") out.push(unsent);
     if (!open && c.mode !== "teams") {
       out.push(h("div", {
         class: "banner info",
@@ -712,7 +755,7 @@ export function createCoachCheckin({
       );
     }
     if (c.mode === "teams") {
-      out.push(...teamsPanel(p, c, going), refereePanel(p, c, going));
+      out.push(...teamsPanel(p, c, going), refereePanel(p, c, going), refusalsAlone(c));
       return out.filter(Boolean);
     }
     if (c.code && now() <= p.end) {
@@ -734,9 +777,8 @@ export function createCoachCheckin({
     const list = h("div", { class: "ci-list", id: "ci_list" });
     const draw = () => {
       const qy = (c.q || "").trim().toLowerCase();
-      const shown = going.filter((s) => c.filter === "all" || (c.filter === "here") === !!s.checked_in_at);
       const { found: rows, note } = findPeople(
-        shown,
+        listed(c, going),
         qy,
         (s) => !qy || fullName(s).toLowerCase().includes(qy),
         fullName,
@@ -782,6 +824,7 @@ export function createCoachCheckin({
             text: t + " (" + counts[k] + ")",
             onclick: () => {
               c.filter = k;
+              for (const x of Object.values(c.refused || {})) x.inPlace = null;
               renderRows();
             },
           })
@@ -828,17 +871,8 @@ export function createCoachCheckin({
       h(
         "div",
         { class: "ci-foot" },
-        // A weak signal takes seconds to fail, so this line keeps its place: nothing moves under the coach's finger.
-        h(
-          "p",
-          { class: "ci-wait", role: "status" },
-          waiting
-            ? h("span", {
-              id: "ci-waiting",
-              text: plural(waiting, "check-in") + " waiting for a signal. Still trying.",
-            })
-            : null,
-        ),
+        refusals(c),
+        unsent,
         h("button", {
           class: "btn",
           disabled: !open,

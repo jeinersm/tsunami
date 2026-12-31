@@ -72,6 +72,9 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // Dec 31: Sign out in the account menu, who is signed in on pages that open without reading anything, and the Save bar in
 // Setup add 0.6 KB to code and styles both screens share. They were at 156.0 KB of 156 and 205.0 of 205, so each budget
 // is now 1 KB more.
+// Later on Dec 31: Members and Payments (20 KB, 3 files) load when their tabs open, and what they share with check-in is
+// in coach-shared.js. Club tools and check-in both show about 70 ms sooner, so Club tools' budget comes down from 26 files
+// and 206 KB (issue 322).
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -89,8 +92,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Club tools']",
     coach: true,
-    files: 26,
-    kb: 206,
+    files: 24,
+    kb: 189,
     ms: 1800,
   },
 ];

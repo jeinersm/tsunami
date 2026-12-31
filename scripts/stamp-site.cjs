@@ -45,7 +45,7 @@ const imports = {
   "checkin-queue.js": ["saved-schedule.js"],
   "coach-checkin.js": [
     "checkin-queue.js",
-    "coach-members.js",
+    "coach-shared.js",
     "deck-sheet.js",
     "problems.js",
     "saved-schedule.js",
@@ -53,8 +53,9 @@ const imports = {
     "view-helpers.js",
   ],
   "deck-sheet.js": ["saved-schedule.js", "view-helpers.js"],
-  "coach-members.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
-  "coach-payments.js": ["coach-members.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "coach-members.js": ["coach-shared.js", "history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "coach-payments.js": ["coach-shared.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "coach-shared.js": ["view-helpers.js"],
   "coach-reports.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
   "hello.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
@@ -63,11 +64,11 @@ const imports = {
   "feedback.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "board-summary.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
-  "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
+  "treasurer-reports.js": ["coach-shared.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
-    "coach-members.js",
     "coach-setup-club.js",
     "coach-setup-plans.js",
+    "coach-shared.js",
     "problems.js",
     "search-words.js",
     "supabase-client.js",
@@ -75,15 +76,15 @@ const imports = {
   ],
   "coach-setup-club.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup-plans.js": [
-    "coach-members.js",
+    "coach-shared.js",
     "problems.js",
     "supabase-client.js",
     "view-helpers.js",
   ],
-  "coach-teamup.js": ["coach-members.js", "history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "coach-teamup.js": ["coach-shared.js", "history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
   "checkin-radar.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "coach-club.js": ["app-state.js", "coach-members.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "coach-club.js": ["app-state.js", "coach-shared.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-features.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-cohorts.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "club-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
@@ -106,7 +107,7 @@ const imports = {
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": [
     "app-state.js",
-    "coach-members.js",
+    "coach-shared.js",
     "new-players.js",
     "supabase-client.js",
     "view-helpers.js",
@@ -231,7 +232,7 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Club tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
+// Club tools' code loads only when it is needed (staff-view.js, loadCoach, loadMembers, loadReports and the others; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "account.js": ["my-picture.js", "team-chat.js"],
@@ -279,6 +280,7 @@ const loadedLater = {
     "coach-practices.js",
     "coach-reports.js",
     "coach-setup.js",
+    "coach-shared.js",
     "coach-teamup.js",
     "coach-usawp.js",
     "pool-closure-dialog.js",
@@ -286,7 +288,7 @@ const loadedLater = {
     "practice-scheduling.js",
     "walk-in.js",
   ],
-  "coach-members.js": ["coach-new-players.js", "lifecycle.js", "my-picture.js", "search-words.js"],
+  "coach-shared.js": ["coach-new-players.js", "lifecycle.js", "my-picture.js", "search-words.js"],
   "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "team-chat.js"],
   "lifecycle.js": ["new-players.js"],
   "coach-teamup.js": ["csv.js"],

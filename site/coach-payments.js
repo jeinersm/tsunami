@@ -1,6 +1,6 @@
 // @ts-check
 // Club tools Payments, including failed renewals, outstanding charges, and refund dialogs.
-import { findPeople } from "./coach-members.js?v=__BUILD__";
+import { findPeople } from "./coach-shared.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
