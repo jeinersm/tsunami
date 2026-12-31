@@ -3,6 +3,7 @@
 // also have shifts to take (James, December 30, 2026: shifts aren't for socials or trips). Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
 import { ask, featureOn, isStaff, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, range, tm } from "./view-helpers.js?v=__BUILD__";
 
@@ -304,6 +305,7 @@ export function eventsPage(events, act, redraw) {
   const coming = events.filter((e) => !over.includes(e));
   return [
     ...top,
+    S.me ? newsChoice("events", act, "Tell me about new club events") : null,
     isStaff() && !editor
       ? h(
         "div",
