@@ -230,4 +230,7 @@ rollback;
 -- ---- Who can read memberships, account credit and emails ----
 \ir db/private_money_and_email.sql
 
+-- ---- Fixes from the seventh bug hunt (20270107090000) ----
+\ir db/seventh_bug_hunt.sql
+
 \echo ALL DB TESTS PASSED

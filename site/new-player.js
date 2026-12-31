@@ -265,7 +265,7 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "Plays unlock after #1: " }),
-            "once you check in to your first practice, the team Plays tab opens up automatically.",
+            "after your first practice, you can open Plays & quizzes in Training.",
           ),
           h(
             "li",
