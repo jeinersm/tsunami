@@ -1,5 +1,4 @@
 -- ---- The check-in radar remembers people for a year (20270103020000) ----
-\i supabase/migrations/20270103020000_checkin_radar_year.sql
 begin;
 \set CR_COACH 'f7200000-0000-0000-0000-000000000001'
 \set CR_REG 'f7200000-0000-0000-0000-000000000002'

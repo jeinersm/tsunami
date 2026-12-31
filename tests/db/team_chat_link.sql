@@ -1,5 +1,4 @@
 -- ---- The team WhatsApp link: only current members and admins can read it (20270106014000) ----
-\i supabase/migrations/20270106014000_team_chat_link.sql
 begin;
 select gen_random_uuid() as tc_admin, gen_random_uuid() as tc_coach, gen_random_uuid() as tc_member,
   gen_random_uuid() as tc_dropin, gen_random_uuid() as tc_plan \gset

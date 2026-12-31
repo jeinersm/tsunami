@@ -1,5 +1,4 @@
 -- ---- News players ask for (20270106236000) ----
-\i supabase/migrations/20270106236000_club_news.sql
 begin;
 create function pg_temp.cn(n int) returns uuid language sql immutable as $$
   select ('d3600000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid $$;

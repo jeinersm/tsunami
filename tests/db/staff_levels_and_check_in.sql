@@ -139,6 +139,7 @@ select pg_temp.chk('...nothing when more than a week away, or unknown', public.b
 \set K_WK 20220000-0000-0000-0000-0000000000a3
 insert into auth.users (id, email, raw_user_meta_data) values
   (:'K_P2', 'quinn.q@x.com', '{"full_name":"Quinn Quill"}'), (:'K_WK', 'wally.w@x.com', '{"full_name":"Wally Walkin"}');
+update public.profiles set new_player = false where id in (:'L_PP', :'K_P2', :'K_WK');
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by, fee_cents) values
   (:'K_NOW', 'MLK Pool (starts in 20 minutes)', now() + interval '20 minutes', now() + interval '2 hours',
     now() - interval '6 days', now() - interval '1 hour', 1500),

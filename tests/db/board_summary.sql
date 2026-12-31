@@ -1,5 +1,4 @@
 -- ---- Monthly board summary (20270105110000) ----
-\i supabase/migrations/20270105110000_board_summary.sql
 begin;
 -- March 2002, in a year with nothing else in it. Its own history: Old came in January, New first came in March, twice.
 select gen_random_uuid() as bs_admin, gen_random_uuid() as bs_coach, gen_random_uuid() as bs_old,

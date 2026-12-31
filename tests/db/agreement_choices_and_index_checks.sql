@@ -1,10 +1,11 @@
 -- USA Water Polo agreement, membership or trial (20261222080000): players say which applies and tick only that choice's
 -- statements. The migration's version 2 keeps earlier agreements counting, so nobody who agreed already is asked again.
-\i supabase/migrations/20261222080000_usawp_agreement_trial_choice.sql
 begin;
 \set TA 7a000000-0000-0000-0000-0000000000a1
 \set TB 7a000000-0000-0000-0000-0000000000b2
 \set TC 7a000000-0000-0000-0000-0000000000c3
+-- Back to the version the migration published: admin_settings_and_tiers.sql published a later one.
+delete from public.agreements where kind = 'usa_water_polo' and version > 2;
 select pg_temp.acct(:'TA', 'Tess', 'Member', null);
 select pg_temp.acct(:'TB', 'Tim', 'Trial', null);
 select pg_temp.acct(:'TC', 'Theo', 'Earlier', null);
@@ -100,7 +101,6 @@ rollback;
 -- Foreign-key indexes and one read policy for account credit (20261222090000): every foreign key has
 -- an
 -- index starting with its columns, and account_credit's two read policies are one, with the same reach.
-\i supabase/migrations/20261222090000_fk_indexes_credit_policy.sql
 begin;
 select pg_temp.chk('fkidx: every foreign key in the app''s schemas has an index that starts with its columns',
   not exists (

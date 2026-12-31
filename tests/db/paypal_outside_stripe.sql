@@ -1,5 +1,4 @@
 -- ---- Outside payments can be recorded as PayPal (20270105120000) ----
-\i supabase/migrations/20270105120000_paypal_outside_stripe.sql
 begin;
 \set PP_ADMIN 'f7300000-0000-0000-0000-000000000001'
 \set PP_COACH 'f7300000-0000-0000-0000-000000000002'

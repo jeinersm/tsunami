@@ -1,5 +1,4 @@
 -- ---- Early interest, Intermediate, a WTNB game and team housing (20270106235000) ----
-\i supabase/migrations/20270106235000_wtnb_game.sql
 begin;
 \set WG_COACH 'd3500000-0000-0000-0000-000000000001'
 \set WG_IN 'd3500000-0000-0000-0000-000000000002'

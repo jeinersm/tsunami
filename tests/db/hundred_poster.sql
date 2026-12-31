@@ -1,5 +1,4 @@
 -- A poster for every 100 practices (20270106031000), at fixed dates in 2027.
-\i supabase/migrations/20270106031000_hundred_poster.sql
 begin;
 \set HP_A f7400000-0000-0000-0000-000000000001
 \set HP_B f7400000-0000-0000-0000-000000000002

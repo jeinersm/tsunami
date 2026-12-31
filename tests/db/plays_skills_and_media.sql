@@ -31,7 +31,7 @@ select pg_temp.chk('plays: a coach sees the plays, and the plan in the order cho
   public.my_plays() = jsonb_build_object('allowed', true, 'plays', jsonb_build_array(
       jsonb_build_object('id', :'press', 'title', 'Test press', 'kind', 'ball', 'formation', '6v6', 'steps', 1),
       jsonb_build_object('id', :'wheel', 'title', 'Test wheel', 'kind', 'steps', 'formation', '6v6', 'steps', 1)),
-    'plans', jsonb_build_object(:'PL_SOON', jsonb_build_array(:'wheel', :'press'))));
+    'plans', jsonb_build_object(:'PL_SOON', jsonb_build_array(:'wheel', :'press')), 'sessions', '{}'::jsonb));
 select pg_temp.fails('plays: creating a duplicate name with replacement disabled is refused',
   format('select public.coach_save_play(''TEST WHEEL'', ''ball'', %L, ''6v5'', null, false)', :'PL_BODY'),
   'Another play already has that name');
@@ -104,7 +104,7 @@ select pg_temp.chk('plays: a blocked player can''t see them', not (public.my_pla
 
 select pg_temp.as_user(:'PL_NEW');
 select pg_temp.chk('plays: booked for a first practice, and been to a party, is not enough, and says nothing else',
-  public.my_plays() = '{"allowed": false, "plays": [], "plans": {}}');
+  public.my_plays() = '{"allowed": false, "plays": [], "plans": {}, "sessions": {}}');
 select pg_temp.fails('plays: ...even with a play''s address', format('select public.play_details(%L)', :'wheel'),
   'after your first practice');
 

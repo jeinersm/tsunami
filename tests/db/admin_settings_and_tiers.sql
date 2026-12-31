@@ -233,7 +233,7 @@ select id as waiver1 from public.coach_publish_agreement('usa_water_polo', '', '
 select pg_temp.as_user(:'K');
 select pg_temp.chk('005: a new USA Water Polo agreement must be accepted before signing up',
   (public.my_price(:'Q1') ->> 'problem') like '%USA Water Polo agreement%'
-  and (select title = 'USA Water Polo membership' and version = 2
+  and (select title = 'USA Water Polo membership' and version = 3
     and cardinality(statements) = 2 from public.agreements where id = :'waiver1'));
 select pg_temp.fails('005: accepting it needs every statement ticked',
   'select public.accept_agreement(' || quote_literal(:'waiver1') || ', array[1])', 'Tick each statement');

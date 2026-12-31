@@ -24510,6 +24510,12 @@ CREATE INDEX board_summary_notes_updated_by ON public.board_summary_notes USING 
 CREATE INDEX booking_checkout_reservations_user_idx ON public.booking_checkout_reservations USING btree (user_id);
 
 --
+-- Name: club_alerts_practice_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_alerts_practice_id_idx ON public.club_alerts USING btree (practice_id);
+
+--
 -- Name: club_compliance_editor_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24568,6 +24574,12 @@ CREATE INDEX coach_charge_attempts_actor_idx ON public.coach_charge_attempts USI
 --
 
 CREATE UNIQUE INDEX coach_charge_one_pending ON public.coach_charge_attempts USING btree (signup_id) WHERE (state = 'pending'::text);
+
+--
+-- Name: coach_refund_attempts_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX coach_refund_attempts_actor_id_idx ON public.coach_refund_attempts USING btree (actor_id);
 
 --
 -- Name: coach_refund_attempts_payment_open_idx; Type: INDEX; Schema: public; Owner: -
@@ -25080,6 +25092,12 @@ CREATE INDEX superlative_players_user ON public.superlative_players USING btree 
 CREATE INDEX superlative_seasons_opened_by ON public.superlative_seasons USING btree (opened_by);
 
 --
+-- Name: superlative_votes_award_season_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_votes_award_season_idx ON public.superlative_votes USING btree (award_id, season);
+
+--
 -- Name: superlative_votes_choice; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -25090,6 +25108,12 @@ CREATE INDEX superlative_votes_choice ON public.superlative_votes USING btree (s
 --
 
 CREATE INDEX superlative_votes_voter ON public.superlative_votes USING btree (voter);
+
+--
+-- Name: superlative_winners_award_season_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_winners_award_season_idx ON public.superlative_winners USING btree (award_id, season);
 
 --
 -- Name: superlative_winners_user; Type: INDEX; Schema: public; Owner: -
@@ -25168,6 +25192,12 @@ CREATE INDEX tournament_players_user_idx ON public.tournament_players USING btre
 --
 
 CREATE INDEX tournaments_calendar_idx ON public.tournaments USING btree (ends_on, starts_on);
+
+--
+-- Name: tournaments_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournaments_created_by_idx ON public.tournaments USING btree (created_by);
 
 --
 -- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -

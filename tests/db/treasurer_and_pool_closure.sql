@@ -33,6 +33,9 @@ insert into public.plans (id, name, amount_cents, "interval", interval_count, bi
 insert into public.memberships (user_id, plan_id, status, source, current_period_end) values
   (:'FIN_PLAYER', :'FIN_ANNUAL', 'active', 'once', '2002-06-01 07:00Z'),
   (:'FIN_COMP', :'FIN_QUARTER', 'active', 'stripe', '2002-03-01 08:00Z');
+insert into public.payments (user_id, kind, amount_cents, stripe_id, created_at, covers_from, covers_through) values
+  (:'FIN_PLAYER', 'membership', 60000, 'pi_fin_annual', '2001-06-01 19:00Z', '2001-06-01', '2002-05-31'),
+  (:'FIN_COMP', 'membership', 16500, 'in_fin_quarter', '2001-12-01 20:00Z', '2001-12-01', '2002-02-28');
 
 select pg_temp.as_user(:'FIN_PLAYER');
 select pg_temp.fails('treasurer: a player cannot read aggregate financial data',
@@ -57,7 +60,7 @@ select public.record_treasurer_payout_days('2001-01-01', '2001-01-04', false, '{
 select pg_temp.chk('treasurer: bank payouts are recorded separately from the app ledger',
   public.admin_treasurer_summary('2001-01-01','2001-01-04') @> '{"payouts_live":false,"bank_payout_cents":7550}');
 select pg_temp.chk('treasurer: annual deferred revenue prorates through the rest of the paid 365-day term',
-  (select memberships = 1 and estimated_memberships = 1 and deferred_cents = 24822
+  (select memberships = 1 and estimated_memberships = 0 and deferred_cents = 24822
    from public.admin_deferred_revenue('2001-12-31') where plan = 'Annual'));
 select pg_temp.chk('treasurer: quarterly deferred revenue uses the actual number of calendar days',
   (select memberships = 1 and deferred_cents = 10817

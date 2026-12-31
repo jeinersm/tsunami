@@ -1,4 +1,3 @@
-\i supabase/migrations/20270106234000_coach_reads.sql
 
 begin;
 select gen_random_uuid() as cr_coach, gen_random_uuid() as cr_player \gset

@@ -1,5 +1,4 @@
 -- ---- What a practice really costs (20270102030000) ----
-\i supabase/migrations/20270102030000_practice_costs.sql
 begin;
 select gen_random_uuid() as pc_admin, gen_random_uuid() as pc_coach, gen_random_uuid() as pc_m1,
   gen_random_uuid() as pc_m2, gen_random_uuid() as pc_drop, gen_random_uuid() as pc_pack,

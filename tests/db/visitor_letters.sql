@@ -1,5 +1,4 @@
 -- ---- A letter for visiting players (20270106220000) ----
-\i supabase/migrations/20270106220000_visitor_letters.sql
 begin;
 \set VL_COACH 'd3000000-0000-0000-0000-000000000001'
 \set VL_PLAYER 'd3000000-0000-0000-0000-000000000002'

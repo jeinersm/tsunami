@@ -1,5 +1,4 @@
 -- ---- The new player waitlist, with stages and hosts (20270103010000) ----
-\i supabase/migrations/20270103010000_new_player_waitlist.sql
 begin;
 \set NP_ADMIN 'f7100000-0000-0000-0000-000000000001'
 \set NP_NEW 'f7100000-0000-0000-0000-000000000002'
