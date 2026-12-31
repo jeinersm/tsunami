@@ -134,4 +134,5 @@ sign-in, and `refunds.ts` sends refunds without sending one twice.
 | `staging_site.py` | Points a copy of the site at the test database |
 | `backup.sh`, `restore_extras.sql` | [Backups](backups.md) |
 | `check_live_backend.py`, `schema_drift.py`, `check_alerts.py` | Used by the workflows above |
+| `safari_ci.py` | Starts the iPhone Safari tests and reports what they found |
 | `supabase_sql.py` | Runs SQL on a project. Take care: it can reach the live one |
