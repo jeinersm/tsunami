@@ -40,6 +40,16 @@ select pg_temp.chk('first practice message: it says where, when, who to look for
     and body like '%/#practice-' || pg_temp.fmp(1) || '%'));
 select public.queue_first_practice_messages();
 select pg_temp.chk('first practice message: never twice', pg_temp.fm_sent(1) = 1);
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap, fee_cents, kind) values
+  (pg_temp.fmp(6), 'Early Pool', now() + interval '5 hours', now() + interval '7 hours', 20, 2, 1500, 'practice');
+update public.profiles set new_player = null where id = pg_temp.fm(6);
+insert into public.signups (practice_id, user_id, role, status)
+  select pg_temp.fmp(6), pg_temp.fm(n), 'field', 'confirmed' from unnest(array[1, 6]) n;
+select public.queue_first_practice_messages();
+select public.queue_first_practice_messages();
+select pg_temp.chk('first practice message: with two practices booked, one message, about the first of them',
+  pg_temp.fm_sent(6) = 1 and exists (select 1 from public.email_outbox where user_id = pg_temp.fm(6)
+    and kind = 'first_practice' and practice_id = pg_temp.fmp(6)));
 update public.practices set starts_at = now() + interval '22 hours', ends_at = now() + interval '24 hours',
   cancelled = true where id = pg_temp.fmp(2);
 select public.queue_first_practice_messages();

@@ -46,6 +46,27 @@ set role authenticated;
 select pg_temp.as_user(:'CA_A');
 select pg_temp.chk('check-in answers: a message from before their last practice is closed',
   public.my_check_in() is null);
+reset role;
+delete from public.signups where user_id = :'CA_A';
+insert into public.practices (id, title, starts_at, ends_at) values
+  ('d2000000-0000-0000-0000-000000000012', 'Answer Pool', now() - interval '60 days', now() - interval '60 days'
+    + interval '2 hours');
+insert into public.signups (practice_id, user_id, role, status, paid_via) values
+  ('d2000000-0000-0000-0000-000000000012', :'CA_A', 'field', 'confirmed', 'free');
+set role authenticated;
+select pg_temp.as_user(:'CA_COACH');
+select public.staff_mark_contacted(:'CA_A', true);
+select pg_temp.chk('check-in answers: the answer stays when a coach writes again', (select r.answer = 'injured'
+  from public.coach_checkin_radar() r where r.user_id = :'CA_A'));
+reset role;
+insert into teamup.customers (email, name, linked_user) values ('ari.away@x.test', 'Ari Away', :'CA_A');
+insert into teamup.attendances (email, status, starts_at, venue, class_type)
+  values ('ari.away@x.test', 'attended', now() - interval '1 day', 'Answer Pool', 'Practice');
+update public.player_contacts set contacted_at = now() - interval '3 days' where user_id = :'CA_A';
+set role authenticated;
+select pg_temp.as_user(:'CA_A');
+select pg_temp.chk('check-in answers: a practice booked in TeamUp closes the message too',
+  public.my_check_in() is null);
 rollback;
 select pg_temp.fails('check-in answers: signed out, there is nothing to see', 'select public.my_check_in()',
   'permission denied', 'anon');

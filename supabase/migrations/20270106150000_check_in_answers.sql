@@ -4,14 +4,13 @@ alter table public.player_contacts
   add column answer text constraint player_contacts_answer_check check (answer in ('soon', 'not_season', 'injured')),
   add column answered_at timestamptz;
 
--- The message a player can answer: the latest one since their last practice, for a year.
+-- The message a player can answer: the latest one since their last practice, here or in TeamUp, for a year.
 create function public.open_check_in(p_user uuid) returns public.player_contacts
 language sql stable security definer set search_path = '' as $$
   select c from public.player_contacts c
   where c.user_id = p_user and c.contacted_at > now() - interval '1 year'
-    and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
-      where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not n.cancelled and n.kind <> 'event'
-        and n.starts_at > c.contacted_at and n.ends_at <= now())
+    and not exists (select 1 from public.attendance_sessions(c.contacted_at) s
+      where s.kind <> 'event' and s.starts_at > c.contacted_at and 'u:' || p_user = any (s.people))
   order by c.contacted_at desc, c.id limit 1
 $$;
 revoke all on function public.open_check_in(uuid) from public, anon, authenticated;
@@ -61,8 +60,14 @@ begin
   changed := replace(changed, 'p.no_check_ins is not null' || chr(10),
     'p.no_check_ins is not null, k.answer' || chr(10));
   changed := replace(changed, 'select c.contacted_at, c.contacted_by from',
-    'select c.contacted_at, c.contacted_by, c.answer from');
-  if length(changed) <> length(source) + 13 + 10 + 10 then raise exception 'The check-in list was not found.'; end if;
+    -- A coach can write again before the player does, so this is their latest answer to any of those messages.
+    'select c.contacted_at, c.contacted_by, (select a.answer from public.player_contacts a'
+      || ' where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null'
+      || ' order by a.answered_at desc limit 1) as answer from');
+  if strpos(changed, 'answer text)') = 0 or strpos(changed, 'k.answer') = 0 then
+    or strpos(changed, 'as answer from') = 0
+    raise exception 'The check-in list was not found.';
+  end if;
   drop function public.coach_checkin_radar();
   execute changed;
 end;
