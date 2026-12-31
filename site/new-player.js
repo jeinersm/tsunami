@@ -96,7 +96,7 @@ function formationCard(mode, onMode) {
   );
 }
 
-const GLOSSARY = [
+export const GLOSSARY = [
   [
     "Hole set (Set)",
     "The center forward posted right in front of the goal (spot 6 in 6-on-6), holding position with their back to the cage.",
@@ -146,7 +146,7 @@ const GLOSSARY = [
   ],
 ];
 
-const WHISTLES = [
+export const WHISTLES = [
   ["1 short whistle", "Ordinary foul. The player who was fouled gets a quick free pass."],
   [
     "2 short + 1 long whistle (cap # signal)",
@@ -164,7 +164,7 @@ const WHISTLES = [
   ["Offensive foul", "Turnover for pushing off a defender with your free arm or swimming over them."],
 ];
 
-const CARDS = [
+export const CARDS = [
   { short: "1. Practice", title: "What to expect at practice #1" },
   { short: "2. 2 m box", title: "Pool lines & the 2 m box" },
   { short: "3. Positions", title: "US position numbers" },

@@ -46,7 +46,7 @@ const srv = http.createServer((req, res) => {
         await p.goto(base, { waitUntil: "networkidle" });
         await p.evaluate(async ([name, tag, coach]) => {
           document.querySelector("#me").innerHTML =
-            `<button class="mebtn"><span class="n">${name}</span><span class="tag${
+            `<a class="find" href="#search" aria-label="Search"></a><button class="mebtn"><span class="n">${name}</span><span class="tag${
               coach ? " coach" : ""
             }">${tag}</span>▾</button>`;
           await document.fonts.ready;

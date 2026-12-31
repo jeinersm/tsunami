@@ -171,6 +171,9 @@ Migration from TeamUp
   other words for the same thing: "man-up" finds 6-on-5 and "fee" finds price. The list of those words is at the top of
   `site/search-words.js`. A search for a person never uses that list. It shows similar names only when nobody matches
   exactly, under a line that says so, so nobody opens the wrong person. An email or a number has to match.
+  Search for the whole app (`#search`, the magnifying glass at the top) finds only what the person could open anyway,
+  because it asks the database the same questions the pages do. Players can't find each other with it, whatever the roster
+  setting. Admins find members by name. Nothing records what people search for.
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only

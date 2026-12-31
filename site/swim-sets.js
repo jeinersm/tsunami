@@ -32,7 +32,7 @@ export function forCourse(line, key) {
 
 // Practice plans keep these ids (practice_plans.sets), so don't change one. A drill's "levels" are the
 // same drill made easier or harder, all shown on its card.
-const GROUPS = [
+export const GROUPS = [
   {
     id: "rec",
     label: "Recreational Fundamentals",

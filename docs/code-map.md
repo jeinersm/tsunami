@@ -30,6 +30,7 @@ Start with these five. Everything else is a screen, or a part of one.
 | New players and visitors | `new-player.js` (the guide), `new-players.js` (the waitlist), `hello.js`, `visitor-letter.js` |
 | Training | `training.js`, `today-card.js`, `plays.js`, `play-editor.js`, `play-mirror.js`, `play-quiz.js`, `video-clips.js`, `skills.js`, `past-plans.js`, `search-words.js` (searching by word, also for past news), `swim-sets.js`, and for Train at home, `exercise-art.js` and the files that start with `home-` |
 | Club life | `events-view.js`, `tournaments.js`, `tournament-extras.js`, `team-news.js`, `past-news.js`, `club-news.js` (alerts about tournaments, events and schedule changes), `team-chat.js`, `board.js` (Meet the board), `avatar.js` (draws the avatars) and `my-picture.js` (choosing a picture or photo, with `pictures.css`), `superlatives.js`, `award-jar.js`, `after-practice.js`, `season.js` (the season recap), `seasonal.js` (holiday looks), `volunteers.js` |
+| Search | `search.js` (the page, and going to what someone tapped), `search-index.js` (what it can find: add new pages here), `search-words.js` (typos and words for the same thing, for every search box) |
 | Safety and feedback | `safety.js`, `feedback.js` |
 | On the pool deck | `coach-checkin.js`, `checkin-queue.js` (taps saved when there is no signal), `deck-sheet.js`, `deck-timer.js`, `referees.js`, `walk-in.js` |
 | Planning practices | `practice-scheduling.js`, `practice-plan.js`, `season-plan.js`, `pool-closure-dialog.js` |

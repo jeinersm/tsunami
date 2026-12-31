@@ -137,6 +137,11 @@ const readSeasonScreen = async (year) => {
   if (isStaff()) await pages.season.readSeason(year);
   return {};
 };
+const readSearchScreen = async () => {
+  const [page, settings] = await Promise.all([import("./search.js?v=__BUILD__"), readSettings()]);
+  pages.search = page;
+  return { settings };
+};
 const readSkillsScreen = async () => ({
   skills: await (pages.skills = await import("./skills.js?v=__BUILD__")).readSkills(),
 });
@@ -727,6 +732,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "past-plans") data = await readPastPlansScreen();
         else if (view === "past-news") data = await readPastNewsScreen();
         else if (view === "season-plan") data = await readSeasonScreen(S.seasonYear);
+        else if (view === "search") data = await readSearchScreen();
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
@@ -792,7 +798,11 @@ function drawMe(updateInPlace = false) {
         setTimeout(drawMe, 0);
       },
     });
+  const find = link("#search", "");
+  find.className = "find";
+  find.setAttribute("aria-label", "Search");
   const content = [
+    find,
     h(
       "button",
       {
@@ -924,6 +934,7 @@ const PRIDE_SCREENS = new Set([
   "award-jar",
   "board",
   "intro",
+  "search",
 ]);
 function showJunePride() {
   const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
@@ -1072,6 +1083,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",
+      search: "Loading search…",
       "past-plans": "Loading past practice plans…",
       "season-plan": "Loading the season plan…",
       news: "Loading announcements…",
@@ -1162,6 +1174,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.season.seasonPage(act)
     : S.view === "season-plan"
     ? coachView()
+    : S.view === "search"
+    ? pages.search.searchPage()
     : S.view === "skills"
     ? pages.skills.skillsPage(act)
     : S.view === "tournaments"
@@ -1204,6 +1218,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     document.getElementById("skill-" + S.skillId)?.scrollIntoView({ block: "start" });
   } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
   else scrollTo(0, S.toTop ? 0 : y);
+  if (S.view === "search" && S.toTop) pages.search.startTyping();
   if (S.toTop || drawn !== screen) comeIn(app);
   drawn = screen;
   S.toTop = false;
@@ -1473,6 +1488,7 @@ function route() {
       "award-jar",
       "board",
       "intro",
+      "search",
     ]
       .includes(x)
     ? x

@@ -686,6 +686,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
+- Nothing matches “…”. Try another word, or _(search.js)_
 - A skill shows here once 5 players have rated themselves on it. _(season-plan.js)_
 - Most players are comfortable with every skill they rated. _(season-plan.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_

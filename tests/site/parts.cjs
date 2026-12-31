@@ -29,6 +29,7 @@ const SCENARIOS = {
   "two-step-sign-in": 12,
   "seasonal": 30,
   "types-and-reminders": 15,
+  "search": 60,
   "speed": 1,
 };
 
