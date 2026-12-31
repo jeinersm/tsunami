@@ -39,6 +39,21 @@ async function testCheckIn({ browser, base }) {
       t.calls.some((c) => c.name === "staff_roster"),
     "Coach Check-in loads only the selected session's roster",
   );
+  // The section bar is fixed to the bottom of a phone, and these buttons stick there too: the bar must not cover them.
+  const size = t.p.viewportSize();
+  await t.p.setViewportSize({ width: 390, height: 500 });
+  ok(
+    await t.p.evaluate(() => {
+      scrollTo(0, 0);
+      const buttons = [...document.querySelectorAll(".ci-foot button")];
+      return buttons.length === 2 && buttons.every((b) => {
+        const r = b.getBoundingClientRect(), x = r.left + r.width / 2;
+        return [r.top + 2, r.bottom - 2].every((y) => b.contains(document.elementFromPoint(x, y)));
+      });
+    }),
+    "check-in: Add walk-in and End practice stay above the section bar on a phone",
+  );
+  await t.p.setViewportSize(size);
   ok(
     norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" &&
       /Field 0\/1/.test(await t.p.locator(".ci-sub").first().innerText()),
