@@ -698,7 +698,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
     S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view === "body-care" ||
-    S.view === "lessons"
+    S.view === "lessons" || S.view === "rules"
   ) {
     render();
     if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
@@ -910,7 +910,19 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "goalie", "body-care", "lessons", "new-player"]
+      [
+        "training",
+        "plays",
+        "past-plans",
+        "skills",
+        "sets",
+        "at-home",
+        "goalie",
+        "body-care",
+        "lessons",
+        "rules",
+        "new-player",
+      ]
         .includes(
           S.view,
         ),
@@ -981,6 +993,7 @@ const PRIDE_SCREENS = new Set([
   "goalie",
   "body-care",
   "lessons",
+  "rules",
   "new-player",
   "news",
   "tournaments",
@@ -1070,13 +1083,15 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (["goalie", "body-care", "new-player"].includes(S.view) || (S.view === "lessons" && S.authKnown)) {
+  if (["goalie", "body-care", "rules", "new-player"].includes(S.view) || (S.view === "lessons" && S.authKnown)) {
     const guide = S.view === "goalie"
       ? import("./goalie-guide.js?v=__BUILD__")
       : S.view === "new-player"
       ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
       ? import("./game-lessons.js?v=__BUILD__")
+      : S.view === "rules"
+      ? import("./rules-guide.js?v=__BUILD__")
       : import("./body-care.js?v=__BUILD__");
     Promise.all([guide, readCoachMarks()]).then(async ([page, mark]) => {
       await page.styled();
@@ -1558,6 +1573,7 @@ function route() {
       "goalie",
       "body-care",
       "lessons",
+      "rules",
       "news",
       "past-news",
       "tournaments",

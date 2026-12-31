@@ -93,7 +93,10 @@ export const HOW = {
       "6 meters: outside this line, a free throw can go straight at the goal. Goalies can use two hands only inside it.",
     ],
     got: "someone stops you anywhere in the pool and you can say which lines you're between.",
-    see: [["#new-player/pool", "The pool", "New player guide"]],
+    see: [
+      ["#new-player/pool", "The pool", "New player guide"],
+      ["#rules/brand-new", "Make the call", "Rules guide"],
+    ],
   },
   "rec-desk": {
     how: [

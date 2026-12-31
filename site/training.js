@@ -32,6 +32,7 @@ export function trainingView() {
         { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
         { href: "#skills", title: "Skills checklist", desc: "How to do each one, and how it's going" },
         { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
+        { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
         { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
       ]),

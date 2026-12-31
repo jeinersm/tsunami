@@ -171,6 +171,7 @@ async function testSearch({ browser, base }) {
       ["inchworm", "Inchworm", "#at-home"],
       ["shot clock", "Shot clock", "#new-player/words"],
       ["kickout corner", "Exclusion", "#new-player/whistles"],
+      ["pick fair", "What makes a pick fair?", "#rules/ask"],
     ]
   ) {
     await look(t, typed);
@@ -184,6 +185,12 @@ async function testSearch({ browser, base }) {
     await t.p.goBack();
     await results(t).first().waitFor();
   }
+  await look(t, "two whistles");
+  await results(t).filter({ hasText: "Two referees, two whistles" }).first().click();
+  await t.p.locator(".guide-ask", { hasText: "Two referees, two whistles" }).waitFor();
+  ok(t.p.url().endsWith("#rules/referee/two-whistles"), "search: a play in the rules guide opens at that play");
+  await t.p.goBack();
+  await results(t).first().waitFor();
   await look(t, "inchwrom");
   ok(
     /No exact match/.test(await t.p.locator("#search-list").innerText()) && (await titles(t)).includes("Inchworm"),

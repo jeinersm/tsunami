@@ -30,14 +30,14 @@ import { h } from "./view-helpers.js?v=__BUILD__";
  *   arms: number[][][], legs: number[][][] }} Pose arms are wrist, elbow, fingers and palm, and legs ankle, knee and toes */
 
 const { sin, cos, min, max, abs, PI } = Math;
-const EVERYWHERE = [-999, 999, -999, 999];
+export const EVERYWHERE = [-999, 999, -999, 999];
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---- Moving ----------------------------------------------------------------------------------------------------------
 
 /** Something that goes to a pose like a spring does: quickly, a little too far, then back.
  * @param {Pose} first @param {number} speed */
-function springy(first, speed) {
+export function springy(first, speed) {
   /** @type {any} */ let now = first, going = null;
   const step = (/** @type {any} */ x, /** @type {any} */ to, /** @type {any} */ v, /** @type {number} */ s) => {
     if (typeof x === "number") {
@@ -60,7 +60,7 @@ function springy(first, speed) {
   };
 }
 /** @param {Pose} k @param {Player} who */
-function bonesOf(k, who) {
+export function bonesOf(k, who) {
   const v = (/** @type {number[]} */ x) => /** @type {V} */ (x);
   return tidy(
     skeleton({
@@ -70,7 +70,8 @@ function bonesOf(k, who) {
       head: k.head,
       arch: k.arch[0],
       shrug: k.shrug,
-      arms: k.arms.map(([to, way, end, palm]) => ({
+      arms: k.arms.map(([to, way, end, palm, fold]) => ({
+        fold,
         to: v(to),
         way: v(way),
         end: unit(v(end)),
@@ -85,7 +86,7 @@ function bonesOf(k, who) {
 /** A picture that moves while it can be seen: a canvas, and lines or buttons over it. With motion turned off it holds still,
  * and is drawn again when something changes. paint gets the canvas, the time, and how long it has been since the last one.
  * @param {(page: HTMLCanvasElement, time: number, ms: number) => void} paint */
-function stage(paint) {
+export function stage(paint) {
   const page = /** @type {HTMLCanvasElement} */ (h("canvas", { "aria-hidden": "true" }));
   const over = svg("svg", { viewBox: "0 0 200 160" }), root = h("div", { class: "ex-art guide-stage" }, page, over);
   let timer = 0, last = 0, next = 0, busy = false, drawing = false;
@@ -129,12 +130,13 @@ function stage(paint) {
     },
   };
 }
-const solid = maker();
+export const solid = maker();
 
 // ---- The goal --------------------------------------------------------------------------------------------------------
 
 // The picture is 200 wide and 160 high. The water is 100 up from the bottom of the pool.
-const WATER = 100, SCALE = 1.15, LOW = 187, RED = "#d8392f", GOLD = "#f6c945", PINK = "#f07ab0";
+export const WATER = 100;
+const SCALE = 1.15, LOW = 187, RED = "#d8392f", GOLD = "#f6c945", PINK = "#f07ab0";
 const PRIDE = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
 /** A place in the picture as a place in the pool. near is how far in front of the goalie it is.
  * @param {number[]} spot @param {number} [near] @returns {V} */
@@ -547,6 +549,8 @@ export function bodySwimmer(first, onMove) {
 function standing(arm, time, at = 0, more = {}) {
   const breath = sin(time / 900 + at),
     side = (/** @type {number[][]} */ [[x, y, z], ...rest]) => [[x, y, z + at], ...rest];
+  const hand = (/** @type {number[][]} */ [to, way, end, palm, fold = []]) =>
+    side([to, way, end, palm, [0, 1, 2, 3, 4].map((f) => fold[f] || 0)]);
   return {
     p: [0, 53.4, at],
     root: [0, 0, 0, 0],
@@ -554,38 +558,134 @@ function standing(arm, time, at = 0, more = {}) {
     head: [breath, sin(time / 1300 + at) * 3, 0, 0],
     arch: [0],
     shrug: [0, breath * 0.4],
-    arms: [1, -1].map((s, i) => side(arm(s, i) || [[5, 53, s * 17], [-1, 0, s * 0.4], [0.2, -1, 0], [0, 0, -s]])),
+    arms: [1, -1].map((s, i) => hand(arm(s, i) || [[5, 53, s * 17], [-1, 0, s * 0.4], [0.2, -1, 0], [0, 0, -s]])),
     legs: [1, -1].map((s) => side([[-2, 4.5, s * 8.4], [1, 0.05, s * 0.2], [1, 0, s * 0.22]])),
     ...more,
   };
 }
 
-/** What the referee's arms do, over and over. @param {string} signal @param {number} time @returns {Pose} */
+/** Back and forth: 0, 1 and 0 again. With motion turned off, it stays at the end. @param {number} time @param {number} long */
+const swing = (time, long) => still() ? 1 : 0.5 - 0.5 * cos(time / long * 2 * PI);
+const FIST = [1, 1, 1, 1];
+/** Signals that follow a kickout. */
+const AFTER_KICKOUT = ["minor", "misconduct", "brutality"];
+
+/** What the referee's arms do, over and over. They're the drawings in Appendix B of USA Water Polo's rules.
+ * @param {string} signal @param {number} time @returns {Pose} */
 function signalling(signal, time) {
   const beat = sin(time / 260), go = still() ? 1 : min(1, max(0, (time % 2600) / 700 - 0.5));
-  if (signal === "exclusion") {
-    // At the player, then out to the side.
-    const a = mix([24, 74, 6], [5, 88, 43], go);
-    return standing((s) => s > 0 ? [a, [-0.4, -1, 0.3], mix([1, -0.3, 0], [0.1, 0.1, 1], go), [0, -1, 0]] : null, time);
-  }
-  if (signal === "penalty") {
-    return standing(
-      (s) => s > 0 ? [[5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0]] : null,
-      time,
-    );
-  }
-  if (signal === "goal") {
-    // To the middle of the pool, which is out past the picture's left.
-    return standing((s) => s > 0 ? [[25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]] : null, time);
-  }
-  if (signal === "timeout") {
-    return standing(
-      (s) =>
-        s > 0
-          ? [[19, 77, 9], [-0.3, -0.7, 1], [0, 0, -1], [0, -1, 0]]
-          : [[19, 64 + beat * 0.6, -1], [-0.3, -0.8, -1], [0, 1, 0], [0, 0, 1]],
-      time,
-    );
+  if (AFTER_KICKOUT.includes(signal) && !still() && time % 4200 < 1300) signal = "exclusion";
+  /** One arm does something, and the other hangs. @param {number[][]} arm */
+  const one = (...arm) => standing((s) => s > 0 ? arm : null, time);
+  /** Both do the same, each on its own side. @param {(s: number) => number[][]} arm */
+  const two = (arm) => standing(arm, time);
+  /** One foot moves. @param {number[]} foot @param {number[]} toes */
+  const step = (foot, toes) => {
+    const at = standing(() => null, time);
+    return { ...at, legs: [[foot, [1, 0.2, 0.2], toes], at.legs[1]] };
+  };
+  const turn = still() ? 0 : time / 1000 * 2 * PI;
+  switch (signal) {
+    case "none":
+      return standing(() => null, time);
+    case "start": { // Fig. A, straight up and then down to level
+      const down = still() ? 0 : max(0, min(1, (time % 2600) / 260 - 4.6));
+      return one([5 + down * 20, 119 - down * 32, 22 + down * 6], [-0.4, -0.3, 1], [down, 1 - down, 0.06], [
+        1 - down,
+        -down,
+        0,
+      ], [0, 0, 0, 0, 0.45]);
+    }
+    case "neutral": // Fig. C
+      return two((s) => [[21, 76 + beat, s * 15], [-0.4, -0.9, s], [1, 0.1, -s * 0.3], [0.2, 0, -s], [1, 1, 1, 0]]);
+    case "exclusion": // Fig. D, at the player and then out to the side
+      return one(mix([24, 74, 6], [5, 88, 43], go), [-0.4, -1, 0.3], mix([1, -0.3, 0], [0.1, 0.1, 1], go), [0, -1, 0]);
+    case "both": // Fig. E
+      return two((s) => [
+        mix([24, 74, s * 9], [5, 88, s * 43], go),
+        [-0.4, -1, s * 0.3],
+        mix([1, -0.3, 0], [0.1, 0.1, s], go),
+        [0, -1, 0],
+      ]);
+    case "minor": // One hand rolls, which is new for 2027
+      return one([20 + cos(turn) * 6, 75 + sin(turn) * 6, 4], [-0.4, -0.8, 1], [0.1, 0, -1], [-1, 0, 0]);
+    case "misconduct": // Fig. F, the hands go around each other
+      return two((s) => [
+        [20 + s * cos(turn) * 6, 75 + s * sin(turn) * 6, s * 4],
+        [-0.4, -0.8, s],
+        [0.1, 0, -s],
+        [-1, 0, 0],
+      ]);
+    case "brutality": { // Fig. G, crossed arms
+      const q = swing(time, 1500) * 0.35;
+      return two((s) => [[20 + s * 2, 75, -s * (9 - q * 12)], [-0.3, -1, s], [0, 0.8, -s * 0.5], [1, 0, 0], FIST]);
+    }
+    case "penalty": // Fig. H, the hand wide open
+      return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [0, 0, 0, 0, 1]);
+    case "two": // Fig. T
+      return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [1, 0, 0, 1]);
+    case "goal": // Fig. I, to the middle of the pool, which is out past the picture's left
+      return one([25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]);
+    case "timeout":
+      return standing(
+        (s) =>
+          s > 0
+            ? [[19, 77, 9], [-0.3, -0.7, 1], [0, 0, -1], [0, -1, 0]]
+            : [[19, 64 + beat * 0.6, -1], [-0.3, -0.8, -1], [0, 1, 0], [0, 0, 1]],
+        time,
+      );
+    case "holding": // Fig. J, one hand around the other wrist
+      return standing(
+        (s) =>
+          s > 0
+            ? [[21, 74 + beat * 0.6, 3], [-0.4, -0.7, 1], [0.2, 1, -0.35], [1, 0, 0]]
+            : [[20, 66 + beat * 0.6, -3], [-0.3, -0.7, -1], [0.3, 0.1, 1], [0.3, 0, -1], [0.7, 0.7, 0.7, 0.5]],
+        time,
+      );
+    case "sinking": { // Fig. K, both hands push down
+      const q = swing(time, 1300);
+      return two((s) => [[23, 82 - q * 24, s * 13], [-0.6, 0.3, s], [1, 0, 0], [0, -1, 0]]);
+    }
+    case "pullback": { // Fig. L, both hands pull in to the chest
+      const q = swing(time, 1100);
+      return two((s) => [[28 - q * 14, 75 - q * 2, s * 12], [-0.4, -0.9, s * 0.8], [0.1, 1, 0], [-1, 0, 0]]);
+    }
+    case "kicking": { // Fig. M
+      const q = swing(time, 1100);
+      return step([-4 + q * 32, 5 + q * 17, 9], [1, 0.1 + q * 0.7, 0.1]);
+    }
+    case "striking": { // Fig. N, a closed fist from level
+      const q = swing(time, 1000);
+      return one([12 + q * 19, 80, 14 - q * 3], [-0.7, 0.1, 1], [1, 0, 0], [0, -1, 0], FIST);
+    }
+    case "pushing": { // Fig. O, a push away from the chest
+      const q = swing(time, 1200);
+      return one([12 + q * 18, 77, 13], [-0.6, -0.4, 1], [0.15, 1, 0], [1, 0, 0]);
+    }
+    case "impeding": { // Fig. P, one level hand over the other
+      const q = swing(time, 1500);
+      return standing(
+        (s) =>
+          s > 0
+            ? [[21, 79, 17 - q * 17], [-0.4, -0.3, 1], [0.3, 0, -1], [0, -1, 0]]
+            : [[20, 71, -7], [-0.4, -0.4, -1], [0.3, 0, 1], [0, -1, 0]],
+        time,
+      );
+    }
+    case "under": { // Fig. Q, one hand pushes down
+      const q = swing(time, 1300);
+      return one([23, 82 - q * 24, 15], [-0.6, 0.3, 1], [1, 0, 0.1], [0, -1, 0]);
+    }
+    case "standing": { // Fig. R, one foot up and down
+      const q = swing(time, 1300);
+      return step([2 + q * 5, 4.5 + q * 17, 9], [1, 0.05 - q * 0.2, 0.2]);
+    }
+    case "delay": { // Fig. S, a palm turned up, once or twice
+      const q = swing(time, 1100);
+      return one([23, 62 + q * 16, 18], [-0.6, -0.8, 0.8], [1, 0.1, 0.2], [0, 1, 0]);
+    }
+    case "clock": // Fig. U, circles
+      return one([20, 80 + sin(turn) * 9, 22 + cos(turn) * 9], [-0.4, -0.8, 1], [0.2, 1, 0], [1, 0, 0]);
   }
   // A foul: one arm the way the ball goes next, the other to where it happened. A turnover is the same, the other way.
   const way = signal === "turnover" ? -1 : 1;
@@ -601,11 +701,12 @@ function signalling(signal, time) {
   );
 }
 
-/** A stage with people standing on the pool deck. @param {string} glow the circle behind them @param {number} zoom
+/** A stage with people standing on the pool deck. @param {string} glow the circle behind them
+ * @param {(ms: number) => number} closer from 0, everyone from head to toe, to 1, only from the waist up
  * @param {(cam: import("./exercise-figure.js").Camera, time: number, ms: number) => void} people puts them in the picture */
-function deck(glow, zoom, people) {
-  const cam = camera([84, 5], zoom, 100, 106);
+function deck(glow, closer, people) {
   return stage((page, time, ms) => {
+    const k = closer(ms), cam = camera([84, 5], 1.12 + k * 0.58, 100, 106 + k * 54);
     solid.clear();
     for (
       const [y, grow, color] of /** @type {[number, number, string][]} */ ([[-1.5, 4, "#4f9383"], [-0.5, 0, "#86c5b3"]])
@@ -629,13 +730,17 @@ const blinking = (/** @type {number} */ time, /** @type {number} */ from) => ({
   time,
 });
 
-/** The referee, and a function to call with another signal: foul, turnover, exclusion, penalty, goal or timeout. @param {string} first */
-export function referee(first) {
+/** The referee, and a function to call with the name of another signal. near comes closer, except when a foot
+ * does the signal. @param {string} first @param {boolean} [near] */
+export function referee(first, near = false) {
   const who = { ...CAST.honey, shirt: "#ffffff", pants: "#ffffff", trim: "#2c3870", socks: ["#ffffff"] };
   const move = springy(signalling(first, 0), 11);
   let signal = first;
+  const close = () => near && signal !== "kicking" && signal !== "standing" ? 1 : 0;
+  let k = close();
+  const closer = (/** @type {number} */ ms) => k = ms ? k + (close() - k) * (1 - Math.exp(-ms / 90)) : close();
   const it = {
-    ...deck("#f0cb4b", 1.12, (cam, time, ms) => {
+    ...deck("#f0cb4b", closer, (cam, time, ms) => {
       const b = bonesOf(move.go(signalling(signal, time), ms), who), c = headAt(b), o = b.skull;
       player(solid, cam, b, who, "#2c3870", blinking(time, 900));
       // The whistle, in their mouth the whole time.
@@ -658,7 +763,7 @@ export function welcome() {
     [CAST.umber, "#f0cb4b", 25, 1],
     [CAST.deep, "#f4682e", -25, -1],
   ]);
-  return deck("#f07ab0", 1.12, (cam, time) => {
+  return deck("#f07ab0", () => 0, (cam, time) => {
     team.forEach(([who, color, at, side], n) => {
       const wave = sin(time / 190 + n * 1.4) * 0.35;
       const pose = standing(

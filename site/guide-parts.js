@@ -23,8 +23,10 @@ export const styled = () =>
   ]);
 
 export const big = (text) => h("h3", { class: "guide-big", text });
-export const p = (text, cls) => h("p", { text, class: cls });
-export const list = (items) => h("ul", { class: "set-steps" }, items.map((text) => h("li", { text })));
+export const p = (text, cls) => h("p", { text: text && meters(text), class: cls });
+/** "6 m" stays on one line. @param {string} text */
+export const meters = (text) => text.replace(/(\d) m\b/g, "$1\u00a0m");
+export const list = (items) => h("ul", { class: "set-steps" }, items.map((text) => h("li", { text: meters(text) })));
 export const drawing = (id) => exerciseArt(id, EXERCISES[id].name, { moving: true });
 
 /** Classes and stretch series from Train at home, which is where they run, count in the log and earn badges.
