@@ -3,7 +3,7 @@
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { $, daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
-import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
 // Where the decoration may show: never on a payment, safety, account or coach screen.
@@ -287,7 +287,7 @@ function drawMilestone(box, count) {
   if (art) return add(box, art.milestoneArt(count));
   import("./milestone-art.js?v=__BUILD__").then((m) => {
     art = m;
-    box.replaceChildren(m.milestoneArt(count));
+    fill(box, m.milestoneArt(count));
   }).catch(() => {/* the card is fine without its picture */});
 }
 function milestoneCard(openHundred) {
