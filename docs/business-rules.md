@@ -145,6 +145,11 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
+- **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
+  300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
+  latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
+  "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
+  instead of naming a first practice.
 - **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
   and choose the awards and the last day; in January it is for the season that just ended. Players who have been to a
   practice can vote, once for each award and not for themselves, and only for players who said yes. An award needs 2

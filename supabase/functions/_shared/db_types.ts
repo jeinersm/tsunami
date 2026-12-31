@@ -293,6 +293,7 @@ export interface DbFunctions {
   hide_emptied_pronouns: Record<string, never>;
   history_for: { p_user: string | null };
   history_totals: { p_sessions: Json | null; p_payments: Json | null };
+  hundred_for: { p_user: string | null; p_now: string | null };
   in_quiet: { p_local: string | null; p_qs: string | null; p_qe: string | null };
   is_admin: Record<string, never>;
   is_coach: Record<string, never>;
@@ -849,6 +850,7 @@ export interface DbFunctionReturns {
   hide_emptied_pronouns: unknown;
   history_for: Json;
   history_totals: Json;
+  hundred_for: Json;
   in_quiet: boolean | null;
   is_admin: boolean | null;
   is_coach: boolean | null;

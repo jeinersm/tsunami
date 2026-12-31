@@ -10269,6 +10269,46 @@ CREATE FUNCTION public.history_totals(p_sessions jsonb, p_payments jsonb) RETURN
 $$;
 
 --
+-- Name: hundred_for(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.hundred_for(p_user uuid, p_now timestamp with time zone) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  with went as (
+    select pr.starts_at as at, pr.ends_at - pr.starts_at as lasted, nullif(btrim(pr.title), '') as pool
+    from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not pr.cancelled
+      and pr.kind <> 'event' and pr.ends_at <= p_now
+    union all
+    select (x ->> 'starts_at')::timestamptz, null, nullif(btrim(x ->> 'venue'), '')
+    from jsonb_array_elements(teamup.history_parts(coalesce((select array_agg(c.email) from teamup.customers c
+      where c.linked_user = p_user and c.email is not null), '{}'), p_user) -> 'sessions') x
+    where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= p_now
+  ), numbered as (
+    select w.*, row_number() over (order by w.at) as n, count(*) over () as total from went w
+  ), counted as (
+    select * from numbered where n <= total - total % 100
+  ), usual as (
+    -- TeamUp's history has no end times, so those practices count as the usual length, and the hours say "about".
+    select percentile_cont(0.5) within group (order by extract(epoch from pr.ends_at - pr.starts_at)) as seconds
+    from public.practices pr
+    where pr.kind <> 'event' and not pr.cancelled and exists (select 1 from counted c where c.lasted is null)
+  )
+  select jsonb_build_object('practices', count(*),
+    'first_on', (min(c.at) at time zone 'America/Los_Angeles')::date,
+    -- TeamUp's records start partway through the club's life. For someone already coming in their first year, the first
+    -- practice on record may not be their first.
+    'since', coalesce(min(c.at) < (select min(a.starts_at) from teamup.attendances a) + interval '1 year', false),
+    'hours', round(sum(coalesce(extract(epoch from c.lasted), (select u.seconds from usual u))) / 3600),
+    'about', bool_or(c.lasted is null),
+    'pool', (select k.pool from counted k where k.pool is not null
+      group by k.pool order by count(*) desc, max(k.at) desc limit 1))
+  from counted c having count(*) > 0
+$$;
+
+--
 -- Name: in_quiet(timestamp without time zone, time without time zone, time without time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11642,6 +11682,7 @@ begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   season := public.season_for(auth.uid(), now());
   if (season ->> 'on')::boolean then
+    season := season || jsonb_build_object('hundred', public.hundred_for(auth.uid(), now()));
     season := season || jsonb_build_object('shared', public.shared_practices_for(auth.uid(), now()),
       'shared_on', (select p.shared_practices_on from public.profiles p where p.id = auth.uid()));
   end if;
@@ -29072,6 +29113,13 @@ GRANT ALL ON FUNCTION public.hmac(bytea, bytea, text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.hmac(text, text, text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.hmac(text, text, text) TO service_role;
+
+--
+-- Name: FUNCTION hundred_for(p_user uuid, p_now timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.hundred_for(p_user uuid, p_now timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.hundred_for(p_user uuid, p_now timestamp with time zone) TO service_role;
 
 --
 -- Name: FUNCTION in_quiet(p_local timestamp without time zone, p_qs time without time zone, p_qe time without time zone); Type: ACL; Schema: public; Owner: -

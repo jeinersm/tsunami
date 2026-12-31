@@ -69,6 +69,7 @@ export function createAccount({
   isStandalone,
   installButton,
   openSeason,
+  openHundred,
   vapidPublicKey,
   minimumPassword,
   passwordProblem,
@@ -318,6 +319,14 @@ export function createAccount({
           { class: "row" },
           h("span", { text: plural(recap.practices, "practice") + " in " + recap.season + "." }),
           h("button", { class: "btn", text: "See your season", onclick: openSeason }),
+        )
+        : null,
+      season.hundred
+        ? h(
+          "div",
+          { class: "row" },
+          h("span", { text: "You've reached " + season.hundred.practices + " practices." }),
+          h("button", { class: "btn", text: "See your poster", onclick: openHundred }),
         )
         : null,
       seasonToggle(

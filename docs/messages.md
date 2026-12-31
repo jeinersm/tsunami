@@ -195,6 +195,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
+- Couldn't load your poster. Check your connection and try again. _(practices-view.js)_
 - Couldn't load your season. Check your connection and try again. _(practices-view.js)_
 - Got it, thank you! That one's paid. _(practices-view.js)_
 - No payment taken. We'll hold your spot a little longer: tap Pay when you're ready. _(practices-view.js)_

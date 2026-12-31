@@ -180,4 +180,6 @@ rollback;
 
 \ir db/remove_hundredth_cap.sql
 
+\ir db/hundred_poster.sql
+
 \echo ALL DB TESTS PASSED
