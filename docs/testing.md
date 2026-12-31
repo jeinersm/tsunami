@@ -3,12 +3,39 @@
 Every test suite, how to run it, and what it covers. The short version is in [README.md](../README.md#testing). Moved
 from README.md on Dec 22, 2026.
 
-The local suites use Postgres 16, Deno 2 and Node with Playwright.
+The local suites use Postgres 17, Deno 2 and Node with Playwright.
 [GitHub Actions](../.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe.
 Automatic Pages publishes start when site files change. Both automatic and manual deploys wait for the same test workflow.
 Both also stop unless production already has every migration and Edge Function in the commit (`scripts/check_live_backend.py`, read-only, using the backup's `SUPABASE_DB_URL` secret, which must reach the same project the site calls in `site/config.js`, or nothing is checked). The function check sends a GET with the site's public anon JWT; a 401 stops the publish because it may come from the gateway rather than the function. It cannot tell whether a
 deployed function has the latest code, so the [deploy workflow](deployment.md#deploying-migrations-and-functions) redeploys changed
 functions and then starts the publish.
+
+## When a check fails
+
+Run `deno task preflight` first. It finds most of these in about 10 seconds. On GitHub, open the failed job and read the
+first error, because later ones often follow from it.
+
+| What failed | What it usually means | What to do |
+|---|---|---|
+| `deno fmt --check` | Spacing | Run `deno fmt` and commit |
+| `check_migrations.py` | A new migration isn't loaded by the tests, or is out of order | Add it after the migration before it. The message shows where |
+| `check_sql_lines.py` | A line of SQL over 120 characters | Break the line. Two strings on two lines join by themselves |
+| `check_sql_habits.py` | A pattern that has caused a real bug | The message says what to use instead |
+| `list_messages.py --check` | A message on screen changed | Run `python3 scripts/list_messages.py` and commit |
+| "schema.sql is out of date" | The generated files don't match the migrations | Run `scripts/schema_snapshot.sh` with Postgres 17 and commit all three files. With Postgres 16 this always fails |
+| `callable_functions_test.sql` | A new function that players can call isn't on the list | Copy the line it prints into `tests/callable_functions.txt`, once you have checked that the function checks who is calling |
+| `name_change_test.sql` | A new table holds something about players | The top of that file says what to add |
+| "rule: ..." in the Edge Functions check | One of [the architecture rules](architecture.md#rules-the-tests-enforce) | That table says why the rule is there |
+| "must be in the lists of files to stamp" or "Add ... to what ... loads" | A new site file isn't in `scripts/stamp-site.cjs` | Add it there |
+| "every table, column, filter, ... exists", from the browser tests | The site asks for a table, column or function that doesn't exist | Fix the name, or add the migration |
+| A speed budget | A screen loads too much | Load the new part when it is opened. See `BUDGETS` in `tests/site/scenarios/speed.cjs` |
+| Layout checks | Something moves by itself, or doesn't fit a small phone or large text | Run `LAYOUT=1 ONLY=<scenario> node tests/site/smoke.cjs`. A wrong scenario name runs nothing and still passes |
+| Screens says a picture changed | Nothing is broken | Look at the pictures. Merge if every change is meant |
+| Clock | A rule or test gives a different answer near midnight or a month's end | Look for `current_date`, or a test that assumes today's date |
+| It passes on your computer and fails on GitHub | Often a wider font there, or a date | Read the failed job's log. For layout, try the font "DejaVu Sans" |
+| It fails once and passes when run again | A flaky test | Open an issue with the link to the run, so that it gets fixed |
+
+## After adding a migration
 
 After adding a migration, run `python3 tests/check_migrations.py` to verify that the SQL test includes it in order,
 then `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql` (the whole database as it stands after every
