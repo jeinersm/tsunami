@@ -400,6 +400,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
 - Answer sent. _(hello.js, new-players.js)_
+- You'll hear about tournaments and socials. You can change this on your Account page. _(just-booked.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_

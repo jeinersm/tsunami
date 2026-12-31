@@ -253,9 +253,17 @@ export function teamNewsView(act) {
 
   draw();
   load();
+  // One old picture, under the news. Without it the page is whole, so a failed answer shows nothing.
+  const back = h("div", { id: "look-back-here" });
+  if (S.session) {
+    import("./look-back.js?v=__BUILD__").then((m) => m.lookBack()).then((panel) => {
+      if (revision === sessionRevision) fill(back, panel);
+    }).catch(() => {});
+  }
   return [
     h("a", { href: "#training", class: "link", text: "← Training" }),
     sectionTitle("Team news & socials", "team"),
     host,
+    back,
   ];
 }

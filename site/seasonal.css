@@ -24,8 +24,8 @@
 .sequins{height:42px;background:url("seasonal/sequins-gold.svg") repeat-x center/auto 42px}
 .narwhal{height:134px;background:var(--foam) url("seasonal/narwhal.svg") center/auto 108px no-repeat}
 
-.narwhal.sash{background-image:url("seasonal/narwhal-sash.svg")}
-.narwhal.crown{background-image:url("seasonal/narwhal-crown.svg")}
+.scene{height:172px;background:var(--foam)}
+.scene svg{display:block;width:100%;height:100%}
 .narwhal.pair{display:flex;justify-content:center;align-items:center;gap:var(--sp-2);background-image:none}
 .pair::before,.pair::after{content:"";width:144px;height:72px;background:url("seasonal/narwhal.svg") center/contain no-repeat}
 .pair::after{transform:scaleX(-1)}
