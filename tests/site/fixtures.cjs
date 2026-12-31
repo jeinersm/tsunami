@@ -80,6 +80,7 @@ const signup = (id, practice_id, extra) => ({
   no_show: false,
   promoted_at: null,
   reminded_for: null,
+  first_message_at: null,
   open_told_at: null,
   cancel_reason: null,
   refund_pct: null,

@@ -82,6 +82,8 @@ export function clubAlertsBanner() {
     )
   );
 }
+// For a day after a practice, next week's at the same time and pool is offered without the three weeks.
+const DAY = 864e5;
 function rebook() {
   if (quietBookingReminders()) return null;
   if (S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices || S.owed?.length) return null;
@@ -97,29 +99,39 @@ function rebook() {
       return went.filter(([x]) => pacificDate(x.start) === day.toISOString().slice(0, 10));
     };
     const last = weeksAgo(1).find(([x]) => x.title === p.title && x.kind === p.kind);
-    if (!last || !weeksAgo(2).length || !weeksAgo(3).length) continue;
+    if (!last) continue;
+    const justWent = S.now - last[0].end < DAY && tm(last[0].start) === tm(p.start);
+    if (!justWent && (!weeksAgo(2).length || !weeksAgo(3).length)) continue;
     const role = last[1].role, b = build(p);
-    if (b[role].taken < b[role].cap) return { p, role, price: priceLine(p, role, b) };
+    if (b[role].taken < b[role].cap) return { p, role, justWent, price: priceLine(p, role, b) };
   }
   return null;
 }
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
-  const { p, role, price } = again, day = F(p.start, { weekday: "long" });
+  const { p, role, justWent, price } = again, day = F(p.start, { weekday: "long" });
   const spot = (p.goalieCap === 0 ? "A spot" : roleName(role)) + " at " + label(p);
   const when = F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(p.start);
   return h(
     "div",
     { class: "need again", "data-k": "again:" + p.id },
-    h("div", {}, h("b", { text: "Same as last " + day + "?" }), " ", h("span", { text: spot + ", " + when + "." })),
+    h(
+      "div",
+      {},
+      h("b", { text: (justWent ? "Same time next " : "Same as last ") + day + "?" }),
+      " ",
+      h("span", { text: spot + ", " + when + "." }),
+    ),
     h("button", {
       class: "btn sm",
       text: "Book it",
       "aria-label": "Book it: " + spot + ", " + when,
       onclick: async () => {
         const revision = sessionRevision;
-        const yes = await ask(
+        // Nothing to pay means one tap is enough: it can be canceled for a full refund.
+        const covered = ["membership", "free", "comp", "credit"].includes(S.prices[p.id]?.via);
+        const yes = (justWent && covered) || await ask(
           "Book " + day + "?",
           spot + ", " + when + ". " + (price ? price + "." : ""),
           "Book it",

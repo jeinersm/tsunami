@@ -199,4 +199,11 @@ rollback;
 
 \ir db/calendar_link.sql
 
+-- ---- New and returning players (20270106200000 to 20270106220000) ----
+\ir db/first_practice_message.sql
+
+\ir db/check_in_answers.sql
+
+\ir db/visitor_letters.sql
+
 \echo ALL DB TESTS PASSED

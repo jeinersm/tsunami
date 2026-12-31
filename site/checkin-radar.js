@@ -1,6 +1,7 @@
 // @ts-check
 // Coach tools, attendance: players who stopped coming in the last year, so a teammate can write to them. The database
 // picks them (coach_checkin_radar) and the app sends nothing.
+import { modal, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -10,6 +11,45 @@ export const readRadar = () => rpc("coach_checkin_radar").catch((e) => /is off/.
 const noon = (d) => Date.parse(d + "T12:00:00Z");
 const day = (d) => shortDate(noon(d));
 const LATELY = 60 * 864e5;
+const ANSWERS = { soon: "Coming back soon", not_season: "Not this season", injured: "Injured, but misses the team" };
+
+// First lines to choose from. None of them mentions how long someone has been away.
+const OPENERS = [
+  "How have you been? I'd love to hear what's new with you.",
+  "I was thinking of you today and wanted to say hi. How are things?",
+  "There's always a cap for you at the pool. Want to get in the water with us sometime soon?",
+];
+// Picking a line opens the coach's own email with it filled in, and marks the player as contacted, so that the player
+// can answer from the link and no other coach writes too.
+function writeTo(r, contacted) {
+  const url = (S.settings?.site_url || location.origin).replace(/\/$/, "") + "/#hello";
+  const href = (line) =>
+    "mailto:" + r.email + "?subject=" + encodeURIComponent("Hi from SF Tsunami") + "&body=" + encodeURIComponent(
+      "Hi " + r.name.split(" ")[0] + ",\n\n" + line + "\n\nIf it's easier, you can answer with one tap: " + url +
+        "\n\n" + (S.me?.first_name || ""),
+    );
+  const close = modal([
+    h("h3", { text: "Write to " + r.name }),
+    h("p", { class: "muted", text: "Choose a first line. You can change the email before you send it." }),
+    h(
+      "div",
+      { class: "list picks" },
+      OPENERS.map((line) =>
+        h("a", {
+          class: "pick",
+          href: href(line),
+          text: line,
+          onclick: () => {
+            close();
+            contacted();
+          },
+        })
+      ),
+    ),
+    h("p", { class: "muted", text: "This also marks them as contacted. You can undo that in the list." }),
+    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() })),
+  ]);
+}
 
 export function radarPanel(rows, act, ask) {
   if (rows === undefined) return null;
@@ -38,7 +78,8 @@ export function radarPanel(rows, act, ask) {
       ? "Last came " + day(r.last_on) + " · " + plural(r.times, "practice") + " in the 8 weeks before"
       : "Came once, on " + day(r.last_on)) +
     (r.contacted_on && !r.no_contact
-      ? " · Contacted " + (r.contacted_by ? "by " + r.contacted_by + " " : "") + "on " + day(r.contacted_on)
+      ? " · Contacted " + (r.contacted_by ? "by " + r.contacted_by + " " : "") + "on " + day(r.contacted_on) +
+        (r.answer ? " · Answered: " + ANSWERS[r.answer] : "")
       : "");
   const list = (people) =>
     h(
@@ -53,14 +94,7 @@ export function radarPanel(rows, act, ask) {
             "div",
             { class: "row" },
             r.no_contact ? button(r, "Undo", () => noContact(r, false)) : [
-              r.email
-                ? h("a", {
-                  class: "btn sm",
-                  href: "mailto:" + r.email,
-                  text: "Email",
-                  "aria-label": "Email: " + r.name,
-                })
-                : null,
+              r.email ? button(r, "Email", () => writeTo(r, () => contacted(r, true))) : null,
               r.contacted_on
                 ? button(r, "Undo contacted", () => contacted(r, false))
                 : button(r, "Mark contacted", () => contacted(r, true)),
@@ -99,7 +133,7 @@ export function radarPanel(rows, act, ask) {
     h("h2", { text: "Check-in radar" }),
     explain(
       "Message players who have stopped coming.",
-      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. The app doesn't send anything. Write to the player yourself, then mark them as contacted so another coach doesn't write too. The list leaves out players who have a spot coming up, are on a break, paused their membership or chose not to be contacted. Practices from TeamUp count up to the last import.",
+      "Regulars came at least 8 times in the 8 weeks up to their last practice, and have been away for 30 days to a year. Newcomers came once, 7 days to a year ago. The app doesn't send anything. Email opens a message in your own mail with a first line you choose, and marks the player as contacted so another coach doesn't write too. The player can answer with one tap, and their answer shows here. The list leaves out players who have a spot coming up, are on a break, paused their membership or chose not to be contacted. Practices from TeamUp count up to the last import.",
     ),
     rows
       ? [

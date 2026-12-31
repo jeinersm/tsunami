@@ -1065,6 +1065,32 @@ CREATE FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone)
 $$;
 
 --
+-- Name: answer_check_in(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_check_in(p_answer text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); c public.player_contacts; url text;
+begin
+  if p_answer is null or p_answer not in ('soon', 'not_season', 'injured') then
+    raise exception 'Choose one of the answers listed.';
+  end if;
+  perform public.require_feature('attrition_radar', 'Check-in lists');
+  c := public.open_check_in(me);
+  if c.id is null then raise exception 'There is no message to answer.'; end if;
+  update public.player_contacts set answer = p_answer, answered_at = now() where id = c.id;
+  if c.answered_at is null and c.contacted_by is not null then
+    select st.site_url into url from public.settings st where st.id = 1;
+    perform public.queue_email(c.contacted_by, 'check_in_answer', public.person_name(me) || ' answered your check-in',
+      public.person_name(me) || ' answered the message you sent. See the answer in Reports, under Check-in radar: '
+      || url || '/#coach/reports');
+  end if;
+end;
+$$;
+
+--
 -- Name: answer_club_event(uuid, boolean, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2448,6 +2474,7 @@ CREATE TABLE public.signups (
     open_told_at timestamp with time zone,
     aid_source text,
     aid_reason text,
+    first_message_at timestamp with time zone,
     CONSTRAINT signups_aid_source_check CHECK ((aid_source = ANY (ARRAY['complimentary'::text, 'credits'::text, 'practice_discounts'::text]))),
     CONSTRAINT signups_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['self'::text, 'withdrew'::text, 'coach'::text, 'expired'::text, 'practice_cancelled'::text, 'blocked'::text]))),
     CONSTRAINT signups_credit_cents_check CHECK ((credit_cents >= 0)),
@@ -2506,6 +2533,12 @@ COMMENT ON COLUMN public.signups.open_told_at IS 'When someone on the waitlist w
 --
 
 COMMENT ON COLUMN public.signups.aid_reason IS 'Why this spot was free or cheaper, copied when it was confirmed. Changing the reason later leaves it alone.';
+
+--
+-- Name: COLUMN signups.first_message_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.signups.first_message_at IS 'When the email about someone''s first practice was written. Empty: not a first practice, or not sent yet.';
 
 --
 -- Name: claim_held_spot(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -3621,7 +3654,7 @@ $$;
 -- Name: coach_checkin_radar(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer, email text, contacted_on date, contacted_by text, no_contact boolean)
+CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer, email text, contacted_on date, contacted_by text, no_contact boolean, answer text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -3651,9 +3684,9 @@ begin
   )
   select f.person, public.person_name(f.person), f.reason, (f.last_at at time zone 'America/Los_Angeles')::date,
     f.lately, p.email, (k.contacted_at at time zone 'America/Los_Angeles')::date,
-    case when k.contacted_by is not null then public.person_name(k.contacted_by) end, p.no_check_ins is not null
+    case when k.contacted_by is not null then public.person_name(k.contacted_by) end, p.no_check_ins is not null, k.answer
   from found f join public.profiles p on p.id = f.person
-  left join lateral (select c.contacted_at, c.contacted_by from public.player_contacts c
+  left join lateral (select c.contacted_at, c.contacted_by, (select a.answer from public.player_contacts a where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null order by a.answered_at desc limit 1) as answer from public.player_contacts c
     where c.user_id = f.person and c.contacted_at > f.last_at order by c.contacted_at desc, c.id limit 1) k on true
   where f.reason is not null and p.closed_at is null and p.member_status = 'active'
     and p.no_check_ins is distinct from 'player'
@@ -10180,6 +10213,20 @@ end;
 $$;
 
 --
+-- Name: forget_closed_letters(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_letters() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.visitor_letters where created_by = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_lifecycle(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11397,6 +11444,25 @@ CREATE FUNCTION public.my_cancellation_quote(p_signup uuid) RETURNS jsonb
 $$;
 
 --
+-- Name: my_check_in(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_check_in() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare c public.player_contacts;
+begin
+  if not public.feature_enabled('attrition_radar') then return null; end if;
+  c := public.open_check_in(auth.uid());
+  if c.id is null then return null; end if;
+  return jsonb_build_object('answer', c.answer, 'from',
+    (select nullif(btrim(f.first_name || case when f.last_name <> '' then ' ' || left(f.last_name, 1) || '.'
+       else '' end), '') from public.profiles f where f.id = c.contacted_by and f.closed_at is null));
+end;
+$$;
+
+--
 -- Name: my_club_records(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11576,6 +11642,10 @@ begin
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
     'club_records', public.my_club_records(),
+    'check_ins', coalesce((
+      select jsonb_agg(jsonb_build_object('contacted_at', c.contacted_at, 'answer', c.answer,
+                                          'answered_at', c.answered_at) order by c.contacted_at desc)
+      from public.player_contacts c where c.user_id = me), '[]'::jsonb),
     'calendar_link', (select jsonb_build_object('made_at', l.created_at, 'titled_pool', l.neutral)
       from public.calendar_links l where l.user_id = me),
     'usa_water_polo', jsonb_build_object(
@@ -12201,6 +12271,41 @@ exception when others then
   raise warning 'Staff access waiting for this email was not applied for %: %', new.id, sqlerrm;
   return null;
 end;
+$$;
+
+--
+-- Name: player_contacts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.player_contacts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    contacted_by uuid,
+    contacted_at timestamp with time zone DEFAULT now() NOT NULL,
+    answer text,
+    answered_at timestamp with time zone,
+    CONSTRAINT player_contacts_answer_check CHECK ((answer = ANY (ARRAY['soon'::text, 'not_season'::text, 'injured'::text])))
+);
+
+--
+-- Name: TABLE player_contacts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.player_contacts IS 'When a coach or admin wrote to someone on the check-in radar. Kept for a year.';
+
+--
+-- Name: open_check_in(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.open_check_in(p_user uuid) RETURNS public.player_contacts
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select c from public.player_contacts c
+  where c.user_id = p_user and c.contacted_at > now() - interval '1 year'
+    and not exists (select 1 from public.attendance_sessions(c.contacted_at) s
+      where s.kind <> 'event' and s.starts_at > c.contacted_at and 'u:' || p_user = any (s.people))
+  order by c.contacted_at desc, c.id limit 1
 $$;
 
 --
@@ -13532,6 +13637,61 @@ CREATE FUNCTION public.queue_email(p_user uuid, p_kind text, p_subject text, p_b
 $$;
 
 --
+-- Name: queue_first_practice_messages(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_first_practice_messages() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r record; n int := 0; url text; br constant text := chr(10) || chr(10);
+begin
+  select st.site_url into url from public.settings st where st.id = 1;
+  for r in
+    select s.id, s.user_id, p.id as practice, p.title, p.address, p.starts_at, btrim(f.first_name) as first_name,
+      d.lead_name, d.deck_notes
+    from public.practices p
+    join public.signups s on s.practice_id = p.id and s.status = 'confirmed' and s.first_message_at is null
+    join public.profiles f on f.id = s.user_id and f.closed_at is null
+    cross join lateral public.practice_deck_info(array[p.id]) d
+    where p.kind = 'practice' and not p.cancelled
+      and p.starts_at > now() + interval '1 hour' and p.starts_at <= now() + interval '24 hours'
+      and coalesce(public.dropin_exempt(s.user_id), '') not in ('staff', 'lifted')
+      and not exists (select 1 from public.memberships m where m.user_id = s.user_id and m.source = 'teamup')
+      and public.first_practice_at(s.user_id) is null
+      -- One message a player, about the first practice they have booked.
+      and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
+        where o.user_id = s.user_id and o.status = 'confirmed' and e.kind = 'practice' and not e.cancelled
+          and e.ends_at > now() and (e.starts_at, e.id) < (p.starts_at, p.id))
+      and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
+        where o.user_id = s.user_id and o.status = 'confirmed' and o.first_message_at is not null
+          and not e.cancelled and e.ends_at > now())
+    order by p.starts_at, s.id
+    for update of s skip locked
+  loop
+    update public.signups set first_message_at = now() where id = r.id;
+    perform public.queue_email(r.user_id, 'first_practice',
+      'Your first practice: ' || public.session_label(r.practice),
+      'Hi' || coalesce(' ' || nullif(r.first_name, ''), '') || ',' || br
+      || 'We''re looking forward to meeting you at your first practice with SF Tsunami.' || br
+      || 'Where to go: ' || r.title || coalesce(', ' || nullif(btrim(r.address), ''), '') || '. Be in the lobby by '
+      || to_char(r.starts_at at time zone 'America/Los_Angeles', 'FMHH12:MI AM "on" FMDay') || '.'
+      || coalesce(' ' || r.deck_notes, '') || br
+      || 'Who to look for: ' || coalesce(r.lead_name || ' is leading practice.', 'Look for the coach.')
+      || ' Tell them it''s your first time.' || br
+      || 'The first ten minutes: Change in the locker room you''re comfortable in. Before we get in, we share our '
+      || 'names and pronouns. Sharing yours is up to you. Then we warm up with a short swim.' || br
+      || 'What to bring: a snug swimsuit, goggles, a towel and water. We have caps and balls.' || br
+      || 'You don''t need to know any plays. If you''d like to read ahead, see the new player guide: ' || url
+      || '/#new-player' || br
+      || 'Can''t make it? Cancel your spot here: ' || url || '/#practice-' || r.practice, r.practice);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+--
 -- Name: queue_membership_reminders(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14557,6 +14717,22 @@ CREATE FUNCTION public.remove_push_subscription(p_endpoint text) RETURNS void
     SET search_path TO 'public'
     AS $$
   delete from public.push_subscriptions where endpoint = p_endpoint and user_id = auth.uid();
+$$;
+
+--
+-- Name: rename_letter_greeter(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.rename_letter_greeter() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.visitor_letters set greeter = left(btrim(new.first_name || ' ' || new.last_name), 80)
+    where created_by = new.id and greeter = btrim(old.first_name || ' ' || old.last_name)
+      and btrim(new.first_name || ' ' || new.last_name) <> '';
+  return null;
+end;
 $$;
 
 --
@@ -16832,6 +17008,36 @@ end;
 $$;
 
 --
+-- Name: staff_write_visitor_letter(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_write_visitor_letter(p_practice uuid, p_greeter text, p_note text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare p public.practices; letter uuid; meets text := btrim(coalesce(p_greeter, ''));
+  says text := btrim(coalesce(p_note, ''));
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if meets = '' then raise exception 'Say who will meet them.'; end if;
+  if char_length(meets) > 80 then raise exception 'Use up to 80 characters for who will meet them.'; end if;
+  if char_length(says) > 300 then raise exception 'Use up to 300 characters for the note.'; end if;
+  select * into p from public.practices where id = p_practice;
+  if not found or p.cancelled or p.kind = 'event' or p.starts_at <= now() then
+    raise exception 'Choose an upcoming practice.';
+  end if;
+  if coalesce(p.eligibility, 'everyone') <> 'everyone' or public.cohort_limit(null, p.id) = 'only' then
+    raise exception 'Visitors can only book a practice that is open to everyone.';
+  end if;
+  delete from public.visitor_letters l using public.practices old
+    where old.id = l.practice_id and old.ends_at < now() - interval '30 days';
+  insert into public.visitor_letters (practice_id, greeter, note, created_by)
+    values (p.id, meets, says, auth.uid()) returning id into letter;
+  return letter;
+end;
+$$;
+
+--
 -- Name: stamp_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18215,6 +18421,20 @@ CREATE FUNCTION public.valid_video_clip_url(p_url text) RETURNS boolean
     and p_url !~ U&'[[:space:][:cntrl:]\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
     and strpos(p_url, chr(92)) = 0;
 $_$;
+
+--
+-- Name: visitor_letter(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.visitor_letter(p_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('practice_id', p.id, 'title', p.title, 'address', p.address, 'starts_at', p.starts_at,
+    'ends_at', p.ends_at, 'fee_cents', p.fee_cents, 'cancelled', p.cancelled, 'greeter', l.greeter, 'note', l.note)
+  from public.visitor_letters l join public.practices p on p.id = l.practice_id
+  where l.id = p_id and p.ends_at > now() - interval '1 day'
+$$;
 
 --
 -- Name: volunteer_shifts_this_year(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -21015,23 +21235,6 @@ CREATE TABLE public.player_cohorts (
 COMMENT ON TABLE public.player_cohorts IS 'What staff use to balance teams: the practice cohort (set by admins) and positions (set by any coach).';
 
 --
--- Name: player_contacts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.player_contacts (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    contacted_by uuid,
-    contacted_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
---
--- Name: TABLE player_contacts; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.player_contacts IS 'When a coach or admin wrote to someone on the check-in radar. Kept for a year.';
-
---
 -- Name: player_skill_notes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22127,6 +22330,27 @@ CREATE TABLE public.video_clips (
 --
 
 COMMENT ON TABLE public.video_clips IS 'External video clip links attached to a play or skill. Opened only when a player taps the link.';
+
+--
+-- Name: visitor_letters; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.visitor_letters (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    practice_id uuid NOT NULL,
+    greeter text NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT visitor_letters_greeter_check CHECK (((char_length(greeter) >= 1) AND (char_length(greeter) <= 80))),
+    CONSTRAINT visitor_letters_note_check CHECK ((char_length(note) <= 300))
+);
+
+--
+-- Name: TABLE visitor_letters; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.visitor_letters IS 'Letters for visiting players, read by link. Deleted 30 days after the practice.';
 
 --
 -- Name: volunteer_shifts; Type: TABLE; Schema: public; Owner: -
@@ -23296,6 +23520,13 @@ ALTER TABLE public.video_clips
     ADD CONSTRAINT video_clips_url_format_check CHECK (public.valid_video_clip_url(url)) NOT VALID;
 
 --
+-- Name: visitor_letters visitor_letters_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visitor_letters
+    ADD CONSTRAINT visitor_letters_pkey PRIMARY KEY (id);
+
+--
 -- Name: volunteer_shifts volunteer_shifts_once; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24238,6 +24469,18 @@ CREATE INDEX video_clips_author_idx ON public.video_clips USING btree (created_b
 CREATE INDEX video_clips_target_idx ON public.video_clips USING btree (target_kind, target_id, created_at);
 
 --
+-- Name: visitor_letters_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX visitor_letters_created_by_idx ON public.visitor_letters USING btree (created_by);
+
+--
+-- Name: visitor_letters_practice_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX visitor_letters_practice_id_idx ON public.visitor_letters USING btree (practice_id);
+
+--
 -- Name: volunteer_shifts_added_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24688,6 +24931,12 @@ CREATE TRIGGER profiles_closed_drag_name BEFORE UPDATE OF closed_at ON public.pr
 CREATE TRIGGER profiles_closed_feedback BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_feedback();
 
 --
+-- Name: profiles profiles_closed_letters; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_letters AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_letters();
+
+--
 -- Name: profiles profiles_closed_recurring_checkout; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -24722,6 +24971,12 @@ CREATE TRIGGER profiles_coc_accept AFTER UPDATE OF code_of_conduct_at ON public.
 --
 
 CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.profile_delete_guard();
+
+--
+-- Name: profiles profiles_letter_greeter; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_letter_greeter AFTER UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW WHEN (((new.closed_at IS NULL) AND ((old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name)))) EXECUTE FUNCTION public.rename_letter_greeter();
 
 --
 -- Name: profiles profiles_pronouns_emptied; Type: TRIGGER; Schema: public; Owner: -
@@ -25877,6 +26132,20 @@ ALTER TABLE ONLY public.video_clips
     ADD CONSTRAINT video_clips_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: visitor_letters visitor_letters_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visitor_letters
+    ADD CONSTRAINT visitor_letters_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: visitor_letters visitor_letters_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visitor_letters
+    ADD CONSTRAINT visitor_letters_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
 -- Name: volunteer_shifts volunteer_shifts_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26781,6 +27050,12 @@ CREATE POLICY venues_update ON public.venues FOR UPDATE TO authenticated USING (
 ALTER TABLE public.video_clips ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: visitor_letters; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.visitor_letters ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: volunteer_shifts; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -27058,6 +27333,14 @@ GRANT ALL ON FUNCTION public.agreement_url_check() TO service_role;
 
 REVOKE ALL ON FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION answer_check_in(p_answer text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_check_in(p_answer text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_check_in(p_answer text) TO service_role;
+GRANT ALL ON FUNCTION public.answer_check_in(p_answer text) TO authenticated;
 
 --
 -- Name: FUNCTION answer_club_event(p_event uuid, p_going boolean, p_guests integer); Type: ACL; Schema: public; Owner: -
@@ -29462,6 +29745,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_feedback() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_feedback() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_letters(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_letters() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_letters() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_lifecycle(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29934,6 +30224,14 @@ GRANT ALL ON FUNCTION public.my_cancellation_quote(p_signup uuid) TO service_rol
 GRANT ALL ON FUNCTION public.my_cancellation_quote(p_signup uuid) TO authenticated;
 
 --
+-- Name: FUNCTION my_check_in(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_check_in() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_check_in() TO service_role;
+GRANT ALL ON FUNCTION public.my_check_in() TO authenticated;
+
+--
 -- Name: FUNCTION my_club_records(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30156,6 +30454,19 @@ GRANT ALL ON FUNCTION public.new_player_to_change(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.on_auth_user_staff_invite() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.on_auth_user_staff_invite() TO service_role;
+
+--
+-- Name: TABLE player_contacts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.player_contacts TO service_role;
+
+--
+-- Name: FUNCTION open_check_in(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.open_check_in(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.open_check_in(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION opens_for(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -30670,6 +30981,13 @@ REVOKE ALL ON FUNCTION public.queue_email(p_user uuid, p_kind text, p_subject te
 GRANT ALL ON FUNCTION public.queue_email(p_user uuid, p_kind text, p_subject text, p_body text, p_practice uuid) TO service_role;
 
 --
+-- Name: FUNCTION queue_first_practice_messages(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.queue_first_practice_messages() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.queue_first_practice_messages() TO service_role;
+
+--
 -- Name: FUNCTION queue_membership_reminders(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30911,6 +31229,13 @@ GRANT ALL ON FUNCTION public.remove_my_pause(p_pause uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO service_role;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO authenticated;
+
+--
+-- Name: FUNCTION rename_letter_greeter(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rename_letter_greeter() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rename_letter_greeter() TO service_role;
 
 --
 -- Name: FUNCTION rename_saved_copies(); Type: ACL; Schema: public; Owner: -
@@ -31508,6 +31833,14 @@ GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO servic
 GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO authenticated;
 
 --
+-- Name: FUNCTION staff_write_visitor_letter(p_practice uuid, p_greeter text, p_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_write_visitor_letter(p_practice uuid, p_greeter text, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_write_visitor_letter(p_practice uuid, p_greeter text, p_note text) TO service_role;
+GRANT ALL ON FUNCTION public.staff_write_visitor_letter(p_practice uuid, p_greeter text, p_note text) TO authenticated;
+
+--
 -- Name: FUNCTION stamp_change(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31887,6 +32220,15 @@ GRANT ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) TO se
 
 REVOKE ALL ON FUNCTION public.valid_video_clip_url(p_url text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.valid_video_clip_url(p_url text) TO service_role;
+
+--
+-- Name: FUNCTION visitor_letter(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.visitor_letter(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.visitor_letter(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.visitor_letter(p_id uuid) TO anon;
+GRANT ALL ON FUNCTION public.visitor_letter(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION volunteer_shifts_this_year(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -32567,12 +32909,6 @@ GRANT ALL ON TABLE public.player_cohorts TO service_role;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.player_cohorts TO authenticated;
 
 --
--- Name: TABLE player_contacts; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.player_contacts TO service_role;
-
---
 -- Name: TABLE player_skill_notes; Type: ACL; Schema: public; Owner: -
 --
 
@@ -32797,6 +33133,12 @@ GRANT ALL ON TABLE public.venues TO service_role;
 --
 
 GRANT ALL ON TABLE public.video_clips TO service_role;
+
+--
+-- Name: TABLE visitor_letters; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.visitor_letters TO service_role;
 
 --
 -- Name: TABLE volunteer_shifts; Type: ACL; Schema: public; Owner: -

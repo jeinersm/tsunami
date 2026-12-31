@@ -164,6 +164,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - need… review. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
 - Payment missed: _(tournaments.js)_
+- This practice is canceled. Choose another one from the schedule. _(visitor-letter.js)_
 
 ## Notes at the foot of the screen
 
@@ -381,6 +382,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Answer sent. _(hello.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -478,6 +480,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift added. _(volunteers.js)_
 - Shift removed. _(volunteers.js)_
 - Invited …. They see it next time they open the app. _(walk-in.js)_
+- Link copied. Send it to the visitor. _(walk-in.js)_
 
 ## Questions before doing something
 
@@ -621,6 +624,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No events coming up. Somebody throw a party. _(events-view.js)_
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
+- Couldn't load this page. Check your connection and reload. _(hello.js, visitor-letter.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_

@@ -64,6 +64,15 @@ Practices
   public schedule show them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
   a spot in. It is a phone alert if theirs are on, otherwise an email.
+- First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
+  if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
+  first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
+  it has no switch, and nobody can turn it off for themselves.
+- Same time next week (`site/practices-view.js`): for a day after a practice, the player is offered the one a week later at
+  the same pool and time, if it is open and has room. With nothing to pay, one tap books it.
+- Visitor letters (built in 20270106220000): staff make a link for one upcoming practice that everyone can book. Anyone
+  with the link sees the time, pool, price and who will meet them, until a day after practice. Letters are deleted 30 days
+  after the practice, or when the writer closes their account.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
 - Coaches can add or charge someone after a practice has happened.
 
@@ -289,6 +298,9 @@ Migration from TeamUp
   counts until the person comes to another practice, and is deleted after a year or when the account closes. "Please don't
   contact me" (`profiles.no_check_ins`) can come from the player or from staff they told; staff can take back only what
   staff saved.
+  The coach picks a first line, their own email opens, and the player is marked as contacted. The email links to `#hello`,
+  where the player answers "soon", "not this season" or "injured" (20270106210000). Staff see the answer in the list. The
+  coach who wrote gets one email saying there is an answer, without what it says. The answer is deleted with the contact.
 - Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift

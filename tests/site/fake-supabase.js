@@ -859,6 +859,15 @@
       });
       return null;
     },
+    // One-tap answers (20270106210000_check_in_answers.sql).
+    my_check_in: () => F.checkIn || null,
+    answer_check_in: (a) => {
+      F.checkIn.answer = a.p_answer;
+      return null;
+    },
+    // Letters for visiting players (20270106220000_visitor_letters.sql).
+    staff_write_visitor_letter: () => "11111111-2222-3333-4444-555555555555",
+    visitor_letter: () => F.letter || null,
     staff_set_no_check_ins: (a) => {
       F.radar.find((r) => r.user_id === a.p_user).no_contact = a.p_no;
       return null;

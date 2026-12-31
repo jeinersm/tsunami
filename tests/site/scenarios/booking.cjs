@@ -566,6 +566,43 @@ async function testBooking({ browser, base }) {
     "one tap and a confirm book it, through claim_spot like any other",
   );
   await done(t);
+  // Straight after a practice, next week's at the same time and pool is offered without the three weeks.
+  const justWent = (hoursAgo, last = {}, prices = {}) => {
+    const F = regular([1]), next = F.tables.practices.find((p) => p.id === "p-member");
+    const start = Date.parse(next.starts_at),
+      end = Date.parse(next.ends_at),
+      shift = Date.now() - hoursAgo * 36e5 - end;
+    const at = (ms) => new Date(ms).toISOString();
+    Object.assign(next, { starts_at: at(start + shift + 7 * 864e5), ends_at: at(end + shift + 7 * 864e5) });
+    if (next.opens_at) next.opens_at = at(start + shift);
+    Object.assign(F.tables.practices.find((p) => p.id === "p-week1"), {
+      starts_at: at(start + shift),
+      ends_at: at(end + shift),
+      ...last,
+    });
+    Object.assign(F.prices, prices);
+    return F;
+  };
+  t = await page(browser, base, justWent(1, {}, { "p-member": { via: "membership", unlimited: true } }));
+  const nextWeek = t.p.locator(".need.again");
+  await nextWeek.waitFor();
+  ok(/^Same time next \w+day\?/.test(await nextWeek.textContent()), "after practice, next week's is offered");
+  await nextWeek.getByRole("button", { name: /^Book it/ }).click();
+  ok(!await t.p.getByRole("dialog", { name: /^Book / }).count(), "with nothing to pay, one tap books it");
+  await t.p.waitForTimeout(300);
+  ok(t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member"), "...through claim_spot");
+  await done(t);
+  for (
+    const [why, data] of [
+      ["two days after practice", justWent(48)],
+      ["when next week's is at another pool", justWent(1, { title: "Another Pool" })],
+    ]
+  ) {
+    t = await page(browser, base, data);
+    await t.p.locator("#p-p-free").waitFor();
+    ok(!await t.p.locator(".need.again").count(), "next week's isn't offered " + why);
+    await done(t);
+  }
   for (
     const [why, data] of [
       ["after only two weeks", regular([1, 2])],

@@ -6,6 +6,27 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const USAWP_URL = "https://usawaterpolo.org/safesport";
 const CENTER_URL = "https://uscenterforsafesport.org/report-a-concern/";
+const REPORTS = [
+  "Harassment or discrimination of any kind",
+  "Unsafe behavior or an injury",
+  "Misgendering someone on purpose",
+  "Outing someone or sharing their HIV status",
+];
+// Names, numbers and hours as the city's Office of Transgender Initiatives lists them (read Dec 30, 2026).
+const CITY_URL = "https://www.sf.gov/information--tgnci-emergency-helplines";
+const LINES = [
+  ["Trans Lifeline", "877-565-8860", "Peer support by and for trans people. Every day, 2 PM to 10 PM."],
+  [
+    "LGBTQ National Hotline",
+    "888-843-4564",
+    "LGBTQ peer support for all ages. Monday to Friday, 1 PM to 9 PM, and Saturday, 9 AM to 2 PM.",
+  ],
+  [
+    "Trevor Lifeline",
+    "866-488-7386",
+    "Crisis support and suicide prevention for LGBTQ young people. Any time, day or night. You can also text START to 678-678.",
+  ],
+];
 const out = (href, text, cls = "btn") => h("a", { class: cls, href, target: "_blank", rel: "noopener", text });
 
 function safetyView() {
@@ -24,7 +45,9 @@ function safetyView() {
       "section",
       { class: "panel" },
       h("h2", { text: "Tell the club" }),
-      club ? h("p", { text: "Report harassment, unsafe behavior or a team injury on the club's form." }) : h("p", {
+      h("p", { text: club ? "Use the club's form to report any of these:" : "You can report any of these:" }),
+      h("ul", { class: "plain np-list" }, REPORTS.map((text) => h("li", { text }))),
+      club ? null : h("p", {
         text: S.session
           ? "Talk to a coach or board member you trust."
           : "Sign in to see the club's report form, or talk to a coach.",
@@ -50,6 +73,26 @@ function safetyView() {
       out(CENTER_URL, "Report to the Center for SafeSport"),
       h("p", { text: "For other misconduct, and to see who handles what." }),
       out(USAWP_URL, "USA Water Polo reporting options"),
+    ),
+    h(
+      "section",
+      { class: "panel", id: "support-lines" },
+      h("h2", { text: "Talk to someone outside the club" }),
+      h("p", { text: "The city of San Francisco lists these LGBTQ-friendly hotlines." }),
+      LINES.map(([name, number, about]) =>
+        h(
+          "div",
+          { class: "li" },
+          h("div", {}, h("b", { text: name }), h("small", { text: about })),
+          h("a", {
+            class: "btn sm",
+            href: "tel:+1" + number.replaceAll("-", ""),
+            text: number,
+            "aria-label": "Call " + name + ": " + number,
+          }),
+        )
+      ),
+      out(CITY_URL, "See the city's list", "link"),
     ),
   ];
 }
