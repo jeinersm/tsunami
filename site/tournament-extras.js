@@ -5,9 +5,7 @@ import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
 const DIVISIONS = { competitive: "Competitive", rec: "Rec", wtnb: "Women, trans and nonbinary (WTNB)" };
-const WTNB_ABOUT =
-  "The WTNB division is for women, trans players and nonbinary players. The tournament decides who can " +
-  "enter, so check its rules. You don't have to explain your choice.";
+const WTNB_ABOUT = "If you're a woman, trans or nonbinary, the WTNB division is for you.";
 const field = (label, input) => h("label", { class: "f" }, label, input);
 // A menu for one of the player's choices. It writes the choice to mine, so it stays while the page redraws around a save.
 const pick = (mine, key, options) =>
