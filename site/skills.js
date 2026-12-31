@@ -9,7 +9,7 @@ import { nextPlan } from "./next-plan.js?v=__BUILD__";
 import { similarNote } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
-import { fill, h, loading } from "./view-helpers.js?v=__BUILD__";
+import { add, fill, h, loading } from "./view-helpers.js?v=__BUILD__";
 
 const TIERS = [
   { id: "recreational", label: "Recreational Fundamentals" },
@@ -92,7 +92,8 @@ export function skillsPage(act) {
     const gap = h("div", { style: "height:" + help.offsetHeight + "px" });
     queueMicrotask(() => {
       const at = document.activeElement, focus = at instanceof HTMLElement && help.contains(at) ? at : null;
-      gap.replaceWith(help);
+      gap.removeAttribute("style");
+      fill(gap, help);
       focus?.focus({ preventScroll: true });
     });
     return gap;
@@ -107,7 +108,7 @@ export function skillsPage(act) {
           const box = e.currentTarget;
           if (!box.isConnected) return;
           state.open[box.open ? "add" : "delete"](skill.id);
-          if (box.open && box.childElementCount === 1) box.append(helpIn(skill));
+          if (box.open && box.childElementCount === 1) add(box, helpIn(skill));
         },
       },
       h("summary", {}, h("span", {}, "How to do it", h("span", { class: "sr", text: ": " + skill.title }))),
