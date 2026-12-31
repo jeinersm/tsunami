@@ -2,6 +2,7 @@
 // New player path: 5 short cards readable in under 5 minutes before practice #1.
 // Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
 import { capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { featureOn } from "./app-state.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
@@ -219,6 +220,15 @@ export function newPlayerView() {
             h("b", { text: "Introductions: " }),
             "we share names and pronouns before we get in. Sharing yours is up to you.",
           ),
+          featureOn("board_page")
+            ? h(
+              "li",
+              {},
+              h("b", { text: "Who to look for: " }),
+              h("a", { href: "#board", text: "meet the board" }),
+              ", the volunteers who run Tsunami.",
+            )
+            : null,
           h(
             "li",
             {},

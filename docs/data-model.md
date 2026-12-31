@@ -17,6 +17,7 @@ erDiagram
   public__app_errors
   public__app_health
   public__award_notes
+  public__board_members
   public__board_summary_notes
   public__booking_checkout_reservations
   public__calendar_links
@@ -64,6 +65,7 @@ erDiagram
   public__practice_plans
   public__practice_plays
   public__practices
+  public__profile_photos
   public__profiles
   public__push_outbox
   public__push_subscriptions
@@ -131,6 +133,7 @@ erDiagram
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
   public__profiles ||--o{ public__award_notes : "author"
+  public__profiles ||--o{ public__board_members : "user_id"
   public__profiles |o--o{ public__board_summary_notes : "updated_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
   public__profiles ||--o{ public__calendar_links : "user_id"
@@ -206,6 +209,8 @@ erDiagram
   public__practices ||--o{ practice_scheduling__pool_closure_checklists : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
+  public__profiles |o--o{ public__profile_photos : "added_by"
+  public__profiles ||--o{ public__profile_photos : "user_id"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"
   public__tiers |o--o{ public__profiles : "tier_id"
   public__practices |o--o{ public__push_outbox : "practice_id"

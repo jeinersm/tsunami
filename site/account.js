@@ -647,6 +647,7 @@ export function createAccount({
       capNumbersPanel(me),
       pronounsPanel(me),
       dragNamePanel(me),
+      context.boardCard,
       agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails, mustAgree),
       membershipPanel(context, data),
       data.chat?.() || null,

@@ -417,6 +417,7 @@ export function practicesView() {
     ...(S.news?.() || []),
     ...(S.lifecycle?.view() || []),
     needsYou(),
+    S.boardFaces?.() || null,
     rebookRow(),
     seasonRow(),
     S.superlatives?.() || null,

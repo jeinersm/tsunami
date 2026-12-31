@@ -29,7 +29,7 @@ Start with these five. Everything else is a screen, or a part of one.
 | The player's account | `account.js`, `account-details.js`, `account-membership.js`, `calendar-link.js`, `history-view.js`, `lifecycle.js` (pauses and coming back) |
 | New players and visitors | `new-player.js` (the guide), `new-players.js` (the waitlist), `hello.js`, `visitor-letter.js` |
 | Training | `training.js`, `today-card.js`, `plays.js`, `play-editor.js`, `play-mirror.js`, `play-quiz.js`, `video-clips.js`, `skills.js`, `swim-sets.js`, and for Train at home, `exercise-art.js` and the files that start with `home-` |
-| Club life | `events-view.js`, `tournaments.js`, `tournament-extras.js`, `team-news.js`, `club-news.js` (alerts about tournaments, events and schedule changes), `team-chat.js`, `superlatives.js`, `award-jar.js`, `after-practice.js`, `season.js` (the season recap), `seasonal.js` (holiday looks), `volunteers.js` |
+| Club life | `events-view.js`, `tournaments.js`, `tournament-extras.js`, `team-news.js`, `club-news.js` (alerts about tournaments, events and schedule changes), `team-chat.js`, `board.js` (Meet the board), `superlatives.js`, `award-jar.js`, `after-practice.js`, `season.js` (the season recap), `seasonal.js` (holiday looks), `volunteers.js` |
 | Safety and feedback | `safety.js`, `feedback.js` |
 | On the pool deck | `coach-checkin.js`, `checkin-queue.js` (taps saved when there is no signal), `deck-sheet.js`, `deck-timer.js`, `referees.js`, `walk-in.js` |
 | Planning practices | `practice-scheduling.js`, `practice-plan.js`, `season-plan.js`, `pool-closure-dialog.js` |
