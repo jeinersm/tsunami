@@ -513,8 +513,18 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const pressed = () =>
     un.locator('button[aria-pressed="true"]').evaluateAll((all) => all.map((b) => b.textContent).join());
   const start = await pressed();
-  await un.locator('.editor-cap[data-spot="3"]').click();
-  ok(await undoBtn.isDisabled(), "play editor: tapping a cap to pick it leaves nothing to undo");
+  // The phone's fixed bar can cover the pool, so bring it to the middle first.
+  const centerPool = () => un.locator(".editor-pool").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await centerPool();
+  const spot3 = await un.locator('.editor-cap[data-spot="3"]').evaluate((g) => {
+    const m = g.getScreenCTM();
+    return [m.e, m.f];
+  });
+  await t.p.mouse.click(...spot3);
+  ok(
+    await un.locator(".editor-cap.selected").getAttribute("data-spot") === "3" && await undoBtn.isDisabled(),
+    "play editor: tapping a cap to pick it leaves nothing to undo",
+  );
   await un.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
   const umbrella = await pressed();
   await undoBtn.click();
@@ -524,8 +534,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await un.getByRole("button", { name: "+ Step" }).click();
   await un.getByRole("button", { name: "Draw arrow" }).click();
-  await un.locator("svg").first().click({ position: { x: 60, y: 90 } });
-  await un.locator("svg").first().click({ position: { x: 120, y: 120 } });
+  await centerPool();
+  await un.locator(".editor-pool").click({ position: { x: 60, y: 90 } });
+  await un.locator(".editor-pool").click({ position: { x: 120, y: 120 } });
   await un.getByRole("button", { name: "Done arrow" }).click();
   const drawn = await un.locator("polyline").count();
   await un.getByRole("button", { name: "Clear arrow" }).click();
