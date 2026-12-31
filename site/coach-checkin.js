@@ -667,8 +667,7 @@ export function createCoachCheckin({
         : null,
     ];
     const waiting = queue.waitingCount();
-    // In check-in it sits in the bar at the bottom: above the list, it would push the players down mid-tap.
-    const unsent = waiting
+    const unsent = waiting && c.mode === "teams"
       ? h("div", {
         class: "banner",
         id: "ci-waiting",
@@ -677,7 +676,7 @@ export function createCoachCheckin({
           (waiting === 1 ? "it" : "them") + " when you're back online.",
       })
       : null;
-    if (unsent && c.mode === "teams") out.push(unsent);
+    if (unsent) out.push(unsent);
     if (!open && c.mode !== "teams") {
       out.push(h("div", {
         class: "banner info",
@@ -823,7 +822,17 @@ export function createCoachCheckin({
       h(
         "div",
         { class: "ci-foot" },
-        unsent,
+        // A weak signal takes seconds to fail, so this line keeps its place: nothing moves under the coach's finger.
+        h(
+          "p",
+          { class: "ci-wait", role: "status" },
+          waiting
+            ? h("span", {
+              id: "ci-waiting",
+              text: plural(waiting, "check-in") + " waiting for a signal. Still trying.",
+            })
+            : null,
+        ),
         h("button", {
           class: "btn",
           disabled: !open,
@@ -861,28 +870,34 @@ export function createCoachCheckin({
       s.first_practice ? h("span", { class: "chip good", text: "First practice" }) : null,
       s.still_needs?.length && !s.checked_in_at ? h("span", { class: "chip bad", text: "Not ready to swim" }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
-      queue.waiting(s.signup_id) ? h("span", { class: "chip warn", text: "Not sent yet" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
       s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
       bday ? h("span", { class: "chip bday", text: bday }) : null,
     ];
+    // It says so in the button, which has room for a second line, so the row stays the same height.
+    const unsent = queue.waiting(s.signup_id) ? h("small", { text: "Not sent yet" }) : null;
     const btn = s.checked_in_at
       ? h(
         "button",
         { class: "ci-btn in", "data-k": "ci-toggle", onclick: () => ciToggle(s) },
         h("span", { class: "sr", text: nm + ": " }),
         h("span", { text: "✓ Here" }),
-        h("small", { text: tm(ms(s.checked_in_at)) }),
+        unsent || h("small", { text: tm(ms(s.checked_in_at)) }),
         h("span", { class: "sr", text: ". Tap to undo." }),
       )
-      : h("button", {
-        class: "ci-btn",
-        "data-k": "ci-toggle",
-        disabled: !open,
-        "aria-label": "Check in " + nm,
-        text: "Check in",
-        onclick: () => ciToggle(s),
-      });
+      : h(
+        "button",
+        {
+          class: "ci-btn",
+          "data-k": "ci-toggle",
+          disabled: !open,
+          "aria-label": unsent ? null : "Check in " + nm,
+          onclick: () => ciToggle(s),
+        },
+        unsent ? h("span", { class: "sr", text: nm + ": " }) : null,
+        "Check in",
+        unsent,
+      );
     return h(
       "div",
       { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },

@@ -197,6 +197,8 @@ rollback;
 -- ---- The sign-in sheet for a meeting (20270106170000) ----
 \ir db/meeting_sign_in.sql
 
+\ir db/calendar_link.sql
+
 -- ---- New and returning players (20270106200000 to 20270106220000) ----
 \ir db/first_practice_message.sql
 

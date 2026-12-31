@@ -185,6 +185,9 @@
       const result = this.run();
       const pending = F.holdRpc === this.name
         ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result)))
+        // A weak signal takes a moment to fail, long enough for anything that then moves to count as moving by itself.
+        : this.name === "staff_check_in" && /Failed to fetch/.test(F.rpcErrors?.[this.name])
+        ? new Promise((resolve) => setTimeout(() => resolve(result), 900))
         : Promise.resolve(result);
       return pending.then(ok, bad);
     }
@@ -586,6 +589,20 @@
     coach_team_chat_link: () => F.chatLink || null,
     coach_set_team_chat_link: ({ p_url }) => {
       F.chatLink = p_url || null;
+      return null;
+    },
+    my_calendar_link: () => F.calendarLink || null,
+    make_my_calendar_link: ({ p_neutral }) => {
+      F.calendarLinks = (F.calendarLinks || 0) + 1;
+      F.calendarLink = { token: String(F.calendarLinks).repeat(64), neutral: p_neutral };
+      return F.calendarLink;
+    },
+    set_my_calendar_link_neutral: ({ p_on }) => {
+      F.calendarLink = { ...F.calendarLink, neutral: p_on };
+      return null;
+    },
+    remove_my_calendar_link: () => {
+      F.calendarLink = null;
       return null;
     },
     my_season: () => F.season || { on: true, milestone: null, recap: null },

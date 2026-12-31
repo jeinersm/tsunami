@@ -360,6 +360,14 @@ function spotPanel(p, b) {
           h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
           " · ",
           h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
+          " · ",
+          h("a", {
+            href: "#account",
+            text: "All my bookings",
+            onclick: () => {
+              S.goTo = "calendar-prefs";
+            },
+          }),
           p.address ? " · " : null,
           p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),
