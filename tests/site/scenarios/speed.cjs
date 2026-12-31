@@ -125,9 +125,7 @@ async function testSpeed({ browser, base }) {
       const files = await t.p.evaluate(
         () => [
           location.pathname,
-          ...performance.getEntriesByType("resource").map((r) =>
-            new URL(r.name)
-          )
+          ...performance.getEntriesByType("resource").map((r) => new URL(r.name))
             .filter((u) => u.origin === location.origin).map((u) => u.pathname),
         ],
       );
@@ -137,8 +135,7 @@ async function testSpeed({ browser, base }) {
       runs.push({
         ms: await t.p.evaluate(() => window.__shownAt),
         files: own,
-        kb: own.reduce((a, f) =>
-          a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) /
+        kb: own.reduce((a, f) => a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) /
           1024,
       });
       await t.ctx.close();
@@ -146,16 +143,12 @@ async function testSpeed({ browser, base }) {
     const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[1],
       { files, kb } = runs[0];
     console.log(
-      `BUDGET  ${screen.name}: ${files.length} files, ${
-        kb.toFixed(0)
-      } KB gzipped, shown in ${ms.toFixed(0)} ms (${
+      `BUDGET  ${screen.name}: ${files.length} files, ${kb.toFixed(0)} KB gzipped, shown in ${ms.toFixed(0)} ms (${
         runs.map((r) => r.ms.toFixed(0)).join(", ")
       }): ${files.join(" ")}`,
     );
     if (screen.playerOnly) {
-      const staff = files.filter((f) =>
-        /^\/(coach-|practice-scheduling)/.test(f)
-      );
+      const staff = files.filter((f) => /^\/(coach-|practice-scheduling)/.test(f));
       ok(
         !staff.length,
         `${screen.name} loads none of the coach tools' code` +
@@ -172,9 +165,7 @@ async function testSpeed({ browser, base }) {
     );
     ok(
       ms <= screen.ms,
-      `${screen.name} shows within ${
-        screen.ms / 1000
-      } s on a slow phone and connection (${ms.toFixed(0)} ms)`,
+      `${screen.name} shows within ${screen.ms / 1000} s on a slow phone and connection (${ms.toFixed(0)} ms)`,
     );
   }
 }

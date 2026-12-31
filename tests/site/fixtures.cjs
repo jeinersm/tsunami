@@ -27,9 +27,7 @@ function pacificIso(daysAhead, hh, mm) {
   }).format(new Date(Date.now() + daysAhead * 864e5));
   for (const off of ["-08:00", "-07:00"]) {
     const t = new Date(
-      `${day}T${String(hh).padStart(2, "0")}:${
-        String(mm).padStart(2, "0")
-      }:00${off}`,
+      `${day}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00${off}`,
     );
     const back = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
@@ -162,9 +160,7 @@ const DETAILS = {
   last_name: "Rivera",
   phone: "4155550100",
   // Far from the day the tests run, so only the tests that ask for a birthday week (site/seasonal.js) see one.
-  birthday: [0, 11].includes(new Date().getMonth())
-    ? "1990-08-19"
-    : "1990-01-01",
+  birthday: [0, 11].includes(new Date().getMonth()) ? "1990-08-19" : "1990-01-01",
   gender: "Non-binary",
   pronouns: "they/them",
   address_line1: "1 Main St",
@@ -402,17 +398,4 @@ function fixtures(over = {}) {
   };
 }
 
-module.exports = {
-  DETAILS,
-  fixtures,
-  HOUR,
-  ME,
-  OTHER,
-  pacificIso,
-  PACK_QUOTE,
-  plans,
-  practice,
-  signup,
-  USAW,
-  USAW2,
-};
+module.exports = { DETAILS, fixtures, HOUR, ME, OTHER, pacificIso, PACK_QUOTE, plans, practice, signup, USAW, USAW2 };

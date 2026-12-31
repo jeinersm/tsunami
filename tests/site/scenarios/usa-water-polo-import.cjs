@@ -1,8 +1,6 @@
 // Coach tools: the USA Water Polo import.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page, widerThanScreen } = require(
-  "../harness.cjs",
-);
+const { done, ok, openCoach, page, widerThanScreen } = require("../harness.cjs");
 const { ME, OTHER } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -216,8 +214,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
   }]);
   const uwBox = t.p.locator("#uw_preview");
   await uwBox.getByText("Needs your check (1)").waitFor();
-  const staged =
-    t.calls.filter((c) => c.name === "coach_usawp_stage").pop().values;
+  const staged = t.calls.filter((c) => c.name === "coach_usawp_stage").pop().values;
   const sentKeys = Object.keys(staged.p_rows[0]);
   ok(
     staged.p_file === "membership_status-2026-12-21.csv" &&
@@ -288,8 +285,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
   await uwCard.locator("button[aria-pressed=true]", {
     hasText: "Same person",
   }).waitFor();
-  const said =
-    t.calls.filter((c) => c.name === "coach_usawp_answer").pop().values;
+  const said = t.calls.filter((c) => c.name === "coach_usawp_answer").pop().values;
   ok(
     said.p_run === "uw-run-1" && said.p_person === 3 &&
       said.p_kind === "teamup" && said.p_id === "tu-chris" &&
@@ -303,9 +299,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
     hasText: "Same person",
   }).waitFor();
   ok(
-    t.calls.some((c) =>
-      c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-1"
-    ),
+    t.calls.some((c) => c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-1"),
     "coming back to the tab reads the preview again, with the saved answer",
   );
   await t.p.reload();
@@ -322,12 +316,9 @@ async function testUsaWaterPoloImport({ browser, base }) {
   );
   await t.p.locator("#uw_answers").getByRole("button", { name: "Undo" })
     .click();
-  await t.p.getByText("Answer removed. Details it filled in are still there.")
-    .waitFor();
+  await t.p.getByText("Answer removed. Details it filled in are still there.").waitFor();
   ok(
-    t.calls.some((c) =>
-      c.name === "coach_usawp_undo" && c.values.p_answer === "ans-1"
-    ),
+    t.calls.some((c) => c.name === "coach_usawp_undo" && c.values.p_answer === "ans-1"),
     "Undo forgets a remembered answer",
   );
   const uwRunKey = "tsunami-usawp-run:" + ME;
@@ -418,15 +409,10 @@ async function testUsaWaterPoloImport({ browser, base }) {
     .waitFor();
   await uwApply();
   await t.p.locator("#uw_result").waitFor();
-  ok(
-    await t.p.locator(".fault").count() === 0,
-    "an error whose place is gone doesn't stay beside a later success",
-  );
+  ok(await t.p.locator(".fault").count() === 0, "an error whose place is gone doesn't stay beside a later success");
   const uwResult = await t.p.locator("#uw_result").innerText();
   ok(
-    t.calls.some((c) =>
-      c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1"
-    ) &&
+    t.calls.some((c) => c.name === "coach_usawp_apply" && c.values.p_run === "uw-run-1") &&
       /Filled in details for 3 people: 2 member numbers, 3 expiration dates, 1 birthday, 3 membership statuses/
         .test(
           uwResult,
@@ -861,9 +847,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
       uwRunKey,
     ) &&
       !(await t.p.locator("#uw_preview").count()) &&
-      t.calls.some((c) =>
-        c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-gone"
-      ),
+      t.calls.some((c) => c.name === "coach_usawp_preview" && c.values.p_run === "uw-run-gone"),
     "an upload the database reports as not found is forgotten, with a note to upload again",
   );
   await done(t);

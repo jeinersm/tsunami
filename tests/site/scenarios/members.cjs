@@ -178,9 +178,7 @@ async function testMembers({ browser, base }) {
     "search filters as you type",
   );
   ok(
-    await t.p.locator("#m_search").evaluate((el) =>
-      el === document.activeElement
-    ) &&
+    await t.p.locator("#m_search").evaluate((el) => el === document.activeElement) &&
       t.calls.filter((c) => c.name === "coach_members").length ===
         firstDirectoryRead.length,
     "member search keeps focus and uses the loaded directory",
@@ -215,10 +213,8 @@ async function testMembers({ browser, base }) {
   await t.p.locator("#memberlist").getByText("Alex Park").click();
   const sheet = t.p.getByRole("dialog");
   ok(
-    await sheet.getByText("Sam Park").isVisible() &&
-      await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
-      await sheet.getByRole("link", { name: "Call" }).getAttribute("href") ===
-        "tel:415-555-0199" &&
+    await sheet.getByText("Sam Park").isVisible() && await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
+      await sheet.getByRole("link", { name: "Call" }).getAttribute("href") === "tel:415-555-0199" &&
       !(await sheet.getByText("1 Main St", { exact: false }).isVisible()) &&
       !(await sheet.locator("#comp_note").isVisible()),
     "a player's page opens on contact, health and the staff note, with everything else closed",
@@ -227,9 +223,7 @@ async function testMembers({ browser, base }) {
   ok(
     await sheet.locator(".fold").count() === 7 &&
       await sheet.getByText("9 practices in the last 90 days").isVisible() &&
-      await sheet.getByText("Expires Jun 30, 2027, agreements", {
-        exact: false,
-      }).isVisible() &&
+      await sheet.getByText("Expires Jun 30, 2027, agreements", { exact: false }).isVisible() &&
       await sheet.getByText("Player, no staff access").isVisible(),
     "each closed row says how things stand",
   );
@@ -267,9 +261,7 @@ async function testMembers({ browser, base }) {
   const mh = (await t.p.getByRole("dialog").locator(".mhist").innerText())
     .replace(/\s*\n\s*/g, "\n");
   ok(
-    t.calls.some((c) =>
-      c.type === "rpc" && c.name === "coach_member_history"
-    ) && /\nTeamUp\n/.test(mh) &&
+    t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) &&
       /\nNo-show\n/.test(mh) &&
       /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh) &&
       /Monthly Membership - Recurring/.test(mh),
@@ -353,9 +345,7 @@ async function testMembers({ browser, base }) {
     .click();
   await t.p.getByText("Their account credit is now $15.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-      k === "account_credit" && a.p_cents === -500
-    ),
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "account_credit" && a.p_cents === -500),
     "029: Remove credit takes it off",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
@@ -498,9 +488,7 @@ async function testMembers({ browser, base }) {
       .click();
     await t.p.getByText("Pause removed.").waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-        k === "pause_end" && a.p_pause === "pz-1"
-      ),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pause_end" && a.p_pause === "pz-1"),
       "030: Remove calls coach_end_pause",
     );
     await done(t);

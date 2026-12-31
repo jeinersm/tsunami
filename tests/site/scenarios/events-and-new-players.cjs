@@ -23,9 +23,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await t.p.locator("#p_refunds").selectOption("none");
   await t.p.getByRole("button", { name: "Add event" }).last().click();
   await t.p.getByText("Event added.").waitFor();
-  const added = await t.p.evaluate(() =>
-    window.__FIXTURES.tables.practices.at(-1)
-  );
+  const added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
   ok(
     added.kind === "event" && added.name === "Mavericks Cup" &&
       added.fee_cents === 8500 &&
@@ -42,14 +40,10 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await t.p.getByText("Playing status saved.", { exact: true }).waitFor();
   await playing.selectOption("active");
   await t.p.waitForFunction(() =>
-    window.__FIXTURES.tables.profiles.find((p) =>
-      p.id === window.__FIXTURES.signInAs
-    ).member_status === "active"
+    window.__FIXTURES.tables.profiles.find((p) => p.id === window.__FIXTURES.signInAs).member_status === "active"
   );
   ok(
-    t.calls.filter((c) => c.name === "set_my_member_status").map((c) =>
-      c.values.p_status
-    ).join(",") ===
+    t.calls.filter((c) => c.name === "set_my_member_status").map((c) => c.values.p_status).join(",") ===
       "social_only,active",
     "playing status: a player can go social-only and switch back to active",
   );
@@ -97,28 +91,21 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await t.p.getByRole("button", { name: "Pool closure", exact: true }).click();
   await t.p.getByRole("button", { name: "Cancel and alert" }).click();
   const coachList = t.p.getByRole("dialog", { name: "Pool closure checklist" });
-  await coachList.getByText("0 of 2 notified. Contact the rest yourself.")
-    .waitFor();
+  await coachList.getByText("0 of 2 notified. Contact the rest yourself.").waitFor();
   ok(
-    await coachList.getByRole("checkbox", { name: "Pool called" })
-      .isEnabled() &&
+    await coachList.getByRole("checkbox", { name: "Pool called" }).isEnabled() &&
       await coachList.getByRole("checkbox").count() === 1 &&
-      await coachList.getByText("0 of 1 complete.").isVisible() &&
-      !(await coachList.getByText(/\$15/).count()),
+      await coachList.getByText("0 of 1 complete.").isVisible() && !(await coachList.getByText(/\$15/).count()),
     "pool closure: canceling opens the staff checklist with one manual step and no refund amounts",
   );
   await coachList.getByRole("checkbox", { name: "Pool called" }).check();
   await coachList.getByText(/Test Coach recorded this/).waitFor();
   await coachList.getByRole("button", { name: "Close", exact: true }).click();
-  await t.p.getByRole("button", { name: /^Pool closure checklist for/ })
-    .click();
+  await t.p.getByRole("button", { name: /^Pool closure checklist for/ }).click();
   await coachList.getByText(/Test Coach recorded this/).waitFor();
   ok(
-    await coachList.getByRole("checkbox", { name: "Pool called" })
-      .isDisabled() &&
-      t.calls.some((c) =>
-        c.name === "staff_mark_pool_called" && c.values.p_practice === "p-open"
-      ),
+    await coachList.getByRole("checkbox", { name: "Pool called" }).isDisabled() &&
+      t.calls.some((c) => c.name === "staff_mark_pool_called" && c.values.p_practice === "p-open"),
     "pool closure: the recorded call is shown when a staff member reopens the checklist",
   );
   await done(t);
@@ -132,8 +119,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
     }),
     "#practices",
   );
-  await t.p.getByRole("button", { name: /^Pool closure checklist for/ })
-    .click();
+  await t.p.getByRole("button", { name: /^Pool closure checklist for/ }).click();
   const adminList = t.p.getByRole("dialog", { name: "Pool closure checklist" });
   await adminList.getByText("0 of 1 complete. $15 still due.").waitFor();
   await t.p.evaluate(() => {
@@ -144,8 +130,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await adminList.getByRole("button", { name: "Refresh checklist" }).click();
   await adminList.getByText("2 of 2 notified.", { exact: true }).waitFor();
   ok(
-    await adminList.getByText("1 of 1 complete.").isVisible() &&
-      !(await adminList.getByText(/still due/).count()),
+    await adminList.getByText("1 of 1 complete.").isVisible() && !(await adminList.getByText(/still due/).count()),
     "pool closure: admins see amounts still due and refresh shows the recorded deliveries and refunds",
   );
   await done(t);
@@ -219,12 +204,8 @@ async function testEventsAndNewPlayers({ browser, base }) {
       },
     }),
   );
-  await t.p.locator(".need").getByText("Agree to the Team code of conduct.")
-    .waitFor();
-  ok(
-    !(await t.p.locator("#first-run").count()),
-    "a new version asks the player to agree again, with no checklist",
-  );
+  await t.p.locator(".need").getByText("Agree to the Team code of conduct.").waitFor();
+  ok(!(await t.p.locator("#first-run").count()), "a new version asks the player to agree again, with no checklist");
   await t.p.locator("#needs-you").getByRole("link", { name: /^Read/ }).click();
   await t.p.locator("#agreements").getByText(
     "Team code of conduct · version 2",
@@ -266,14 +247,10 @@ async function testEventsAndNewPlayers({ browser, base }) {
   const first = t.p.locator("#first-run");
   await first.getByText("Before your first practice: 1 of 3 done").waitFor();
   ok(
-    (await first.locator("li").allInnerTexts()).map((x) =>
-          x.replace(/\s+/g, " ").trim()
-        ).join(" | ") ===
+    (await first.locator("li").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).join(" | ") ===
         "✓ Create your account (done) | Fill in and confirm your details Fill in | Agree to the Team code of conduct Read" &&
       !(await t.p.locator(".need").count()) &&
-      await first.getByRole("link", { name: "Fill in: your details" }).evaluate(
-        (el) => el.matches(".primary"),
-      ),
+      await first.getByRole("link", { name: "Fill in: your details" }).evaluate((el) => el.matches(".primary")),
     "a new player sees every step on one card, the next one as the main button, and no rows repeating them",
   );
   const newCard = t.p.locator("#p-p-open");
@@ -288,17 +265,11 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await first.getByRole("link", { name: "Read: Team code of conduct" }).click();
   await t.p.locator("#agreements").waitFor();
   await t.p.waitForFunction(() => {
-    const { top } = document.querySelector("#agreements")
-      .getBoundingClientRect();
-    const end =
-      scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-    return top >= document.querySelector("header.top").offsetHeight &&
-      (end || top < 120) && top < innerHeight;
+    const { top } = document.querySelector("#agreements").getBoundingClientRect();
+    const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    return top >= document.querySelector("header.top").offsetHeight && (end || top < 120) && top < innerHeight;
   });
-  ok(
-    true,
-    "a step opens the Account page at its own section, below the header",
-  );
+  ok(true, "a step opens the Account page at its own section, below the header");
   await done(t);
   // With only the code of conduct left, the card names it.
   t = await page(
@@ -319,8 +290,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
       },
     }),
   );
-  await t.p.locator(".need").getByText("Agree to the Team code of conduct.")
-    .waitFor();
+  await t.p.locator(".need").getByText("Agree to the Team code of conduct.").waitFor();
   ok(
     await t.p.locator("#p-p-open").getByText(coc).isVisible(),
     "with one step left, the card names it",

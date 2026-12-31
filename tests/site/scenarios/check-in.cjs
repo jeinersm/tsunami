@@ -10,20 +10,15 @@ async function testCheckIn({ browser, base }) {
   // scenario, so phones, dark mode and axe-core cover it too. tests/live/staff_live.cjs does the same on the real
   // site.
   const logOf = async (t, kind) =>
-    ((await t.p.evaluate(() => window.__FIXTURES.log)) || []).filter(([k]) =>
-      k === kind
-    ).map(([, a]) => a);
+    ((await t.p.evaluate(() => window.__FIXTURES.log)) || []).filter(([k]) => k === kind).map(([, a]) => a);
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   const playerCheckin = checkinFx(20);
   playerCheckin.tables.profiles[0].role = "player";
   t = await page(browser, base, playerCheckin, "#checkin/p-now");
-  await t.p.getByText(
-    "Check-in is for coaches. Ask an admin if you need access.",
-  ).waitFor();
+  await t.p.getByText("Check-in is for coaches. Ask an admin if you need access.").waitFor();
   ok(
     !t.calls.some((c) =>
-      c.name === "staff_roster" || c.name === "staff_checkin_code" ||
-      c.name === "staff_first_practice_players"
+      c.name === "staff_roster" || c.name === "staff_checkin_code" || c.name === "staff_first_practice_players"
     ),
     "a player following a Coach Check-in link cannot load its roster, code or first-practice list",
   );
@@ -38,9 +33,7 @@ async function testCheckIn({ browser, base }) {
     "check-in: the coach sees the pool code for players",
   );
   ok(
-    t.calls.filter((c) => c.name === "staff_roster").every((c) =>
-      c.values.p_practices.join() === "p-now"
-    ) &&
+    t.calls.filter((c) => c.name === "staff_roster").every((c) => c.values.p_practices.join() === "p-now") &&
       t.calls.some((c) => c.name === "staff_roster"),
     "Coach Check-in loads only the selected session's roster",
   );
@@ -67,9 +60,7 @@ async function testCheckIn({ browser, base }) {
     "a check-in tap updates the same row and count while keeping its action focused",
   );
   ok(
-    (await logOf(t, "check_in")).some((a) =>
-      a.p_signup === "r-now" && a.p_here === true
-    ),
+    (await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === true),
     "check-in: Check in calls staff_check_in for that signup",
   );
   await t.p.getByRole("button", { name: /^All \(/ }).click();
@@ -77,9 +68,7 @@ async function testCheckIn({ browser, base }) {
     .click();
   await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
   ok(
-    (await logOf(t, "check_in")).some((a) =>
-      a.p_signup === "r-now" && a.p_here === false
-    ),
+    (await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === false),
     "check-in: tapping again undoes it",
   );
   await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
@@ -109,36 +98,24 @@ async function testCheckIn({ browser, base }) {
       a.p_practice === "p-now" && a.p_user === "u-lee" &&
       a.p_role === "field" && a.p_how === "owe"
     ) &&
-      (await logOf(t, "check_in")).some((a) =>
-        a.p_signup === "s-added" && a.p_here === true
-      ),
+      (await logOf(t, "check_in")).some((a) => a.p_signup === "s-added" && a.p_here === true),
     "walk-in: added as owing, then checked in",
   );
   await done(t);
 
   // First-timers are marked at check-in, and the mark still shows from the saved offline copy.
   const firstFx = checkinFx(20);
-  firstFx.firstPracticePlayers = {
-    "p-now": [firstFx.staffRoster.find((r) => r.signup_id === "r-now").user_id],
-  };
+  firstFx.firstPracticePlayers = { "p-now": [firstFx.staffRoster.find((r) => r.signup_id === "r-now").user_id] };
   t = await page(browser, base, firstFx, "#checkin/p-now");
   await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
   ok(
-    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", {
-      exact: true,
-    }).isVisible() &&
-      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", {
-          exact: true,
-        }).count() === 0,
+    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
+      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: marks a first-timer with First practice and leaves returning players unmarked",
   );
-  const savedCopy = await t.p.evaluate(() =>
-    localStorage.getItem("tsunami_checkin_list_p-now")
-  );
+  const savedCopy = await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-now"));
   const savedParsed = JSON.parse(savedCopy || "null");
-  const expectedExpiry =
-    Date.parse(firstFx.tables.practices.find((p) => p.id === "p-now").ends_at) +
-    15 * 60_000;
+  const expectedExpiry = Date.parse(firstFx.tables.practices.find((p) => p.id === "p-now").ends_at) + 15 * 60_000;
   ok(
     savedParsed &&
       Math.abs(savedParsed.expiresAt - expectedExpiry) < 2000 &&
@@ -147,8 +124,7 @@ async function testCheckIn({ browser, base }) {
         Object.keys(r).sort().join(",") ===
           "checked_in_at,first_name,first_practice,last_name,no_show,role,signup_id,status,team"
       ) &&
-      !/Asthma|inhaler|415-555-0111|medical_notes|allergies|staff_note|phone|email|emergency_/i
-        .test(savedCopy),
+      !/Asthma|inhaler|415-555-0111|medical_notes|allergies|staff_note|phone|email|emergency_/i.test(savedCopy),
     "check-in: saved offline list keeps only check-in fields (no health or contact details) and expires 15 min after practice",
   );
   await t.p.evaluate(() => {
@@ -160,31 +136,20 @@ async function testCheckIn({ browser, base }) {
   await refreshVisible(t.p);
   await t.p.locator("#ci-offline").waitFor();
   ok(
-    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", {
-      exact: true,
-    }).isVisible() &&
-      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", {
-          exact: true,
-        }).count() === 0,
+    await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
+      await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: First practice still shows when the check-in list is loaded from the offline copy",
   );
   await t.p.getByRole("button", { name: "Emergency sheet" }).click();
   const offlineSheet = t.p.locator(".deck-ice");
-  await offlineSheet.getByText(
-    "Emergency details need a connection. No sheet was saved on this device.",
-  ).waitFor();
+  await offlineSheet.getByText("Emergency details need a connection. No sheet was saved on this device.").waitFor();
   ok(
-    await offlineSheet.getByText("No emergency contact on file.").count() ===
-        0 &&
-      await offlineSheet.getByRole("button", {
-          name: /Save offline|Clear offline copy/,
-        }).count() === 0 &&
-      await offlineSheet.getByRole("button", { name: "Print sheet" })
-          .count() === 0,
+    await offlineSheet.getByText("No emergency contact on file.").count() === 0 &&
+      await offlineSheet.getByRole("button", { name: /Save offline|Clear offline copy/ }).count() === 0 &&
+      await offlineSheet.getByRole("button", { name: "Print sheet" }).count() === 0,
     "check-in: offline emergency sheet without a saved copy explains a connection is needed, with no Save or Print button",
   );
-  await offlineSheet.getByRole("button", { name: "Close", exact: true })
-    .click();
+  await offlineSheet.getByRole("button", { name: "Close", exact: true }).click();
   await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
   const offlineMore = t.p.locator('[data-k="ci:r-now"] .ci-more');
   await offlineMore.waitFor();
@@ -197,21 +162,14 @@ async function testCheckIn({ browser, base }) {
   await t.p.evaluate(() => {
     localStorage.setItem(
       "tsunami_checkin_list_p-expired",
-      JSON.stringify({
-        expiresAt: Date.now() - 1000,
-        at: Date.now() - 60_000,
-        rows: [],
-        code: null,
-      }),
+      JSON.stringify({ expiresAt: Date.now() - 1000, at: Date.now() - 60_000, rows: [], code: null }),
     );
   });
   await t.p.goto(base + "/#practices");
   await t.p.reload();
   await t.p.locator("#p-p-now").waitFor();
   ok(
-    await t.p.evaluate(() =>
-      localStorage.getItem("tsunami_checkin_list_p-expired") === null
-    ),
+    await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-expired") === null),
     "check-in: opening the app clears expired offline check-in lists without visiting Check-in",
   );
   await done(t);
@@ -226,21 +184,11 @@ async function testCheckIn({ browser, base }) {
   });
   await t.p.locator("#p-p-now").waitFor();
   const saved = await t.p.evaluate(() =>
-    Object.fromEntries(
-      Object.entries(localStorage).filter(([k]) =>
-        /^tsunami_(deck_ice|checkin_list)_/.test(k)
-      ),
-    )
+    Object.fromEntries(Object.entries(localStorage).filter(([k]) => /^tsunami_(deck_ice|checkin_list)_/.test(k)))
   );
   const noSignal = () => {
-    const gone = (names) =>
-      Object.fromEntries(names.map((n) => [n, "Failed to fetch"]));
-    window.__FIXTURES.rpcErrors = gone([
-      "my_profile",
-      "my_membership",
-      "staff_roster",
-      "staff_first_practice_players",
-    ]);
+    const gone = (names) => Object.fromEntries(names.map((n) => [n, "Failed to fetch"]));
+    window.__FIXTURES.rpcErrors = gone(["my_profile", "my_membership", "staff_roster", "staff_first_practice_players"]);
     window.__FIXTURES.readErrors = gone(["practices", "settings", "signups"]);
   };
   await t.p.evaluate(noSignal);
@@ -250,14 +198,12 @@ async function testCheckIn({ browser, base }) {
   await t.p.locator(".ci-name", { hasText: "Alex Park" }).waitFor();
   await t.p.getByRole("button", { name: "Emergency sheet" }).click();
   ok(
-    await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag")
-      .count() === 1,
+    await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag").count() === 1,
     "check-in: opened again with no signal at all, the list and the emergency sheet are still there",
   );
   await t.p.getByRole("button", { name: "Close", exact: true }).click();
   await done(t);
-  const keep = (items) =>
-    Object.entries(items).forEach(([k, v]) => localStorage.setItem(k, v));
+  const keep = (items) => Object.entries(items).forEach(([k, v]) => localStorage.setItem(k, v));
   t = await page(browser, base, checkinFx(20), "#practices");
   await t.p.locator("#p-p-now").waitFor();
   await t.p.evaluate(keep, saved);
@@ -269,8 +215,7 @@ async function testCheckIn({ browser, base }) {
   await t.p.getByRole("button", { name: "Emergency sheet" }).click();
   ok(
     await t.p.locator(".ci-name", { hasText: "Alex Park" }).count() === 1 &&
-      await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag")
-          .count() === 1,
+      await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag").count() === 1,
     "check-in: saved on an earlier visit, the list and the emergency sheet open with no signal at all",
   );
   await t.p.getByRole("button", { name: "Close", exact: true }).click();
@@ -278,43 +223,27 @@ async function testCheckIn({ browser, base }) {
 
   // The same, when the app itself starts with no answer (it can't tell who is signed in), or can't load (offline.html).
   const unanswered = checkinFx(20);
-  unanswered.rpcErrors = {
-    my_profile: "Failed to fetch",
-    my_membership: "Failed to fetch",
-  };
+  unanswered.rpcErrors = { my_profile: "Failed to fetch", my_membership: "Failed to fetch" };
   t = await page(browser, base, unanswered, "#sets");
   await t.p.evaluate(keep, saved);
   await t.p.evaluate(() => {
     location.hash = "#checkin/p-now";
   });
-  await t.p.locator("[data-k^=saved-deck] summary", {
-    hasText: "Emergency sheet",
-  }).click();
+  await t.p.locator("[data-k^=saved-deck] summary", { hasText: "Emergency sheet" }).click();
   ok(
-    await t.p.locator("[data-k^=saved-deck]").getByRole("link", {
-      name: "415-555-0111",
-    }).first().isVisible(),
+    await t.p.locator("[data-k^=saved-deck]").getByRole("link", { name: "415-555-0111" }).first().isVisible(),
     "check-in: started with no answer, the app still opens the saved emergency sheet",
   );
   await done(t);
-  const offline = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-  });
+  const offline = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await offline.goto(base + "/offline.html");
   await offline.evaluate(keep, saved);
   await offline.reload();
-  await offline.locator("[data-k^=saved-deck] summary", {
-    hasText: "Emergency sheet",
-  }).click();
-  await offline.locator("[data-k^=saved-deck] summary", {
-    hasText: "signed up",
-  }).click();
+  await offline.locator("[data-k^=saved-deck] summary", { hasText: "Emergency sheet" }).click();
+  await offline.locator("[data-k^=saved-deck] summary", { hasText: "signed up" }).click();
   ok(
-    await offline.locator("[data-k^=saved-deck]").getByRole("link", {
-      name: "415-555-0111",
-    }).first().isVisible() &&
-      await offline.locator("[data-k^=saved-deck] li", { hasText: "Alex Park" })
-        .isVisible(),
+    await offline.locator("[data-k^=saved-deck]").getByRole("link", { name: "415-555-0111" }).first().isVisible() &&
+      await offline.locator("[data-k^=saved-deck] li", { hasText: "Alex Park" }).isVisible(),
     "check-in: with the app closed and no connection, the offline page has the saved sheet and list",
   );
   await offline.close();
@@ -322,18 +251,13 @@ async function testCheckIn({ browser, base }) {
   // The deck emergency sheet has medical notes, so a saved copy goes when the coach signs out.
   t = await page(browser, base, checkinFx(20), "#checkin/p-now");
   const savedSheets = () =>
-    t.p.evaluate(() =>
-      Object.entries(localStorage).filter(([, v]) =>
-        v.includes("Asthma: inhaler in bag")
-      ).length
-    );
+    t.p.evaluate(() => Object.entries(localStorage).filter(([, v]) => v.includes("Asthma: inhaler in bag")).length);
   await t.p.getByRole("button", { name: "Emergency sheet" }).click();
   await t.p.getByRole("button", { name: "Save offline (2h)" }).click();
   await t.p.getByRole("button", { name: "Clear offline copy" }).waitFor();
   ok(
     await savedSheets() === 1 &&
-      await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" })
-        .first().isVisible(),
+      await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" }).first().isVisible(),
     "the emergency sheet opens with a tap-to-call number, and a coach can save it on this device",
   );
   await t.p.getByRole("button", { name: "Close", exact: true }).click();
@@ -341,10 +265,7 @@ async function testCheckIn({ browser, base }) {
   await t.p.getByRole("link", { name: "Account and receipts" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
-  ok(
-    await savedSheets() === 0,
-    "...and signing out deletes it, with its medical notes",
-  );
+  ok(await savedSheets() === 0, "...and signing out deletes it, with its medical notes");
   newScreen(); // not done(t): the sign-in screen is photographed elsewhere
   await t.ctx.close();
 
@@ -388,9 +309,7 @@ async function testCheckIn({ browser, base }) {
     { steps: 8 },
   );
   await t.p.locator(".team-ghost").waitFor();
-  const readsDuringDrag = await t.p.evaluate(() =>
-    window.__CALLS.filter((c) => c.name === "staff_roster").length
-  );
+  const readsDuringDrag = await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "staff_roster").length);
   await refreshVisible(t.p);
   ok(
     await t.p.locator(".team-ghost").isVisible() &&
@@ -410,9 +329,7 @@ async function testCheckIn({ browser, base }) {
   await t.p.mouse.up();
   await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
   ok(
-    (await logOf(t, "teams")).some((a) =>
-      a.p_teams?.["r-now"] === "blue" && a.p_expected?.["r-now"] === "white"
-    ),
+    (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && a.p_expected?.["r-now"] === "white"),
     "teams: drag-and-drop still works on the refreshed board and saves against the latest assignment",
   );
   ok(
@@ -422,9 +339,7 @@ async function testCheckIn({ browser, base }) {
   await done(t);
 
   const manyTeams = checkinFx(20);
-  const teamSeed = manyTeams.staffRoster.find((row) =>
-    row.signup_id === "r-now"
-  );
+  const teamSeed = manyTeams.staffRoster.find((row) => row.signup_id === "r-now");
   manyTeams.staffRoster.push(...Array.from({ length: 26 }, (_, i) => ({
     ...teamSeed,
     signup_id: "team-refresh-" + i,
@@ -444,9 +359,7 @@ async function testCheckIn({ browser, base }) {
       y: scrollY,
       count: document.querySelector('[data-team="blue"] .team-band strong'),
     };
-    window.__FIXTURES.staffRoster.find((row) =>
-      row.signup_id === "team-refresh-0"
-    ).team = "white";
+    window.__FIXTURES.staffRoster.find((row) => row.signup_id === "team-refresh-0").team = "white";
   });
   await refreshVisible(t.p);
   await t.p.locator('[data-team="white"] [data-player="team-refresh-0"]')
@@ -466,9 +379,7 @@ async function testCheckIn({ browser, base }) {
 
   // Before check-in opens: the coach can pick teams but not check anyone in.
   const refreshCheckin = checkinFx(20);
-  const firstCheckin = refreshCheckin.staffRoster.find((row) =>
-    row.signup_id === "r-now"
-  );
+  const firstCheckin = refreshCheckin.staffRoster.find((row) => row.signup_id === "r-now");
   refreshCheckin.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
     ...firstCheckin,
     signup_id: "ci-refresh-" + i,
@@ -548,9 +459,7 @@ async function testCheckIn({ browser, base }) {
   await done(t);
 
   const wrapRefresh = checkinFx(-30);
-  const originalWrapRow = wrapRefresh.staffRoster.find((row) =>
-    row.signup_id === "r-now"
-  );
+  const originalWrapRow = wrapRefresh.staffRoster.find((row) => row.signup_id === "r-now");
   wrapRefresh.staffRoster.push(...Array.from({ length: 24 }, (_, i) => ({
     ...originalWrapRow,
     signup_id: "wrap-refresh-" + i,
@@ -565,9 +474,7 @@ async function testCheckIn({ browser, base }) {
   await wrapBox.evaluate((box) => {
     box.scrollIntoView({ block: "center" });
     box.focus({ preventScroll: true });
-    const signup = window.__FIXTURES.staffRoster.find((row) =>
-      row.signup_id === "r-now"
-    );
+    const signup = window.__FIXTURES.staffRoster.find((row) => row.signup_id === "r-now");
     window.__wrapRefresh = {
       box,
       row: box.closest("label"),
@@ -591,9 +498,7 @@ async function testCheckIn({ browser, base }) {
     "end-of-practice refresh patches the totals and rows while preserving scroll, focus and unsaved choices",
   );
   await t.p.evaluate(() => {
-    window.__FIXTURES.staffRoster.find((row) =>
-      row.signup_id === "wrap-refresh-12"
-    ).checked_in_at = new Date()
+    window.__FIXTURES.staffRoster.find((row) => row.signup_id === "wrap-refresh-12").checked_in_at = new Date()
       .toISOString();
   });
   await refreshVisible(t.p);
@@ -655,9 +560,7 @@ async function testCheckIn({ browser, base }) {
     .click();
   await t.p.getByText("You're checked in. Have a good practice!").waitFor();
   ok(
-    (await logOf(t, "self_check_in")).some((a) =>
-      a.p_practice === "p-now" && a.p_code === "4821"
-    ),
+    (await logOf(t, "self_check_in")).some((a) => a.p_practice === "p-now" && a.p_code === "4821"),
     "player: I'm here sends the pool code to self_check_in",
   );
   await done(t);

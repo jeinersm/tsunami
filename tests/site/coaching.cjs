@@ -1,8 +1,6 @@
 // Coaching tools (gold medal plan, Wave 5 PR 16): the deck timer, swim sets by pool length, and check-ins that wait for
 // a signal. Called by smoke.cjs.
-async function testCoaching(
-  { browser, base, page, done, ok, coachOnly, practice },
-) {
+async function testCoaching({ browser, base, page, done, ok, coachOnly, practice }) {
   // Swim sets keep the number of lengths, and send-offs grow with the length of the pool.
   let t = await page(browser, base, {}, "#sets");
   const sets = t.p.locator("#swim-sets");
@@ -15,34 +13,26 @@ async function testCoaching(
   const long = await first();
   ok(
     /400 yd/.test(yards) && /4 × 25 on :45/.test(yards) &&
-      /400 m/.test(meters) && /200 easy/.test(meters) &&
-      /4 × 25 on :50/.test(meters) &&
-      /480 m/.test(long) && /240 easy/.test(long) &&
-      /4 × 30 on 1:00/.test(long) &&
+      /400 m/.test(meters) && /200 easy/.test(meters) && /4 × 25 on :50/.test(meters) &&
+      /480 m/.test(long) && /240 easy/.test(long) && /4 × 30 on 1:00/.test(long) &&
       /4 × :30 eggbeater \/ :15/.test(long),
     "swim-sets: 25 yd, 25 m and 30 m change distances and send-offs, and leave eggbeater times alone",
   );
   await sets.getByRole("button", { name: "Goalie", exact: true }).click();
   ok(
     await sets.locator(".set-card").count() === 4 &&
-      /240 easy, alternating a length of freestyle/.test(
-        await sets.innerText(),
-      ) &&
-      await sets.getByRole("button", { name: "30 m", exact: true })
-          .getAttribute("aria-pressed") === "true",
+      /240 easy, alternating a length of freestyle/.test(await sets.innerText()) &&
+      await sets.getByRole("button", { name: "30 m", exact: true }).getAttribute("aria-pressed") === "true",
     "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",
   );
   // Every drill comes in three versions, on the same card.
   await sets.getByRole("button", { name: "Drill bank" }).click();
   const drills = sets.locator(".set-card");
   const versions = await drills.evaluateAll((cards) =>
-    cards.map((c) =>
-      [...c.querySelectorAll("dt")].map((x) => x.textContent).join()
-    )
+    cards.map((c) => [...c.querySelectorAll("dt")].map((x) => x.textContent).join())
   );
   ok(
-    versions.length === 7 &&
-      versions.every((v) => v === "Easier,Standard,Harder") &&
+    versions.length === 7 && versions.every((v) => v === "Easier,Standard,Harder") &&
       await sets.getByText("Each drill has three versions").isVisible() &&
       !await sets.getByRole("group", { name: "Pool length" }).count(),
     "drill bank: seven drills, each with an easier, standard and harder version",
@@ -50,8 +40,7 @@ async function testCoaching(
   await sets.getByRole("button", { name: "Scrimmage rules" }).click();
   ok(
     await sets.locator(".set-card").count() === 10 &&
-      await sets.getByRole("heading", { name: "Skip pass goals count double" })
-        .isVisible() &&
+      await sets.getByRole("heading", { name: "Skip pass goals count double" }).isVisible() &&
       await sets.getByText("Pick one rule and tell both teams").isVisible() &&
       !await sets.getByRole("group", { name: "Pool length" }).count(),
     "scrimmage rules: ten cards, with no pool length to choose",
@@ -72,44 +61,28 @@ async function testCoaching(
   }));
   t = await page(browser, base, plan, "#plan/p-drill");
   await t.p.getByRole("button", { name: "Make a plan" }).click();
-  await t.p.getByRole("dialog").locator("summary", {
-    hasText: "Sets and drills",
-  }).click();
+  await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
   await t.p.getByRole("dialog").getByLabel("Monkey in the middle").check();
   await t.p.getByRole("button", { name: "Save plan" }).click();
-  await t.p.locator("#plan-sets").getByRole("heading", {
-    name: "Monkey in the middle",
-  }).waitFor();
+  await t.p.locator("#plan-sets").getByRole("heading", { name: "Monkey in the middle" }).waitFor();
   ok(
-    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets
-          .join() === "drill-monkey" &&
-      (await t.p.locator("#plan-sets dt").allInnerTexts()).join() ===
-        "Easier,Standard,Harder",
+    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "drill-monkey" &&
+      (await t.p.locator("#plan-sets dt").allInnerTexts()).join() === "Easier,Standard,Harder",
     "drill bank: a drill in a practice plan shows its three versions",
   );
   await done(t);
 
   // A coach puts a rule in the plan, and it reads as a scrimmage rule among the sets.
-  const soon = new Date(Date.now() + 20 * 60_000).toISOString(),
-    later = new Date(Date.now() + 140 * 60_000);
-  plan.tables.practices.push(
-    practice("p-rule", 0, { starts_at: soon, ends_at: later.toISOString() }),
-  );
+  const soon = new Date(Date.now() + 20 * 60_000).toISOString(), later = new Date(Date.now() + 140 * 60_000);
+  plan.tables.practices.push(practice("p-rule", 0, { starts_at: soon, ends_at: later.toISOString() }));
   t = await page(browser, base, plan, "#plan/p-rule");
   await t.p.getByRole("button", { name: "Make a plan" }).click();
-  await t.p.getByRole("dialog").locator("summary", {
-    hasText: "Sets and drills",
-  }).click();
-  await t.p.getByRole("dialog").getByLabel(
-    "Scrimmage: No shot until set touches it",
-  ).check();
+  await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
+  await t.p.getByRole("dialog").getByLabel("Scrimmage: No shot until set touches it").check();
   await t.p.getByRole("button", { name: "Save plan" }).click();
-  await t.p.locator("#plan-sets").getByRole("heading", {
-    name: "Scrimmage: No shot until set touches it",
-  }).waitFor();
+  await t.p.locator("#plan-sets").getByRole("heading", { name: "Scrimmage: No shot until set touches it" }).waitFor();
   ok(
-    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets
-      .join() === "scrim-set",
+    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "scrim-set",
     "scrimmage rules: a coach adds one to a practice plan",
   );
   await done(t);
@@ -123,13 +96,8 @@ async function testCoaching(
     window.__skip = 0;
     Date.now = () => from + performance.now() - started + window.__skip;
   });
-  const skip = (seconds) =>
-    t.p.evaluate((s) => window.__skip += s * 1000, seconds);
-  const shows = (text) =>
-    t.p.waitForFunction(
-      (x) => document.querySelector(".timer-face").textContent === x,
-      text,
-    );
+  const skip = (seconds) => t.p.evaluate((s) => window.__skip += s * 1000, seconds);
+  const shows = (text) => t.p.waitForFunction((x) => document.querySelector(".timer-face").textContent === x, text);
   ok(await face.innerText() === "30", "timer: opens on a 30-second possession");
   await timer.getByRole("button", { name: "Start" }).click();
   await skip(27);
@@ -151,8 +119,7 @@ async function testCoaching(
     await timer.getByRole("button", { name: "Pause" }).isVisible(),
     "timer: choosing a length while it runs resets the clock and keeps it going",
   );
-  await t.p.locator("#swim-sets").getByRole("button", { name: "Competitive" })
-    .click();
+  await t.p.locator("#swim-sets").getByRole("button", { name: "Competitive" }).click();
   ok(
     await timer.getByRole("button", { name: "Pause" }).isVisible(),
     "timer: keeps running while a coach looks through the sets",
@@ -163,10 +130,7 @@ async function testCoaching(
   await timer.getByRole("button", { name: "Start" }).click();
   await skip(71);
   await t.p.getByText("Round 3, every 35").waitFor();
-  ok(
-    true,
-    "timer: Repeat counts the rounds, and catches up after the phone sleeps",
-  );
+  ok(true, "timer: Repeat counts the rounds, and catches up after the phone sleeps");
   await timer.getByRole("button", { name: "Pause" }).click();
   await timer.getByRole("button", { name: "Reset", exact: true }).click();
   await t.p.waitForFunction(() => !document.querySelector(".timer-zero"));
@@ -176,98 +140,55 @@ async function testCoaching(
   const at = (min) => new Date(Date.now() + min * 6e4).toISOString();
   const fx = () => {
     const f = coachOnly(), [alex] = f.staffRoster;
-    f.tables.practices.push(
-      practice("p-now", 0, {
-        starts_at: at(20),
-        ends_at: at(140),
-        opens_at: at(-10080),
-      }),
-    );
-    const row = {
-      ...alex,
-      practice_id: "p-now",
-      checked_in_at: null,
-      team: null,
-    };
-    f.staffRoster = [{ ...row, signup_id: "q-1" }, {
-      ...row,
-      signup_id: "q-2",
-      first_name: "Bo",
-      user_id: "u-bo",
-    }];
+    f.tables.practices.push(practice("p-now", 0, { starts_at: at(20), ends_at: at(140), opens_at: at(-10080) }));
+    const row = { ...alex, practice_id: "p-now", checked_in_at: null, team: null };
+    f.staffRoster = [{ ...row, signup_id: "q-1" }, { ...row, signup_id: "q-2", first_name: "Bo", user_id: "u-bo" }];
     return f;
   };
   const NO_SIGNAL = "TypeError: Failed to fetch";
-  const cut = (message) =>
-    t.p.evaluate(
-      (m) => window.__FIXTURES.rpcErrors = m ? { staff_check_in: m } : {},
-      message,
-    );
+  const cut = (message) => t.p.evaluate((m) => window.__FIXTURES.rpcErrors = m ? { staff_check_in: m } : {}, message);
   const sent = () =>
-    t.p.evaluate(() =>
-      (window.__FIXTURES.log || []).filter(([k]) => k === "check_in").map((
-        [, a],
-      ) => a)
-    );
+    t.p.evaluate(() => (window.__FIXTURES.log || []).filter(([k]) => k === "check_in").map(([, a]) => a));
   t = await page(browser, base, fx(), "#checkin/p-now");
   await t.p.getByRole("button", { name: /^All \(/ }).click();
   // How far down the page the list starts. A weak signal takes seconds to fail, when the coach is on the next player.
   const listTop = () =>
-    t.p.locator("#ci_list").evaluate((list) =>
-      Math.round(list.getBoundingClientRect().top + scrollY)
-    );
+    t.p.locator("#ci_list").evaluate((list) => Math.round(list.getBoundingClientRect().top + scrollY));
   const top = await listTop();
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
   await t.p.getByRole("button", { name: "Check in Bo Park" }).click();
-  await t.p.getByText("2 check-ins waiting for a signal.", { exact: false })
-    .waitFor();
+  await t.p.getByText("2 check-ins waiting for a signal.", { exact: false }).waitFor();
   const topNow = await listTop();
   ok(
-    await t.p.locator(".ci-count b").innerText() === "2" &&
-      await t.p.getByText("Not sent yet").count() === 2,
+    await t.p.locator(".ci-count b").innerText() === "2" && await t.p.getByText("Not sent yet").count() === 2,
     "check-in: with no signal, players show as here and as not sent yet",
   );
-  ok(
-    topNow === top,
-    "check-in: no signal doesn't push the players down under the coach's finger",
-  );
+  ok(topNow === top, "check-in: no signal doesn't push the players down under the coach's finger");
   // The roster loads again with the server's older answer.
   await t.p.evaluate(() => dispatchEvent(new Event("offline")));
   await t.p.waitForTimeout(400);
-  ok(
-    await t.p.locator(".ci-count b").innerText() === "2",
-    "check-in: a fresh roster doesn't undo a waiting check-in",
-  );
-  const kept = await t.p.evaluate(() =>
-    localStorage.getItem("tsunami.checkins")
-  );
-  ok(
-    /q-1/.test(kept) && !/Alex|Park/.test(kept),
-    "check-in: waiting check-ins are kept on the device without names",
-  );
+  ok(await t.p.locator(".ci-count b").innerText() === "2", "check-in: a fresh roster doesn't undo a waiting check-in");
+  const kept = await t.p.evaluate(() => localStorage.getItem("tsunami.checkins"));
+  ok(/q-1/.test(kept) && !/Alex|Park/.test(kept), "check-in: waiting check-ins are kept on the device without names");
   await cut(null);
   await t.p.evaluate(() => dispatchEvent(new Event("online")));
   await t.p.getByText("2 check-ins sent.").waitFor();
   ok(
-    (await sent()).filter((a) => a.p_here).map((a) => a.p_signup).sort()
-          .join() === "q-1,q-2" &&
+    (await sent()).filter((a) => a.p_here).map((a) => a.p_signup).sort().join() === "q-1,q-2" &&
       !(await t.p.getByText("Not sent yet").count()) &&
-      await t.p.evaluate(() => localStorage.getItem("tsunami.checkins")) ===
-        null,
+      await t.p.evaluate(() => localStorage.getItem("tsunami.checkins")) === null,
     "check-in: they go out when the signal is back, and nothing stays on the device",
   );
   await cut("This was canceled.");
   await t.p.getByRole("button", { name: /^Alex Park:.*Tap to undo/ }).click();
   await t.p.getByText("Alex Park: This was canceled.").waitFor();
   ok(
-    await t.p.locator(".ci-count b").innerText() === "2" &&
-      !(await t.p.locator("#ci-waiting").count()),
+    await t.p.locator(".ci-count b").innerText() === "2" && !(await t.p.locator("#ci-waiting").count()),
     "check-in: a refusal puts the row back and names the player",
   );
   ok(
-    await t.p.locator(".ci-row", { hasText: "Alex Park" }).locator(".ci-who")
-      .evaluate((el) => el.clientWidth > 150),
+    await t.p.locator(".ci-row", { hasText: "Alex Park" }).locator(".ci-who").evaluate((el) => el.clientWidth > 150),
     "check-in: the message goes under the row and doesn't squeeze the name",
   );
   await cut(NO_SIGNAL);
@@ -277,12 +198,7 @@ async function testCoaching(
 
   // Positions, the mix on deck, and auto-balance that spreads positions without upsetting sizes or cohorts.
   const teamFx = fx(), [seed] = teamFx.staffRoster;
-  teamFx.tables.practices.at(-1).team_colors = [
-    "blue",
-    "white",
-    "orange",
-    "brown",
-  ];
+  teamFx.tables.practices.at(-1).team_colors = ["blue", "white", "orange", "brown"];
   teamFx.staffRoster = Array.from({ length: 12 }, (_, i) => ({
     ...seed,
     signup_id: "b-" + i,
@@ -299,72 +215,45 @@ async function testCoaching(
   await marks.getByRole("button", { name: "Set", exact: true }).click();
   await t.p.getByText("Positions saved.").waitFor();
   ok(
-    (await t.p.evaluate(() =>
-          window.__FIXTURES.log.filter(([k]) => k === "positions").map((
-            [, a],
-          ) => a)
-        ))
-          .map((a) => [a.p_player, a.p_set, a.p_hole_d, a.p_lefty].join())
-          .join() === "u-b0,true,false,false" &&
-      await marks.getByRole("button", { name: "Set", exact: true })
-          .getAttribute("aria-pressed") === "true",
+    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "positions").map(([, a]) => a)))
+          .map((a) => [a.p_player, a.p_set, a.p_hole_d, a.p_lefty].join()).join() === "u-b0,true,false,false" &&
+      await marks.getByRole("button", { name: "Set", exact: true }).getAttribute("aria-pressed") === "true",
     "teams: a coach marks who plays set from the check-in row",
   );
   await marks.getByRole("button", { name: "Set", exact: true }).click();
   await t.p.waitForFunction(() => !window.__FIXTURES.staffRoster[0].plays_set);
   ok(
-    /Signed up:\s*A 6\s*B 6\s*Set 2\s*Hole D 2\s*Lefty 2/.test(
-      await t.p.locator("#ci-mix").innerText(),
-    ),
+    /Signed up:\s*A 6\s*B 6\s*Set 2\s*Hole D 2\s*Lefty 2/.test(await t.p.locator("#ci-mix").innerText()),
     "check-in: shows the mix of cohorts and positions to plan teams with",
   );
   await t.p.getByRole("tab", { name: "Teams" }).click();
-  await t.p.getByRole("group", { name: "Number of teams" }).getByRole(
-    "button",
-    { name: "2" },
-  ).click();
+  await t.p.getByRole("group", { name: "Number of teams" }).getByRole("button", { name: "2" }).click();
   let even = true;
   for (let round = 0; round < 4; round++) {
     await t.p.getByRole("button", { name: "Auto-balance" }).click();
-    if (round) {
-      await t.p.getByRole("dialog").getByRole("button", {
-        name: "Auto-balance",
-      }).click();
-    }
+    if (round) await t.p.getByRole("dialog").getByRole("button", { name: "Auto-balance" }).click();
     await t.p.waitForFunction(
       (n) =>
-        window.__FIXTURES.log.filter(([k]) => k === "teams").length === n &&
-        !document.querySelector("#modal .back"),
+        window.__FIXTURES.log.filter(([k]) => k === "teams").length === n && !document.querySelector("#modal .back"),
       round + 1,
     );
     even &&= await t.p.evaluate(() =>
       ["blue", "white"].every((team) => {
-        const rows = window.__FIXTURES.staffRoster.filter((r) =>
-          r.team === team
-        );
+        const rows = window.__FIXTURES.staffRoster.filter((r) => r.team === team);
         const n = (test) => rows.filter(test).length;
-        return rows.length === 6 && n((r) => r.cohort === "A") === 3 && n((r) =>
-              r.plays_set
-            ) === 1 &&
+        return rows.length === 6 && n((r) => r.cohort === "A") === 3 && n((r) => r.plays_set) === 1 &&
           n((r) => r.plays_hole_d) === 1 && n((r) => r.lefty) === 1;
       })
     );
   }
-  ok(
-    even,
-    "teams: auto-balance gives each side a center, a hole defender and a lefty, with sizes and cohorts even",
-  );
+  ok(even, "teams: auto-balance gives each side a center, a hole defender and a lefty, with sizes and cohorts even");
   // Who lands where is random, so the picture is of a fixed split.
   await t.p.evaluate(() =>
-    window.__FIXTURES.staffRoster.forEach((r, i) =>
-      r.team = [1, 2, 4, 6, 8, 10].includes(i) ? "blue" : "white"
-    )
+    window.__FIXTURES.staffRoster.forEach((r, i) => r.team = [1, 2, 4, 6, 8, 10].includes(i) ? "blue" : "white")
   );
   await t.p.evaluate(() => dispatchEvent(new Event("online")));
   await t.p.waitForFunction(() =>
-    [...document.querySelectorAll('[data-team="blue"] [data-player]')].map((
-      x,
-    ) => x.dataset.player).join() ===
+    [...document.querySelectorAll('[data-team="blue"] [data-player]')].map((x) => x.dataset.player).join() ===
       "b-1,b-2,b-4,b-6,b-8,b-10"
   );
   await done(t);
@@ -376,13 +265,8 @@ async function testCoaching(
   await t.p.locator("#ci-waiting").waitFor();
   await t.p.goto(base + "/#practices");
   await t.p.reload();
-  await t.p.waitForFunction(() =>
-    (window.__FIXTURES.log || []).some(([k, a]) => k === "check_in" && a.p_here)
-  );
-  ok(
-    (await sent())[0].p_signup === "q-1",
-    "check-in: closing the app doesn't lose a waiting check-in",
-  );
+  await t.p.waitForFunction(() => (window.__FIXTURES.log || []).some(([k, a]) => k === "check_in" && a.p_here));
+  ok((await sent())[0].p_signup === "q-1", "check-in: closing the app doesn't lose a waiting check-in");
   await done(t);
 }
 module.exports = { testCoaching };

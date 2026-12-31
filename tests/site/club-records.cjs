@@ -31,9 +31,7 @@ const deadline = (id, title, rest) => ({
   ...rest,
 });
 
-async function testClubRecords(
-  { browser, base, page, done, ok, fixtures, coachFixtures },
-) {
+async function testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures }) {
   const fx = coachFixtures({
     voting: {
       as_of: "2027-01-12",
@@ -42,10 +40,7 @@ async function testClubRecords(
       quorum: 1,
       members: [
         member("v-1", "Alex Park", [], { usawp_type: "Silver" }),
-        member("v-2", "Blair Chen", [], {
-          membership: "Complimentary",
-          paused: true,
-        }),
+        member("v-2", "Blair Chen", [], { membership: "Complimentary", paused: true }),
         member("v-3", "Casey Diaz", ["usa_water_polo", "code_of_conduct"]),
       ],
     },
@@ -72,30 +67,23 @@ async function testClubRecords(
   await voting.waitFor();
   const text = (await voting.innerText()).replace(/\s+/g, " ");
   ok(
-    /Can vote today 2 Needed for a quorum 1/.test(text) &&
-      /Monthly · USA Water Polo Silver/.test(text) &&
+    /Can vote today 2 Needed for a quorum 1/.test(text) && /Monthly · USA Water Polo Silver/.test(text) &&
       /Complimentary · paused/.test(text) && !/Casey/.test(text),
     "club records: an admin sees who can vote and the quorum",
   );
   await voting.getByRole("button", { name: "Can't vote yet (1)" }).click();
   ok(
-    /Casey Diaz.*USA Water Polo.*Code of conduct/.test(
-      (await voting.innerText()).replace(/\s+/g, " "),
-    ),
+    /Casey Diaz.*USA Water Polo.*Code of conduct/.test((await voting.innerText()).replace(/\s+/g, " ")),
     "club records: ...and what the others are missing",
   );
   const [file] = await Promise.all([
     t.p.waitForEvent("download"),
-    voting.getByRole("button", { name: "Download member register (CSV)" })
-      .click(),
+    voting.getByRole("button", { name: "Download member register (CSV)" }).click(),
   ]);
   const csv = fs.readFileSync(await file.path(), "utf8");
   ok(
-    file.suggestedFilename() === "tsunami-member-register-2027-01-12.csv" &&
-      csv.trim().split("\r\n").length === 4 &&
-      csv.includes(
-        "Alex Park,1 Pool Way,,San Francisco,CA,94124,US,Monthly,Can vote,",
-      ) &&
+    file.suggestedFilename() === "tsunami-member-register-2027-01-12.csv" && csv.trim().split("\r\n").length === 4 &&
+      csv.includes("Alex Park,1 Pool Way,,San Francisco,CA,94124,US,Monthly,Can vote,") &&
       csv.includes(`Can't vote yet,"USA Water Polo, Code of conduct"`),
     "club records: the register has each member's address, membership class and voting standing",
   );
@@ -111,10 +99,8 @@ async function testClubRecords(
   await voting.getByRole("button", { name: "Change who can vote" }).click();
   const usawp = sheet.getByLabel("Needs a valid USA Water Polo membership");
   ok(
-    await usawp.isChecked() &&
-      await sheet.getByLabel("Quorum").inputValue() === "40" &&
-      await sheet.getByLabel("Members with a Complimentary membership can vote")
-        .isChecked(),
+    await usawp.isChecked() && await sheet.getByLabel("Quorum").inputValue() === "40" &&
+      await sheet.getByLabel("Members with a Complimentary membership can vote").isChecked(),
     "voting rules: the form starts on the rules in use",
   );
   await usawp.uncheck();
@@ -130,8 +116,7 @@ async function testClubRecords(
   await t.p.getByText("Voting rules saved.").waitFor();
   const st = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
   ok(
-    st.voting_needs_usawp === false && st.voting_needs_code === true &&
-      st.voting_quorum_pct === 50 &&
+    st.voting_needs_usawp === false && st.voting_needs_code === true && st.voting_quorum_pct === 50 &&
       st.voting_notice_days === 20,
     "voting rules: saved as settings",
   );
@@ -153,33 +138,24 @@ async function testClubRecords(
   );
   const [sheetFile] = await Promise.all([
     t.p.waitForEvent("download"),
-    voting.getByRole("button", {
-      name: /^Download the voting list for Annual meeting/,
-    }).click(),
+    voting.getByRole("button", { name: /^Download the voting list for Annual meeting/ }).click(),
   ]);
   const rows = fs.readFileSync(await sheetFile.path(), "utf8");
   ok(
     sheetFile.suggestedFilename() === "tsunami-voting-list-2027-02-28.csv" &&
       rows.includes("Alex Park,Monthly,Can vote,") &&
-      rows.includes("Blair Chen,Complimentary (paused),Can vote,") &&
-      !rows.includes("Pool Way"),
+      rows.includes("Blair Chen,Complimentary (paused),Can vote,") && !rows.includes("Pool Way"),
     "voting lists: the download has names and standing, and no addresses",
   );
-  await voting.getByRole("button", {
-    name: /^Remove the voting list for Annual meeting/,
-  }).click();
+  await voting.getByRole("button", { name: /^Remove the voting list for Annual meeting/ }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Voting list removed.").waitFor();
-  ok(
-    !(await voting.getByText("Saved voting lists").count()),
-    "voting lists: one can be removed",
-  );
+  ok(!(await voting.getByText("Saved voting lists").count()), "voting lists: one can be removed");
 
   const list = (await deadlines.innerText()).replace(/\s+/g, " ");
   ok(
     /SafeSport training · Sam Lee Expired .*Overdue/.test(list) &&
-      /Last held Oct 28.* · next due .*Bring the binder.*Due soon/.test(list) &&
-      /AUHSD.*Up to date/.test(list),
+      /Last held Oct 28.* · next due .*Bring the binder.*Due soon/.test(list) && /AUHSD.*Up to date/.test(list),
     "club deadlines: what is overdue, due soon and up to date",
   );
   await deadlines.getByRole("button", { name: "Add a deadline" }).click();
@@ -193,24 +169,17 @@ async function testClubRecords(
   await form.getByLabel("Expiration date").fill("2028-01-31");
   await form.getByRole("button", { name: "Save" }).click();
   await t.p.getByText("Choose whose certification this is.").waitFor();
-  ok(
-    await form.isVisible(),
-    "club deadlines: a refused save keeps the form open and says why",
-  );
+  ok(await form.isVisible(), "club deadlines: a refused save keeps the form open and says why");
   await form.getByLabel("Whose certification").selectOption({ index: 1 });
   await form.getByRole("button", { name: "Save" }).click();
   await t.p.getByText("Deadline saved.").waitFor();
-  const saved =
-    t.calls.filter((c) => c.name === "coach_save_compliance").at(-1).values;
+  const saved = t.calls.filter((c) => c.name === "coach_save_compliance").at(-1).values;
   ok(
-    saved.p_id === null && saved.p_kind === "cpr" && !!saved.p_person &&
-      saved.p_date === "2028-01-31" &&
+    saved.p_id === null && saved.p_kind === "cpr" && !!saved.p_person && saved.p_date === "2028-01-31" &&
       await deadlines.getByText(/CPR certification · /).isVisible(),
     "club deadlines: a certification is saved for a coach",
   );
-  await deadlines.getByRole("button", {
-    name: "Edit SafeSport training for Sam Lee",
-  }).click();
+  await deadlines.getByRole("button", { name: "Edit SafeSport training for Sam Lee" }).click();
   ok(
     await form.getByLabel("Whose certification").inputValue() === "gone",
     "club deadlines: a certification of someone who left the staff keeps their name",
@@ -218,24 +187,16 @@ async function testClubRecords(
   await form.getByRole("button", { name: "Remove" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Deadline removed.").waitFor();
-  ok(
-    !(await deadlines.getByText("SafeSport training").count()),
-    "club deadlines: one can be removed",
-  );
+  ok(!(await deadlines.getByText("SafeSport training").count()), "club deadlines: one can be removed");
   await done(t);
 
   // Both switches off: no link, and an old bookmark says where to turn them on.
   const off = coachFixtures();
-  off.tables.settings[0].features = {
-    voting_standing: false,
-    compliance_tracker: false,
-  };
+  off.tables.settings[0].features = { voting_standing: false, compliance_tracker: false };
   t = await page(browser, base, off, "#coach/club");
   await t.p.getByText("Club records are off.").waitFor();
   ok(
-    !(await t.p.locator("nav[aria-label='Coach tools'] a", {
-      hasText: "Club records",
-    }).count()) &&
+    !(await t.p.locator("nav[aria-label='Coach tools'] a", { hasText: "Club records" }).count()) &&
       !t.calls.some((c) => c.name === "coach_voting_members"),
     "club records: hidden while both features are off",
   );
@@ -265,13 +226,10 @@ async function testClubRecords(
   t = await page(browser, base, on, "#practices");
   await t.p.getByText("Annual meeting on February 1").waitFor();
   ok(
-    await t.p.getByRole("link", { name: "Statements ↗" }).getAttribute(
-      "href",
-    ) === "https://www.tsunamipolo.org/agm",
+    await t.p.getByRole("link", { name: "Statements ↗" }).getAttribute("href") === "https://www.tsunamipolo.org/agm",
     "pinned news: shown on Practices with its link",
   );
-  await t.p.getByRole("button", { name: "Hide Annual meeting on February 1" })
-    .click();
+  await t.p.getByRole("button", { name: "Hide Annual meeting on February 1" }).click();
   await t.p.reload();
   await t.p.locator("article.card").first().waitFor();
   ok(
@@ -289,8 +247,7 @@ async function testClubRecords(
   await t.p.getByRole("button", { name: "Post announcement" }).click();
   await t.p.getByText("Pinned", { exact: true }).waitFor();
   ok(
-    t.calls.find((c) => c.name === "coach_post_team_news").values.p_pinned ===
-      true,
+    t.calls.find((c) => c.name === "coach_post_team_news").values.p_pinned === true,
     "pinned news: a coach can pin an announcement",
   );
   await done(t);

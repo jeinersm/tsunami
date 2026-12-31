@@ -9,10 +9,8 @@ const TOLERANCE = 2; // pixels
 function watchShifts() {
   window.__shifts = [];
   const describe = (el) =>
-    el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") +
-    [...el.classList].map((c) => "." + c).join("") +
-    ' "' + (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40) +
-    '"';
+    el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + [...el.classList].map((c) => "." + c).join("") +
+    ' "' + (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40) + '"';
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       if (entry.hadRecentInput) continue;
@@ -22,11 +20,7 @@ function watchShifts() {
         if (moved <= 2 || !a.width || !b.width || !node) continue;
         const el = node.nodeType === 1 ? node : node.parentElement;
         if (el && !el.closest("#debug-panel")) {
-          window.__shifts.push(
-            `${location.hash || "#"} ${describe(el)} moved ${
-              Math.round(moved)
-            }px`,
-          );
+          window.__shifts.push(`${location.hash || "#"} ${describe(el)} moved ${Math.round(moved)}px`);
         }
       }
     }
@@ -36,29 +30,21 @@ function watchShifts() {
 // Runs in the page from the start: fake-supabase.js passes every answer through this. Once a test asks, each name,
 // email, title, address and note comes back long: a hyphenated name with accents and emoji, words with no place to break.
 function longAnswers() {
-  const FIRST = "Maximiliana-José Zoë 🤽🏽‍♀️",
-    LAST = "Wolfeschlegelsteinhausenbergerdorff-Núñez";
+  const FIRST = "Maximiliana-José Zoë 🤽🏽‍♀️", LAST = "Wolfeschlegelsteinhausenbergerdorff-Núñez";
   const longer = (key, value) => {
     if (key === "first_name") return FIRST;
     if (key === "last_name") return LAST;
-    if (/email$/.test(key)) {
-      return "maximiliana.wolfeschlegelsteinhausenbergerdorff@averylongdomainname.example.test";
-    }
+    if (/email$/.test(key)) return "maximiliana.wolfeschlegelsteinhausenbergerdorff@averylongdomainname.example.test";
     if (/(^|_)name$/.test(key)) return value + " " + FIRST + " " + LAST;
-    if (/(^|_)(title|address)$/.test(key)) {
-      return value + " and Donaudampfschifffahrtsgesellschaft Natatorium";
-    }
-    if (/(^|_)notes?$/.test(key)) {
-      return value + " " + "Überraschungsschwimmbadbesichtigung ".repeat(4);
-    }
+    if (/(^|_)(title|address)$/.test(key)) return value + " and Donaudampfschifffahrtsgesellschaft Natatorium";
+    if (/(^|_)notes?$/.test(key)) return value + " " + "Überraschungsschwimmbadbesichtigung ".repeat(4);
     return value;
   };
   window.__long = (data) => {
     if (!window.__LONG || data == null) return data;
     return JSON.parse(
       JSON.stringify(data),
-      (key, value) =>
-        typeof value === "string" && value ? longer(key, value) : value,
+      (key, value) => typeof value === "string" && value ? longer(key, value) : value,
     );
   };
 }
@@ -68,19 +54,13 @@ const positions = (page) =>
   page.evaluate(() => {
     const seen = new Map(), at = [];
     for (const el of document.querySelectorAll("#app *, header.top *")) {
-      const own = [...el.childNodes].some((n) =>
-        n.nodeType === 3 && n.nodeValue.trim()
-      );
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
       if (!own && !el.matches("button, input, select, textarea, img")) continue;
-      const key = el.tagName + " " +
-        (el.id || el.dataset.k ||
-          el.textContent.replace(/\s+/g, " ").trim().slice(0, 60));
+      const key = el.tagName + " " + (el.id || el.dataset.k || el.textContent.replace(/\s+/g, " ").trim().slice(0, 60));
       const n = (seen.get(key) || 0) + 1;
       seen.set(key, n);
       const r = el.getBoundingClientRect();
-      if (r.width && r.bottom > 0 && r.top < innerHeight) {
-        at.push([key + " #" + n, r.top, r.left]);
-      }
+      if (r.width && r.bottom > 0 && r.top < innerHeight) at.push([key + " #" + n, r.top, r.left]);
     }
     return at;
   });
@@ -89,10 +69,7 @@ const positions = (page) =>
 async function redraw(page) {
   await page.evaluate(async () => {
     const frame = () => new Promise((r) => requestAnimationFrame(r));
-    Object.defineProperty(document, "visibilityState", {
-      value: "visible",
-      configurable: true,
-    });
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
     for (let last = -1, still = 0; still < 5; await frame()) {
       still = window.__CALLS.length === last ? still + 1 : 0;
@@ -104,32 +81,19 @@ async function redraw(page) {
 async function movedByRedraw(page) {
   // Let a smooth scroll the scenario started come to rest.
   await page.evaluate(async () => {
-    for (
-      let last = -1, still = 0;
-      still < 5;
-      await new Promise((r) => requestAnimationFrame(r))
-    ) {
+    for (let last = -1, still = 0; still < 5; await new Promise((r) => requestAnimationFrame(r))) {
       still = scrollY === last ? still + 1 : 0;
       last = scrollY;
     }
   });
   await redraw(page); // takes in whatever the scenario changed last, so the next one has nothing new to show
-  await page.evaluate(() =>
-    scrollTo({
-      top: document.documentElement.scrollHeight / 3,
-      behavior: "instant",
-    })
-  );
-  const before = new Map(
-    (await positions(page)).map(([key, ...at]) => [key, at]),
-  );
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight / 3, behavior: "instant" }));
+  const before = new Map((await positions(page)).map(([key, ...at]) => [key, at]));
   await redraw(page);
   const moved = [];
   for (const [key, top, left] of await positions(page)) {
     const old = before.get(key);
-    const by = old
-      ? Math.max(Math.abs(old[0] - top), Math.abs(old[1] - left))
-      : 0;
+    const by = old ? Math.max(Math.abs(old[0] - top), Math.abs(old[1] - left)) : 0;
     if (by > TOLERANCE) moved.push(`${key} moved ${Math.round(by)}px`);
   }
   return moved.slice(0, 3);
@@ -141,35 +105,23 @@ const broken = (page) =>
   page.evaluate(() => {
     const found = new Set();
     const describe = (el) =>
-      el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") +
-      [...el.classList].map((c) => "." + c).join("") + ' "' +
-      (el.textContent || el.value || "").replace(/\s+/g, " ").trim().slice(
-        0,
-        40,
-      ) + '"';
+      el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + [...el.classList].map((c) => "." + c).join("") + ' "' +
+      (el.textContent || el.value || "").replace(/\s+/g, " ").trim().slice(0, 40) + '"';
     const root = document.querySelector("#modal .back") || document.body;
-    if (
-      !root.innerText.trim() || !document.querySelector("#app").innerText.trim()
-    ) found.add("blank screen");
-    const shown = (el) =>
-      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    if (!root.innerText.trim() || !document.querySelector("#app").innerText.trim()) found.add("blank screen");
+    const shown = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
     const skip = "script, style, .sr, #toast, #debug-panel";
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
       // The account button shortens a long name on purpose: its menu and the Account page give it in full.
-      if (
-        !node.nodeValue.trim() || el.closest(skip) || el.closest(".mebtn .n") ||
-        !shown(el)
-      ) continue;
+      if (!node.nodeValue.trim() || el.closest(skip) || el.closest(".mebtn .n") || !shown(el)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       const box = range.getBoundingClientRect();
       if (!box.width) continue;
       const scrolls = el.closest(".scrollx");
-      if (!scrolls && (box.right > innerWidth + 1 || box.left < -1)) {
-        found.add("off the screen: " + describe(el));
-      }
+      if (!scrolls && (box.right > innerWidth + 1 || box.left < -1)) found.add("off the screen: " + describe(el));
       for (let up = el; up && up !== document.body; up = up.parentElement) {
         const style = getComputedStyle(up), r = up.getBoundingClientRect();
         if (style.display === "inline") continue;
@@ -177,36 +129,22 @@ const broken = (page) =>
         if (up.parentElement.closest(".chart")) continue;
         if (style.overflowX === "auto" || style.overflowX === "scroll") break;
         const past = box.right > r.right + 1 || box.left < r.left - 1;
-        const under = style.overflowY === "hidden" &&
-          (box.bottom > r.bottom + 1 || box.top < r.top - 1);
+        const under = style.overflowY === "hidden" && (box.bottom > r.bottom + 1 || box.top < r.top - 1);
         if (past || under) {
-          found.add(
-            (style.overflowX === "visible" ? "out of its box: " : "cut off: ") +
-              describe(el),
-          );
+          found.add((style.overflowX === "visible" ? "out of its box: " : "cut off: ") + describe(el));
           break;
         }
       }
     }
     // A long label must not squeeze the tick box beside it.
-    for (
-      const box of root.querySelectorAll(
-        "input[type=checkbox], input[type=radio]",
-      )
-    ) {
+    for (const box of root.querySelectorAll("input[type=checkbox], input[type=radio]")) {
       const { width, height } = box.getBoundingClientRect();
       if (shown(box) && Math.abs(width - height) > 0.5) {
-        found.add(
-          `squeezed to ${Math.round(width)}x${Math.round(height)}: ${
-            describe(box.closest("label") || box)
-          }`,
-        );
+        found.add(`squeezed to ${Math.round(width)}x${Math.round(height)}: ${describe(box.closest("label") || box)}`);
       }
     }
     for (const chart of root.querySelectorAll(".chart")) {
-      const labels = [...chart.querySelectorAll(".xl span, .ytick")].filter((
-        el,
-      ) => el.textContent && shown(el)).map(
+      const labels = [...chart.querySelectorAll(".xl span, .ytick")].filter((el) => el.textContent && shown(el)).map(
         (el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
@@ -218,49 +156,28 @@ const broken = (page) =>
           if (
             Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 &&
             Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
-          ) {
-            found.add(
-              `chart labels on top of each other: ${describe(el)} and ${
-                describe(other)
-              }`,
-            );
-          }
+          ) found.add(`chart labels on top of each other: ${describe(el)} and ${describe(other)}`);
         }
       }
     }
-    const controls = [
-      ...root.querySelectorAll(
-        "button, a[href], input, select, textarea, summary",
-      ),
-    ].filter((el) => {
+    const controls = [...root.querySelectorAll("button, a[href], input, select, textarea, summary")].filter((el) => {
       if (!shown(el) || el.closest(".btn.upload")) return false;
       for (let up = el; up; up = up.parentElement) {
-        if (
-          /fixed|sticky/.test(getComputedStyle(up).position) &&
-          !up.matches("#modal .back")
-        ) return false;
+        if (/fixed|sticky/.test(getComputedStyle(up).position) && !up.matches("#modal .back")) return false;
       }
       return true;
     });
     const rects = controls.map((el) => [...el.getClientRects()]);
     for (let i = 0; i < controls.length; i++) {
       for (let j = i + 1; j < controls.length; j++) {
-        if (
-          controls[i].contains(controls[j]) || controls[j].contains(controls[i])
-        ) continue;
+        if (controls[i].contains(controls[j]) || controls[j].contains(controls[i])) continue;
         const over = rects[i].some((a) =>
           rects[j].some((b) =>
             Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
             Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
           )
         );
-        if (over) {
-          found.add(
-            `on top of each other: ${describe(controls[i])} and ${
-              describe(controls[j])
-            }`,
-          );
-        }
+        if (over) found.add(`on top of each other: ${describe(controls[i])} and ${describe(controls[j])}`);
       }
     }
     return [...found];
@@ -273,25 +190,18 @@ const largeText = (page) =>
       for (const rule of rules) {
         if (rule.cssRules?.length) visit(rule.cssRules);
         const size = rule.style?.fontSize;
-        if (/px$/.test(size || "")) {
-          rule.style.fontSize = parseFloat(size) * 1.5 + "px";
-        }
+        if (/px$/.test(size || "")) rule.style.fontSize = parseFloat(size) * 1.5 + "px";
       }
     };
-    for (
-      const sheet of document.styleSheets
-    ) if (sheet.href?.startsWith(location.origin)) visit(sheet.cssRules);
+    for (const sheet of document.styleSheets) if (sheet.href?.startsWith(location.origin)) visit(sheet.cssRules);
   });
 
 // Things that are meant to move, and why.
 const MEANT = {
   // Paying takes a row of the "needs you" area above the list away.
-  "removing-a-payment-banner-keeps-focus-on-the-same-remaining-signup": [
-    "moves by itself",
-  ],
+  "removing-a-payment-banner-keeps-focus-on-the-same-remaining-signup": ["moves by itself"],
   // Someone joins the waitlist, and with a wide font "2/2 · 1 waiting" needs a second line where "2/2" didn't.
-  "a-practices-refresh-updates-availability-waitlist-and-roster-counts-together":
-    ["moves by itself"],
+  "a-practices-refresh-updates-availability-waitlist-and-roster-counts-together": ["moves by itself"],
 };
 
 const problems = new Map();
@@ -312,13 +222,8 @@ const longExplanations = (page) =>
     for (const panel of document.querySelectorAll("#app .panel")) {
       for (const el of panel.children) {
         if (el.matches("p:not(.banner, .ask, [aria-live])")) {
-          const lines = Math.round(
-            el.getBoundingClientRect().height /
-              parseFloat(getComputedStyle(el).lineHeight),
-          );
-          if (lines > 2) {
-            found.push(`${lines} lines: "${el.textContent.slice(0, 70)}"`);
-          }
+          const lines = Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+          if (lines > 2) found.push(`${lines} lines: "${el.textContent.slice(0, 70)}"`);
         } else if (!el.matches("h2, h3, .more-info, .row:has(h2)")) break;
       }
     }
@@ -342,9 +247,4 @@ async function checkLayout(page, scenario) {
   add(scenario, "large text, long names", await broken(page));
 }
 
-module.exports = {
-  checkLayout,
-  layoutProblems: problems,
-  longAnswers,
-  watchShifts,
-};
+module.exports = { checkLayout, layoutProblems: problems, longAnswers, watchShifts };

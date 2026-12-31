@@ -18,25 +18,14 @@ const inGoalArea = ([x, y]) => x > 83 && x < 636 && y < 117;
 
 function demoProblems(play) {
   const defense = play.formation === "6v5" ? 5 : 6;
-  const caps = [1, 2, 3, 4, 5, 6].concat(
-    [1, 2, 3, 4, 5, 6].slice(0, defense).map((n) => "X" + n),
-    "G",
-  ).map(String);
+  const caps = [1, 2, 3, 4, 5, 6].concat([1, 2, 3, 4, 5, 6].slice(0, defense).map((n) => "X" + n), "G").map(String);
   return play.steps.flatMap((step, i) => {
     const where = play.title + ", step " + (i + 1) + ": ";
     const missing = caps.filter((cap) => cap !== "G" && !step.at[cap]);
     const extra = Object.keys(step.at).filter((cap) => !caps.includes(cap));
-    const inBox = Object.entries(step.at).filter(([cap, pt]) =>
-      /^\d$/.test(cap) && inGoalArea(pt)
-    );
-    const points = [
-      ...Object.values(step.at),
-      ...(step.ball ? [step.ball] : []),
-      ...(step.line || []),
-    ];
-    const outside = points.filter(([x, y]) =>
-      !(x >= 0 && x <= 720 && y >= 0 && y <= 415)
-    );
+    const inBox = Object.entries(step.at).filter(([cap, pt]) => /^\d$/.test(cap) && inGoalArea(pt));
+    const points = [...Object.values(step.at), ...(step.ball ? [step.ball] : []), ...(step.line || [])];
+    const outside = points.filter(([x, y]) => !(x >= 0 && x <= 720 && y >= 0 && y <= 415));
     return [
       ...missing.map((cap) => where + cap + " is missing"),
       ...extra.map((cap) => where + cap + " shouldn't be there"),
@@ -55,16 +44,8 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
   );
 
   const wing = asSaved(demoPlays.find((p) => p.lefty_wing), "demo-wing");
-  const sixIn = asSaved({
-    ...clubPlays.find((p) => p.title === "6 on 5: 6 in"),
-    formation: "6v5",
-  }, "six-in");
-  let t = await page(
-    browser,
-    base,
-    fixtures({ plays: [wing, sixIn] }),
-    "#plays/six-in",
-  );
+  const sixIn = asSaved({ ...clubPlays.find((p) => p.title === "6 on 5: 6 in"), formation: "6v5" }, "six-in");
+  let t = await page(browser, base, fixtures({ plays: [wing, sixIn] }), "#plays/six-in");
   await t.p.locator(".play").waitFor();
 
   const swapped = await t.p.evaluate(async (texts) => {
@@ -87,69 +68,45 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
         "Shoot right now.|10 seconds left, so take the right shot.|Make the right read right away.|Is anyone left?|Go right back out." &&
       swapped.slice(5).join("|") ===
         "Drive right.|Top left, then the right post.|Hold high on the left to keep X4 out.|Drives right of set.|A left-handed finisher or a strong righty.",
-    "play mirror: swaps sides and hands, and leaves right now, seconds left and the right shot alone " +
-      swapped,
+    "play mirror: swaps sides and hands, and leaves right now, seconds left and the right shot alone " + swapped,
   );
 
   const all = [...clubPlays, ...demoPlays].map((p) => asSaved(p, p.title));
   const mirrored = await t.p.evaluate(async (plays) => {
     const { mirrorPlay } = await import("/play-mirror.js");
-    return plays.map((p) => ({
-      once: mirrorPlay(p).play,
-      twice: mirrorPlay(mirrorPlay(p).play).play,
-    }));
+    return plays.map((p) => ({ once: mirrorPlay(p).play, twice: mirrorPlay(mirrorPlay(p).play).play }));
   }, all);
   const shape = (p) =>
-    JSON.stringify(
-      p.body.steps.map((
-        s,
-      ) => [Object.entries(s.at).sort(), s.ball, s.line, s.shooter]),
-    );
+    JSON.stringify(p.body.steps.map((s) => [Object.entries(s.at).sort(), s.ball, s.line, s.shooter]));
   ok(
     mirrored.every(({ twice }, i) => shape(twice) === shape(all[i])),
     "play mirror: mirroring twice brings every play back to where it started",
   );
-  const byTitle = (title) =>
-    mirrored[all.findIndex((p) => p.title === title)].once;
-  const six = byTitle("6 on 5: 6 in"),
-    one = clubPlays.find((p) => p.title === "6 on 5: 1 in");
+  const byTitle = (title) => mirrored[all.findIndex((p) => p.title === title)].once;
+  const six = byTitle("6 on 5: 6 in"), one = clubPlays.find((p) => p.title === "6 on 5: 1 in");
   ok(
     six.title === one.title &&
-      six.body.steps.every((step, i) =>
-        step.say === one.steps[i].say && step.shooter === one.steps[i].shooter
-      ),
+      six.body.steps.every((step, i) => step.say === one.steps[i].say && step.shooter === one.steps[i].shooter),
     "play mirror: 6 in, mirrored, says word for word what 1 in says",
   );
   const threeThree = byTitle("6 on 5: 3-3 Man-Up").body.steps[0].at;
   ok(
-    threeThree["1"][0] < 100 && threeThree["6"][0] > 620 &&
-      threeThree["3"][0] === 360,
+    threeThree["1"][0] < 100 && threeThree["6"][0] > 620 && threeThree["3"][0] === 360,
     "play mirror: a 3-3 keeps its own numbers, with 1 still on the left wing",
   );
 
-  const mirror = t.p.getByRole("button", { name: "Mirror", exact: true }),
-    cue = t.p.locator("#hand-cue");
+  const mirror = t.p.getByRole("button", { name: "Mirror", exact: true }), cue = t.p.locator("#hand-cue");
   const status = t.p.locator(".play").getByRole("status");
-  ok(
-    await mirror.getAttribute("aria-pressed") === "false" && !await cue.count(),
-    "play mirror: starts as drawn",
-  );
-  await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button", {
-    name: "6",
-    exact: true,
-  }).click();
+  ok(await mirror.getAttribute("aria-pressed") === "false" && !await cue.count(), "play mirror: starts as drawn");
+  await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button", { name: "6", exact: true }).click();
   await t.p.getByRole("button", { name: "Next" }).click();
   await mirror.click();
   ok(
     await mirror.getAttribute("aria-pressed") === "true" &&
-      await t.p.evaluate(() => document.activeElement.textContent) ===
-        "Mirror" &&
+      await t.p.evaluate(() => document.activeElement.textContent) === "Mirror" &&
       await t.p.locator(".play h2").innerText() === "6 on 5: 1 in" &&
-      /Step 2 of 5/.test(await status.innerText()) &&
-      /You're 1: Attack the pocket/.test(await status.innerText()) &&
-      /Mirrored\s*The shot now comes from|Mirrored\s*Shots come from/.test(
-        await cue.innerText(),
-      ),
+      /Step 2 of 5/.test(await status.innerText()) && /You're 1: Attack the pocket/.test(await status.innerText()) &&
+      /Mirrored\s*The shot now comes from|Mirrored\s*Shots come from/.test(await cue.innerText()),
     "play mirror: keeps the step, follows the same player under the new number, and shows the handedness cue",
   );
   await t.p.getByRole("button", { name: "Quiz me" }).click();
@@ -160,19 +117,13 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
   await t.p.getByRole("button", { name: "← Back to play" }).click();
   await mirror.click();
   ok(
-    !await cue.count() &&
-      await t.p.locator(".play h2").innerText() === "6 on 5: 6 in" &&
+    !await cue.count() && await t.p.locator(".play h2").innerText() === "6 on 5: 6 in" &&
       /You're 6/.test(await status.innerText()),
     "play mirror: a second tap goes back",
   );
   await done(t);
 
-  t = await page(
-    browser,
-    base,
-    fixtures({ plays: [wing, sixIn] }),
-    "#plays/demo-wing",
-  );
+  t = await page(browser, base, fixtures({ plays: [wing, sixIn] }), "#plays/demo-wing");
   const tag = t.p.locator("#hand-cue");
   await tag.waitFor();
   const drawn = await tag.innerText();
@@ -193,13 +144,10 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
     buffer: Buffer.from(JSON.stringify({ plays: demoPlays })),
   });
   await t.p.getByText("Saved 6 plays.").waitFor();
-  const saves = t.calls.filter((c) => c.name === "coach_save_play").map((c) =>
-    c.values
-  );
+  const saves = t.calls.filter((c) => c.name === "coach_save_play").map((c) => c.values);
   ok(
     saves.map((s) => s.p_formation).join() === "6v6,6v6,6v5,6v6,6v6,6v6" &&
-      saves.map((s) => s.p_body.lefty_wing === true).join() ===
-        "false,false,false,false,false,true",
+      saves.map((s) => s.p_body.lefty_wing === true).join() === "false,false,false,false,false,true",
     "play mirror: the demo playbook loads from its file, lefty wing tag included",
   );
   const edit = t.p.locator("#play-editor"), title = wing.title;
@@ -208,17 +156,12 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
   const lefty = edit.getByLabel("Best with a left-hander on the right wing");
   const warnY = await edit.locator(".editor-box-warn").getAttribute("y");
   const wasTagged = await lefty.isChecked() &&
-    /Put a left-hander at 5\./.test(
-      await edit.locator("#hand-cue").innerText(),
-    );
+    /Put a left-hander at 5\./.test(await edit.locator("#hand-cue").innerText());
   await edit.getByRole("button", { name: "Mirror L/R" }).click();
   ok(
     wasTagged && warnY === "61" && !await lefty.count() &&
-      /Put a right-hander at 1\./.test(
-        await edit.locator("#hand-cue").innerText(),
-      ) &&
-      await edit.getByLabel("Job for 5").inputValue() ===
-        "Stay wide on the right wing.",
+      /Put a right-hander at 1\./.test(await edit.locator("#hand-cue").innerText()) &&
+      await edit.getByLabel("Job for 5").inputValue() === "Stay wide on the right wing.",
     "play mirror: the editor mirrors the lefty wing, its cue and the jobs, and marks the goal box at the top",
   );
   await edit.getByRole("button", { name: "Undo", exact: true }).click();

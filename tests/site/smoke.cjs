@@ -63,15 +63,8 @@ async function runParts(jobs) {
         run.on("error", reject);
         run.on("close", (code) => {
           process.stdout.write(Buffer.concat(output).toString() + "\n");
-          ok(
-            code === 0,
-            `part ${i + 1} of ${jobs} passed: ${names.join(", ")}`,
-          );
-          if (fs.existsSync(file)) {
-            for (const call of JSON.parse(fs.readFileSync(file, "utf8"))) {
-              calls.push(call);
-            }
-          }
+          ok(code === 0, `part ${i + 1} of ${jobs} passed: ${names.join(", ")}`);
+          if (fs.existsSync(file)) { for (const call of JSON.parse(fs.readFileSync(file, "utf8"))) calls.push(call); }
           resolve();
         });
       })
@@ -86,22 +79,17 @@ async function runParts(jobs) {
   const server = await serve();
   const base = "http://127.0.0.1:" + server.address().port;
   // Redrawing only the changed part of a screen can leave a few pixels one shade off, so pictures redraw it whole.
-  const browser = await chromium.launch({
-    args: SCREENS ? ["--disable-partial-raster"] : [],
-  });
+  const browser = await chromium.launch({ args: SCREENS ? ["--disable-partial-raster"] : [] });
   // Names this branch doesn't have are skipped: the Screens workflow gives main and the pull request the same list.
   const only = process.env.ONLY?.split(",");
-  const chosen = Object.keys(SCENARIOS).filter((name) =>
-    only ? only.includes(name) : jobs === 1 || name === "speed"
-  );
+  const chosen = Object.keys(SCENARIOS).filter((name) => only ? only.includes(name) : jobs === 1 || name === "speed");
   if (only) console.log("Scenarios: " + (chosen.join(", ") || "none"));
   try {
     if (!only) {
       for (const [good, label] of paletteChecks(SITE)) ok(good, label);
-      const backend =
-        fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(
-          /supabaseUrl:\s*"(https:\/\/[^"]+)"/,
-        )[1];
+      const backend = fs.readFileSync(path.join(SITE, "config.js"), "utf8").match(
+        /supabaseUrl:\s*"(https:\/\/[^"]+)"/,
+      )[1];
       await testPasswordRecovery(browser, base, new URL(backend).origin);
       ok(
         true,
@@ -118,9 +106,7 @@ async function runParts(jobs) {
     server.close();
   }
 
-  if (process.env.CALLS) {
-    fs.writeFileSync(process.env.CALLS, JSON.stringify(calls));
-  }
+  if (process.env.CALLS) fs.writeFileSync(process.env.CALLS, JSON.stringify(calls));
   if (!only) checkSchema();
   ok(
     setupSeen.size === 0,
@@ -135,12 +121,7 @@ async function runParts(jobs) {
   ok(
     crowded.size === 0,
     "every screen has one main button at most" +
-      (crowded.size
-        ? ": " +
-          [...crowded].map(([main, name]) => name + " (" + main + ")").join(
-            "; ",
-          )
-        : ""),
+      (crowded.size ? ": " + [...crowded].map(([main, name]) => name + " (" + main + ")").join("; ") : ""),
   );
   ok(
     smallTaps.size === 0,
@@ -161,16 +142,9 @@ async function runParts(jobs) {
   );
   if (process.env.LAYOUT) {
     for (const [problem, seen] of layoutProblems) {
-      console.log(
-        `LAYOUT  ${problem} (${seen.size}: ${
-          [...seen].slice(0, 2).join(", ")
-        })`,
-      );
+      console.log(`LAYOUT  ${problem} (${seen.size}: ${[...seen].slice(0, 2).join(", ")})`);
     }
-    ok(
-      layoutProblems.size === 0,
-      "nothing moves by itself, and every screen holds up with long names and large text",
-    );
+    ok(layoutProblems.size === 0, "nothing moves by itself, and every screen holds up with long names and large text");
   }
 
   if (process.env.AXE) {
@@ -181,9 +155,7 @@ async function runParts(jobs) {
     );
     for (const v of axeFound.values()) {
       console.log(
-        `AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${
-          v.screens === 1 ? "" : "s"
-        })`,
+        `AXE  ${v.impact}  ${v.id}: ${v.help} (on ${v.screens} screen${v.screens === 1 ? "" : "s"})`,
       );
       [...v.nodes].slice(0, 6).forEach((n) => console.log("       " + n));
     }
@@ -196,9 +168,7 @@ async function runParts(jobs) {
   }
   const failures = failureCount();
   console.log(
-    failures
-      ? `\n${failures} SITE CHECK(S) FAILED`
-      : "\nALL SITE CHECKS PASSED",
+    failures ? `\n${failures} SITE CHECK(S) FAILED` : "\nALL SITE CHECKS PASSED",
   );
   process.exit(failures ? 1 : 0);
 })().catch((e) => {

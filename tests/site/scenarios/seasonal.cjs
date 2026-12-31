@@ -7,13 +7,7 @@ const { fixtures, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
-async function openAt(
-  browser,
-  base,
-  iso,
-  over = {},
-  { features = {}, going = 0, hash = "", mine, birthday } = {},
-) {
+async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", mine, birthday } = {}) {
   const now = RealDate.parse(iso);
   let fx;
   globalThis.Date = class extends RealDate {
@@ -45,13 +39,7 @@ async function openAt(
   if (birthday !== undefined) fx.tables.profiles[0].birthday = birthday;
   if (going) {
     fx.tables.practice_signup_counts = [
-      {
-        practice_id: "p-member",
-        field_taken: going,
-        goalie_taken: 0,
-        field_waitlist: 0,
-        goalie_waitlist: 0,
-      },
+      { practice_id: "p-member", field_taken: going, goalie_taken: 0, field_waitlist: 0, goalie_waitlist: 0 },
     ];
   }
   const files = [];
@@ -93,11 +81,9 @@ const trip = (over) => ({
   ...over,
 });
 const roster = (over) => trip({ my_status: "spot", my_cap: 7, ...over });
-const words = async (t, id) =>
-  (await t.p.locator(id).innerText()).replace(/\s+/g, " ").trim();
+const words = async (t, id) => (await t.p.locator(id).innerText()).replace(/\s+/g, " ").trim();
 const subtitle = (t) => t.p.locator(".brand small").textContent();
-const root = (t, name) =>
-  t.p.locator("html").evaluate((el, n) => el.classList.contains(n), name);
+const root = (t, name) => t.p.locator("html").evaluate((el, n) => el.classList.contains(n), name);
 const has = (t, id) => t.p.locator(id).count();
 
 async function testSeasonal({ browser, base }) {
@@ -106,8 +92,7 @@ async function testSeasonal({ browser, base }) {
   // Nothing on: none of it is downloaded.
   let t = await at("2027-03-10T18:00:00Z");
   ok(
-    !t.files.some((f) => f.includes("seasonal")) &&
-      await subtitle(t) === "Team app",
+    !t.files.some((f) => f.includes("seasonal")) && await subtitle(t) === "Team app",
     "seasonal: on an ordinary day none of it is downloaded",
   );
   await done(t);
@@ -115,11 +100,7 @@ async function testSeasonal({ browser, base }) {
   // Every picture seasonal.css names can be drawn, not only fetched.
   const pictures = [
     ...new Set(
-      [
-        ...fs.readFileSync(path.join(SITE, "seasonal.css"), "utf8").matchAll(
-          /url\("([^"]+)"\)/g,
-        ),
-      ].map((m) => m[1]),
+      [...fs.readFileSync(path.join(SITE, "seasonal.css"), "utf8").matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]),
     ),
   ];
   t = await at("2027-06-08T18:00:00Z");
@@ -141,29 +122,18 @@ async function testSeasonal({ browser, base }) {
   // Pride: all of June, Pacific time.
   t = await at("2027-06-01T07:00:00Z", {}, { going: 9 });
   await t.p.locator("html.pride").waitFor({ state: "attached" });
-  const water = await t.p.locator("#p-p-member .filling i").evaluate((el) =>
-    getComputedStyle(el).backgroundImage
-  );
-  ok(
-    water.includes("rainbow-water.svg") && await subtitle(t) === "Happy Pride",
-    "Pride: rainbow water from June 1",
-  );
-  await t.p.locator("#p-p-free").getByRole("button", {
-    name: "Reserve a field spot",
-  }).click();
+  const water = await t.p.locator("#p-p-member .filling i").evaluate((el) => getComputedStyle(el).backgroundImage);
+  ok(water.includes("rainbow-water.svg") && await subtitle(t) === "Happy Pride", "Pride: rainbow water from June 1");
+  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
   const wave = t.p.locator(".just-in > .wave");
   await wave.waitFor();
   ok(
-    (await wave.evaluate((el) => getComputedStyle(el).backgroundImage))
-      .includes("rainbow-wave.svg"),
+    (await wave.evaluate((el) => getComputedStyle(el).backgroundImage)).includes("rainbow-wave.svg"),
     'Pride: the wave on "You\'re in!" is a rainbow',
   );
   await t.p.goto(base + "/#account");
   await t.p.locator("#your-data").waitFor();
-  ok(
-    !await root(t, "pride") && await subtitle(t) === "Team app",
-    "Pride: Account keeps its usual look",
-  );
+  ok(!await root(t, "pride") && await subtitle(t) === "Team app", "Pride: Account keeps its usual look");
   await done(t);
   t = await at("2027-06-01T06:59:00Z");
   ok(!await root(t, "pride"), "Pride: not on May 31");
@@ -176,63 +146,41 @@ async function testSeasonal({ browser, base }) {
   ok(
     await words(t, "#splish-card") ===
         "Splish is Saturday, May 8 Our drag show, 8:00 PM at Oasis. Tickets and info See who's going" &&
-      await t.p.getByRole("link", { name: "Tickets and info" }).getAttribute(
-          "href",
-        ) ===
+      await t.p.getByRole("link", { name: "Tickets and info" }).getAttribute("href") ===
         "https://tickets.test/splish" &&
       !await root(t, "splish") && await subtitle(t) === "Team app",
-    "Splish: three weeks before, a card with the date and the ticket link: " +
-      await words(t, "#splish-card"),
+    "Splish: three weeks before, a card with the date and the ticket link: " + await words(t, "#splish-card"),
   );
-  ok(
-    !await has(t, "#next-club-event"),
-    "Splish: the next event card doesn't repeat it",
-  );
+  ok(!await has(t, "#next-club-event"), "Splish: the next event card doesn't repeat it");
   await done(t);
   t = await at("2027-05-04T18:00:00Z", { clubEvents }, on);
   await t.p.locator("html.splish").waitFor({ state: "attached" });
   ok(
-    /^Splish is Saturday Our/.test(await words(t, "#splish-card")) &&
-      await subtitle(t) === "Splish week",
+    /^Splish is Saturday Our/.test(await words(t, "#splish-card")) && await subtitle(t) === "Splish week",
     "Splish: sequins and the day's name in the week of the show",
   );
-  await t.p.locator("#p-p-free").getByRole("button", {
-    name: "Reserve a field spot",
-  }).click();
+  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
   await t.p.locator(".just-in > .wave").waitFor();
   ok(
-    (await t.p.locator(".just-in > .wave").evaluate((el) =>
-      getComputedStyle(el).backgroundImage
-    ))
+    (await t.p.locator(".just-in > .wave").evaluate((el) => getComputedStyle(el).backgroundImage))
       .includes("curtain.svg"),
     'Splish: a curtain on "You\'re in!"',
   );
   await done(t);
   t = await at("2027-05-08T18:00:00Z", { clubEvents }, on);
   await t.p.locator("#splish-card").waitFor();
-  ok(
-    /^Splish is tonight/.test(await words(t, "#splish-card")),
-    "Splish: tonight",
-  );
+  ok(/^Splish is tonight/.test(await words(t, "#splish-card")), "Splish: tonight");
   await done(t);
   for (
     const [why, iso, event, more] of [
       ["22 days before", "2027-04-16T18:00:00Z", show(), on],
       ["once it is over", "2027-05-09T06:30:00Z", show(), on],
-      [
-        "when it is canceled",
-        "2027-05-04T18:00:00Z",
-        show({ cancelled: true }),
-        on,
-      ],
+      ["when it is canceled", "2027-05-04T18:00:00Z", show({ cancelled: true }), on],
       ["while Club events is off", "2027-05-04T18:00:00Z", show(), {}],
     ]
   ) {
     t = await at(iso, { clubEvents: [event] }, more);
-    ok(
-      !await has(t, "#splish-card") && !await root(t, "splish"),
-      "Splish: nothing " + why,
-    );
+    ok(!await has(t, "#splish-card") && !await root(t, "splish"), "Splish: nothing " + why);
     await done(t);
   }
 
@@ -245,59 +193,41 @@ async function testSeasonal({ browser, base }) {
     await words(t, "#montreal-card") ===
       "Montreal in 16 days You're on the roster. You're wearing cap 7. Pay your tournament fee by July 20. " +
         "Check the expiration date on your passport. Open tournament",
-    "Montreal: someone on the roster sees what is left to do: " +
-      await words(t, "#montreal-card"),
+    "Montreal: someone on the roster sees what is left to do: " + await words(t, "#montreal-card"),
   );
   await done(t);
-  t = await at("2027-07-16T18:00:00Z", {
-    tournaments: [roster({ my_payment: "paid" })],
-  });
+  t = await at("2027-07-16T18:00:00Z", { tournaments: [roster({ my_payment: "paid" })] });
   await t.p.locator("#montreal-card").waitFor();
   ok(
-    !/fee/.test(await words(t, "#montreal-card")) &&
-      await subtitle(t) === "Montreal in 13 days",
+    !/fee/.test(await words(t, "#montreal-card")) && await subtitle(t) === "Montreal in 13 days",
     "Montreal: no fee line once it is paid, and the countdown is in the header for the last two weeks",
   );
   await done(t);
   t = await at("2027-06-10T18:00:00Z", { tournaments: [trip()] });
   await t.p.locator("#montreal-card").waitFor();
   ok(
-    await words(t, "#montreal-card") ===
-      "Montreal in 49 days Answer by June 20 if you want to play. Answer",
+    await words(t, "#montreal-card") === "Montreal in 49 days Answer by June 20 if you want to play. Answer",
     "Montreal: someone who hasn't answered is asked to",
   );
   await done(t);
-  t = await at("2027-07-27T18:00:00Z", {
-    tournaments: [trip({ my_answer: "no", answers_open: false })],
-  });
+  t = await at("2027-07-27T18:00:00Z", { tournaments: [trip({ my_answer: "no", answers_open: false })] });
   await t.p.locator("#montreal-card").waitFor();
   ok(
-    await words(t, "#montreal-card") ===
-        "Allez, Tsunami! IGLA Montreal, July 29 to August 8. Open tournament" &&
+    await words(t, "#montreal-card") === "Allez, Tsunami! IGLA Montreal, July 29 to August 8. Open tournament" &&
       await subtitle(t) === "Bonjour, Montreal" && await root(t, "gate"),
     "Montreal: everyone sees the tournament week",
   );
   await done(t);
   for (
     const [why, iso, one] of [
-      [
-        "for someone who said no",
-        "2027-07-13T18:00:00Z",
-        trip({ my_answer: "no" }),
-      ],
+      ["for someone who said no", "2027-07-13T18:00:00Z", trip({ my_answer: "no" })],
       ["57 days before", "2027-06-02T18:00:00Z", trip()],
       ["the day after", "2027-08-09T18:00:00Z", trip()],
-      [
-        "for a tournament somewhere else",
-        "2027-07-27T18:00:00Z",
-        trip({ name: "Bay Open" }),
-      ],
+      ["for a tournament somewhere else", "2027-07-27T18:00:00Z", trip({ name: "Bay Open" })],
     ]
   ) {
     t = await at(iso, { tournaments: [one] });
-    await t.p.waitForFunction(() =>
-      window.__CALLS.some((c) => c.name === "tournament_calendar")
-    );
+    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "tournament_calendar"));
     await t.p.waitForTimeout(200);
     ok(!await has(t, "#montreal-card"), "Montreal: no card " + why);
     await done(t);
@@ -305,26 +235,16 @@ async function testSeasonal({ browser, base }) {
 
   // Splish and Montreal at once: whichever comes first.
   t = await at("2027-07-13T18:00:00Z", {
-    clubEvents: [
-      show({
-        starts_at: "2027-07-25T03:00:00Z",
-        ends_at: "2027-07-25T06:00:00Z",
-      }),
-    ],
+    clubEvents: [show({ starts_at: "2027-07-25T03:00:00Z", ends_at: "2027-07-25T06:00:00Z" })],
     tournaments: [roster()],
   }, on);
   await t.p.locator("#splish-card").waitFor();
   await t.p.waitForTimeout(200);
-  ok(
-    await has(t, ".seasonal") === 1,
-    "seasonal: one event card at a time, the sooner one",
-  );
+  ok(await has(t, ".seasonal") === 1, "seasonal: one event card at a time, the sooner one");
   await done(t);
 
   // A first practice: a card for the player, and a narwhal on pull to refresh.
-  t = await at("2027-02-10T18:00:00Z", {
-    season: { on: true, milestone: null, recap: null, first: true },
-  });
+  t = await at("2027-02-10T18:00:00Z", { season: { on: true, milestone: null, recap: null, first: true } });
   await t.p.locator("#first-practice").waitFor();
   ok(
     /^You're a narwhal now First practice done\. (See you .+|Sign up for your next one below)\.$/
@@ -350,12 +270,8 @@ async function testSeasonal({ browser, base }) {
     "rings",
   ];
   const look = (x) =>
-    x.p.locator("html").evaluate(
-      (el, all) => all.filter((n) => el.classList.contains(n)).join(),
-      looks,
-    );
-  const bar = (x) =>
-    x.p.locator('meta[name="theme-color"]').first().getAttribute("content");
+    x.p.locator("html").evaluate((el, all) => all.filter((n) => el.classList.contains(n)).join(), looks);
+  const bar = (x) => x.p.locator('meta[name="theme-color"]').first().getAttribute("content");
   for (
     const [iso, name, label] of [
       ["2027-03-22T18:00:00Z", "easter", "Hunky Jesus week"],
@@ -396,20 +312,13 @@ async function testSeasonal({ browser, base }) {
   ) {
     t = await at(iso);
     await t.p.locator("html." + name).waitFor({ state: "attached" });
-    ok(
-      await look(t) === name && await subtitle(t) === label,
-      "holidays: " + label + " on " + iso.slice(0, 10),
-    );
+    ok(await look(t) === name && await subtitle(t) === label, "holidays: " + label + " on " + iso.slice(0, 10));
     if (iso.startsWith("2027-09-26")) {
-      ok(
-        await bar(t) === "#161413",
-        "holidays: the phone's status bar matches the leather",
-      );
+      ok(await bar(t) === "#161413", "holidays: the phone's status bar matches the leather");
       await t.p.goto(base + "/#account");
       await t.p.locator("#your-data").waitFor();
       ok(
-        await look(t) === "" && await bar(t) === "#436e5b" &&
-          await subtitle(t) === "Team app",
+        await look(t) === "" && await bar(t) === "#436e5b" && await subtitle(t) === "Team app",
         "holidays: Account keeps its usual look",
       );
     }
@@ -437,74 +346,46 @@ async function testSeasonal({ browser, base }) {
   ) {
     t = await at(iso);
     await t.p.waitForTimeout(200);
-    ok(
-      await look(t) === "" && await subtitle(t) === "Team app",
-      "holidays: nothing on " + iso.slice(0, 10),
-    );
+    ok(await look(t) === "" && await subtitle(t) === "Team app", "holidays: nothing on " + iso.slice(0, 10));
     await done(t);
   }
   // A big tournament's week keeps its orange header; the name of the day still shows.
   t = await at("2027-10-31T18:00:00Z", {
     tournaments: [
-      trip({
-        name: "Bay Open",
-        starts_on: "2027-11-02",
-        ends_on: "2027-11-04",
-        golden_gate_from: "2027-10-29",
-      }),
+      trip({ name: "Bay Open", starts_on: "2027-11-02", ends_on: "2027-11-04", golden_gate_from: "2027-10-29" }),
     ],
   });
   await t.p.locator("html.gate").waitFor({ state: "attached" });
-  await t.p.waitForFunction(() =>
-    document.querySelector(".brand small").textContent === "Happy Halloween"
-  );
-  ok(
-    await look(t) === "",
-    "holidays: Halloween doesn't darken a tournament week's orange header",
-  );
+  await t.p.waitForFunction(() => document.querySelector(".brand small").textContent === "Happy Halloween");
+  ok(await look(t) === "", "holidays: Halloween doesn't darken a tournament week's orange header");
   await done(t);
 
   // A birthday week: the birthday and the six days before it, Pacific time, for that player only.
-  const born = (birthday, iso, over, more) =>
-    at(iso, over, { ...more, birthday });
+  const born = (birthday, iso, over, more) => at(iso, over, { ...more, birthday });
   const iced = (t) => root(t, "birthday");
   for (
     const [birthday, iso, said] of [
-      [
-        "1990-02-11",
-        "2027-02-05T08:00:00Z",
-        "It's your birthday week Blow out the narwhal and make a wish.",
-      ],
+      ["1990-02-11", "2027-02-05T08:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
       [
         "1990-02-11",
         "2027-02-12T07:59:00Z",
         "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
       ],
-      [
-        "1990-01-03",
-        "2027-12-29T18:00:00Z",
-        "It's your birthday week Blow out the narwhal and make a wish.",
-      ],
+      ["1990-01-03", "2027-12-29T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
       [
         "1992-02-29",
         "2027-02-28T18:00:00Z",
         "Happy birthday, Jamie Please leave the birthday suit in the locker room.",
       ],
-      [
-        "1992-02-29",
-        "2028-02-28T18:00:00Z",
-        "It's your birthday week Blow out the narwhal and make a wish.",
-      ],
+      ["1992-02-29", "2028-02-28T18:00:00Z", "It's your birthday week Blow out the narwhal and make a wish."],
     ]
   ) {
     t = await born(birthday, iso);
     await t.p.locator("#birthday-card").waitFor();
     ok(
       await words(t, "#birthday-card") === said && await iced(t) &&
-        await subtitle(t) ===
-          (said.startsWith("Happy") ? "Happy birthday" : "Birthday week"),
-      "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " +
-        await words(t, "#birthday-card"),
+        await subtitle(t) === (said.startsWith("Happy") ? "Happy birthday" : "Birthday week"),
+      "birthday: born " + birthday + ", on " + iso.slice(0, 10) + ": " + await words(t, "#birthday-card"),
     );
     await done(t);
   }
@@ -517,40 +398,29 @@ async function testSeasonal({ browser, base }) {
   ) {
     t = await born(birthday, iso);
     await t.p.waitForTimeout(200);
-    ok(
-      !await has(t, "#birthday-card") && !await iced(t),
-      "birthday: nothing for " + birthday + " at " + iso,
-    );
+    ok(!await has(t, "#birthday-card") && !await iced(t), "birthday: nothing for " + birthday + " at " + iso);
     await done(t);
   }
   t = await born("1990-06-11", "2027-06-09T18:00:00Z");
   await t.p.locator("#birthday-card").waitFor();
   const drawn = await t.p.evaluate(() =>
-    getComputedStyle(document.querySelector("header.top"), "::after")
-      .backgroundImage +
-    getComputedStyle(document.querySelector("#birthday-card .cake"))
-      .backgroundImage
+    getComputedStyle(document.querySelector("header.top"), "::after").backgroundImage +
+    getComputedStyle(document.querySelector("#birthday-card .cake")).backgroundImage
   );
-  ok(
-    /icing-pride\.svg.*narwhal-cake-pride\.svg/.test(drawn),
-    "birthday: in June the icing and the cake are rainbows",
-  );
+  ok(/icing-pride\.svg.*narwhal-cake-pride\.svg/.test(drawn), "birthday: in June the icing and the cake are rainbows");
   await done(t);
   // A holiday or the show keeps the header, and the card still shows.
   for (
     const [iso, birthday, name, label, over, more] of [
       ["2027-10-29T18:00:00Z", "1990-10-30", "halloween", "Happy Halloween"],
-      ["2027-05-04T18:00:00Z", "1990-05-06", "splish", "Splish week", {
-        clubEvents,
-      }, on],
+      ["2027-05-04T18:00:00Z", "1990-05-06", "splish", "Splish week", { clubEvents }, on],
     ]
   ) {
     t = await born(birthday, iso, over, more);
     await t.p.locator("#birthday-card").waitFor();
     ok(
       await root(t, name) && !await iced(t) && await subtitle(t) === label,
-      "birthday: " + label +
-        " keeps the header, with the birthday card under it",
+      "birthday: " + label + " keeps the header, with the birthday card under it",
     );
     await done(t);
   }
@@ -566,8 +436,7 @@ async function testSeasonal({ browser, base }) {
   t = await at("2027-06-26T18:00:00Z");
   await t.p.locator("html.rings").waitFor({ state: "attached" });
   ok(
-    await tapArt(t) > 10 &&
-      await t.p.locator('.bits[aria-hidden="true"]').count() === 1,
+    await tapArt(t) > 10 && await t.p.locator('.bits[aria-hidden="true"]').count() === 1,
     "holidays: tapping the wedding rings throws confetti, which screen readers skip",
   );
   await t.p.locator(".bits").waitFor({ state: "detached", timeout: 5000 });
@@ -576,116 +445,60 @@ async function testSeasonal({ browser, base }) {
     await t.p.locator(".bits").count() === 0,
     "holidays: it cleans up after itself, and the team name is still a link",
   );
-  ok(
-    await tapArt(t, "reduce") === 0,
-    "holidays: with Reduce Motion on, nothing is thrown",
-  );
+  ok(await tapArt(t, "reduce") === 0, "holidays: with Reduce Motion on, nothing is thrown");
   await done(t);
-  for (
-    const [day, name] of [
-      ["2027-11-20", "trans-day"],
-      ["2027-12-01", "ribbon"],
-      ["2027-03-31", "trans-day"],
-    ]
-  ) {
+  for (const [day, name] of [["2027-11-20", "trans-day"], ["2027-12-01", "ribbon"], ["2027-03-31", "trans-day"]]) {
     t = await at(day + "T18:00:00Z");
     await t.p.locator("html." + name).waitFor({ state: "attached" });
     const thrown = await tapArt(t);
     ok(
       day === "2027-03-31" ? thrown > 10 : thrown === 0,
-      "holidays: " +
-        (thrown
-          ? "confetti for Trans Day of Visibility"
-          : "nothing is thrown on " + day),
+      "holidays: " + (thrown ? "confetti for Trans Day of Visibility" : "nothing is thrown on " + day),
     );
     // The narwhal that comes with pull to refresh is dressed for the week, except on days of remembrance.
     const pull = await t.p.evaluate(() => {
       document.querySelector(".tide").innerHTML = "<i></i>";
-      return getComputedStyle(document.querySelector(".tide i"))
-        .backgroundImage;
+      return getComputedStyle(document.querySelector(".tide i")).backgroundImage;
     });
     ok(
-      day === "2027-03-31"
-        ? pull.includes("narwhal-trans.svg")
-        : !pull.includes("narwhal"),
-      "holidays: pull to refresh on " + day +
-        (pull.includes("narwhal")
-          ? " is a dressed-up narwhal"
-          : " is the wave"),
+      day === "2027-03-31" ? pull.includes("narwhal-trans.svg") : !pull.includes("narwhal"),
+      "holidays: pull to refresh on " + day + (pull.includes("narwhal") ? " is a dressed-up narwhal" : " is the wave"),
     );
     await t.p.locator(".bits").waitFor({ state: "detached", timeout: 5000 });
     await done(t);
   }
   // A full pool in June: a narwhal comes up in it, for the people on the roster.
   const narwhalIn = (x) =>
-    x.p.locator("#p-p-member .filling").evaluate((el) =>
-      getComputedStyle(el, "::after").backgroundImage
-    );
+    x.p.locator("#p-p-member .filling").evaluate((el) => getComputedStyle(el, "::after").backgroundImage);
   t = await at("2027-06-08T18:00:00Z", {}, {
     going: 15,
-    mine: signup("s-in", "p-member", {
-      status: "confirmed",
-      paid_via: "membership",
-      amount_cents: 0,
-    }),
+    mine: signup("s-in", "p-member", { status: "confirmed", paid_via: "membership", amount_cents: 0 }),
   });
   await t.p.locator("html.pride").waitFor({ state: "attached" });
-  ok(
-    (await narwhalIn(t)).includes("narwhal.svg"),
-    "Pride: a full pool has a narwhal in it if you're on the roster",
-  );
+  ok((await narwhalIn(t)).includes("narwhal.svg"), "Pride: a full pool has a narwhal in it if you're on the roster");
   await done(t);
   t = await at("2027-06-08T18:00:00Z", {}, { going: 15 });
   await t.p.locator("html.pride").waitFor({ state: "attached" });
-  ok(
-    await narwhalIn(t) === "none",
-    "Pride: anyone else sees only the full pool",
-  );
+  ok(await narwhalIn(t) === "none", "Pride: anyone else sees only the full pool");
   await done(t);
 
   // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.
   for (
     const [count, picture, title, said] of [
-      [
-        10,
-        "narwhal.svg",
-        "Your 10th practice",
-        "The suit is officially broken in.",
-      ],
+      [10, "narwhal.svg", "Your 10th practice", "The suit is officially broken in."],
       [25, "narwhal-sash.svg", "Your 25th practice", "You've earned a sash."],
-      [
-        50,
-        "narwhal-crown.svg",
-        "Your 50th practice",
-        "Someone get this narwhal a crown.",
-      ],
-      [
-        1000,
-        "narwhal-crown.svg",
-        "Your 1,000th practice",
-        "Icon. Legend. Prune.",
-      ],
-      [
-        1050,
-        "narwhal-crown.svg",
-        "Your 1,050th practice",
-        "Still here. Still gorgeous.",
-      ],
+      [50, "narwhal-crown.svg", "Your 50th practice", "Someone get this narwhal a crown."],
+      [1000, "narwhal-crown.svg", "Your 1,000th practice", "Icon. Legend. Prune."],
+      [1050, "narwhal-crown.svg", "Your 1,050th practice", "Still here. Still gorgeous."],
     ]
   ) {
-    t = await at("2027-08-20T18:00:00Z", {
-      season: { on: true, milestone: 10, lifetime: count, recap: null },
-    });
+    t = await at("2027-08-20T18:00:00Z", { season: { on: true, milestone: 10, lifetime: count, recap: null } });
     await t.p.locator("#milestone-card").waitFor();
-    const drawn = await t.p.locator("#milestone-card .narwhal").evaluate((el) =>
-      getComputedStyle(el).backgroundImage
-    );
+    const drawn = await t.p.locator("#milestone-card .narwhal").evaluate((el) => getComputedStyle(el).backgroundImage);
     ok(
-      await words(t, "#milestone-card") === title + " " + said &&
-        drawn.includes(picture) &&
+      await words(t, "#milestone-card") === title + " " + said && drawn.includes(picture) &&
         !await has(t, ".need.again"),
-      "milestones: a card for a lifetime one: " +
-        await words(t, "#milestone-card"),
+      "milestones: a card for a lifetime one: " + await words(t, "#milestone-card"),
     );
     await done(t);
   }
@@ -696,17 +509,11 @@ async function testSeasonal({ browser, base }) {
   await drag.getByLabel("Drag name (optional)").fill("  Anita Shower ");
   await drag.getByRole("button", { name: "Save drag name" }).click();
   await t.p.getByText("Your drag name is saved.").waitFor();
-  ok(
-    await drag.locator("input").inputValue() === "Anita Shower",
-    "drag names: saved on Account",
-  );
+  ok(await drag.locator("input").inputValue() === "Anita Shower", "drag names: saved on Account");
   await drag.locator("input").fill("");
   await drag.getByRole("button", { name: "Save drag name" }).click();
   await t.p.getByText("Your drag name is cleared.").waitFor();
-  ok(
-    await drag.locator("input").inputValue() === "",
-    "drag names: clearing the box clears it",
-  );
+  ok(await drag.locator("input").inputValue() === "", "drag names: clearing the box clears it");
   await done(t);
   const roster2 = (user_id, display_name, drag_name) => ({
     practice_id: "p-open",
@@ -720,22 +527,12 @@ async function testSeasonal({ browser, base }) {
   });
   t = await at("2027-05-04T18:00:00Z", {
     clubEvents,
-    tables: {
-      practice_roster: [
-        roster2("u-a", "Alex P.", "Anita Shower"),
-        roster2("u-b", "Bo B.", null),
-      ],
-    },
+    tables: { practice_roster: [roster2("u-a", "Alex P.", "Anita Shower"), roster2("u-b", "Bo B.", null)] },
   }, on);
-  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" })
-    .click();
+  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
   await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
-  const names = await t.p.locator("#p-p-open .roster .r span:first-child")
-    .allInnerTexts();
-  ok(
-    names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.",
-    "drag names: next to the real name: " + names.join("|"),
-  );
+  const names = await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts();
+  ok(names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.", "drag names: next to the real name: " + names.join("|"));
   await done(t);
 }
 module.exports = { testSeasonal, openAt, show, trip, roster };
