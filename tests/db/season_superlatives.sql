@@ -1,5 +1,4 @@
 -- Season superlatives: taking part, voting, sharing and leaving (20270105014000).
-\i supabase/migrations/20270105014000_season_superlatives.sql
 begin;
 \set SS_ADMIN f7300000-0000-0000-0000-000000000001
 \set SS_COACH f7300000-0000-0000-0000-000000000002

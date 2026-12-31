@@ -156,7 +156,7 @@ select pg_temp.chk('...and adding or cancelling is in the activity log',
   exists (select 1 from public.activity_log where actor = :'SC_ADMIN'
     and summary = 'Added new.admin@example.com as an admin once they sign up')
   and exists (select 1 from public.activity_log where actor = :'SC_ADMIN'
-    and summary = 'Cancelled staff access waiting for cancel.me@example.com')
+    and summary = 'Canceled staff access waiting for cancel.me@example.com')
   and (select role = 'coach' from public.profiles where id = :'SI_HAS'));
 
 -- Sign-up and confirmation run with nobody signed in, as Supabase Auth runs them.

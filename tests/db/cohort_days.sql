@@ -1,5 +1,4 @@
 -- ---- Cohort days: that cohort only, that cohort first, or no limit (20270104010000) ----
-\i supabase/migrations/20270104010000_cohort_days.sql
 begin;
 \set CD_IN 'fa000000-0000-0000-0000-000000000001'
 \set CD_OUT 'fa000000-0000-0000-0000-000000000002'

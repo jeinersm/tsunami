@@ -1,5 +1,5 @@
 -- ---- Who sees names on rosters (20261229210000) ----
-\i supabase/migrations/20261229210000_roster_privacy.sql
+update public.settings set roster_names = default;
 begin;
 \set RP_NEW 'f5000000-0000-0000-0000-000000000001'
 \set RP_REG 'f5000000-0000-0000-0000-000000000002'

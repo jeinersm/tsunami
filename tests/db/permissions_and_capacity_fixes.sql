@@ -1,39 +1,7 @@
 -- ---- 017: security hardening ------------------------------------------------
 reset role;
 -- New functions start closed, and players can run exactly the functions meant for them.
-select pg_temp.chk('017/024/026/029/030/034: signed-in users can run exactly these TeamUp and app database functions',
-  (select array_agg(p.proname::text order by p.proname collate "C") from pg_proc p
-    where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'))
-  = array[
-    'accept_agreement', 'checkout_status', 'claim_held_spot', 'claim_spot', 'clear_my_discount_code',
-      'coach_account_credit',
-    'coach_activity', 'coach_add_player', 'coach_add_practices', 'coach_attendance_sessions', 'coach_attendance_slots',
-    'coach_attendance_weeks', 'coach_birthdays', 'coach_cancel_staff_invite', 'coach_change_account_credit',
-      'coach_credit_balances', 'coach_discount_codes',
-    'coach_edit_agreement', 'coach_edit_practices', 'coach_end_pause', 'coach_failed_payments', 'coach_grant_credits',
-    'coach_invite', 'coach_invite_staff', 'coach_mark_paid', 'coach_member_credits', 'coach_member_history',
-      'coach_member_note',
-    'coach_members', 'coach_money_checks', 'coach_money_lines', 'coach_money_report', 'coach_owed',
-    'coach_pack_refund_quote', 'coach_pauses', 'coach_problems', 'coach_publish_agreement', 'coach_refund_as_credit',
-    'coach_refund_pack_as_credit', 'coach_refunds_due', 'coach_renewals', 'coach_review_money_problem',
-      'coach_revoke_credits', 'coach_save_discount_code',
-    'coach_save_pause', 'coach_set_blocked', 'coach_set_complimentary', 'coach_set_no_show', 'coach_set_role',
-    'coach_set_staff_note', 'coach_set_tier', 'coach_staff_invites', 'coach_teamup_duplicates', 'coach_teamup_history',
-      'coach_teamup_import',
-    'coach_teamup_import_begin', 'coach_teamup_import_chunk', 'coach_teamup_import_fail', 'coach_teamup_import_publish',
-    'coach_teamup_link', 'coach_teamup_match_registrations', 'coach_teamup_merge', 'coach_teamup_not_same',
-      'coach_teamup_people',
-    'coach_teamup_set_email', 'coach_teamup_summary', 'coach_teamup_sync', 'coach_teamup_unlink', 'coach_usaw_warnings',
-    'coach_waive_owed', 'confirm_my_profile', 'is_admin', 'is_coach', 'is_staff',
-    'my_account_closing', 'my_account_credit', 'my_cancellation_quote', 'my_data', 'my_discount_code', 'my_history',
-    'my_membership', 'my_membership_terms', 'my_owed', 'my_pack', 'my_price',
-    'my_prices', 'my_teamup_history', 'public_schedule', 'remove_push_subscription', 'save_push_subscription',
-    'self_check_in', 'set_card_charge_ok', 'set_my_discount_code', 'staff_check_in', 'staff_checkin_code',
-    'staff_find_players', 'staff_roster', 'staff_set_teams', 'switch_role']);
-select pg_temp.chk('017/029: signed-out visitors can run exactly one database function, the schedule with counts only',
-  (select array_agg(p.proname::text) from pg_proc p where p.pronamespace = 'public'::regnamespace
-    and has_function_privilege('anon', p.oid, 'execute'))
-  = array['public_schedule']);
+-- Exactly which functions players and visitors can run: tests/callable_functions.txt.
 create function public.zz_added_later() returns int language sql as $$ select 1 $$;
 select pg_temp.chk('017: a function added by a later migration is closed to players and visitors until it is granted',
   not has_function_privilege('authenticated', 'public.zz_added_later()', 'execute')
@@ -171,10 +139,10 @@ select pg_temp.chk('...and clearing the link stores no link',
 -- waitlisted player paid on a full list. Taking turns can only be seen with two connections at once; these check that
 -- the functions that hand out a membership practice take the turn first.)
 select pg_temp.chk('019: signing up takes its turn per member and month before counting membership practices',
-  position('public.lock_membership_bucket(' in pg_get_functiondef('public.claim_spot(uuid, text)'::regprocedure))
+  position('pg_advisory_xact_lock(' in pg_get_functiondef('public.claim_spot(uuid, text)'::regprocedure))
     between 1 and position('public.pricing_for(' in pg_get_functiondef('public.claim_spot(uuid, text)'::regprocedure)));
 select pg_temp.chk('...and so does an automatic waitlist promotion',
-  position('public.lock_membership_bucket(' in pg_get_functiondef('public.promote_waitlist(uuid)'::regprocedure))
+  position('pg_advisory_xact_lock(' in pg_get_functiondef('public.promote_waitlist(uuid)'::regprocedure))
     between 1 and position('public.pricing_for(' in pg_get_functiondef('public.promote_waitlist(uuid)'::regprocedure)));
 select pg_temp.chk('...and players cannot call the turn-taking function directly',
   not has_function_privilege('authenticated', 'public.lock_membership_bucket(uuid, timestamptz)', 'execute')

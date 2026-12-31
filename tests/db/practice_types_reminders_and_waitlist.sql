@@ -1,5 +1,4 @@
 -- ---- What kind of practice it is (20261231100000) ----
-\i supabase/migrations/20261231100000_practice_types.sql
 begin;
 \set PT_P 'f9000000-0000-0000-0000-000000000001'
 \set PT_COACH 'f9000000-0000-0000-0000-000000000002'
@@ -40,7 +39,6 @@ select pg_temp.chk('types: the activity log says who set them', exists (select 1
 rollback;
 
 -- ---- Reminders before practice (20261231110000) ----
-\i supabase/migrations/20261231110000_practice_reminders.sql
 begin;
 \set PR_A 'f9100000-0000-0000-0000-000000000001'
 \set PR_B 'f9100000-0000-0000-0000-000000000002'
@@ -106,7 +104,6 @@ select pg_temp.chk('reminders: closing an account clears the choice',
 rollback;
 
 -- ---- Faster waitlist offers close to the start (20261231120000) ----
-\i supabase/migrations/20261231120000_faster_waitlist.sql
 begin;
 \set FW_1 'f9200000-0000-0000-0000-000000000001'
 \set FW_2 'f9200000-0000-0000-0000-000000000002'

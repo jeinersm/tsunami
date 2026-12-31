@@ -1,4 +1,3 @@
-\i supabase/migrations/20270106021000_tournament_first_games.sql
 
 begin;
 select gen_random_uuid() as fg_coach, gen_random_uuid() as fg_in, gen_random_uuid() as fg_out,

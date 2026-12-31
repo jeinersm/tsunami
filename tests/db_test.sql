@@ -1,7 +1,8 @@
 -- Local database regression suite with a stub of Supabase auth.
 -- Usage (from the repo root): createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql   (see README,
 -- "Testing")
--- Run these areas in order. Some check a historical schema before a later migration replaces it.
+-- Run these areas in order: later ones use what earlier ones leave behind. bootstrap.sql loads every migration first,
+-- so each check is about the rules as they are now.
 
 \ir db/bootstrap.sql
 \ir db/signups_and_capacity.sql
@@ -46,7 +47,6 @@
 \ir db/suspensions.sql
 
 -- ---- The reason for a block is for coaches (20261229235000) ----
-\i supabase/migrations/20261229235000_block_reason_for_coaches.sql
 begin;
 \set BR_P 'f8000000-0000-0000-0000-000000000001'
 \set BR_ADMIN 'f8000000-0000-0000-0000-000000000002'
@@ -87,7 +87,6 @@ rollback;
 \ir db/tournament_individual_entry.sql
 
 -- ---- my_season() says when someone has just been to their first practice (20261230020500) ----
-\i supabase/migrations/20261230020500_first_practice.sql
 \ir db/first_practice.sql
 
 \ir db/tournament_team_cost.sql
@@ -95,22 +94,18 @@ rollback;
 \ir db/practice_types_reminders_and_waitlist.sql
 
 -- ---- Drag names, on rosters in the week of Splish (20261231130000) ----
-\i supabase/migrations/20261231130000_drag_names.sql
 \ir db/drag_names.sql
 
 -- ---- my_season() says when someone reaches a lifetime milestone (20261231131000) ----
-\i supabase/migrations/20261231131000_lifetime_milestones.sql
 \ir db/lifetime_milestones.sql
 
 \ir db/tournament_payment_hold_release.sql
 \ir db/pool_closure_checklist.sql
 
 -- ---- Staff check-in marks first-timers (20270101050000) ----
-\i supabase/migrations/20270101050000_checkin_first_practice.sql
 \ir db/checkin_first_practice.sql
 
 -- ---- Health notes only around practice time (20270101060000) ----
-\i supabase/migrations/20270101060000_health_notes_practice_window.sql
 \ir db/health_notes_window.sql
 
 \ir db/access_log.sql
@@ -135,7 +130,6 @@ rollback;
 \ir db/bug_hunt_fixes.sql
 
 -- ---- Pronouns on practice rosters, by choice (20270105010000) ----
-\i supabase/migrations/20270105010000_pronouns_on_rosters.sql
 \ir db/pronouns_on_rosters.sql
 
 \ir db/member_feedback.sql
@@ -145,11 +139,9 @@ rollback;
 \ir db/award_jar.sql
 
 -- ---- Fixes from the second bug hunt (20270105017000) ----
-\i supabase/migrations/20270105017000_second_bug_hunt_fixes.sql
 \ir db/second_bug_hunt.sql
 
 -- ---- Fixes from the third bug hunt (20270105018000) ----
-\i supabase/migrations/20270105018000_third_bug_hunt_fixes.sql
 \ir db/third_bug_hunt.sql
 
 \ir db/award_jar_history.sql
@@ -167,10 +159,8 @@ rollback;
 \ir db/season_plan.sql
 
 -- ---- A good-neighbor note on a practice (20270106011000) ----
-\i supabase/migrations/20270106011000_neighbor_note.sql
 \ir db/neighbor_note.sql
 
-\i supabase/migrations/20270106012000_hundredth_practice_cap.sql
 
 \ir db/after_practice.sql
 
@@ -181,13 +171,10 @@ rollback;
 \ir db/tournament_first_games.sql
 
 -- ---- New-name day (20270106022000) ----
-\i supabase/migrations/20270106022000_new_name.sql
 \ir db/new_name.sql
 
-\i supabase/migrations/20270106023000_emergency_contact_note.sql
 \ir db/emergency_note.sql
 
-\i supabase/migrations/20270106024000_fifth_bug_hunt_fixes.sql
 \ir db/fifth_bug_hunt.sql
 
 \ir db/remove_hundredth_cap.sql

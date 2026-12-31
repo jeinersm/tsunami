@@ -1,5 +1,4 @@
 -- ---- Injured players and socials (20270106231000) ----
-\i supabase/migrations/20270106231000_injured_socials.sql
 begin;
 \set SO_COACH 'd5000000-0000-0000-0000-000000000001'
 \set SO_A 'd5000000-0000-0000-0000-000000000002'

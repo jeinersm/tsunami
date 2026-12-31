@@ -73,8 +73,8 @@ select pg_temp.fails('tournaments: visitors cannot ask for the calendar',
   'select * from public.tournament_calendar()', 'permission denied', 'anon');
 select pg_temp.chk('tournaments: visitors cannot execute saves',
   not has_function_privilege('anon',
-    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer,date)',
-    'execute'));
+    'public.coach_save_tournament(text,date,date,uuid,text,integer,date,date,boolean,integer,integer,integer,date,'
+      'boolean,integer)', 'execute'));
 rollback;
 
 -- Tournament rosters (20261228120000).

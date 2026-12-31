@@ -1,5 +1,4 @@
 
-\i supabase/migrations/20261221070000_late_payment_for_cancelled_booking.sql
 
 begin;
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap)
@@ -102,7 +101,6 @@ select pg_temp.chk('payment of an owed signup reconciles credit before recording
 rollback;
 
 
-\i supabase/migrations/20261221071000_claim_respects_waitlist.sql
 
 begin;
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)
@@ -139,7 +137,6 @@ select pg_temp.chk('a new claim does not take a lapsed hold''s spot ahead of the
   :'wl_new' = 'waitlist' and (select status='pending' from public.signups where id=:'wl_waiting2'));
 rollback;
 
-\i supabase/migrations/20261221090000_credit_on_covered_holds_and_discounts.sql
 
 -- Found by the generated booking sequences: account credit on a hold that a new membership then covers, and a
 -- discount paid partly or wholly with account credit.
@@ -188,7 +185,6 @@ select pg_temp.chk('a discounted booking paid wholly with account credit keeps i
   and public.code_uses(:'DCODE')=2);
 rollback;
 
-\i supabase/migrations/20261221095000_usaw_warning_no_trial.sql
 
 begin;
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)

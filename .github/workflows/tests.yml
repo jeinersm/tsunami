@@ -100,6 +100,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 tests/check_actions_pinned.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/actions.log"
 
+      - name: Test Safari fallback results
+        if: matrix.suite == 'database'
+        run: python3 -m unittest discover -s tests -p test_safari_ci.py
+
       - name: Check new SQL keeps lines to 120 characters
         if: matrix.suite == 'database'
         run: python3 tests/check_sql_lines.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/sql-lines.log"

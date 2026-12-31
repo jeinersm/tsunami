@@ -1,7 +1,4 @@
 -- ---- Late payment notices (20261229170000) ----
-\i supabase/migrations/20261229170000_late_payment_notices.sql
-\i supabase/migrations/20261229180000_audit_concurrency_accounting_and_roles.sql
-\i supabase/migrations/20261229190000_audit_pass3_to_6_fixes.sql
 begin;
 \set LN_P 'f4000000-0000-0000-0000-000000000001'
 \set LN_S 'f4000000-0000-0000-0000-000000000002'
@@ -36,4 +33,3 @@ select pg_temp.chk('late notices: a failed payment''s notice arriving after it w
   and not exists (select 1 from public.email_outbox where user_id = :'LN_P'));
 rollback;
 
-\i supabase/migrations/20261229200000_us_english_copy_sweep.sql

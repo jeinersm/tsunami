@@ -108,6 +108,33 @@ with no differences. A failed run with no issue means it couldn't check: read it
   must change it there too.
 - **"Production runs Postgres ...":** Supabase upgraded the database. Raise the Postgres image in `drift.yml` to match.
 
+## Combining the migrations
+
+`scripts/combine_migrations.py` turns every migration into one file that builds the same database, so a new project and
+every test run load one file. It compares the two databases object by object, along with the rows the migrations add, and
+stops if anything differs. The combined file takes the version of the newest migration it replaces. A database that has
+them all therefore counts it as applied, and the deploy can never run it there.
+
+The one thing to change on a live database is Supabase's list of applied migrations, which still has the old versions.
+`scripts/combined_history.sql` (written by the script) shortens it. It touches nothing else, refuses a list that isn't
+exactly the one combined, and keeps the old list in `supabase_migrations.before_combining`. Until the list and `main`
+match, deploys stop before changing anything, in either order.
+
+1. Merge or hold every other pull request with a migration. On a branch from the newest `main`, run
+   `python3 scripts/combine_migrations.py --replace`, then the test suites, and open the pull request.
+2. Check that last night's backup and drift check passed, and that no Deploy to production run is going.
+3. Run `scripts/combined_history.sql` in staging's SQL editor. It ends with one row, the combined version.
+4. Run it in production's SQL editor. Then merge the pull request straight away. Its Deploy to production run should
+   list no migrations to apply and pass.
+5. Start **Database drift check** by hand, for staging and then for production. Each should find no differences. That
+   compares the real database with one built from the combined file.
+
+If step 3 or 4 stops with "Nothing was changed", a migration was deployed after the file was made: go back to step 1. To
+undo, run the lines at the end of `combined_history.sql` on both databases and revert the pull request.
+
+A backup made before step 4 still holds the full list. After restoring one, run `combined_history.sql` on the restored
+database before the next deploy.
+
 ## Alerts
 
 Two checks watch the app:

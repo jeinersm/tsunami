@@ -79,8 +79,9 @@ formatted. Text players read stays one unbroken string, even past 120 characters
 `python3 scripts/list_messages.py --check` holds the site's messages to the list in `docs/messages.md`.
 
 `python3 tests/check_sql_lines.py` holds SQL to the same 120 characters: every migration newer than
-`20261222100000` (older ones are applied history and are never edited), and the SQL suite in `tests/db_test.sql` and `tests/db/`. Postgres joins string literals that are
-separated by a line break, so a long message can be split across lines without changing it.
+`LAST_EXEMPT` in that file (older ones are applied history and are never edited), and the SQL suite in
+`tests/db_test.sql` and `tests/db/`. Postgres joins string literals that are separated by a line
+break, so a long message can be split across lines without changing it.
 
 ```bash
 deno task test:functions
@@ -175,9 +176,9 @@ iPhone simulator. It uses the browser suite's fake database and a stand-in for S
 attached to the run. Appium does the tapping. On a Mac with Xcode, do what the workflow's steps do: start an iPhone, run
 `npm ci` in `tests/site/iphone`, then `node tests/site/safari.cjs`. Without a Mac, `DRIVER=chromedriver` runs the same
 journeys in Chromium. It runs after each merge that touches the site and every night, not on pull requests. For a change
-Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). It asks
-for an Intel Mac first, which is slow but nearly always free, and for an Apple-chip one only if that gave no answer. If
-neither did, the result job passes and says "Not tested".
+Safari might treat differently, start it on the branch first (Actions, iPhone Safari, Run workflow). That run links to
+each Mac attempt and its pictures. Safari tries Intel first, then an Apple-chip Mac if Intel could not finish. A failed
+test fails the result. If GitHub cannot assign either Mac, the result says "Not tested."
 
 **Errors from phones** (`tests/site/app-errors.cjs`, part of the browser suite): `site/errors.js` sends an error in the
 app's own code once, without the player's sign-in, and ignores lost connections and browser extensions. Only a published
