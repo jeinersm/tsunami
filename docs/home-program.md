@@ -81,6 +81,9 @@ today, the ski trip or their ski plan, an easier class the day after something h
 weeks in the last 21 days, this week's ski class, and then today's class. Someone who has logged nothing gets Tea Dance,
 which has no jumping. The order is judgment too.
 
+The card on Training starts with "Train at home:", because people there haven't opened Train at home yet and a name like
+Bunny Slope doesn't say what it is (a tester's feedback, December 30, 2026). The Classes tab leaves that out.
+
 Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class) or `#at-home/2-b` (week 2, second session).
 
 After week 12 someone can start again. Sessions they did before keep counting for badges, and the new ones carry a round

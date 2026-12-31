@@ -47,10 +47,13 @@ export function planAhead(now, saved) {
 /** @typedef {{ lead: string, title: string, why: string, light: string, pic: string, to: string, go: string,
  *   cls?: string }} Pick */
 /** @param {string} now @param {import("./home-log.js").Saved} saved @param {{ pool?: Pool, program?: boolean }} [more]
- * program: they may be sent to the 12-week program too, and not only to a class. @returns {Pick} */
+ * program: this is the card on Training. It can also suggest the 12-week program, and it says that these are workouts to
+ * do at home, because nothing around it does. @returns {Pick} */
 export function pickToday(now, saved, { pool = {}, program = false } = {}) {
+  /** @param {string} lead */
+  const home = (lead) => program ? "Train at home: " + lead[0].toLowerCase() + lead.slice(1) : lead;
   /** @param {string} id @param {string} [why] @param {string} [lead] */
-  const cls = (id, why, lead = "Today's class") => {
+  const cls = (id, why, lead = home("Today's class")) => {
     const c = /** @type {any} */ (classById(id));
     return {
       lead,
@@ -59,7 +62,7 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
       light: c.light,
       pic: c.id,
       to: "#at-home/" + c.id,
-      go: "Open " + c.name,
+      go: !program ? "Open " + c.name : id === "apres" ? "Open the stretch" : "Open the home workout",
       cls: c.id,
     };
   };
@@ -75,13 +78,13 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
       go: pool.ahead.event ? "See the details" : "See your practice",
     };
   }
-  const more = "If you want more", did = saved.log.filter((e) => e.on === now).at(-1);
+  const more = home("If you want more"), did = saved.log.filter((e) => e.on === now).at(-1);
   if (did?.class === "apres") return cls("apres", "Done for today. See you tomorrow.", more);
   if (did) return cls("apres", "You did " + did.title + " today. If you feel stiff, finish with this.", more);
   if (pool.today) return cls("apres", "You had practice today. If you feel stiff, finish with this.", more);
 
   const trip = nextTrip(now, saved.trip), days = trip ? daysBetween(now, trip.start) : NaN;
-  if (days <= 0) return cls("apres", "Legs up. You skied today.");
+  if (days <= 0) return cls("apres", "Legs up. You skied today.", "A stretch for after skiing");
   const planned = planAhead(now, saved).find((p) => p.on === now);
   if (planned) return cls(planned.id, "From your ski plan.");
   if (days <= PLAN_DAYS) return cls("apres", "A rest day in your ski plan. Stretch if you feel like it.", more);
@@ -93,18 +96,19 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
   if (program && next && saved.log.some((e) => e.week && daysBetween(e.on, now) <= 21)) {
     const day = DAYS[next.day];
     return {
-      lead: "Next in your 12 weeks",
+      lead: home("Next in your 12 weeks"),
       title: day.title,
       why: "Week " + next.week + ". " + day.about,
       light: "teal",
       pic: "program",
       to: "#at-home/" + next.week + "-" + next.day,
-      go: "Open the workout",
+      go: "Open the home workout",
     };
   }
   const team = trip?.team && teamClass(now, trip.start);
   if (team && !saved.log.some((e) => e.class === team.id && weekOf(e.on) === weekOf(now))) {
-    return cls(team.id, "Everyone going on the ski trip is doing this one.", "This week's ski class");
+    const why = "A home workout to get ready for the ski trip. Everyone going is doing it.";
+    return cls(team.id, why, home("This week's ski class"));
   }
   return cls(saved.log.length ? pick.id : "tea");
 }
@@ -142,10 +146,10 @@ export function trainTogether(now, start) {
     h("h4", { text: "Train for it together" }),
     h("p", {
       text: team
-        ? "Everyone going does the same class each week. This week it's " + team.name + ", " + classMinutes(team) +
-          " minutes at home."
+        ? "Everyone going does the same home workout each week. This week it's " + team.name + ", " +
+          classMinutes(team) + " minutes."
         : days > 3
-        ? plural(days, "day") + " to go. Do a ski class every other day until you leave."
+        ? plural(days, "day") + " to go. Do a ski workout at home every other day until you leave."
         : days > 0
         ? "It's too close to train hard now. Stretch, sleep and arrive with fresh legs."
         : "Do Après in the evening, and stop for the day while your legs still feel good.",
@@ -165,7 +169,8 @@ export function trainTogether(now, start) {
           onclick: (e) =>
             share(
               e.currentTarget,
-              "I'm doing " + (team ? team.name : "a ski class") + " to get ready for the ski trip. Do it with me?",
+              "I'm doing " + (team ? team.name + ", a home workout" : "a home workout") +
+                " to get ready for the ski trip. Do it with me?",
               team ? team.id : "classes",
             ),
         })
