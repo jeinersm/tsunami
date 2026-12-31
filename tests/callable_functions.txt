@@ -336,3 +336,6 @@ public.first_practice_hellos(uuid[]) | authenticated | own
 public.set_my_birthday_hat(boolean) | authenticated | own
 public.tell_first_practice(uuid,boolean) | authenticated | own
 public.bless_newcomer(uuid) | authenticated | own
+public.teamup_signup_url() | anon | public
+public.coach_spots_here() | authenticated | admin
+public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own

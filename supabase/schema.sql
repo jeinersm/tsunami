@@ -2782,6 +2782,7 @@ declare me uuid := auth.uid(); given uuid;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   perform public.require_feature('comeback_practice', 'Free practices');
+  perform public.refuse_if_teamup_signups();
   -- Two taps at once: the second waits here, then finds the first one's row.
   perform pg_advisory_xact_lock(hashtextextended('tsunami.comeback:' || me, 0));
   if public.comeback_last_on(me) is null then
@@ -2912,6 +2913,7 @@ CREATE FUNCTION public.claim_held_spot(p_signup uuid) RETURNS public.signups
 declare s public.signups; pr public.practices; st public.settings; v_practice uuid; price jsonb; owed text;
 begin
   perform public.refuse_if_bookings_paused();
+  perform public.refuse_if_teamup_signups();
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   select practice_id into v_practice from public.signups where id = p_signup and user_id = auth.uid();
   if not found then raise exception 'Signup not found.'; end if;
@@ -2957,6 +2959,7 @@ CREATE FUNCTION public.claim_open_spot(p_signup uuid) RETURNS public.signups
 declare s public.signups; pr public.practices; st public.settings; v_practice uuid; price jsonb; owed text; cap int;
 begin
   perform public.refuse_if_bookings_paused();
+  perform public.refuse_if_teamup_signups();
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   select practice_id into v_practice from public.signups where id = p_signup and user_id = auth.uid();
   if not found then raise exception 'Signup not found.'; end if;
@@ -3010,6 +3013,7 @@ declare me public.profiles; pr public.practices; st public.settings; cap int; pr
         bucket bigint;
 begin
   perform public.refuse_if_bookings_paused();
+  perform public.refuse_if_teamup_signups();
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   if p_role not in ('field', 'goalie') then raise exception 'Pick field or goalie.'; end if;
   select * into me from public.profiles where id = auth.uid();
@@ -3599,6 +3603,9 @@ begin
   select * into pr from public.practices where id = p_practice for update;
   if not found then raise exception 'Practice not found.'; end if;
   if pr.cancelled then raise exception 'This was canceled.'; end if;
+  if pr.starts_at > (select st1.teamup_signups_at from public.settings st1 where st1.id = 1) then
+    raise exception 'Practice signups are in TeamUp right now, so add them there.';
+  end if;
   if now() < public.checkin_opens(pr.starts_at) then
     raise exception '%', 'Check-in has not opened yet (30 minutes before the start). '
       || case when public.is_admin() then 'Use Invite so they can sign up themselves.'
@@ -4617,6 +4624,7 @@ CREATE FUNCTION public.coach_invite(p_practice uuid, p_email text) RETURNS text
 declare p public.profiles;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  perform public.refuse_if_teamup_signups();
   select * into p from public.profiles where lower(email) = lower(trim(p_email));
   if not found then raise exception 'No account with that email yet. Ask them to sign up first.'; end if;
   if not exists (select 1 from public.practices where id = p_practice) then raise exception 'Practice not found.'; end if;
@@ -4655,8 +4663,10 @@ begin
   select nullif(btrim(h.first_name), '') into host from public.profiles h
     where h.id = i.host_id and h.closed_at is null;
   perform public.queue_email(p_user, 'new_player', 'You''re invited: ' || public.session_label(p_practice),
-    'You can book this practice now. The invitation doesn''t hold a spot, so book soon.' || chr(10) || chr(10)
-      || 'Book here: ' || address || '/#practice-' || p_practice || chr(10) || chr(10)
+    coalesce('Sign up for this practice in TeamUp. The invitation doesn''t hold a spot, so sign up soon.'
+        || chr(10) || chr(10) || 'Sign up here: ' || public.teamup_signup_url(),
+      'You can book this practice now. The invitation doesn''t hold a spot, so book soon.' || chr(10) || chr(10)
+        || 'Book here: ' || address || '/#practice-' || p_practice) || chr(10) || chr(10)
       || coalesce('Your host is ' || host || '. They''ll look out for you at practice.' || chr(10) || chr(10), '')
       || 'Can''t make it? Ignore this and we''ll invite you to another one.', p_practice);
 end;
@@ -7711,6 +7721,50 @@ end;
 $_$;
 
 --
+-- Name: coach_set_teamup_signups(boolean, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_teamup_signups(p_on boolean, p_url text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare st public.settings; url text := nullif(btrim(coalesce(p_url, '')), ''); practice uuid;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select * into st from public.settings where id = 1 for update;
+  if p_on is null then raise exception 'Choose on or off.'; end if;
+  if not p_on and st.teamup_signups_at is null then raise exception 'People already sign up for practices here.'; end if;
+  if p_on and url is null then raise exception 'Add the TeamUp address people sign up at.'; end if;
+  if p_on and (url !~ '^https://[^[:space:]]+$' or char_length(url) > 300) then
+    raise exception 'Copy the whole TeamUp address. It starts with https://.';
+  end if;
+  perform set_config('tsunami.teamup_switch', 'on', true);
+  if p_on then
+    update public.settings set teamup_signups_at = coalesce(st.teamup_signups_at, now()), teamup_url = url,
+      teamup_signups_by = (select auth.uid()) where id = 1;
+  else
+    update public.settings set teamup_signups_at = null, teamup_signups_by = null where id = 1;
+  end if;
+  perform set_config('tsunami.teamup_switch', '', true);
+  perform public.log_action((select auth.uid()), 'teamup_signups', null, null,
+    case when not p_on then 'Practice signups are back in the app'
+      when st.teamup_signups_at is null then 'Practice signups moved to TeamUp: ' || url
+      else 'Changed the TeamUp address: ' || url end);
+  if not p_on then
+    -- Spots that opened meanwhile go to whoever is still waiting.
+    for practice in
+      select p.id from public.practices p where not p.cancelled and p.starts_at > now()
+        and exists (select 1 from public.signups w where w.practice_id = p.id and w.status = 'waitlist')
+      order by p.id
+    loop
+      perform public.promote_waitlist(practice);
+    end loop;
+  end if;
+  return jsonb_build_object('on', p_on);
+end;
+$_$;
+
+--
 -- Name: coach_set_tier(uuid, uuid, date, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7894,6 +7948,25 @@ begin
       from public.tournament_players p join public.tournaments t on t.id = p.tournament_id
       where p.user_id = p_user and p.answer = 'in' and t.starts_on >= public.pacific_today()
         and (p_until is null or t.starts_on <= p_until)), '[]'::jsonb));
+end;
+$$;
+
+--
+-- Name: coach_spots_here(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_spots_here() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return (select jsonb_build_object(
+      'spots', count(*) filter (where s.status = 'confirmed'),
+      'waiting', count(*) filter (where s.status = 'waitlist'),
+      'practices', count(distinct s.practice_id))
+    from public.signups s join public.practices p on p.id = s.practice_id
+    where not p.cancelled and p.ends_at > now() and not s.from_teamup and s.status in ('confirmed', 'waitlist'));
 end;
 $$;
 
@@ -10975,6 +11048,25 @@ end;
 $$;
 
 --
+-- Name: guard_teamup_signups(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_teamup_signups() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  if (new.teamup_signups_at, new.teamup_signups_by, new.teamup_url)
+       is distinct from (old.teamup_signups_at, old.teamup_signups_by, old.teamup_url)
+     and (select auth.uid()) is not null
+     and coalesce(current_setting('tsunami.teamup_switch', true), '') <> 'on' then
+    raise exception 'Use "Practice signups in TeamUp" in Club tools, Setup.';
+  end if;
+  return new;
+end;
+$$;
+
+--
 -- Name: handle_new_user(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11276,6 +11368,7 @@ CREATE FUNCTION public.join_problem(p_user uuid, p_practice uuid) RETURNS text
 declare pr public.practices; t public.tiers; coach boolean; invited boolean; missing text; names text; owed text;
   dropins jsonb;
 begin
+  if public.teamup_signup_url() is not null then return public.teamup_signup_message(); end if;
   select * into pr from public.practices where id = p_practice;
   t := public.tier_of(p_user, pr.starts_at);
   if t.id is not null and not t.can_sign_up then return 'Your account cannot sign up right now. Contact the board.';
@@ -11890,6 +11983,8 @@ begin
   select * into pl from public.plans where id = p_plan;
   if public.is_under_18(p_user) then
     problem := public.under_18_message();
+  elsif public.teamup_signup_url() is not null then
+    problem := public.teamup_checkout_problem('membership', null);
   elsif pl.id is null or not pl.active or pl.billing = 'coach' then
     problem := 'That plan is not available.';
   else
@@ -13393,6 +13488,7 @@ CREATE FUNCTION public.pack_problem(p_user uuid) RETURNS text
     SET search_path TO 'public'
     AS $$
   select case when public.is_under_18(p_user) then public.under_18_message()
+              when public.teamup_signup_url() is not null then public.teamup_checkout_problem('pack', null)
               when not (select pack_on_sale from public.settings) then 'The bootcamp pack is not on sale right now.'
               when not public.bootcamp_scheduled() then 'The bootcamp pack goes on sale when a bootcamp is scheduled.'
               else public.pack_owned(p_user) end;
@@ -14365,7 +14461,7 @@ CREATE FUNCTION public.promote_waitlist(p_practice uuid) RETURNS void
 declare pr public.practices; st public.settings; r text; cap int; w public.signups; price jsonb; auto boolean;
         until_ timestamptz; label text; bucket bigint; first_come boolean; closing timestamptz;
 begin
-  if public.bookings_paused_message() is not null then return; end if;
+  if public.bookings_paused_message() is not null or public.teamup_signup_url() is not null then return; end if;
   select * into pr from public.practices where id = p_practice for update;   -- one change to this list at a time
   if not found or pr.cancelled or pr.starts_at <= now() then return; end if;
   for bucket in
@@ -14791,7 +14887,7 @@ CREATE FUNCTION public.queue_host_questions() RETURNS integer
     AS $$
 declare r record; n int := 0; url text;
 begin
-  if not public.feature_enabled('waitlist_intake') then return 0; end if;
+  if not public.feature_enabled('waitlist_intake') or public.teamup_signup_url() is not null then return 0; end if;
   select st.site_url into url from public.settings st where st.id = 1;
   for r in
     select i.user_id, i.host_id from public.player_intros i
@@ -14829,6 +14925,7 @@ CREATE FUNCTION public.queue_membership_reminders() RETURNS integer
 declare r record; n int := 0; url text;
   ends text;
 begin
+  if public.teamup_signup_url() is not null then return 0; end if;
   select site_url into url from public.settings;
   -- 005: memberships that do not renew by itself (TeamUp, the annual plan), 14 days before they end.
   for r in
@@ -15605,6 +15702,34 @@ end;
 $$;
 
 --
+-- Name: refuse_if_teamup_signups(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.refuse_if_teamup_signups() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare msg text := public.teamup_signup_message();
+begin
+  if msg is not null then raise exception '%', msg; end if;
+end;
+$$;
+
+--
+-- Name: refuse_teamup_checkout(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.refuse_teamup_checkout(p_kind text, p_booking uuid) RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare msg text := public.teamup_checkout_problem(p_kind, p_booking);
+begin
+  if msg is not null then raise exception '%', msg; end if;
+end;
+$$;
+
+--
 -- Name: refuse_tier_changes_when_off(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16139,6 +16264,7 @@ declare
   checkout_amount int;
 begin
   perform public.refuse_if_bookings_paused();
+  perform public.refuse_teamup_checkout(p_kind, p_booking);
   if p_kind = 'practice' then
     select user_id into owner_id from public.signups where id = p_booking;
   elsif p_kind = 'pack' then
@@ -16253,6 +16379,7 @@ CREATE FUNCTION public.reserve_recurring_checkout(p_user uuid, p_plan uuid, p_te
 declare checkout public.recurring_checkouts; terms jsonb;
 begin
   perform public.refuse_if_bookings_paused();
+  perform public.refuse_teamup_checkout('membership', null);
   perform public.lock_recurring_checkout(p_user);
   select * into checkout from public.recurring_checkouts where user_id = p_user;
   if found and checkout.id is distinct from p_replace then
@@ -18552,6 +18679,7 @@ CREATE FUNCTION public.start_pack_purchase(p_user uuid) RETURNS jsonb
 declare pp public.pack_purchases; st public.settings; problem text; take int;
 begin
   perform public.refuse_if_bookings_paused();
+  perform public.refuse_teamup_checkout('pack', null);
   perform public.lock_account_credit(p_user);
   select * into st from public.settings;
 
@@ -18836,6 +18964,23 @@ $$;
 COMMENT ON FUNCTION public.team_news_feed() IS 'Returns non-expired club announcements for signed-in members.';
 
 --
+-- Name: teamup_checkout_problem(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.teamup_checkout_problem(p_kind text, p_booking uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case
+    when public.teamup_signup_url() is null or p_kind = 'tournament' then null
+    when p_kind = 'practice' and exists (select 1 from public.signups s where s.id = p_booking
+      and s.status = 'confirmed') then null
+    when p_kind = 'practice' then public.teamup_signup_message()
+    else 'Memberships and packs are sold in TeamUp right now: ' || public.teamup_signup_url()
+  end;
+$$;
+
+--
 -- Name: teamup_credit_cents(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18846,6 +18991,28 @@ CREATE FUNCTION public.teamup_credit_cents(p_user uuid) RETURNS integer
   select coalesce(sum(ac.balance_cents), 0)::int from teamup.account_credits ac
   where ac.email in (select c.email from teamup.customers c where c.linked_user = p_user and c.email is not null)
     and ac.balance_cents > 0;
+$$;
+
+--
+-- Name: teamup_signup_message(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.teamup_signup_message() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select 'Practice signups are in TeamUp right now. Sign up there: ' || public.teamup_signup_url();
+$$;
+
+--
+-- Name: teamup_signup_url(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.teamup_signup_url() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select st.teamup_url from public.settings st where st.id = 1 and st.teamup_signups_at is not null;
 $$;
 
 --
@@ -23202,6 +23369,9 @@ CREATE TABLE public.settings (
     voting_quorum_pct integer DEFAULT 40 NOT NULL,
     voting_notice_days integer DEFAULT 20 NOT NULL,
     payment_agreement_all_from date,
+    teamup_signups_at timestamp with time zone,
+    teamup_signups_by uuid,
+    teamup_url text,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -23230,6 +23400,8 @@ CREATE TABLE public.settings (
     CONSTRAINT settings_roster_names_check CHECK ((roster_names = ANY (ARRAY['signed_in'::text, 'been'::text, 'going'::text, 'numbers'::text]))),
     CONSTRAINT settings_self_pause CHECK ((((self_pause_min_days >= 1) AND (self_pause_min_days <= self_pause_max_days)) AND (self_pause_max_days <= 180) AND ((self_pause_per_year >= 1) AND (self_pause_per_year <= 12)))),
     CONSTRAINT settings_suspension_spots_check CHECK ((suspension_spots = ANY (ARRAY['ask'::text, 'cancel'::text, 'keep'::text]))),
+    CONSTRAINT settings_teamup_signups_need_url CHECK (((teamup_signups_at IS NULL) OR (teamup_url IS NOT NULL))),
+    CONSTRAINT settings_teamup_url_check CHECK (((teamup_url ~ '^https://[^[:space:]]+$'::text) AND (char_length(teamup_url) <= 300))),
     CONSTRAINT settings_voting_notice_days_check CHECK (((voting_notice_days >= 0) AND (voting_notice_days <= 90))),
     CONSTRAINT settings_voting_quorum_pct_check CHECK (((voting_quorum_pct >= 1) AND (voting_quorum_pct <= 100)))
 );
@@ -23437,6 +23609,18 @@ COMMENT ON COLUMN public.settings.voting_notice_days IS 'Voting members: days be
 --
 
 COMMENT ON COLUMN public.settings.payment_agreement_all_from IS 'From this day current players must accept the payment agreement before they book, as new players do. Null: they can choose.';
+
+--
+-- Name: COLUMN settings.teamup_signups_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.teamup_signups_at IS 'When practice signups moved to TeamUp; null while people sign up here. Change it only with coach_set_teamup_signups().';
+
+--
+-- Name: COLUMN settings.teamup_url; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.teamup_url IS 'Where people sign up in TeamUp. Kept when the setting is turned off.';
 
 --
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
@@ -26225,6 +26409,12 @@ CREATE INDEX rejected_pack_checkouts_purchase_idx ON public.rejected_pack_checko
 CREATE INDEX settings_bookings_paused_by_idx ON public.settings USING btree (bookings_paused_by);
 
 --
+-- Name: settings_teamup_signups_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX settings_teamup_signups_by_idx ON public.settings USING btree (teamup_signups_by);
+
+--
 -- Name: settings_updated_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27033,6 +27223,12 @@ CREATE TRIGGER settings_guard_bookings_pause BEFORE UPDATE ON public.settings FO
 --
 
 CREATE TRIGGER settings_guard_features BEFORE UPDATE ON public.settings FOR EACH ROW WHEN ((new.features IS DISTINCT FROM old.features)) EXECUTE FUNCTION public.guard_features();
+
+--
+-- Name: settings settings_guard_teamup_signups; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER settings_guard_teamup_signups BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.guard_teamup_signups();
 
 --
 -- Name: settings settings_stamp; Type: TRIGGER; Schema: public; Owner: -
@@ -28017,6 +28213,13 @@ ALTER TABLE ONLY public.rejected_pack_checkouts
 
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_bookings_paused_by_fkey FOREIGN KEY (bookings_paused_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: settings settings_teamup_signups_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.settings
+    ADD CONSTRAINT settings_teamup_signups_by_fkey FOREIGN KEY (teamup_signups_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
 -- Name: settings settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -31241,6 +31444,14 @@ GRANT ALL ON FUNCTION public.coach_set_team_chat_link(p_url text) TO service_rol
 GRANT ALL ON FUNCTION public.coach_set_team_chat_link(p_url text) TO authenticated;
 
 --
+-- Name: FUNCTION coach_set_teamup_signups(p_on boolean, p_url text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_teamup_signups(p_on boolean, p_url text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_teamup_signups(p_on boolean, p_url text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_teamup_signups(p_on boolean, p_url text) TO authenticated;
+
+--
 -- Name: FUNCTION coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_note text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31279,6 +31490,14 @@ GRANT ALL ON FUNCTION public.coach_sign_in_voter(p_member uuid, p_how text) TO a
 REVOKE ALL ON FUNCTION public.coach_spots_held(p_user uuid, p_until date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_spots_held(p_user uuid, p_until date) TO service_role;
 GRANT ALL ON FUNCTION public.coach_spots_held(p_user uuid, p_until date) TO authenticated;
+
+--
+-- Name: FUNCTION coach_spots_here(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_spots_here() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_spots_here() TO service_role;
+GRANT ALL ON FUNCTION public.coach_spots_here() TO authenticated;
 
 --
 -- Name: FUNCTION coach_staff_invites(); Type: ACL; Schema: public; Owner: -
@@ -32190,6 +32409,13 @@ GRANT ALL ON FUNCTION public.guard_features() TO service_role;
 
 REVOKE ALL ON FUNCTION public.guard_pack_credit() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.guard_pack_credit() TO service_role;
+
+--
+-- Name: FUNCTION guard_teamup_signups(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.guard_teamup_signups() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_teamup_signups() TO service_role;
 
 --
 -- Name: FUNCTION handle_new_user(); Type: ACL; Schema: public; Owner: -
@@ -33654,6 +33880,20 @@ REVOKE ALL ON FUNCTION public.refuse_if_bookings_paused() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.refuse_if_bookings_paused() TO service_role;
 
 --
+-- Name: FUNCTION refuse_if_teamup_signups(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.refuse_if_teamup_signups() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_if_teamup_signups() TO service_role;
+
+--
+-- Name: FUNCTION refuse_teamup_checkout(p_kind text, p_booking uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.refuse_teamup_checkout(p_kind text, p_booking uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_teamup_checkout(p_kind text, p_booking uuid) TO service_role;
+
+--
 -- Name: FUNCTION refuse_tier_changes_when_off(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -34507,11 +34747,34 @@ GRANT ALL ON FUNCTION public.team_news_feed() TO service_role;
 GRANT ALL ON FUNCTION public.team_news_feed() TO authenticated;
 
 --
+-- Name: FUNCTION teamup_checkout_problem(p_kind text, p_booking uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.teamup_checkout_problem(p_kind text, p_booking uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.teamup_checkout_problem(p_kind text, p_booking uuid) TO service_role;
+
+--
 -- Name: FUNCTION teamup_credit_cents(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION teamup_signup_message(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.teamup_signup_message() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.teamup_signup_message() TO service_role;
+
+--
+-- Name: FUNCTION teamup_signup_url(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.teamup_signup_url() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.teamup_signup_url() TO service_role;
+GRANT ALL ON FUNCTION public.teamup_signup_url() TO anon;
+GRANT ALL ON FUNCTION public.teamup_signup_url() TO authenticated;
 
 --
 -- Name: FUNCTION tell_admins(p_subject text, p_text text, p_phone boolean); Type: ACL; Schema: public; Owner: -

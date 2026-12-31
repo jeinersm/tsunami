@@ -249,4 +249,7 @@ rollback;
 -- ---- Who came, confirmed after practice (20270107120000) ----
 \ir db/confirm_attendance.sql
 
+-- ---- Practice signups in TeamUp (20270107130000) ----
+\ir db/teamup_signups.sql
+
 \echo ALL DB TESTS PASSED

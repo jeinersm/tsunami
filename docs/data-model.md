@@ -232,6 +232,7 @@ erDiagram
   public__payments |o--o{ public__refund_failures : "payment_id"
   public__pack_purchases ||--o{ public__rejected_pack_checkouts : "purchase_id"
   public__profiles |o--o{ public__settings : "bookings_paused_by"
+  public__profiles |o--o{ public__settings : "teamup_signups_by"
   public__profiles |o--o{ public__settings : "updated_by"
   public__signups ||--o{ public__signup_checkout_attempts : "signup_id"
   public__profiles |o--o{ public__signups : "added_by"
