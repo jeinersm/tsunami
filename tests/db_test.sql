@@ -215,4 +215,7 @@ rollback;
 
 \ir db/visitor_thanks.sql
 
+-- ---- Read by a coach, and the month's focus for at-home exercises (20270106234000) ----
+\ir db/coach_reads.sql
+
 \echo ALL DB TESTS PASSED

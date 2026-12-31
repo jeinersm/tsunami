@@ -137,6 +137,7 @@ export interface DbFunctions {
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
   coach_publish_tournament_teams: { p_tournament: string | null; p_published: boolean | null };
+  coach_read_marks: Record<string, never>;
   coach_refund_as_credit: { p_payment: string | null; p_cents: number | null; p_note: string | null };
   coach_refund_mark_pending: { p_request_id: string | null; p_refund: string | null };
   coach_refund_pack_as_credit: { p_purchase: string | null };
@@ -186,6 +187,7 @@ export interface DbFunctions {
   coach_set_plan: { p_practice: string | null; p_plays: string[] | null };
   coach_set_positions: { p_player: string | null; p_set: boolean | null; p_hole_d: boolean | null; p_lefty: boolean | null };
   coach_set_practice_types: { p_practice: string | null; p_types: string[] | null };
+  coach_set_read: { p_item: string | null; p_title: string | null; p_fingerprint: string | null };
   coach_set_role: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
   coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
@@ -346,6 +348,7 @@ export interface DbFunctions {
   merge_checkout_refund_state: { p_refund: string | null; p_state: string | null };
   missing_agreement: { p_user: string | null };
   money_report: { p_from: string | null; p_to: string | null };
+  month_focus: Record<string, never>;
   my_account_closing: Record<string, never>;
   my_account_credit: Record<string, never>;
   my_calendar_link: Record<string, never>;
@@ -728,6 +731,7 @@ export interface DbFunctionReturns {
   coach_problems: Json;
   coach_publish_agreement: unknown;
   coach_publish_tournament_teams: null;
+  coach_read_marks: Json;
   coach_refund_as_credit: number | null;
   coach_refund_mark_pending: null;
   coach_refund_pack_as_credit: Json;
@@ -777,6 +781,7 @@ export interface DbFunctionReturns {
   coach_set_plan: null;
   coach_set_positions: null;
   coach_set_practice_types: null;
+  coach_set_read: null;
   coach_set_role: null;
   coach_set_skill_note: null;
   coach_set_staff_note: null;
@@ -937,6 +942,7 @@ export interface DbFunctionReturns {
   merge_checkout_refund_state: string | null;
   missing_agreement: string | null;
   money_report: { month: string | null; category: string | null; payments: number | null; gross_cents: number | null; refunds_cents: number | null; fees_cents: number | null; net_cents: number | null; fees_unknown: number | null }[];
+  month_focus: Json;
   my_account_closing: Json;
   my_account_credit: Json;
   my_calendar_link: Json;
