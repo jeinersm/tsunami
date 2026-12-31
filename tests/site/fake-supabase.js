@@ -1029,6 +1029,10 @@
       (F.log = F.log || []).push(["pause_save", a]);
       return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x", still_booked: 2 };
     },
+    coach_end_membership: (a) => {
+      (F.log = F.log || []).push(["membership_end", a]);
+      return null;
+    },
     coach_end_pause: (a) => {
       (F.log = F.log || []).push(["pause_end", a]);
       return { id: a.p_pause, shift_days: 0, stripe_subscription_id: "sub_x" };

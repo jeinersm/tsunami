@@ -492,6 +492,26 @@ async function testMembers({ browser, base }) {
       "030: Remove calls coach_end_pause",
     );
     await done(t);
+    // An Annual membership has no subscription to cancel in Stripe, so an admin ends it here.
+    const annual = coachFixtures({
+      members: members.map((m) => m.id === BLAIR ? { ...m, membership_plan: "Annual", membership_source: "once" } : m),
+    });
+    t = await page(browser, base, annual, "#coach/members");
+    await t.p.locator("#memberlist").getByText("Blair Chen").click();
+    await openRow(t.p, "Membership");
+    await t.p.getByRole("button", { name: "End membership" }).click();
+    const sure = t.p.getByRole("dialog", { name: "End this membership?" });
+    ok(
+      /Annual membership will end today instead of .+This doesn't refund the payment/.test(await sure.innerText()),
+      "members: ending an Annual membership asks first and says it isn't a refund",
+    );
+    await sure.getByRole("button", { name: "End membership" }).click();
+    await t.p.getByText("Membership ended.").waitFor();
+    ok(
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "membership_end" && a.p_user === BLAIR),
+      "members: ...then ends it",
+    );
+    await done(t);
     t = await page(
       browser,
       base,

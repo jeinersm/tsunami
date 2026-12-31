@@ -89,6 +89,7 @@ export interface DbFunctions {
   coach_dismiss_club_alert: { p_alert: string | null };
   coach_edit_agreement: { p_agreement: string | null; p_title: string | null; p_body: string | null; p_url: string | null };
   coach_edit_practices: { p_from: string | null; p_through: string | null; p_weekdays: number[] | null; p_pool: string | null; p_current_start: string | null; p_new_pool: string | null; p_start: string | null; p_end: string | null; p_field_cap: number | null; p_goalie_cap: number | null; p_token?: string | null };
+  coach_end_membership: { p_user: string | null };
   coach_end_pause: { p_pause: string | null };
   coach_failed_payments: { p_days?: number | null };
   coach_find_tournament_players: { p_tournament: string | null; p_query: string | null };
@@ -228,6 +229,7 @@ export interface DbFunctions {
   discount_subscription_actions: Record<string, never>;
   discount_use_reason: Record<string, never>;
   discounted: { p_amount: number | null; p_percent: number | null };
+  drop_old_pauses: Record<string, never>;
   dropin_exempt: { p_user: string | null };
   dropin_standing: { p_user: string | null; p_practice: string | null };
   dropins_used: { p_user: string | null };
@@ -620,6 +622,7 @@ export interface DbFunctionReturns {
   coach_dismiss_club_alert: null;
   coach_edit_agreement: null;
   coach_edit_practices: Json;
+  coach_end_membership: null;
   coach_end_pause: Json;
   coach_failed_payments: { id: number | null; user_id: string | null; name: string | null; email: string | null; plan: string | null; amount_cents: number | null; first_failed_at: string | null; last_failed_at: string | null; attempts: number | null; next_attempt_at: string | null; reason: string | null; status: string | null; resolved_at: string | null; covered_until: string | null }[];
   coach_find_tournament_players: { id: string | null; name: string | null; email: string | null }[];
@@ -759,6 +762,7 @@ export interface DbFunctionReturns {
   discount_subscription_actions: { sub: string | null; action: string | null }[];
   discount_use_reason: unknown;
   discounted: number | null;
+  drop_old_pauses: unknown;
   dropin_exempt: string | null;
   dropin_standing: Json;
   dropins_used: number | null;

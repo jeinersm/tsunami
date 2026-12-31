@@ -42,6 +42,7 @@ public.coach_credit_balances() | authenticated | admin
 public.coach_discount_codes() | authenticated | coach
 public.coach_edit_agreement(uuid,text,text,text) | authenticated | coach
 public.coach_edit_practices(date,date,integer[],text,time without time zone,uuid,time without time zone,time without time zone,integer,integer,text) | authenticated | admin
+public.coach_end_membership(uuid) | authenticated | admin,own
 public.coach_end_pause(uuid) | authenticated | admin,own
 public.coach_failed_payments(integer) | authenticated | coach
 public.coach_find_walk_in_players(uuid,text) | authenticated | admin
