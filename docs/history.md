@@ -75,6 +75,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270107070000_forgiving_name_search.sql` | The three searches for a player that run in the database find similar names when nobody has the one that was typed (`name_is_close`). |
 | `20270107080000_check_in_retention.sql` | The nightly cleanup also deletes check-in contacts, and the answers to them, after a year. |
 | `20270107090000_seventh_bug_hunt_fixes.sql` | Fixes from the seventh bug hunt: a photo shows on Meet the board only once one is added there (`board_members.show_photo`), newsletters stay out of Team news, and someone who joined through a first spot is checked in like everyone else after their first time. |
+| `20270107110000_team_builder.sql` | Players' own positions and offers to look after a new player (`my_positions`, `save_my_positions`), and what Auto-balance needs to pair and mix people (`staff_team_hints`). |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

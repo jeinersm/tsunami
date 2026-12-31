@@ -337,9 +337,20 @@ Migration from TeamUp
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
   Practice cohorts are independent of billing. They matter for signups only on a cohort day (below).
-- Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
-  over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
-  who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
+- Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row, and players can say so
+  themselves on Account, Your positions (`save_my_positions`, James Dec 31). Whoever saved last wins. Players can also say
+  they're happy to play goal, or that they'll look after someone at their first practice. Players never see their cohort.
+- Auto-balance (`site/team-plan.js`) keeps sizes and cohorts even first. Then it spreads positions, puts someone at their
+  first practice on a team with a player who offered to look after them, and splits up people who shared a team in the 60
+  days before the practice (`staff_team_hints`).
+- Teams are made before practice (James, Dec 31). Adjust teams fits in latecomers and takes off people marked as not
+  coming. It shows who would move before saving, and someone who has a team changes color only when the teams would
+  otherwise be uneven. Once practice has started, anyone not checked in starts out marked as not coming.
+- The Teams page lists each team by first name, checks people in, and hides cohorts until **Show levels** is tapped. The
+  mix of who is here (or signed up, before the first check-in) shows at the top of check-in. **Big screen** shows the
+  teams in large type, with no cohorts or positions.
+- Each team has a playful name beside its cap color, always the same for one practice (`site/team-names.js`). There are none
+  in the weeks of Trans Day of Remembrance and World AIDS Day. There are no scores or win records (James, Dec 31).
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept

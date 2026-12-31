@@ -12209,6 +12209,7 @@ begin
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
     'club_records', public.my_club_records(),
+    'positions', public.my_positions(),
     'photo', (select 'data:image/jpeg;base64,' || translate(encode(f.photo, 'base64'), E'\n', '')
       from public.profile_photos f where f.user_id = me),
     'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns)
@@ -12517,6 +12518,23 @@ begin
       where on_
       group by pp.practice_id) x),
     'sessions', sessions);
+end;
+$$;
+
+--
+-- Name: my_positions(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_positions() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return (select jsonb_build_object('set', coalesce(bool_or(c.plays_set), false),
+      'hole_d', coalesce(bool_or(c.plays_hole_d), false), 'lefty', coalesce(bool_or(c.lefty), false),
+      'goal', coalesce(bool_or(c.plays_goal), false), 'welcome', coalesce(bool_or(c.welcomes_new), false))
+    from public.player_cohorts c where c.user_id = auth.uid());
 end;
 $$;
 
@@ -16540,6 +16558,26 @@ end;
 $$;
 
 --
+-- Name: save_my_positions(boolean, boolean, boolean, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_my_positions(p_set boolean, p_hole_d boolean, p_lefty boolean, p_goal boolean, p_welcome boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  perform 1 from public.profiles where id = auth.uid() and closed_at is null for share;
+  if not found then raise exception 'Account not found.'; end if;
+  insert into public.player_cohorts (user_id, plays_set, plays_hole_d, lefty, plays_goal, welcomes_new)
+    values (auth.uid(), coalesce(p_set, false), coalesce(p_hole_d, false), coalesce(p_lefty, false),
+      coalesce(p_goal, false), coalesce(p_welcome, false))
+    on conflict (user_id) do update set plays_set = excluded.plays_set, plays_hole_d = excluded.plays_hole_d,
+      lefty = excluded.lefty, plays_goal = excluded.plays_goal, welcomes_new = excluded.welcomes_new;
+end;
+$$;
+
+--
 -- Name: save_my_tournament_extras(uuid, text, text, text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18213,6 +18251,43 @@ begin
   delete from public.superlative_awards a where a.season = s.season
     and not exists (select 1 from public.superlative_winners w where w.award_id = a.id);
   update public.superlative_seasons set shared_at = now() where season = s.season;
+end;
+$$;
+
+--
+-- Name: staff_team_hints(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_team_hints(p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare pr public.practices;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  select * into pr from public.practices where id = p_practice;
+  if not found then raise exception 'Practice not found.'; end if;
+  return (
+    with going as (
+      select s.user_id from public.signups s where s.practice_id = pr.id and s.status = 'confirmed'
+    ), past as (
+      select s.practice_id, s.team, s.user_id
+      from public.signups s join going g on g.user_id = s.user_id join public.practices x on x.id = s.practice_id
+      where s.team is not null and s.status = 'confirmed' and not s.no_show and not x.cancelled
+        and x.starts_at < pr.starts_at and x.starts_at > pr.starts_at - interval '60 days'
+    ), met as (
+      select a.user_id as one, b.user_id as two, count(*) as times
+      from past a join past b on b.practice_id = a.practice_id and b.team = a.team and b.user_id > a.user_id
+      group by 1, 2
+    )
+    select jsonb_build_object(
+      'goal', coalesce((select jsonb_agg(c.user_id order by c.user_id)
+        from public.player_cohorts c join going g using (user_id) where c.plays_goal), '[]'::jsonb),
+      'welcome', coalesce((select jsonb_agg(c.user_id order by c.user_id)
+        from public.player_cohorts c join going g using (user_id) where c.welcomes_new), '[]'::jsonb),
+      'met', coalesce((select jsonb_agg(jsonb_build_array(m.one, m.two, m.times) order by m.one, m.two)
+        from met m), '[]'::jsonb))
+  );
 end;
 $$;
 
@@ -22685,6 +22760,8 @@ CREATE TABLE public.player_cohorts (
     plays_set boolean DEFAULT false NOT NULL,
     plays_hole_d boolean DEFAULT false NOT NULL,
     lefty boolean DEFAULT false NOT NULL,
+    plays_goal boolean DEFAULT false NOT NULL,
+    welcomes_new boolean DEFAULT false NOT NULL,
     CONSTRAINT player_cohorts_cohort_check CHECK ((cohort = ANY (ARRAY['A'::text, 'B'::text, 'C'::text])))
 );
 
@@ -22692,7 +22769,7 @@ CREATE TABLE public.player_cohorts (
 -- Name: TABLE player_cohorts; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.player_cohorts IS 'What staff use to balance teams: the practice cohort (set by admins) and positions (set by any coach).';
+COMMENT ON TABLE public.player_cohorts IS 'What balances teams: the practice cohort (set by admins), positions (set by the player or staff), and whether the player is happy to play goal or to be paired with someone at their first practice (set by the player).';
 
 --
 -- Name: player_skill_notes; Type: TABLE; Schema: public; Owner: -
@@ -32317,6 +32394,14 @@ GRANT ALL ON FUNCTION public.my_plays() TO service_role;
 GRANT ALL ON FUNCTION public.my_plays() TO authenticated;
 
 --
+-- Name: FUNCTION my_positions(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_positions() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_positions() TO service_role;
+GRANT ALL ON FUNCTION public.my_positions() TO authenticated;
+
+--
 -- Name: FUNCTION my_price(p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33512,6 +33597,14 @@ GRANT ALL ON FUNCTION public.save_my_drag_name(p_name text) TO service_role;
 GRANT ALL ON FUNCTION public.save_my_drag_name(p_name text) TO authenticated;
 
 --
+-- Name: FUNCTION save_my_positions(p_set boolean, p_hole_d boolean, p_lefty boolean, p_goal boolean, p_welcome boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_my_positions(p_set boolean, p_hole_d boolean, p_lefty boolean, p_goal boolean, p_welcome boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_my_positions(p_set boolean, p_hole_d boolean, p_lefty boolean, p_goal boolean, p_welcome boolean) TO service_role;
+GRANT ALL ON FUNCTION public.save_my_positions(p_set boolean, p_hole_d boolean, p_lefty boolean, p_goal boolean, p_welcome boolean) TO authenticated;
+
+--
 -- Name: FUNCTION save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text, p_wtnb_game boolean, p_team_housing text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33970,6 +34063,14 @@ GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) TO
 REVOKE ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION staff_team_hints(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_team_hints(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_team_hints(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_team_hints(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid); Type: ACL; Schema: public; Owner: -

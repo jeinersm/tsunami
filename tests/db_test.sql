@@ -233,4 +233,7 @@ rollback;
 -- ---- Fixes from the seventh bug hunt (20270107090000) ----
 \ir db/seventh_bug_hunt.sql
 
+-- ---- The team builder (20270107110000) ----
+\ir db/team_builder.sql
+
 \echo ALL DB TESTS PASSED

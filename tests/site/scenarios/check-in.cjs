@@ -352,7 +352,7 @@ async function testCheckIn({ browser, base }) {
     "teams: drag-and-drop still works on the refreshed board and saves against the latest assignment",
   );
   ok(
-    await t.p.getByText("Goalies · Gale Rivera").isVisible(),
+    await t.p.getByRole("region", { name: "Goalies" }).getByText("Gale Rivera").isVisible(),
     "teams: goalies are listed apart, with no team",
   );
   await done(t);
@@ -572,6 +572,7 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, selfFx(), "#practices");
   const nowCard = t.p.locator("#p-p-now");
   await nowCard.getByText("Your team · Orange").waitFor();
+  await nowCard.getByText(/^The [A-Z]/).waitFor();
   ok(true, "player: their card shows their team colour");
   await nowCard.getByRole("button", { name: "I'm here" }).click();
   await t.p.locator("#sc_code").fill("4821");
