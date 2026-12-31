@@ -139,6 +139,12 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .loading.rows{gap:var(--sp-4)}
 .loading.rows i{height:96px}
 .loading.rows i::after{content:none}
+/* A whole page loading (loadingPage in view-helpers.js): the pool, a line about what's going on, then the grey shapes. On a page change it waits a moment, so a quick page never flashes it. */
+.loads{display:grid;gap:var(--sp-5)}
+.loads.later{animation:appear .2s .3s backwards}
+.loads img{display:block;width:100%;height:180px;object-fit:cover;border-radius:var(--r-3);background:var(--swell)}
+.loads p{min-height:1.45em;text-align:center;font-weight:500;color:var(--muted)}
+.loads p.new{animation:appear .2s}
 .roster .loading i{height:28px;border:0;background:var(--line);border-radius:var(--r-1)}
 .roster .loading i::before{content:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;scroll-margin-top:100px}

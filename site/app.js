@@ -109,7 +109,7 @@ import {
   h,
   initAppCtx,
   isoDay,
-  loading,
+  loadingPage,
   refreshViewHandlers,
 } from "./view-helpers.js?v=__BUILD__";
 
@@ -355,35 +355,54 @@ function readIntro(season) {
   ]);
 }
 
+// Starts the practice page's reads. "spots" needs the list of practices, so it starts as soon as that is here. The slowest
+// reads (the season, above all) are waited for only at the end, so they don't hold up the rest.
 function readPracticeBatch1(uid) {
-  return Promise.all([
-    readSettings(),
-    readPractices(),
+  const settings = readSettings(), practices = readPractices();
+  const spots = Promise.all([settings, practices]).then(([settings, practices]) => {
+    const ids = practices.map((p) => p.id);
+    const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
+    return Promise.all([
+      ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
+      priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
+      ids.length
+        ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
+        : [],
+    ]);
+  });
+  const core = Promise.all([
+    settings,
+    practices,
     readTiers(),
     readAgreements(),
     readAccepted(uid),
     q(sb.from("invites").select("practice_id").eq("user_id", uid)),
-    rpc("my_owed").catch(() => null),
-    rpc("my_season").catch(() => null),
-    rpc("my_plays").catch(() => null),
   ]);
+  // A failure is reported by whoever waits for these. Without this, one nobody waited for would count as an error too.
+  for (const reading of [spots, core]) reading.catch(() => {});
+  return {
+    core,
+    spots,
+    owed: rpc("my_owed").catch(() => null),
+    season: rpc("my_season").catch(() => null),
+    plays: rpc("my_plays").catch(() => null),
+  };
 }
 
-async function readPracticeScreen(uid, managed, opened, current, batch1Promise) {
-  const [settings, practices, tiers, agreements, accepted, invites, owed, season, plays] = await (
-    batch1Promise || readPracticeBatch1(uid)
-  );
+async function readPracticeScreen(uid, managed, opened, current, started) {
+  const batch1 = started || readPracticeBatch1(uid);
+  const [settings, practices, tiers, agreements, accepted, invites] = await batch1.core;
   if (!current()) return {};
   rememberGate(practices);
   const ids = practices.map((p) => p.id);
   const rosterIds = opened.filter((id) => ids.includes(id));
-  const priceable = practices.filter((p) => !p.cancelled && (!isPast(p) || lateOpen(p, settings))).map((p) => p.id);
   const [
     rows,
-    myHistory,
-    prices,
+    [myHistory, prices, counts],
+    owed,
+    season,
+    plays,
     staff,
-    counts,
     news,
     lifecycle,
     teamupLinked,
@@ -400,12 +419,11 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
           .order("practice_id").order("role").order("created_at").order("user_id").order("display_name")
       ).catch(() => null)
       : [],
-    ids.length ? q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [],
-    priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
+    batch1.spots,
+    batch1.owed,
+    batch1.season,
+    batch1.plays,
     readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
-    ids.length
-      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
-      : [],
     featureOn("club_notices", settings)
       ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
       : null,
@@ -426,7 +444,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     featureOn("board_page", settings) && !introDone()
       ? import("./board.js?v=__BUILD__").then((m) => m.boardFaces()).catch(() => null)
       : null,
-    S.intro || readIntro(season),
+    S.intro || batch1.season.then(readIntro),
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -686,7 +704,6 @@ function refresh({ background = false, replace = false, updateRoster = false } =
       if (view === "coach" && coachTab === "reports") loadReports().catch(() => {}); // readCoachScreen waits for it
       const accountCode = view === "account" ? loadAccount() : null;
       const practiceBatch1 = view === "practices" && !S.me?.closed_at ? readPracticeBatch1(uid) : null;
-      if (practiceBatch1) practiceBatch1.catch(() => {}); // handled below if identity succeeds
       const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
@@ -1024,7 +1041,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (!S.authKnown) {
-    fill(app, loading("Loading practices…", false));
+    fill(app, loadingPage("Loading practices…", { rows: false }));
     return;
   }
   if (location.hash === "#reset-password") {
@@ -1048,7 +1065,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
-    fill(app, loading("Loading…"));
+    fill(app, loadingPage("Loading…"));
     loadCoach().then(() => render(), () => {});
     return;
   }
@@ -1094,7 +1111,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
         testNotice(),
         back,
         nav,
-        loadError || loading(words[S.view], S.view !== "practices"),
+        loadError || loadingPage(words[S.view], { rows: S.view !== "practices", shapes: !list }),
         ...(offline && S.view === "checkin" && (!S.me || isStaff()) ? coachCheckin.savedPanels() : []),
         list,
       ]
@@ -1117,7 +1134,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if ((S.me?.closed_at || S.view === "account") && !accountInst) {
     fill(
       app,
-      ...[...clubAlertsBanner(), testNotice(), primaryNav(), loading("Loading your account…", true)].filter(Boolean),
+      ...[...clubAlertsBanner(), testNotice(), primaryNav(), loadingPage("Loading your account…")].filter(Boolean),
     );
     loadAccount().then(() => render(), () => {});
     return;
@@ -1649,6 +1666,7 @@ async function main() {
   S.session = data.session;
   S.authKnown = true;
   showRecovery();
+  if (S.session && S.view === "practices") render(); // the practices saved on this phone, while today's load
   await refresh();
   afterCheckout();
   checkVersion(0);

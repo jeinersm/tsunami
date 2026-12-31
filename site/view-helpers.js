@@ -92,6 +92,58 @@ export const requiredAgreement = (a) => a.kind !== "privacy" && a.kind !== "team
 export const loading = (text, rows = true) =>
   h("div", { class: rows ? "loading rows" : "loading" }, h("span", { class: "sr", text }), h("i"), h("i"), h("i"));
 
+// What the pool says while a whole page loads. The first one is in index.html too.
+const POOL_LINES = [
+  "Warming up the pool…",
+  "Pumping up the balls…",
+  "Looking for the other goggle…",
+  "Double-knotting our suits…",
+  "Tucking our hair into our caps…",
+  "Getting the goalie out of the hot tub…",
+  "Asking the lap swimmers for our lanes back…",
+  "Treading water…",
+];
+const LINE_MS = 2400, SLOW_MS = 12000;
+// The pool shown while a whole page loads. Drawing the page again while it's still loading keeps the same pool, so it
+// doesn't start over. "shapes" is off when there is something real to show under it.
+/** @param {string} text @param {{ rows?: boolean, shapes?: boolean }} [o] */
+export function loadingPage(text, { rows = true, shapes = true } = {}) {
+  /** @type {(HTMLElement & { ticking?: boolean }) | null} */
+  let page = document.querySelector("#app > .loads");
+  if (!page) {
+    page = h(
+      "div",
+      { class: "loads later" },
+      h("span", { class: "sr" }),
+      h("img", { src: "icons/loading-pool.svg", alt: "" }),
+      h("p", { "aria-hidden": "true", text: POOL_LINES[Math.floor(Math.random() * POOL_LINES.length)] }),
+      h("div", { class: "loading" }, h("i"), h("i")),
+    );
+  }
+  const pool = page, line = /** @type {HTMLElement} */ (pool.querySelector("p"));
+  /** @type {HTMLElement} */ (pool.querySelector(".sr")).textContent = text;
+  const grey = /** @type {HTMLElement} */ (pool.querySelector(".loading"));
+  grey.classList.toggle("rows", rows);
+  grey.hidden = !shapes;
+  if (!pool.ticking) {
+    pool.ticking = true;
+    const from = Date.now();
+    let at = POOL_LINES.indexOf(line.textContent || "");
+    const timer = setInterval(() => {
+      if (!pool.isConnected) return clearInterval(timer);
+      const slow = Date.now() - from > SLOW_MS;
+      line.textContent = slow
+        ? "This is taking longer than usual. Still trying…"
+        : POOL_LINES[++at % POOL_LINES.length];
+      line.classList.remove("new");
+      void line.offsetWidth; // starts the fade again
+      line.classList.add("new");
+      if (slow) clearInterval(timer);
+    }, LINE_MS);
+  }
+  return pool;
+}
+
 export const TZ = "America/Los_Angeles";
 /** @param {number | string | Date} ms @param {Intl.DateTimeFormatOptions} o */
 export const F = (ms, o) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(new Date(ms));

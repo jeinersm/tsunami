@@ -350,10 +350,11 @@ async function testSchedule({ browser, base }) {
       });
     });
     const shapes = t.p.locator("#app .loading"), moves = () => t.p.evaluate(() => window.__moves);
+    const pool = t.p.locator("#app .loads");
     const breathing = () => shapes.evaluate((el) => el.getAnimations().length), still = motion === "reduce";
     await shapes.waitFor();
     ok(
-      await shapes.locator("i").count() === 3 && /Loading practices/.test(await shapes.textContent()) &&
+      await shapes.locator("i").count() === 2 && /Loading practices/.test(await pool.locator(".sr").textContent()) &&
         (await breathing() > 0) === !still,
       "grey shapes stand in for the practices while they load" + (still ? ", still with Reduce Motion on" : ""),
     );
@@ -374,6 +375,46 @@ async function testSchedule({ browser, base }) {
     ok(await moves() === after, "loading the same screen again moves nothing" + (still ? " (Reduce Motion)" : ""));
     await done(t);
   }
+
+  // 1b4. The season is the slowest thing the practice page asks for. The player's spots and prices don't wait for it. Under
+  // the pool, the line changes, and a redraw keeps the same pool. The practices saved on this phone show meanwhile.
+  t = await page(browser, base, fixtures({ holdRpc: "my_season" }), "", "", (p) =>
+    p.addInitScript(() => {
+      const start = Date.now() + 864e5;
+      localStorage.setItem(
+        "tsunami.schedule",
+        JSON.stringify({
+          at: Date.now(),
+          list: [{ id: "p-open", start, end: start + 72e5, title: "Saved practice", address: "", cancelled: false }],
+        }),
+      );
+    }));
+  const pool = t.p.locator("#app > .loads");
+  await t.p.locator("#preview-schedule").getByText("Saved practice").waitFor();
+  ok(
+    await pool.locator("img").isVisible() && await pool.locator(".loading").isHidden(),
+    "while the practices load, the ones saved on this phone show under the pool in place of grey shapes",
+  );
+  const asked = () =>
+    ["my_prices", "practice_card_summaries"].every((name) => t.calls.some((c) => c.name === name)) &&
+    t.calls.some((c) => c.table === "signups");
+  for (let i = 0; i < 40 && !asked(); i++) await t.p.waitForTimeout(50);
+  ok(
+    asked() && await pool.count() === 1,
+    "a player's spots and prices are asked for without waiting for the season",
+  );
+  const first = await pool.locator("p").textContent();
+  await pool.evaluate((el) => el.dataset.same = "yes");
+  await t.p.evaluate(() => dispatchEvent(new Event("hashchange")));
+  await t.p.waitForFunction((was) => document.querySelector("#app > .loads p")?.textContent !== was, first);
+  ok(
+    await pool.getAttribute("data-same") === "yes",
+    "the line under the pool changes, and drawing the page again keeps the same pool",
+  );
+  await t.p.evaluate(() => window.__releaseRpc("my_season"));
+  await t.p.locator("#p-p-open").waitFor();
+  ok(!await pool.count(), "the pool goes once the practices are here");
+  await done(t);
 
   // 1c. A TeamUp booking carried onto a session here has no account in the app yet (user_id is null in
   // practice_roster). It still shows in "who's going" with its initials, and the page draws (Dec 16: one such

@@ -39,8 +39,12 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
   `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
 - Anything that takes more than a moment says what it is doing from the tap: `act(work, done, { doing: "Saving your spot…" })`.
   Leaving for Stripe goes through `leaveFor(url)`, which keeps the words up while its page loads.
-- While something loads, show grey shapes of it: `loading(words, rows)` in `site/view-helpers.js`. The words are for screen
-  readers. No spinners.
+- While part of a page loads, show grey shapes of it: `loading(words, rows)` in `site/view-helpers.js`. The words are for
+  screen readers. No spinners.
+- While a whole page loads, show the pool: `loadingPage(words)` in the same file, with a line under it that changes. The
+  lines are jokes about getting in the water, one short sentence each. After 12 seconds it says that it's taking longer than
+  usual. A page that opens within 0.3 seconds never shows it. When there is something real to show, such as the practices
+  saved on the phone, that goes under the pool in place of the grey shapes.
 - Motion says what happened, in 0.2 seconds or less: a new screen fades in, a dialog or message rises from the foot of the
   screen, a pressed button gives a little. Redrawing the same screen moves nothing, and neither does anything with Reduce
   Motion on. Motion started from JavaScript has to check that setting itself.
