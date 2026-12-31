@@ -203,6 +203,7 @@ public.roster_access() | authenticated | coach,own
 public.set_my_practice_reminder(integer) | authenticated | own
 public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own
+public.set_my_shared_practices(boolean) | authenticated | own
 public.set_my_skill_status(text,text) | authenticated | own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
@@ -276,3 +277,14 @@ public.vote_superlative(uuid,uuid) | authenticated | own
 public.add_award_note(text,text) | authenticated | own
 public.award_jar_feed() | authenticated | own
 public.remove_award_note(uuid) | authenticated | own
+public.my_hundredth_cap() | authenticated | own
+public.set_my_hundredth_cap(text) | authenticated | own
+public.staff_give_hundredth_cap(uuid,boolean) | authenticated | coach,own
+public.staff_hundredth_caps(uuid) | authenticated | coach
+public.after_practice_feed() | authenticated | coach,own
+public.join_after_practice(uuid,boolean) | authenticated | own
+public.remove_after_practice(uuid) | authenticated | coach,own
+public.save_after_practice(uuid,uuid,text,text) | authenticated | coach,own
+public.my_team_chat_link() | authenticated | own
+public.coach_team_chat_link() | authenticated | admin
+public.coach_set_team_chat_link(text) | authenticated | admin,own

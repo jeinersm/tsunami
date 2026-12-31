@@ -112,6 +112,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Award jar** (account menu; off until an admin turns it on): read the notes players wrote during the year.
   Notes from past years are kept, and admins can look back at them.
   Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.
+- **Caps for 100 practices** (attendance report and check-in; off until an admin turns them on): who is at 90 practices or
+  more, how they'd like to get their cap, and a **Cap given** button. Check-in names the player whose 100th it is.
+- **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
+  people tap **I'm in** on the one they want. Coaches can change or remove any place.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.

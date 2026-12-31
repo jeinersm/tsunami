@@ -152,6 +152,20 @@ export const FEATURES = [
     about:
       "Players write down moments that deserve an award during the year, and the notes help pick the end-of-year awards.",
   },
+  {
+    key: "hundredth_cap",
+    group: "Community",
+    name: "Caps for 100 practices",
+    about:
+      "Asks players near 100 practices how they'd like to get their cap, and tells coaches at check-in who should get one. Turn this on once the club has caps to give.",
+  },
+  {
+    key: "after_practice",
+    group: "Community",
+    name: "After practice",
+    about:
+      "Coaches and players with a spot can post where people are going after practice, and others can say they're in. Posts are deleted a week after the practice.",
+  },
 ];
 
 export function featuresPanel(settings, act) {

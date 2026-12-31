@@ -262,6 +262,7 @@ function fixtures(over = {}) {
         abc_cert_expires: null,
         season_notes_off: false,
         season_match_on: true,
+        shared_practices_on: false,
         practice_reminder_hours: null,
         no_check_ins: null,
       }],

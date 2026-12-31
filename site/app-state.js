@@ -122,6 +122,8 @@ export const FEATURE_DEFAULTS = Object.freeze({
   comeback_practice: false,
   superlatives: false,
   award_jar: false,
+  hundredth_cap: false,
+  after_practice: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
@@ -183,6 +185,7 @@ export const normPractice = (r) => ({
   opensAt: ms(r.opens_at),
   cancelBy: ms(r.cancel_by),
   note: r.note,
+  neighborNote: r.neighbor_note || "",
   cancelled: r.cancelled,
   kind: r.kind || "practice",
   name: r.name || "",

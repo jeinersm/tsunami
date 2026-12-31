@@ -57,6 +57,9 @@ Dec 22, 2026, without changes to the wording.
 | `20270105210000_reusable_plans.sql` | Minutes for each part of a practice plan, and `coach_other_plans`, the plans a coach can copy. |
 | `20270105220000_real_practice_times.sql` | How long each part of a practice plan took (`practice_plans.took`), marked with `coach_save_plan_times`. A copied plan starts from those times. |
 | `20270105230000_season_plan.sql` | The season plan: skills and a coaches' note for each month (`season_months`), `coach_season_plan`, `coach_save_season_month`, and `coach_team_skills`, totals from players' skills checklists. |
+| `20270106011000_neighbor_note.sql` | A one-line good-neighbor note on a practice (`practices.neighbor_note`) for players with a spot. |
+| `20270106012000_hundredth_practice_cap.sql` | Caps for 100 practices, behind a switch that starts off: `hundredth_caps`, `my_hundredth_cap`, `set_my_hundredth_cap`, `staff_hundredth_caps`, `staff_give_hundredth_cap`. |
+| `20270106013000_after_practice.sql` | Plans for after practice, behind a switch that starts off: `after_practice`, `after_practice_people`, `after_practice_feed`, `save_after_practice`, `remove_after_practice`, `join_after_practice`. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

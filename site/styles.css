@@ -160,6 +160,11 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .note{margin:0 var(--sp-6) var(--sp-5);background:var(--foam);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3)}
 .note b{display:block;font:700 var(--fs-1)/1 var(--body);letter-spacing:.12em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 .going{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);flex-wrap:wrap}
+.after-plan>*{flex:0 0 100%}
+.after-plan>.link{flex:none}
+.after-plan small{display:block;color:var(--muted)}
+.after-place{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
+.after-place>:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 /* The pool fills up (pool() in practice-card.js): level water that breaks into a wave when there are enough to scrimmage. */
 .filling{flex:0 0 calc(100% + 2*var(--sp-6));height:24px;margin:0 calc(-1*var(--sp-6)) calc(-1*var(--sp-5));overflow:hidden;background:var(--foam)}
 .going:has(.filling)+.roster{padding-top:var(--sp-5)}
@@ -307,7 +312,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .recap{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain}
 .need.bad{background:var(--bad-bg);color:var(--bad)}
 .need b{display:block;font-weight:700}
-.need .fault,.first-steps .fault{grid-column:1/-1}
+.need .fault,.need>.row,.first-steps .fault{grid-column:1/-1}
 .needs>.linkish{align-self:center;min-height:44px;padding:0 var(--sp-5)}
 .first-steps{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6)}
 .first-steps h3{font:600 var(--fs-4)/1.2 var(--body)}

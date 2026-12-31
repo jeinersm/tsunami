@@ -75,6 +75,7 @@ export function createCoachReports(
     board,
     boardMonth = null,
     radar,
+    hundredth,
     volunteers,
     feedback,
     offStripe,
@@ -148,13 +149,17 @@ export function createCoachReports(
     }
     if (view === "attendance") {
       radar ||= await import("./checkin-radar.js?v=__BUILD__").catch(() => null);
-      const [weeks, slots, sessions, quiet] = await Promise.all([
+      if (featureOn("hundredth_cap")) {
+        hundredth ||= await import("./hundredth.js?v=__BUILD__").catch(() => null);
+      }
+      const [weeks, slots, sessions, quiet, caps] = await Promise.all([
         rpc("coach_attendance_weeks", { p_weeks: 26 }),
         rpc("coach_attendance_slots", { p_days: 90 }),
         rpc("coach_attendance_sessions", { p_weeks: 26 }),
         radar?.readRadar(),
+        featureOn("hundredth_cap") ? hundredth?.readCaps() : null,
       ]);
-      return { weeks: weeks || [], slots: slots || [], sessions: sessions || [], quiet };
+      return { weeks: weeks || [], slots: slots || [], sessions: sessions || [], quiet, caps };
     }
     if (view === "members") {
       const [renewals, birthdays, balances, pauses] = await Promise.all([
@@ -806,6 +811,7 @@ export function createCoachReports(
     const wk = (d) =>
       new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     return [
+      featureOn("hundredth_cap") ? hundredth?.capsPanel(report.caps, act) || null : null,
       radar?.radarPanel(report.quiet, act, ask) || null,
       h(
         "section",

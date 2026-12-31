@@ -133,6 +133,11 @@
     }
   }
 
+  // A place for after practice, with Jamie in or not.
+  function afterIn(a, on) {
+    const names = a.names && [...a.names.filter((n) => n !== "Jamie R."), ...(on ? ["Jamie R."] : [])];
+    return { ...a, in: on, names, count: a.count + (on ? 1 : 0) - (a.in ? 1 : 0) };
+  }
   // Like the agreement_status view: for each player and current agreement, the latest acceptance of a version from
   // counts_from on (fixtures may list earlier versions in an agreements table).
   function agreementStatus() {
@@ -563,6 +568,12 @@
       (F.log = F.log || []).push(["save_code", a]);
       return "code-new";
     },
+    my_team_chat_link: () => F.membership?.active ? F.chatLink || null : null,
+    coach_team_chat_link: () => F.chatLink || null,
+    coach_set_team_chat_link: ({ p_url }) => {
+      F.chatLink = p_url || null;
+      return null;
+    },
     my_season: () => F.season || { on: true, milestone: null, recap: null },
     set_my_season_notes: ({ p_on }) => {
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };
@@ -570,6 +581,10 @@
     },
     set_my_season_match: ({ p_on }) => {
       F.season = { ...F.season, match_on: p_on };
+      return null;
+    },
+    set_my_shared_practices: ({ p_on }) => {
+      F.season = { on: true, milestone: null, recap: null, ...F.season, shared_on: p_on };
       return null;
     },
     my_plays: () => {
@@ -899,6 +914,39 @@
         mine: without(F.awardJar.mine),
         seasons: F.awardJar.seasons?.map((s) => ({ ...s, notes: without(s.notes) })),
       };
+      return null;
+    },
+    my_hundredth_cap: () => F.hundredth || { open: false },
+    set_my_hundredth_cap: ({ p_answer }) => {
+      F.hundredth = { ...F.hundredth, ask: false, answer: p_answer };
+      return null;
+    },
+    staff_hundredth_caps: ({ p_practice }) =>
+      (F.caps || []).filter((r) => !p_practice || (!r.given_at && r.at === p_practice)).map(({ at: _, ...r }) => r),
+    staff_give_hundredth_cap: ({ p_user, p_given }) => {
+      F.caps = F.caps.map((r) =>
+        r.user_id === p_user ? { ...r, given_at: p_given ? new Date().toISOString() : null } : r
+      );
+      return null;
+    },
+    after_practice_feed: () => F.after || {},
+    save_after_practice: ({ p_practice, p_plan, p_place, p_details }) => {
+      const list = F.after?.[p_practice] || [], words = { place: p_place, details: p_details };
+      const plan = { id: "after-new", ...words, mine: true, can_edit: true, in: true, count: 1, names: ["Jamie R."] };
+      F.after = {
+        ...F.after,
+        [p_practice]: p_plan
+          ? list.map((a) => (a.id === p_plan ? { ...a, ...words } : a))
+          : [...list.map((a) => afterIn(a, false)), plan],
+      };
+      return null;
+    },
+    remove_after_practice: ({ p_plan }) => {
+      for (const id in F.after) F.after[id] = F.after[id].filter((a) => a.id !== p_plan);
+      return null;
+    },
+    join_after_practice: ({ p_plan, p_in }) => {
+      for (const id in F.after) F.after[id] = F.after[id].map((a) => afterIn(a, a.id === p_plan && p_in));
       return null;
     },
     my_volunteering: () => F.volunteering,

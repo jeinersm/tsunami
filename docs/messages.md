@@ -86,6 +86,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your internet address kept changing while the code was checked (a VPN or iCloud Private Relay can do this). Turn it off for a moment, or try another network, then enter the newest code. _(staff-view.js)_
 - That didn't work. Try again in a minute. _(supabase-client.js)_
 - We couldn't confirm that went through. The page has been refreshed, so check it before trying again. _(supabase-client.js)_
+- Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 
 ## Banners
 
@@ -256,9 +257,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Password changed. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- Place added. You're in. _(after-practice.js)_
+- Place removed. _(after-practice.js)_
+- Place saved. _(after-practice.js)_
+- You're off the list. _(after-practice.js)_
+- You're in. _(after-practice.js, booking.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
-- Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
+- Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -271,7 +277,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You'll get a reminder … each practice. _(booking.js)_
 - You're checked in. Have a good …! _(booking.js)_
 - You're in (Complimentary). _(booking.js)_
-- You're in. _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
 - staff_mark_contacted… is marked as contacted.… is marked as not contacted. _(checkin-radar.js)_
@@ -365,6 +370,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
+- Marked as given. _(hundredth.js)_
+- Marked as not given. _(hundredth.js)_
+- Saved. Only coaches can see your answer. _(hundredth.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -436,6 +444,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting has ended. _(superlatives.js)_
 - Voting is open. _(superlatives.js)_
 - Your name is off the list. _(superlatives.js)_
+- Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
 - Announcement removed. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_
@@ -464,6 +473,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
+- Everyone who said they're in will stop seeing it. _(after-practice.js)_
+- Remove place _(after-practice.js)_
+- Remove …? _(after-practice.js, staff-view.js, tournaments.js)_
 - Remove this note? _(award-jar.js)_
 - The note will be deleted. _(award-jar.js)_
 - Cancel spot _(booking.js)_
@@ -534,7 +546,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
-- Remove …? _(staff-view.js, tournaments.js)_
 - Any award you won disappears for everyone. _(superlatives.js)_
 - Delete the … superlatives? _(superlatives.js)_
 - End voting _(superlatives.js)_
@@ -562,9 +573,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - The jar is empty. _(award-jar.js)_
-- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
+- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js, hundredth.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
@@ -597,6 +608,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
+- No one is close to 100 right now. _(hundredth.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_

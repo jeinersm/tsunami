@@ -166,4 +166,16 @@ rollback;
 
 \ir db/season_plan.sql
 
+-- ---- A good-neighbor note on a practice (20270106011000) ----
+\i supabase/migrations/20270106011000_neighbor_note.sql
+\ir db/neighbor_note.sql
+
+\ir db/hundredth_practice_cap.sql
+
+\ir db/after_practice.sql
+
+\ir db/team_chat_link.sql
+
+\ir db/shared_practices.sql
+
 \echo ALL DB TESTS PASSED

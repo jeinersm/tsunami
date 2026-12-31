@@ -8,7 +8,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The Features panel (coach-features.js), read with the rest of Setup.
-let drawFeatures, drawCohortDays;
+let drawFeatures, drawCohortDays, drawChat;
 export async function readCoachSetup(current, {
   readSettings,
   readVenues,
@@ -19,7 +19,7 @@ export async function readCoachSetup(current, {
   readEditor,
   byId,
 }) {
-  const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites] = await Promise.all([
+  const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites, chatLink] = await Promise.all([
     readSettings(),
     readVenues(),
     readPlans(),
@@ -28,11 +28,15 @@ export async function readCoachSetup(current, {
     rpc("my_pack").catch(() => null),
     rpc("coach_discount_codes").catch(() => []),
     rpc("coach_staff_invites").catch(() => []),
+    rpc("coach_team_chat_link"),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
     }),
     import("./coach-cohorts.js?v=__BUILD__").then((m) => {
       drawCohortDays = m.cohortDaysPanel;
+    }),
+    import("./team-chat.js?v=__BUILD__").then((m) => {
+      drawChat = m.chatSetupPanel;
     }),
   ]);
   if (!current()) return {};
@@ -54,6 +58,7 @@ export async function readCoachSetup(current, {
       pack,
       codes: codes || [],
       staffInvites: staffInvites || [],
+      chatLink,
     },
   };
 }
@@ -120,7 +125,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
     query = "";
   }
 
-  function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites }) {
+  function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites, chatLink }) {
     /** @type {[name: string, panels: (HTMLElement | null)[]][]} */
     const sections = [
       ["Prices and booking", [pausePanel(settings), settingsPanel(settings, pack)]],
@@ -136,7 +141,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         later((m) => m.comebackPractice(settings, act)),
         featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       ]],
-      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans)]],
+      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans), drawChat(chatLink, act)]],
       ["Pools and staff", [venuesPanel(venues), coachesPanel(profiles, staffInvites)]],
     ];
     // Hidden sections stay on the page, so switching between them keeps what an admin has typed.

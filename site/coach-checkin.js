@@ -38,6 +38,7 @@ export function createCoachCheckin({
   currentUser,
   plansOn,
   refereesOn,
+  capsOn,
   renderAtTop,
   dropInCents,
   isStaff,
@@ -218,7 +219,7 @@ export function createCoachCheckin({
     ]);
     if (!current()) return {};
     const p = row && normPractice(row);
-    if (p) await loadCheckin(c, p, current);
+    if (p) await loadCheckin(c, p, current, settings);
     return { practices: p ? [p] : [], settings };
   }
 
@@ -249,12 +250,18 @@ export function createCoachCheckin({
       teamup: ["Booked in TeamUp", "blue"],
     })[s.paid_via] || ["Free", "blue"];
   }
-  async function loadCheckin(c, p, current) {
+  async function loadCheckin(c, p, current, settings) {
     if (!c || !p || !isStaff()) return;
     try {
-      const [rawRows, firstRows] = await Promise.all([
+      const [rawRows, firstRows, caps] = await Promise.all([
         rpc("staff_roster", { p_practices: [c.id] }),
         rpc("staff_first_practice_players", { p_practice: c.id }).catch(() => []),
+        capsOn(settings)
+          ? import("./hundredth.js?v=__BUILD__").then(async (m) => {
+            const people = await m.readCaps(c.id);
+            return () => m.capsToday(people, act);
+          }).catch(() => null)
+          : null,
       ]);
       if (!current()) return;
       const firstIds = new Set((firstRows || []).map((x) => x.user_id));
@@ -265,13 +272,13 @@ export function createCoachCheckin({
       if (current()) {
         const applied = queue.applyTo(rows);
         saveCheckinList(p, applied, code);
-        Object.assign(c, { rows: applied, code, offline: false, err: null });
+        Object.assign(c, { rows: applied, code, caps, offline: false, err: null });
       }
     } catch (e) {
       if (!current()) return;
       const saved = noAnswer(e.message) ? readCheckinList(c.id) : null;
       if (saved) {
-        Object.assign(c, { rows: queue.applyTo(saved.rows), code: saved.code, offline: true, err: null });
+        Object.assign(c, { rows: queue.applyTo(saved.rows), code: saved.code, caps: null, offline: true, err: null });
       } else {
         c.err = e.message;
       }
@@ -700,6 +707,7 @@ export function createCoachCheckin({
         ),
       );
     }
+    out.push(...(c.caps?.() || []));
     const counts = { todo: going.length - here.length, here: here.length, all: going.length };
     const list = h("div", { class: "ci-list", id: "ci_list" });
     const draw = () => {

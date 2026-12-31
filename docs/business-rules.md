@@ -157,11 +157,30 @@ Migration from TeamUp
   Neither sees who wrote a note or when. Players see and remove only their own. Past
   years' notes are kept, and admins can look back at them (James, Dec 30). Closing an account deletes the notes that
   person wrote.
+  Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
+  notes after January 31, and closing an account deletes the notes that person wrote.
+- **Caps for 100 practices** (`my_hundredth_cap`, `staff_hundredth_caps`; its switch, `hundredth_cap`, starts off): from
+  90 practices, counted as above, the app asks the player once whether they want their cap in front of everyone, quietly
+  or not at all. They can change it in Account until they have the cap. Only coaches and admins see the answer, and "No
+  cap" takes the player off their list. People who turn milestones off stay off both staff lists. Nobody is asked more
+  than 60 days after their 100th or while milestones are off.
+- **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
+  confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
+  tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
+  decides whether they see who is in or only how many. Coaches can change or remove any place. The nightly cleanup
+  deletes them a week after the practice.
+- **Shared practices** (`my_season`'s `shared`, from `shared_practices_for`): when two teammates reach 10, 25 or any 50
+  practices together, app and TeamUp, each sees a card naming the other for 7 days or until their next one together.
+  Off to start (`profiles.shared_practices_on`), and both must turn it on. Nobody else sees it, staff included. It is
+  hidden from a suspended player, and from players while rosters show only numbers.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
   teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
   answer" is never shown, and emptying the pronouns turns it off.
+- **Good-neighbor note** (`practices.neighbor_note`): one line an admin writes on a practice, session or bootcamp about
+  sharing the pool. Players with a spot see it on the card. What is true at every practice there goes in the pool's
+  notes.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
@@ -325,6 +344,10 @@ Migration from TeamUp
   - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
+- Team WhatsApp (James, Dec 30; 20270106014000): current members get the group's invite link after they pay and on their
+  Account page, with a note that the group can see their phone number. A paused membership counts; a blocked player gets
+  nothing. An admin sets the link in Setup. It is in `team_chat`, not `settings`, because every account can read
+  `settings`. The app can't add or remove anyone in WhatsApp, so an admin removes people whose membership ended.
 - New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
   new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
   waitlisted practices count; canceled ones and ones a membership, credit or coach covered don't. Olympic Club,
