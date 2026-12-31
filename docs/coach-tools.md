@@ -92,7 +92,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   - **Voting members**: who can vote today, how many make a quorum (40%, rounded up), and what the rest are missing.
     **Download member register (CSV)** has each member's name, postal address, membership class and voting standing.
     **Change who can vote** sets the rules and the quorum. **Save list for a meeting** keeps who could vote that day, to
-    download later. Voting itself happens outside the app.
+    download later. **Sign-in and votes** opens that list to
+    mark who came and whose vote is in, each counted toward the quorum. Voting itself happens outside the app.
   - **Club deadlines**: pool safety meetings (due every 90 days), the USA Water Polo club renewal, insurance, and each
     coach's Level 1, CPR, SafeSport and background check. Warnings show here and in Reports, under Problems: 15 days
     ahead for a safety meeting, 30 days ahead for the rest.

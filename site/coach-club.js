@@ -1,10 +1,10 @@
 // @ts-check
 // Coach tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
 // club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
-// (20261229020000_club_records.sql, 20270104030000_voting_lists.sql).
+// (20261229020000_club_records.sql, 20270104030000_voting_lists.sql, 20270106170000_meeting_sign_in.sql).
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, explain, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
+import { downloadCsv, explain, F, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachClub({ readSettings, readStaff, featureOn }) {
   const settings = await readSettings();
@@ -35,10 +35,15 @@ const MISSING = {
   paused: "Membership is paused",
   complimentary: "Complimentary membership",
 };
+const HOW = { in_person: "At the meeting", proxy: "By proxy" };
+const clock = (at) => F(at, { hour: "numeric", minute: "2-digit" });
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 
 export function createCoachClub({ act, ask, modal, render }) {
   let show = "can";
+  // The sheet that is open: the id of its saved list, whether it is on votes or on who came, whether it shows the
+  // marked names, and the search.
+  let sheet = null, votes = false, marked = false, find = "";
 
   function register({ members, as_of }) {
     downloadCsv(
@@ -218,16 +223,19 @@ export function createCoachClub({ act, ask, modal, render }) {
   const downloadList = (l) =>
     downloadCsv(
       "tsunami-voting-list-" + l.held_on + ".csv",
-      ["Name", "Membership class", "Voting standing", "Missing"],
+      ["Name", "Membership class", "Voting standing", "Missing", "At the meeting", "Signed in", "Vote marked"],
       l.members.map((m) => [
         m.name,
         m.membership + (m.paused ? " (paused)" : ""),
         m.can_vote ? "Can vote" : "Can't vote",
         m.missing.map((x) => MISSING[x]).join(", "),
+        HOW[m.attendance] || "",
+        m.signed_in_at ? shortDate(m.signed_in_at) + ", " + clock(m.signed_in_at) : "",
+        m.voted_at ? shortDate(m.voted_at) + ", " + clock(m.voted_at) : "",
       ]),
     );
 
-  function savedLists(lists) {
+  function savedLists(lists, today) {
     return [
       h("h3", { text: "Saved voting lists" }),
       h(
@@ -257,6 +265,19 @@ export function createCoachClub({ act, ask, modal, render }) {
               { class: "row" },
               h("button", {
                 class: "btn sm",
+                text: "Sign-in and votes",
+                "aria-label": "Sign-in and votes for " + title,
+                onclick: () => {
+                  sheet = l.id;
+                  votes = today > l.held_on;
+                  marked = false;
+                  find = "";
+                  render();
+                  scrollTo(0, 0);
+                },
+              }),
+              h("button", {
+                class: "btn sm",
                 text: "Download",
                 "aria-label": "Download the voting list for " + title,
                 onclick: () =>
@@ -267,7 +288,10 @@ export function createCoachClub({ act, ask, modal, render }) {
                 text: "Remove",
                 "aria-label": "Remove the voting list for " + title,
                 onclick: async () => {
-                  const sure = "The saved list for " + title + " is deleted. You can't get it back.";
+                  const marks = l.members.some((m) => m.attendance || m.voted_at)
+                    ? ", with who came and who voted"
+                    : "";
+                  const sure = "The saved list for " + title + " is deleted" + marks + ". You can't get it back.";
                   if (!await ask("Remove this voting list?", sure, "Remove", true)) return;
                   act(() => rpc("coach_remove_voting_list", { p_id: l.id }), "Voting list removed.");
                 },
@@ -277,6 +301,181 @@ export function createCoachClub({ act, ask, modal, render }) {
         }),
       ),
     ];
+  }
+
+  // Who came to the meeting, and whose vote is in. The club votes online with its own tool, so the two are counted apart
+  // (20270106170000_meeting_sign_in.sql says why).
+  function meetingSheet(l, today) {
+    const early = today < l.held_on, title = l.meeting + ", " + day(l.held_on);
+    const people = votes ? l.members.filter((m) => m.can_vote) : l.members;
+    const is = (m) => Boolean(votes ? m.voted_at : m.attendance);
+    const yes = people.filter(is), no = people.filter((m) => !is(m));
+    const done = votes ? l.voted : l.here, needed = Math.max(0, l.quorum - done);
+    const proxies = yes.filter((m) => m.attendance === "proxy").length, others = yes.filter((m) => !m.can_vote).length;
+    const mark = (m, name, args, said) => {
+      const forVotes = votes;
+      find = "";
+      act(() => rpc(name, { p_member: m.id, ...args }), (r) => {
+        const left = r.quorum - (forVotes ? r.voted : r.here);
+        return said + ". " + (left > 0 ? left + " more needed for a quorum." : "That's enough for a quorum.");
+      });
+    };
+    const button = (m, text, onclick, quiet) =>
+      h("button", { class: "btn sm" + (quiet ? " ghost" : ""), text, "aria-label": text + ": " + m.name, onclick });
+    const signIn = (m, how, said) => () => mark(m, "coach_sign_in_voter", { p_how: how }, said);
+    const vote = (m, voted, said) => () => mark(m, "coach_mark_voted", { p_voted: voted }, said);
+    const buttons = (m) =>
+      votes
+        ? !m.can_vote
+          ? []
+          : m.voted_at
+          ? [button(m, "Undo", vote(m, false, "Vote unmarked for " + m.name), true)]
+          : [button(m, "Voted", vote(m, true, m.name + " voted"))]
+        : [
+          m.attendance !== "in_person" && !early
+            ? button(m, m.attendance ? "Came after all" : "Sign in", signIn(m, "in_person", m.name + " signed in"))
+            : null,
+          !m.attendance && m.can_vote
+            ? button(m, "By proxy", signIn(m, "proxy", "Proxy counted for " + m.name), true)
+            : null,
+          m.attendance ? button(m, "Undo", signIn(m, null, "Sign-in undone for " + m.name), true) : null,
+        ];
+    const row = (m) =>
+      h(
+        "div",
+        { class: "li" },
+        h(
+          "div",
+          {},
+          h("b", { text: m.name }),
+          h("small", {
+            text: [
+              votes
+                ? m.voted_at && "Voted, marked " + shortDate(m.voted_at)
+                : m.attendance && HOW[m.attendance] + ", " + clock(m.signed_in_at),
+              m.can_vote ? "" : "Can't vote: " + m.missing.map((x) => MISSING[x]).join(", "),
+            ].filter(Boolean).join(" · ") || m.membership,
+          }),
+        ),
+        h("div", { class: "row" }, buttons(m)),
+      );
+    const names = h("div", { class: "list" });
+    const draw = () => {
+      const word = find.trim().toLowerCase();
+      // A search looks through everyone, so a name is found whichever list it is on.
+      const found = word ? l.members.filter((m) => m.name.toLowerCase().includes(word)) : marked ? yes : no;
+      const empty = word
+        ? "Nobody on this list has that name."
+        : votes
+        ? (marked ? "No votes are marked yet." : "Everyone who can vote has voted.")
+        : marked
+        ? "Nobody has signed in yet."
+        : "Everyone on the list is here.";
+      fill(names, found.length ? found.map(row) : h("p", { class: "muted", text: empty }));
+    };
+    draw();
+    // Another view of the sheet, from its top with an empty search.
+    const go = (change) => () => {
+      change();
+      find = "";
+      render();
+    };
+    return h(
+      "section",
+      { class: "panel", id: "meeting-sheet" },
+      h(
+        "div",
+        { class: "row" },
+        h("button", {
+          class: "btn sm ghost",
+          text: "← Club records",
+          onclick: () => {
+            sheet = null;
+            render();
+            document.getElementById("voting")?.scrollIntoView();
+          },
+        }),
+      ),
+      h("h2", { text: title }),
+      explain(
+        "Mark who came to the meeting and who has voted.",
+        "A quorum is " + l.quorum + " of " + plural(l.voters, "voter") + " (" + l.quorum_pct +
+          "%). The meeting and the vote each need one, so they're counted separately. At the meeting, voters count when they are there or have given someone a signed proxy. Someone who can't vote can sign in, and doesn't count. Members vote online outside the app, so mark each person here when their vote comes in. The app doesn't record how anyone voted. If someone settles their dues on the day of the meeting, save the list again with the same name and date, and every mark is kept.",
+      ),
+      l.saved_early && today <= l.held_on
+        ? h("p", {
+          class: "banner",
+          text: "This list was saved on " + shortDate(l.saved_at) +
+            ". The bylaws go by who can vote on the day of the meeting, so save the list again that day with the same name and date. Every mark is kept.",
+        })
+        : null,
+      h(
+        "div",
+        { class: "seg", role: "group", "aria-label": "What to mark" },
+        [[false, "Who came"], [true, "Who voted"]].map(([key, text]) =>
+          h("button", {
+            text,
+            "aria-pressed": votes === key,
+            onclick: go(() => {
+              votes = key === true;
+              marked = false;
+            }),
+          })
+        ),
+      ),
+      h(
+        "p",
+        { class: "msg " + (needed ? "info" : "good") },
+        h("b", {
+          text: needed
+            ? needed + " more needed for a quorum"
+            : votes
+            ? "Enough votes for a quorum"
+            : "The meeting has a quorum",
+        }),
+        votes ? done + " of " + plural(l.voters, "voter") + " voted" : [
+          done + " of " + plural(l.voters, "voter") + " at the meeting",
+          proxies ? proxies + " by proxy" : "",
+          others ? plural(others, "other") + " who can't vote" : "",
+        ].filter(Boolean).join(" · "),
+      ),
+      early && !votes
+        ? h("p", { class: "muted", text: "Sign-in opens on the day of the meeting. You can add proxies before then." })
+        : null,
+      h(
+        "label",
+        { class: "f" },
+        "Find a name",
+        h("input", {
+          type: "search",
+          id: "meeting_find",
+          autocomplete: "off",
+          maxLength: 80,
+          value: find,
+          oninput: (e) => {
+            find = e.target.value;
+            draw();
+          },
+        }),
+      ),
+      h(
+        "div",
+        { class: "filters", role: "group", "aria-label": "Show" },
+        [[false, votes ? "Not voted yet" : "Not here", no], [true, votes ? "Voted" : "Here", yes]].map((
+          [key, text, list],
+        ) =>
+          h("button", {
+            class: "fchip",
+            "aria-pressed": marked === key,
+            text: text + " (" + list.length + ")",
+            onclick: go(() => {
+              marked = key === true;
+            }),
+          })
+        ),
+      ),
+      names,
+    );
   }
 
   function votingPanel(v, lists) {
@@ -349,7 +548,7 @@ export function createCoachClub({ act, ask, modal, render }) {
         }),
         h("button", { class: "btn", text: "Save list for a meeting", onclick: () => saveListForm(v) }),
       ),
-      lists.length ? savedLists(lists) : null,
+      lists.length ? savedLists(lists, v.as_of) : null,
     );
   }
 
@@ -501,6 +700,8 @@ export function createCoachClub({ act, ask, modal, render }) {
       if (!voting && !deadlines) {
         return [h("div", { class: "empty", text: "Club records are off. Turn them on in Setup, under Features." })];
       }
+      const open = sheet && lists.find((l) => l.id === sheet);
+      if (open) return [meetingSheet(open, voting.as_of)];
       return [
         deadlines ? deadlinesPanel(deadlines, staff) : null,
         voting ? votingPanel(voting, lists) : null,

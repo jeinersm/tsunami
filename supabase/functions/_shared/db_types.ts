@@ -108,6 +108,7 @@ export interface DbFunctions {
   coach_mark_paid: { p_signup: string | null };
   coach_mark_registered: { p_tournament: string | null; p_user: string | null; p_registered: boolean | null };
   coach_mark_tournament_paid: { p_tournament: string | null; p_user: string | null; p_paid?: boolean | null };
+  coach_mark_voted: { p_member: string | null; p_voted: boolean | null };
   coach_member_credits: { p_user: string | null };
   coach_member_history: { p_user: string | null };
   coach_member_note: { p_user: string | null };
@@ -185,6 +186,7 @@ export interface DbFunctions {
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
   coach_set_tournament_share: { p_tournament: string | null; p_share_cents: number | null };
   coach_set_tournament_teams: { p_tournament: string | null; p_teams: Json | null };
+  coach_sign_in_voter: { p_member: string | null; p_how: string | null };
   coach_spots_held: { p_user: string | null; p_until?: string | null };
   coach_staff_invites: Record<string, never>;
   coach_suggest_tournament_caps: { p_tournament: string | null };
@@ -563,6 +565,7 @@ export interface DbFunctions {
   valid_video_clip_url: { p_url: string | null };
   volunteer_shifts_this_year: { p_user: string | null };
   vote_superlative: { p_award: string | null; p_choice: string | null };
+  voting_list_counts: { p_list: string | null };
   withdraw_new_player_invite: { p_user: string | null };
 }
 
@@ -670,6 +673,7 @@ export interface DbFunctionReturns {
   coach_mark_paid: null;
   coach_mark_registered: null;
   coach_mark_tournament_paid: null;
+  coach_mark_voted: Json;
   coach_member_credits: { id: string | null; kinds: string[] | null; granted: number | null; left_count: number | null; expires_on: string | null; note: string | null; source: string | null; created_at: string | null; grant_reason: string | null }[];
   coach_member_history: Json;
   coach_member_note: Json;
@@ -747,6 +751,7 @@ export interface DbFunctionReturns {
   coach_set_tier: null;
   coach_set_tournament_share: null;
   coach_set_tournament_teams: null;
+  coach_sign_in_voter: Json;
   coach_spots_held: Json;
   coach_staff_invites: { email: string | null; role: "player" | "coach" | "admin" | null; invited_by_name: string | null; created_at: string | null }[];
   coach_suggest_tournament_caps: Json;
@@ -1125,5 +1130,6 @@ export interface DbFunctionReturns {
   valid_video_clip_url: boolean | null;
   volunteer_shifts_this_year: number | null;
   vote_superlative: null;
+  voting_list_counts: Json;
   withdraw_new_player_invite: null;
 }

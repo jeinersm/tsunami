@@ -178,4 +178,7 @@ rollback;
 
 \ir db/shared_practices.sql
 
+-- ---- The sign-in sheet for a meeting (20270106170000) ----
+\ir db/meeting_sign_in.sql
+
 \echo ALL DB TESTS PASSED

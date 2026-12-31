@@ -120,6 +120,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - check-in… waiting for a signal. This device keeps trying and sends _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
 - them… when you're back online. _(coach-checkin.js)_
+- This list was saved on …. The bylaws go by who can vote on the day of the meeting, so save the list again that day with the same name and date. Every mark is kept. _(coach-club.js)_
 - or …. _(coach-payments.js)_
 - Couldn't load _(coach-payments.js, practices-view.js)_
 - message… from members for the board _(coach-reports.js)_
@@ -289,9 +290,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Deadline saved. _(coach-club.js)_
 - Enter 0 to 90 days of notice. _(coach-club.js)_
 - Enter a quorum from 1% to 100%. _(coach-club.js)_
+- That's enough for a quorum. _(coach-club.js)_
 - Voting list removed. _(coach-club.js)_
 - Voting list saved. _(coach-club.js)_
 - Voting rules saved. _(coach-club.js)_
+- …. … more needed for a quorum. _(coach-club.js)_
 - Choose a first day. _(coach-cohorts.js)_
 - Choose a last day. _(coach-cohorts.js)_
 - Days of the week _(coach-cohorts.js)_

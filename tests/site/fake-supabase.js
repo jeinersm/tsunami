@@ -205,6 +205,15 @@
     if (status) run.run.status = status;
     return { error: { message } };
   };
+  // Coach tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
+  const MARKED = "2027-02-28T18:42:00Z";
+  const markVoter = (id, changes) => {
+    const l = F.votingLists.find((x) => x.members.some((m) => m.id === id));
+    Object.assign(l.members.find((m) => m.id === id), changes);
+    l.here = l.members.filter((m) => m.can_vote && m.attendance).length;
+    l.voted = l.members.filter((m) => m.voted_at).length;
+    return { here: l.here, voted: l.voted, quorum: l.quorum };
+  };
   const rpcs = {
     my_membership: () => F.membership,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
@@ -762,10 +771,15 @@
         saved_at: "2027-01-12T18:00:00Z",
         saved_by: "Sam Lee",
         notice_by: "2027-02-08",
-        members: v.members,
+        saved_early: v.as_of < a.p_held_on,
+        here: 0,
+        voted: 0,
+        members: v.members.map((m) => ({ ...m, attendance: null, signed_in_at: null, voted_at: null })),
       }, ...(F.votingLists || [])];
       return "list-new";
     },
+    coach_sign_in_voter: (a) => markVoter(a.p_member, { attendance: a.p_how, signed_in_at: a.p_how && MARKED }),
+    coach_mark_voted: (a) => markVoter(a.p_member, { voted_at: a.p_voted ? MARKED : null }),
     coach_log_voting_list_download: () => null,
     coach_remove_voting_list: (a) => {
       F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
