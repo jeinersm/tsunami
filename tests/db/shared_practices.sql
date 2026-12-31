@@ -1,5 +1,5 @@
--- ---- Practices two teammates have been to together (20270106130000) ----
-\i supabase/migrations/20270106130000_shared_practices.sql
+-- ---- Practices two teammates have been to together (20270106015000) ----
+\i supabase/migrations/20270106015000_shared_practices.sql
 begin;
 \set SP_A '5a000000-0000-0000-0000-000000000001'
 \set SP_B '5a000000-0000-0000-0000-000000000002'

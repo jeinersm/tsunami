@@ -162,7 +162,17 @@ function tile(p, b, role) {
     onclick: canTap ? () => claim(p, role) : null,
   }, inner);
 }
+const owesFor = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via && s.amount_cents > 0;
 function paidLine(s) {
+  if (owesFor(s)) {
+    return h(
+      "div",
+      { class: "msg warn" },
+      h("b", { text: "You owe " + money(s.amount_cents) }),
+      "A coach added you, and you haven't paid yet. If you shouldn't owe this, ask a coach.",
+      h("div", { class: "acts" }, payOwedButton()),
+    );
+  }
   if (s.paid_via === "stripe") {
     const pay = S.practicePayments.find((x) =>
       x.signup_id === s.id && x.kind === "drop_in" && x.stripe_id === s.stripe_payment_intent
@@ -266,14 +276,15 @@ function pool(p, b) {
     h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
   );
 }
-// For players with a spot: what to know at this pool, and what the club is working on this month.
+// For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
 function deckNote(p) {
   const { deck_notes: notes, focus } = S.counts[p.id] || {};
-  if (!notes && !focus) return null;
+  if (!notes && !focus && !p.neighborNote) return null;
   return h(
     "div",
     { class: "msg info", "data-k": "deck:" + p.id },
     notes ? [h("b", { text: "At the pool" }), notes] : null,
+    p.neighborNote ? [h("b", { text: "Good neighbors" }), p.neighborNote] : null,
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
@@ -332,12 +343,13 @@ function spotPanel(p, b) {
             onclick: () => switchRole(s),
           })
           : null,
-        h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
+        // The database won't cancel a spot they still owe for.
+        owesFor(s) ? null : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
       ),
     );
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
-    kids.push(refundLine(p, s));
+    if (!owesFor(s)) kids.push(refundLine(p, s));
     if (!justIn) {
       kids.push(
         h(
@@ -590,10 +602,11 @@ function rosterBlock(p, b) {
     // Unlinked TeamUp bookings expose no account ID or private identifying details.
     const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
     const you = S.session && x.user_id === S.session.user.id ? " (you)" : "";
+    const name = x.display_name + (x.pronouns ? " (" + x.pronouns + ")" : "");
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: x.display_name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
+      h("span", { text: name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
       h("span", { text: detail }),
     );
   };
@@ -714,7 +727,7 @@ export function card(p) {
       ),
     );
   }
-  kids.push(spotPanel(p, b));
+  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
   if (isStaff() && checkinShown(p)) {
     kids.push(
       h(
@@ -868,7 +881,7 @@ function canceledLines(p) {
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
 
-// A player's own signup: their cap colour, and checking themselves in with the pool code.
+// A player's own signup: their cap color, and checking themselves in with the pool code.
 function myCheckinLine(p, s) {
   const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
   const showTeam = hasTeams(p) && s.role !== "goalie" && (s.team || checkinShown(p));

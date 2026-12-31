@@ -371,7 +371,8 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       x.kind === "membership"
         ? h("p", {
           class: "muted",
-          text: "This does not cancel the membership. They can cancel it under Manage billing.",
+          text:
+            "This refunds the money but doesn't end the membership. They can cancel a Monthly or Quarterly one under Manage billing. You can end an Annual one from their page in Members.",
         })
         : null,
       h(

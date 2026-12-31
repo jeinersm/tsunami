@@ -34,6 +34,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: New Year's Eve
+            moment: 2026-12-31T23:57:00-08:00
           - name: Last minutes of a month
             moment: 2027-01-31T23:57:00-08:00
           - name: First minutes of a month

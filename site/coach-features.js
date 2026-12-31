@@ -31,6 +31,13 @@ export const FEATURES = [
       "A page with the club's report form and links to the Center for SafeSport and USA Water Polo. Players open it from the menu or their Account page.",
   },
   {
+    key: "member_feedback",
+    group: "Community",
+    name: "Questions and concerns",
+    about:
+      "Members can send the board a question, comment or concern, with or without their name. Admins read the messages in Reports.",
+  },
+  {
     key: "financial_aid_signpost",
     group: "Safety and money",
     name: "Financial aid note",
@@ -94,7 +101,8 @@ export const FEATURES = [
     key: "off_stripe_ledger",
     group: "Club administration",
     name: "Outside payments",
-    about: "Admins can add money that came in by Zeffy, Venmo, cash or check, so it's counted in the Money report.",
+    about:
+      "Admins can add money that came in by Zeffy, Venmo, PayPal, cash or check, so it's counted in the Money report.",
   },
   {
     key: "self_service_pause",
@@ -130,6 +138,34 @@ export const FEATURES = [
     about:
       "Adds divisions, volunteer shifts, rides, housing and a USA Water Polo Silver membership check to tournaments.",
   },
+  {
+    key: "superlatives",
+    group: "Community",
+    name: "Season superlatives",
+    about:
+      "The team votes on awards such as Best Speedo. Coaches start the vote, and players choose whether they can be voted for.",
+  },
+  {
+    key: "award_jar",
+    group: "Community",
+    name: "Award jar",
+    about:
+      "Players write down moments that deserve an award during the year, and the notes help pick the end-of-year awards.",
+  },
+  {
+    key: "hundredth_cap",
+    group: "Community",
+    name: "Caps for 100 practices",
+    about:
+      "Asks players near 100 practices how they'd like to get their cap, and tells coaches at check-in who should get one. Turn this on once the club has caps to give.",
+  },
+  {
+    key: "after_practice",
+    group: "Community",
+    name: "After practice",
+    about:
+      "Coaches and players with a spot can post where people are going after practice, and others can say they're in. Posts are deleted a week after the practice.",
+  },
 ];
 
 export function featuresPanel(settings, act) {
@@ -141,40 +177,44 @@ export function featuresPanel(settings, act) {
       "Turn parts of the app on or off for the whole club.",
       "When you turn a feature off, its screens disappear and what people saved is kept for when you turn it back on. Reports, under Activity, shows who turned something on or off.",
     ),
-    [...new Set(FEATURES.map((f) => f.group))].map((group) => [
-      h("h3", { text: group }),
+    [...new Set(FEATURES.map((f) => f.group))].map((group) =>
       h(
         "div",
-        { class: "list" },
-        FEATURES.filter((f) => f.group === group).map((f) => {
-          const on = featureOn(f.key, settings);
-          return h(
-            "div",
-            { class: "li fixed" },
-            h(
+        { class: "setup-part", "data-find": group },
+        h("h3", { text: group }),
+        h(
+          "div",
+          { class: "list" },
+          FEATURES.filter((f) => f.group === group).map((f) => {
+            const on = featureOn(f.key, settings);
+            return h(
               "div",
-              {},
+              { class: "li fixed" },
               h(
                 "div",
-                { class: "row" },
-                h("b", { text: f.name }),
-                h("span", { class: "chip" + (on ? " good" : ""), text: on ? "On" : "Off" }),
-              ),
-              h("small", { text: f.about }),
-            ),
-            h("button", {
-              class: "btn sm",
-              text: on ? "Turn off" : "Turn on",
-              "aria-label": (on ? "Turn off " : "Turn on ") + f.name.toLowerCase(),
-              onclick: () =>
-                act(
-                  () => rpc("coach_set_features", { p_features: { [f.key]: !on } }),
-                  f.name + (on ? " turned off." : " turned on."),
+                {},
+                h(
+                  "div",
+                  { class: "row" },
+                  h("b", { text: f.name }),
+                  h("span", { class: "chip" + (on ? " good" : ""), text: on ? "On" : "Off" }),
                 ),
-            }),
-          );
-        }),
-      ),
-    ]),
+                h("small", { text: f.about }),
+              ),
+              h("button", {
+                class: "btn sm",
+                text: on ? "Turn off" : "Turn on",
+                "aria-label": (on ? "Turn off " : "Turn on ") + f.name.toLowerCase(),
+                onclick: () =>
+                  act(
+                    () => rpc("coach_set_features", { p_features: { [f.key]: !on } }),
+                    f.name + (on ? " turned off." : " turned on."),
+                  ),
+              }),
+            );
+          }),
+        ),
+      )
+    ),
   );
 }

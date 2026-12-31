@@ -11,6 +11,7 @@
  * @property {"player" | "coach" | "admin"} role
  * @property {string | null} [phone]
  * @property {string | null} [pronouns]
+ * @property {boolean} [pronouns_shown]
  * @property {string | null} [gender]
  * @property {string | null} [usaw_number]
  * @property {string | null} [usaw_expires]

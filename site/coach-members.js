@@ -452,7 +452,11 @@ export function createCoachMembers({
                   rpc("coach_save_pause", { p_user: m.id, p_starts: v.start, p_ends: v.end, p_note: v.note.trim() }),
                 (r) =>
                   "Paused for " + plural(r.shift_days, "day") + ". Their renewal moved " + plural(r.shift_days, "day") +
-                  " later.",
+                  " later." +
+                  (r.still_booked
+                    ? " They still have " + plural(r.still_booked, "spot") +
+                      " in that time. Remove them from any they won't come to."
+                    : ""),
               );
             },
           }),
@@ -930,6 +934,27 @@ export function createCoachMembers({
               )
               : null,
             isAdmin() && m.membership_plan ? memberPauseBox(m, () => close(), today) : null,
+            isAdmin() && m.membership_covers && m.membership_source === "once"
+              ? h("button", {
+                class: "btn sm ghost",
+                text: "End membership",
+                onclick: async () => {
+                  const sure = await ask(
+                    "End this membership?",
+                    (m.first_name + " " + m.last_name).trim() + "'s " + m.membership_plan +
+                      " membership will end today instead of " +
+                      shortDate(ms(m.membership_renews)) +
+                      ". This doesn't refund the payment; do that in Payments. They keep the spots they've booked.",
+                    "End membership",
+                    true,
+                  );
+                  if (!sure) return;
+                  close();
+                  invalidateMembers();
+                  act(() => rpc("coach_end_membership", { p_user: m.id }), "Membership ended.");
+                },
+              })
+              : null,
             h("h4", { text: "Complimentary" }),
             h("p", {
               class: "muted",
