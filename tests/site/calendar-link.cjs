@@ -45,7 +45,7 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
     "calendar link: it can be copied for other calendars, and says who can see it",
   );
 
-  await part.locator("#cal_link_neutral").check();
+  await part.locator("#cal_link_neutral").click();
   await t.p.getByText("Your calendar link will leave out the team's name.").waitFor();
   await part.getByRole("button", { name: "Replace link" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
@@ -56,9 +56,11 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
   await part.getByRole("button", { name: "Replace link" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Replace link" }).click();
   await t.p.getByText("You have a new link.").waitFor();
+  // The message comes before the page draws the new link.
+  await part.locator(`a[href="webcal://${FN + key(2)}.ics"]`).waitFor();
   ok(
-    (await part.getByRole("link", { name: "Add to Apple Calendar" }).getAttribute("href")).includes(key(2)) &&
-      await part.locator("#cal_link_neutral").isChecked(),
+    await part.locator("#cal_link_neutral").isChecked() &&
+      await t.p.evaluate(() => window.__FIXTURES.calendarLink.neutral),
     "calendar link: replacing it gives a new one and keeps the Pool title",
   );
   await part.getByRole("button", { name: "Turn off link" }).click();
