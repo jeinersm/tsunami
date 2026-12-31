@@ -3,7 +3,7 @@
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { $, daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
-import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
 // Where the decoration may show: never on a payment, safety, account or coach screen.
@@ -254,19 +254,20 @@ function birthdayCard() {
 }
 
 // Every practice ever, TeamUp history included. The season's own count is a quiet line (practices-view.js).
+// The picture adds one thing each time (milestone-art.js).
 // The database sends 10, 25 and every 50th; past 1,000 two lines take turns.
 const LIFETIME = {
   10: "The suit is officially broken in.",
   25: "You've earned a sash.",
-  50: "Someone get this narwhal a crown.",
+  50: "Fifty practices. You get pearls.",
   100: "Triple digits. Everybody curtsy.",
-  150: "Your hair may never recover.",
+  150: "Someone get this narwhal a crown.",
   200: "Do you live here now?",
-  250: "At this point you're part of the plumbing.",
+  250: "Your hair may never recover.",
   300: "Please go home.",
   350: "You did not go home.",
   400: "All that chlorine. Who does your skin?",
-  450: "You and the lane lines are common-law married.",
+  450: "At this point you're part of the plumbing.",
   500: "They should name a lane after you.",
   550: "Everything you own smells like the pool.",
   600: "The lifeguards call you Mother.",
@@ -280,18 +281,29 @@ const LIFETIME = {
   1000: "Icon. Legend. Prune.",
 };
 const BEYOND = ["Still here. Still gorgeous.", "We ran out of jokes before you ran out of practices."];
+// Loaded only for a milestone, so no holiday waits for it. Its space is kept, so nothing moves when it arrives.
+let art;
+function drawMilestone(box, count) {
+  if (art) return add(box, art.milestoneArt(count));
+  import("./milestone-art.js?v=__BUILD__").then((m) => {
+    art = m;
+    fill(box, m.milestoneArt(count));
+  }).catch(() => {/* the card is fine without its picture */});
+}
 function milestoneCard(openHundred) {
   const count = S.season?.lifetime;
   if (!count) return null;
   const words = LIFETIME[count] || BEYOND[count % 100 ? 0 : 1];
-  return card(
+  const shown = card(
     "milestone-card",
-    "narwhal" + (count < 25 ? "" : count < 50 ? " sash" : " crown"),
+    "scene",
     "Your " + count.toLocaleString("en-US") + "th practice",
     h("p", { text: words }),
     S.season.hundred?.practices === count &&
       h("div", { class: "acts" }, h("button", { class: "btn sm", text: "See your poster", onclick: openHundred })),
   );
+  drawMilestone(shown.querySelector(".scene"), count);
+  return shown;
 }
 
 // A round number of practices with one teammate, when both have asked to see it (shared_practices_for).

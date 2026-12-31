@@ -71,6 +71,8 @@ Practices
   most), between 9 AM and 9 PM Pacific, with everything in one. Players aren't told about a practice they can't join, or
   one where they have a spot, because that has its own message. Anyone who said they're interested in a tournament hears
   when its spots open, whatever they chose here.
+  - The first time someone books and has asked for no news, "You're in!" asks once whether they'd like news about
+    tournaments and socials (James, Dec 31). Yes turns on tournaments and club events. The phone remembers that it asked.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -166,7 +168,8 @@ Migration from TeamUp
   before this existed stay hidden, because they were written to disappear. The same page has the board's monthly
   newsletters, which name many teammates, so only players who have been to a practice see those. A newsletter never shows in Team news.
   Their pictures (`news_pictures`) follow the same rule. They are kept in the database, so no web address opens one, and
-  the PDC and admins can take one down (`coach_remove_news_picture`).
+  the PDC and admins can take one down (`coach_remove_news_picture`). Team news shows one of them as a look back
+  (`look-back.js`), which changes each week and comes from the same month of an earlier year when there is one.
 - **Searching** (James, Dec 31 2026): every search forgives a typo. Past practice plans, Past team news and Setup also find
   other words for the same thing: "man-up" finds 6-on-5 and "fee" finds price. The list of those words is at the top of
   `site/search-words.js`. A search for a person never uses that list. It shows similar names only when nobody matches
@@ -206,7 +209,8 @@ Migration from TeamUp
   Montreal keeps its own header that week, and the card still shows. In June the icing and the cake are rainbows.
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
-  the next.
+  the next. The card's picture (`site/milestone-art.js`) keeps everything from the milestones before it and adds one
+  thing, worn by the narwhal or in the scene behind it. Every 100 adds something gold. From 1,050 to 2,000 that is one more star each time.
 - **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
   300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
   latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
@@ -238,6 +242,9 @@ Migration from TeamUp
   A random swimmer never gets a real skin tone, and nothing is guessed from a name or profile.
   - A photo is optional and never replaces the avatar: both show wherever there's room, and the smallest circles show only
     the avatar.
+  - Avatars dress up beside a name (James, Dec 31): ski goggles the week of the team's ski trip, and a rainbow cap in June.
+    In their birthday week a player sees a party hat on their own avatar. Nobody else sees it, because birthdays are
+    private. The avatar they picked doesn't change.
   - Only people who can see someone's name on a roster or on Meet the board can see their picture. Signed-out visitors
     never do.
   - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. The browser

@@ -396,8 +396,8 @@ details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
 .newsletter{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
 .newsletter :is(p,ul,h3,h4){margin:0 0 var(--sp-4)}
 .newsletter :is(h3,h4){margin-top:var(--sp-6)}
-.newsletter figure{margin:var(--sp-5) 0}
-.newsletter img{display:block;max-width:100%;height:auto;border-radius:var(--r-1)}
+:is(.newsletter,#look-back) figure{margin:var(--sp-5) 0}
+:is(.newsletter,#look-back) img{display:block;max-width:100%;height:auto;border-radius:var(--r-1)}
 /* a row that opens on tap, with how things stand under its name */
 .fold{border-top:1px solid var(--line)}
 .fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);min-height:44px;list-style:none}
@@ -528,6 +528,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .just-in .acts{justify-content:flex-start}
 .just-in .offer{font-size:var(--fs-2)}
 .just-in .offer a{color:inherit}
+.just-in div.offer{display:grid;gap:var(--sp-3)}
 .just-in.new{animation:appear .2s ease-out}
 .just-in.new .wave{animation:roll 1.4s ease-out}
 /* Pull down to refresh (pull.js): the page opens under the header, a crest rises with the pull, then rolls across. */
