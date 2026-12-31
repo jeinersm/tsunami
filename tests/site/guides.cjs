@@ -100,6 +100,13 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     });
   for (let i = 0; i < 8; i++) await t.p.clock.fastForward(100); // back to the middle of the goal
   const cape = await pink();
+  // On a slow phone the goalie waits between drawings, but what someone taps still shows right away.
+  await t.p.evaluate(() => {
+    const real = performance.now.bind(performance);
+    let more = 0;
+    performance.now = () => real() + (more += 60);
+  });
+  await t.p.clock.fastForward(100);
   await t.p.getByRole("button", { name: "Tiara" }).click();
   await t.p.clock.fastForward(100);
   ok(cape > 5 * await pink(), "goalie guide: what the goalie wears is drawn, and changes");
