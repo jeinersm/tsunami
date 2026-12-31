@@ -4,7 +4,7 @@
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, isoDay, money, shortDate } from "./view-helpers.js?v=__BUILD__";
 
-const SOURCES = { zeffy: "Zeffy", venmo: "Venmo", cash: "Cash", check: "Check" };
+const SOURCES = { zeffy: "Zeffy", venmo: "Venmo", paypal: "PayPal", cash: "Cash", check: "Check" };
 const CATEGORIES = {
   fundraising: "Fundraising",
   swag: "Swag",

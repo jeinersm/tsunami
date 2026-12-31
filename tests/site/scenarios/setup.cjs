@@ -117,6 +117,20 @@ async function testSetup({ browser, base }) {
     'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
       compText.replace(/\s+/g, " "),
   );
+  // Annual is one payment for a number of days, so that is what its form asks for.
+  const annualRow = plansBox.locator(".li").filter({ hasText: "Annual" });
+  await annualRow.getByRole("button", { name: "Edit" }).click();
+  const lasts = t.p.getByLabel("Lasts (days)");
+  const daysBefore = await lasts.inputValue();
+  const billedEvery = await t.p.getByLabel("Billed every").count();
+  await lasts.fill("366");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await annualRow.getByText("366 days").waitFor();
+  const planSave = t.calls.find((c) => c.type === "table" && c.table === "plans" && c.kind === "update");
+  ok(
+    daysBefore === "365" && billedEvery === 0 && !planSave.row.includes("interval"),
+    "setup: Annual asks how many days it lasts, not how often it is billed",
+  );
   await openSetup(t.p, "Prices and booking");
   ok(
     await t.p.getByText(/Last changed .* by Alex Park/).isVisible(),

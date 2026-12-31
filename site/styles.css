@@ -326,11 +326,16 @@ label.f textarea{min-height:80px;resize:vertical}
 .tile .price{display:block;font-size:var(--fs-2);color:var(--panel-muted);margin-top:var(--sp-3);font-weight:600}
 table.mini{width:100%;border-collapse:collapse;font-size:var(--fs-2)}
 table.mini td,table.mini th{text-align:left;padding:var(--sp-3) var(--sp-2);border-bottom:1px solid var(--line)}
+/* The board summary's three tables line up, and fit a phone without scrolling. */
+.scrollx table.board-table{table-layout:fixed;min-width:300px}
+table.board-table th:first-child{width:34%}
+table.board-table td,table.board-table thead th{text-align:right;font-variant-numeric:lining-nums tabular-nums}
+.good-thing{white-space:pre-line}
 .muted{color:var(--muted)}
 /* The rest of an explanation, behind "How this works". */
 .more-info{margin-top:calc(-1*var(--sp-5));color:var(--muted)}
-.more-info summary{display:inline-flex;align-items:center;min-height:44px;padding:0;color:var(--wave);font-size:var(--fs-2);text-decoration:underline;list-style:none}
-.more-info summary::-webkit-details-marker{display:none}
+.more-info summary,.past-notes summary{display:inline-flex;align-items:center;min-height:44px;padding:0;color:var(--wave);font-size:var(--fs-2);text-decoration:underline;list-style:none}
+.more-info summary::-webkit-details-marker,.past-notes summary::-webkit-details-marker{display:none}
 .more-info p{margin-bottom:var(--sp-4)}
 .qr{background:var(--white);border-radius:var(--r-2);padding:var(--sp-4)}
 
@@ -367,6 +372,7 @@ details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
 #member-pause .row{margin-bottom:var(--sp-5)}
 .gaps>*+*{margin-top:var(--sp-5)}
 #app-errors p{overflow-wrap:anywhere}
+#feedback-list p{white-space:pre-line;overflow-wrap:anywhere}
 #app-errors pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:var(--fs-1);color:var(--muted)}
 .chip:has(.x){display:inline-flex;align-items:center;padding-block:0;padding-right:0}
 .chip .x{min-width:44px;min-height:44px;border:0;background:none;padding:0;font:700 var(--fs-2) var(--body);color:inherit;cursor:pointer}
@@ -422,7 +428,7 @@ details.codebox input{flex:1;min-width:0;text-transform:uppercase}
 .picks .pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:var(--sp-4) var(--sp-2);color:var(--text);font:inherit;cursor:pointer}
 .picks .pick:hover,.picks .pick:focus-visible{background:var(--foam)}
 fieldset.f{border:0;padding:0;margin:var(--sp-5) 0;display:grid;gap:var(--sp-4)}
-fieldset.f legend{font-weight:600;margin-bottom:var(--sp-3)}
+fieldset.f legend{font-weight:600;padding:0;margin-bottom:var(--sp-3)}
 #card-charges .check{margin-bottom:var(--sp-3)}
 ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}
@@ -502,6 +508,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .plan-part{border-top:1px solid var(--line)}
 .plan-part h4{margin:var(--sp-5) 0 var(--sp-3)}
 #coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
+.jar-notes .li>div:first-child,#my-jar-notes .li>div:first-child{min-width:0;overflow-wrap:anywhere}
 .page-title{font:400 var(--fs-5)/1.15 var(--display)}
 .pool{display:block;width:100%;height:auto;border-radius:var(--r-2);background:var(--water)}
 .pool text{font:700 30px var(--body);text-anchor:middle;dominant-baseline:central}
@@ -741,6 +748,12 @@ main:has(.guide){max-width:1100px}
 .ice-list{display:flex;flex-direction:column;gap:var(--sp-4);margin:var(--sp-5) 0}
 .ice-row{padding:var(--sp-4) 0;border-bottom:1px solid var(--line)}
 .ice-row:last-child{border-bottom:0}
-@media print{header.top,#app,#toast,.no-print{display:none!important}.back{position:static;background:none;padding:0}.sheet{box-shadow:none;max-height:none;border:0;padding:0}}
+@media print{header.top,#app,#toast,.no-print{display:none!important}.back{position:static;background:none;padding:0}.sheet{box-shadow:none;max-height:none;border:0;padding:0}
+  /* A page with a .print-page prints that part alone, in light colors, when no dialog is open. */
+  body:not(:has(.back)) #app:has(.print-page){display:block!important}
+  #app:has(.print-page) :not(.print-page,.print-page *,:has(.print-page)){display:none!important}
+  .print-page{border:0;box-shadow:none;padding:0;background:var(--white)}
+  .print-page,.print-page *{color:var(--clock)!important}
+  .print-page .scrollx{overflow:visible}}
 .cap-pill{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-3);background:var(--foam);color:var(--wave);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-2);font-weight:600}
 .stamp{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-4);background:var(--good-bg);color:var(--good);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5)}

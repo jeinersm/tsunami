@@ -49,6 +49,11 @@ Dec 22, 2026, without changes to the wording.
 | `20261231120000_faster_waitlist.sql` | 15-minute waitlist turns in the last 3 hours, then first to claim in the last 30 minutes (`claim_open_spot`). The three times are in Setup. `expire-holds` runs every minute. |
 | `20261231130000_drag_names.sql` | An optional drag name (`profiles.drag_name`), on practice rosters in the week of Splish only. |
 | `20261231131000_lifetime_milestones.sql` | `my_season` also says when a player reaches a lifetime milestone, TeamUp history included. |
+| `20270105010000_pronouns_on_rosters.sql` | Pronouns on practice rosters for players who turn it on (`profiles.pronouns_shown`). |
+| `20270105012000_member_feedback.sql` | Questions, comments and concerns for the board (`member_feedback`), without a name unless the sender adds it. A concern can be kept from particular admins. Passes given when the form opens limit each account without recording who sent what. Deleted two years after it is marked done. Off until an admin turns it on. |
+| `20270105014000_season_superlatives.sql` | Season superlatives, behind a switch that starts off: the `superlative_*` tables, `superlatives_feed`, `set_superlatives_running`, `vote_superlative` and the `staff_*_superlatives` functions. |
+| `20270105016000_award_jar.sql` | The award jar, behind a switch that starts off: `award_notes`, `award_jar_feed`, `add_award_note` and `remove_award_note`. `prune_old_records` deletes a year's notes after January 31. |
+| `20270105019000_award_jar_history.sql` | The award jar keeps past years' notes: `prune_old_records` no longer deletes them, and `award_jar_feed` gives them to admins. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

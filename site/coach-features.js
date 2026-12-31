@@ -31,6 +31,13 @@ export const FEATURES = [
       "A page with the club's report form and links to the Center for SafeSport and USA Water Polo. Players open it from the menu or their Account page.",
   },
   {
+    key: "member_feedback",
+    group: "Community",
+    name: "Questions and concerns",
+    about:
+      "Members can send the board a question, comment or concern, with or without their name. Admins read the messages in Reports.",
+  },
+  {
     key: "financial_aid_signpost",
     group: "Safety and money",
     name: "Financial aid note",
@@ -94,7 +101,8 @@ export const FEATURES = [
     key: "off_stripe_ledger",
     group: "Club administration",
     name: "Outside payments",
-    about: "Admins can add money that came in by Zeffy, Venmo, cash or check, so it's counted in the Money report.",
+    about:
+      "Admins can add money that came in by Zeffy, Venmo, PayPal, cash or check, so it's counted in the Money report.",
   },
   {
     key: "self_service_pause",
@@ -129,6 +137,20 @@ export const FEATURES = [
     name: "Tournament extras",
     about:
       "Adds divisions, volunteer shifts, rides, housing and a USA Water Polo Silver membership check to tournaments.",
+  },
+  {
+    key: "superlatives",
+    group: "Community",
+    name: "Season superlatives",
+    about:
+      "The team votes on awards such as Best Speedo. Coaches start the vote, and players choose whether they can be voted for.",
+  },
+  {
+    key: "award_jar",
+    group: "Community",
+    name: "Award jar",
+    about:
+      "Players write down moments that deserve an award during the year, and the notes help pick the end-of-year awards.",
   },
 ];
 

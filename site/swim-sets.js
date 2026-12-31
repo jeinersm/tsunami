@@ -432,13 +432,15 @@ const GROUPS = [
   },
 ];
 
+const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
+
 // Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
 export const PLAN_ITEMS = GROUPS.flatMap((g) =>
   g.sets.map((s) => ({
     ...s,
     title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
     group: g.label,
-    swim: / yd \/ m/.test(s.time),
+    swim: swims(g),
   }))
 );
 
@@ -470,8 +472,6 @@ function saveCourse(key) {
     localStorage.setItem(COURSE_KEY, key);
   } catch (_) { /* ignore when storage is disabled */ }
 }
-
-const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
 
 export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line)) =>
   h(
