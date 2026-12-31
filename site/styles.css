@@ -710,6 +710,12 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);background:var(--bg);padding:var(--sp-5) 0 calc(var(--sp-5) + env(safe-area-inset-bottom))}
 .ci-foot .btn{min-height:50px}
 .ci-wait{grid-column:1/-1;margin:0;min-height:1.4em;font-size:var(--fs-1);font-weight:600;line-height:1.4;text-align:center}
+/* A refused check-in, over the page so that nothing moves. For its first moment a tap already on its way goes through. */
+.ci-refused{position:absolute;left:0;right:0;bottom:100%;z-index:1;display:grid;gap:var(--sp-3);animation:rise .2s ease-out,pass-through .7s}
+.ci-refused .fault{margin:0;box-shadow:0 8px 24px rgb(0 0 0/.3)}
+.ci-foot.bare{padding:0}
+main>.ci-wait{margin:calc(-1*var(--sp-4)) 0}
+@keyframes pass-through{from,99%{pointer-events:none}}
 .btn.dark{background:var(--panel);border-color:var(--panel);color:var(--panel-text)}
 .ci-open{display:flex;align-items:center;gap:var(--sp-5)}
 /* Keep two and three teams in a single row. Four teams share two rows. */

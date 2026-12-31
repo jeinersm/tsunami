@@ -3,7 +3,7 @@
 // club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
 // (20261229020000_club_records.sql, 20270104030000_voting_lists.sql, 20270106170000_meeting_sign_in.sql).
 import { copyText } from "./app-state.js?v=__BUILD__";
-import { findPeople } from "./coach-members.js?v=__BUILD__";
+import { findPeople } from "./coach-shared.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, F, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";

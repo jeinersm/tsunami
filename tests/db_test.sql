@@ -236,4 +236,7 @@ rollback;
 -- ---- Fixes from the ninth bug hunt (20270107095000) ----
 \ir db/ninth_bug_hunt.sql
 
+-- ---- Limits and conditions that no other test would notice losing (issue 326) ----
+\ir db/limits_and_conditions.sql
+
 \echo ALL DB TESTS PASSED

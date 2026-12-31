@@ -28,6 +28,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter their role on the board. _(board.js)_
 - First name _(board.js, sign-in-view.js)_
 - Pick the player first. _(coach-checkin.js)_
+- … isn't checked in. Check your connection and try again.…: _(coach-checkin.js)_
 - Enter 0 to 90 days of notice. _(coach-club.js)_
 - Enter a quorum from 1% to 100%. _(coach-club.js)_
 - Choose a first day. _(coach-cohorts.js)_
@@ -126,9 +127,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
 - Still owed _(coach-checkin.js)_
 - You can pick teams now. _(coach-checkin.js)_
-- check-in… waiting for a signal. This device keeps trying and sends _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
-- them… when you're back online. _(coach-checkin.js)_
 - This list was saved on …. The bylaws go by who can vote on the day of the meeting, so save the list again that day with the same name and date. Every mark is kept. _(coach-club.js)_
 - or …. _(coach-payments.js)_
 - Couldn't load _(coach-payments.js, practices-view.js)_
@@ -193,7 +192,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Offline emergency sheet cleared. _(coach-checkin.js)_
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - check-in… sent. _(coach-checkin.js)_
-- … isn't checked in. Check your connection and try again. _(coach-checkin.js)_
 - … still needs …. Check them in when you have a connection. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
