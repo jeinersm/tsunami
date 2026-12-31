@@ -79,6 +79,8 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // The loading screen's pool: a 1.7 KB picture, and its lines and styles. Booking 160 to 164 KB, Club tools 189 to 193 and
 // one more file.
 // Practices starts with its drawing (0.4 KB), as the other sections do: one more file for Booking.
+// The drawing beside the guides on Practices, the links to the guides, and the section styles they share: booking just past
+// 164 KB, now 165.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -87,7 +89,7 @@ const BUDGETS = [
     files: 19,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 164,
+    kb: 165,
     ms: 1300,
     playerOnly: true,
   },
