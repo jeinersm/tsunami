@@ -107,7 +107,8 @@ const imports = {
   "pool-svg.js": ["view-helpers.js"],
   "coach-reads.js": ["supabase-client.js", "view-helpers.js"],
   "home-focus.js": ["home-exercises.js"],
-  "past-plans.js": ["app-state.js", "supabase-client.js", "swim-sets.js", "view-helpers.js"],
+  "past-news.js": ["app-state.js", "search-words.js", "supabase-client.js", "team-news.js", "view-helpers.js"],
+  "past-plans.js": ["app-state.js", "search-words.js", "supabase-client.js", "swim-sets.js", "view-helpers.js"],
   "practice-plan.js": [
     "app-state.js",
     "coach-reads.js",
@@ -219,6 +220,7 @@ const loadedLater = {
     "home-training.js",
     "lifecycle.js",
     "new-player.js",
+    "past-news.js",
     "past-plans.js",
     "plays.js",
     "practice-plan.js",

@@ -160,6 +160,13 @@ Migration from TeamUp
   pool's notes, who led it, who came and how long each part took. Canceled practices aren't listed. Nothing deletes a
   plan. It keeps only the ids of its parts, so an old plan shows each drill, skill and play as it is now, and a play that
   was removed from the playbook leaves it.
+- **Past team news** (`past_team_news`; James, Dec 31 2026): the day after an announcement's last day, it moves from Team
+  news to Past team news, which anyone signed in can search. Whoever posts one can keep it out. The PDC and admins can
+  hide one, show it again (`coach_keep_team_news`) or remove it for good. Nothing else deletes them. Announcements posted
+  before this existed stay hidden, because they were written to disappear. The same page has the board's monthly
+  newsletters, which name many teammates, so only players who have been to a practice see those.
+  Their pictures (`news_pictures`) follow the same rule. They are kept in the database, so no web address opens one, and
+  the PDC and admins can take one down (`coach_remove_news_picture`).
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only

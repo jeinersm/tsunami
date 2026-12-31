@@ -56,7 +56,7 @@ export async function readPinnedNews(render) {
       )
     );
 }
-const newsLink = (n) =>
+export const newsLink = (n) =>
   n.link_url
     ? h("a", {
       class: "btn sm ghost",
@@ -80,6 +80,7 @@ export function teamNewsView(act) {
     linkLabel: "",
     startsOn: "",
     pinned: false,
+    keepAfter: true,
   };
 
   async function load() {
@@ -173,6 +174,7 @@ export function teamNewsView(act) {
                 p_link_label: state.linkLabel || null,
                 p_starts_on: state.startsOn || null,
                 p_pinned: state.pinned,
+                p_keep_after: state.keepAfter,
               });
               state.title = "";
               state.body = "";
@@ -181,6 +183,7 @@ export function teamNewsView(act) {
               state.linkLabel = "";
               state.startsOn = "";
               state.pinned = false;
+              state.keepAfter = true;
               await load();
             }, () => "Announcement posted.");
           },
@@ -208,6 +211,16 @@ export function teamNewsView(act) {
             " Pin to the top of Practices",
           )
           : null,
+        h(
+          "label",
+          { class: "choice" },
+          h("input", {
+            type: "checkbox",
+            checked: state.keepAfter,
+            onchange: (e) => (state.keepAfter = e.target.checked),
+          }),
+          " Keep it in Past team news after the last day, so players can look back at it",
+        ),
         h("button", { class: "btn primary", type: "submit", text: "Post announcement" }),
       )
       : null;
@@ -231,7 +244,11 @@ export function teamNewsView(act) {
       ),
     );
 
-    fill(host, postsBlock, coachForm, socials);
+    const past = S.session
+      ? h("p", null, h("a", { class: "link", href: "#past-news", text: "Look back at past team news" }))
+      : null;
+
+    fill(host, postsBlock, past, coachForm, socials);
   }
 
   draw();

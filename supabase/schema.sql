@@ -4644,6 +4644,31 @@ end;
 $_$;
 
 --
+-- Name: coach_keep_team_news(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_keep_team_news(p_id uuid, p_keep boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare post_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  update public.team_news set keep_after = coalesce(p_keep, false) where id = p_id returning title into post_title;
+  if post_title is null then raise exception 'Announcement not found.'; end if;
+  perform public.log_action(auth.uid(), 'team_news', null, null,
+    case when p_keep then 'Showed past team news to players: ' else 'Hid past team news from players: ' end
+      || post_title);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_keep_team_news(p_id uuid, p_keep boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_keep_team_news(p_id uuid, p_keep boolean) IS 'Staff only: hides an announcement from Past team news, or shows it there again.';
+
+--
 -- Name: coach_log_volunteer(uuid, date, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5268,10 +5293,10 @@ end;
 $$;
 
 --
--- Name: coach_post_team_news(text, text, date, text, text, date, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_post_team_news(text, text, date, text, text, date, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text, p_starts_on date DEFAULT NULL::date, p_pinned boolean DEFAULT false) RETURNS uuid
+CREATE FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text DEFAULT NULL::text, p_link_label text DEFAULT NULL::text, p_starts_on date DEFAULT NULL::date, p_pinned boolean DEFAULT false, p_keep_after boolean DEFAULT true) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -5307,9 +5332,10 @@ begin
   if clean_label is not null and length(clean_label) > 60 then
     raise exception 'Keep link labels to 60 characters or fewer.';
   end if;
-  insert into public.team_news (title, body, link_url, link_label, starts_on, expires_on, pinned, created_by)
+  insert into public.team_news (title, body, link_url, link_label, starts_on, expires_on, pinned, keep_after,
+    created_by)
   values (clean_title, clean_body, clean_url, clean_label, p_starts_on, p_expires_on, coalesce(p_pinned, false),
-    auth.uid())
+    coalesce(p_keep_after, true), auth.uid())
   returning id into new_id;
   perform public.log_action(auth.uid(), 'team_news', null, null, 'Posted team news: ' || clean_title);
   return new_id;
@@ -5317,10 +5343,10 @@ end;
 $$;
 
 --
--- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean, p_keep_after boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) IS 'Coach-only: posts a club announcement that automatically expires after p_expires_on.';
+COMMENT ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean, p_keep_after boolean) IS 'Staff only: posts an announcement shown through p_expires_on, and in Past team news after that if p_keep_after.';
 
 --
 -- Name: coach_problems(); Type: FUNCTION; Schema: public; Owner: -
@@ -5898,6 +5924,31 @@ begin
     else 'Put ' || public.person_name(p_user) || ' back on the new player waitlist' end);
 end;
 $$;
+
+--
+-- Name: coach_remove_news_picture(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_remove_news_picture(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare post_title text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  delete from public.news_pictures p using public.team_news n where p.id = p_id and n.id = p.news_id
+    returning n.title into post_title;
+  if post_title is null then raise exception 'That picture is already gone.'; end if;
+  perform public.log_action(auth.uid(), 'team_news', null, null, 'Removed a picture from past team news: '
+    || post_title);
+end;
+$$;
+
+--
+-- Name: FUNCTION coach_remove_news_picture(p_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.coach_remove_news_picture(p_id uuid) IS 'Staff only: deletes one picture from a newsletter, such as when someone in it asks.';
 
 --
 -- Name: coach_remove_off_stripe(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -12798,6 +12849,26 @@ CREATE FUNCTION public.new_to_practice(p_user uuid) RETURNS boolean
 $$;
 
 --
+-- Name: news_picture(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.news_picture(p_id uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select translate(encode(p.picture, 'base64'), E'\n', '')
+  from public.news_pictures p join public.team_news n on n.id = p.news_id
+  where p.id = p_id and n.expires_on < public.pacific_today() and public.can_see_plays()
+    and (n.keep_after or public.is_staff())
+$$;
+
+--
+-- Name: FUNCTION news_picture(p_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.news_picture(p_id uuid) IS 'One picture from a past newsletter, as base64, for the people who can read it. Nothing for anyone else.';
+
+--
 -- Name: next_board_place(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13360,6 +13431,39 @@ begin
         order by lower(title)), '[]'::jsonb) from public.plays where removed_at is null));
 end;
 $$;
+
+--
+-- Name: past_team_news(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.past_team_news() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare staff boolean := public.is_staff(); member boolean := public.can_see_plays();
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title, 'body', x.body, 'link_url', x.link_url,
+      'link_label', x.link_label, 'posted_on', x.posted_on, 'hidden', not x.keep_after,
+      'newsletter', x.newsletter, 'pictures', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'place', p.place, 'about', p.about,
+          'width', p.width, 'height', p.height) order by p.place), '[]'::jsonb)
+        from public.news_pictures p where p.news_id = x.id))
+      order by x.posted_on desc, x.created_at desc, x.id desc)
+    from (
+      select n.*, greatest(n.starts_on, (n.created_at at time zone 'America/Los_Angeles')::date) as posted_on
+      from public.team_news n
+      where n.expires_on < public.pacific_today() and (n.keep_after or staff) and (member or not n.newsletter)) x
+  ), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: FUNCTION past_team_news(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.past_team_news() IS 'Announcements whose last day is over, for anyone signed in, and newsletters for who has been to a practice.';
 
 --
 -- Name: pause_my_membership(date, date); Type: FUNCTION; Schema: public; Owner: -
@@ -22219,6 +22323,37 @@ CREATE TABLE public.monthly_focus (
 COMMENT ON TABLE public.monthly_focus IS 'What the club is working on each month, shown to players with a spot.';
 
 --
+-- Name: news_pictures; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.news_pictures (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    news_id uuid NOT NULL,
+    place smallint NOT NULL,
+    about text NOT NULL,
+    width smallint NOT NULL,
+    height smallint NOT NULL,
+    picture bytea NOT NULL,
+    CONSTRAINT news_pictures_about_check CHECK (((char_length(btrim(about)) >= 1) AND (char_length(btrim(about)) <= 300))),
+    CONSTRAINT news_pictures_height_check CHECK (((height >= 1) AND (height <= 4000))),
+    CONSTRAINT news_pictures_picture_check CHECK (((octet_length(picture) <= 300000) AND (SUBSTRING(picture FROM 1 FOR 3) = '\xffd8ff'::bytea))),
+    CONSTRAINT news_pictures_place_check CHECK (((place >= 1) AND (place <= 99))),
+    CONSTRAINT news_pictures_width_check CHECK (((width >= 1) AND (width <= 2000)))
+);
+
+--
+-- Name: TABLE news_pictures; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.news_pictures IS 'The pictures in a newsletter, as JPEGs without location data.';
+
+--
+-- Name: COLUMN news_pictures.about; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.news_pictures.about IS 'What the picture shows, for people who can''t see it.';
+
+--
 -- Name: off_stripe_entries; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -23460,7 +23595,13 @@ CREATE TABLE public.team_news (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     starts_on date,
     pinned boolean DEFAULT false NOT NULL,
-    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <= 600))),
+    keep_after boolean DEFAULT true NOT NULL,
+    newsletter boolean DEFAULT false NOT NULL,
+    CONSTRAINT team_news_body_check CHECK (((length(body) >= 1) AND (length(body) <=
+CASE
+    WHEN newsletter THEN 20000
+    ELSE 600
+END))),
     CONSTRAINT team_news_dates_check CHECK (((starts_on IS NULL) OR (starts_on <= expires_on))),
     CONSTRAINT team_news_link_label_check CHECK (((link_label IS NULL) OR ((length(link_label) >= 1) AND (length(link_label) <= 60)))),
     CONSTRAINT team_news_link_url_check CHECK (((link_url IS NULL) OR ((link_url ~ '^https://[A-Za-z0-9.-]+'::text) AND (length(link_url) <= 400)))),
@@ -23471,7 +23612,19 @@ CREATE TABLE public.team_news (
 -- Name: TABLE team_news; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.team_news IS 'Coach-posted club announcements that disappear automatically after expires_on.';
+COMMENT ON TABLE public.team_news IS 'Club announcements. After expires_on they leave Team news, and Past team news lists them.';
+
+--
+-- Name: COLUMN team_news.keep_after; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.team_news.keep_after IS 'Whether players can still find it in Past team news once expires_on is over.';
+
+--
+-- Name: COLUMN team_news.newsletter; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.team_news.newsletter IS 'A monthly newsletter, for players who have been to a practice. created_at is in its month.';
 
 --
 -- Name: tournament_extras; Type: TABLE; Schema: public; Owner: -
@@ -24445,6 +24598,20 @@ ALTER TABLE ONLY public.money_checks
 
 ALTER TABLE ONLY public.monthly_focus
     ADD CONSTRAINT monthly_focus_pkey PRIMARY KEY (month);
+
+--
+-- Name: news_pictures news_pictures_news_id_place_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.news_pictures
+    ADD CONSTRAINT news_pictures_news_id_place_key UNIQUE (news_id, place);
+
+--
+-- Name: news_pictures news_pictures_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.news_pictures
+    ADD CONSTRAINT news_pictures_pkey PRIMARY KEY (id);
 
 --
 -- Name: off_stripe_entries off_stripe_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -27165,6 +27332,13 @@ ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT memberships_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: news_pictures news_pictures_news_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.news_pictures
+    ADD CONSTRAINT news_pictures_news_id_fkey FOREIGN KEY (news_id) REFERENCES public.team_news(id) ON DELETE CASCADE;
+
+--
 -- Name: off_stripe_entries off_stripe_entries_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28174,6 +28348,12 @@ ALTER TABLE public.monthly_focus ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY monthly_focus_read ON public.monthly_focus FOR SELECT TO authenticated USING (true);
+
+--
+-- Name: news_pictures; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.news_pictures ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: off_stripe_entries; Type: ROW SECURITY; Schema: public; Owner: -
@@ -29930,6 +30110,14 @@ GRANT ALL ON FUNCTION public.coach_invite_staff(p_email text, p_role public.app_
 GRANT ALL ON FUNCTION public.coach_invite_staff(p_email text, p_role public.app_role) TO authenticated;
 
 --
+-- Name: FUNCTION coach_keep_team_news(p_id uuid, p_keep boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_keep_team_news(p_id uuid, p_keep boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_keep_team_news(p_id uuid, p_keep boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_keep_team_news(p_id uuid, p_keep boolean) TO authenticated;
+
+--
 -- Name: FUNCTION coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30122,12 +30310,12 @@ GRANT ALL ON FUNCTION public.coach_players_without_cohort() TO service_role;
 GRANT ALL ON FUNCTION public.coach_players_without_cohort() TO authenticated;
 
 --
--- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean, p_keep_after boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) TO service_role;
-GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean, p_keep_after boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean, p_keep_after boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_post_team_news(p_title text, p_body text, p_expires_on date, p_link_url text, p_link_label text, p_starts_on date, p_pinned boolean, p_keep_after boolean) TO authenticated;
 
 --
 -- Name: FUNCTION coach_problems(); Type: ACL; Schema: public; Owner: -
@@ -30244,6 +30432,14 @@ GRANT ALL ON FUNCTION public.coach_remove_compliance(p_id uuid) TO authenticated
 REVOKE ALL ON FUNCTION public.coach_remove_new_player(p_user uuid, p_removed boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_remove_new_player(p_user uuid, p_removed boolean) TO service_role;
 GRANT ALL ON FUNCTION public.coach_remove_new_player(p_user uuid, p_removed boolean) TO authenticated;
+
+--
+-- Name: FUNCTION coach_remove_news_picture(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_remove_news_picture(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_remove_news_picture(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_remove_news_picture(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_remove_off_stripe(p_id uuid); Type: ACL; Schema: public; Owner: -
@@ -32178,6 +32374,14 @@ REVOKE ALL ON FUNCTION public.new_to_practice(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.new_to_practice(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION news_picture(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.news_picture(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.news_picture(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.news_picture(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION next_board_place(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32358,6 +32562,14 @@ GRANT ALL ON FUNCTION public.pack_true_up(p_purchase uuid, p_card integer) TO se
 REVOKE ALL ON FUNCTION public.past_practice_plans() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.past_practice_plans() TO service_role;
 GRANT ALL ON FUNCTION public.past_practice_plans() TO authenticated;
+
+--
+-- Name: FUNCTION past_team_news(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.past_team_news() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.past_team_news() TO service_role;
+GRANT ALL ON FUNCTION public.past_team_news() TO authenticated;
 
 --
 -- Name: FUNCTION pause_my_membership(p_starts date, p_ends date); Type: ACL; Schema: public; Owner: -
@@ -34759,6 +34971,12 @@ GRANT ALL ON SEQUENCE public.money_checks_id_seq TO service_role;
 
 GRANT ALL ON TABLE public.monthly_focus TO service_role;
 GRANT SELECT ON TABLE public.monthly_focus TO authenticated;
+
+--
+-- Name: TABLE news_pictures; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.news_pictures TO service_role;
 
 --
 -- Name: TABLE off_stripe_entries; Type: ACL; Schema: public; Owner: -
