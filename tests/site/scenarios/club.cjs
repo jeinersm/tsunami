@@ -18,7 +18,7 @@ const { testCohortDays } = require("../cohort-days.cjs");
 const { testFreePractice } = require("../free-practice.cjs");
 const { testFeedback } = require("../feedback.cjs");
 const { testLifecycle } = require("../lifecycle.cjs");
-const { testIntro } = require("../intro.cjs");
+const { testFirstPage, testIntro } = require("../intro.cjs");
 const { testNewPlayers } = require("../new-players.cjs");
 const { testNewAccounts } = require("../new-accounts.cjs");
 const { testPracticeLeads } = require("../practice-leads.cjs");
@@ -38,6 +38,7 @@ async function testClub({ browser, base }) {
   await testNewAccounts({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testCohortDays({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testIntro({ browser, base, page, done, ok, fixtures });
+  await testFirstPage({ browser, base, page, done, ok, coachFixtures });
   await testNewPlayers({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testBlocking({ browser, base, page, done, ok, coachFixtures });
   await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });

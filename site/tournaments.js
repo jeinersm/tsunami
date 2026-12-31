@@ -404,7 +404,7 @@ function capsForm(tournament, roster, act, close) {
 // What everyone sees of the money: a set price, or a team cost and each player's share of it.
 function whatItCosts(tournament) {
   const { price_cents: price, team_fee_cents: fee, team_count: teams } = tournament;
-  if (!fee) return price != null ? h("p", { text: "Player price " + money(price) }) : null;
+  if (!fee) return null;
   const cost = "Team cost " + money(fee) + (teams > 1 ? " for each of " + teams + " teams" : "");
   if (price != null) return h("p", { text: cost + ". Each player's share is " + money(price) + "." });
   const players = (tournament.field_taken || 0) + (tournament.goalie_taken || 0);
@@ -846,27 +846,38 @@ export function tournamentsPage(tournaments, act) {
             tournament[role + "_cap"] > 0
               ? label + " " + tournament[role + "_taken"] + " of " + tournament[role + "_cap"]
               : null;
+          const facts = [
+            ["Price", tournament.price_cents != null && money(tournament.price_cents)],
+            ["Reply by", tournament.response_due_on && calendarDate(tournament.response_due_on)],
+            [
+              "Pay by",
+              !tournament.individual_entry && tournament.payment_due_on && calendarDate(tournament.payment_due_on),
+            ],
+            [
+              "Full refund until",
+              tournament.refund_until && tournament.price_cents && calendarDate(tournament.refund_until),
+            ],
+            [
+              "Spots taken",
+              tournament.field_cap != null &&
+              [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
+            ],
+          ].filter(([, value]) => value);
           return h(
             "article",
             { class: "panel" },
             h("h3", { text: tournament.name }),
-            h("p", { text: dates }),
+            h("p", { class: "trip-when", text: dates }),
             tournament.pool_name ? h("p", { text: tournament.pool_name }) : null,
             whatItCosts(tournament),
-            tournament.response_due_on
-              ? h("p", { text: "Reply by " + calendarDate(tournament.response_due_on) })
-              : null,
-            !tournament.individual_entry && tournament.payment_due_on
-              ? h("p", { text: "Pay by " + calendarDate(tournament.payment_due_on) })
-              : null,
-            tournament.refund_until && tournament.price_cents
-              ? h("p", { text: "Full refund until " + calendarDate(tournament.refund_until) })
-              : null,
-            tournament.field_cap != null
-              ? h("p", {
-                text: "Spots taken: " +
-                  [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
-              })
+            facts.length
+              ? h(
+                "div",
+                { class: "kvs" },
+                facts.map(([label, value]) =>
+                  h("div", { class: "kv" }, h("span", { text: label }), h("b", { text: value }))
+                ),
+              )
               : null,
             myAnswer(tournament, act),
             extras && extrasPage ? extrasPage.myExtras(tournament, extras[tournament.id], act) : null,
