@@ -14400,6 +14400,9 @@ begin
   delete from public.after_practice a using public.practices pr
     where pr.id = a.practice_id and pr.ends_at < now() - interval '7 days';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('after_practice', n);
+  delete from public.player_contacts
+    where contacted_at < now() - interval '1 year';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('check_ins', n);
   return gone;
 end;
 $_$;

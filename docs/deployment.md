@@ -156,8 +156,8 @@ them all therefore counts it as applied, and the deploy can never run it there.
 
 The one thing to change on a live database is Supabase's list of applied migrations, which still has the old versions.
 `scripts/combined_history.sql` (written by the script) shortens it. It touches nothing else, refuses a list that isn't
-exactly the one combined, and keeps the old list in `supabase_migrations.before_combining`. Until the list and `main`
-match, deploys stop before changing anything, in either order.
+exactly the one combined, and keeps the old list in `supabase_migrations.before_combining_<version>`. Until the list and
+`main` match, deploys stop before changing anything, in either order.
 
 1. Merge or hold every other pull request with a migration. On a branch from the newest `main`, run
    `python3 scripts/combine_migrations.py --replace`, then the test suites, and open the pull request.

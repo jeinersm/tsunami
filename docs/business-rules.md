@@ -373,9 +373,9 @@ Migration from TeamUp
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
-  counts until the person comes to another practice, and is deleted after a year or when the account closes. "Please don't
-  contact me" (`profiles.no_check_ins`) can come from the player or from staff they told; staff can take back only what
-  staff saved.
+  counts until the person comes to another practice, and is deleted after a year (`prune_old_records`) or when the
+  account closes. "Please don't contact me" (`profiles.no_check_ins`) can come from the player or from staff they told;
+  staff can take back only what staff saved.
   The coach picks a first line, their own email opens, and the player is marked as contacted. The email links to `#hello`,
   where the player answers "soon", "not this season" or "injured" (20270106210000). Staff see the answer in the list. The
   coach who wrote gets one email saying there is an answer, without what it says. The answer is deleted with the contact.
