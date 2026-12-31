@@ -107,18 +107,14 @@ const PIECES = {
     ),
   // The gold crown.
   200: () => crown(PINK, 1),
-  // Confetti.
+  // The wig, under the crown.
   250: () =>
-    CONFETTI.map(([x, y], i) =>
-      svg("rect", {
-        x: -2.5,
-        y: -4,
-        width: 5,
-        height: 8,
-        rx: 1,
-        fill: PRIDE[i % 6],
-        transform: `translate(${x} ${y}) rotate(${i * 47})`,
-      })
+    worn(
+      path(
+        "#8240a8",
+        "M176 40C172 14 134 6 116 22C94 24 84 44 92 58C80 68 84 88 98 88C108 92 120 84 118 72C128 68 130 58 128 50C144 40 160 38 176 40Z",
+      ),
+      line("#a86acb", 3, "M160 27C138 20 118 32 108 48M112 58C102 62 98 70 100 78"),
     ),
   // The gold medal.
   300: () =>
@@ -144,14 +140,18 @@ const PIECES = {
       star(0, 12, 0.8),
       path(WHITE, "M-11 3H-7C-7 13 -5 19 -3 23C-9 20 -11 12 -11 3Z", { opacity: 0.6 }),
     ),
-  // The wig, under the crown.
+  // Confetti.
   450: () =>
-    worn(
-      path(
-        "#8240a8",
-        "M176 40C172 14 134 6 116 22C94 24 84 44 92 58C80 68 84 88 98 88C108 92 120 84 118 72C128 68 130 58 128 50C144 40 160 38 176 40Z",
-      ),
-      line("#a86acb", 3, "M160 27C138 20 118 32 108 48M112 58C102 62 98 70 100 78"),
+    CONFETTI.map(([x, y], i) =>
+      svg("rect", {
+        x: -2.5,
+        y: -4,
+        width: 5,
+        height: 8,
+        rx: 1,
+        fill: PRIDE[i % 6],
+        transform: `translate(${x} ${y}) rotate(${i * 47})`,
+      })
     ),
   // Gold rays, on a deep teal so that everything gold stands out.
   500: () => {
@@ -234,7 +234,7 @@ const ALWAYS = {
 // From the back of the picture to the front.
 // deno-fmt-ignore
 const LAYERS = [
-  500, 950, 250, 650, 800, 550, TAIL, 600, HORN, 100, NARWHAL, 1000, 10, 700, 25, FIN, 450, 50, 150, 300, 200, 900, FACE,
+  500, 950, 450, 650, 800, 550, TAIL, 600, HORN, 100, NARWHAL, 1000, 10, 700, 25, FIN, 250, 50, 150, 300, 200, 900, FACE,
   350, 400, WATER, 750, 850,
 ];
 
