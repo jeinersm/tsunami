@@ -136,13 +136,17 @@
 .home-class .home-acts{padding-block:var(--sp-3) max(var(--sp-3),env(safe-area-inset-bottom))}
 .home-class .home-says,.home-class .ex-says{min-height:0}
 .home-class :is(.home-board,.home-stage){gap:var(--sp-3)}
+.home-class .home-stage h3{font-size:var(--fs-4)}
 }
 @media (orientation:portrait) and (max-height:620px){
 .home-class .home-stage>.ex .ex-art{max-width:min(100%,21svh)}
 .home-class .home-go{min-height:48px}
+/* what to do right now sits beside the clock */
+.home-class .home-board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+.home-class .home-board>:not(.home-beat,.home-clock:not(.words)){grid-column:1/-1}
 }
 @media (orientation:landscape) and (max-height:460px){
-.home-class .home-clock.home-clock{font-size:min(18vw,24svh)}
+.home-class .home-clock.home-clock{font-size:min(18vw,20svh)}
 .home-class .home-stage>.ex .ex-art{max-width:min(100%,29svh)}
 .home-class .home-go{min-height:44px}
 }

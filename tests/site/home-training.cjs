@@ -633,9 +633,13 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       ...await room.evaluate((el, at) => {
         const box = (e) => e.getBoundingClientRect(), foot = box(el.querySelector(".home-acts")).top;
         const clock = el.querySelector(".home-clock"), was = clock.textContent, found = [];
-        for (const e of [clock, el.querySelector(".home-says"), ...el.querySelectorAll(".home-side .seg button")]) {
+        // What it says halfway is picked at random, so this uses words as long as the longest.
+        const says = el.querySelector(".home-says"), said = says.textContent;
+        says.textContent = "Keep breathing, keep going, and keep that back flat, captain.";
+        for (const e of [clock, says, ...el.querySelectorAll(".home-side .seg button")]) {
           if (box(e).bottom > foot + 1) found.push(at + ": " + e.textContent + " is under the buttons");
         }
+        says.textContent = said;
         clock.textContent = "2:00";
         if (clock.scrollWidth > clock.clientWidth) found.push(at + ": 2:00 is wider than its half");
         clock.textContent = was;
