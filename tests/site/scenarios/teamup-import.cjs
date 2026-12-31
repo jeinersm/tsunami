@@ -1,4 +1,4 @@
-// Coach tools: the TeamUp upload.
+// Club tools: the TeamUp upload.
 // Called by smoke.cjs.
 const fs = require("fs");
 const { done, ok, openCoach, page } = require("../harness.cjs");

@@ -133,7 +133,9 @@ const signups = (user) =>
     await t.p.locator("#p-" + P1).getByRole("button", { name: "Reserve a field spot" }).click();
     const outcome = await Promise.race([
       t.p.waitForURL(/checkout\.stripe\.com/, { timeout: 20000 }).then(() => "stripe"),
-      t.p.locator(".toast.err").getByText("Online payment is not set up yet. Ask a coach.").waitFor({ timeout: 20000 })
+      t.p.locator(".toast.err").getByText("Online payment is not set up yet. Contact the board.").waitFor({
+        timeout: 20000,
+      })
         .then(() => "not-ready"),
     ]).catch(() => "neither");
     ok(
@@ -236,7 +238,7 @@ const signups = (user) =>
       "both required agreements are recorded with their versions",
     );
 
-    // 8. Coach tools on the live data: five tabs, member stats, Complimentary, TeamUp, setup, and a new event.
+    // 8. Club tools on the live data: five tabs, member stats, Complimentary, TeamUp, setup, and a new event.
     t = await signIn(browser, base, live.coach);
     await t.p.goto(base + "/#coach");
     await t.p.getByRole("heading", { name: "Needs attention" }).waitFor({ timeout: 20000 });
@@ -276,7 +278,7 @@ const signups = (user) =>
     ok(true, "Payments tab loads from the payment_list view");
     await t.p.goto(base + "/#coach/setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor({ timeout: 20000 });
-    for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) {
+    for (const name of ["Agreements", "Memberships", "Pools", "Who has access"]) {
       ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
     }
     ok(

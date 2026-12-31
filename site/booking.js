@@ -424,7 +424,7 @@ const owedNeeds = () =>
       "owed:" + o.signup_id,
       "bad owed",
       "You owe " + money(o.amount) + ".",
-      i ? "For " + o.label + "." : "A coach added you to " + o.label + ". Pay it to sign up for more.",
+      i ? "For " + o.label + "." : "You were added to " + o.label + ". Pay it to sign up for more.",
       h("button", {
         class: "btn sm",
         text: "Pay " + money(o.amount),
@@ -569,7 +569,7 @@ function firstRun(steps) {
       ? h("p", {
         text:
           "You need these before you get in the water, plus a USA Water Polo membership or its free 14-day trial. " +
-          "Coaches can't check you in without them.",
+          "We can't check you in without them.",
       })
       : null,
     h(
@@ -598,7 +598,7 @@ export function selfCheckIn(p) {
   };
   const close = modal([
     h("h3", { text: "Check in" }),
-    h("p", { class: "muted", text: "Enter the 4-digit code from the coach's check-in screen." }),
+    h("p", { class: "muted", text: "Enter the 4-digit code from the person checking people in." }),
     h(
       "label",
       { class: "f" },

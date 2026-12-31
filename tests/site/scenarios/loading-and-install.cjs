@@ -46,7 +46,7 @@ async function testLoadingAndInstall({ browser, base }) {
       );
       if (role === "admin") {
         await dashboard.p.locator("#p-p-open").getByRole("button", {
-          name: /Coach tools/,
+          name: /Club tools/,
         }).click();
         await dashboard.p.locator("#p-p-open").getByRole("button", {
           name: "Edit",

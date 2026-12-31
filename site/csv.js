@@ -1,5 +1,5 @@
 // @ts-check
-// CSV files chosen in Coach tools (TeamUp and USA Water Polo exports), read in the browser.
+// CSV files chosen in Club tools (TeamUp and USA Water Polo exports), read in the browser.
 // RFC 4180 CSV: quoted fields, doubled quotes, commas and line breaks inside quotes, a leading byte-order mark.
 export function parseCsv(text) {
   const rows = [];

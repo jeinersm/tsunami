@@ -1,4 +1,4 @@
-// Coach tools, Members: search, details, tiers, notes, credit and pauses.
+// Club tools, Members: search, details, tiers, notes, credit and pauses.
 // Called by smoke.cjs.
 const { done, ok, openCoach, openRow, page } = require("../harness.cjs");
 const { fixtures, OTHER, PACK_QUOTE } = require("../fixtures.cjs");

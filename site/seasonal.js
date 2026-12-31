@@ -374,7 +374,7 @@ function montrealCard() {
     h("p", {
       text: t.response_due_on
         ? "Answer by " + longDay(t.response_due_on) + " if you want to play."
-        : "Tell the coaches if you want to play.",
+        : "Answer here if you want to play.",
     }),
     button("Answer"),
   );

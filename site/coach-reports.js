@@ -372,7 +372,7 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "Problems" }),
         explain(
-          "Problems that need a coach or an admin to fix.",
+          "Problems that someone needs to fix.",
           "These include payments that don't match Stripe, refunds that failed, and automatic jobs that stopped running.",
         ),
         ps.length
@@ -581,7 +581,7 @@ export function createCoachReports(
       h(
         "label",
         { class: "f" },
-        "What you found (for other coaches)",
+        "What you found (for other admins)",
         h("input", {
           id: "review_note",
           placeholder: "For example: a TeamUp charge from before the switch",
@@ -610,14 +610,16 @@ export function createCoachReports(
   }
 
   const PERIODS = [["this_year", "This year"], ["last_12", "Last 12 months"], ["last_year", "Last year"]];
-  const CATEGORIES = ["Practices", "Memberships", "Events", "Olympic Club", "Bootcamps", "Paid to a coach", "Other"];
+  const DIRECT = "Paid to a coach"; // the database's name for a practice marked as paid in cash or Venmo
+  const CATEGORIES = ["Practices", "Memberships", "Events", "Olympic Club", "Bootcamps", DIRECT, "Other"];
+  const categoryName = (category) => category === DIRECT ? "Paid directly" : category;
   const monthName = (d) =>
     new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   function moneyReport(report) {
     const { from, to } = report;
     const rows = report.report || [];
     const sum = (k, f = () => true) => rows.filter(f).reduce((a, r) => a + r[k], 0);
-    const stripe = (r) => r.category !== "Paid to a coach";
+    const stripe = (r) => r.category !== DIRECT;
     const months = [...new Set(rows.map((r) => r.month))].sort().reverse();
     const unknown = sum("fees_unknown");
     return [
@@ -655,7 +657,7 @@ export function createCoachReports(
           ? h("p", {
             class: "muted",
             text: "Plus " + money(sum("gross_cents", (r) => !stripe(r))) +
-              " that coaches marked as paid to them (cash, Venmo), not through the app.",
+              " marked as paid directly (cash, Venmo), not through the app.",
           })
           : null,
         unknown
@@ -688,7 +690,7 @@ export function createCoachReports(
                   r,
                 ) => [
                   r.month.slice(0, 7),
-                  r.category,
+                  categoryName(r.category),
                   r.payments,
                   dollars(r.gross_cents),
                   dollars(r.refunds_cents),
@@ -725,9 +727,9 @@ export function createCoachReports(
                   h(
                     "div",
                     {},
-                    h("b", { text: r.category }),
+                    h("b", { text: categoryName(r.category) }),
                     h("small", {
-                      text: r.category === "Paid to a coach" ? plural(r.payments, "session") + " marked paid" : [
+                      text: r.category === DIRECT ? plural(r.payments, "session") + " marked paid" : [
                         plural(r.payments, "payment") + " · " + money(r.gross_cents) + " paid",
                         r.refunds_cents > 0
                           ? money(r.refunds_cents) + " refunded"
@@ -1057,9 +1059,9 @@ export function createCoachReports(
       h(
         "section",
         { class: "panel" },
-        h("h2", { text: "What coaches changed" }),
+        h("h2", { text: "Changes by the PDC and admins" }),
         explain(
-          "What coaches and admins changed, opened or downloaded.",
+          "What they changed, opened or downloaded.",
           "This covers changes to practices, players, refunds, credits and settings, and TeamUp imports. It also shows who opened the Money or Treasurer report, and who downloaded members' details or copied their emails. Players' own signups and cancellations aren't here. Entries are deleted after two years.",
         ),
         h(

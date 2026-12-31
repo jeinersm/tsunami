@@ -33,7 +33,7 @@ export function hiddenTables(source: string): string[] {
 const writesIn = (files: string[]) =>
   [...new Set(files.flatMap((f) => tableWrites(read(f)).map((w) => w.split(".")[0])))].sort();
 
-// Staff settings the Coach tools edit directly. Row level security lets only a coach (or an admin, for cohorts)
+// Staff settings the Club tools edit directly. Row level security lets only a coach (or an admin, for cohorts)
 // write them; db_test.sql checks those policies. Booking, paying, refunds and memberships never appear here: they
 // go through database functions (docs/decisions/0001, 0002).
 const SITE_MAY_WRITE = ["invites", "plans", "player_cohorts", "practices", "settings", "tiers", "venues"];
@@ -55,7 +55,7 @@ Deno.test("rule: every table the site or a function names is a literal, so the w
   assertEquals([...siteFiles(), ...functionFiles()].flatMap((f) => hiddenTables(read(f)).map((h) => `${f}: ${h}`)), []);
 });
 
-// Static imports between the site's own modules. Coach tools load later with import(), which is not a cycle risk.
+// Static imports between the site's own modules. Club tools load later with import(), which is not a cycle risk.
 export function importGraph(files: Record<string, string>): Record<string, string[]> {
   return Object.fromEntries(
     Object.entries(files).map((

@@ -43,7 +43,7 @@ flowchart LR
 | To change... | Change this | And this test |
 |---|---|---|
 | Who can book, capacity, holds, the waitlist, membership limits | A new migration replacing the function (`claim_spot`, `promote_waitlist`, ...) | `tests/db_test.sql` |
-| Refund amounts and windows (2 hours, late cancels, events with no refunds) | The numbers: `settings` (`full_refund_hours`, ...) through Coach tools → Setup. The rule: a new migration replacing `cancellation_quote_for` / `cancel_signup_db` | `tests/db_test.sql`, then the generated sequences in `tests/functions/booking_sequences_test.ts` |
+| Refund amounts and windows (2 hours, late cancels, events with no refunds) | The numbers: `settings` (`full_refund_hours`, ...) through Club tools → Setup. The rule: a new migration replacing `cancellation_quote_for` / `cancel_signup_db` | `tests/db_test.sql`, then the generated sequences in `tests/functions/booking_sequences_test.ts` |
 | What a Stripe message does | The database function the webhook calls (`confirm_paid`, `apply_subscription`, `record_refund_failed`, ...) | `tests/db_test.sql` and `tests/functions/webhook_test.ts` |
 | Which Stripe messages are handled, or what is sent to Stripe | `supabase/functions/stripe-webhook/handler.ts`, `create-checkout`, `_shared/` | `tests/functions/` |
 | Who may call a function | Its `grant` in the migration, and its line in `tests/callable_functions.txt` | `tests/callable_functions_test.sql` |
@@ -83,7 +83,7 @@ place.
    the webhook returns the money in full. Every payment row is unique on its Stripe id, so a repeated message changes
    nothing.
 5. Each night `money-check` compares the day's payments and refunds with Stripe and lists any difference under
-   Coach tools → Reports → Problems.
+   Club tools → Reports → Problems.
 
 ## Email and phone alerts
 
@@ -125,7 +125,7 @@ catches one.
 
 | Rule | Why | Enforced by |
 |---|---|---|
-| The site writes tables directly only for the staff settings Coach tools edit (invites, plans, cohorts, practices, settings, tiers, venues). Bookings, payments, credit and memberships go through database functions. | Rules live in the database ([0001](decisions/0001-rules-in-the-database.md), [0002](decisions/0002-functions-not-row-policies.md)). | `tests/functions/architecture_test.ts` |
+| The site writes tables directly only for the staff settings Club tools edit (invites, plans, cohorts, practices, settings, tiers, venues). Bookings, payments, credit and memberships go through database functions. | Rules live in the database ([0001](decisions/0001-rules-in-the-database.md), [0002](decisions/0002-functions-not-row-policies.md)). | `tests/functions/architecture_test.ts` |
 | Edge Functions write one table directly: the Stripe customer id on a profile. Every money change is a database function. | Each Stripe message is recorded once, by the database ([0004](decisions/0004-each-stripe-message-once.md)). | `tests/functions/architecture_test.ts` |
 | Table names in the site and functions are literals. | Otherwise the two rules above couldn't see a write. | `tests/functions/architecture_test.ts` |
 | The site's modules import each other without a cycle. | Each screen's code can be read, and loaded, on its own. | `tests/functions/architecture_test.ts` |

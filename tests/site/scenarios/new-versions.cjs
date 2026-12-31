@@ -56,7 +56,7 @@ async function testNewVersions({ browser }) {
       "coach-features.js",
     ];
     const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
-    // Waits, because the coach tools' code can still be loading after the page a coach opened has drawn.
+    // Waits, because the Club tools' code can still be loading after the page a coach opened has drawn.
     const hasVersion = (
       p,
       build,
@@ -87,7 +87,7 @@ async function testNewVersions({ browser }) {
           performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))),
         [...COACH_MODULES, ...TAB_MODULES, "coach-reports.js"],
       ),
-      "...and none of the coach tools' code",
+      "...and none of the Club tools' code",
     );
     // F38: the offline page. Stop the server, as when a phone loses its connection, and open the app again.
     await t.p.evaluate(async () => {

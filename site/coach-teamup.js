@@ -1,5 +1,5 @@
 // @ts-check
-// Coach tools TeamUp import, account linking, and record review.
+// Club tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -186,7 +186,7 @@ export function createCoachTeamUp({
       throw new Error("The import is still waiting. Tap Check import status before trying again.");
     };
     try {
-      // The CSV reader loads only when someone uploads, so opening Coach tools fetches one file fewer.
+      // The CSV reader loads only when someone uploads, so opening Club tools fetches one file fewer.
       const { parseCsv } = await import("./csv.js?v=__BUILD__");
       const parsed = [];
       for (const file of files) {
@@ -469,7 +469,7 @@ export function createCoachTeamUp({
           : null,
         explain(
           "Cancel billing in TeamUp on switch-over day, or members are charged twice.",
-          "TeamUp keeps charging members until you cancel it there. Only coaches can see the data you import here.",
+          "TeamUp keeps charging members until you cancel it there. Only admins can see the data you import here.",
         ),
         rep
           ? h(
@@ -755,9 +755,9 @@ export function createCoachTeamUp({
           "Connected to",
           x.linked_user
             ? (x.linked_name || "") + " · " + (x.linked_email || "") +
-              (x.linked_by_coach ? " (by a coach)" : " (automatically)")
+              (x.linked_by_coach ? " (by an admin)" : " (automatically)")
             : x.no_auto_link
-            ? "Nobody (a coach disconnected them)"
+            ? "Nobody (an admin disconnected them)"
             : "Nobody yet",
         ),
       ),

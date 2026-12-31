@@ -90,7 +90,7 @@ select pg_temp.chk('cohort days, only: the cohort books, and everyone else is to
 delete from public.player_cohorts where user_id = :'CD_OUT';
 select pg_temp.chk('cohort days, only: someone with no cohort is not in it, and hears how to get one',
   pg_temp.told(:'CD_OUT', :'CD_1')
-    = 'This practice is for Otters only. You don''t have a cohort yet, so ask a coach to set one.');
+    = 'This practice is for Otters only. You don''t have a cohort yet, so ask the board to set one.');
 insert into public.invites (practice_id, user_id) values (:'CD_1', :'CD_OUT');
 select pg_temp.chk('cohort days, only: an invite gets someone in', not pg_temp.limited(:'CD_OUT'));
 delete from public.invites where user_id = :'CD_OUT';

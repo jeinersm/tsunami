@@ -59,7 +59,7 @@ set role authenticated;
 select pg_temp.as_user(:'NB_NEW');
 select pg_temp.fails('new accounts: booking a Tuesday is refused by the database, with what to do',
   format('select public.claim_spot(%L, ''field'')', :'NB_TUE'),
-  'New accounts start with Saturday practices. Ask a coach');
+  'New accounts start with Saturday practices. Ask the board');
 select pg_temp.fails('new accounts: a player cannot clear themselves',
   format('select public.coach_set_cleared(%L, true)', :'NB_NEW'), 'Admins only');
 select pg_temp.fails('new accounts: ...nor by writing to their profile',

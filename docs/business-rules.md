@@ -15,13 +15,13 @@ cancel cutoffs stop counting. In the last 3 hours each turn is 15 minutes, and i
 the first person to claim it. Unpaid holds are released by a cron job every minute. If a payment arrives after the
 spot is gone, the webhook refunds it in full automatically.
 
-Refunds when a player cancels (TeamUp's rule, Dec 12; set in Coach tools, Setup, and locked on a practice once anyone
+Refunds when a player cancels (TeamUp's rule, Dec 12; set in Club tools, Setup, and locked on a practice once anyone
 signs up):
 - **2 hours** or more before: full refund. Members get the practice back.
 - Later: a late cancel with no refund. For members it counts against their 8 practices that month.
 - A coach removing someone, or canceling the practice, always refunds in full. Events can be set to "No refunds".
 - A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
-  Coach tools, Practices, Needs attention.
+  Club tools, Practices, Needs attention.
 - Stripe can also take back a refund it accepted, up to 30 days later (a closed card, for example). The app then stops
   showing it as refunded and lists it under Reports, Problems. It isn't sent to the same card again by itself: an admin
   refunds it from Payments, as account credit or to the card.
@@ -160,8 +160,8 @@ Migration from TeamUp
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
   for a skill at least 5 of them have rated. `month_focus` gives anyone signed in this month's focus and skills, without
   the note, for the two matching exercises in the at-home program.
-- **Read by a coach** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
-  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Read by a Tsunami coach".
+- **Checked by Tsunami** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
+  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Checked by Tsunami".
   The database keeps a fingerprint of the text (`site/coach-reads.js`), so the mark goes away when the text changes. Plans
   a coach wrote have no mark, and neither does the section for trans and nonbinary players, which a clinician and
   teammates should read.

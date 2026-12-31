@@ -724,7 +724,7 @@ function drawMe(updateInPlace = false) {
       h("span", {
         class: "tag" + (isStaffRole() ? " coach" : ""),
         text: isStaffRole()
-          ? (S.me.role === "admin" ? "Admin" : "Coach")
+          ? (S.me.role === "admin" ? "Admin" : "PDC")
           : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In"),
       }),
       "▾",
@@ -758,7 +758,7 @@ function primaryNav() {
     ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
-  if (isStaffRole()) items.push(["#coach", "Coach", ["coach", "checkin", "season-plan"].includes(S.view)]);
+  if (isStaffRole()) items.push(["#coach", "Club", ["coach", "checkin", "season-plan"].includes(S.view)]);
   return h(
     "nav",
     { class: "primary-nav", "aria-label": "Primary" },
@@ -956,7 +956,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     const words = {
       practices: "Loading practices…",
       account: "Loading your account…",
-      coach: "Loading coach tools…",
+      coach: "Loading Club tools…",
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",

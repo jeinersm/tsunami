@@ -208,7 +208,7 @@
     if (status) run.run.status = status;
     return { error: { message } };
   };
-  // Coach tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
+  // Club tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
   const MARKED = "2027-02-28T18:42:00Z";
   const markVoter = (id, changes) => {
     const l = F.votingLists.find((x) => x.members.some((m) => m.id === id));
@@ -1648,7 +1648,7 @@
             record({ type: "auth", name: "updateUser" });
             return { data: {}, error: null };
           },
-          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open coach tools straight away);
+          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open Club tools straight away);
           // F.factors are the user's authenticator apps. The code 123456 is accepted, anything else is refused.
           mfa: {
             getAuthenticatorAssuranceLevel: async () => {

@@ -111,7 +111,7 @@ export function recordView(r, act, period, changePeriod) {
       h("h2", { text: "Volunteers" }),
       explain(
         "Finished shifts from " + day(r.from) + " through " + day(r.to) + ".",
-        "Coaches record a shift from the event once it has started. Shifts worked elsewhere are added here.",
+        "The PDC or an admin records a shift from the event once it has started. Shifts worked elsewhere are added here.",
       ),
       h(
         "div",

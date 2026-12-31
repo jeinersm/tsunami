@@ -221,7 +221,7 @@ async function testDiscountsAndDebts({ browser, base }) {
   };
   const addVia = async (tp, how) => {
     await tp.locator("#p-p-past").getByRole("button", {
-      name: "Coach tools ⌄",
+      name: "Club tools ⌄",
     }).click();
     await tp.locator("#p-p-past").getByRole("button", { name: "Add player" })
       .click();
@@ -261,12 +261,12 @@ async function testDiscountsAndDebts({ browser, base }) {
       t.calls.filter((c) => c.table === "profiles" && c.cols?.includes("medical_notes")).every((c) =>
         c.filters.includes("id")
       ),
-    "Coach tools scopes medical details to the opened roster and searches for walk-ins separately",
+    "Club tools scopes medical details to the opened roster and searches for walk-ins separately",
   );
   await done(t);
   t = await page(browser, base, pastCoach({}, false), "#practices");
   await t.p.locator("#p-p-past").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   await t.p.locator("#p-p-past").getByRole("button", { name: "Add player" })
     .click();
@@ -345,7 +345,7 @@ async function testDiscountsAndDebts({ browser, base }) {
     "#practices",
   );
   await t.p.locator("#p-p-past").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   const orow = t.p.locator("#p-p-past .mrow").filter({
     hasText: "Alex Park",
@@ -450,7 +450,7 @@ async function testDiscountsAndDebts({ browser, base }) {
   t = await page(browser, base, fixtures({ owed: OWED }));
   await t.p.locator(".need.owed").getByText("You owe $15.").waitFor();
   ok(
-    /A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(
+    /You were added to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(
       await t.p.locator(".need.owed").innerText(),
     ),
     "a player sees what they owe",
@@ -483,7 +483,7 @@ async function testDiscountsAndDebts({ browser, base }) {
   const oc = t.p.locator("#p-p-open");
   await oc.getByText(OWES).waitFor();
   ok(
-    /A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./
+    /You were added to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./
       .test(
         await t.p.locator(".need.owed").innerText(),
       ),
