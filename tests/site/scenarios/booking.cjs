@@ -353,7 +353,7 @@ async function testBooking({ browser, base }) {
     await t.p.locator("#phone-alerts").waitFor();
     // The words name what the reader is holding, so they differ when these run as a phone (DEVICE).
     const [device, steps] = /iPhone/.test(process.env.DEVICE || "")
-      ? ["iPhone", "Open the Settings app"]
+      ? ["iPhone", "Open the Settings app, tap Notifications, then The Pod (it may still say Tsunami)"]
       : process.env.DEVICE
       ? ["phone", "Tap the icon left of the web address"]
       : ["computer", "Click the icon left of the web address"];

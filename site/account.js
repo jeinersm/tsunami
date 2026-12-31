@@ -2,7 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
-import { ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
+import { APP_NAME, ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { newsPanel } from "./club-news.js?v=__BUILD__";
@@ -93,15 +93,20 @@ const thisDevice = () => {
   if (/Android/.test(agent)) return /Mobile/.test(agent) ? "phone" : "tablet";
   return "computer";
 };
+// People who added the app before it was called The Pod may still see its old name there.
+const LISTED = APP_NAME + " (it may still say Tsunami)";
 function howToAllow(ios, installed) {
   const agent = navigator.userAgent, android = /Android/.test(agent), site = location.host;
   const safari = /Macintosh/.test(agent) && /Version\/.*Safari\//.test(agent);
-  if (ios) return "Open the Settings app, tap Notifications, then Tsunami, and turn on Allow Notifications.";
+  if (ios) return "Open the Settings app, tap Notifications, then " + LISTED + ", and turn on Allow Notifications.";
   if (android && installed) {
-    return "Press and hold the Tsunami icon on your Home Screen, tap App info, then Notifications, and turn them on.";
+    return "Press and hold the icon for " + LISTED +
+      " on your Home Screen, tap App info, then Notifications, and turn them on.";
   }
   if (android) return "Tap the icon left of the web address, then Permissions, then Notifications, and turn them on.";
-  if (safari && installed) return "Open System Settings, click Notifications, then Tsunami, and allow notifications.";
+  if (safari && installed) {
+    return "Open System Settings, click Notifications, then " + LISTED + ", and allow notifications.";
+  }
   if (safari) {
     return "In the menu bar, open Safari, Settings, Websites, then Notifications. Choose Allow next to " + site + ".";
   }
@@ -250,7 +255,8 @@ export function createAccount({
             installButton(),
             h("p", {
               class: "muted",
-              text: "There's nothing to download from the App Store. Open Tsunami from its new icon to turn them on.",
+              text: "There's nothing to download from the App Store. Open " + APP_NAME +
+                " from its new icon to turn them on.",
             }),
             notificationHelpButton(),
           ]
@@ -314,7 +320,8 @@ export function createAccount({
                 return on ? 'Notifications will say only "Practice update".' : "Notifications will show the details.";
               }, (x) => x),
           }),
-          ' Hide the details on my lock screen. Notifications say only "Practice update" until you open Tsunami.',
+          ' Hide the details on my lock screen. Notifications say only "Practice update" until you open ' + APP_NAME +
+            ".",
         )
         : null,
       Notification.permission === "denied"

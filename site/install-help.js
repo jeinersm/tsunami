@@ -1,5 +1,5 @@
 // @ts-check
-// How to add Tsunami to the Home Screen by hand, for a phone whose browser can't offer it itself: every iPhone and iPad,
+// How to add the app to the Home Screen by hand, for a phone whose browser can't offer it itself: every iPhone and iPad,
 // and Android before Chrome has its install box ready. Loaded when "Install The Pod" is tapped (practices-view.js).
 import { APP_NAME, copyText, isIOS, modal } from "./app-state.js?v=__BUILD__";
 import { add, h } from "./view-helpers.js?v=__BUILD__";
@@ -61,7 +61,7 @@ function iosSteps() {
   if (!version) {
     return [
       h("p", {
-        text: "On an iPhone or iPad, Tsunami is installed from Safari. Copy the link, then open it in Safari.",
+        text: "On an iPhone or iPad, " + APP_NAME + " is installed from Safari. Copy the link, then open it in Safari.",
       }),
     ];
   }
