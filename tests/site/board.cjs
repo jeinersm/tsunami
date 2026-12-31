@@ -1,4 +1,5 @@
 // Meet the board: the page, the faces new players see, and changing a card (20270107030000). Everyone here is made up.
+const { shows } = require("./harness.cjs");
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const seat = (id, name, role, rest) => ({ id, name, role, email: null, pronouns: null, photo_at: null, ...rest });
 const seats = () => [
@@ -10,6 +11,9 @@ const seats = () => [
   seat("b-2", "Sasha S.", "Treasurer", { email: "treasurer@club.example" }),
   seat("b-3", "Quinn Q.", "Social chair"),
 ];
+
+// The page redraws a moment after a save, so these wait for the result instead of reading the cards straight away.
+const gone = (l) => l.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
 
 async function testBoard({ browser, base, page, done, ok, fixtures, coachFixtures, ME }) {
   // A small green JPEG, made in the browser, stands in for a photo.
@@ -147,23 +151,21 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   await sheet.getByLabel("Place on the page").selectOption({ label: "1" });
   await sheet.getByRole("button", { name: "Save" }).click();
   await sheet.waitFor({ state: "detached" });
-  await t.p.locator("#app:not(.busy)").waitFor();
+  const first = cardsOn(t).first().filter({ hasText: "Jordan L." }).filter({ hasText: "secretary@club.example" });
   ok(
-    /^JL Jordan L. Secretary secretary@club.example/.test(await flat(cardsOn(t).first())),
+    await shows(first) && /^JL Jordan L. Secretary secretary@club.example/.test(await flat(first)),
     "board page: an admin adds someone, says they agreed, and puts them first",
   );
   await t.p.getByRole("button", { name: "Edit Robin R." }).click();
   await sheet.getByRole("button", { name: "Remove photo" }).click();
   await sheet.getByRole("button", { name: "Save" }).click();
   await sheet.waitFor({ state: "detached" });
-  await t.p.locator("#app:not(.busy)").waitFor();
-  ok(!(await cardsOn(t).locator("img").count()), "board page: an admin can remove a photo without asking");
+  ok(await gone(cardsOn(t).locator("img")), "board page: an admin can remove a photo without asking");
   await t.p.getByRole("button", { name: "Edit Robin R." }).click();
   await sheet.getByRole("button", { name: "Take off this page" }).click();
   await t.p.getByRole("button", { name: "Take off", exact: true }).click();
   await t.p.getByText("Robin R. is off the page.").waitFor();
-  await t.p.locator("#app:not(.busy)").waitFor();
-  ok(await cardsOn(t).count() === 3, "board page: and take someone off it");
+  ok(await gone(cardsOn(t).nth(3)) && await cardsOn(t).count() === 3, "board page: and take someone off it");
   await done(t);
 }
 const cardsOn = (t) => t.p.locator(".board-card");
