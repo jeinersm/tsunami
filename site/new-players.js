@@ -195,7 +195,7 @@ function hostQuestion(p, act) {
     h("p", {
       text: p.next_at
         ? "It's been over a week since their first practice. They have a spot on " + dt(ms(p.next_at)) + "."
-        : "Nothing booked since their first practice. Say hello and ask how it went.",
+        : "They haven't booked again. Say hello and ask how it went.",
     }),
     h(
       "div",
