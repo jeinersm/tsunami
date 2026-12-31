@@ -1,0 +1,136 @@
+# Code map
+
+Which file does what. For how the pieces work together, read [architecture.md](architecture.md) first.
+
+Nearly every file starts with a comment that says what it does. When this page and a comment disagree, trust the comment.
+To read them all:
+
+```bash
+for f in site/*.js; do echo "== $f"; grep -m3 '^// [^@]' "$f"; done
+head -n 4 supabase/functions/*/index.ts
+```
+
+## The site (`site/`)
+
+Start with these five. Everything else is a screen, or a part of one.
+
+| File | What it does |
+|---|---|
+| `app.js` | Starts the app, reads the address (`#practices`, `#coach/setup`), loads the data for that screen and draws it |
+| `app-state.js` | What every screen shares: who is signed in (`S.me`), what they may do (`isStaff()`, `isAdmin()`), dialogs and messages |
+| `view-helpers.js` | `h()`, which makes every element, and the ways to write dates and money |
+| `supabase-client.js` | The connection: `rpc()` calls a database function and `fn()` calls an Edge Function |
+| `styles.css` | Every color, size and part. The top of the file explains the names |
+
+| Area | Files |
+|---|---|
+| Signing in | `sign-in-view.js`, `password.js` |
+| Booking | `practices-view.js` (the list), `practice-card.js` (one practice), `booking.js` (what a tap does), `first-spot.js`, `boarding-pass.js` |
+| The player's account | `account.js`, `account-details.js`, `account-membership.js`, `calendar-link.js`, `history-view.js`, `lifecycle.js` (pauses and coming back) |
+| New players and visitors | `new-player.js` (the guide), `new-players.js` (the waitlist), `hello.js`, `visitor-letter.js` |
+| Training | `training.js`, `today-card.js`, `plays.js`, `play-editor.js`, `play-mirror.js`, `play-quiz.js`, `video-clips.js`, `skills.js`, `swim-sets.js`, and for Train at home, `exercise-art.js` and the files that start with `home-` |
+| Club life | `events-view.js`, `tournaments.js`, `tournament-extras.js`, `team-news.js`, `team-chat.js`, `superlatives.js`, `award-jar.js`, `after-practice.js`, `season.js` (the season recap), `seasonal.js` (holiday looks), `volunteers.js` |
+| Safety and feedback | `safety.js`, `feedback.js` |
+| On the pool deck | `coach-checkin.js`, `checkin-queue.js` (taps saved when there is no signal), `deck-sheet.js`, `deck-timer.js`, `referees.js`, `walk-in.js` |
+| Planning practices | `practice-scheduling.js`, `practice-plan.js`, `season-plan.js`, `pool-closure-dialog.js` |
+| Coach tools | `staff-view.js` (the menu and two-step sign-in), then one file for each screen: `coach-practices.js`, `coach-members.js` (with `coach-new-players.js`), `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-club.js`, `coach-teamup.js`, `coach-usawp.js` |
+| Reports | `treasurer-reports.js`, `practice-costs.js`, `board-summary.js`, `off-stripe.js`, `checkin-radar.js` |
+| Settings | `coach-setup.js` with `coach-setup-plans.js`, `coach-setup-club.js`, `coach-cohorts.js`, `coach-features.js` |
+| Shared parts | `pool-svg.js` (the pool diagrams), `csv.js` (reading uploaded files), `coach-reads.js` ("Read by a coach" marks), `install-help.js`, `pull.js` (pull to refresh), `styleguide.js` |
+| No connection | `sw.js`, `offline.html`, `offline-page.js`, `saved-schedule.js` |
+| When something breaks | `problems.js` (errors on the screen), `errors.js` (errors sent to the club), `debug.js` (the log you get with `?debug=1`) |
+| Types | `types.js` and `browser-globals.d.ts`. They are only for the type check |
+
+`config.js` says which database and Stripe mode the site uses. `vendor/` has the one library the site needs, the Supabase
+SDK, at a fixed version.
+
+## The database (`supabase/`)
+
+| Where | What it is |
+|---|---|
+| `schema.sql` | The whole database as it is now. Read this to learn what a function does today. Generated, so never edit it |
+| `migrations/` | The changes that built it, in order. Never edit one that has been merged |
+| `seed.sql` | The first prices, pools and practices for a new project |
+| `config.toml` | Which Edge Functions need a sign-in |
+| `templates/` | The password email |
+
+The main tables are `profiles` (people), `practices`, `signups` (who is on which practice), `payments`, `memberships`,
+`credits` and `settings` (one row). [data-model.md](data-model.md) has a diagram of them all. The `teamup` and `usawp`
+schemas hold imported records.
+
+To find a function in `schema.sql`, search for `CREATE FUNCTION public.` and the start of its name:
+
+| Name starts with | What it is |
+|---|---|
+| `my_` | Something for the signed-in player |
+| `coach_`, `admin_`, `staff_` | Staff tools. Most of the `coach_` ones are for admins only ([why](glossary.md#the-club)) |
+| `queue_`, `request_`, `prune_` | Run by a schedule |
+| `guard_` | A trigger that refuses a change nobody should make |
+
+## Edge Functions (`supabase/functions/`)
+
+| Function | What it does | Who calls it |
+|---|---|---|
+| `create-checkout` | Opens Stripe's payment page for a practice, membership, pack or tournament | A player |
+| `stripe-webhook` | Records what Stripe says happened. The logic is in `handler.ts` | Stripe |
+| `cancel-signup` | Cancels a spot and sends the refund | A player or an admin |
+| `cancel-practice` | Cancels a practice and refunds everyone | An admin |
+| `refund-payment` | Refunds some or all of a payment | An admin |
+| `charge-saved-card` | Charges a card a player saved, if they allowed it | An admin |
+| `billing-portal` | Opens Stripe's page for changing or ending a membership | A player |
+| `pause-membership` | Moves a paused membership's billing in Stripe | An admin or the member |
+| `discount-sync` | Copies a discount code to Stripe | An admin |
+| `reconcile-pack-checkout` | Settles a bootcamp payment that expired partway | An admin |
+| `close-account` | Closes the player's own account | A player |
+| `sync-customer` | Sends a changed name to Stripe | A player |
+| `calendar` | Answers the private calendar link | A calendar app |
+| `send-email`, `send-push`, `send-refunds` | Send what is waiting | A schedule, or an admin |
+| `money-check` | Compares the app's payments with Stripe's | A schedule, or an admin |
+
+`_shared/` has what they have in common. `lib.ts` connects to Stripe and the database, `claims.ts` reads the two-step
+sign-in, and `refunds.ts` sends refunds without sending one twice.
+
+## Tests (`tests/`)
+
+| Where | What it tests |
+|---|---|
+| `db_test.sql` and `db/` | Every database rule |
+| `functions/` | Edge Functions with a real database and a fake Stripe, and [the architecture rules](architecture.md#rules-the-tests-enforce) |
+| `site/` | The site in a browser. `scenarios/` has one file per area |
+| `rush/` | Many players tapping at once |
+| `clock/` | The rules at awkward moments, such as the end of a month |
+| `live/` | Checks against a real project, run by hand |
+
+## Workflows (`.github/workflows/`)
+
+| Workflow | When it runs | What it does |
+|---|---|---|
+| Tests | Every pull request and merge | The four checks a merge needs |
+| Screens | Every pull request | Pictures of what changed, and layout checks |
+| Browser on phone | Every pull request and merge | The browser tests as an iPhone and a Pixel, with accessibility checks |
+| Clock | Pull requests that touch the database or its tests, and weekly | The tests at awkward times |
+| Tested | Used by the ones below | Waits for the merge's tests |
+| Deploy to production | A merge that changes the database or an Edge Function | Test site, live database, functions, then the site |
+| Deploy site to Cloudflare Pages | A merge that changes `site/` | Publishes the site |
+| Staging | Before each deploy, and when `site/` changes | Updates the test site |
+| iPhone Safari | After a merge that changes the site, and nightly | The main journeys in real Safari |
+| Alerts | Every 15 minutes or so | Opens an issue when the app is down |
+| Nightly database backup, Backup freshness | Nightly | Makes a backup, and checks there is a recent one |
+| Database drift check | Nightly | Compares the live database with `main` |
+| Staging Canary | Nightly | Checks the test site |
+| Backup restore rehearsal | By hand | Restores a backup into a throwaway database |
+| Restore drill reminder | Every three months | Opens an issue as a reminder |
+
+## Scripts (`scripts/`)
+
+| Script | What it is for |
+|---|---|
+| `preflight.sh` | The quick checks (`deno task preflight`) |
+| `schema_snapshot.sh` | Updates `schema.sql` and the data model after a migration |
+| `list_messages.py` | Updates [messages.md](messages.md) after a wording change |
+| `merge_check.sh` | Says whether branches will conflict, without changing anything (`deno task merge-check`) |
+| `stamp-site.cjs` | Writes the version into the site when it is published |
+| `staging_site.py` | Points a copy of the site at the test database |
+| `backup.sh`, `restore_extras.sql` | [Backups](backups.md) |
+| `check_live_backend.py`, `schema_drift.py`, `check_alerts.py` | Used by the workflows above |
+| `supabase_sql.py` | Runs SQL on a project. Take care: it can reach the live one |

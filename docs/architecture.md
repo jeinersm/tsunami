@@ -144,4 +144,5 @@ catches one.
 
 ## Running and testing
 
-Setup, secrets and every test command are in [README.md](../README.md). Current status and what is left are in.
+Setting up a computer and making a change are in the [maintainer guide](maintainer-guide.md), every test command is in
+[testing.md](testing.md), and secrets are in [deployment.md](deployment.md#keys-and-what-uses-them).

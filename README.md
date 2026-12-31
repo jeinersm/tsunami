@@ -7,7 +7,8 @@ Coaches run practices, events and tournaments, member tiers, payments and refund
 Stack: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a static site in `site/` using supabase-js.
 Supabase project: `vpmfdpfyziyjyicebbcc`. Live at https://app.tsunamipolo.org.
 
-This file covers setup and running the tests.
+**New to this code? Start with the [maintainer guide](docs/maintainer-guide.md).** It goes from a fresh computer to your
+first change being live. This file covers what is in the repo and setting up a new project.
 
 ## Install on a phone
 
@@ -22,6 +23,10 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 
 | To learn | Read |
 |---|---|
+| How to get started, how a change goes live, and the jobs that keep the app running | [docs/maintainer-guide.md](docs/maintainer-guide.md) |
+| Steps for common changes: a rule, a table, a feature switch, a screen, an email | [docs/how-to-change.md](docs/how-to-change.md) |
+| Which file does what | [docs/code-map.md](docs/code-map.md) |
+| What the club's words and the code's words mean | [docs/glossary.md](docs/glossary.md) |
 | How the pieces fit, where each rule lives, how a booking and a payment move | [docs/architecture.md](docs/architecture.md) |
 | Why it is built this way | [docs/decisions/](docs/decisions/) |
 | What the app should do: prices, refunds, waitlist, memberships, staff levels | [docs/business-rules.md](docs/business-rules.md) |
@@ -30,6 +35,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | What each Coach tools screen does | [docs/coach-tools.md](docs/coach-tools.md) |
 | Stripe, secrets, hosting, email, sign-in settings, the test-mode checklist, going live | [docs/deployment.md](docs/deployment.md) |
 | What to do when something breaks | [docs/runbook.md](docs/runbook.md) |
+| Who should have access to what, for the board | [docs/board-continuity.md](docs/board-continuity.md) |
 | Nightly backups and restoring one | [docs/backups.md](docs/backups.md) |
 | Every test suite in detail, including the live checks | [docs/testing.md](docs/testing.md) |
 | What has been verified, and what has not | [docs/verification.md](docs/verification.md) |
@@ -43,8 +49,8 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `supabase/migrations/` | Tables, row-level security and every rule: capacity, holds, waitlist, memberships, refunds. Never edit one that has been applied; add a new one. [docs/history.md](docs/history.md) lists each. |
 | `supabase/schema.sql`, `docs/data-model.md`, `supabase/functions/_shared/db_types.ts` | Generated from the migrations by `scripts/schema_snapshot.sh`: the database as it stands, a diagram of its tables, and the types of every database function the Edge Functions may call. |
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
-| `supabase/functions/` | `create-checkout`, `stripe-webhook`, `cancel-signup`, `cancel-practice`, `billing-portal`, `refund-payment`, `discount-sync`, `charge-saved-card`, `close-account`, `sync-customer`, `money-check`, `pause-membership`, `send-push`, `send-email`, `send-refunds` and `calendar` (the private calendar link). They move facts between Stripe and the database functions; they decide nothing themselves. |
-| `site/` | The app shell in `app.js`, the signed-out screens in `sign-in-view.js`, the schedule in `practices-view.js`, `practice-card.js` and `booking.js`, client setup and requests in `supabase-client.js`, staff scheduling in `practice-scheduling.js`, the player account in `account.js`, `account-details.js` and `account-membership.js`, and the Coach tools Members, Payments, Reports, Setup, TeamUp and USA Water Polo workflows in `coach-members.js`, `coach-payments.js`, `coach-reports.js`, `coach-setup.js` (with `coach-setup-plans.js` and `coach-setup-club.js`), `coach-teamup.js` and `coach-usawp.js` (the last loads only when its tab opens), with the CSV reader they share in `csv.js`. The pinned Supabase SDK is in `vendor/`. |
+| `supabase/functions/` | The Edge Functions. They move facts between Stripe, email, phones and the database, and decide nothing themselves. [docs/code-map.md](docs/code-map.md#edge-functions-supabasefunctions) lists each. |
+| `site/` | The app: plain JavaScript, HTML and CSS with no build step. [docs/code-map.md](docs/code-map.md#the-site-site) says which file does what. |
 | `PRIVACY_POLICY_DRAFT.md` | Approved by James (Dec 24) and checked against what the app does. Not published yet; James publishes it through Coach tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
 | `scripts/` | Backups and restore, the schema snapshot, the pre-publish production check, the nightly drift check, SQL through the Management API. |
@@ -54,16 +60,16 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 Do everything in **Stripe test mode** first. Never commit a Stripe key or the Supabase service-role key, and never
 paste one into a chat: secrets go only in the Supabase dashboard (or `supabase secrets set`).
 
-**Run the site locally:** `cd site && python3 -m http.server 8080`, then open http://localhost:8080. It talks to the
-project in `site/config.js`. Paying needs the Stripe setup in [docs/deployment.md](docs/deployment.md).
+**Run the site on your computer:** follow [Look at the app without touching the live
+one](docs/maintainer-guide.md#look-at-the-app-without-touching-the-live-one). Serving `site/` as it is connects to the live
+app, because `site/config.js` names the live database.
 
 **A fresh Supabase project:**
 
 1. Enable the `pg_cron` and `pg_net` extensions. Run every file in `supabase/migrations/` in order, then
    `supabase/seed.sql` (SQL editor, or `supabase link` then `supabase db push`).
-2. Schedule the hold release: `select cron.schedule('expire-holds','* * * * *','select public.expire_holds()');`. The
-   migrations schedule every other job themselves (email and phone alerts every minute, refund retry hourly,
-   membership reminders daily, the nightly money check).
+2. Check that the migrations scheduled their jobs: `select jobname, schedule from cron.job;`. If `pg_cron` was off when
+   they ran, turn it on and run `scripts/restore_extras.sql`, which adds them all.
 3. Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret, and in Vault with
    `select vault.create_secret('<token>', 'money_check_token');`. Also
    `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. The scheduled jobs use both to call
@@ -79,13 +85,9 @@ project in `site/config.js`. Paying needs the Stripe setup in [docs/deployment.m
 **Going live** happens only when James says so: [docs/deployment.md](docs/deployment.md), step 7, starting with
 `select public.clear_test_mode_data();`.
 
-**Rolling out a change** (see [docs/maintenance-and-ci-checklist.md](docs/maintenance-and-ci-checklist.md)):
-
-1. Apply new migrations to production and record each under its file's version in
-   `supabase_migrations.schema_migrations`.
-2. Redeploy any Edge Function whose code or shared files changed.
-3. Merge. The site publishes from `main` only if production already has every migration and Edge Function in the
-   commit (`scripts/check_live_backend.py`).
+**Rolling out a change** happens by itself after a merge: tests, test site, live database, Edge Functions, then the site.
+Never apply a migration to production by hand, because the next deploy then stops. See
+[How a change reaches players](docs/maintainer-guide.md#how-a-change-reaches-players).
 
 ## Backups
 
@@ -95,7 +97,7 @@ a restore rehearsal workflow checks that one can be restored. Setup (two GitHub 
 
 ## Testing
 
-The local suites use Postgres 16, Deno 2 and Node with Playwright.
+The local suites use Postgres 17, Deno 2 and Node with Playwright.
 [GitHub Actions](.github/workflows/tests.yml) runs them with disposable Postgres and fake Stripe on every pull request.
 Options, the time-of-day runs, the live checks against the real project and the real Stripe test-mode runs are in
 [docs/testing.md](docs/testing.md).
@@ -112,7 +114,7 @@ each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:`
 `tests/callable_functions_test.sql` fails CI for a new callable function without a line, or a function whose check no
 longer appears in its body, and prints the line it expects.
 
-**After adding a migration**, run `python3 tests/check_migrations.py` (the SQL test includes it, in order), then
+**After adding a migration** ([the steps](docs/how-to-change.md#a-database-rule)), run `python3 tests/check_migrations.py`, then
 `scripts/schema_snapshot.sh` to regenerate `supabase/schema.sql`, `docs/data-model.md` and the Edge Functions'
 `db_types.ts`. Commit all three; CI fails if they are out of date. The migrations stay the source of truth; the snapshot, or its diff in a pull request, shows what runs.
 

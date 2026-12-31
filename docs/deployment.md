@@ -1,8 +1,8 @@
 # Deployment and launch setup
 
 What is deployed, how to set up Stripe, secrets, hosting, email and sign-in, the test-mode checklist and going live.
-Moved from README.md on Dec 22, 2026. The deployed state below is as of Dec 18; for the current state see
-[docs/maintenance-and-ci-checklist.md](maintenance-and-ci-checklist.md).
+Moved from README.md on Dec 22, 2026. The table below is mostly as of Dec 18, 2026. For the database as it is now, read
+`supabase/schema.sql`, and for its scheduled jobs, `scripts/restore_extras.sql`.
 
 ## What is deployed (project `vpmfdpfyziyjyicebbcc`, Dec 18 2026)
 
@@ -11,15 +11,14 @@ Moved from README.md on Dec 22, 2026. The deployed state below is as of Dec 18; 
 | Database | Supabase has applied the scheduling and TeamUp payment updates listed above, staff added by email (20261218022434, applied Dec 18), and the pack only while a bootcamp is scheduled (20261218023554, applied Dec 18). Practice limits (20261219011511), refunds owed (20261219011538), one membership Checkout with reserved pack refunds (20261219021304) and late refund failures (20261219024344) were applied on Dec 18, Pacific. The prior migration ledger covers 001–038 (038, faster TeamUp tab, applied Dec 16; 037, Olympic Club name, applied Dec 16; 036, TeamUp names, applied Dec 16; 035, no marketing question, applied Dec 16; 034, attendance by session, applied Dec 16; 033, TeamUp sessions in the Members counts, applied Dec 16; 032, TeamUp emails that aren't addresses, applied Dec 16; 031, TeamUp's new report layouts, applied Dec 16; 030, merging TeamUp records, applied Dec 16; 029, the public schedule, applied Dec 16; 028, the per-member lock, applied Dec 15 after the bug audit; PR #6's 023–026 and the held-spot fix 027 applied Dec 15 2026, with all ten Edge Functions redeployed and the site published from the same commit; every function and access rule on the project matches the tested build). The supported CLI repair recorded `005`–`016` and the previously applied `018` after their schema effects were checked; a dry run identified only `017_security.sql`, which was then applied to production using `db push --include-all`. Live checks confirm `is_coach()` requires JWT `aal2`; coach promotion requires confirmed email and preserves the last coach; payment and agreement records are protected from account deletion; practice/TeamUp deletion and cancellation guards are installed; and agreement URLs require HTTPS. Authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege` is false). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are canceled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30 (15 in the last 3 hours, first to claim in the last 30 minutes). A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
 | Cron | `expire-holds` every minute; `practice-reminders` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `host-questions` daily at 18:11 UTC; `tournament-payments` daily at 17:07 UTC (9:07 AM PST); `app-health` every 5 minutes; `old-records-retention` daily at 11:47 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
-| Edge Functions | All sixteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push`, `send-email` and `send-refunds` (the cron token or an admin) and `calendar` (the private key in its address) have Supabase's JWT check off; the other ten require a signed-in user. |
+| Edge Functions | All seventeen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push`, `send-email` and `send-refunds` (the cron token or an admin) and `calendar` (the private key in its address) have Supabase's JWT check off; the other eleven require a signed-in user. |
 | Secrets | `SITE_URL=https://app.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
 | Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://app.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Sign-up and password emails go through custom SMTP: the club's Gmail account (`smtp.gmail.com`, a Google app password), set Dec 2026; see step 4. |
 | Site | `site/config.js` has the project's public anon key, and `siteUrl` is `https://app.tsunamipolo.org` (the local address when run on localhost). `.github/workflows/pages.yml` targets Cloudflare Pages and `site/_headers` sets browser security headers. GitHub Actions secrets are configured; workflow run 16 succeeded at commit `58bb277` after the GitHub Actions secret was updated. The `pages.dev` signup page loads with HTTP 200 and expected security headers. On Dec 14, both Google and Cloudflare DNS returned `sf-tsunami-signup.pages.dev` for the `signup` CNAME. The live signup URL returned HTTP 200 through Cloudflare with the expected headers. The WordPress root returned HTTP 200; Google Workspace MX still points to `smtp.google.com`, though mail delivery was not tested. See step 3. |
 | Plan | Free. James does not plan to upgrade. Free-plan pause and backup limits are documented in step 4b. |
 
-To try it now: open https://app.tsunamipolo.org, or run it locally with `cd site && python3 -m http.server 8080`
-and open http://localhost:8080. Paying needs the Stripe
-steps below.
+To try it without touching the live app, see
+[the maintainer guide](maintainer-guide.md#look-at-the-app-without-touching-the-live-one).
 
 ## Deploying migrations and functions
 
@@ -86,6 +85,39 @@ Set these up before adding the two secrets, because the run stops if the webhook
 The workflow sets the rest: `SITE_URL`, `MONEY_CHECK_TOKEN`, the Vault entries, the address in emails, and their sender
 name, "TEST SF Tsunami", so that nobody takes staging's emails for the live app's. Phone alerts are off there until it
 has its own VAPID keys.
+
+## Keys and what uses them
+
+Every secret the app needs, by name. The values are never in this repo. To replace one, make the new one first, put it
+everywhere the table says, check that it works, and only then turn the old one off.
+
+**GitHub** (Settings, Secrets and variables, Actions):
+
+| Name | What it is for | When it stops working | Where a new one comes from |
+|---|---|---|---|
+| `SUPABASE_ACCESS_TOKEN` (in the `prod` environment) | Deploying Edge Functions to the live app | Deploys stop at "Deploy changed Edge Functions" | Supabase, Account, Access Tokens, limited to the live project. Lasts up to a year |
+| `SUPABASE_DB_URL` | Applying migrations, backups, the drift check, alerts | Deploys, site publishes and backups fail | Supabase, Connect, Session pooler. It changes when the database password does |
+| `BACKUP_PASSPHRASE` | Encrypting and opening backups | Backups fail. **Without it, old backups can't be opened** | Choose one, and keep the old one for as long as you keep backups made with it |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Publishing the site | The site stops updating. The one that is live stays up | Cloudflare, API Tokens |
+| `STAGING_ACCESS_TOKEN`, `STAGING_DB_PASSWORD` | Updating the test site | The Staging run fails, and deploys stop there | Supabase, for the staging project. See [Staging](#staging) |
+| `STAGING_MONEY_CHECK_TOKEN` | One of the Staging Canary's checks | That check is skipped or fails | Staging's Vault, `money_check_token` |
+
+**Supabase** (Edge Functions, Secrets):
+
+| Name | What it is for | When it stops working |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | Payments and refunds | Nobody can pay |
+| `STRIPE_WEBHOOK_SECRET` | Checking that a message is from Stripe | People pay and don't get their spot until it is fixed. Stripe keeps trying for a while |
+| `STRIPE_ALLOW_LIVE` | Allows a live key. Leave it out until launch | |
+| `SMTP_USER`, `SMTP_PASSWORD` | Sending the app's emails | Emails wait, up to 2 days. The same password is also in Authentication, SMTP settings, for sign-up emails |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Phone alerts | Alerts stop. Don't replace the pair unless it leaked: everyone would have to turn alerts on again |
+| `MONEY_CHECK_TOKEN` | Lets the scheduled jobs call Edge Functions | Emails, alerts and refund retries wait. The same value is in Vault as `money_check_token` |
+| `SITE_URL` | Where Stripe sends people back to | |
+
+Optional ones are `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO`, `SMTP_HOST` and `SMTP_PORT`; `RESEND_API_KEY` and `EMAIL_FROM`, to
+send email through Resend instead of Gmail; and a token of its own for each scheduled worker, listed at the end of this page.
+
+The keys in `site/config.js` are meant to be public.
 
 ## Nightly drift check
 
@@ -261,15 +293,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    membership a test purchase replaced comes back. It refuses once a live Checkout is recorded. Then set the live
    secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`, and `stripeMode: "live"` in `site/config.js`.
 
-Setting up a fresh Supabase project instead: enable `pg_cron` and `pg_net`, run every file in `supabase/migrations/`
-in order (001 through 033) and then `seed.sql` in the SQL editor (or `supabase link` then `supabase db push`), and run
-`select cron.schedule('expire-holds','* * * * *','select public.expire_holds()');` (the migrations
-schedule every other job themselves). Make a long random token and store it twice: as the `MONEY_CHECK_TOKEN` function secret,
-and in Vault with `select vault.create_secret('<token>', 'money_check_token');` and
-`select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. Then `supabase functions deploy`
-(`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check`, `send-push`, `send-email`,
-`send-refunds` and `calendar` only), and set the
-public anon key in `site/config.js`. For phone alerts, see the Web Push configuration above.
+To set up a fresh Supabase project instead, follow [README.md](../README.md#setup). For phone alerts, see step 4c.
 
 After the cron token split reaches staging, configure a matching Vault and Edge Function secret for each worker.
 Verify each pair on staging before configuring production. Until both sides agree, a worker can briefly reject
