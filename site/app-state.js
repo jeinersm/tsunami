@@ -82,6 +82,7 @@ export const S = {
   err: null,
   confirming: null,
   teamupLinked: null,
+  paymentRequired: false,
   practicePayments: [],
   refundCredits: {}, // card refunds the club gave as account credit instead, by signup
   managedPractices: [],
@@ -233,7 +234,9 @@ export const tierName = (id) => {
   const t = S.tiers.find((x) => x.id === id);
   return t ? t.name : "?";
 };
-export const missingAgreements = () => S.agreements.filter((a) => requiredAgreement(a) && !S.accepted[a.id]);
+// New players must accept the payment agreement; for current players the database says whether it's still a choice.
+export const mustAgree = (a) => requiredAgreement(a) && (a.kind !== "payment" || S.paymentRequired);
+export const missingAgreements = () => S.agreements.filter((a) => mustAgree(a) && !S.accepted[a.id]);
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 export const MIN_PASSWORD = 10;
 // Why a new password can't be used, or null: length, a lowercase and an uppercase letter and a number, and not leaked

@@ -2,7 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
-import { notificationHelpButton } from "./app-state.js?v=__BUILD__";
+import { ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { newsPanel } from "./club-news.js?v=__BUILD__";
@@ -35,6 +35,7 @@ export async function readAccount(uid, current, {
     settings,
     chat,
     calendarLink,
+    paymentRequired,
   ] = await Promise
     .all([
       readPlans(),
@@ -56,6 +57,7 @@ export async function readAccount(uid, current, {
         return () => chatPanel(link);
       }).catch(() => null),
       rpc("my_calendar_link").catch(() => undefined),
+      rpc("my_payment_agreement_required").catch(() => false),
     ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
@@ -66,6 +68,7 @@ export async function readAccount(uid, current, {
     agreements,
     accepted,
     teamupLinked,
+    paymentRequired: !!paymentRequired,
     myCode,
     season,
     accountData: {
@@ -633,7 +636,7 @@ export function createAccount({
     );
   }
   function accountView(context, data) {
-    const { me, now, teamupLinked, agreements, accepted, admin } = context;
+    const { me, now, teamupLinked, agreements, accepted, admin, mustAgree } = context;
     const { hist, payments, credit, pack } = data;
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
@@ -644,7 +647,7 @@ export function createAccount({
       capNumbersPanel(me),
       pronounsPanel(me),
       dragNamePanel(me),
-      agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
+      agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails, mustAgree),
       membershipPanel(context, data),
       data.chat?.() || null,
       creditPanel(credit),
@@ -653,7 +656,7 @@ export function createAccount({
       reminderPanel(),
       newsPanel(act),
       calendarPanel(data.calendarLink),
-      cardChargePanel(me),
+      cardChargePanel(me, agreements.some((a) => a.kind === "payment" && mustAgree(a))),
       seasonPanel(context.season),
       context.checkIns ? checkInsPanel(me) : null,
       ...context.extras,
@@ -798,43 +801,39 @@ export function createAccount({
       ),
     ];
   }
-  // Saving a card for coach charges needs the player's say-so (card network rules), so it is off until they turn it on.
-  function cardChargePanel(me) {
-    if (!me) return null;
-    const on = !!me.card_charge_ok_at;
+  // Players agree when they join that Tsunami can charge their saved card (the payment agreement, under Agreements). Card
+  // network rules let them take it back.
+  function cardChargePanel(me, required) {
+    if (!me?.card_charge_ok_at) return null;
     return h(
       "section",
       { class: "panel", id: "card-charges" },
       h("h2", { text: "Paying when you didn't sign up" }),
-      h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "checkbox",
-          id: "card_ok",
-          checked: on,
-          onchange: (e) => {
-            const on = e.target.checked;
-            e.target.blur();
+      h("p", {
+        text: "On " + F(ms(me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) +
+          ", you agreed that if you come to a practice or event without signing up, Tsunami can charge what you owe " +
+          "to your saved card. You'll get an email receipt each time.",
+      }),
+      h("button", {
+        class: "btn sm ghost",
+        text: "Take back my agreement",
+        onclick: async () => {
+          if (
+            await ask(
+              "Take back your payment agreement?",
+              "Tsunami won't charge your card when you come without signing up. " +
+                (required
+                  ? "You'll need to agree again before you book another practice."
+                  : "We'll email you a link to pay instead."),
+              "Take it back",
+            )
+          ) {
             act(
-              () => rpc("set_card_charge_ok", { p_ok: on }),
-              on
-                ? "Tsunami can charge your saved card if you come without signing up."
-                : "Tsunami can no longer charge your saved card.",
+              () => rpc("set_card_charge_ok", { p_ok: false }),
+              "Done. Tsunami can no longer charge your saved card.",
             );
-          },
-        }),
-        h("span", {
-          text:
-            "If I come to a practice or event without signing up, Tsunami can charge what I owe to my saved card. I'll get an email receipt each time.",
-        }),
-      ),
-      h("small", {
-        class: "muted",
-        text: on
-          ? "On since " + F(ms(me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) +
-            ". The card you pay with on this website is saved for this. You can turn it off any time."
-          : "This is off. If you come without signing up, we'll email you a link to pay.",
+          }
+        },
       }),
     );
   }

@@ -153,7 +153,7 @@ export function addPlayerForm(p, act, addedMessage) {
       v.how = "owe";
       owe.checked = true;
     }
-    cardNote.textContent = v.user && !card ? " (they haven't let Tsunami charge their card)" : "";
+    cardNote.textContent = v.user && !card ? " (they haven't agreed to card charges yet)" : "";
   };
   const search = (input) => {
     clearTimeout(timer);

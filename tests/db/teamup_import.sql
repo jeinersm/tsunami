@@ -348,7 +348,7 @@ insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) value
   null);
 alter table public.profiles enable trigger zz_test_complete_profile;
 insert into public.agreement_acceptances (user_id, agreement_id)
-  select :'T1', id from public.current_agreements where kind in ('code_of_conduct', 'usa_water_polo');
+  select :'T1', id from public.current_agreements where kind in ('code_of_conduct', 'usa_water_polo', 'payment');
 select pg_temp.as_user(:'T1');
 select pg_temp.chk('006: signing up with a matching verified email connects the TeamUp history straight away, carrying'
     ' the membership over until its TeamUp end date',

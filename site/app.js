@@ -27,6 +27,7 @@ import {
   LEAVING,
   MIN_PASSWORD,
   modal,
+  mustAgree,
   nextSession,
   normPractice,
   passwordProblem,
@@ -339,6 +340,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     news,
     lifecycle,
     teamupLinked,
+    paymentRequired,
     clubEvents,
     superlatives,
     afterPractice,
@@ -362,6 +364,9 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render, settings)).catch(() => null)
       : null,
     readTeamupLink(),
+    agreements.some((a) => a.kind === "payment" && !accepted[a.id])
+      ? rpc("my_payment_agreement_required").catch(() => false)
+      : false,
     readClubEvents(settings),
     featureOn("superlatives", settings)
       ? import("./superlatives.js?v=__BUILD__").then((m) => m.readLine(render)).catch(() => null)
@@ -398,6 +403,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     agreements,
     accepted,
     teamupLinked,
+    paymentRequired: !!paymentRequired,
     owed: owed || [],
     season,
     plays,
@@ -1008,6 +1014,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       teamupLinked: S.teamupLinked,
       agreements: S.agreements,
       accepted: S.accepted,
+      mustAgree,
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
@@ -1456,6 +1463,7 @@ async function main() {
         accountData: null,
         setupData: null,
         teamupLinked: null,
+        paymentRequired: false,
         myCode: null,
         owed: [],
         season: null,
