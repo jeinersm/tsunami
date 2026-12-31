@@ -1040,7 +1040,7 @@ Deno.test(
     assertEquals(res.body.code, undefined);
     assertEquals(stripe.subUpdates.length, 0);
 
-    // A coach turns the code off; Coach tools then run discount-sync.
+    // A coach turns the code off; Club tools then run discount-sync.
     await sql`update public.discount_codes set active = false where id = ${codeId}`;
     const out = await syncCodeSubscriptions({ stripe: stripe.asStripe(), rpc: rpcFor(sql) });
     assertEquals(out.ended >= 1, true);

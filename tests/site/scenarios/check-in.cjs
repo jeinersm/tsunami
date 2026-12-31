@@ -15,7 +15,9 @@ async function testCheckIn({ browser, base }) {
   const playerCheckin = checkinFx(20);
   playerCheckin.tables.profiles[0].role = "player";
   t = await page(browser, base, playerCheckin, "#checkin/p-now");
-  await t.p.getByText("Check-in is for coaches. Ask an admin if you need access.").waitFor();
+  await t.p.getByText(
+    "Check-in is for the Player Development Committee (PDC) and admins. Ask an admin if you need access.",
+  ).waitFor();
   ok(
     !t.calls.some((c) =>
       c.name === "staff_roster" || c.name === "staff_checkin_code" || c.name === "staff_first_practice_players"

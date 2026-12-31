@@ -20,7 +20,7 @@ Pull requests and deployments are checked automatically in CI:
 ## Known limitations
 
 - **Third-party payment screens:** Checkout and subscription billing management are hosted by Stripe and rely on Stripe's accessibility implementation.
-- **Visual play diagrams:** Coach play diagrams use inline SVG; we welcome feedback on improving text alternatives and keyboard workflows for coach tools.
+- **Visual play diagrams:** Coach play diagrams use inline SVG; we welcome feedback on improving text alternatives and keyboard workflows for Club tools.
 
 ## Reporting an accessibility barrier
 

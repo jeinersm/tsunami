@@ -38,7 +38,7 @@ async function testSeasonPlan(
   const month = t.p.locator(`#month-${next}-02`);
   await month.waitFor();
   ok(
-    /February Edit 8 practices, 3 with a plan Winter social, Feb 6 Bay Cup, Feb 20 to Feb 22 Focus: Counterattack Head-up sprint in 2 practice plans Steady eggbeater not in a practice plan yet At home: .* and .* Note for coaches ?Check legs/i
+    /February Edit 8 practices, 3 with a plan Winter social, Feb 6 Bay Cup, Feb 20 to Feb 22 Focus: Counterattack Head-up sprint in 2 practice plans Steady eggbeater not in a practice plan yet At home: .* and .* Note for the PDC and admins ?Check legs/i
       .test(await flat(month)),
     "season plan: a month shows its events, focus and skills, and which skills practices have covered",
   );
@@ -52,7 +52,7 @@ async function testSeasonPlan(
   const box = t.p.getByRole("dialog").first();
   await box.getByLabel("What we're working on").fill("6-on-5");
   await box.getByLabel(/^Passing under press/).check();
-  await box.getByLabel("Note for coaches").fill("Two goalies away.");
+  await box.getByLabel("Note for the PDC and admins").fill("Two goalies away.");
   await box.getByRole("button", { name: "Cancel" }).click();
   await t.p.getByRole("button", { name: "Keep editing" }).click();
   await box.getByRole("button", { name: "Save month" }).click();
@@ -95,11 +95,11 @@ async function testSeasonPlan(
   t = await page(browser, base, { ...coachFixtures(), skills: coach.skills }, "#coach/practices");
   await t.p.getByRole("link", { name: "Season plan" }).click();
   await t.p.getByText("A skill shows here once 5 players have rated themselves on it.").waitFor();
-  ok(true, "season plan: admins open it from Coach tools, Practices");
+  ok(true, "season plan: admins open it from Club tools, Practices");
   await done(t);
 
   t = await page(browser, base, fixtures(), "#season-plan");
-  await t.p.getByText("Coach tools are for coaches.").waitFor();
+  await t.p.getByText("Club tools are for the Player Development Committee (PDC) and admins.").waitFor();
   ok(!t.calls.some((c) => c.name === "coach_season_plan"), "season plan: players can't open it");
   await done(t);
 }

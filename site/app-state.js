@@ -99,7 +99,7 @@ export const S = {
   rep: null,
   problems: [],
 };
-// Feature switches (Coach tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
+// Feature switches (Club tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
 // how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
 export const FEATURE_DEFAULTS = Object.freeze({
   tiers: false,
@@ -548,7 +548,7 @@ const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-/* ---------- coach tools ---------- */
+/* ---------- Club tools ---------- */
 export const stripeUrl = (pi) =>
   "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/") + "payments/" + pi;
 // A coach's roster line for a player whose USA Water Polo needs follow-up: the status when the export says it needs

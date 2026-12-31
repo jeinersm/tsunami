@@ -1,4 +1,4 @@
-// Club records (Coach tools, Club): voting members, club deadlines, and team news pinned to the top of Practices.
+// Club records (Club tools, Club): voting members, club deadlines, and team news pinned to the top of Practices.
 const fs = require("fs");
 
 const member = (id, name, missing = [], rest = {}) => ({
@@ -321,7 +321,7 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   t = await page(browser, base, off, "#coach/club");
   await t.p.getByText("Club records are off.").waitFor();
   ok(
-    !(await t.p.locator("nav[aria-label='Coach tools'] a", { hasText: "Club records" }).count()) &&
+    !(await t.p.locator("nav[aria-label='Club tools'] a", { hasText: "Club records" }).count()) &&
       !t.calls.some((c) => c.name === "coach_voting_members"),
     "club records: hidden while both features are off",
   );

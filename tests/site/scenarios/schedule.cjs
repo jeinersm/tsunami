@@ -526,8 +526,8 @@ async function testSchedule({ browser, base }) {
   await done(t);
   for (
     const [hash, ready] of [
-      ["#coach/payments", "nav[aria-label='Coach tools']"],
-      ["#coach/reports", "nav[aria-label='Coach tools']"],
+      ["#coach/payments", "nav[aria-label='Club tools']"],
+      ["#coach/reports", "nav[aria-label='Club tools']"],
       ["#account", "#your-data"],
       ["#safety", "#safety"],
     ]

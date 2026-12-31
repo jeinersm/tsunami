@@ -1,5 +1,5 @@
 // @ts-check
-// Coach tools, Setup, Cohort days: what a cohort's day means for everyone else, and marking a run of practices for one
+// Club tools, Setup, Cohort days: what a cohort's day means for everyone else, and marking a run of practices for one
 // cohort. The rule is in the database (20270104010000_cohort_days.sql).
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";

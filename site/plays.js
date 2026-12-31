@@ -209,7 +209,7 @@ function coachPanel(act, plays, onEdit) {
     h("h2", { text: "Add and remove plays" }),
     h("p", {
       class: "sub",
-      text: "To put plays on a practice, open its coach tools and tap Plan.",
+      text: "To put plays on a practice, open it, then Club tools, and tap Plan.",
     }),
     h(
       "div",

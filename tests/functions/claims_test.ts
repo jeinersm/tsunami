@@ -29,7 +29,7 @@ Deno.test("an admin signed in with only a password is not an admin yet", () => {
   assertEquals(staffStatus("admin", token({ sub: "u1" })), { isAdmin: false, needsTwoStep: true });
 });
 
-Deno.test("a coach (attendance only) has no admin powers, with or without two-step sign-in", () => {
+Deno.test("a PDC member (attendance only) has no admin powers, with or without two-step sign-in", () => {
   assertEquals(staffStatus("coach", token({ sub: "u1", aal: "aal2" })), { isAdmin: false, needsTwoStep: false });
   assertEquals(staffStatus("coach", token({ sub: "u1", aal: "aal1" })), { isAdmin: false, needsTwoStep: false });
 });

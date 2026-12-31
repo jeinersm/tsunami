@@ -28,7 +28,7 @@ async function handle(req: Request): Promise<Response> {
   } catch (e) {
     if (e instanceof CloseRefused) return fail(e.message, 409);
     console.error("close-account failed", e);
-    return fail("Your account could not be closed completely. Try again in a few minutes, or ask a coach.", 502);
+    return fail("Your account could not be closed completely. Try again in a few minutes, or contact the board.", 502);
   }
 }
 

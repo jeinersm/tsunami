@@ -233,7 +233,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - **The old address, `signup.tsunamipolo.org`,** stays on the same Pages project, with its CNAME. Browsers that open it
      go to the same page on the new one (`movedFrom` in `site/config.js`); an app installed from it
      keeps working and says to install again. Keep both records: links in emails already sent use it.
-   - Read `PRIVACY_POLICY_DRAFT.md` and approve the wording. Then publish it as an optional privacy policy in Coach tools, Setup, Agreements.
+   - Read `PRIVACY_POLICY_DRAFT.md` and approve the wording. Then publish it as an optional privacy policy in Club tools, Setup, Agreements.
    - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
      Players dropdown, ⋮, Add submenu link: "Practice signup", `https://app.tsunamipolo.org`; then ⋮, Move up once so
      it follows Join Tsunami; Save.
@@ -258,7 +258,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      the same, in `site/password.js`);
      Secure password change **on** (changing a password on the Account page then needs a sign-in in
      the last 24 hours; the page tells players to sign out and in again).
-   - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Coach tools depend on it. "Limit duration of
+   - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Club tools depend on it. "Limit duration of
      AAL1 sessions" **on**: someone with an authenticator app who does not enter the code within 15 minutes of
      signing in is signed out. SMS codes need the Pro plan and an SMS provider.
    - URL Configuration: Site URL `https://app.tsunamipolo.org`; redirect URLs only that,
@@ -278,7 +278,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    `project_url` and `money_check_token`.
 5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
-   Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
+   Sign out and in again, open Club tools and set up two-step sign-in. After that, coaches promote others from Coach
    tools, Members (only accounts whose email is confirmed). The code of conduct links to the team's Google Doc:
    make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
 6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC. Everything in this
@@ -287,17 +287,17 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
    - Cancel 2 hours or more before; check the full refund appears in Stripe and in payment history. Cancel another
      within 2 hours; check it is a late cancel with no refund (for a member, it counts against their 8 that month).
-   - Refund part of a payment from Coach tools, Payments; check Stripe and the Partly refunded filter.
+   - Refund part of a payment from Club tools, Payments; check Stripe and the Partly refunded filter.
    - Fill a practice (set Field spots to 1), join the waitlist with a second account, cancel the first; check the
      "A spot opened" banner and pay.
    - Let a hold expire without paying, then pay in an old Checkout tab after someone else took the spot; check the
      automatic refund.
    - Buy a membership; check practices confirm without payment and "N of 8 used this month" counts; cancel it in
      Manage billing.
-   - Cancel a practice from Coach tools; check every card payment is refunded.
+   - Cancel a practice from Club tools; check every card payment is refunded.
    - Add a paid event; pay for it as a member (memberships do not cover events) and check the "No refunds" option.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
-   - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
+   - After a practice has started: in Club tools, Add player. Choose "They owe it" and pay from the player's Pay link;
      then, with a player who accepted the payment agreement and has paid once by card, choose "Charge
      their saved card now".
    Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the

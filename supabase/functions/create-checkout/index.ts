@@ -63,7 +63,7 @@ async function handle(req: Request): Promise<Response> {
     : "unknown";
 
   try {
-    const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Coach tools, Setup)
+    const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Club tools, Setup)
     if (paused) return fail(paused, 409);
     const base = returnUrlFor(req);
     let res: Response;

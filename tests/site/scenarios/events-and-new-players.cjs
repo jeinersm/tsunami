@@ -390,16 +390,16 @@ async function testEventsAndNewPlayers({ browser, base }) {
   ok(true, "page reports the partial refund amount");
   await done(t);
 
-  // 15. Per-practice coach tools: signups, Invite and Copy emails.
+  // 15. Per-practice Club tools: signups, Invite and Copy emails.
   t = await page(browser, base, coachFixtures(), "#practices");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   await t.p.locator("#p-p-open").getByText("Paid $15").waitFor();
   ok(
     await t.p.locator("#p-p-open").getByText(/Emergency: Sam Park \(spouse\)/)
       .isVisible(),
-    "per-practice coach tools list signups with emergency contact",
+    "per-practice Club tools list signups with emergency contact",
   );
   await t.p.locator("#p-p-open").getByRole("button", { name: "Copy emails" })
     .click();

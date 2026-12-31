@@ -251,7 +251,7 @@ export const isSunTheme = (storage = globalThis.localStorage, root = globalThis.
 export const toggleSunTheme = (storage = globalThis.localStorage, root = globalThis.document?.documentElement) =>
   saveTheme(isSunTheme(storage, root) ? "auto" : "sun", storage, root);
 
-// A button that opens a short list below it: coach tools' groups, and the reports. Choosing something closes it, and so
+// A button that opens a short list below it: Club tools' groups, and the reports. Choosing something closes it, and so
 // does a tap elsewhere or Escape (closeDrops).
 /** @param {string} name @param {boolean} current @param {unknown} items */
 export function dropList(name, current, items) {

@@ -1,4 +1,4 @@
-// Coach tools: the USA Water Polo import.
+// Club tools: the USA Water Polo import.
 // Called by smoke.cjs.
 const { done, ok, openCoach, page, widerThanScreen } = require("../harness.cjs");
 const { ME, OTHER } = require("../fixtures.cjs");

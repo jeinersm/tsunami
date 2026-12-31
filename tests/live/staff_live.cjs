@@ -187,7 +187,7 @@ const checkout = (t, signupId) =>
       "an attendance-level coach finishes two-step sign-in and gets the attendance page",
     );
     ok(
-      !(await c.p.getByRole("navigation", { name: "Coach tools" }).count()),
+      !(await c.p.getByRole("navigation", { name: "Club tools" }).count()),
       "...with no admin menu (payments, members, settings)",
     );
     await go(c, base, "#practices", c.p.locator("#p-" + CHK));
@@ -215,7 +215,7 @@ const checkout = (t, signupId) =>
     await scan(pl, "player pool-code dialog");
     await pl.p.locator("#sc_code").fill(code === "0000" ? "1111" : "0000");
     await pl.p.getByRole("dialog").getByRole("button", { name: "Check in" }).click();
-    await toast(pl.p).getByText("That code isn't right. The coach has it on their check-in screen.").waitFor({
+    await toast(pl.p).getByText("That code isn't right. Ask the person checking people in for it.").waitFor({
       timeout: 20000,
     });
     ok(!row(PAT_CHK).here, "a wrong pool code is refused and doesn't check Pat in");

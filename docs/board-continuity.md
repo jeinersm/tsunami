@@ -31,10 +31,10 @@ with at least **two active board officers** having admin/owner access:
 If no developer is available and something goes wrong with bookings or payments, any admin can do the following from a
 phone or laptop browser:
 
-1. **Pause bookings and payments safely:** Open **Coach tools → Setup → Pause bookings and payments**, add a short note
+1. **Pause bookings and payments safely:** Open **Club tools → Setup → Pause bookings and payments**, add a short note
    (for example, *"Signups paused briefly — practices are still on at MLK Jr. Pool"*), and save. Existing spots stay
    intact and players can still cancel.
-2. **Export full club records as CSV:** Open **Coach tools → Reports** (and **Members**) to download current rosters,
+2. **Export full club records as CSV:** Open **Club tools → Reports** (and **Members**) to download current rosters,
    memberships, payment history, and USA Water Polo status CSVs.
 3. **Download the latest nightly database backup:** In GitHub, open **Actions → Nightly database backup**, click the
    most recent green run, and download the encrypted backup artifact (kept for 90 days).
@@ -49,7 +49,7 @@ Complete these steps whenever board officers rotate:
 
 - [ ] Add incoming President, Treasurer, and Secretary to the shared password manager and remove outgoing officers'
       personal access where appropriate.
-- [ ] Update **Admin** and **Coach** roles inside **Coach tools → Members** (and confirm every active admin has 2-step
+- [ ] Update **Admin** and **Coach** roles inside **Club tools → Members** (and confirm every active admin has 2-step
       sign-in enabled).
 - [ ] Confirm **Stripe** bank account payouts and owner roles match the incoming Treasurer.
 - [ ] Confirm **UptimeRobot** alert emails go to active officers (not a departed officer's personal email).

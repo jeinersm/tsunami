@@ -32,7 +32,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
   });
   t = await page(browser, base, rfx, "#practices");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   await t.p.locator("#p-p-open").getByText("Booked in TeamUp").waitFor();
   ok(
@@ -377,7 +377,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
   });
   t = await page(browser, base, sfx, "#practices");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   await t.p.locator("#p-p-open").getByText(
     "USA Water Polo: Unpaid. Follow up with them.",

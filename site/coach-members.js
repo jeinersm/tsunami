@@ -1,5 +1,5 @@
 // @ts-check
-// Members directory and detail actions for Coach tools. Member rules remain in the database.
+// Members directory and detail actions for Club tools. Member rules remain in the database.
 import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";

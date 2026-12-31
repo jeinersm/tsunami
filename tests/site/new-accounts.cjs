@@ -8,7 +8,7 @@ const { openSetup } = require("./harness.cjs");
 async function testNewAccounts(
   { browser, base, page, done, ok, fixtures, coachFixtures },
 ) {
-  const held = "New accounts start with Saturday practices. Ask a coach to clear yours for other days.";
+  const held = "New accounts start with Saturday practices. Ask the board to clear yours for other days.";
   let t = await page(
     browser,
     base,

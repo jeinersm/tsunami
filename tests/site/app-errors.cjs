@@ -19,7 +19,7 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.getByRole("button", { name: "Report a problem" }).click();
   await t.p.getByLabel("What went wrong?").fill("The pay button does nothing");
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
-  await t.p.getByText("Thanks. The coaches can see it now.").waitFor();
+  await t.p.getByText("Thanks. App admins can see it now.").waitFor();
   const [note] = await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "report_app_error"));
   const sent = note.values;
   ok(
@@ -37,7 +37,7 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.getByRole("button", { name: "Report a problem" }).click();
   await t.p.getByLabel("What went wrong?").fill("Again");
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
-  await t.p.getByText("Too many reports today. Tell a coach instead.").waitFor();
+  await t.p.getByText("Too many reports today. Try again tomorrow.").waitFor();
   ok(true, "past the daily limit, the player is told to ask a coach");
   await done(t);
 

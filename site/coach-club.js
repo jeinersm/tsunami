@@ -1,5 +1,5 @@
 // @ts-check
-// Coach tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
+// Club tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
 // club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
 // (20261229020000_club_records.sql, 20270104030000_voting_lists.sql, 20270106170000_meeting_sign_in.sql).
 import { copyText } from "./app-state.js?v=__BUILD__";

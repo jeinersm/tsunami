@@ -158,8 +158,8 @@ If a merge goes wrong, follow [A bad update](runbook.md#a-bad-update).
 |---|---|---|
 | Day 1 | This page | Set up your computer and merge one small change |
 | Day 2 | [architecture.md](architecture.md) | Follow one booking on the test site, from tapping Field to the row in `signups` |
-| Day 3 | [business-rules.md](business-rules.md), the first two sections | Cancel that booking and find the refund in Coach tools |
-| Day 4 | [coach-tools.md](coach-tools.md) | Open every Coach tools screen on the test site |
+| Day 3 | [business-rules.md](business-rules.md), the first two sections | Cancel that booking and find the refund in Club tools |
+| Day 4 | [coach-tools.md](coach-tools.md) | Open every Club tools screen on the test site |
 | Day 5 | [code-map.md](code-map.md) and [how-to-change.md](how-to-change.md) | Fix a small bug, with a test that fails without your fix |
 | Week 2 | [runbook.md](runbook.md), [backups.md](backups.md) and [threat-model.md](threat-model.md) | Work through the list at the end of this page |
 
@@ -175,7 +175,7 @@ Most of this comes to you as a GitHub issue or an email. The rest needs someone 
 |---|---|---|
 | When it arrives | An issue called "Something in the app needs a look", or an email that a workflow failed | [runbook.md](runbook.md) |
 | Weekly | Update pull requests from Dependabot | Merge when the checks pass. For Playwright, look at the Screens comment too |
-| Weekly | Coach tools, Reports, Problems | Look for refunds that failed, payment differences, and errors from phones |
+| Weekly | Club tools, Reports, Problems | Look for refunds that failed, payment differences, and errors from phones |
 | Monthly | Usage in Supabase | Compare it with [the Free plan's limits](runbook.md#free-plan-limits) |
 | Every three months | An issue reminds you to rehearse a restore | [backups.md](backups.md): Actions, Backup restore rehearsal |
 | Every year | Replace the Supabase tokens `SUPABASE_ACCESS_TOKEN` and `STAGING_ACCESS_TOKEN` | [Keys and what uses them](deployment.md#keys-and-what-uses-them) |
@@ -190,7 +190,7 @@ the other maintainer watching the first time.
 - [ ] Merge a change to the site and see it live.
 - [ ] Merge a change with a migration and follow the Deploy to production run to the end.
 - [ ] Turn on **Pause bookings and payments** on the test site, try to book, and turn it off.
-- [ ] Refund a test payment from Coach tools, and find the refund in Stripe.
+- [ ] Refund a test payment from Club tools, and find the refund in Stripe.
 - [ ] Find where Cloudflare rolls back a deployment, without pressing it.
 - [ ] Run **Backup restore rehearsal** and read its summary.
 - [ ] Decrypt last night's backup on your own computer. This proves you can reach the passphrase. Delete the files after.

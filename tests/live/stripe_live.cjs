@@ -469,7 +469,7 @@ async function step(name, p, fn) {
       const pi = lastSignup(FULL).pi;
       await coach.goto(BASE + "/#practices");
       const card = coach.locator("#p-" + FULL);
-      await card.getByRole("button", { name: "Coach tools ⌄" }).click();
+      await card.getByRole("button", { name: "Club tools ⌄" }).click();
       await card.getByRole("button", { name: "Cancel practice" }).click();
       await coach.getByRole("dialog").getByRole("button", { name: "Cancel practice" }).click();
       await toast(coach, "Cancelled.");
@@ -725,7 +725,7 @@ async function step(name, p, fn) {
           await coach.goto(BASE + "/");
           const card = coach.locator("#p-" + practice);
           await card.waitFor({ timeout: 30000 });
-          await card.getByRole("button", { name: "Coach tools ⌄" }).click();
+          await card.getByRole("button", { name: "Club tools ⌄" }).click();
           await card.getByRole("button", { name: "Add player" }).click();
           await coach.locator("#ap_search").fill("Lee Te");
           await coach.locator("#ap_results").getByRole("button", { name: /Lee Test/ }).first().click();
@@ -804,7 +804,7 @@ async function step(name, p, fn) {
         await coach.getByRole("button", { name: "Save code" }).click();
         await toast(coach, "Saved " + name + ".");
         await coach.locator("#codes").getByText(name + " · 50% off").waitFor({ timeout: 20000 });
-        ok(true, "the coach made " + name + " (50% off drop-ins and Monthly) in Coach tools");
+        ok(true, "the coach made " + name + " (50% off drop-ins and Monthly) in Club tools");
         await p2.goto(BASE + "/#account");
         await p2.getByText("Have a discount code?").click();
         await p2.locator("#code_input").fill(name.toLowerCase());

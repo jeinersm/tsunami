@@ -68,7 +68,11 @@ For everything people read: screens, emails, notifications and database error me
 - Say what a thing does, not what it doesn't ("only X, never Y").
 - Use the ordinary word for a button or a problem: "Needs review", "Share image", "The import failed". No cute names, and no
   questions as headings ("Need it?").
-- Pool talk is how coaches say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
+- Don't call anyone a coach: Tsunami has none. The board decides, refunds and fixes accounts ("contact the board"), and one
+  person from it is "a board member". Tsunami charges cards. The people who help with practices are the Player Development
+  Committee: write the full name first on each page or email, then PDC. Whoever runs tonight's practice is "the person
+  leading practice". Lines about who can see private details name everyone who can.
+- Pool talk is how people say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
 - Notifications are "notifications", never "phone alerts" (a tester looked for a place to enter a phone number) or
   "in-app".
 - Call it "the app", not "this website" (James, Dec 31). "How notifications work" is the one place that explains it opens in

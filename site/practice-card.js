@@ -805,7 +805,7 @@ export function card(p) {
         h("button", {
           class: "link",
           "data-k": "manage:" + p.id,
-          text: S.manage[p.id] ? "Close coach tools ⌃" : "Coach tools ⌄",
+          text: S.manage[p.id] ? "Close Club tools ⌃" : "Club tools ⌄",
           "aria-expanded": String(!!S.manage[p.id]),
           onclick: () => toggleManage(p),
         }),
@@ -813,9 +813,7 @@ export function card(p) {
     );
     if (S.manage[p.id]) {
       kids.push(
-        S.managedPractices.includes(p.id)
-          ? manageBlock(p)
-          : h("div", { class: "manage", text: "Loading coach tools…" }),
+        S.managedPractices.includes(p.id) ? manageBlock(p) : h("div", { class: "manage", text: "Loading Club tools…" }),
       );
     }
   } else if (isCoachOnly()) {

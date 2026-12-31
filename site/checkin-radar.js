@@ -1,5 +1,5 @@
 // @ts-check
-// Coach tools, attendance: players who stopped coming in the last year, so a teammate can write to them. The database
+// Club tools, attendance: players who stopped coming in the last year, so a teammate can write to them. The database
 // picks them (coach_checkin_radar) and the app sends nothing.
 import { modal, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";

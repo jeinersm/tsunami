@@ -4,7 +4,7 @@ For the admins. Find what is wrong, do the numbered steps in order, and stop whe
 
 This page is public, so it holds no passwords, keys or names. Write down what happened somewhere private.
 
-**You need:** Coach tools as an admin, and sign-ins for [GitHub](https://github.com/jeinersm/tsunami),
+**You need:** Club tools as an admin, and sign-ins for [GitHub](https://github.com/jeinersm/tsunami),
 [Supabase](https://supabase.com/dashboard/project/vpmfdpfyziyjyicebbcc), [Cloudflare](https://dash.cloudflare.com),
 [Stripe](https://dashboard.stripe.com) and the club's Gmail account. Check that yours all work before you need them.
 
@@ -20,7 +20,7 @@ This page is public, so it holds no passwords, keys or names. Write down what ha
 | Records are gone or wrong for many people | [Data is lost](#data-is-lost) |
 | The database is nearly full, or a nightly check failed | [Other alerts](#other-alerts) |
 
-**If players could lose money or spots while you work it out,** pause first: Coach tools, Setup, **Pause bookings and
+**If players could lose money or spots while you work it out,** pause first: Club tools, Setup, **Pause bookings and
 payments**, with a short note. Players see the note and can still cancel. Payments already made are still recorded, and
 nobody loses their spot. Turn it off when you are done.
 
@@ -49,18 +49,18 @@ nobody loses their spot. Turn it off when you are done.
    the errors began with an update, follow [A bad update](#a-bad-update).
 4. In Stripe, open the webhook endpoint and look at its recent deliveries. Failed ones can be sent again there. Sending
    one twice is safe: the app records each message once.
-5. Refunds that didn't go through are in Coach tools, Practices. They are tried again every hour, or press **Send
+5. Refunds that didn't go through are in Club tools, Practices. They are tried again every hour, or press **Send
    refunds now**.
-6. In Coach tools, Reports, run the money check. It lists every difference between Stripe and the app.
+6. In Club tools, Reports, run the money check. It lists every difference between Stripe and the app.
 7. When the list is empty, turn bookings back on.
 
 ## A member was charged twice
 
-1. In Coach tools, Payments, find their payments. Paying twice for one spot is refunded automatically, so one may already
+1. In Club tools, Payments, find their payments. Paying twice for one spot is refunded automatically, so one may already
    say Refunded.
 2. If the app shows one payment, find the person in Stripe. One payment there too means their bank is showing a hold
    that will drop off in a few days. Tell them so.
-3. If there really are two, press **Refund** on the extra one in Coach tools. Refund it once, in one place.
+3. If there really are two, press **Refund** on the extra one in Club tools. Refund it once, in one place.
 4. If Stripe has a payment the app doesn't, run the money check in Reports, and don't refund until you know what it was
    for.
 5. Tell the member the amount. Banks usually take 5 to 10 days to show a refund.
@@ -103,17 +103,17 @@ Otherwise:
 
 1. Call the person, to be sure it is really them asking.
 2. In Supabase, Authentication, Users, open their account and delete the authenticator factor.
-3. They sign in on the new phone, change their password, and set up a new code in Coach tools right away.
+3. They sign in on the new phone, change their password, and set up a new code in Club tools right away.
 
 **Someone else may have the password.** Don't delete the authenticator factor yet. Without it, whoever has the password
 could set up their own code.
 
-1. If there is another admin, they take away the person's coach or admin role in Coach tools, Members.
+1. If there is another admin, they take away the person's coach or admin role in Club tools, Members.
 2. The person changes their password with **Forgot password** on the sign-in page. If their email account may be open to
    someone else, they secure that first.
 3. They sign in and press **Sign out** under Account. It signs them out on every device.
 4. Only then, if their phone is gone, delete the authenticator factor in Supabase, Authentication, Users.
-5. In Coach tools, Reports, Activity, look for refunds, role changes and exports they didn't make.
+5. In Club tools, Reports, Activity, look for refunds, role changes and exports they didn't make.
 6. Give the role back.
 
 **A secret key got out** (Stripe, Supabase, Gmail or GitHub): make a new one where it came from, put it where the old
@@ -132,9 +132,9 @@ enough.
 - **The 5-minute check has stopped:** in the SQL Editor, this shows why:
   `select start_time, status, return_message from cron.job_run_details order by start_time desc limit 20;`
 - **The app can't read the schedule:** follow [Supabase is down or paused](#supabase-is-down-or-paused).
-- **The money check found a difference:** Coach tools, Reports lists each one. Fix it, or mark it as looked at.
+- **The money check found a difference:** Club tools, Reports lists each one. Fix it, or mark it as looked at.
 - **The nightly money check hasn't run:** look at the `money-check` function's logs, then run it from Reports.
-- **The app is failing on people's phones:** Coach tools, Reports, Problems shows the errors. If they began with an
+- **The app is failing on people's phones:** Club tools, Reports, Problems shows the errors. If they began with an
   update, follow [A bad update](#a-bad-update).
 - **The nightly backup failed:** open the run in GitHub, Actions, then run it again by hand. If the database password
   changed, update the `SUPABASE_DB_URL` secret ([backups.md](backups.md)).

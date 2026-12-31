@@ -1,8 +1,9 @@
-# Coach tools
+# Club tools
 
-What each Coach tools screen does. Moved from README.md on Dec 22, 2026.
+What each Club tools screen does. Moved from README.md on Dec 22, 2026. In this guide, a coach is someone with PDC access
+(the Player Development Committee, `role = 'coach'`). [The glossary](glossary.md) explains the names.
 
-The menu at the top has three groups. **Deck** opens Practices. **Club** has Members, USA Water Polo, TeamUp,
+The menu at the top has three groups. **Deck** opens Practices. **Admin** has Members, USA Water Polo, TeamUp,
 Club records and Setup. **Money** has Payments and Reports. Each visible link opens its screen in one tap.
 
 - **Practices**: add practices and events or tournaments, edit them, see what needs attention (refunds that
@@ -12,15 +13,16 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they agreed to it (the payment agreement, which new players accept when they join).
 - **Led by**, in a practice's form, puts a coach's or admin's short name on the card. Players with a spot
+- **Led by**, in a practice's form, puts a PDC member's or admin's short name on the card. Players with a spot
   also see the pool's notes (Setup, Pools).
-- **Season plan** (Coach tools, Practices; for coaches, on the Coach page): each month of a year with its tournaments,
+- **Season plan** (Club tools, Practices; for the PDC, on the Club page): each month of a year with its tournaments,
   events and how many practices have a plan. For a month, set what the team is working on, which players with a spot see on
   their practice, up to 6 skills, and a note only coaches see. Each skill shows how many practice plans it is in. When you
   plan a practice, that month's skills come first. The top of the page lists the skills most players aren't comfortable
   with yet, from the checklists of players who came in the last 90 days. Each month also names two at-home exercises that
   match its skills. Players see them in the at-home program that month.
-- **Mark as read by a coach** (Swim sets and drills, Train at home, and starter plans in a practice's Plan): press it once
-  you have read something and agree with it. Players then see "Read by a Tsunami coach". Undo takes it away.
+- **Mark as checked** (Swim sets and drills, Train at home, and starter plans in a practice's Plan): press it once
+  you have read something and agree with it. Players then see "Checked by Tsunami". Undo takes it away.
 - **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
   Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
   saving is blocked if a lower limit would displace a booked or held spot.
@@ -60,7 +62,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
     their money back only if another player takes the spot.
   - **Dropping out**: for a set price, through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
-- **Plan**, in a practice's coach tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
+- **Plan**, in a practice's Club tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
   swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Players see a line about it on the practice's card
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
@@ -184,7 +186,7 @@ new or not new on the Members page.
 tools need a 6-digit code from an authenticator app (1Password, Google Authenticator, Authy, Microsoft Authenticator)
 in every session. Non-admin coaches see a player's medical notes and allergies only for practices that player is booked
 in, from 24 hours before the start to 24 hours after the end; admins and the player always see them, and emergency
-contacts stay as they are. The first time a coach opens Coach tools they scan a QR code to set it up; after that they type the
+contacts stay as they are. The first time a coach opens Club tools they scan a QR code to set it up; after that they type the
 code each time they sign in, within 15 minutes or Supabase signs them out ("Limit duration of AAL1 sessions").
 The database enforces it (`is_coach()` requires it), not only the page. Players are never
 asked. Supabase refuses a code if the two steps of checking it arrive from different internet addresses (a VPN or iCloud

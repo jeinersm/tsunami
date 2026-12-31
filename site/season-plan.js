@@ -31,7 +31,7 @@ export function seasonPage(act) {
   const past = (m) => m.month.slice(0, 7) < pacificDate(S.now).slice(0, 7);
   const over = months.filter(past), ahead = months.filter((m) => !past(m));
   return [
-    h("a", { href: "#coach", class: "link", text: "← Coach tools" }),
+    h("a", { href: "#coach", class: "link", text: "← Club tools" }),
     h("h2", { class: "page-title", text: year + " season plan" }),
     h("p", { class: "sub", text: "Plan what the team works on each month of the season." }),
     h(

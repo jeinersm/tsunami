@@ -21,7 +21,7 @@ If a check fails and you don't know why, see [When a check fails](testing.md#whe
 ## Look in Setup first
 
 Prices, pools, refund hours, how early signups open, membership plans, discount codes, agreements and the feature switches
-are settings, not code. An admin changes them in Coach tools, Setup, and they apply right away. Setup has a search box.
+are settings, not code. An admin changes them in Club tools, Setup, and they apply right away. Setup has a search box.
 [coach-tools.md](coach-tools.md) describes each one.
 
 ## Words
@@ -128,8 +128,8 @@ someone opens it, so the first screen stays fast.
 6. Follow [design-system.md](design-system.md). The app at `#styleguide` shows every part you can use.
 7. Add a test: a function in `tests/site/`, called from the file for that area in `tests/site/scenarios/`.
 
-**There is a size limit.** The booking screen and Coach tools each have a limit on files, kilobytes and time, in `BUDGETS`
-in `tests/site/scenarios/speed.cjs`. Coach tools is close to its limit. If you go over, load the new part later instead of
+**There is a size limit.** The booking screen and Club tools each have a limit on files, kilobytes and time, in `BUDGETS`
+in `tests/site/scenarios/speed.cjs`. Club tools is close to its limit. If you go over, load the new part later instead of
 raising the number.
 
 ## An email or phone alert

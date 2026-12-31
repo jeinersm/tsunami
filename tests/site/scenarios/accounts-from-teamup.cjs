@@ -203,7 +203,7 @@ async function testAccountsFromTeamUp({ browser, base }) {
   );
   await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
   ok(
-    /Helps coaches address you on deck\./.test(await t.p.locator("#a_pronouns").innerText()) &&
+    /Helps people address you on deck\./.test(await t.p.locator("#a_pronouns").innerText()) &&
       !/teammates/i.test(await t.p.locator("#a_pronouns").innerText()),
     "pronouns reason says it helps coaches address you on deck (not teammates)",
   );
@@ -231,7 +231,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
   const note = t.p.getByLabel("Anything we should know before we call them? (optional)");
   await note.fill(" They don't know about the team. ");
   ok(
-    /coaches and admins see it with the phone number/i.test(await t.p.locator("#emergency-note-help").innerText()),
+    /Player Development Committee \(PDC\) and app admins see it with the phone number/i.test(
+      await t.p.locator("#emergency-note-help").innerText(),
+    ),
     "the emergency contact's note says who sees it",
   );
   await t.p.locator("#details").getByRole("button", { name: "Back" }).click();
