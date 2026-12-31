@@ -21,7 +21,11 @@ const PARTS = {
     after: "Do two gentle stretches while you're still warm. Skip the last hard shots when your shoulder is tired.",
     art: "rotation",
     more: ["season", "cold"],
-    see: "Pain that wakes you at night, an arm that feels weak or numb, or a shoulder that slipped out of place.",
+    see:
+      "Pain that wakes you at night, an arm that feels weak or numb, or a shoulder that slipped out and went back in.",
+    now:
+      "If your shoulder is still out of place, go to an emergency room. Keep the arm still, put ice on it, and don't let " +
+      "anyone push it back in.",
   },
   head: {
     name: "Head",
@@ -66,8 +70,11 @@ const PARTS = {
     after: "Finish with an easy length on your back, looking at the ceiling. You've earned the ceiling.",
     art: "openBook",
     more: ["cannon"],
-    see: "Pain that runs down your arm or leg, or any numbness or weakness. Go to an emergency room if you also lose " +
-      "control of your bladder or bowels.",
+    see: "Pain that runs down your arm or leg, or any numbness or weakness, even with no hit.",
+    now:
+      "After a hit to the head, neck or back, call 911 for bad neck or back pain, numbness, weakness or trouble moving. Tell " +
+      "the lifeguard. Hold their head and neck still with their face out of the water, and don't lift them out yourself. " +
+      "Also go to an emergency room if you lose control of your bladder or bowels.",
   },
   hips: {
     name: "Hips and groin",
@@ -151,8 +158,8 @@ function swimmer(first) {
       ),
       x.art ? drawing(x.art) : null,
       x.more ? [h("b", { text: "In Train at home" }), series(x.more)] : null,
-      h("div", { class: "msg warn" }, h("b", { text: "See a doctor" }), x.see),
       x.now ? h("div", { class: "msg err" }, h("b", { text: "Get help right away" }), x.now) : null,
+      h("div", { class: "msg warn" }, h("b", { text: "See a doctor" }), x.see),
     );
     if (focus) /** @type {HTMLElement} */ (words.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
   }

@@ -8,7 +8,7 @@ const CODES = [
   ["G", "A goal"],
   ["GE", "A goal on a 6-on-5"],
   ["GP", "A goal from a penalty shot"],
-  ["E", "An exclusion: 20 seconds out"],
+  ["E", "An exclusion: up to 20 seconds out"],
   ["P", "A penalty foul"],
   ["TO", "A timeout"],
 ];
@@ -157,7 +157,7 @@ export const deskLesson = (done) =>
       list([
         "There are four quarters, and the clock counts down. Each one starts with a sprint for the ball.",
         "One team wears white caps, and the other wears dark. On the sheet they're W and B.",
-        "Goalies wear red caps, number 1, and 1A for the backup.",
+        "Goalies wear red caps, number 1, and 13 for the backup. Some sets say 1A.",
         "A player with three personal fouls is out for the game. Exclusions and penalty fouls both count.",
       ]),
     ),

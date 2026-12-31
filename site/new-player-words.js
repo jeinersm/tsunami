@@ -11,7 +11,8 @@ export const SIGNALS = [
     name: "Ordinary foul",
     hear: "1 short whistle, and an arm out toward the goal that team is attacking",
     blow: [0.35],
-    means: "Someone was held or pushed. Their team gets a quick free pass.",
+    means:
+      "Something small, such as pushing a player who isn't holding the ball. The other team gets a quick free pass.",
     you: "If it was you who got fouled, pass right away. If you did the fouling, give them room to throw.",
     ask: {
       q: "One short whistle and an arm straight out.",
@@ -38,8 +39,9 @@ export const SIGNALS = [
     name: "Exclusion",
     hear: "2 short whistles and 1 long one. They point at a player, then out to the side, then show the cap number",
     blow: [0.3, 0.3, 1.1],
-    means: "Also called a kickout. That defender is out for 20 seconds, and their team plays with five. After three " +
-      "personal fouls (exclusions or penalties), you're out for the game.",
+    means:
+      "Also called a kickout. That player is out for 20 seconds, or less if someone scores or their team gets the ball " +
+      "back. After three personal fouls (exclusions or penalties), you're out for the game.",
     you:
       "If it's your number, swim to the corner by your own goal without getting in anyone's way, and wait to be waved " +
       "back in. Everyone gets sent out sometimes.",
@@ -47,7 +49,7 @@ export const SIGNALS = [
       q: "Two short whistles and a long one. The referee points at you, then out to the side.",
       wrong: ["Go home", "Swim to the other goal"],
       why:
-        "You're out for 20 seconds. Swim to the corner by your own goal and wait to be waved in. You can go home later.",
+        "You're out for up to 20 seconds. Swim to the corner by your own goal and wait to be waved in. You can go home later.",
     },
   },
   {
@@ -55,7 +57,9 @@ export const SIGNALS = [
     name: "Penalty",
     hear: "The whistle, and an open hand held up with all five fingers",
     blow: [0.3, 0.3, 0.9],
-    means: "A free shot from the 5 m line, with only the goalie in the way. It also counts as a personal foul.",
+    means:
+      "A free shot from the 5 m line, with only the goalie in the way. It's for a foul that stopped a likely goal, such as " +
+      "grabbing someone from behind inside 6 m as they go to shoot. It also counts as a personal foul.",
     you: "Stay out of the way behind the shooter, and get ready for a rebound.",
     ask: {
       q: "The whistle goes, and five fingers go up.",
@@ -110,10 +114,13 @@ export const GLOSSARY = [
   ["Hole D", "The defender on the hole set. They try to steal the pass or keep it from coming in."],
   [
     "6-on-5",
-    "What happens when a defender is sent out. Also called man-up. Your team has one more player for 20 seconds, so somebody " +
+    "What happens when a defender is sent out. Also called man-up. Your team has one more player for up to 20 seconds, so somebody " +
     "is open.",
   ],
-  ["Kickout", "Another word for an exclusion: 20 seconds out of the game, waiting in the corner by your own goal."],
+  [
+    "Kickout",
+    "Another word for an exclusion: up to 20 seconds out of the game, waiting in the corner by your own goal.",
+  ],
   ["Press", "Everyone guards their own player up close."],
   ["Drop", "A defender backs off someone on the outside to help guard the hole set. Also called a zone."],
   ["Counter", "Swimming the other way, fast, right after your team gets the ball."],

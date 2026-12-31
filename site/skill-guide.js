@@ -39,7 +39,7 @@ export const HOW = {
     how: [
       "When the referee calls a foul on your defender, get your hand on the ball. Your defender has to let you take it.",
       "Turn your hip toward them to make room, and look up the pool.",
-      "Pass it to someone who's open. To swim with it, drop it from your hand first, where the referee can see.",
+      "Pass it to someone who's open, or just swim off with it. Passing it from one hand to the other along the water doesn't put it in play.",
     ],
     got: "you restart in about three seconds, and the ball reaches someone on your own team.",
     water: "drill-monkey",

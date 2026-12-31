@@ -530,7 +530,7 @@ export const LESSONS = [
     formation: "6v5",
     steps: [
       {
-        say: "One of them is excluded for 20 seconds. Four of you line up near 2 meters and two stay out.",
+        say: "One of them is excluded for up to 20 seconds. Four of you line up near 2 meters and two stay out.",
         at: { ...UP, ...DOWN },
         ball: [240, 278],
         jobs: {
@@ -609,11 +609,12 @@ export const LESSONS = [
         },
       },
       {
-        say: "Twenty seconds are up, and your teammate is back. Say who they should take.",
+        say:
+          "Twenty seconds are up, so your teammate is back. They also come back after a goal, or when you win the ball.",
         at: { ...UP, ...DOWN, X5: [455, 245], X6: [250, 245], G: [370, 49] },
         ball: [482, 278],
         jobs: {
-          X6: "Come in from the corner and take 4.",
+          X6: "Wait for the wave, then come in from the corner and take 4.",
           G: 'Shout "Six!" so everybody knows it\'s over.',
           X5: "Stay with 5 now.",
         },
