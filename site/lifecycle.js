@@ -172,7 +172,7 @@ function welcomeBack(back, act, render) {
         )
       ),
     ),
-    h("p", { class: "muted", text: "If cost is a concern, talk to a coach about financial aid." }),
+    h("p", { class: "muted", text: "If cost is a concern, ask the board about financial aid." }),
     h(
       "div",
       { class: "row end" },

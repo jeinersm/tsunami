@@ -12,6 +12,7 @@ import {
   leaveFor,
   missingAgreements,
   modal,
+  mustAgree,
   named,
   pausedNote,
   refuseIfPaused,
@@ -24,18 +25,7 @@ import {
   working,
 } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import {
-  add,
-  agreementName,
-  countWord,
-  F,
-  getAppCtx,
-  h,
-  money,
-  ms,
-  pacificDate,
-  requiredAgreement,
-} from "./view-helpers.js?v=__BUILD__";
+import { add, agreementName, countWord, F, getAppCtx, h, money, ms, pacificDate } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -43,7 +33,13 @@ const render = (...a) => getAppCtx().render(...a);
 
 // Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
 export function youreIn(signupId, show = false) {
-  S.justIn = { id: signupId };
+  const news = S.justIn = { id: signupId, offerLink: false };
+  // It points to the calendar link only for someone who has none, so a failed answer shows nothing.
+  rpc("my_calendar_link").then((link) => {
+    if (link || S.justIn !== news) return;
+    news.offerLink = true;
+    render({ updatePractices: true });
+  }).catch(() => {});
   const at = show && S.practices.find((p) => S.mine[p.id]?.id === signupId);
   if (at && S.view === "practices") S.focus = at.id;
 }
@@ -428,7 +424,7 @@ const owedNeeds = () =>
       "owed:" + o.signup_id,
       "bad owed",
       "You owe " + money(o.amount) + ".",
-      i ? "For " + o.label + "." : "A coach added you to " + o.label + ". Pay it to sign up for more.",
+      i ? "For " + o.label + "." : "You were added to " + o.label + ". Pay it to sign up for more.",
       h("button", {
         class: "btn sm",
         text: "Pay " + money(o.amount),
@@ -544,7 +540,7 @@ function setupSteps() {
       done: !!S.me.profile_confirmed_at,
       button: () => toAccount("details", S.teamupLinked ? "Check" : "Fill in", "your details"),
     },
-    ...S.agreements.filter(requiredAgreement).map((a) => ({
+    ...S.agreements.filter(mustAgree).map((a) => ({
       section: "agreements",
       name: "Agree to the " + agreementName(a),
       done: !missing.includes(a),
@@ -573,7 +569,7 @@ function firstRun(steps) {
       ? h("p", {
         text:
           "You need these before you get in the water, plus a USA Water Polo membership or its free 14-day trial. " +
-          "Coaches can't check you in without them.",
+          "We can't check you in without them.",
       })
       : null,
     h(
@@ -602,7 +598,7 @@ export function selfCheckIn(p) {
   };
   const close = modal([
     h("h3", { text: "Check in" }),
-    h("p", { class: "muted", text: "Enter the 4-digit code from the coach's check-in screen." }),
+    h("p", { class: "muted", text: "Enter the 4-digit code from the person checking people in." }),
     h(
       "label",
       { class: "f" },

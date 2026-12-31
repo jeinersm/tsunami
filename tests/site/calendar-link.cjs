@@ -72,6 +72,40 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
     'calendar link: it can be turned off, and a new one starts as "Pool" for someone who chose that on this device',
   );
   await done(t);
+
+  // Right after booking, "You're in!" points to the link, and only for someone who has none.
+  const book = async (calendarLink) => {
+    const b = await page(
+      browser,
+      base,
+      fixtures({
+        calendarLink,
+        prices: { "p-free": { via: "free", amount: 0 } },
+        claims: { field: signup("s-free", null, { status: "confirmed", paid_via: "free", hold_expires_at: null }) },
+      }),
+    );
+    await b.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+    const card = b.p.locator("#p-p-free .just-in");
+    await card.waitFor();
+    return { b, offer: card.getByRole("link", { name: "Get your calendar link" }) };
+  };
+  const without = await book(null);
+  ok(
+    await without.offer.evaluate((a) => {
+      const color = (el) => getComputedStyle(el).color;
+      return color(a) === color(a.closest(".just-in").querySelector("h4")) && color(a) === color(a.parentElement);
+    }),
+    "calendar link: the line after booking is as light as the rest of its green card",
+  );
+  await without.offer.click();
+  await without.b.p.locator("#calendar-link").getByRole("button", { name: "Get my calendar link" }).waitFor();
+  ok(true, "calendar link: booking a practice points to it, and the line leads to the Calendar section");
+  await done(without.b);
+  const having = await book({ token: key(1), neutral: false });
+  await having.b.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "my_calendar_link"));
+  await having.b.p.waitForTimeout(300);
+  ok(!(await having.offer.count()), "calendar link: someone who already has one isn't pointed to it");
+  await done(having.b);
 }
 
 module.exports = { testCalendarLink };

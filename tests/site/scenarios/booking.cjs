@@ -285,7 +285,7 @@ async function testBooking({ browser, base }) {
     await done(t);
   }
 
-  // 2e. 033: phone alerts. The browser's push support is stubbed: Playwright's Chromium has no push service.
+  // 2e. 033: notifications. The browser's push support is stubbed: Playwright's Chromium has no push service.
   {
     const stubPush = (ua) => async (p) =>
       p.addInitScript((ua) => {
@@ -299,7 +299,7 @@ async function testBooking({ browser, base }) {
         window.PushManager = function () {};
         window.Notification = {
           permission: "default",
-          requestPermission: async () => (window.Notification.permission = "granted"),
+          requestPermission: async () => (window.Notification.permission = window.__answer || "granted"),
         };
         let activate;
         const ready = new Promise((resolve) => {
@@ -351,15 +351,52 @@ async function testBooking({ browser, base }) {
       stubPush(null),
     );
     await t.p.locator("#phone-alerts").waitFor();
+    // The words name what the reader is holding, so they differ when these run as a phone (DEVICE).
+    const [device, steps] = /iPhone/.test(process.env.DEVICE || "")
+      ? ["iPhone", "Open the Settings app"]
+      : process.env.DEVICE
+      ? ["phone", "Tap the icon left of the web address"]
+      : ["computer", "Click the icon left of the web address"];
+    const offer = await t.p.locator("#phone-alerts").innerText();
     ok(
       !(await t.p.locator("#push_on").isChecked()) &&
-        /a spot opens for you/.test(
-          await t.p.locator("#phone-alerts").innerText(),
-        ),
-      "033: the Account page offers phone alerts, off at first",
+        /Notifications\s[\s\S]*pop up on your screen. They don't use your phone number/.test(offer) &&
+        offer.includes("on this " + device + " when a spot opens for you"),
+      "033: the Account page offers notifications, off at first, and says they aren't texts",
     );
+    await t.p.locator("#phone-alerts").getByRole("button", { name: "How notifications work" }).click();
+    const help = await t.p.getByRole("dialog").innerText();
+    ok(
+      /They aren't texts/.test(help) && /nothing to download from an app store/.test(help) &&
+        /On an iPhone or iPad\s+Add the app to your Home Screen first/.test(help),
+      "how notifications work: not texts, nothing to download, and what an iPhone needs",
+    );
+    await t.p.getByRole("button", { name: "Close", exact: true }).click();
+    for (const id of ["#reminders", "#club-news"]) {
+      ok(
+        await t.p.locator(id).getByRole("button", { name: "How notifications work" }).isVisible(),
+        "how notifications work: the link is in " + id + " too",
+      );
+    }
+    await t.p.evaluate(() => (window.__answer = "default"));
+    await t.p.locator("#push_on").click();
+    await t.p.getByText("Check the box again, then choose Allow").waitFor();
+    ok(
+      !/are blocked/.test(await t.p.locator("#phone-alerts").innerText()) &&
+        !(await t.p.locator("#push_on").isChecked()),
+      "033: closing the browser's question without an answer says to try again and leaves the box unchecked",
+    );
+    await t.p.evaluate(() => (window.__answer = "denied"));
+    await t.p.locator("#push_on").click();
+    await t.p.getByText("The steps to allow them are under the checkbox.").waitFor();
+    const blocked = await t.p.locator("#phone-alerts").innerText();
+    ok(
+      blocked.includes("blocked on this " + device + ". " + steps) && /Then check the box again/.test(blocked),
+      "033: when the browser blocks them, it gives the steps to allow them",
+    );
+    await t.p.evaluate(() => (window.__answer = "granted"));
     await t.p.locator("#push_on").check();
-    await t.p.getByText("Alerts are on for this device.").waitFor();
+    await t.p.getByText("Notifications are on for this " + device + ".").waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "rpc" && c.name === "save_push_subscription" &&
@@ -370,7 +407,7 @@ async function testBooking({ browser, base }) {
       "033: turning alerts on waits for the service worker to activate and saves this device",
     );
     await t.p.locator("#push_on").uncheck();
-    await t.p.getByText("Alerts are off for this device.").waitFor();
+    await t.p.getByText("Notifications are off for this " + device + ".").waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "rpc" && c.name === "remove_push_subscription" &&
@@ -393,7 +430,7 @@ async function testBooking({ browser, base }) {
     );
     await t.p.locator("#phone-alerts").waitFor();
     ok(
-      /add this site to your Home Screen/.test(
+      /Add the app to your Home Screen first[\s\S]*nothing to download/.test(
         await t.p.locator("#phone-alerts").innerText(),
       ) &&
         !(await t.p.locator("#push_on").count()),
@@ -404,7 +441,7 @@ async function testBooking({ browser, base }) {
     await t.p.locator("#membership").waitFor();
     ok(
       !(await t.p.locator("#phone-alerts").count()),
-      "033: no alerts section until the club sets up its alert keys",
+      "033: no notifications section until the club sets up its keys",
     );
     await done(t);
   }

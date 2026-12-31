@@ -224,7 +224,8 @@ insert into public.practices (id, kind, name, title, starts_at, ends_at, field_c
   4, 0, now(), now());
 
 select pg_temp.fails('leads: a player cannot lead a practice',
-  format('update public.practices set lead_user_id = %L where id = %L', :'PL_REG', :'PL_P'), 'Pick a coach or an admin',
+  format('update public.practices set lead_user_id = %L where id = %L', :'PL_REG', :'PL_P'),
+  'Pick a PDC member or an admin',
   'postgres');
 update public.practices set lead_user_id = :'PL_COACH' where id in (:'PL_P', :'PL_EV');
 select pg_temp.as_user(:'PL_COACH');

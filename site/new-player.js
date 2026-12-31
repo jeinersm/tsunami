@@ -206,7 +206,7 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "Getting there: " }),
-            "be in the lobby at 6:45 PM. Find the coach or practice lead and tell them it's your first time.",
+            "be in the lobby at 6:45 PM. Find the person leading practice and tell them it's your first time.",
           ),
           h(
             "li",

@@ -54,10 +54,10 @@ function pageName() {
     return el ? el.textContent.trim().replace(/\s+/g, " ").slice(0, 60) : "";
   };
   const nav = text(".primary-nav [aria-current=page]");
-  const tab = nav === "Coach" ? text("#app [aria-current=page]:not(.primary-nav *)") : "";
+  const tab = nav === "Club" ? text("#app [aria-current=page]:not(.primary-nav *)") : "";
   const name = document.querySelector("#auth")
     ? "Sign-in page"
-    : text(".page-title") || (location.hash.startsWith("#account") ? "Account" : tab ? "Coach tools, " + tab : nav);
+    : text(".page-title") || (location.hash.startsWith("#account") ? "Account" : tab ? "Club tools, " + tab : nav);
   const dialog = text("[role=dialog] h3, dialog h3");
   return [name || "A page", dialog && `with "${dialog}" open`].filter(Boolean).join(", ");
 }

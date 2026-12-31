@@ -208,7 +208,7 @@
     if (status) run.run.status = status;
     return { error: { message } };
   };
-  // Coach tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
+  // Club tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
   const MARKED = "2027-02-28T18:42:00Z";
   const markVoter = (id, changes) => {
     const l = F.votingLists.find((x) => x.members.some((m) => m.id === id));
@@ -219,6 +219,7 @@
   };
   const rpcs = {
     my_membership: () => F.membership,
+    my_payment_agreement_required: () => F.paymentRequired !== false,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
     practice_card_summaries: (a) =>
       a.p_practices.map((id) => {
@@ -258,6 +259,9 @@
           ? a.p_on_trial
           : null,
       });
+      if (F.tables.current_agreements.find((g) => g.id === a.p_agreement)?.kind === "payment") {
+        F.tables.profiles.find((x) => x.id === F.signInAs).card_charge_ok_at = new Date().toISOString();
+      }
       return null;
     },
     set_my_member_status: (a) => {
@@ -1322,7 +1326,10 @@
     set_card_charge_ok: (a) => {
       (F.log = F.log || []).push(["card_ok", a]);
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null;
+      if (a.p_ok) throw new Error("Agree to the payment agreement on your Account page.");
+      me.card_charge_ok_at = null;
+      const pay = F.tables.current_agreements.find((g) => g.kind === "payment");
+      F.tables.agreement_acceptances = F.tables.agreement_acceptances.filter((x) => x.agreement_id !== pay?.id);
       return me.card_charge_ok_at;
     },
     coach_revoke_credits: (a) => {
@@ -1681,7 +1688,7 @@
             record({ type: "auth", name: "updateUser" });
             return { data: {}, error: null };
           },
-          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open coach tools straight away);
+          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open Club tools straight away);
           // F.factors are the user's authenticator apps. The code 123456 is accepted, anything else is refused.
           mfa: {
             getAuthenticatorAssuranceLevel: async () => {

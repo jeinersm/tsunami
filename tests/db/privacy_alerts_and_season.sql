@@ -27,7 +27,7 @@ select pg_temp.chk('rule: every table visitors or players can reach has row leve
       or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))));
 -- Players and visitors change booking, payment, credit and membership data only through database functions
 -- (docs/decisions/0002). The only policies that let them write a table are a player's own profile and the staff
--- settings the Coach tools edit, and those need a coach or an admin.
+-- settings the Club tools edit, and those need a coach or an admin.
 select pg_temp.chk('rule: the only write policies are a player''s own profile and staff settings', (
   select array_agg(tablename || '.' || cmd order by tablename, cmd) from pg_policies
   where schemaname in ('public', 'teamup', 'usawp') and cmd <> 'SELECT') = array[
@@ -426,7 +426,7 @@ update public.profiles set birthday = '1990-01-01' where id = :'MI';
 select pg_temp.chk('...and correct a wrong birthday, which clears the way',
   (public.my_price(:'PF') ->> 'problem') is null);
 select pg_temp.chk('the data download says what is not in it',
-  public.my_data() ->> 'about' like '%coaches'' notes%secretary@tsunamipolo.org%');
+  public.my_data() ->> 'about' like '%admins'' notes%secretary@tsunamipolo.org%');
 rollback;
 
 -- Milestones and the season recap (20261225040000), at fixed dates in 2025 and 2026.

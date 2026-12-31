@@ -15,7 +15,7 @@ const config = /** @type {any} */ (window).TSUNAMI_CONFIG = {
   movedFrom: "https://signup.tsunamipolo.org",
   // Show "Continue with Google" (needs a Google OAuth client in Supabase > Authentication > Providers).
   google: false,
-  // Stripe dashboard links in Coach tools: "test" until you switch to live keys.
+  // Stripe dashboard links in Club tools: "test" until you switch to live keys.
   stripeMode: "test",
   // Phone alerts: the public VAPID key (the private one is the send-push secret VAPID_PRIVATE_KEY). Empty hides alerts.
   vapidPublicKey: "BP-daWOH_aTRaEfIIkbRtGsG0ewoefFOlmPY9D7Ix0crniPtjsmk1DX38ZbKJhHzPvknD8iUGotNMerrqAgRnl0",

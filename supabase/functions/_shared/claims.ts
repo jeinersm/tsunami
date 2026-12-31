@@ -6,7 +6,7 @@
 // Edge Functions need it too because they call the database as the service role.
 
 export const TWO_STEP_NEEDED =
-  "Coach tools need two-step sign-in. Open Coach tools and enter the 6-digit code from your authenticator app.";
+  "Club tools need two-step sign-in. Open Club tools and enter the 6-digit code from your authenticator app.";
 
 // The claims inside an access token. Only call this on a token the Auth server has already accepted (admin.auth.getUser
 // in lib.ts checks it), because decoding alone proves nothing.

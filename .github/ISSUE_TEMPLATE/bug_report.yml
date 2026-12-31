@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with practice signup, payments, or Coach tools
+description: Report a problem with practice signup, payments, or Club tools
 labels: ["bug"]
 body:
   - type: markdown

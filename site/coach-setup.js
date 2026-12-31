@@ -136,7 +136,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         drawCohortDays(settings, { act, radios }),
         blockedPanel(settings),
         safetyPanel(settings),
-        agreementsAdminPanel(agreements),
+        agreementsAdminPanel(agreements, settings),
         featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
         later((m) => m.comebackPractice(settings, act)),
         featureOn("tiers", settings) ? tiersPanel(tiers) : null,
@@ -225,7 +225,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         })
         : explain(
           "Stop new bookings and payments. Players keep their spots.",
-          "Use this for the switch from TeamUp, or if something goes wrong. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. They can still cancel and check in, and coaches can still add people. Refunds and emails still go out, and payments Stripe already took are still recorded. When you resume, players get back the time they lost on held spots.",
+          "Use this for the switch from TeamUp, or if something goes wrong. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. They can still cancel and check in, and the PDC and admins can still add people. Refunds and emails still go out, and payments Stripe already took are still recorded. When you resume, players get back the time they lost on held spots.",
         ),
       h(
         "label",
@@ -332,7 +332,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "Who sees names" }),
       explain(
         "Choose who can see players' names on rosters.",
-        "This covers practices, tournaments and club events. Coaches and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
+        "This covers practices, tournaments and club events. The PDC and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
       ),
       radios("roster_names", "Who sees names", choices, choice, (value) => {
         choice = value;
@@ -360,7 +360,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "What new accounts can book" }),
       explain(
         "Limit what new accounts can book until an admin clears them.",
-        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. A coach can still invite them to a practice or add them as a walk-in. Spots they booked before you set a limit stay booked.",
+        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. An admin can still invite them to a practice, and the PDC or an admin can add them as a walk-in. Spots they booked before you set a limit stay booked.",
       ),
       radios(
         "new_account_booking",
@@ -471,7 +471,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       inp("Someone is a new player if their first practice is on or after", "from", "s_new_from", { type: "date" }),
       explain(
         "This limit works only when New-player drop-in limit is turned on under Features.",
-        "A new player is someone with no TeamUp account, or whose first practice was on or after the day above. An admin can change that for one player on the Members page. Staff and anyone who has had a membership have no limit. Upcoming bookings and waitlists count toward the limit. Canceled bookings, Olympic Club, bootcamps and events don't. A coach can invite a new player to a practice past the limit, or add them as a walk-in.",
+        "A new player is someone with no TeamUp account, or whose first practice was on or after the day above. An admin can change that for one player on the Members page. Staff and anyone who has had a membership have no limit. Upcoming bookings and waitlists count toward the limit. Canceled bookings, Olympic Club, bootcamps and events don't. An admin can invite a new player to a practice past the limit, and the PDC or an admin can add them as a walk-in.",
       ),
       h(
         "div",

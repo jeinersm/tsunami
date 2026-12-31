@@ -48,7 +48,7 @@ export function firstSpotForm(p) {
     phone,
     contact,
     contactPhone,
-    h("p", { class: "muted", text: "Coaches call your emergency contact if you need help at the pool." }),
+    h("p", { class: "muted", text: "We call your emergency contact if you need help at the pool." }),
     p.goalieCap > 0 ? h("label", { class: "f" }, "Where you'd like to play", role) : null,
     h("p", {
       text: "Before you get in the water, you'll finish your account and add a USA Water Polo membership or its free " +

@@ -36,19 +36,19 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   player's bank, already charged before a timeout, settled meanwhile and refunded), the money check and closing an
   account, pausing a membership, buying the bootcamp pack and sending phone alerts. The site's flows in a browser (520 checks), and that every call it makes matches the schema and is allowed
   for signed-in users. Also run as an iPhone 13, a Pixel 7 and an iPhone SE, and in dark mode, with axe-core's WCAG 2.1
-  A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Coach tools
+  A and AA checks on every screen (no problems) and no screen wider than the phone. Opening a roster or Club tools
   keeps the page where it was, and the 15-second refresh keeps open sections, table scrolling and focus.
 - Speed and size budgets (`tests/site/scenarios/speed.cjs`), on a mid-range phone on slow 4G: the booking screen
-  shows within 2.4 s and loads at most 10 of the site's files and 130 KB gzipped, none of them coach tools' code;
-  coach tools show within 3.5 s, with at most 18 files and 185 KB. Measured Dec 21: 1.9 s, 10 files and 113 KB for
-  booking; 3.0 s, 18 files and 164 KB for coach tools. Sizes include supabase-js (48 KB); times use the test's
+  shows within 2.4 s and loads at most 10 of the site's files and 130 KB gzipped, none of them Club tools' code;
+  Club tools show within 3.5 s, with at most 18 files and 185 KB. Measured Dec 21: 1.9 s, 10 files and 113 KB for
+  booking; 3.0 s, 18 files and 164 KB for Club tools. Sizes include supabase-js (48 KB); times use the test's
   stand-in for it.
 - Rush test (`tests/rush/rush_test.py`): dozens of players tapping at the same instant never overbook a practice, the
   waitlist keeps tap order, and nobody gets a deadlock.
 
 Verified on the real project (`tests/live/site_live.cjs`, 44 checks, passed on the hosted site Dec 14; test accounts
 and event deleted afterwards). Since Dec 13 it also covers: Download my data (the file holds the player's own profile,
-signups and TeamUp history, and no Stripe IDs), Coach tools Reports (the nightly money check's history, "Run the check
+signups and TeamUp history, and no Stripe IDs), Club tools Reports (the nightly money check's history, "Run the check
 now", the money report and CSV, 26 weeks of attendance, the activity log), and a player closing their account (the
 profile is blanked, the sign-in is removed and can't be used again). Also:
 - Email sign-in; the live schedule, $15 price and MLK address; tapping Field holds the spot in the database and reaches
@@ -78,7 +78,7 @@ names, the owed Pay button's contrast, and one initials color). Stripe's hosted 
 - Paying $15 confirms the spot; the payment shows a receipt number and Stripe's receipt link.
 - Canceling more than 24 hours before refunds $15 in Stripe, recorded once (the `charge.refunded` webhook does not
   record it again). Canceling 10 hours before refunds $7.50, counts as a late cancel, and shows Partly refunded.
-- A coach refunds $5 from Coach tools, Payments: the spot stays. The player then cancels in time and gets the $10 left,
+- A coach refunds $5 from Club tools, Payments: the spot stays. The player then cancels in time and gets the $10 left,
   not $15. (This run found the bug fixed in `004_refund_left.sql`.)
 - A declined card (`4000 0000 0000 0002`) books nothing; the held spot can be given up.
 - Waitlist: when a spot opens, the "A spot opened" banner's Pay button takes the player through Checkout and confirms.
@@ -92,7 +92,7 @@ names, the owed Pay button's contrast, and one initials color). Stripe's hosted 
   Canceling in time refunds the $25. A "No refunds" event shows the tag, the cancel dialog says there is no refund,
   and canceling frees the spot with nothing refunded in Stripe.
 - A coach makes a discount code, a second player adds it, a drop-in and a Monthly membership are half price in Stripe,
-  and turning the code off sets the subscription to end. That player turns on Coach charges and pays once (Checkout
+  and turning the code off sets the subscription to end. That player accepts the payment agreement and pays once (Checkout
   saves the card for off-session use); a coach adds them to a session that already started and charges the saved card
   off-session; a second added session is paid from the Pay link after it ended.
 - Practice and event Checkout offers cards (Apple Pay and Google Pay ride on cards) and Link, and no ACH bank debit,

@@ -15,13 +15,13 @@ cancel cutoffs stop counting. In the last 3 hours each turn is 15 minutes, and i
 the first person to claim it. Unpaid holds are released by a cron job every minute. If a payment arrives after the
 spot is gone, the webhook refunds it in full automatically.
 
-Refunds when a player cancels (TeamUp's rule, Dec 12; set in Coach tools, Setup, and locked on a practice once anyone
+Refunds when a player cancels (TeamUp's rule, Dec 12; set in Club tools, Setup, and locked on a practice once anyone
 signs up):
 - **2 hours** or more before: full refund. Members get the practice back.
 - Later: a late cancel with no refund. For members it counts against their 8 practices that month.
 - A coach removing someone, or canceling the practice, always refunds in full. Events can be set to "No refunds".
 - A refund that doesn't go through is tried again every hour, without refunding twice. Until then it is listed under
-  Coach tools, Practices, Needs attention.
+  Club tools, Practices, Needs attention.
 - Stripe can also take back a refund it accepted, up to 30 days later (a closed card, for example). The app then stops
   showing it as refunded and lists it under Reports, Problems. It isn't sent to the same card again by itself: an admin
   refunds it from Payments, as account credit or to the card.
@@ -63,7 +63,7 @@ Practices
 - A coach can say what kind of practice it is: any of Foundations, Skills, Conditioning and Scrimmage. The card and the
   public schedule show them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
-  a spot in. It is a phone alert if theirs are on, otherwise an email.
+  a spot in. It is a notification if theirs are on, otherwise an email.
 - Club news (James, Dec 30; built in 20270106236000): players can ask to hear about tournaments (a new one, or spots
   opening), club events, and schedule changes. All three start off, and are changed on Account, or on the Tournaments and
   Club events pages. Schedule changes are practices added, canceled or moved, but not another week of the usual schedule
@@ -93,6 +93,19 @@ Practices
   come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
 - Coaches can add or charge someone after a practice has happened.
+- Payment agreement (James, Dec 31; built in 20270107010000): players agree when they join to sign up and pay for what they
+  come to, and that Tsunami can charge their saved card for what they owe if they come without signing up. It is a versioned
+  agreement, so the app keeps who agreed, when and to which words, and its published text can't be edited, only replaced by
+  a new version. New players must agree before their second booking. Current players can agree on their Account page if
+  they like, and nothing waits for it (James, Dec 31: "Current players I don't want to force to do this right away"), until
+  the day an admin sets in Setup, Agreements (`settings.payment_agreement_all_from`, empty for now). A current player had
+  an account before the agreement came out, is connected to their TeamUp record, or was marked as not a new player on the
+  Members page. Someone who turned on the setting it replaced keeps it, and can turn it off. When agreeing is required, it
+  only holds up the next booking or tournament: spots and waitlist places stay, and players can still cancel, pay and be
+  checked in or added as a walk-in. Nobody's card is charged this way until they agree, and an admin still presses the
+  button each time. Without a saved card, or without
+  agreeing, they get an email with a link to pay. A player can take the agreement back on their Account page (card network
+  rules). A new player then needs to agree again before the next booking.
 
 Discount codes (replace TeamUp's board and hardship 50% codes)
 - Hidden codes. A player saves their code once, on their Account page, and it is used for whatever it covers while it
@@ -105,8 +118,8 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 - Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
 
 Agreements and profile
-- Required before booking (a first spot is the exception, see Practices): the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
-  optional. COVID and vaccine waivers retired.
+- Required before booking (a first spot is the exception, see Practices): the code of conduct, the
+  payment agreement and a USA Water Polo / liability waiver, all versioned. Privacy policy optional. COVID and vaccine waivers retired.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
   Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
   still open; the USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
@@ -147,8 +160,8 @@ Migration from TeamUp
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
   for a skill at least 5 of them have rated. `month_focus` gives anyone signed in this month's focus and skills, without
   the note, for the two matching exercises in the at-home program.
-- **Read by a coach** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
-  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Read by a Tsunami coach".
+- **Checked by Tsunami** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
+  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Checked by Tsunami".
   The database keeps a fingerprint of the text (`site/coach-reads.js`), so the mark goes away when the text changes. Plans
   a coach wrote have no mark, and neither does the section for trans and nonbinary players, which a clinician and
   teammates should read.
@@ -230,7 +243,8 @@ Migration from TeamUp
   itself. It lists the practices, sessions, events and bootcamps they have a spot in, the tournaments whose roster they
   are on (all day), and the club events they said yes to or took a shift at, up to a year back. What is canceled leaves
   it, and waitlists and unpaid practice spots aren't in it. The player can replace the link, turn it off, or have it
-  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place.
+  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place. "You're in!" points
+  to it after a booking, only for someone who has no link.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.

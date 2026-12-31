@@ -2,6 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
+import { ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { newsPanel } from "./club-news.js?v=__BUILD__";
@@ -34,6 +35,7 @@ export async function readAccount(uid, current, {
     settings,
     chat,
     calendarLink,
+    paymentRequired,
   ] = await Promise
     .all([
       readPlans(),
@@ -55,6 +57,7 @@ export async function readAccount(uid, current, {
         return () => chatPanel(link);
       }).catch(() => null),
       rpc("my_calendar_link").catch(() => undefined),
+      rpc("my_payment_agreement_required").catch(() => false),
     ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
@@ -65,6 +68,7 @@ export async function readAccount(uid, current, {
     agreements,
     accepted,
     teamupLinked,
+    paymentRequired: !!paymentRequired,
     myCode,
     season,
     accountData: {
@@ -78,6 +82,34 @@ export async function readAccount(uid, current, {
       calendarLink,
     },
   };
+}
+
+// The words for notifications name what the reader is holding, and how to allow them there (Apple, Google and Mozilla
+// each keep it somewhere else).
+const thisDevice = () => {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPod/.test(agent)) return "iPhone";
+  if (/iPad/.test(agent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/Android/.test(agent)) return /Mobile/.test(agent) ? "phone" : "tablet";
+  return "computer";
+};
+function howToAllow(ios, installed) {
+  const agent = navigator.userAgent, android = /Android/.test(agent), site = location.host;
+  const safari = /Macintosh/.test(agent) && /Version\/.*Safari\//.test(agent);
+  if (ios) return "Open the Settings app, tap Notifications, then Tsunami, and turn on Allow Notifications.";
+  if (android && installed) {
+    return "Press and hold the Tsunami icon on your Home Screen, tap App info, then Notifications, and turn them on.";
+  }
+  if (android) return "Tap the icon left of the web address, then Permissions, then Notifications, and turn them on.";
+  if (safari && installed) return "Open System Settings, click Notifications, then Tsunami, and allow notifications.";
+  if (safari) {
+    return "In the menu bar, open Safari, Settings, Websites, then Notifications. Choose Allow next to " + site + ".";
+  }
+  if (/Firefox\//.test(agent)) {
+    return "Click the permissions icon in the address bar and remove the block next to Send Notifications.";
+  }
+  return (installed ? "Open " + site + " in your browser. " : "") +
+    "Click the icon left of the web address and turn on Notifications.";
 }
 
 export function createAccount({
@@ -147,7 +179,7 @@ export function createAccount({
   });
   const { membershipPanel, creditPanel, packPanel } = createAccountMembership({ act, ui: () => ui, isBusy, leaveFor });
 
-  // 033: phone alerts (web push) for this device. Needs the club's public alert key in config.js (vapidPublicKey).
+  // 033: notifications (web push) for this device. Needs the club's public alert key in config.js (vapidPublicKey).
   const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const keyBytes = (s) =>
     Uint8Array.from(
@@ -164,7 +196,9 @@ export function createAccount({
     const perm = await Notification.requestPermission(); // first, while the tap still counts as the player's
     if (perm !== "granted") {
       throw new Error(
-        "Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings.",
+        perm === "denied"
+          ? "Notifications are blocked on this " + thisDevice() + ". The steps to allow them are under the checkbox."
+          : "Notifications are still off. Check the box again, then choose Allow when you're asked.",
       );
     }
     await navigator.serviceWorker.register("sw.js");
@@ -174,7 +208,7 @@ export function createAccount({
     const j = sub.toJSON();
     await rpc("save_push_subscription", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     state.pushOn = true;
-    return "Alerts are on for this device.";
+    return "Notifications are on for this " + thisDevice() + ".";
   }
   async function alertsOff() {
     const state = ui;
@@ -184,7 +218,7 @@ export function createAccount({
       await sub.unsubscribe();
     }
     state.pushOn = false;
-    return "Alerts are off for this device.";
+    return "Notifications are off for this " + thisDevice() + ".";
   }
   const DISCREET_CACHE = "tsunami-prefs", DISCREET_KEY = "/__prefs/discreet-push";
   async function getDiscreetPush() {
@@ -202,7 +236,8 @@ export function createAccount({
   }
   function alertsPanel() {
     if (!vapidPublicKey) return null;
-    const box = h("section", { class: "panel", id: "phone-alerts" }, h("h2", { text: "Phone alerts" }));
+    const box = h("section", { class: "panel", id: "phone-alerts" }, h("h2", { text: "Notifications" }));
+    const device = thisDevice();
     if (!pushSupported()) {
       add(
         box,
@@ -210,13 +245,20 @@ export function createAccount({
           ? [
             h("p", {
               class: "sub",
-              text: "On iPhone, add this site to your Home Screen first.",
+              text: "Add the app to your Home Screen first, then turn them on there.",
             }),
             installButton(),
+            h("p", {
+              class: "muted",
+              text: "There's nothing to download from the App Store. Open Tsunami from its new icon to turn them on.",
+            }),
+            notificationHelpButton(),
           ]
           : h("p", {
             class: "muted",
-            text: "This browser can't show alerts. Chrome, Edge, Firefox and Safari can.",
+            text: isIOS()
+              ? "Notifications need iOS or iPadOS 16.4 or later. Update your " + device + ", then turn them on here."
+              : "This browser can't show notifications. Chrome, Edge, Firefox and Safari can.",
           }),
       );
       return box;
@@ -235,6 +277,10 @@ export function createAccount({
     }
     add(
       box,
+      h("p", {
+        class: "sub",
+        text: "These pop up on your screen. They don't use your phone number.",
+      }),
       h(
         "label",
         { class: "check" },
@@ -243,9 +289,13 @@ export function createAccount({
           id: "push_on",
           checked: !!state.pushOn,
           disabled: isBusy() || state.pushOn === null,
-          onchange: (e) => act(e.target.checked ? alertsOn : alertsOff, (x) => x),
+          onchange: (e) => {
+            e.target.blur(); // the page isn't redrawn while a field has focus, and a refusal has to clear the check
+            act(e.target.checked ? alertsOn : alertsOff, (x) => x);
+          },
         }),
-        " Alert me on this device when a spot opens for you, a practice you're in is canceled or moved, or a payment fails.",
+        " Show notifications on this " + device +
+          " when a spot opens for you, a practice you're in is canceled or moved, or a payment fails.",
       ),
       state.pushOn
         ? h(
@@ -261,20 +311,20 @@ export function createAccount({
                 const on = e.target.checked;
                 await setDiscreetPush(on);
                 state.pushDiscreet = on;
-                return on
-                  ? "Lock-screen alerts will show a neutral preview on this device."
-                  : "Lock-screen alerts will show full details on this device.";
+                return on ? 'Notifications will say only "Practice update".' : "Notifications will show the details.";
               }, (x) => x),
           }),
-          " Use neutral lock-screen previews on this device (hides club name and details until you open the app).",
+          ' Hide the details on my lock screen. Notifications say only "Practice update" until you open Tsunami.',
         )
         : null,
       Notification.permission === "denied"
         ? h("p", {
           class: "muted",
-          text: "Notifications are blocked. Allow them in your browser's settings.",
+          text: "Notifications are blocked on this " + device + ". " + howToAllow(isIOS(), isStandalone()) +
+            " Then check the box again.",
         })
         : null,
+      notificationHelpButton(),
     );
     return box;
   }
@@ -285,8 +335,9 @@ export function createAccount({
       h("h2", { text: "Practice reminders" }),
       h("p", {
         class: "sub",
-        text: "A phone alert, or an email if your alerts are off.",
+        text: "You get a notification, or an email if notifications are off.",
       }),
+      notificationHelpButton(),
       reminderPicker("remind_hours"),
     );
   }
@@ -408,7 +459,7 @@ export function createAccount({
         "section",
         { class: "panel", id: "check-ins" },
         h("h2", { text: "Check-ins" }),
-        h("p", { class: "sub", text: "If you stop coming for a while, a coach may write to say hello." }),
+        h("p", { class: "sub", text: "If you stop coming for a while, a board member may reach out to say hello." }),
         h(
           "label",
           { class: "check" },
@@ -420,7 +471,7 @@ export function createAccount({
               event.target.blur();
               act(
                 () => rpc("set_my_no_check_ins", { p_no: no }),
-                no ? "Coaches won't write to you if you stop coming." : "Coaches can write to say hello.",
+                no ? "We won't reach out if you stop coming." : "A board member may reach out to say hello.",
               );
             },
           }),
@@ -515,7 +566,7 @@ export function createAccount({
         ? h(
           "p",
           { class: "sub" },
-          staff ? "Two-step sign-in: done for this session." : "Two-step sign-in: needed for coach tools. ",
+          staff ? "Two-step sign-in: done for this session." : "Two-step sign-in: needed for Club tools. ",
           staff ? null : h("a", { href: "#coach", text: "Do it now" }),
         )
         : null,
@@ -585,7 +636,7 @@ export function createAccount({
     );
   }
   function accountView(context, data) {
-    const { me, now, teamupLinked, agreements, accepted, admin } = context;
+    const { me, now, teamupLinked, agreements, accepted, admin, mustAgree } = context;
     const { hist, payments, credit, pack } = data;
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
@@ -597,7 +648,7 @@ export function createAccount({
       pronounsPanel(me),
       dragNamePanel(me),
       context.boardCard,
-      agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
+      agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails, mustAgree),
       membershipPanel(context, data),
       data.chat?.() || null,
       creditPanel(credit),
@@ -606,7 +657,7 @@ export function createAccount({
       reminderPanel(),
       newsPanel(act),
       calendarPanel(data.calendarLink),
-      cardChargePanel(me),
+      cardChargePanel(me, agreements.some((a) => a.kind === "payment" && mustAgree(a))),
       seasonPanel(context.season),
       context.checkIns ? checkInsPanel(me) : null,
       ...context.extras,
@@ -681,7 +732,7 @@ export function createAccount({
       h("h3", { text: "Close your account?" }),
       h("p", {
         text:
-          "This can't be undone. You'll be signed out, and your profile details, saved card, TeamUp history, alerts, and notes are removed.",
+          "This can't be undone. You'll be signed out, and your profile details, saved card, TeamUp history, notifications, and notes are removed.",
       }),
       warnings.length ? h("ul", { class: "plain" }, warnings.map((w) => h("li", { text: w }))) : null,
       h("p", {
@@ -751,41 +802,39 @@ export function createAccount({
       ),
     ];
   }
-  // Saving a card for coach charges needs the player's say-so (card network rules), so it is off until they turn it on.
-  function cardChargePanel(me) {
-    if (!me) return null;
-    const on = !!me.card_charge_ok_at;
+  // Players agree when they join that Tsunami can charge their saved card (the payment agreement, under Agreements). Card
+  // network rules let them take it back.
+  function cardChargePanel(me, required) {
+    if (!me?.card_charge_ok_at) return null;
     return h(
       "section",
       { class: "panel", id: "card-charges" },
-      h("h2", { text: "Coach charges" }),
-      h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "checkbox",
-          id: "card_ok",
-          checked: on,
-          onchange: (e) => {
-            const on = e.target.checked;
-            e.target.blur();
+      h("h2", { text: "Paying when you didn't sign up" }),
+      h("p", {
+        text: "On " + F(ms(me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) +
+          ", you agreed that if you come to a practice or event without signing up, Tsunami can charge what you owe " +
+          "to your saved card. You'll get an email receipt each time.",
+      }),
+      h("button", {
+        class: "btn sm ghost",
+        text: "Take back my agreement",
+        onclick: async () => {
+          if (
+            await ask(
+              "Take back your payment agreement?",
+              "Tsunami won't charge your card when you come without signing up. " +
+                (required
+                  ? "You'll need to agree again before you book another practice."
+                  : "We'll email you a link to pay instead."),
+              "Take it back",
+            )
+          ) {
             act(
-              () => rpc("set_card_charge_ok", { p_ok: on }),
-              on ? "Coaches can charge your saved card now." : "Coaches can no longer charge your card.",
+              () => rpc("set_card_charge_ok", { p_ok: false }),
+              "Done. Tsunami can no longer charge your saved card.",
             );
-          },
-        }),
-        h("span", {
-          text:
-            "Let coaches charge my saved card for a session they add me to because I showed up without signing up. I get an email receipt each time.",
-        }),
-      ),
-      h("small", {
-        class: "muted",
-        text: on
-          ? "On since " + F(ms(me.card_charge_ok_at), { month: "short", day: "numeric", year: "numeric" }) +
-            ". The card you pay with in the app is saved for this. Turn it off any time."
-          : "Off. If a coach adds you, you pay from the app instead.",
+          }
+        },
       }),
     );
   }

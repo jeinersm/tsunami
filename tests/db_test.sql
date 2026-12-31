@@ -211,6 +211,8 @@ rollback;
 -- ---- News players ask for (20270106236000) ----
 \ir db/club_news.sql
 
+-- ---- The payment agreement (20270107010000) ----
+\ir db/payment_agreement.sql
 -- ---- Meet the board (20270107030000) ----
 \ir db/meet_the_board.sql
 

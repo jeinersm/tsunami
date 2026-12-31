@@ -166,7 +166,7 @@ async function testTypesAndReminders({ browser, base }) {
     "pronouns: the player can show them on rosters",
   );
   await show.click();
-  await t.p.getByText("Only coaches can see your pronouns.").waitFor();
+  await t.p.getByText("Only the Player Development Committee and app admins can see your pronouns.").waitFor();
   ok(!await show.isChecked(), "pronouns: and hide them again");
   await done(t);
   const unsaid = fixtures();

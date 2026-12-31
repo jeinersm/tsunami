@@ -49,8 +49,8 @@ function safetyView() {
       h("ul", { class: "plain np-list" }, REPORTS.map((text) => h("li", { text }))),
       club ? null : h("p", {
         text: S.session
-          ? "Talk to a coach or board member you trust."
-          : "Sign in to see the club's report form, or talk to a coach.",
+          ? "Talk to a board member you trust, or someone on the Player Development Committee."
+          : "Sign in to see the club's report form, or talk to a board member.",
       }),
       /^https:\/\//i.test(club || "") ? out(club, "Open the club's report form") : null,
       featureOn("member_feedback")

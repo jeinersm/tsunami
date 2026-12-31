@@ -1,5 +1,5 @@
 // @ts-check
-// Coach tools Payments, including failed renewals, outstanding charges, and refund dialogs.
+// Club tools Payments, including failed renewals, outstanding charges, and refund dialogs.
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
@@ -197,7 +197,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       h("h2", { text: "Still owed" }),
       explain(
         plural(rows.length, "player") + (rows.length === 1 ? " owes " : " owe ") + money(total) + ".",
-        "A coach added them after a session. They see a Pay button in the app, and can't sign up for more until it's paid or waived.",
+        "They were added after a session. They see a Pay button in the app, and can't sign up for more until it's paid or waived.",
       ),
       h(
         "div",

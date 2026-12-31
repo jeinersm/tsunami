@@ -1,5 +1,5 @@
 // @ts-check
-// Questions, comments and concerns: the form members send (#feedback) and the list the board reads (Coach tools,
+// Questions, comments and concerns: the form members send (#feedback) and the list the board reads (Club tools,
 // Reports). Without a name, the database keeps nothing about who sent it. Turned off with the member_feedback switch.
 import { featureOn, S } from "./app-state.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";

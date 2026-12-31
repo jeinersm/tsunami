@@ -33,10 +33,10 @@ Start with these five. Everything else is a screen, or a part of one.
 | Safety and feedback | `safety.js`, `feedback.js` |
 | On the pool deck | `coach-checkin.js`, `checkin-queue.js` (taps saved when there is no signal), `deck-sheet.js`, `deck-timer.js`, `referees.js`, `walk-in.js` |
 | Planning practices | `practice-scheduling.js`, `practice-plan.js`, `season-plan.js`, `pool-closure-dialog.js` |
-| Coach tools | `staff-view.js` (the menu and two-step sign-in), then one file for each screen: `coach-practices.js`, `coach-members.js` (with `coach-new-players.js`), `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-club.js`, `coach-teamup.js`, `coach-usawp.js` |
+| Club tools | `staff-view.js` (the menu and two-step sign-in), then one file for each screen: `coach-practices.js`, `coach-members.js` (with `coach-new-players.js`), `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-club.js`, `coach-teamup.js`, `coach-usawp.js` |
 | Reports | `treasurer-reports.js`, `practice-costs.js`, `board-summary.js`, `off-stripe.js`, `checkin-radar.js` |
 | Settings | `coach-setup.js` with `coach-setup-plans.js`, `coach-setup-club.js`, `coach-cohorts.js`, `coach-features.js` |
-| Shared parts | `pool-svg.js` (the pool diagrams), `csv.js` (reading uploaded files), `coach-reads.js` ("Read by a coach" marks), `install-help.js`, `pull.js` (pull to refresh), `styleguide.js` |
+| Shared parts | `pool-svg.js` (the pool diagrams), `csv.js` (reading uploaded files), `coach-reads.js` ("Checked by Tsunami" marks), `install-help.js`, `pull.js` (pull to refresh), `styleguide.js` |
 | No connection | `sw.js`, `offline.html`, `offline-page.js`, `saved-schedule.js` |
 | When something breaks | `problems.js` (errors on the screen), `errors.js` (errors sent to the club), `debug.js` (the log you get with `?debug=1`) |
 | Types | `types.js` and `browser-globals.d.ts`. They are only for the type check |
@@ -134,4 +134,5 @@ sign-in, and `refunds.ts` sends refunds without sending one twice.
 | `staging_site.py` | Points a copy of the site at the test database |
 | `backup.sh`, `restore_extras.sql` | [Backups](backups.md) |
 | `check_live_backend.py`, `schema_drift.py`, `check_alerts.py` | Used by the workflows above |
+| `safari_ci.py` | Starts the iPhone Safari tests and reports what they found |
 | `supabase_sql.py` | Runs SQL on a project. Take care: it can reach the live one |

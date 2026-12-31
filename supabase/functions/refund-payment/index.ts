@@ -1,5 +1,5 @@
 // POST /functions/v1/refund-payment   body: {payment_id, amount_cents, request_id}   (admins only)
-// Refunds some or all of a payment from Coach tools, Payments. coach_refund_reserve checks the amount against what is
+// Refunds some or all of a payment from Club tools, Payments. coach_refund_reserve checks the amount against what is
 // left. body: {pack_purchase_id} refunds a bootcamp pack pro-rata instead (031): the database works out the amount.
 import {
   callerFromRequest,

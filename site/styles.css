@@ -410,7 +410,7 @@ fieldset.multi legend{font-weight:600;padding:0;margin-bottom:var(--sp-1)}
 .li.agree{align-items:flex-start}
 textarea{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);background:var(--card);color:var(--text)}
 
-/* coach tools: five tabs, TeamUp upload, roster notes */
+/* Club tools: five tabs, TeamUp upload, roster notes */
 .tabs.five{grid-template-columns:repeat(5,1fr)}
 .tabs.five a{font-size:var(--fs-2);padding:var(--sp-5) var(--sp-1)}
 /* How to install on an iPhone (install-help.js). */
@@ -453,7 +453,7 @@ fieldset.f legend{font-weight:600;padding:0;margin-bottom:var(--sp-3)}
 ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}
 
-/* Coach tools show every destination in three rows of links that wrap on phones. */
+/* Club tools show every destination in three rows of links that wrap on phones. */
 .coach-tabs{grid-template-columns:max-content minmax(0,1fr)}
 .coach-group{display:grid;grid-column:1/-1;grid-template-columns:max-content minmax(0,1fr);grid-template-columns:subgrid;gap:var(--sp-2)}
 .coach-group-name{align-self:start;white-space:nowrap;padding:var(--sp-5) var(--sp-3);font-size:var(--fs-2);font-weight:600;color:var(--muted)}
@@ -501,6 +501,8 @@ ul.plain li{margin:var(--sp-2) 0}
 :is(.just-in,.pay)>.wave{margin:0 calc(-1*var(--sp-5));transform:scaleY(-1)}
 .game b,.just-in h4{margin:0;font:500 var(--fs-5)/1.1 var(--display)}
 .just-in .acts{justify-content:flex-start}
+.just-in .offer{font-size:var(--fs-2)}
+.just-in .offer a{color:inherit}
 .just-in.new{animation:appear .2s ease-out}
 .just-in.new .wave{animation:roll 1.4s ease-out}
 /* Pull down to refresh (pull.js): the page opens under the header, a crest rises with the pull, then rolls across. */

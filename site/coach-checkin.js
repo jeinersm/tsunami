@@ -555,7 +555,13 @@ export function createCoachCheckin({
     const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
     if (!isStaff()) {
-      return [back, h("div", { class: "empty", text: "Check-in is for coaches. Ask an admin if you need access." })];
+      return [
+        back,
+        h("div", {
+          class: "empty",
+          text: "Check-in is for the Player Development Committee (PDC) and admins. Ask an admin if you need access.",
+        }),
+      ];
     }
     if (!p) {
       return [back, h("div", { class: "empty", text: "That session isn't in the list anymore. Pick another one." })];
@@ -1384,7 +1390,7 @@ export function createCoachCheckin({
           : [
             h("small", {
               class: "muted",
-              text: "Nobody matches. They need an account first: they can make one on this site.",
+              text: "Nobody matches. They need an account first: they can make one in the app.",
             }),
           ]),
       );

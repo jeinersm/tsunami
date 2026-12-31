@@ -43,7 +43,7 @@ export const S = {
   mine: {},
   myHistory: [],
   allNeeds: false, // every row of the "needs you" area, not only the first few
-  justIn: null, // the signup just confirmed, for its "You're in!" (practice-card.js); gone on leaving the page
+  justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
@@ -82,6 +82,7 @@ export const S = {
   err: null,
   confirming: null,
   teamupLinked: null,
+  paymentRequired: false,
   practicePayments: [],
   refundCredits: {}, // card refunds the club gave as account credit instead, by signup
   managedPractices: [],
@@ -98,7 +99,7 @@ export const S = {
   rep: null,
   problems: [],
 };
-// Feature switches (Coach tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
+// Feature switches (Club tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
 // how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
 export const FEATURE_DEFAULTS = Object.freeze({
   tiers: false,
@@ -126,6 +127,9 @@ export const FEATURE_DEFAULTS = Object.freeze({
   board_page: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
+// "contact the board", linked to the form that reaches it when the form is on.
+export const contactBoard = () =>
+  featureOn("member_feedback") ? h("a", { href: "#feedback", text: "contact the board" }) : "contact the board";
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
@@ -234,7 +238,9 @@ export const tierName = (id) => {
   const t = S.tiers.find((x) => x.id === id);
   return t ? t.name : "?";
 };
-export const missingAgreements = () => S.agreements.filter((a) => requiredAgreement(a) && !S.accepted[a.id]);
+// New players must accept the payment agreement; for current players the database says whether it's still a choice.
+export const mustAgree = (a) => requiredAgreement(a) && (a.kind !== "payment" || S.paymentRequired);
+export const missingAgreements = () => S.agreements.filter((a) => mustAgree(a) && !S.accepted[a.id]);
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 export const MIN_PASSWORD = 10;
 // Why a new password can't be used, or null: length, a lowercase and an uppercase letter and a number, and not leaked
@@ -486,7 +492,7 @@ export function reportProblem() {
         const about = window.TSUNAMI_ERRORS.about();
         const kept = await rpc("report_app_error", { p_kind: "note", p_message: text.value, p_place: "", ...about });
         close();
-        toast(kept ? "Thanks. The coaches can see it now." : "Too many reports today. Tell a coach instead.", !kept);
+        toast(kept ? "Thanks. App admins can see it now." : "Too many reports today. Try again tomorrow.", !kept);
       } catch (_) {
         send.disabled = false;
         showProblem("That didn't send. Check your connection and try again.");
@@ -499,7 +505,7 @@ export function reportProblem() {
     h("p", {
       class: "sub",
       text:
-        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
+        "App admins also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
     }),
     h(
       "div",
@@ -513,6 +519,25 @@ export function reportProblem() {
 export const reportProblemButton = () =>
   h("button", { class: "linkish", text: "Report a problem", onclick: reportProblem });
 
+// Beside every mention of notifications: a tester took them for text messages, and "the app" for something to download.
+export const notificationHelpButton = () =>
+  h(
+    "div",
+    { class: "row" },
+    h("button", {
+      type: "button",
+      class: "linkish",
+      text: "How notifications work",
+      onclick: async () => {
+        try {
+          (await import("./notification-help.js?v=__BUILD__")).notificationHelp();
+        } catch (_) {
+          toast("Couldn't load that. Check your connection and try again.", true);
+        }
+      },
+    }),
+  );
+
 /* ---------- home-screen install ---------- */
 export const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -524,7 +549,7 @@ const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-/* ---------- coach tools ---------- */
+/* ---------- Club tools ---------- */
 export const stripeUrl = (pi) =>
   "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/") + "payments/" + pi;
 // A coach's roster line for a player whose USA Water Polo needs follow-up: the status when the export says it needs

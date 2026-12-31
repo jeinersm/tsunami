@@ -81,6 +81,9 @@ today, the ski trip or their ski plan, an easier class the day after something h
 weeks in the last 21 days, this week's ski class, and then today's class. Someone who has logged nothing gets Tea Dance,
 which has no jumping. The order is judgment too.
 
+The card on Training starts with "Train at home:", because people there haven't opened Train at home yet and a name like
+Bunny Slope doesn't say what it is (a tester's feedback, December 30, 2026). The Classes tab leaves that out.
+
 Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class) or `#at-home/2-b` (week 2, second session).
 
 After week 12 someone can start again. Sessions they did before keep counting for badges, and the new ones carry a round
@@ -92,7 +95,7 @@ number in the log.
   where the hips, chest, hands and feet are, and the code works out the knees and elbows.
 - `site/home-focus.js` says which exercises go with each skill on the checklist, for the two that match the month's focus.
   Claude chose them, so a coach should read the list. `tests/site/coach-reads.cjs` fails if a new skill isn't in it.
-- Changing an exercise, a class or the weeks takes away "Read by a Tsunami coach" until a coach reads it again.
+- Changing an exercise, a class or the weeks takes away "Checked by Tsunami" until someone checks it again.
 - `tests/site/home-training.cjs` fails if an exercise has no drawing, isn't used, or needs a clock it doesn't have.
 - The log, badges and jokes are in `site/home-log.js`. It is saved in the browser under `tsunami.home_program`.
   Signing out puts it away under that person's id, because it has no other copy, and signing in again brings it back.

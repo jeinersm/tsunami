@@ -206,10 +206,10 @@ function coachPanel(act, plays, onEdit) {
   return h(
     "section",
     { class: "panel", id: "coach-plays" },
-    h("h2", { text: "For coaches" }),
+    h("h2", { text: "Add and remove plays" }),
     h("p", {
       class: "sub",
-      text: "To put plays on a practice, open its coach tools and tap Plan.",
+      text: "To put plays on a practice, open it, then Club tools, and tap Plan.",
     }),
     h(
       "div",

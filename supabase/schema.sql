@@ -158,7 +158,9 @@ begin
   select * into a from public.current_agreements where id = p_agreement;
   if not found then raise exception 'That is not the current version. Reload the page.'; end if;
   if cardinality(a.trial_statements) > 0 then
-    if p_on_trial is null then raise exception 'Choose whether you have a USA Water Polo membership or a trial.'; end if;
+    if p_on_trial is null then
+      raise exception 'Choose whether you have a USA Water Polo membership or a trial.';
+    end if;
     choice := p_on_trial;
     st := case when p_on_trial then a.trial_statements else a.statements end;
   else
@@ -168,7 +170,11 @@ begin
      and not (array(select generate_series(1, cardinality(st))) <@ coalesce(p_checked, '{}')) then
     raise exception 'Tick each statement to accept.';
   end if;
-  insert into public.agreement_acceptances (user_id, agreement_id, on_trial) values (auth.uid(), a.id, choice) on conflict do nothing;
+  insert into public.agreement_acceptances (user_id, agreement_id, on_trial) values (auth.uid(), a.id, choice)
+    on conflict do nothing;
+  if a.kind = 'payment' then
+    update public.profiles set card_charge_ok_at = now() where id = auth.uid() and (found or card_charge_ok_at is null);
+  end if;
   if a.kind = 'code_of_conduct' then
     update public.profiles set code_of_conduct_at = coalesce(code_of_conduct_at, now()) where id = auth.uid();
   end if;
@@ -413,7 +419,7 @@ begin
       if (n ->> 'role') is distinct from (o ->> 'role') then
         perform public.log_action(actor, 'role', subject, null,
           case n ->> 'role' when 'admin' then 'Made ' || who || ' an admin' when 'coach' then 'Made ' || who ||
-            ' a coach (attendance only)' else 'Made ' || who || ' a player (no staff access)' end);
+            ' a PDC member (attendance only)' else 'Made ' || who || ' a player (no staff access)' end);
       end if;
       if (n ->> 'tier_id') is distinct from (o ->> 'tier_id') or (n ->> 'tier_until') is distinct from (o ->>
         'tier_until') then
@@ -1258,7 +1264,7 @@ begin
   perform 1 from public.profiles p where p.id = me and p.closed_at is null for key share;
   if not found then raise exception 'Sign in first.'; end if;
   if t.starts_on <= public.pacific_today() then
-    raise exception 'This tournament has started. Talk to a coach about any change.';
+    raise exception 'This tournament has started. Contact the board about any change.';
   end if;
   select * into mine from public.tournament_players p where p.tournament_id = p_tournament and p.user_id = me;
   had := mine;
@@ -1277,7 +1283,7 @@ begin
        or (t.field_cap is null and t.response_due_on >= public.pacific_today()))) then
     raise exception '%', case when t.response_due_on is null or t.field_cap is null
       then 'This tournament isn''t taking answers yet.'
-      else 'The reply date has passed. Ask a coach about a spot.' end;
+      else 'The reply date has passed. Contact the board about a spot.' end;
   end if;
   if p_answer = 'in' then
     perform public.refuse_if_bookings_paused();
@@ -1972,7 +1978,7 @@ begin
   if s.status = 'cancelled' then raise exception 'Already canceled.'; end if;
   if s.user_id = p_actor and not coach and s.status = 'confirmed' and s.owed_since is not null
     and s.paid_via is null and s.amount_cents > 0 then
-    raise exception 'You owe % for this spot, so you can''t cancel it. Pay it, or ask a coach if it''s wrong.',
+    raise exception 'You owe % for this spot, so you can''t cancel it. Pay it, or contact the board if it''s wrong.',
       public.fmt_money(s.amount_cents);
   end if;
   select * into pr from public.practices where id = s.practice_id for update;
@@ -2050,7 +2056,7 @@ begin
   end if;
   if s.paid_via = 'teamup' then
     return jsonb_build_object('status', s.status, 'pct', 100, 'amount_cents', 0,
-      'text', 'You booked this in TeamUp. Canceling frees your spot. If you paid in TeamUp, ask a coach about a refund.'
+      'text', 'You booked this in TeamUp. Canceling frees your spot. If you paid in TeamUp, contact the board about a refund.'
         || case when now() > pr.full_refund_by then ' This will count as a late cancellation.'
                 else ' Cancel before ' || public.fmt_when(pr.full_refund_by) || ' to avoid a late cancellation.' end);
   end if;
@@ -2175,10 +2181,10 @@ begin
       when 'functions' then 'The server functions aren''t answering, so paying and canceling may fail.'
       when 'emails' then 'Emails aren''t going out: one has waited over 30 minutes or was given up on.'
       when 'errors' then 'The app is failing on people''s phones: a burst of new errors in the last hour. '
-        'See Coach tools, '
+        'See Club tools, '
         'Reports.'
       when 'space' then 'The database is over 80% full. At 500 MB Supabase may stop the app.'
-      when 'money' then 'The money check found a difference between Stripe and the app. See Coach tools, Reports.'
+      when 'money' then 'The money check found a difference between Stripe and the app. See Club tools, Reports.'
       else 'The nightly money check hasn''t run for over a day.' end, ' ' order by name)
     into started from new;
   with fixed as (
@@ -2502,7 +2508,7 @@ COMMENT ON COLUMN public.profiles.profile_confirmed_at IS 'When the player last 
 -- Name: COLUMN profiles.card_charge_ok_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.card_charge_ok_at IS 'When the player allowed coaches to charge their saved card for sessions a coach adds them to. Null: not allowed.';
+COMMENT ON COLUMN public.profiles.card_charge_ok_at IS 'When the player agreed that Tsunami can charge their saved card for what they come to without signing up: by the payment agreement, or before it by the setting it replaced. Null: not agreed, or taken back.';
 
 --
 -- Name: COLUMN profiles.closed_at; Type: COMMENT; Schema: public; Owner: -
@@ -2654,7 +2660,7 @@ begin
   -- Two taps at once: the second waits here, then finds the first one's row.
   perform pg_advisory_xact_lock(hashtextextended('tsunami.comeback:' || me, 0));
   if public.comeback_last_on(me) is null then
-    raise exception 'There is no free practice waiting for you. If that looks wrong, ask a coach.';
+    raise exception 'There is no free practice waiting for you. If that looks wrong, contact the board.';
   end if;
   insert into public.credits (user_id, kinds, granted, note, source, grant_reason)
     values (me, '{practice}', 1, 'Free practice for coming back', 'coach', 'promo') returning id into given;
@@ -2806,7 +2812,7 @@ begin
   owed := public.owed_problem(s.user_id);   -- 027: a tab must be paid before claiming a held spot
   if owed is not null then raise exception '%', owed; end if;
   price := public.pricing_for(s.user_id, s.practice_id);
-  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Talk to a coach.'; end if;
+  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Contact the board.'; end if;
   if price ->> 'via' = 'stripe' then raise exception 'This one needs payment. Use Pay to claim.'; end if;
   update public.signups set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, hold_expires_at = null,
     credit_id = (price ->> 'credit_id')::uuid
@@ -2845,7 +2851,7 @@ begin
     raise exception 'Someone else claimed that spot first. You are still on the waitlist.';
   end if;
   price := public.pricing_for(s.user_id, pr.id);
-  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Talk to a coach.'; end if;
+  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Contact the board.'; end if;
   if price ->> 'via' = 'stripe' then
     select * into st from public.settings;
     update public.signups set status = 'pending', promoted_at = now(), amount_cents = (price ->> 'amount')::int,
@@ -3113,6 +3119,8 @@ begin
     delete from public.money_checks; get diagnostics n = row_count; gone := gone || jsonb_build_object('money_checks',
       n);
 
+    delete from public.agreement_acceptances x using public.agreements a
+      where a.id = x.agreement_id and a.kind = 'payment';
     update public.profiles set stripe_customer_id = null, card_charge_ok_at = null
     where stripe_customer_id is not null or card_charge_ok_at is not null;
     get diagnostics reset = row_count;
@@ -3530,7 +3538,7 @@ begin
     perform public.queue_email(p_user, 'owed',
       'You owe ' || to_char(amt / 100.0, 'FM$999,990.00') || ' for ' || public.owed_label(s.id),
       'Hi ' || coalesce(nullif(p.first_name, ''), 'there') || ',' || E'\n\n'
-        || 'A coach added you to ' || public.session_label(p_practice) || '. You owe '
+        || 'You were added to ' || public.session_label(p_practice) || '. You owe '
         || to_char(amt / 100.0, 'FM$999,990.00') || '.' || E'\n\n'
         || 'Pay here: ' || st.site_url || '/?pay=' || s.id, p_practice);
   end if;
@@ -3894,7 +3902,7 @@ CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name te
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   if not public.feature_enabled('attrition_radar') then
-    raise exception 'Check-in radar is off. An admin can turn it on in Coach tools, Setup, Features.';
+    raise exception 'Check-in radar is off. An admin can turn it on in Club tools, Setup, Features.';
   end if;
   return query
   with came as (
@@ -4100,6 +4108,11 @@ CREATE FUNCTION public.coach_edit_agreement(p_agreement uuid, p_title text, p_bo
     AS $$
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  -- What someone agreed to about their card stays exactly as they read it.
+  if exists (select 1 from public.agreements where id = p_agreement and kind = 'payment') then
+    raise exception 'The payment agreement can''t be edited, because players agreed to these exact words. '
+    'Publish a new version instead.';
+  end if;
   update public.agreements set title = coalesce(nullif(trim(p_title), ''), title), body = coalesce(p_body, ''),
     url = nullif(trim(coalesce(p_url, '')), '')
   where id = p_agreement;
@@ -4518,7 +4531,7 @@ CREATE FUNCTION public.coach_invite_staff(p_email text, p_role public.app_role) 
 declare e text := lower(btrim(coalesce(p_email, '')));
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
-  if p_role is null or p_role not in ('admin', 'coach') then raise exception 'Choose admin or coach.'; end if;
+  if p_role is null or p_role not in ('admin', 'coach') then raise exception 'Choose admin or PDC.'; end if;
   if e !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Enter an email address.'; end if;
   if exists (select 1 from auth.users u where lower(u.email) = e and u.email_confirmed_at is not null) then
     if exists (select 1 from auth.users u join public.profiles p on p.id = u.id
@@ -4532,7 +4545,7 @@ begin
   insert into public.staff_invites (email, role, invited_by) values (e, p_role, auth.uid())
     on conflict (email) do update set role = excluded.role, invited_by = excluded.invited_by, created_at = now();
   perform public.log_action(auth.uid(), 'role', null, null,
-    'Added ' || e || ' as ' || case p_role when 'admin' then 'an admin' else 'a coach (attendance only)' end || ' once they sign up');
+    'Added ' || e || ' as ' || case p_role when 'admin' then 'an admin' else 'a PDC member (attendance only)' end || ' once they sign up');
   return 'waiting';
 end;
 $_$;
@@ -5193,7 +5206,7 @@ begin
     raise exception 'The first day has to be on or before the last day.';
   end if;
   if coalesce(p_pinned, false) and not public.feature_enabled('club_notices') then
-    raise exception 'Pinned announcements are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Pinned announcements are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   if clean_url is not null and (clean_url !~ '^https://[A-Za-z0-9.-]+' or length(clean_url) > 400) then
     raise exception 'Enter a valid https:// link.';
@@ -5374,7 +5387,7 @@ CREATE TABLE public.agreements (
     trial_statements text[] DEFAULT '{}'::text[] NOT NULL,
     counts_from integer NOT NULL,
     CONSTRAINT agreements_counts_from_check CHECK (((counts_from >= 1) AND (counts_from <= version))),
-    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text]))),
+    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text, 'payment'::text]))),
     CONSTRAINT agreements_trial_statements_check CHECK (((cardinality(trial_statements) = 0) OR ((kind = 'usa_water_polo'::text) AND (cardinality(statements) > 0)))),
     CONSTRAINT agreements_url_https CHECK (((url IS NULL) OR (url ~* '^https://[^[:space:]]+$'::text))),
     CONSTRAINT agreements_version_check CHECK ((version > 0))
@@ -5428,6 +5441,7 @@ begin
           coalesce(nullif(trim(p_title), ''), case p_kind when 'privacy' then 'Privacy policy'
                                                           when 'team_culture_pledge' then 'Team culture pledge'
                                                           when 'usa_water_polo' then 'USA Water Polo membership'
+                                                          when 'payment' then 'Payment agreement'
                                                           else 'Team code of conduct' end),
           coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, tst,
           case when coalesce(p_ask_again, true) or prev.id is null then v else prev.counts_from end, auth.uid())
@@ -5757,7 +5771,7 @@ declare item record;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if not public.feature_enabled('compliance_tracker') then
-    raise exception 'Club deadlines is off. An admin can turn it on in Coach tools, Setup, Features.';
+    raise exception 'Club deadlines is off. An admin can turn it on in Club tools, Setup, Features.';
   end if;
   select i.title, i.person_id into item from public.compliance_items() i where i.id = p_id;
   if not found then return; end if;
@@ -6185,7 +6199,7 @@ declare saved uuid; person uuid := p_person; meeting boolean := p_kind = 'pool_s
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if not public.feature_enabled('compliance_tracker') then
-    raise exception 'Club deadlines is off. An admin can turn it on in Coach tools, Setup, Features.';
+    raise exception 'Club deadlines is off. An admin can turn it on in Club tools, Setup, Features.';
   end if;
   if p_kind is null or p_kind not in ('pool_safety_meeting', 'usawp_club', 'insurance', 'other', 'coach_level_1', 'cpr',
       'safesport', 'background_check') then
@@ -6362,7 +6376,7 @@ declare cur public.practice_plans; play_ids uuid[]; summary text;
 begin
   if not public.is_staff() then raise exception 'Coaches only.'; end if;
   if not public.feature_enabled('practice_plans') then
-    raise exception 'Practice plans are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Practice plans are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   if jsonb_typeof(p_plan) is distinct from 'object' or exists (
     select 1 from jsonb_each(p_plan) e
@@ -6466,7 +6480,7 @@ declare pr public.practices; kept jsonb; skipped integer;
 begin
   if not public.is_staff() then raise exception 'Coaches only.'; end if;
   if not public.feature_enabled('practice_plans') then
-    raise exception 'Practice plans are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Practice plans are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   if jsonb_typeof(p_took) is distinct from 'object' then
     raise exception 'Couldn''t read those times. Reload and try again.';
@@ -7387,7 +7401,7 @@ begin
       on conflict (item) do update set fingerprint = excluded.fingerprint, read_at = now();
   end if;
   perform public.log_action(auth.uid(), 'coach_read', null, null,
-    case when p_fingerprint is null then 'Took away "read by a coach" from ' else 'Marked as read by a coach: ' end
+    case when p_fingerprint is null then 'Took away the checked mark from ' else 'Marked as checked: ' end
       || called);
 end;
 $_$;
@@ -7438,17 +7452,17 @@ begin
   if skill_title is null then raise exception 'Skill not found.'; end if;
   if cleaned = '' then
     delete from public.player_skill_notes where player_id = p_player and skill_id = p_skill;
-    perform public.log_action(auth.uid(), 'skill_note', p_player, null, 'Cleared coach note on ' || skill_title);
+    perform public.log_action(auth.uid(), 'skill_note', p_player, null, 'Cleared the private note on ' || skill_title);
     return;
   end if;
   if length(cleaned) > 600 then
-    raise exception 'Keep coach notes to 600 characters or fewer.';
+    raise exception 'Keep notes to 600 characters or fewer.';
   end if;
   insert into public.player_skill_notes (player_id, skill_id, note, author_id, updated_at)
   values (p_player, p_skill, cleaned, auth.uid(), now())
   on conflict (player_id, skill_id) do update
     set note = excluded.note, author_id = excluded.author_id, updated_at = now();
-  perform public.log_action(auth.uid(), 'skill_note', p_player, null, 'Updated coach note on ' || skill_title);
+  perform public.log_action(auth.uid(), 'skill_note', p_player, null, 'Updated the private note on ' || skill_title);
 end;
 $$;
 
@@ -7514,7 +7528,7 @@ CREATE FUNCTION public.coach_set_tier(p_user uuid, p_tier uuid, p_until date, p_
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   if not public.feature_enabled('tiers') then
-    raise exception 'Player tiers are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Player tiers are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   if p_tier is not null and not exists (select 1 from public.tiers where id = p_tier) then
     raise exception 'No such tier.';
@@ -9031,7 +9045,7 @@ declare
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if not public.feature_enabled('voting_standing') then
-    raise exception 'Voting members is off. An admin can turn it on in Coach tools, Setup, Features.';
+    raise exception 'Voting members is off. An admin can turn it on in Club tools, Setup, Features.';
   end if;
   select * into st from public.settings where id = 1;
   with dues as (
@@ -10651,7 +10665,7 @@ begin
   if (new.bookings_paused_at, new.bookings_paused_note, new.bookings_paused_by)
        is distinct from (old.bookings_paused_at, old.bookings_paused_note, old.bookings_paused_by)
      and coalesce(current_setting('tsunami.pause_switch', true), '') <> 'on' then
-    raise exception 'Use the pause switch in Coach tools, Setup, to pause or resume bookings.';
+    raise exception 'Use the pause switch in Club tools, Setup, to pause or resume bookings.';
   end if;
   return new;
 end;
@@ -10667,7 +10681,7 @@ CREATE FUNCTION public.guard_features() RETURNS trigger
     AS $$
 begin
   if coalesce(current_setting('tsunami.feature_switch', true), '') <> 'on' then
-    raise exception 'Use Features in Coach tools, Setup, to turn a feature on or off.';
+    raise exception 'Use Features in Club tools, Setup, to turn a feature on or off.';
   end if;
   return new;
 end;
@@ -10990,7 +11004,7 @@ declare pr public.practices; t public.tiers; coach boolean; invited boolean; mis
 begin
   select * into pr from public.practices where id = p_practice;
   t := public.tier_of(p_user, pr.starts_at);
-  if t.id is not null and not t.can_sign_up then return 'Your account cannot sign up right now. Talk to a coach.';
+  if t.id is not null and not t.can_sign_up then return 'Your account cannot sign up right now. Contact the board.';
     end if;
   coach := exists (select 1 from public.profiles where id = p_user and role = 'admin');
   invited := exists (select 1 from public.invites where practice_id = p_practice and user_id = p_user);
@@ -11003,7 +11017,7 @@ begin
     if public.cohort_limit(p_user, p_practice) = 'only' then
       select public.cohort_name(c.cohort) into names from public.player_cohorts c where c.user_id = p_user;
       return 'This practice is for ' || public.cohort_name(pr.cohort) || ' only. '
-        || coalesce('You''re in ' || names || '.', 'You don''t have a cohort yet, so ask a coach to set one.');
+        || coalesce('You''re in ' || names || '.', 'You don''t have a cohort yet, so ask the board to set one.');
     end if;
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
@@ -11024,6 +11038,7 @@ begin
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
+  if missing = 'payment' then return 'Agree to the payment agreement on your Account page first.'; end if;
   missing := public.profile_problem(p_user);
   if missing is not null then return missing; end if;
   -- An admin's invite gets a new player into that practice past the drop-in limit.
@@ -11269,6 +11284,26 @@ begin
   perform public.log_action(p_actor, 'card_charged', s.user_id, s.practice_id,
     'Charged ' || public.person_name(s.user_id) || '''s saved card ' || coalesce(p_card, '') || ' '
     || public.fmt_money(p_amount) || ' for ' || public.session_label(s.practice_id), jsonb_build_object('signup_id', p_signup));
+end;
+$$;
+
+--
+-- Name: log_payment_agreement_setting(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_payment_agreement_setting() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
+    '{"payment_agreement_all_from": "current players must accept the payment agreement from"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
 end;
 $$;
 
@@ -11674,9 +11709,10 @@ CREATE FUNCTION public.missing_agreement(p_user uuid) RETURNS text
     SET search_path TO 'public'
     AS $$
   select a.kind from public.current_agreements a
-  where a.kind in ('code_of_conduct', 'usa_water_polo')
+  where a.kind in ('code_of_conduct', 'payment', 'usa_water_polo')
     and not exists (select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
                     where x.user_id = p_user and b.kind = a.kind and b.version between a.counts_from and a.version)
+    and (a.kind <> 'payment' or public.payment_agreement_required(p_user))
   order by a.kind limit 1;
 $$;
 
@@ -11906,8 +11942,8 @@ begin
     'about', 'Everything the SF Tsunami practice signup app holds about you, as of '
              || to_char(now() at time zone 'America/Los_Angeles', 'FMMon FMDD, YYYY "at" FMHH12:MI AM')
              || ' Pacific time. '
-             || 'Amounts are in cents: 1500 is $15.00. It leaves out coaches'' notes on your profile '
-             || 'and the coaches'' log of changes (skill notes you can see on your Skills page are included). '
+             || 'Amounts are in cents: 1500 is $15.00. It leaves out admins'' notes on your profile '
+             || 'and the log of changes the PDC and admins make (skill notes you can see on your Skills page are included). '
              || 'To ask about those, email secretary@tsunamipolo.org.',
     'profile', (select to_jsonb(p) - 'id' - 'tier_id' - 'tier_note' - 'discount_code_id' - 'stripe_customer_id'
                        || jsonb_build_object('tier', (select t.name from public.tiers t where t.id = p.tier_id),
@@ -12228,6 +12264,17 @@ end;
 $$;
 
 --
+-- Name: my_payment_agreement_required(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_payment_agreement_required() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.payment_agreement_required((select auth.uid()));
+$$;
+
+--
 -- Name: my_plays(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12498,7 +12545,7 @@ begin
   select st.new_account_booking into rule from public.settings st where st.id = 1;
   if rule = 'any' or public.account_cleared(p_user) is not null then return null; end if;
   ask := case
-    when not public.feature_enabled('waitlist_intake') then 'Ask a coach to clear yours'
+    when not public.feature_enabled('waitlist_intake') then 'Ask the board to clear yours'
     when exists (select 1 from public.player_intros i where i.user_id = p_user and i.removed_at is null)
       then 'You''re on the new player waitlist, and an admin will clear you'
     else 'Join the new player waitlist on the Practices page' end;
@@ -12786,7 +12833,7 @@ begin
   end if;
   select * into p from public.profiles where id = s.user_id;
   if p.card_charge_ok_at is null then
-    return jsonb_build_object('problem', 'They have not allowed coaches to charge their saved card. Send them the Pay link instead.');
+    return jsonb_build_object('problem', 'They have not allowed Tsunami to charge their saved card. Send them the Pay link instead.');
   end if;
   if p.stripe_customer_id is null then
     return jsonb_build_object('problem', 'They have no saved card yet. Send them the Pay link instead.');
@@ -13211,6 +13258,22 @@ CREATE FUNCTION public.pay_problem(p_signup uuid) RETURNS text
 $$;
 
 --
+-- Name: payment_agreement_required(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_agreement_required(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce((select st.payment_agreement_all_from <= public.pacific_today() from public.settings st
+      where st.id = 1), false)
+    or not exists (select 1 from public.profiles p where p.id = p_user and (
+      p.new_player is false
+      or p.created_at < (select min(a.published_at) from public.agreements a where a.kind = 'payment')
+      or exists (select 1 from teamup.customers c where c.linked_user = p.id)));
+$$;
+
+--
 -- Name: person_name(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13339,7 +13402,7 @@ CREATE FUNCTION public.practice_cancel_guard() RETURNS trigger
     AS $$
 begin
   if new.cancelled and not old.cancelled and current_user in ('authenticated', 'anon') then
-    raise exception 'Use Cancel in Coach tools to cancel, so paid players are refunded.';
+    raise exception 'Use Cancel in Club tools to cancel, so paid players are refunded.';
   end if;
   return new;
 end;
@@ -13485,7 +13548,7 @@ CREATE FUNCTION public.practice_lead_is_staff() RETURNS trigger
 begin
   if not exists (select 1 from public.profiles
                  where id = new.lead_user_id and role in ('coach', 'admin') and closed_at is null) then
-    raise exception 'Pick a coach or an admin to lead the practice.';
+    raise exception 'Pick a PDC member or an admin to lead the practice.';
   end if;
   return new;
 end;
@@ -13691,7 +13754,7 @@ begin
   if target_id is null then return; end if;
   update teamup.import_runs set status = 'publishing' where id = target_id;
   begin
-    if actor is null then raise exception 'The coach who started this import is no longer available.'; end if;
+    if actor is null then raise exception 'The admin who started this import is no longer available.'; end if;
     perform set_config('request.jwt.claim.sub', actor::text, true);
     perform set_config('request.jwt.claims',
       jsonb_build_object('sub', actor, 'role', 'authenticated', 'aal', 'aal2')::text, true);
@@ -13757,7 +13820,7 @@ CREATE FUNCTION public.profile_delete_guard() RETURNS trigger
 begin
   if exists (select 1 from public.payments where user_id = old.id)
      or exists (select 1 from public.agreement_acceptances where user_id = old.id) then
-    raise exception 'This account has payment or agreement records, which the club keeps. Block the player in Coach tools instead of deleting the account.';
+    raise exception 'This account has payment or agreement records, which the club keeps. Block the player in Club tools instead of deleting the account.';
   end if;
   return old;
 end;
@@ -14217,8 +14280,8 @@ begin
       || coalesce(' ' || r.deck_notes, '') || br
       || coalesce('Before you get in the water, please finish: ' || public.water_needs_text(
            nullif(public.water_needs(r.user_id, public.practice_day(r.starts_at)), '{}'), 'your')
-           || '. The coach can''t check you in until it''s done. Finish here: ' || url || '/#account' || br, '')
-      || 'Who to look for: ' || coalesce(r.lead_name || ' is leading practice.', 'Look for the coach.')
+           || '. We can''t check you in until it''s done. Finish here: ' || url || '/#account' || br, '')
+      || 'Who to look for: ' || coalesce(r.lead_name || ' is leading practice.', 'Look for the person leading practice.')
       || ' Tell them it''s your first time.' || br
       || 'The first ten minutes: Change in the locker room you''re comfortable in. Before we get in, we share our '
       || 'names and pronouns. Sharing yours is up to you. Then we warm up with a short swim.' || br
@@ -15065,7 +15128,7 @@ CREATE FUNCTION public.refuse_tier_changes_when_off() RETURNS trigger
     AS $$
 begin
   if auth.uid() is not null and not public.feature_enabled('tiers') then
-    raise exception 'Player tiers are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Player tiers are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   return coalesce(new, old);
 end;
@@ -15245,7 +15308,7 @@ CREATE FUNCTION public.remove_after_practice(p_plan uuid) RETURNS void
 begin
   delete from public.after_practice a where a.id = p_plan and (public.is_staff() or a.posted_by = auth.uid());
   if not found and exists (select 1 from public.after_practice a where a.id = p_plan) then
-    raise exception 'Only a coach or whoever suggested it can remove this.';
+    raise exception 'Only whoever suggested it, the PDC or an admin can remove this.';
   end if;
 end;
 $$;
@@ -15568,7 +15631,7 @@ CREATE FUNCTION public.require_feature(p_key text, p_name text) RETURNS void
     AS $$
 begin
   if not public.feature_enabled(p_key) then
-    raise exception '% are off. An admin can turn them on in Coach tools, Setup, Features.', p_name;
+    raise exception '% are off. An admin can turn them on in Club tools, Setup, Features.', p_name;
   end if;
 end;
 $$;
@@ -15683,7 +15746,7 @@ begin
     'amount', (credit->>'amount_cents')::int, 'currency', 'usd', 'customer', t->>'customer',
     'payment_method', p_card_id, 'payment_method_types', jsonb_build_array('card'),
     'off_session', true, 'confirm', true,
-    'description', 'SF Tsunami: ' || (t->>'label') || ' (added by a coach)',
+    'description', 'SF Tsunami: ' || (t->>'label') || ' (added at practice)',
     'metadata', jsonb_build_object('signup_id', p_signup, 'user_id', t->>'user_id', 'coach_attempt', attempt_id),
     'expand', jsonb_build_array('latest_charge'))
     || case when coalesce(t->>'email', '') <> '' then jsonb_build_object('receipt_email', t->>'email')
@@ -15826,7 +15889,7 @@ begin
           perform public.fill_tournament(t.id);
           perform public.queue_email(p.user_id, 'tournament', 'You no longer have a spot: ' || t.name,
             'We didn''t get your payment for ' || t.name || ' by the pay-by date, so your spot went to the next '
-              || 'player on the waitlist. Talk to a coach if you still want to play.');
+              || 'player on the waitlist. Contact the board if you still want to play.');
           perform public.tell_coaches_spot_lost(t.id, p.user_id, p.role, began, 'didn''t pay in time');
           perform public.log_action(null, 'tournament', p.user_id, null,
             public.person_name(p.user_id) || ' lost their spot at ' || t.name || ': not paid in time');
@@ -15866,7 +15929,7 @@ begin
   if me is null then raise exception 'Sign in first.'; end if;
   perform public.require_feature('after_practice', 'Plans for after practice');
   if not public.sees_after_practice(p_practice, me) then
-    raise exception 'Only coaches and players with a spot can suggest a place.';
+    raise exception 'Only players with a spot, the PDC and admins can suggest a place.';
   end if;
   details_ := btrim(coalesce(p_details, ''));
   if place_ = '' then raise exception 'Say where to go.'; end if;
@@ -16480,7 +16543,7 @@ begin
   select * into pr from public.practices where id = p_practice;
   if not found or pr.cancelled then raise exception 'Practice not found.'; end if;
   select * into s from public.signups where practice_id = p_practice and user_id = auth.uid() and status = 'confirmed' for update;
-  if not found then raise exception 'You are not on the list for this. Ask a coach to add you.'; end if;
+  if not found then raise exception 'You are not on the list for this. Ask the person checking people in to add you.'; end if;
   if s.checked_in_at is not null then return s.checked_in_at; end if;
   if now() < public.checkin_opens(pr.starts_at) or now() > pr.ends_at then
     raise exception 'Check-in is open from 30 minutes before the start until the end.';
@@ -16491,8 +16554,8 @@ begin
       public.water_needs_text(needs, 'your');
   end if;
   select code into c from public.checkin_codes where practice_id = p_practice;
-  if c is null then raise exception 'Self check-in isn''t open yet. Ask a coach.'; end if;
-  if c is distinct from trim(coalesce(p_code, '')) then raise exception 'That code isn''t right. The coach has it on their check-in screen.'; end if;
+  if c is null then raise exception 'Self check-in isn''t open yet. Ask the person leading practice.'; end if;
+  if c is distinct from trim(coalesce(p_code, '')) then raise exception 'That code isn''t right. Ask the person checking people in for it.'; end if;
   update public.signups set checked_in_at = now(), checked_in_by = auth.uid(), no_show = false
     where id = s.id returning * into s;
   return s.checked_in_at;
@@ -16602,12 +16665,27 @@ CREATE FUNCTION public.set_card_charge_ok(p_ok boolean) RETURNS timestamp with t
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare t timestamptz;
+declare gone jsonb; had timestamptz;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
-  update public.profiles set card_charge_ok_at = case when p_ok then coalesce(card_charge_ok_at, now()) end
-    where id = auth.uid() returning card_charge_ok_at into t;
-  return t;
+  if p_ok then raise exception 'Reload the page, then agree to the payment agreement on your Account page.'; end if;
+  with taken as (
+    delete from public.agreement_acceptances x using public.agreements a
+    where a.id = x.agreement_id and a.kind = 'payment' and x.user_id = auth.uid()
+    returning a.version, x.accepted_at
+  )
+  select jsonb_agg(jsonb_build_object('version', version, 'accepted_at', accepted_at) order by version) into gone
+  from taken;
+  select card_charge_ok_at into had from public.profiles where id = auth.uid() for update;
+  update public.profiles set card_charge_ok_at = null where id = auth.uid();
+  if gone is null and had is not null then
+    gone := jsonb_build_array(jsonb_build_object('version', null, 'accepted_at', had));
+  end if;
+  if gone is not null then
+    perform public.log_action(auth.uid(), 'payment_agreement_withdrawn', auth.uid(), null,
+      public.person_name(auth.uid()) || ' took back the payment agreement', jsonb_build_object('agreed', gone));
+  end if;
+  return null;
 end;
 $$;
 
@@ -17494,7 +17572,7 @@ CREATE FUNCTION public.staff_referees(p_practice uuid) RETURNS TABLE(user_id uui
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   if not public.feature_enabled('referee_program') then
-    raise exception 'Referee levels are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Referee levels are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   return query select r.user_id, r.level from public.referees r
     where exists (select 1 from public.signups s
@@ -17635,7 +17713,7 @@ CREATE FUNCTION public.staff_set_referee(p_user uuid, p_level text) RETURNS void
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
   if not public.feature_enabled('referee_program') then
-    raise exception 'Referee levels are off. An admin can turn them on in Coach tools, Setup, Features.';
+    raise exception 'Referee levels are off. An admin can turn them on in Club tools, Setup, Features.';
   end if;
   if p_level is not null and p_level not in ('trainee', 'mentor') then raise exception 'Pick a referee level.'; end if;
   if not exists (select 1 from public.profiles where id = p_user and closed_at is null) then
@@ -17915,7 +17993,7 @@ begin
     when exists (select 1 from public.tournament_payments tp
                  where tp.tournament_id = t.id and tp.user_id = p_user and tp.status = 'paid')
       then 'You already paid for this tournament.'
-    when t.starts_on <= public.pacific_today() then 'This tournament has started. Talk to a coach about paying.'
+    when t.starts_on <= public.pacific_today() then 'This tournament has started. Contact the board about paying.'
     when t.individual_entry and public.tournament_published_team(t, player) is null
       then 'Your team assignment needs to be published before you can pay.'
     when not public.tournament_payable(t) then 'This tournament isn''t taking payments yet.'
@@ -18579,7 +18657,7 @@ declare
   owed text := public.owed_problem(p_user);
 begin
   if tier.id is not null and not tier.can_sign_up then
-    return 'Your account cannot sign up right now. Talk to a coach.';
+    return 'Your account cannot sign up right now. Contact the board.';
   end if;
   missing := public.new_account_problem(p_user, null);
   if missing is not null then return missing; end if;
@@ -18587,6 +18665,7 @@ begin
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
+  if missing = 'payment' then return 'Agree to the payment agreement on your Account page first.'; end if;
   return public.profile_problem(p_user);
 end;
 $$;
@@ -19358,7 +19437,7 @@ begin
     elsif ours.source = 'coach' and ours.status = 'canceled' and ours.teamup_customer = c.id
        and (mem ->> 'complimentary')::boolean then
       e := e || jsonb_build_object('membership_not_applied',
-          'A coach ended their Complimentary membership here; nothing was changed.');
+          'An admin ended their Complimentary membership here; nothing was changed.');
     else
       insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
           cancel_at_period_end,
@@ -22338,6 +22417,7 @@ CREATE TABLE public.settings (
     voting_comp_counts boolean DEFAULT true NOT NULL,
     voting_quorum_pct integer DEFAULT 40 NOT NULL,
     voting_notice_days integer DEFAULT 20 NOT NULL,
+    payment_agreement_all_from date,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -22567,6 +22647,12 @@ COMMENT ON COLUMN public.settings.voting_quorum_pct IS 'Voting members: percent 
 --
 
 COMMENT ON COLUMN public.settings.voting_notice_days IS 'Voting members: days before a meeting that members must be told about it. Only a reminder on the saved list.';
+
+--
+-- Name: COLUMN settings.payment_agreement_all_from; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.payment_agreement_all_from IS 'From this day current players must accept the payment agreement before they book, as new players do. Null: they can choose.';
 
 --
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
@@ -25818,6 +25904,12 @@ CREATE TRIGGER log_cohort_settings AFTER UPDATE OF cohort_days, cohort_first_hou
 --
 
 CREATE TRIGGER log_comeback_settings AFTER UPDATE OF comeback_months, comeback_min_practices, comeback_repeat ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_comeback_settings();
+
+--
+-- Name: settings log_payment_agreement_setting; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_payment_agreement_setting AFTER UPDATE OF payment_agreement_all_from ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_payment_agreement_setting();
 
 --
 -- Name: practices log_practice_cohort; Type: TRIGGER; Schema: public; Owner: -
@@ -31310,6 +31402,13 @@ REVOKE ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amo
 GRANT ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text) TO service_role;
 
 --
+-- Name: FUNCTION log_payment_agreement_setting(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_payment_agreement_setting() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_payment_agreement_setting() TO service_role;
+
+--
 -- Name: FUNCTION log_practice_cohort(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31586,6 +31685,14 @@ GRANT ALL ON FUNCTION public.my_pack() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_pause_options() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_pause_options() TO service_role;
 GRANT ALL ON FUNCTION public.my_pause_options() TO authenticated;
+
+--
+-- Name: FUNCTION my_payment_agreement_required(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_payment_agreement_required() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_payment_agreement_required() TO service_role;
+GRANT ALL ON FUNCTION public.my_payment_agreement_required() TO authenticated;
 
 --
 -- Name: FUNCTION my_plays(); Type: ACL; Schema: public; Owner: -
@@ -31904,6 +32011,13 @@ GRANT ALL ON FUNCTION public.paused_on(p_user uuid, p_at timestamp with time zon
 
 REVOKE ALL ON FUNCTION public.pay_problem(p_signup uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.pay_problem(p_signup uuid) TO service_role;
+
+--
+-- Name: FUNCTION payment_agreement_required(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.payment_agreement_required(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payment_agreement_required(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION person_name(p uuid); Type: ACL; Schema: public; Owner: -

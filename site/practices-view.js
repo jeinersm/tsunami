@@ -284,7 +284,7 @@ function movedNotice() {
     { class: "banner info", "data-k": "moved" },
     h("span", {
       text: "Tsunami has a new address: " + new URL(cfg.siteUrl).host +
-        ". Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one.",
+        ". Open it in your browser, sign in and install it from there, then delete this app. If you use notifications, turn them on again in the new one.",
     }),
     h("button", {
       class: "btn sm",
@@ -375,10 +375,10 @@ export function practicesView() {
       { class: "banner" },
       h("span", {
         text: S.aalNext === "aal2"
-          ? "Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. "
-          : "Coach tools are locked until you finish two-step sign-in. ",
+          ? "Enter your two-step code to open Club tools. Do it within 15 minutes of signing in, or you will be signed out. "
+          : "Club tools are locked until you finish two-step sign-in. ",
       }),
-      h("a", { href: "#coach", text: "Open coach tools" }),
+      h("a", { href: "#coach", text: "Open Club tools" }),
     )
     : null;
   const tabs = h(
@@ -435,7 +435,7 @@ export function practicesView() {
       "div",
       { class: "empty" },
       S.tab === "all"
-        ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "Nothing on the schedule. Go touch up your roots.")
+        ? (isAdmin() ? "No practices yet. Add one in Club tools." : "Nothing on the schedule. Go touch up your roots.")
         : "Your dance card is empty. Pick a practice under All.",
     ));}
   if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));

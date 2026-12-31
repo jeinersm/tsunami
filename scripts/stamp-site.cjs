@@ -31,6 +31,7 @@ const imports = {
   "account.js": [
     "account-details.js",
     "account-membership.js",
+    "app-state.js",
     "booking.js",
     "calendar-link.js",
     "club-news.js",
@@ -100,6 +101,7 @@ const imports = {
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
   "install-help.js": ["app-state.js", "view-helpers.js"],
+  "notification-help.js": ["app-state.js", "view-helpers.js"],
   "pool-svg.js": ["view-helpers.js"],
   "coach-reads.js": ["supabase-client.js", "view-helpers.js"],
   "home-focus.js": ["home-exercises.js"],
@@ -197,11 +199,11 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
+// Club tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "account.js": ["team-chat.js"],
-  "app-state.js": ["password.js"],
+  "app-state.js": ["notification-help.js", "password.js"],
   "app.js": [
     "account.js",
     "award-jar.js",

@@ -1,5 +1,5 @@
 // POST /functions/v1/discount-sync   (coaches only)
-// Coach tools call this after saving a discount code. Codes are saved by the database (coach_save_discount_code);
+// Club tools call this after saving a discount code. Codes are saved by the database (coach_save_discount_code);
 // this then tells Stripe about memberships that must stop renewing because their code ended, or may renew again.
 import {
   callerFromRequest,

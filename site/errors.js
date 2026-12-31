@@ -81,7 +81,7 @@
   });
   addEventListener("unhandledrejection", (e) => broke(e.reason));
   addEventListener("hashchange", () => note("opened"));
-  // A button by its code name, or by its label where labels can't be someone's name: never in the coach tools or at
+  // A button by its code name, or by its label where labels can't be someone's name: never in the Club tools or at
   // check-in, and only a plain sentence such as "Reserve a field spot".
   addEventListener("click", (e) => {
     if (!(e.target instanceof Element)) return;

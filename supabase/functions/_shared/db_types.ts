@@ -338,6 +338,7 @@ export interface DbFunctions {
   log_comeback_settings: Record<string, never>;
   log_neighbor_note: Record<string, never>;
   log_owed_charge: { p_signup: string | null; p_actor: string | null; p_amount: number | null; p_card: string | null };
+  log_payment_agreement_setting: Record<string, never>;
   log_practice_cohort: Record<string, never>;
   log_refund: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_refund: string | null };
   log_report_opened: { p_report: string | null; p_from: string | null; p_to: string | null };
@@ -375,6 +376,7 @@ export interface DbFunctions {
   my_owed: Record<string, never>;
   my_pack: Record<string, never>;
   my_pause_options: Record<string, never>;
+  my_payment_agreement_required: Record<string, never>;
   my_plays: Record<string, never>;
   my_price: { p_practice: string | null };
   my_prices: { p_practices: string[] | null };
@@ -417,6 +419,7 @@ export interface DbFunctions {
   pause_stripe_target: { p_user: string | null };
   paused_on: { p_user: string | null; p_at: string | null };
   pay_problem: { p_signup: string | null };
+  payment_agreement_required: { p_user: string | null };
   person_name: { p: string | null };
   play_details: { p_play: string | null };
   plural_minutes: { p: string | null };
@@ -948,6 +951,7 @@ export interface DbFunctionReturns {
   log_comeback_settings: unknown;
   log_neighbor_note: unknown;
   log_owed_charge: null;
+  log_payment_agreement_setting: unknown;
   log_practice_cohort: unknown;
   log_refund: null;
   log_report_opened: null;
@@ -985,6 +989,7 @@ export interface DbFunctionReturns {
   my_owed: Json;
   my_pack: Json;
   my_pause_options: Json;
+  my_payment_agreement_required: boolean | null;
   my_plays: Json;
   my_price: Json;
   my_prices: Json;
@@ -1027,6 +1032,7 @@ export interface DbFunctionReturns {
   pause_stripe_target: Json;
   paused_on: boolean | null;
   pay_problem: string | null;
+  payment_agreement_required: boolean | null;
   person_name: string | null;
   play_details: Json;
   plural_minutes: string | null;
