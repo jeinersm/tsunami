@@ -270,6 +270,7 @@ async function journeys() {
   });
 
   await journey("Book and pay", { ...fixtures(), checkoutUrl: stripe + "/pay/" }, "#practices", async () => {
+    await tap("[data-k='card:p-open']"); // a practice is a short row until it is opened
     await tap("#p-p-open button", "Reserve a field spot");
     await until("Stripe opens", () => run(() => document.body.innerText.includes("Stripe test page")));
     ok(
@@ -305,6 +306,7 @@ async function journeys() {
     hold_expires_at: null,
   });
   await journey("Cancel", fixtures({ tables: { signups: [paid] } }), "#practices", async () => {
+    await tap("[data-k='card:p-open']");
     await tap("#p-p-open button", "Cancel spot");
     await says("Your $15 is refunded to your card.");
     // It slides up into place, so give it a moment.

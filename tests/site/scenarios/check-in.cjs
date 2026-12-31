@@ -53,6 +53,17 @@ async function testCheckIn({ browser, base }) {
     }),
     "check-in: Add walk-in stays above the section bar on a phone",
   );
+  // An iPhone Duo, closed and on its side. The header and the buttons together used to cover half of it.
+  await t.p.setViewportSize({ width: 594, height: 368 });
+  ok(
+    await t.p.evaluate(() => {
+      scrollTo({ top: 150, behavior: "instant" });
+      const header = document.querySelector("header.top").getBoundingClientRect();
+      const foot = document.querySelector(".ci-foot").getBoundingClientRect();
+      return header.bottom <= 0 && foot.bottom <= innerHeight + 1 && foot.height < innerHeight / 3;
+    }),
+    "check-in: on a phone held sideways, the header scrolls away and leaves room for the list",
+  );
   await t.p.setViewportSize(size);
   ok(
     norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" &&
