@@ -1,5 +1,5 @@
 // @ts-check
-// The drawings on Train at home: a player in a cap, in two or three positions per exercise, and the same positions
+// The drawings on Train at home: a player in a sweatband, in two or three positions per exercise, and the same positions
 // played as a loop when someone asks to see it move. A pose names where the hips, chest, hands and feet are; the knees
 // and elbows are worked out from the length of the limbs, so every position in between is one a body can make.
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
@@ -7,8 +7,8 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 
 const THIGH = 30, SHIN = 30, UPPER = 20, FORE = 20, FLOOR = 151;
-// The caps are the pride colors, one for each kind of exercise, with the trans flag's pink and blue for the last two.
-const CAPS = {
+// The sweatbands are the pride colors, one for each kind of exercise, with the trans flag's pink and blue for the last two.
+const BANDS = {
   warm: "#e54a44",
   legs: "#f28a37",
   push: "#f0cb4b",
@@ -609,21 +609,20 @@ const line = (cls, ...points) =>
   svg("path", { class: cls, d: "M" + points.map((q) => q.map(round).join(" ")).join("L") });
 const round = (x) => Math.round(x * 10) / 10;
 
-/** The head in a cap: the cap covers the far side from the neck, with the ear guard in the middle.
- * @param {Joints} j @param {string} cap */
-function head(j, cap) {
+/** The head in a sweatband, which sits above the middle so there is hair over it and a face under it.
+ * @param {Joints} j @param {string} sweatband */
+function head(j, sweatband) {
   const [x, y] = j.head, turn = Math.atan2(y - j.c[1], x - j.c[0]) * 180 / Math.PI + 90;
   return svg(
     "g",
     { transform: `translate(${round(x)} ${round(y)}) rotate(${round(turn)})` },
     svg("circle", { class: "ex-face", r: 10 }),
-    svg("path", { class: "ex-cap", fill: cap, d: "M-10.5 3A10.8 10.8 0 1 1 10.5 3Q0 -1 -10.5 3Z" }),
-    svg("circle", { class: "ex-ear", r: 3.4 }),
+    svg("path", { class: "ex-sweat", fill: sweatband, d: "M-9.6 -6.2Q0 -8.6 9.6 -6.2L10.9 -0.6Q0 -3 -10.9 -0.6Z" }),
   );
 }
 
-/** @param {Drawing} art @param {Joints} j @param {string} cap */
-function body(art, j, cap) {
+/** @param {Drawing} art @param {Joints} j @param {string} sweatband */
+function body(art, j, sweatband) {
   const mid = [(j.h[0] + j.c[0]) / 2, (j.h[1] + j.c[1]) / 2 + j.arch * 2];
   const back = (d) => svg("path", { class: "ex-body", d });
   const trunk = art.front ? back(`M${j.cn}L${j.hn}L${j.hf}L${j.cf}Z`) : back(`M${j.h}Q${mid.map(round)} ${j.c}`);
@@ -638,7 +637,7 @@ function body(art, j, cap) {
       : svg("path", { class: "ex-suit", d: `M${j.h}L${hipsTo.map(round)}` }),
     art.front ? null : line("ex-leg edge", j.kn, j.a),
     line("ex-leg", j.hn, j.kn, j.a),
-    head(j, cap),
+    head(j, sweatband),
     line("ex-arm edge", j.en, j.n),
     line("ex-arm", j.cn, j.en, j.n),
   ];
@@ -731,7 +730,7 @@ const stillOnly = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function exerciseArt(id, name, { moving = false } = {}) {
   const art = ART[id];
   if (!art) return null;
-  const cap = CAPS[EXERCISES[id.replace("NoBand", "")].group];
+  const sweatband = BANDS[EXERCISES[id.replace("NoBand", "")].group];
   const all = art.poses.map((p) => joints(p, !!art.front));
   const shown = art.still || art.poses.map((_, i) => i);
   let timer = 0;
@@ -757,7 +756,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
           fill(
             canvas(),
             room(art),
-            body(art, all[i], cap),
+            body(art, all[i], sweatband),
             kit(art, all[i]),
             at ? arrow(all[shown[at - 1]], all[i], art.arrow) : null,
           ),
@@ -782,7 +781,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
       const t = Math.min(1, Math.max(0, (past % each) - hold) / (each - hold));
       const eased = hold ? t * t * (3 - 2 * t) : t;
       const j = poseBetween(art, art.poses[loop[i]], art.poses[loop[(i + 1) % loop.length]], eased);
-      fill(stage, room(art), body(art, j, cap), kit(art, j));
+      fill(stage, room(art), body(art, j, sweatband), kit(art, j));
       timer = requestAnimationFrame(tick);
     };
     timer = requestAnimationFrame(tick);

@@ -17,7 +17,7 @@
 .ex-frames figcaption,.ex-view{font-size:var(--fs-2)}
 .ex-art{display:block;width:100%;height:auto;background:var(--water);border-radius:var(--r-1)}
 .one .ex-art{max-width:400px}
-:where(.ex-art path:not(.ex-cap)){fill:none;stroke-linecap:round;stroke-linejoin:round}
+:where(.ex-art path:not(.ex-sweat)){fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ex-art .ex-body{stroke:var(--wave);stroke-width:15;fill:var(--wave)}
 .ex-leg{stroke:var(--wave);stroke-width:11}
 .ex-arm{stroke:var(--wave);stroke-width:8}
@@ -26,8 +26,7 @@
 .ex-arm.edge{stroke:var(--water);stroke-width:12}
 .ex-suit{stroke:var(--text);stroke-width:15}
 .ex-face{fill:var(--wave)}
-.ex-art .ex-cap{stroke:var(--text);stroke-width:1.5}
-.ex-ear{fill:var(--card);stroke:var(--text);stroke-width:1.5}
+.ex-art .ex-sweat{stroke:var(--card);stroke-width:1.2}
 .ex-floor,.ex-prop{stroke:var(--water-ink);stroke-width:3}
 .ex-prop{stroke-width:5}
 .ex-band{stroke-width:3}
