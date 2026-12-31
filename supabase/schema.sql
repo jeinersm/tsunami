@@ -243,6 +243,11 @@ begin
     blockers := blockers || format('You answered In for %s upcoming %s. Change your answer to Out first.',
                                    n, case when n = 1 then 'tournament' else 'tournaments' end);
   end if;
+  -- Its payment page can still be paid, and it can hold account credit.
+  if exists (select 1 from public.pack_purchases pp where pp.user_id = p_user and pp.status = 'pending') then
+    blockers := blockers || 'You have a bootcamp pack you haven''t finished paying for. Pay for it, or try again in '
+      'an hour.'::text;
+  end if;
   select count(*), coalesce(sum(s.amount_cents), 0)::int into owed_n, owed from public.signups s
   where s.user_id = p_user and s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null
     and s.amount_cents > 0;
@@ -3724,6 +3729,34 @@ end;
 $$;
 
 --
+-- Name: coach_end_membership(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_end_membership(p_user uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare m public.memberships; plan_name text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.lock_member(p_user);
+  select * into m from public.memberships where user_id = p_user for update;
+  if not found or not public.member_covers(p_user, now()) then
+    raise exception 'They have no membership to end.';
+  end if;
+  if m.source <> 'once' then
+    raise exception 'Only an Annual membership paid in the app can be ended here.';
+  end if;
+  select name into plan_name from public.plans where id = m.plan_id;
+  update public.memberships set status = 'canceled', current_period_end = now(), updated_at = now()
+  where user_id = p_user;
+  perform public.log_action(auth.uid(), 'membership_ended', p_user, null,
+    'Ended ' || public.person_name(p_user) || '''s ' || plan_name || ' membership, which ran until '
+      || to_char(m.current_period_end at time zone 'America/Los_Angeles', 'FMMon FMDD, YYYY'));
+end;
+$$;
+
+--
 -- Name: coach_end_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3857,6 +3890,7 @@ begin
   if p_role is null or p_role not in ('field', 'goalie') then raise exception 'Pick field or goalie.'; end if;
   select * into t from public.tournaments where id = p_tournament for update;
   if not found then raise exception 'Tournament not found.'; end if;
+  if t.ends_on < public.pacific_today() then raise exception 'This tournament is over.'; end if;
   if t.field_cap is null then raise exception 'Set the field and goalie spots first.'; end if;
   perform 1 from public.profiles p where p.id = p_user and p.closed_at is null for key share;
   if not found then raise exception 'No account for that player.'; end if;
@@ -5302,6 +5336,7 @@ CREATE FUNCTION public.coach_renewal_handoff() RETURNS TABLE(name text, email te
 declare
   tz constant text := 'America/Los_Angeles';
   c record; e jsonb; best jsonb; tu teamup.memberships; mem record; ends date; skipped_reason text;
+  next_charge date; has_own boolean;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   for c in
@@ -5321,6 +5356,7 @@ begin
     select s ->> 'reason' into skipped_reason from jsonb_array_elements(e -> 'skipped') s
       where s ->> 'membership' = tu.membership limit 1;
     ends := case when best ->> 'ends' is not null then ((best ->> 'ends')::timestamptz at time zone tz)::date - 1 end;
+    next_charge := ((best ->> 'teamup_ends')::timestamptz at time zone tz)::date;
     select pl.name as plan, m.status, m.source, m.stripe_subscription_id, m.cancel_at_period_end,
            (m.current_period_end at time zone tz)::date - 1 as until
       into mem
@@ -5332,8 +5368,9 @@ begin
     teamup_membership := tu.membership;
     teamup_type := tu.type;
     covered_until := ends;
-    teamup_next_charge := case when tu.type = 'recurring' and best is not null and not (best ->> 'complimentary')::boolean
-                               then ends + 1 end;
+    teamup_next_charge := case when tu.type = 'recurring' and best is not null
+                                    and not (best ->> 'complimentary')::boolean
+                               then next_charge end;
     connected := c.linked_user is not null;
     tsunami_plan := mem.plan;
     tsunami_status := mem.status;
@@ -5341,6 +5378,9 @@ begin
     tsunami_renews := mem.stripe_subscription_id is not null and mem.status in ('active', 'trialing')
                       and not coalesce(mem.cancel_at_period_end, false);
     needs_attention := false;
+    -- Bought or given here, and it lasts at least as long as TeamUp's.
+    has_own := coalesce(mem.source <> 'teamup' and mem.status = 'active' and not tsunami_renews
+      and (mem.until is null or mem.until >= greatest(ends, public.pacific_today())), false);
 
     if best is null then
       billing_owner := 'Nobody yet';
@@ -5369,12 +5409,20 @@ begin
       if needs_attention then
         action := action || ' Its paid period ends before the TeamUp cover does: check for a double charge.';
       end if;
+    elsif has_own then
+      billing_owner := 'Tsunami';
+      action := case when teamup_next_charge is not null
+                  then 'Stop the TeamUp renewal before ' || to_char(teamup_next_charge, 'FMMon FMDD, YYYY') || ': '
+                  else 'Check TeamUp will not renew it: ' end
+                || 'they already have ' || coalesce(mem.plan, 'a membership') || ' here'
+                || coalesce(' until ' || to_char(mem.until, 'FMMon FMDD, YYYY'), '') || '.';
     else
       billing_owner := 'Tsunami, when they renew here';
       action := case when teamup_next_charge is not null
                   then 'Stop the TeamUp renewal before ' || to_char(teamup_next_charge, 'FMMon FMDD, YYYY') || '. '
                   else 'Check TeamUp will not renew it. ' end
-                || 'Covered here until ' || to_char(ends, 'FMMon FMDD, YYYY') || '; they buy their next membership here.';
+                || 'Covered here until ' || to_char(ends, 'FMMon FMDD, YYYY')
+                || '; they buy their next membership here.';
     end if;
     return next;
   end loop;
@@ -5445,10 +5493,13 @@ begin
   used := c.granted - public.credits_left(c.id);
   if used <= 0 and not exists (select 1 from public.signups where credit_id = c.id) then
     delete from public.credits where id = c.id;
-  elsif used <= 0 then
-    raise exception 'These credits have history; they cannot be removed, only used up.';
+  elsif used <= 0 then   -- only bookings that gave them back: keep the history, nothing left to use
+    update public.credits set expires_on = public.pacific_today() - 1,
+      note = note || case when note = '' then '' else ' ' end || '(taken back)'
+    where id = c.id;
   else
-    update public.credits set granted = used, note = note || case when note = '' then '' else ' ' end || '(rest taken back)'
+    update public.credits set granted = used,
+      note = note || case when note = '' then '' else ' ' end || '(rest taken back)'
     where id = c.id;
   end if;
 end;
@@ -6242,6 +6293,8 @@ declare m public.memberships; cur public.plans; comp uuid;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   if not exists (select 1 from public.profiles where id = p_user) then raise exception 'No such player.'; end if;
+  perform public.lock_member(p_user);
+  perform public.lock_recurring_checkout(p_user);
   select id into comp from public.plans where billing = 'coach' order by sort limit 1;
   select * into m from public.memberships where user_id = p_user for update;
   select * into cur from public.plans where id = m.plan_id;
@@ -6249,6 +6302,11 @@ begin
     if m.stripe_subscription_id is not null and m.status in ('past_due', 'incomplete', 'unpaid') then
       raise exception 'Their % payment hasn''t gone through, and Stripe can still charge their card. Cancel the '
         'subscription in Stripe first.', cur.name;
+    end if;
+    if exists (select 1 from public.recurring_checkouts r
+               where r.user_id = p_user and r.expires_at > extract(epoch from now())) then
+      raise exception 'They have a membership payment page open. Ask them to finish or cancel it, or try again in '
+        '2 hours.';
     end if;
     if m.user_id is not null and m.plan_id is distinct from comp and public.member_covers(p_user, now()) then
       raise exception 'They have a paid membership until %. Cancel it first (Stripe or Payments) or wait until it '
@@ -6268,8 +6326,8 @@ begin
   else
     if m.plan_id is distinct from comp or m.status <> 'active' then raise exception 'They are not on Complimentary.';
       end if;
-    update public.memberships set status = 'canceled', current_period_end = now(), note = coalesce(nullif(p_note,
-      ''), note),
+    update public.memberships set status = 'canceled', source = 'coach', current_period_end = now(),
+      note = coalesce(nullif(p_note, ''), note),
       updated_at = now() where user_id = p_user;
   end if;
 end;
@@ -8299,8 +8357,10 @@ begin
     return jsonb_build_object('ok',false,'reason','This payment was already refused.');
   end if;
   if pp.status in ('paid', 'refunded') then
-    if pp.payment_intent is not distinct from p_intent then return jsonb_build_object('ok', true, 'already', true); end if;
-    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id) values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
+    if pp.payment_intent is not distinct from p_intent then return jsonb_build_object('ok', true, 'already',
+      true); end if;
+    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id)
+      values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
     return jsonb_build_object('ok', false, 'reason', 'This pack was already paid.');
   end if;
   if pp.checkout_reconciled_at is not null then
@@ -8309,10 +8369,13 @@ begin
       values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
     return jsonb_build_object('ok', false, 'reason', 'This pack checkout was released.');
   end if;
-  owned := public.pack_owned(pp.user_id, pp.bootcamp);
+  owned := case when exists (select 1 from public.profiles where id = uid and closed_at is not null)
+    then 'This account is closed.' else public.pack_owned(pp.user_id, pp.bootcamp) end;
   if owned is not null then
-    update public.pack_purchases set status = 'cancelled', hold_expires_at = null where id = pp.id and status = 'pending';
-    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id) values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
+    update public.pack_purchases set status = 'cancelled',
+      hold_expires_at = null where id = pp.id and status = 'pending';
+    insert into public.rejected_pack_checkouts(purchase_id,payment_intent,session_id)
+      values (p_purchase,p_intent,p_session) on conflict (payment_intent) do nothing;
     return jsonb_build_object('ok', false, 'reason', owned);
   end if;
   if pp.status = 'cancelled' then
@@ -8511,8 +8574,9 @@ begin
     reason := 'duplicate';                                   -- already paid for, covered or marked paid
   elsif pr.cancelled or public.booking_closes_at(pr.id) <= now() then   -- 028: was the end; late bookings pay after it
     reason := 'closed';
-  elsif s.status = 'cancelled' and s.cancel_reason is distinct from 'expired' then
-    -- An old Checkout cannot undo a withdrawal or cancellation.
+  elsif s.status = 'cancelled' and (s.cancel_reason is distinct from 'expired'
+        or exists (select 1 from public.profiles where id = s.user_id and closed_at is not null)) then
+    -- An old Checkout cannot undo a withdrawal or cancellation, or book for a closed account.
     reason := 'cancelled';
   elsif exists (select 1 from public.signups o
                 where o.practice_id = s.practice_id and o.user_id = s.user_id and o.id <> s.id
@@ -8741,6 +8805,24 @@ CREATE FUNCTION public.discounted(p_amount integer, p_percent integer) RETURNS i
     SET search_path TO 'public'
     AS $$
   select greatest(least(p_amount, 50), round(p_amount * (100 - p_percent) / 100.0)::int);
+$$;
+
+--
+-- Name: drop_old_pauses(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.drop_old_pauses() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare today date := public.pacific_today();
+begin
+  update public.membership_pauses set removed_at = now(), shift_days = 0
+  where user_id = new.user_id and removed_at is null and starts_on >= today;
+  update public.membership_pauses set ends_on = today - 1
+  where user_id = new.user_id and removed_at is null and starts_on < today and ends_on >= today;
+  return null;
+end;
 $$;
 
 --
@@ -14313,9 +14395,9 @@ begin
     raise exception 'That overlaps a pause % already have.', case when own then 'you' else 'they' end;
   end if;
   insert into public.membership_pauses (user_id, starts_on, ends_on, note, shift_days, stripe_subscription_id,
-      created_by)
+      on_teamup, created_by)
     values (p_user, p_starts, p_ends, nullif(trim(coalesce(p_note, '')), ''), days, m.stripe_subscription_id,
-      auth.uid())
+      m.source = 'teamup', auth.uid())
     returning id into pid;
   perform public.shift_membership_end(p_user, days);
   perform public.log_action(auth.uid(), 'membership_pause', p_user, null,
@@ -14895,6 +14977,37 @@ end;
 $$;
 
 --
+-- Name: settle_refunded_tournament(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.settle_refunded_tournament(p_intent text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare tp public.tournament_payments;
+begin
+  select * into tp from public.tournament_payments x where x.payment_intent = p_intent for update;
+  if not found or tp.method <> 'card' then return; end if;
+  if public.refunded_so_far(p_intent) >= tp.amount_cents then
+    if tp.status = 'paid' then
+      update public.tournament_payments x set status = 'closed' where x.id = tp.id;
+    elsif tp.status = 'dropped' then
+      update public.tournament_payments x set status = 'refund', refund_owed_at = clock_timestamp() where x.id = tp.id;
+    end if;
+  elsif tp.status = 'closed' then
+    if exists (select 1 from public.tournament_players p
+               where p.tournament_id = tp.tournament_id and p.user_id = tp.user_id and p.status = 'spot')
+       and not exists (select 1 from public.tournament_payments x where x.tournament_id = tp.tournament_id
+                       and x.user_id = tp.user_id and x.status in ('paid', 'dropped')) then
+      update public.tournament_payments x set status = 'paid' where x.id = tp.id;
+    else
+      update public.tournament_payments x set status = 'refund', refund_owed_at = clock_timestamp() where x.id = tp.id;
+    end if;
+  end if;
+end;
+$$;
+
+--
 -- Name: settle_tournament_spot(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14908,6 +15021,15 @@ declare
   cutoff date;
   freed uuid;
 begin
+  if had and has and old.role is distinct from new.role then
+    -- They changed position. Someone waiting for a refund on that spot now waits on the one they left.
+    update public.tournament_payments set role = old.role
+    where id = (
+      select tp.id from public.tournament_payments tp
+      where tp.tournament_id = new.tournament_id and tp.status = 'dropped' and tp.role = new.role
+      order by tp.left_at, tp.id limit 1
+    );
+  end if;
   if had = has then return null; end if;
   if has then
     -- Back on the roster with money the club still holds: that pays for this spot too.
@@ -14994,7 +15116,10 @@ CREATE FUNCTION public.shift_membership_end(p_user uuid, p_days integer) RETURNS
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  update public.memberships set current_period_end = current_period_end + make_interval(days => p_days), updated_at = now()
+  -- Whole days in Pacific time, so the end stays at midnight when the clocks change. The "ends soon" email goes again.
+  update public.memberships set reminded_at = null, updated_at = now(),
+    current_period_end = ((current_period_end at time zone 'America/Los_Angeles') + make_interval(days => p_days))
+      at time zone 'America/Los_Angeles'
   where user_id = p_user and stripe_subscription_id is null and current_period_end is not null and p_days <> 0;
 $$;
 
@@ -16608,6 +16733,24 @@ CREATE FUNCTION public.tournament_published_team(t public.tournaments, p public.
 $$;
 
 --
+-- Name: tournament_refund_recorded(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_refund_recorded() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if tg_table_name = 'payments' then
+    perform public.settle_refunded_tournament(new.refund_for);
+  else
+    perform public.settle_refunded_tournament(p.stripe_id) from public.payments p where p.id = new.payment_id;
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: tournament_refund_refused(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -17072,6 +17215,7 @@ CREATE FUNCTION teamup.apply(p_customer uuid, p_user uuid) RETURNS jsonb
     AS $$
 declare c teamup.customers; e jsonb; mem jsonb; cr jsonb; a record; s record; n int := 0; gone int := 0; blocked uuid;
   ours public.memberships; packs text[] := '{}'; used_here int; cid uuid;
+  paused int;
 begin
   select * into c from teamup.customers where id = p_customer for update;
   e := teamup.entitlements(c.id);
@@ -17085,6 +17229,10 @@ begin
          and ours.status in ('past_due', 'incomplete', 'unpaid'))) then
       e := e || jsonb_build_object('membership_not_applied',
           'They already had a membership here; nothing was changed.');
+    elsif ours.source = 'coach' and ours.status = 'canceled' and ours.teamup_customer = c.id
+       and (mem ->> 'complimentary')::boolean then
+      e := e || jsonb_build_object('membership_not_applied',
+          'A coach ended their Complimentary membership here; nothing was changed.');
     else
       insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
           cancel_at_period_end,
@@ -17100,10 +17248,16 @@ begin
         updated_at = now();
     end if;
   elsif ours.source = 'teamup' and ours.teamup_customer = c.id and ours.status = 'active' then
-    -- The latest exports no longer show an active membership: it ended in TeamUp.
-    update public.memberships set status = 'canceled', current_period_end = least(coalesce(current_period_end,
-        now()), now()),
-      updated_at = now() where user_id = p_user;
+    -- The latest exports no longer show an active membership: it ended in TeamUp. Days added by a
+    -- pause here still count.
+    select coalesce(sum(z.shift_days), 0) into paused from public.membership_pauses z
+      where z.user_id = p_user and z.on_teamup and z.removed_at is null;
+    if paused = 0 or ours.current_period_end is null
+       or ours.current_period_end - make_interval(days => paused) > now() then
+      update public.memberships set status = 'canceled',
+        current_period_end = least(coalesce(current_period_end, now()), now()),
+        updated_at = now() where user_id = p_user;
+    end if;
   end if;
 
   -- Credits: one row per TeamUp pack, granted = what TeamUp says is left (uses here are subtracted by credits_left).
@@ -17334,13 +17488,16 @@ declare
   c teamup.customers; ref date; ref_ts timestamptz; m record; best jsonb; cand jsonb;
   credits jsonb := '[]'; notes jsonb := '[]'; skipped jsonb := '[]';
   pl public.plans; ends timestamptz; k int; i int; nxt date; size int; uses int; last_inv text;
+  packs text[] := '{}'; since date; bought int; old_since date; old_n int; old_left int; until date;
+  paused int; teamup_ends timestamptz;
 begin
   select * into c from teamup.customers where id = p_customer;
   if not found then return null; end if;
   select max(imported_at) into ref_ts from teamup.imports where kind = 'memberships';
   ref_ts := coalesce(ref_ts, now());
   ref := (ref_ts at time zone tz)::date;
-  for m in select * from teamup.memberships where email = c.email and status = 'active' order by start_date nulls last, id loop
+  for m in select * from teamup.memberships where email = c.email and status = 'active'
+      order by start_date nulls last, id loop
     if m.membership ~* '^\s*tsunami (member|waitlist)' then
       notes := notes || to_jsonb(m.membership || ' (TeamUp tag, not carried over)');
       continue;
@@ -17351,15 +17508,41 @@ begin
         skipped := skipped || jsonb_build_object('membership', m.membership, 'reason', 'pack size unknown');
         continue;
       end if;
+      -- TeamUp files every pack of one kind under the same name, so they are added up once.
+      if m.membership = any (packs) then continue; end if;
+      packs := packs || m.membership;
+      select count(*), case when bool_and(x.start_date is not null) then min(x.start_date) end,
+          case when bool_and(x.expiration_date is not null) then max(x.expiration_date) end
+        into bought, since, until
+        from teamup.memberships x
+        where x.email = c.email and x.status = 'active' and x.membership = m.membership;
+      size := size * bought;
       select count(*) into uses from teamup.attendances a
       where a.email = c.email and a.membership = m.membership
         and a.status in ('attended', 'registered', 'late cancelled', 'no show')
+        and (since is null or a.starts_at is null or (a.starts_at at time zone tz)::date >= since)
         and not teamup.cancelled_here(a.practice_id, c.linked_user);
+      -- An older pack that was still good when this one started is used up first.
+      select count(*), min(x.start_date) into old_n, old_since
+        from teamup.memberships x
+        where x.email = c.email and x.membership = m.membership and x.status is distinct from 'active'
+          and coalesce(x.status, '') !~* 'cancel|refund'
+          and x.start_date < since and (x.expiration_date is null or x.expiration_date >= since);
+      if old_n > 0 then
+        select greatest(old_n * (size / bought) - count(*), 0) into old_left from teamup.attendances a
+        where a.email = c.email and a.membership = m.membership
+          and a.status in ('attended', 'registered', 'late cancelled', 'no show')
+          and (a.starts_at at time zone tz)::date >= old_since and (a.starts_at at time zone tz)::date < since
+          and not teamup.cancelled_here(a.practice_id, c.linked_user);
+        uses := greatest(uses - old_left, 0);
+      end if;
       if size - uses > 0 then
-        credits := credits || jsonb_build_object('membership', m.membership, 'size', size, 'used', uses, 'count', size - uses,
-                     'kinds', case when m.membership ilike '%bootcamp%' then '["bootcamp"]'::jsonb
-                                   when m.membership ilike '%olympic%' then '["olympic_club"]'::jsonb else '["practice"]'::jsonb end,
-                     'expires_on', m.expiration_date);
+        credits := credits || jsonb_build_object('membership', m.membership, 'size', size, 'used', uses,
+          'count', size - uses,
+          'kinds', case when m.membership ilike '%bootcamp%' then '["bootcamp"]'::jsonb
+                        when m.membership ilike '%olympic%' then '["olympic_club"]'::jsonb
+                        else '["practice"]'::jsonb end,
+          'expires_on', until);
       else
         notes := notes || to_jsonb(m.membership || ': all ' || size || ' used');
       end if;
@@ -17367,7 +17550,8 @@ begin
     end if;
 
     select lower(i2.status) into last_inv from teamup.invoices i2
-    where i2.email = c.email and (i2.customer_membership = m.membership or i2.description ilike '%' || m.membership || '%')
+    where i2.email = c.email and (i2.customer_membership = m.membership
+      or i2.description ilike '%' || m.membership || '%')
     order by coalesce(i2.payment_at, i2.invoice_date::timestamptz) desc nulls last, i2.id desc limit 1;
     if last_inv = 'failed' and m.membership !~* 'complimentary' then
       skipped := skipped || jsonb_build_object('membership', m.membership, 'reason', 'its last payment failed');
@@ -17387,7 +17571,8 @@ begin
       ends := (coalesce(m.expiration_date, m.start_date + 364) + 1)::timestamp at time zone tz;
     elsif m.membership ~* '(monthly|quarterly)' then
       k := case when m.membership ~* 'quarterly' then 3 else 1 end;
-      select * into pl from public.plans where billing = 'subscription' and interval = 'month' and interval_count = k and active
+      select * into pl from public.plans where billing = 'subscription' and interval = 'month' and interval_count = k
+          and active
         order by sort limit 1;
       if m.expiration_date is not null then
         ends := (m.expiration_date + 1)::timestamp at time zone tz;
@@ -17403,14 +17588,22 @@ begin
         ends := nxt::timestamp at time zone tz;            -- covered through the day before the next billing date
       end if;
     else
-      skipped := skipped || jsonb_build_object('membership', m.membership, 'reason', 'not a membership the new app has');
+      skipped := skipped || jsonb_build_object('membership', m.membership,
+        'reason', 'not a membership the new app has');
       continue;
     end if;
     if pl.id is null then
       skipped := skipped || jsonb_build_object('membership', m.membership, 'reason', 'no matching plan in the new app');
       continue;
     end if;
+    -- Days added by a pause here. TeamUp doesn't know about them.
+    teamup_ends := ends;
+    select coalesce(sum(z.shift_days), 0) into paused from public.membership_pauses z
+      where z.user_id = c.linked_user and z.on_teamup and z.removed_at is null
+        and (m.start_date is null or z.ends_on >= m.start_date);
+    ends := ((ends at time zone tz) + make_interval(days => paused)) at time zone tz;
     cand := jsonb_build_object('membership', m.membership, 'plan_id', pl.id, 'plan', pl.name, 'ends', ends,
+                               'teamup_ends', teamup_ends,
                                'complimentary', pl.billing = 'coach');
     if best is null
        or ((cand ->> 'complimentary')::boolean and not (best ->> 'complimentary')::boolean)
@@ -17427,10 +17620,12 @@ begin
     best := null;
   end if;
   return jsonb_build_object('membership', best, 'credits', credits, 'notes', notes, 'skipped', skipped,
-    'credit_balance_cents', (select coalesce(sum(balance_cents), 0)::int from teamup.account_credits where email = c.email),
+    'credit_balance_cents', (select coalesce(sum(balance_cents), 0)::int from teamup.account_credits
+                             where email = c.email),
     'blocked', coalesce(c.registration_blocked, false),
     'registrations', (select count(*)::int from teamup.attendances a join public.practices pr on pr.id = a.practice_id
-                      where a.email = c.email and a.status = 'registered' and pr.starts_at > now() and not pr.cancelled));
+                      where a.email = c.email and a.status = 'registered' and pr.starts_at > now()
+                        and not pr.cancelled));
 end;
 $$;
 
@@ -17550,6 +17745,23 @@ CREATE FUNCTION teamup.is_closed(p_email text, p_fingerprint text DEFAULT NULL::
     AS $$
   select exists (select 1 from teamup.closed_people
                  where hash in (teamup.closed_hash(teamup.norm_email(p_email)), teamup.closed_hash(p_fingerprint)));
+$$;
+
+--
+-- Name: keep_practice_time(); Type: FUNCTION; Schema: teamup; Owner: -
+--
+
+CREATE FUNCTION teamup.keep_practice_time() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  insert into teamup.practice_times (practice_id, starts_at)
+    select distinct new.id, a.starts_at from teamup.attendances a
+    where a.practice_id = new.id and a.starts_at is not null
+    on conflict do nothing;
+  return null;
+end;
 $$;
 
 --
@@ -17674,15 +17886,20 @@ declare n int;
 begin
   update teamup.attendances a set
     role = case when a.class_type ilike '%goalie%' then 'goalie' else 'field' end,
-    practice_id = (select pr.id from public.practices pr
-                   where not pr.cancelled
-                     and pr.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
-                                        when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end
-                     and (pr.starts_at at time zone 'America/Los_Angeles')::date = (a.starts_at at time zone 'America/Los_Angeles')::date
-                     and abs(extract(epoch from pr.starts_at - a.starts_at)) <= 5400
-                   order by abs(extract(epoch from pr.starts_at - a.starts_at)), pr.id limit 1)
+    practice_id = (
+      select pr.id from public.practices pr
+      left join teamup.practice_times was on was.practice_id = pr.id and was.starts_at = a.starts_at
+      where not pr.cancelled
+        and pr.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
+                           when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end
+        and (was.practice_id is not null
+          or ((pr.starts_at at time zone 'America/Los_Angeles')::date
+                = (a.starts_at at time zone 'America/Los_Angeles')::date
+              and abs(extract(epoch from pr.starts_at - a.starts_at)) <= 5400))
+      order by was.practice_id is null, abs(extract(epoch from pr.starts_at - a.starts_at)), pr.id limit 1)
   where a.starts_at is not null;
-  select count(*) into n from teamup.attendances where status = 'registered' and starts_at > now() and practice_id is not null;
+  select count(*) into n from teamup.attendances
+  where status = 'registered' and starts_at > now() and practice_id is not null;
   return n;
 end;
 $$;
@@ -19284,6 +19501,7 @@ CREATE TABLE public.membership_pauses (
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     removed_at timestamp with time zone,
+    on_teamup boolean DEFAULT false NOT NULL,
     CONSTRAINT membership_pauses_check CHECK ((ends_on >= starts_on)),
     CONSTRAINT membership_pauses_note_check CHECK ((char_length(note) <= 500)),
     CONSTRAINT membership_pauses_shift_days_check CHECK ((shift_days >= 0))
@@ -19294,6 +19512,12 @@ CREATE TABLE public.membership_pauses (
 --
 
 COMMENT ON TABLE public.membership_pauses IS 'Membership pauses. shift_days: how many days the renewal moved for this one (0 once removed).';
+
+--
+-- Name: COLUMN membership_pauses.on_teamup; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.membership_pauses.on_teamup IS 'The membership came from TeamUp, so each upload adds shift_days to TeamUp''s own end date.';
 
 --
 -- Name: money_check_reviewed; Type: TABLE; Schema: public; Owner: -
@@ -20947,6 +21171,21 @@ CREATE TABLE teamup.not_same (
 );
 
 --
+-- Name: practice_times; Type: TABLE; Schema: teamup; Owner: -
+--
+
+CREATE TABLE teamup.practice_times (
+    practice_id uuid NOT NULL,
+    starts_at timestamp with time zone NOT NULL
+);
+
+--
+-- Name: TABLE practice_times; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON TABLE teamup.practice_times IS 'When TeamUp says a practice starts, kept when its time changes here, so uploads still find it.';
+
+--
 -- Name: answers; Type: TABLE; Schema: usawp; Owner: -
 --
 
@@ -21855,6 +22094,13 @@ ALTER TABLE ONLY teamup.not_same
     ADD CONSTRAINT not_same_pkey PRIMARY KEY (a, b);
 
 --
+-- Name: practice_times practice_times_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.practice_times
+    ADD CONSTRAINT practice_times_pkey PRIMARY KEY (practice_id, starts_at);
+
+--
 -- Name: answers answers_pkey; Type: CONSTRAINT; Schema: usawp; Owner: -
 --
 
@@ -22675,6 +22921,12 @@ CREATE INDEX customers_linked_idx ON teamup.customers USING btree (linked_user) 
 CREATE INDEX imports_imported_by_idx ON teamup.imports USING btree (imported_by);
 
 --
+-- Name: practice_times_starts_at; Type: INDEX; Schema: teamup; Owner: -
+--
+
+CREATE INDEX practice_times_starts_at ON teamup.practice_times USING btree (starts_at);
+
+--
 -- Name: teamup_import_runs_imported_by_idx; Type: INDEX; Schema: teamup; Owner: -
 --
 
@@ -22813,6 +23065,12 @@ CREATE TRIGGER clear_closed_reminder BEFORE UPDATE OF closed_at ON public.profil
 CREATE TRIGGER coach_charge_close_account BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.coach_charge_close_account();
 
 --
+-- Name: account_credit credit_tournament_refund; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER credit_tournament_refund AFTER INSERT ON public.account_credit FOR EACH ROW WHEN (((new.reason = 'refund'::text) AND (new.payment_id IS NOT NULL))) EXECUTE FUNCTION public.tournament_refund_recorded();
+
+--
 -- Name: discount_uses discount_uses_reason; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -22903,6 +23161,12 @@ CREATE TRIGGER log_voting_settings AFTER UPDATE OF voting_needs_usawp, voting_ne
 CREATE TRIGGER log_waitlist_settings AFTER UPDATE OF late_claim_hours, late_claim_minutes, open_claim_minutes ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_waitlist_settings();
 
 --
+-- Name: memberships memberships_drop_old_pauses; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER memberships_drop_old_pauses AFTER UPDATE ON public.memberships FOR EACH ROW WHEN (((new.status = ANY (ARRAY['active'::text, 'trialing'::text])) AND ((old.status <> ALL (ARRAY['active'::text, 'trialing'::text, 'past_due'::text])) OR (old.cancel_at_period_end AND (old.current_period_end <= now()))) AND (NOT ((new.source = 'teamup'::text) AND (old.source = 'teamup'::text))) AND ((new.stripe_subscription_id IS NULL) OR (new.stripe_subscription_id IS DISTINCT FROM old.stripe_subscription_id)))) EXECUTE FUNCTION public.drop_old_pauses();
+
+--
 -- Name: memberships memberships_save_carried_term; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -22913,6 +23177,12 @@ CREATE TRIGGER memberships_save_carried_term AFTER INSERT OR UPDATE OF plan_id, 
 --
 
 CREATE TRIGGER pack_purchases_credit_back BEFORE UPDATE OF status ON public.pack_purchases FOR EACH ROW WHEN (((old.credit_cents > 0) AND (old.status = 'pending'::text) AND (new.status = 'cancelled'::text))) EXECUTE FUNCTION public.pack_credit_back();
+
+--
+-- Name: payments payments_tournament_refund; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payments_tournament_refund AFTER INSERT ON public.payments FOR EACH ROW WHEN (((new.kind = 'refund'::text) AND (new.refund_for IS NOT NULL))) EXECUTE FUNCTION public.tournament_refund_recorded();
 
 --
 -- Name: practices practice_lead_is_staff; Type: TRIGGER; Schema: public; Owner: -
@@ -22937,6 +23207,12 @@ CREATE TRIGGER practices_caps_raised AFTER UPDATE OF field_cap, goalie_cap ON pu
 --
 
 CREATE TRIGGER practices_defaults BEFORE INSERT OR UPDATE ON public.practices FOR EACH ROW EXECUTE FUNCTION public.practice_defaults();
+
+--
+-- Name: practices practices_keep_teamup_time; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER practices_keep_teamup_time AFTER UPDATE OF starts_at ON public.practices FOR EACH ROW WHEN ((old.starts_at IS DISTINCT FROM new.starts_at)) EXECUTE FUNCTION teamup.keep_practice_time();
 
 --
 -- Name: practices practices_limits; Type: TRIGGER; Schema: public; Owner: -
@@ -24290,6 +24566,13 @@ ALTER TABLE ONLY teamup.not_same
     ADD CONSTRAINT not_same_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: practice_times practice_times_practice_id_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.practice_times
+    ADD CONSTRAINT practice_times_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
 -- Name: answers answers_answered_by_fkey; Type: FK CONSTRAINT; Schema: usawp; Owner: -
 --
 
@@ -25052,6 +25335,12 @@ ALTER TABLE teamup.dupe_hints ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE teamup.not_same ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: practice_times; Type: ROW SECURITY; Schema: teamup; Owner: -
+--
+
+ALTER TABLE teamup.practice_times ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: answers; Type: ROW SECURITY; Schema: usawp; Owner: -
@@ -26098,6 +26387,14 @@ GRANT ALL ON FUNCTION public.coach_edit_agreement(p_agreement uuid, p_title text
 REVOKE ALL ON FUNCTION public.coach_edit_practices(p_from date, p_through date, p_weekdays integer[], p_pool text, p_current_start time without time zone, p_new_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_edit_practices(p_from date, p_through date, p_weekdays integer[], p_pool text, p_current_start time without time zone, p_new_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_token text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_edit_practices(p_from date, p_through date, p_weekdays integer[], p_pool text, p_current_start time without time zone, p_new_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_token text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_end_membership(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_end_membership(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_end_membership(p_user uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_end_membership(p_user uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_end_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
@@ -27261,6 +27558,13 @@ GRANT ALL ON FUNCTION public.discount_use_reason() TO service_role;
 
 REVOKE ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) TO service_role;
+
+--
+-- Name: FUNCTION drop_old_pauses(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.drop_old_pauses() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.drop_old_pauses() TO service_role;
 
 --
 -- Name: FUNCTION dropin_exempt(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -29231,6 +29535,13 @@ GRANT ALL ON FUNCTION public.set_superlatives_running(p_in boolean) TO service_r
 GRANT ALL ON FUNCTION public.set_superlatives_running(p_in boolean) TO authenticated;
 
 --
+-- Name: FUNCTION settle_refunded_tournament(p_intent text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.settle_refunded_tournament(p_intent text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.settle_refunded_tournament(p_intent text) TO service_role;
+
+--
 -- Name: FUNCTION settle_tournament_spot(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29697,6 +30008,13 @@ REVOKE ALL ON FUNCTION public.tournament_published_team(t public.tournaments, p 
 GRANT ALL ON FUNCTION public.tournament_published_team(t public.tournaments, p public.tournament_players) TO service_role;
 
 --
+-- Name: FUNCTION tournament_refund_recorded(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_refund_recorded() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_refund_recorded() TO service_role;
+
+--
 -- Name: FUNCTION tournament_refund_refused(p_payment uuid, p_try integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29943,6 +30261,12 @@ REVOKE ALL ON FUNCTION teamup.import_worker_healthy() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION teamup.is_closed(p_email text, p_fingerprint text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION keep_practice_time(); Type: ACL; Schema: teamup; Owner: -
+--
+
+REVOKE ALL ON FUNCTION teamup.keep_practice_time() FROM PUBLIC;
 
 --
 -- Name: FUNCTION link(p_customer uuid, p_user uuid, p_by uuid); Type: ACL; Schema: teamup; Owner: -

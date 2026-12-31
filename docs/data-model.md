@@ -103,6 +103,7 @@ erDiagram
   teamup__invoices
   teamup__memberships
   teamup__not_same
+  teamup__practice_times
   usawp__answers
   usawp__roster
   usawp__run_people
@@ -229,6 +230,7 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__practices ||--o{ teamup__practice_times : "practice_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
   public__profiles ||--o{ public__tournament_payments : "user_id"

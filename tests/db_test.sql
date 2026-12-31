@@ -144,6 +144,14 @@ rollback;
 
 \ir db/award_jar.sql
 
+-- ---- Fixes from the second bug hunt (20270105017000) ----
+\i supabase/migrations/20270105017000_second_bug_hunt_fixes.sql
+\ir db/second_bug_hunt.sql
+
+-- ---- Fixes from the third bug hunt (20270105018000) ----
+\i supabase/migrations/20270105018000_third_bug_hunt_fixes.sql
+\ir db/third_bug_hunt.sql
+
 \ir db/award_jar_history.sql
 
 \echo ALL DB TESTS PASSED

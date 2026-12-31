@@ -180,10 +180,13 @@ export function createSetupPlans({ act, ask, modal, now }) {
           every: String(pl.interval_count),
           unit: pl.interval,
           per: String(pl.practices_per_month),
+          days: String(pl.duration_days || ""),
           sort: String(pl.sort),
           active: pl.active,
         }
         : { name: "", price: "", every: "1", unit: "month", per: "8", sort: String(allPlans.length), active: true };
+      // One payment for a set number of days, such as Annual. It doesn't renew, so "Billed every" says nothing about it.
+      const once = pl?.billing === "once";
       const inp = (label, key, type, attrs) =>
         h(
           "label",
@@ -207,7 +210,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
           inp("Price ($)", "price", "number", { min: 1, step: "1" }),
           inp("Practices per month", "per", "number", { min: 1 }),
         ),
-        h(
+        once ? inp("Lasts (days)", "days", "number", { min: 1, step: "1" }) : h(
           "div",
           { class: "grid2" },
           inp("Billed every", "every", "number", { min: 1 }),
@@ -250,14 +253,19 @@ export function createSetupPlans({ act, ask, modal, now }) {
               const row = {
                 name: v.name.trim(),
                 amount_cents: Math.round(+v.price * 100),
-                interval: v.unit,
-                interval_count: Math.max(1, +v.every || 1),
+                ...(once
+                  ? { duration_days: Math.round(+v.days) }
+                  : { interval: v.unit, interval_count: Math.max(1, +v.every || 1) }),
                 practices_per_month: Math.max(1, +v.per || 1),
                 sort: +v.sort || 0,
                 active: v.active,
               };
               if (!row.name || !(row.amount_cents > 0)) {
                 showProblem("Add a name and a price.", row.name ? "Price ($)" : "Name (e.g. Monthly)");
+                return;
+              }
+              if (once && !(Math.round(+v.days) > 0)) {
+                showProblem("Add how many days it lasts.", "Lasts (days)");
                 return;
               }
               close();
