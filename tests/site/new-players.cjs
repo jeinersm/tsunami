@@ -89,6 +89,17 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   );
   await done(t);
 
+  const asked = { user_id: "u-9", name: "Casey Lane", email: "casey@example.test", answer: null, next_at: null };
+  t = await page(browser, base, withOn(fixtures({ hostQuestions: [asked] })));
+  await t.p.getByRole("heading", { name: "Is Casey Lane coming back?" }).waitFor();
+  await t.p.getByRole("button", { name: "Not sure yet" }).click();
+  await t.p.getByText("Answer sent.").waitFor();
+  ok(
+    t.calls.some((c) => c.name === "answer_host_question" && c.values.p_answer === "unsure"),
+    "new players: a host is asked whether they're coming back, and answers with one tap",
+  );
+  await done(t);
+
   t = await page(
     browser,
     base,

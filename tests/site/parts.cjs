@@ -13,7 +13,7 @@ const SCENARIOS = {
   "coach-practices": 17,
   "check-in": 24,
   "events-and-new-players": 20,
-  "training": 60,
+  "training": 75,
   "club": 100,
   "members": 10,
   "payments": 30,

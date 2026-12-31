@@ -79,7 +79,8 @@ export function radarPanel(rows, act, ask) {
       : "Came once, on " + day(r.last_on)) +
     (r.contacted_on && !r.no_contact
       ? " · Contacted " + (r.contacted_by ? "by " + r.contacted_by + " " : "") + "on " + day(r.contacted_on) +
-        (r.answer ? " · Answered: " + ANSWERS[r.answer] : "")
+        (r.answer ? " · Answered: " + ANSWERS[r.answer] : "") +
+        (r.wants_socials ? " · Would like to come to socials" : "")
       : "");
   const list = (people) =>
     h(

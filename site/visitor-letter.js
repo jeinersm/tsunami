@@ -2,7 +2,7 @@
 // A letter for a visiting player: one practice's time, pool and price, what to bring and who will meet them. A coach
 // makes the link (walk-in.js), and it works signed out. Loaded when opened (#visit/<letter>).
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, fill, h, money, ms, tm } from "./view-helpers.js?v=__BUILD__";
+import { F, fill, h, money, ms, tm, tournamentDays } from "./view-helpers.js?v=__BUILD__";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const line = (name, ...rest) => h("li", {}, h("b", { text: name + ": " }), ...rest);
@@ -15,6 +15,7 @@ function letter(x) {
       h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
     ];
   }
+  if (x.thanks) return thankYou(x);
   const start = ms(x.starts_at);
   const when = F(start, { weekday: "long", month: "long", day: "numeric" }) + ", " + tm(start) + " to " +
     tm(ms(x.ends_at));
@@ -57,6 +58,28 @@ function letter(x) {
       ? h("a", { class: "btn primary", href: "#practices", text: "See practices" })
       : h("a", { class: "btn primary", href: "#practice-" + x.practice_id, text: "Sign in and book" }),
     h("a", { class: "link", href: "#new-player", text: "How our practices work →" }),
+  ];
+}
+
+// What the same link shows after the practice, once staff thank their visitors (walk-in.js).
+function thankYou({ title, starts_at, thanks: { note, tournament: t } }) {
+  return [
+    h("h1", { class: "page-title", text: "Thanks for playing with us" }),
+    h("p", {
+      text: "It was great to have you at " + title + " on " +
+        F(ms(starts_at), { weekday: "long", month: "long", day: "numeric" }) + ". Come back anytime.",
+    }),
+    note ? h("p", { text: note }) : null,
+    t
+      ? h(
+        "div",
+        { class: "msg" },
+        h("b", { text: "Bring your team to " + t.name }),
+        tournamentDays(t) + (t.pool_name ? " at " + t.pool_name : "") +
+          ". We'd love to play you. Reply to whoever sent you this link and they'll help you enter.",
+      )
+      : null,
+    h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
   ];
 }
 

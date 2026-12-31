@@ -57,10 +57,12 @@ export async function startCheckout(signupId, practiceId) {
   return leaveFor(r.url);
 }
 
-export function claim(p, role, show) {
+// first: what to save before the spot is asked for (first-spot.js).
+export function claim(p, role, show, first) {
   act(
     async () => {
       refuseIfPaused();
+      await first?.();
       const s = await rpc("claim_spot", { p_practice: p.id, p_role: role });
       if (s.status === "pending") return await startCheckout(s.id, p.id);
       if (s.status === "waitlist") {
@@ -567,6 +569,13 @@ function firstRun(steps) {
       text: (S.teamupLinked ? "Before you sign up here: " : "Before your first practice: ") +
         all.filter((x) => x.done).length + " of " + all.length + " done",
     }),
+    S.me.first_spot_at
+      ? h("p", {
+        text:
+          "You need these before you get in the water, plus a USA Water Polo membership or its free 14-day trial. " +
+          "Coaches can't check you in without them.",
+      })
+      : null,
     h(
       "ol",
       {},

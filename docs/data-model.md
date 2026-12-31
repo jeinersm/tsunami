@@ -28,6 +28,7 @@ erDiagram
   public__club_events
   public__club_news
   public__coach_charge_attempts
+  public__coach_reads
   public__coach_refund_attempts
   public__comeback_practices
   public__credits
@@ -268,6 +269,7 @@ erDiagram
   public__profiles |o--o{ public__video_clips : "created_by"
   public__profiles |o--o{ public__visitor_letters : "created_by"
   public__practices ||--o{ public__visitor_letters : "practice_id"
+  public__tournaments |o--o{ public__visitor_letters : "tournament_id"
   public__profiles |o--o{ public__volunteer_shifts : "added_by"
   public__event_shifts |o--o{ public__volunteer_shifts : "shift_id"
   public__profiles ||--o{ public__volunteer_shifts : "user_id"
