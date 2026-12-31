@@ -19,8 +19,8 @@ The app is for adults. Players under 18 can't have an account.
   pronouns, USA Water Polo number, status and expiration date, emergency contact, medical notes, allergies, email
   preference and preferred cap numbers. Some of these are optional.
 - **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
-  pauses, credits, discount codes, payments and refunds, the agreements you accepted, whether coaches may charge your
-  saved card, your progress on the skills checklist, your playing status (active, taking a break or social-only), and
+  pauses, credits, discount codes, payments and refunds, the agreements you accepted, when you agreed that Tsunami can
+  charge your saved card, your progress on the skills checklist, your playing status (active, taking a break or social-only), and
   whether you want season notes and practice matches. Also the questions, comments and concerns you send the board with
   your name on them.
 - **What the club adds:** notes coaches write about you, notes they write on your skills checklist, and a log of changes

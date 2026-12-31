@@ -136,7 +136,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         drawCohortDays(settings, { act, radios }),
         blockedPanel(settings),
         safetyPanel(settings),
-        agreementsAdminPanel(agreements),
+        agreementsAdminPanel(agreements, settings),
         featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
         later((m) => m.comebackPractice(settings, act)),
         featureOn("tiers", settings) ? tiersPanel(tiers) : null,

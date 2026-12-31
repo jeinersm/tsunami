@@ -211,4 +211,7 @@ rollback;
 -- ---- News players ask for (20270106236000) ----
 \ir db/club_news.sql
 
+-- ---- The payment agreement (20270107010000) ----
+\ir db/payment_agreement.sql
+
 \echo ALL DB TESTS PASSED

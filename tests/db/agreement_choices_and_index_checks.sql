@@ -13,7 +13,7 @@ select pg_temp.acct(:'TC', 'Theo', 'Earlier', null);
 delete from public.agreement_acceptances where user_id in (:'TA', :'TB', :'TC');
 insert into public.agreement_acceptances (user_id, agreement_id)
   select u, a.id from public.current_agreements a, unnest(array[:'TA', :'TB',
-    :'TC']::uuid[]) u where a.kind = 'code_of_conduct';
+    :'TC']::uuid[]) u where a.kind in ('code_of_conduct', 'payment');
 select id as uwn from public.current_agreements where kind = 'usa_water_polo' \gset
 select id as uwp from public.agreements where kind = 'usa_water_polo'
   and version = (select version - 1 from public.agreements where id = :'uwn') \gset

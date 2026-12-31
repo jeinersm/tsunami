@@ -257,13 +257,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Opening secure checkout… _(account-membership.js, tournaments.js)_
 - Coaches can write to say hello. _(account.js)_
 - Coaches won't write to you if you stop coming. _(account.js)_
+- Done. Tsunami can no longer charge your saved card. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
 - New password _(account.js)_
 - Notifications will say only "Practice update". _(account.js)_
 - Notifications will show the details. _(account.js)_
 - Password changed. _(account.js)_
-- Tsunami can charge your saved card if you come without signing up. _(account.js)_
-- Tsunami can no longer charge your saved card. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
 - Place added. You're in. _(after-practice.js)_
@@ -493,6 +492,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Questions before doing something
 
+- Take back your payment agreement? _(account.js)_
+- Take it back _(account.js)_
+- Tsunami won't charge your card when you come without signing up. _(account.js)_
+- We'll email you a link to pay instead. _(account.js)_
+- You'll need to agree again before you book another practice. _(account.js)_
 - Everyone who said they're in will stop seeing it. _(after-practice.js)_
 - Remove place _(after-practice.js)_
 - Remove …? _(after-practice.js, staff-view.js, tournaments.js)_

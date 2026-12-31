@@ -10,7 +10,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel. Once a session has started, **Add player** adds
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
-  they let Tsunami charge their card (Account page).
+  they agreed to it (the payment agreement, which new players accept when they join).
 - **Led by**, in a practice's form, puts a coach's or admin's short name on the card. Players with a spot
   also see the pool's notes (Setup, Pools).
 - **Season plan** (Coach tools, Practices; for coaches, on the Coach page): each month of a year with its tournaments,

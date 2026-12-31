@@ -16,7 +16,7 @@ begin
     profile_confirmed_at = coalesce(profile_confirmed_at, now())
   where id = new.id;
   insert into public.agreement_acceptances (user_id, agreement_id)
-    select new.id, id from public.current_agreements where kind = 'usa_water_polo' on conflict do nothing;
+    select new.id, id from public.current_agreements where kind in ('usa_water_polo', 'payment') on conflict do nothing;
   return null;
 end $$;
 create trigger zz_test_complete_profile after insert on public.profiles for each row execute function

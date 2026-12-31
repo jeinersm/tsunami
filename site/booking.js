@@ -12,6 +12,7 @@ import {
   leaveFor,
   missingAgreements,
   modal,
+  mustAgree,
   named,
   pausedNote,
   refuseIfPaused,
@@ -24,18 +25,7 @@ import {
   working,
 } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import {
-  add,
-  agreementName,
-  countWord,
-  F,
-  getAppCtx,
-  h,
-  money,
-  ms,
-  pacificDate,
-  requiredAgreement,
-} from "./view-helpers.js?v=__BUILD__";
+import { add, agreementName, countWord, F, getAppCtx, h, money, ms, pacificDate } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -550,7 +540,7 @@ function setupSteps() {
       done: !!S.me.profile_confirmed_at,
       button: () => toAccount("details", S.teamupLinked ? "Check" : "Fill in", "your details"),
     },
-    ...S.agreements.filter(requiredAgreement).map((a) => ({
+    ...S.agreements.filter(mustAgree).map((a) => ({
       section: "agreements",
       name: "Agree to the " + agreementName(a),
       done: !missing.includes(a),

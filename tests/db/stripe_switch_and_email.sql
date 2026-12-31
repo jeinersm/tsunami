@@ -127,6 +127,8 @@ select pg_temp.chk('live switch: staff-added credit stays and credit spent on a 
 select pg_temp.chk('live switch: nobody keeps a test-mode Stripe customer or saved-card flag; accounts and details'
     ' stay',
   not exists (select 1 from public.profiles where stripe_customer_id is not null or card_charge_ok_at is not null)
+  and not exists (select 1 from public.agreement_acceptances x join public.agreements a on a.id = x.agreement_id
+    where a.kind = 'payment')
   and (select email = 'tess.tester@x.com' and first_name = 'Tess' from public.profiles where id = :'CT')
   and (:'done'::jsonb -> 'kept' ->> 'accounts')::int = (select count(*) from public.profiles));
 select pg_temp.chk('live switch: Complimentary memberships and coach-granted practices stay',

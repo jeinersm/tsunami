@@ -93,6 +93,19 @@ Practices
   come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
 - Coaches can add or charge someone after a practice has happened.
+- Payment agreement (James, Dec 31; built in 20270107010000): players agree when they join to sign up and pay for what they
+  come to, and that Tsunami can charge their saved card for what they owe if they come without signing up. It is a versioned
+  agreement, so the app keeps who agreed, when and to which words, and its published text can't be edited, only replaced by
+  a new version. New players must agree before their second booking. Current players can agree on their Account page if
+  they like, and nothing waits for it (James, Dec 31: "Current players I don't want to force to do this right away"), until
+  the day an admin sets in Setup, Agreements (`settings.payment_agreement_all_from`, empty for now). A current player had
+  an account before the agreement came out, is connected to their TeamUp record, or was marked as not a new player on the
+  Members page. Someone who turned on the setting it replaced keeps it, and can turn it off. When agreeing is required, it
+  only holds up the next booking or tournament: spots and waitlist places stay, and players can still cancel, pay and be
+  checked in or added as a walk-in. Nobody's card is charged this way until they agree, and an admin still presses the
+  button each time. Without a saved card, or without
+  agreeing, they get an email with a link to pay. A player can take the agreement back on their Account page (card network
+  rules). A new player then needs to agree again before the next booking.
 
 Discount codes (replace TeamUp's board and hardship 50% codes)
 - Hidden codes. A player saves their code once, on their Account page, and it is used for whatever it covers while it
@@ -105,8 +118,8 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 - Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
 
 Agreements and profile
-- Required before booking (a first spot is the exception, see Practices): the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
-  optional. COVID and vaccine waivers retired.
+- Required before booking (a first spot is the exception, see Practices): the code of conduct, the
+  payment agreement and a USA Water Polo / liability waiver, all versioned. Privacy policy optional. COVID and vaccine waivers retired.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
   Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
   still open; the USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).

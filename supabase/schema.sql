@@ -158,7 +158,9 @@ begin
   select * into a from public.current_agreements where id = p_agreement;
   if not found then raise exception 'That is not the current version. Reload the page.'; end if;
   if cardinality(a.trial_statements) > 0 then
-    if p_on_trial is null then raise exception 'Choose whether you have a USA Water Polo membership or a trial.'; end if;
+    if p_on_trial is null then
+      raise exception 'Choose whether you have a USA Water Polo membership or a trial.';
+    end if;
     choice := p_on_trial;
     st := case when p_on_trial then a.trial_statements else a.statements end;
   else
@@ -168,7 +170,11 @@ begin
      and not (array(select generate_series(1, cardinality(st))) <@ coalesce(p_checked, '{}')) then
     raise exception 'Tick each statement to accept.';
   end if;
-  insert into public.agreement_acceptances (user_id, agreement_id, on_trial) values (auth.uid(), a.id, choice) on conflict do nothing;
+  insert into public.agreement_acceptances (user_id, agreement_id, on_trial) values (auth.uid(), a.id, choice)
+    on conflict do nothing;
+  if a.kind = 'payment' then
+    update public.profiles set card_charge_ok_at = now() where id = auth.uid() and (found or card_charge_ok_at is null);
+  end if;
   if a.kind = 'code_of_conduct' then
     update public.profiles set code_of_conduct_at = coalesce(code_of_conduct_at, now()) where id = auth.uid();
   end if;
@@ -2358,7 +2364,7 @@ COMMENT ON COLUMN public.profiles.profile_confirmed_at IS 'When the player last 
 -- Name: COLUMN profiles.card_charge_ok_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.card_charge_ok_at IS 'When the player allowed coaches to charge their saved card for sessions a coach adds them to. Null: not allowed.';
+COMMENT ON COLUMN public.profiles.card_charge_ok_at IS 'When the player agreed that Tsunami can charge their saved card for what they come to without signing up: by the payment agreement, or before it by the setting it replaced. Null: not agreed, or taken back.';
 
 --
 -- Name: COLUMN profiles.closed_at; Type: COMMENT; Schema: public; Owner: -
@@ -2969,6 +2975,8 @@ begin
     delete from public.money_checks; get diagnostics n = row_count; gone := gone || jsonb_build_object('money_checks',
       n);
 
+    delete from public.agreement_acceptances x using public.agreements a
+      where a.id = x.agreement_id and a.kind = 'payment';
     update public.profiles set stripe_customer_id = null, card_charge_ok_at = null
     where stripe_customer_id is not null or card_charge_ok_at is not null;
     get diagnostics reset = row_count;
@@ -3956,6 +3964,11 @@ CREATE FUNCTION public.coach_edit_agreement(p_agreement uuid, p_title text, p_bo
     AS $$
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  -- What someone agreed to about their card stays exactly as they read it.
+  if exists (select 1 from public.agreements where id = p_agreement and kind = 'payment') then
+    raise exception 'The payment agreement can''t be edited, because players agreed to these exact words. '
+    'Publish a new version instead.';
+  end if;
   update public.agreements set title = coalesce(nullif(trim(p_title), ''), title), body = coalesce(p_body, ''),
     url = nullif(trim(coalesce(p_url, '')), '')
   where id = p_agreement;
@@ -5230,7 +5243,7 @@ CREATE TABLE public.agreements (
     trial_statements text[] DEFAULT '{}'::text[] NOT NULL,
     counts_from integer NOT NULL,
     CONSTRAINT agreements_counts_from_check CHECK (((counts_from >= 1) AND (counts_from <= version))),
-    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text]))),
+    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text, 'payment'::text]))),
     CONSTRAINT agreements_trial_statements_check CHECK (((cardinality(trial_statements) = 0) OR ((kind = 'usa_water_polo'::text) AND (cardinality(statements) > 0)))),
     CONSTRAINT agreements_url_https CHECK (((url IS NULL) OR (url ~* '^https://[^[:space:]]+$'::text))),
     CONSTRAINT agreements_version_check CHECK ((version > 0))
@@ -5284,6 +5297,7 @@ begin
           coalesce(nullif(trim(p_title), ''), case p_kind when 'privacy' then 'Privacy policy'
                                                           when 'team_culture_pledge' then 'Team culture pledge'
                                                           when 'usa_water_polo' then 'USA Water Polo membership'
+                                                          when 'payment' then 'Payment agreement'
                                                           else 'Team code of conduct' end),
           coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, tst,
           case when coalesce(p_ask_again, true) or prev.id is null then v else prev.counts_from end, auth.uid())
@@ -10864,6 +10878,7 @@ begin
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
+  if missing = 'payment' then return 'Agree to the payment agreement on your Account page first.'; end if;
   missing := public.profile_problem(p_user);
   if missing is not null then return missing; end if;
   -- An admin's invite gets a new player into that practice past the drop-in limit.
@@ -11109,6 +11124,26 @@ begin
   perform public.log_action(p_actor, 'card_charged', s.user_id, s.practice_id,
     'Charged ' || public.person_name(s.user_id) || '''s saved card ' || coalesce(p_card, '') || ' '
     || public.fmt_money(p_amount) || ' for ' || public.session_label(s.practice_id), jsonb_build_object('signup_id', p_signup));
+end;
+$$;
+
+--
+-- Name: log_payment_agreement_setting(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.log_payment_agreement_setting() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare actor uuid := public.current_actor(); changes text;
+begin
+  if actor is null then return null; end if;
+  changes := public.describe_changes(to_jsonb(old), to_jsonb(new),
+    '{"payment_agreement_all_from": "current players must accept the payment agreement from"}');
+  if changes is not null then
+    perform public.log_action(actor, 'settings', null, null, 'Changed settings: ' || changes);
+  end if;
+  return null;
 end;
 $$;
 
@@ -11514,9 +11549,10 @@ CREATE FUNCTION public.missing_agreement(p_user uuid) RETURNS text
     SET search_path TO 'public'
     AS $$
   select a.kind from public.current_agreements a
-  where a.kind in ('code_of_conduct', 'usa_water_polo')
+  where a.kind in ('code_of_conduct', 'payment', 'usa_water_polo')
     and not exists (select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
                     where x.user_id = p_user and b.kind = a.kind and b.version between a.counts_from and a.version)
+    and (a.kind <> 'payment' or public.payment_agreement_required(p_user))
   order by a.kind limit 1;
 $$;
 
@@ -12061,6 +12097,17 @@ begin
       from public.membership_pauses z where z.user_id = me and z.created_by = me and z.removed_at is null
         and z.starts_on > (now() at time zone 'America/Los_Angeles')::date), '[]'));
 end;
+$$;
+
+--
+-- Name: my_payment_agreement_required(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_payment_agreement_required() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.payment_agreement_required((select auth.uid()));
 $$;
 
 --
@@ -13044,6 +13091,22 @@ CREATE FUNCTION public.pay_problem(p_signup uuid) RETURNS text
     AS $$
   select case when s.status = 'pending' then public.owed_problem(s.user_id) end
   from public.signups s where s.id = p_signup
+$$;
+
+--
+-- Name: payment_agreement_required(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_agreement_required(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce((select st.payment_agreement_all_from <= public.pacific_today() from public.settings st
+      where st.id = 1), false)
+    or not exists (select 1 from public.profiles p where p.id = p_user and (
+      p.new_player is false
+      or p.created_at < (select min(a.published_at) from public.agreements a where a.kind = 'payment')
+      or exists (select 1 from teamup.customers c where c.linked_user = p.id)));
 $$;
 
 --
@@ -16389,12 +16452,27 @@ CREATE FUNCTION public.set_card_charge_ok(p_ok boolean) RETURNS timestamp with t
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare t timestamptz;
+declare gone jsonb; had timestamptz;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
-  update public.profiles set card_charge_ok_at = case when p_ok then coalesce(card_charge_ok_at, now()) end
-    where id = auth.uid() returning card_charge_ok_at into t;
-  return t;
+  if p_ok then raise exception 'Reload the page, then agree to the payment agreement on your Account page.'; end if;
+  with taken as (
+    delete from public.agreement_acceptances x using public.agreements a
+    where a.id = x.agreement_id and a.kind = 'payment' and x.user_id = auth.uid()
+    returning a.version, x.accepted_at
+  )
+  select jsonb_agg(jsonb_build_object('version', version, 'accepted_at', accepted_at) order by version) into gone
+  from taken;
+  select card_charge_ok_at into had from public.profiles where id = auth.uid() for update;
+  update public.profiles set card_charge_ok_at = null where id = auth.uid();
+  if gone is null and had is not null then
+    gone := jsonb_build_array(jsonb_build_object('version', null, 'accepted_at', had));
+  end if;
+  if gone is not null then
+    perform public.log_action(auth.uid(), 'payment_agreement_withdrawn', auth.uid(), null,
+      public.person_name(auth.uid()) || ' took back the payment agreement', jsonb_build_object('agreed', gone));
+  end if;
+  return null;
 end;
 $$;
 
@@ -18374,6 +18452,7 @@ begin
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
+  if missing = 'payment' then return 'Agree to the payment agreement on your Account page first.'; end if;
   return public.profile_problem(p_user);
 end;
 $$;
@@ -22104,6 +22183,7 @@ CREATE TABLE public.settings (
     voting_comp_counts boolean DEFAULT true NOT NULL,
     voting_quorum_pct integer DEFAULT 40 NOT NULL,
     voting_notice_days integer DEFAULT 20 NOT NULL,
+    payment_agreement_all_from date,
     CONSTRAINT settings_auto_promote_hours_check CHECK ((auto_promote_hours >= 0)),
     CONSTRAINT settings_bookings_paused_note_check CHECK ((char_length(bookings_paused_note) <= 300)),
     CONSTRAINT settings_cap_tie_days_check CHECK (((cap_tie_days >= 0) AND (cap_tie_days <= 60))),
@@ -22333,6 +22413,12 @@ COMMENT ON COLUMN public.settings.voting_quorum_pct IS 'Voting members: percent 
 --
 
 COMMENT ON COLUMN public.settings.voting_notice_days IS 'Voting members: days before a meeting that members must be told about it. Only a reminder on the saved list.';
+
+--
+-- Name: COLUMN settings.payment_agreement_all_from; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.settings.payment_agreement_all_from IS 'From this day current players must accept the payment agreement before they book, as new players do. Null: they can choose.';
 
 --
 -- Name: attendances; Type: TABLE; Schema: teamup; Owner: -
@@ -25540,6 +25626,12 @@ CREATE TRIGGER log_cohort_settings AFTER UPDATE OF cohort_days, cohort_first_hou
 --
 
 CREATE TRIGGER log_comeback_settings AFTER UPDATE OF comeback_months, comeback_min_practices, comeback_repeat ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_comeback_settings();
+
+--
+-- Name: settings log_payment_agreement_setting; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER log_payment_agreement_setting AFTER UPDATE OF payment_agreement_all_from ON public.settings FOR EACH ROW EXECUTE FUNCTION public.log_payment_agreement_setting();
 
 --
 -- Name: practices log_practice_cohort; Type: TRIGGER; Schema: public; Owner: -
@@ -30938,6 +31030,13 @@ REVOKE ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amo
 GRANT ALL ON FUNCTION public.log_owed_charge(p_signup uuid, p_actor uuid, p_amount integer, p_card text) TO service_role;
 
 --
+-- Name: FUNCTION log_payment_agreement_setting(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.log_payment_agreement_setting() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_payment_agreement_setting() TO service_role;
+
+--
 -- Name: FUNCTION log_practice_cohort(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31214,6 +31313,14 @@ GRANT ALL ON FUNCTION public.my_pack() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_pause_options() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_pause_options() TO service_role;
 GRANT ALL ON FUNCTION public.my_pause_options() TO authenticated;
+
+--
+-- Name: FUNCTION my_payment_agreement_required(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_payment_agreement_required() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_payment_agreement_required() TO service_role;
+GRANT ALL ON FUNCTION public.my_payment_agreement_required() TO authenticated;
 
 --
 -- Name: FUNCTION my_plays(); Type: ACL; Schema: public; Owner: -
@@ -31532,6 +31639,13 @@ GRANT ALL ON FUNCTION public.paused_on(p_user uuid, p_at timestamp with time zon
 
 REVOKE ALL ON FUNCTION public.pay_problem(p_signup uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.pay_problem(p_signup uuid) TO service_role;
+
+--
+-- Name: FUNCTION payment_agreement_required(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.payment_agreement_required(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payment_agreement_required(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION person_name(p uuid); Type: ACL; Schema: public; Owner: -

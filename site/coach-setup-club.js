@@ -4,13 +4,20 @@ import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h, ms, requiredAgreement, shortDate } from "./view-helpers.js?v=__BUILD__";
 
-const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"], [
-  "usa_water_polo",
-  "USA Water Polo membership",
-], ["team_culture_pledge", "Team culture pledge"]];
+const AGREEMENT_KINDS = [
+  ["code_of_conduct", "Code of conduct"],
+  ["privacy", "Privacy policy"],
+  [
+    "usa_water_polo",
+    "USA Water Polo membership",
+  ],
+  ["payment", "Payment agreement"],
+  ["team_culture_pledge", "Team culture pledge"],
+];
 
 export function createSetupClub({ act, modal, pname }) {
-  function agreementsAdminPanel(agreements) {
+  function agreementsAdminPanel(agreements, settings) {
+    let payFrom = settings.payment_agreement_all_from || "";
     const form = (kind, a, fix) => {
       const usaw = kind === "usa_water_polo";
       const statements = (a && a.statements) || [], trial = (a && a.trial_statements) || [];
@@ -203,7 +210,8 @@ export function createSetupClub({ act, modal, pname }) {
             h(
               "span",
               { class: "row" },
-              a
+              // The database keeps the payment agreement's words as players agreed to them: only a new version changes them.
+              a && kind !== "payment"
                 ? h("button", {
                   class: "btn sm",
                   text: "Fix text",
@@ -219,6 +227,36 @@ export function createSetupClub({ act, modal, pname }) {
               }),
             ),
           );
+        }),
+      ),
+      h(
+        "label",
+        { class: "f" },
+        "Current players must accept the payment agreement from (blank = they can choose)",
+        h("input", {
+          id: "s_pay_from",
+          type: "date",
+          value: payFrom,
+          oninput: (e) => {
+            payFrom = e.target.value;
+          },
+        }),
+      ),
+      explain(
+        "New players must always accept it before they book again.",
+        "Current players are people who had an account before the payment agreement, or who came over from TeamUp. If someone from TeamUp is asked to accept it, open their page in Members and set them as not a new player.",
+      ),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save payment agreement day",
+          onclick: () =>
+            act(
+              () => q(sb.from("settings").update({ payment_agreement_all_from: payFrom || null }).eq("id", 1)),
+              "Saved.",
+            ),
         }),
       ),
     );
