@@ -568,8 +568,10 @@ export interface DbFunctions {
   signup_save_aid: Record<string, never>;
   signups_goalie_no_team: Record<string, never>;
   spots_taken: { p_practice: string | null; p_role: string | null };
+  staff_attendance_to_confirm: Record<string, never>;
   staff_check_in: { p_signup: string | null; p_here: boolean | null };
   staff_checkin_code: { p_practice: string | null };
+  staff_confirm_attendance: { p_practice: string | null; p_no_shows: string[] | null };
   staff_end_superlatives: Record<string, never>;
   staff_find_players: { p_query: string | null };
   staff_first_practice_players: { p_practice: string | null };
@@ -1203,8 +1205,10 @@ export interface DbFunctionReturns {
   signup_save_aid: unknown;
   signups_goalie_no_team: unknown;
   spots_taken: number | null;
+  staff_attendance_to_confirm: { practice_id: string | null; starts_at: string | null; missing: number | null; remind: boolean | null }[];
   staff_check_in: string | null;
   staff_checkin_code: string | null;
+  staff_confirm_attendance: null;
   staff_end_superlatives: null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
   staff_first_practice_players: { user_id: string | null }[];

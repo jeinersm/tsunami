@@ -77,6 +77,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270107090000_seventh_bug_hunt_fixes.sql` | Fixes from the seventh bug hunt: a photo shows on Meet the board only once one is added there (`board_members.show_photo`), newsletters stay out of Team news, and someone who joined through a first spot is checked in like everyone else after their first time. |
 | `20270107095000_ninth_bug_hunt_fixes.sql` | Fixes from the ninth bug hunt: a credit from the board can't pay for two bookings made at the same moment, and a card payment and account credit for one spot no longer block each other. |
 | `20270107110000_team_builder.sql` | Players' own positions and offers to look after a new player (`my_positions`, `save_my_positions`), and what Auto-balance needs to pair and mix people (`staff_team_hints`). |
+| `20270107120000_confirm_attendance.sql` | After practice someone confirms who came (`staff_confirm_attendance`), and the person who led it and the admins are reminded for a week (`staff_attendance_to_confirm`). `attendance_checks` keeps which practices are done. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

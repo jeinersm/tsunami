@@ -435,6 +435,15 @@
       return null;
     },
     coach_set_role: () => null,
+    staff_attendance_to_confirm: () => F.toConfirm || [],
+    staff_confirm_attendance: (a) => {
+      (F.log = F.log || []).push(["confirm", a]);
+      for (const r of (F.staffRoster || []).filter((x) => x.practice_id === a.p_practice && !x.checked_in_at)) {
+        r.no_show = a.p_no_shows.includes(r.signup_id);
+      }
+      F.toConfirm = (F.toConfirm || []).filter((x) => x.practice_id !== a.p_practice);
+      return null;
+    },
     coach_usaw_warnings: () => F.usawWarnings || [],
     // Like the database: only the sessions asked for.
     staff_roster: (a) => (F.staffRoster || []).filter((r) => !a.p_practices || a.p_practices.includes(r.practice_id)),
