@@ -101,6 +101,8 @@ header.top.pride-accent{
 .section-top.tournaments{--art:url("sections/high-tide.svg");--art-bg:var(--night);--art-ink:var(--white)}
 .section-top.team{--art:url("sections/the-current.svg");--art-bg:var(--current);--art-ink:var(--white)}
 .section-top.club{--art:url("sections/the-bridge.svg");--art-bg:var(--deep);--art-ink:var(--white)}
+.section-top.board-art{--art:url("sections/the-board.svg");--art-bg:var(--swell);--art-ink:var(--deep)}
+.section-top.guide-art{--art:url("sections/new-player.svg");--art-bg:var(--deep);--art-ink:var(--white)}
 .lane{display:flex;align-items:center}
 .lane::after{content:"";flex:1;height:6px;margin-inline-start:var(--sp-5);background:repeating-linear-gradient(90deg,var(--wave) 0 12px,transparent 12px 15px,var(--buoy) 15px 27px,transparent 27px 30px)}
 .brand small{display:block;font:500 var(--fs-2)/1.2 var(--body);color:var(--head-muted);margin-top:var(--sp-1)}

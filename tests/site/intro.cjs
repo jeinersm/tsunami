@@ -62,6 +62,20 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   );
   await done(t);
 
+  const all = fixtures({ hist: came(0) });
+  all.tables.settings[0].features = { club_events: true, board_page: true };
+  t = await page(browser, base, all, "#intro");
+  await t.p.locator("#intro-page").waitFor();
+  const cards = await t.p.locator("#app .play-link").evaluateAll((links) =>
+    links.map((el) => [el.getAttribute("href"), getComputedStyle(el, "::after").backgroundImage])
+  );
+  ok(
+    cards.length === 6 && new Set(cards.map(([, art]) => art)).size === 6 &&
+      cards.every(([, art]) => /sections\/.+\.svg/.test(art)),
+    "intro: on the page every card has a drawing of its own",
+  );
+  await done(t);
+
   const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
   const name = /APP_NAME = "([^"]+)"/.exec(read("app-state.js"))[1],
     manifest = JSON.parse(read("manifest.webmanifest"));
@@ -75,7 +89,7 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   );
   const drawings = read("styles.css").match(/sections\/[\w-]+\.svg/g);
   ok(
-    drawings.length === 5 && drawings.every((file) => fs.existsSync(path.join(SITE, file))),
+    drawings.length === 7 && drawings.every((file) => fs.existsSync(path.join(SITE, file))),
     "names: every section has its drawing",
   );
 }

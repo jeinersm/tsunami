@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 720 110" aria-hidden="true">
+  <path d="M60 78Q250 -46 468 40" fill="none" stroke="#a4d0bf" stroke-width="6" stroke-linecap="round"
+    stroke-dasharray="2 18" />
+  <path d="M-40 74q60 -18 120 0t120 0t120 0t120 0t120 0t120 0t120 0V110H-40Z" fill="#6aaa92" />
+  <g transform="rotate(-24 540 50)">
+    <circle cx="540" cy="50" r="36" fill="#f0cb4b" />
+    <path d="M505 42q35 -12 70 0v16q-35 12 -70 0Z" fill="#6aaa92" />
+    <path d="M505 42q35 -12 70 0M505 58q35 12 70 0M528 38v24M552 38v24M540 14v22M540 64v22" fill="none" stroke="#1e3a2f"
+      stroke-width="3" />
+    <circle cx="540" cy="50" r="36" fill="none" stroke="#1e3a2f" stroke-width="3" />
+  </g>
+  <path d="M480 60q-14 -8 -14 -24M600 60q14 -8 14 -24M462 70q-22 -4 -28 -20M618 70q22 -4 28 -20" fill="none"
+    stroke="#ffffff" stroke-width="6" stroke-linecap="round" />
+  <path d="M0 86q50 -20 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V110H0Z" fill="#436e5b" />
+  <path d="M-70 101q60 -10 120 0t120 0t120 0t120 0t120 0t120 0t120 0V110H-70Z" fill="#a4d0bf" />
+</svg>
