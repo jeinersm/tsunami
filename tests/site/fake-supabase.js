@@ -312,6 +312,11 @@
       Object.assign(s, { status: "confirmed", paid_via: "membership" }, F.openSpot);
       return s;
     },
+    set_my_news: ({ p_topic, p_on }) => {
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      me.news_about = (me.news_about || []).filter((x) => x !== p_topic).concat(p_on ? [p_topic] : []);
+      return null;
+    },
     set_my_practice_reminder: ({ p_hours }) => {
       F.tables.profiles.find((x) => x.id === F.signInAs).practice_reminder_hours = p_hours;
       return null;

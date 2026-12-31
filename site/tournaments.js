@@ -3,6 +3,7 @@
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
 import { boardingPass, firstGamesForm, readFirstGames } from "./boarding-pass.js?v=__BUILD__";
 import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -552,7 +553,7 @@ function myAnswer(tournament, act) {
     : status === "waitlist"
     ? "You're number " + tournament.my_place + " on the " + role + " waitlist."
     : answer === "maybe" && early
-    ? "You're interested. Come back to answer In once a coach opens spots."
+    ? "You're interested. We'll tell you when spots open."
     : answer === "maybe"
     ? (individual
       ? "You answered Maybe. Answer In to wait for a team assignment or join the waitlist."
@@ -788,6 +789,7 @@ export function tournamentsPage(tournaments, act) {
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Tournaments" }),
+    S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
     S.me?.cap_numbers?.length
       ? h(
         "div",

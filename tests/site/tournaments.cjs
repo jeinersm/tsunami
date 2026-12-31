@@ -135,12 +135,13 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     march1,
   );
   const early = soon.p.getByRole("group", { name: "Your answer for Spring Open" });
+  await early.getByRole("button", { name: "I'm interested" }).waitFor();
   ok(
     (await early.getByRole("button").allInnerTexts()).join() === "I'm interested,Out",
     "tournaments: before the details are set, a player can only say whether they're interested",
   );
   await early.getByRole("button", { name: "I'm interested" }).click();
-  await soon.p.getByText("You're interested. Come back to answer In once a coach opens spots.").waitFor();
+  await soon.p.getByText("You're interested. We'll tell you when spots open.").waitFor();
   ok(
     soon.calls.find((c) => c.name === "answer_tournament").values.p_answer === "maybe" &&
       await early.getByRole("button", { name: "I'm interested" }).getAttribute("aria-pressed") === "true",

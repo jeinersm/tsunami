@@ -201,6 +201,7 @@ public.set_my_discount_code(text) | authenticated | own
 public.set_pronouns_shown(boolean) | authenticated | own
 # What the caller may see on rosters; the practice_roster view runs it as the caller.
 public.roster_access() | authenticated | coach,own
+public.set_my_news(text,boolean) | authenticated | own
 public.set_my_practice_reminder(integer) | authenticated | own
 public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own

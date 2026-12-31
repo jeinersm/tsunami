@@ -64,6 +64,13 @@ Practices
   public schedule show them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
   a spot in. It is a phone alert if theirs are on, otherwise an email.
+- Club news (James, Dec 30; built in 20270106236000): players can ask to hear about tournaments (a new one, or spots
+  opening), club events, and schedule changes. All three start off, and are changed on Account, or on the Tournaments and
+  Club events pages. Schedule changes are practices added, canceled or moved, but not another week of the usual schedule
+  (the same pool and time a week before or after). A message goes out once nothing has changed for 15 minutes (an hour at
+  most), between 9 AM and 9 PM Pacific, with everything in one. Players aren't told about a practice they can't join, or
+  one where they have a spot, because that has its own message. Anyone who said they're interested in a tournament hears
+  when its spots open, whatever they chose here.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:

@@ -26,6 +26,7 @@ erDiagram
   public__club_alerts
   public__club_compliance
   public__club_events
+  public__club_news
   public__coach_charge_attempts
   public__coach_refund_attempts
   public__comeback_practices
@@ -138,6 +139,9 @@ erDiagram
   public__profiles |o--o{ public__club_compliance : "person_id"
   public__profiles |o--o{ public__club_compliance : "updated_by"
   public__profiles |o--o{ public__club_events : "created_by"
+  public__club_events |o--o{ public__club_news : "event_id"
+  public__practices |o--o{ public__club_news : "practice_id"
+  public__tournaments |o--o{ public__club_news : "tournament_id"
   public__profiles ||--o{ public__coach_charge_attempts : "actor"
   public__signups ||--o{ public__coach_charge_attempts : "signup_id"
   public__profiles ||--o{ public__coach_refund_attempts : "actor_id"
