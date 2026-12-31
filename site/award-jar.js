@@ -1,7 +1,7 @@
 // @ts-check
 // The award jar (#award-jar): players write down things that deserve an award all year. Admins can read the notes at any
 // time, and coaches in December and January, to choose the season superlatives. An admin switches this on in Setup, Features
-// (20270105016000_award_jar.sql).
+// (20270105016000_award_jar.sql, 20270105019000_award_jar_history.sql).
 import { ask, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h } from "./view-helpers.js?v=__BUILD__";
@@ -74,6 +74,16 @@ export function jarNotes({ season, notes }, act, onUse = null) {
   );
 }
 
+// Notes from an earlier year, folded away.
+function pastNotes(title, notes, act) {
+  return h(
+    "details",
+    { class: "past-notes", "data-k": "jar:" + title },
+    h("summary", { text: title }),
+    h("div", { class: "list" }, notes.map((n) => noteRow(n, act))),
+  );
+}
+
 // What someone typed, kept while the page redraws around a save.
 let draft = { note: "", title: "" };
 addEventListener("hashchange", () => {
@@ -126,11 +136,15 @@ export function awardJarPage(feed, act) {
   const empty = (text) => h("div", { class: "empty", text });
   if (!feed) return [...top, empty("The award jar isn't open right now.")];
   if (!feed.can_add) return [...top, empty("This opens after your first practice.")];
+  const mine = feed.mine.filter((n) => n.season === feed.season);
+  const myYears = [...new Set(feed.mine.map((n) => n.season))].filter((y) => y !== feed.season).sort((a, b) => b - a);
+  const seasons = isStaff() ? feed.seasons || [] : [];
+  const past = seasons.filter((s) => s.season < feed.reading);
   return [
     ...top,
     ...explain(
       "When something at practice deserves an award, write it down here.",
-      "The notes are used to pick the end-of-year awards, and are shown without your name. You can remove your notes at any time. All notes from the year are deleted after January 31.",
+      "The notes are used to pick the end-of-year awards, and are shown without your name. You can remove your notes at any time. Notes from past years are kept.",
     ),
     form(act),
     feed.mine.length
@@ -138,12 +152,21 @@ export function awardJarPage(feed, act) {
         "section",
         { class: "panel", id: "my-jar-notes" },
         h("h3", { text: "Your notes" }),
-        h("div", { class: "list" }, feed.mine.map((n) => noteRow(n, act))),
+        mine.length ? h("div", { class: "list" }, mine.map((n) => noteRow(n, act))) : null,
+        myYears.map((y) => pastNotes("Your notes from " + y, feed.mine.filter((n) => n.season === y), act)),
       )
       : null,
-    ...(isStaff() ? feed.seasons || [] : []).map((s) => jarNotes(s, act)),
+    ...seasons.filter((s) => s.season >= feed.reading).map((s) => jarNotes(s, act)),
     feed.seasons && isStaff() && featureOn("superlatives", S.settings)
       ? h("div", { class: "row" }, h("a", { class: "btn", href: "#superlatives", text: "Choose the awards" }))
+      : null,
+    past.length
+      ? h(
+        "section",
+        { class: "panel jar-notes", id: "jar-history" },
+        h("h3", { text: "Past years" }),
+        past.map((s) => pastNotes("Players' notes from " + s.season, s.notes, act)),
+      )
       : null,
   ].filter(Boolean);
 }

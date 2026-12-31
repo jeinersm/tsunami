@@ -144,4 +144,6 @@ rollback;
 
 \ir db/award_jar.sql
 
+\ir db/award_jar_history.sql
+
 \echo ALL DB TESTS PASSED
