@@ -188,6 +188,9 @@
 \i supabase/migrations/20270107010000_payment_agreement.sql
 \i supabase/migrations/20270107020000_say_board_and_pdc.sql
 \i supabase/migrations/20270107030000_meet_the_board.sql
+\i supabase/migrations/20270107040000_past_practice_plans.sql
+\i supabase/migrations/20270107050000_player_pictures.sql
+\i supabase/migrations/20270107055000_board_invites.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,

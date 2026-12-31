@@ -12,8 +12,6 @@ import {
   full,
   hasTeams,
   heldNeedsPay,
-  hue,
-  initials,
   isAdmin,
   isCoachOnly,
   isEvent,
@@ -24,6 +22,7 @@ import {
   lateOpen,
   named,
   opensFor,
+  picture,
   problemOf,
   rel,
   roleName,
@@ -642,7 +641,12 @@ function rosterBlock(p, b) {
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
+      h(
+        "span",
+        { class: "who" },
+        picture(x.user_id, x.display_name, "av"),
+        h("span", { text: name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
+      ),
       h("span", { text: detail }),
     );
   };
@@ -725,13 +729,7 @@ export function card(p) {
         ? h(
           "span",
           { class: "avs" },
-          going.slice(0, 3).map((x) =>
-            h("span", {
-              class: "av",
-              style: "background:" + hue(x.user_id || x.display_name),
-              text: initials(x.display_name),
-            })
-          ),
+          going.slice(0, 3).map((x) => picture(x.user_id, x.display_name, "av tiny")),
         )
         : null,
       h("span", { text: S.bookingErrors?.counts ? "Count unavailable" : b.total ? b.total + " going" : "No one yet" }),

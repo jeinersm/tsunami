@@ -155,6 +155,11 @@ Migration from TeamUp
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
   practice started.
+- **Past practice plans** (`past_practice_plans`; James, Dec 31 2026): once a practice is over, whoever can see plays can
+  search its plan. It has the skills, sets, drills, plays, planned minutes and the note for players. It leaves out the
+  pool's notes, who led it, who came and how long each part took. Canceled practices aren't listed. Nothing deletes a
+  plan. It keeps only the ids of its parts, so an old plan shows each drill, skill and play as it is now, and a play that
+  was removed from the playbook leaves it.
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
@@ -207,11 +212,25 @@ Migration from TeamUp
   member's name, as on rosters, and role. The photo, pronouns and email show only if that person chose to, or an admin
   confirms that they agreed (`check_board_card`). Pronouns come from their details, so a change there shows at once. While
   the switch is off, only admins and the people on the page see it. Blocked players and signed-out visitors never do.
-  - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. Taking someone off the page or
-    closing their account deletes it in the same step. The encrypted nightly backups keep a copy for up to 90 days.
+  - Taking someone off the page deletes a photo an admin added for them. A photo they added themselves stays on their
+    account.
   - Someone on the board also sees and edits their own card on their Account page.
   - Players who have been to fewer than five practices also see the board's faces on Practices.
+  - An admin can add someone who has no account yet (`admin_save_board_invite`). The card shows their name, role and a
+    drawn avatar. It connects by itself when someone joins and confirms the email the admin entered, and then uses that
+    account's name. Only admins can see that email.
   - The page doesn't give anyone access: roles in the app are set under Members.
+- **Pictures of players** (`player_pictures`, `set_my_avatar`, `save_photo`): everyone has a drawn avatar, a swimmer or a
+  sea creature in a water polo cap. It comes from their account ID, which is random, until they shuffle or pick their own.
+  A random swimmer never gets a real skin tone, and nothing is guessed from a name or profile.
+  - A photo is optional and never replaces the avatar: both show wherever there's room, and the smallest circles show only
+    the avatar.
+  - Only people who can see someone's name on a roster or on Meet the board can see their picture. Signed-out visitors
+    never do.
+  - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. The browser
+    redraws it as a small square, which drops the location and other details in the file.
+  - A player can remove their photo, an admin can take it down (Members), and closing the account deletes it. The
+    encrypted nightly backups keep a copy for up to 90 days.
 - **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,
   write down what deserves an award, with an award name if they have one, up to 30 notes a year. Admins can read and
   remove the year's notes at any time (James, Dec 30), and coaches from December 1 through January 31, Pacific time.

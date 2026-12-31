@@ -117,7 +117,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await answers.p.getByText("You're number 1 on the goalie waitlist.").waitFor();
   await answers.p.getByText("Who's in (2)").click();
   ok(
-    await answers.p.getByText("Field: Ana A.").isVisible() &&
+    await answers.p.locator(".who-in", { hasText: "Field" }).getByText("Ana A.").isVisible() &&
       await answers.p.getByRole("button", { name: /edit|add|remove|sort|publish/i }).count() === 0,
     "tournaments: a full position leads to the waitlist, and players see who has a spot",
   );
@@ -173,7 +173,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await late.p.getByText("You're on Team B.").waitFor();
   await late.p.getByText("Who's in (2)").click();
   ok(
-    await late.p.getByText("Team A: Ana A.").isVisible() &&
+    await late.p.locator(".who-in", { hasText: "Team A" }).getByText("Ana A.").isVisible() &&
       await late.p.getByRole("button", { name: "Out" }).count() === 1 &&
       await late.p.getByRole("button", { name: "Maybe" }).count() === 0,
     "tournaments: published teams show, and after the reply date the only answer left is Out, for a player who is In",

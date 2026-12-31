@@ -61,11 +61,22 @@ export async function readPlan(practice, settings, summaries) {
   times = marked;
   return { plays, planPractice, settings: saved };
 }
+// my_plays has a plan until a day after its practice. After that it is in past-plans.js.
+const archived = () =>
+  h("a", { class: "link", href: "#past-plans/" + S.planId, text: "Look for its plan in Past practice plans" });
 export function planPage(act) {
   const p = S.planPractice, data = S.plays, session = data.sessions?.[p?.id];
   const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
   if (!p) {
-    return [back, h("div", { class: "empty", text: "That session isn't in the list anymore. Pick another one." })];
+    return [
+      back,
+      h(
+        "div",
+        { class: "empty" },
+        "That session isn't in the list anymore. ",
+        featureOn("practice_plans") && archived(),
+      ),
+    ];
   }
   const skills = session?.skills || [], plays = playsOf(data, p);
   const items = (session?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean);
@@ -92,7 +103,14 @@ export function planPage(act) {
         onclick: () => choosePlan(p, act),
       })
       : null,
-    empty ? h("div", { class: "empty", text: "No plan for this practice yet." }) : null,
+    !empty ? null : isPast(p) && !p.cancelled && featureOn("practice_plans")
+      ? h(
+        "div",
+        { class: "empty" },
+        "This practice is over. ",
+        archived(),
+      )
+      : h("div", { class: "empty", text: "No plan for this practice yet." }),
     session?.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), session.note) : null,
     planned ? h("p", { class: "sub", id: "plan-minutes", text: plural(planned, "minute") + " planned" }) : null,
     skills.length
@@ -460,6 +478,10 @@ export async function choosePlan(p, act) {
     copied,
     types?.el,
     h("label", { class: "f" }, "Note for players", note),
+    h("p", {
+      class: "muted",
+      text: "Players can find this plan later in Past practice plans, so leave names out of the note.",
+    }),
     focus.el,
     sets.el,
     data.plays.length

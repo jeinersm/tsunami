@@ -67,6 +67,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.
+- **Past practice plans** (Training): players who have been to a practice can search the plans of practices that are over,
+  by word, by skill, play or drill, and by month. Keep names out of the note for players, because it stays there.
 - **How long it took**, on the plan page once practice has started: tap 5 minutes more or less for each part, or mark it
   skipped, then save. The next time you copy that plan, it starts with those times and names what was skipped.
 - **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
@@ -123,6 +125,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   look over the winners and share the ones you choose.
 - **Meet the board** (account menu; off until an admin turns it on): add board members, set their role and order, and add a
   photo, pronouns and email for anyone who agreed. Each person on the page can also fill in their own card.
+  Someone who hasn't joined yet can have a card too: enter the email they'll join with, and it connects by itself.
+- **Player photos** (Members, then a player's page; admins): **Remove photo** takes down a photo. Their avatar stays.
 - **Award jar** (account menu; off until an admin turns it on): read the notes players wrote during the year.
   Notes from past years are kept, and admins can look back at them.
   Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.

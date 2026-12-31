@@ -215,5 +215,10 @@ rollback;
 \ir db/payment_agreement.sql
 -- ---- Meet the board (20270107030000) ----
 \ir db/meet_the_board.sql
+\ir db/player_pictures.sql
+\ir db/board_invites.sql
+
+-- ---- Past practice plans (20270107040000) ----
+\ir db/past_practice_plans.sql
 
 \echo ALL DB TESTS PASSED
