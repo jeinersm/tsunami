@@ -53,9 +53,12 @@ const FIXED = [
   "font:800 min(28vw,120px)/1 var(--body)", // the clock in a guided workout, read from the floor
 ];
 
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const rgb = (hex) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 function light(hex) {
-  const [r, g, b] = rgb(hex).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const [r, g, b] = rgb(hex).map((
+    c,
+  ) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 function contrast(a, b) {
@@ -68,27 +71,55 @@ function isBlue(hex) {
   return max - min > 0.12 && b === max && b - g > 0.02;
 }
 const names = (block) =>
-  Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
+  Object.fromEntries(
+    [...block.matchAll(/--([a-z0-9-]+):(#[0-9a-f]{6})\b/gi)].map((
+      m,
+    ) => [m[1], m[2]]),
+  );
 
 function paletteChecks(site) {
-  const css = fs.readFileSync(path.join(site, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = fs.readFileSync(path.join(site, "styles.css"), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
   const from = css.indexOf(":root,"), rest = css.indexOf("*{box-sizing");
   const top = css.slice(from, rest), gateBlock = /\.gate[^{]*\{([^}]*)\}/g;
-  const roots = [...top.replace(gateBlock, "").matchAll(/(?::root|\[data-theme)[^{]*\{([^}]*)\}/g)].map((m) => m[1]);
-  const day = names(roots[0]), night = { ...day, ...names(roots[1]) }, sun = { ...day, ...names(roots[3] || "") };
+  const roots = [
+    ...top.replace(gateBlock, "").matchAll(
+      /(?::root|\[data-theme)[^{]*\{([^}]*)\}/g,
+    ),
+  ].map((m) => m[1]);
+  const day = names(roots[0]),
+    night = { ...day, ...names(roots[1]) },
+    sun = { ...day, ...names(roots[3] || "") };
   // Golden Gate mode changes some of the names on Olympic Club days.
   const gates = [...top.matchAll(gateBlock)].map((m) => m[1]);
-  const gate = { ...day, ...names(gates[0]) }, gateNight = { ...night, ...names(gates[0]), ...names(gates[1]) };
+  const gate = { ...day, ...names(gates[0]) },
+    gateNight = { ...night, ...names(gates[0]), ...names(gates[1]) };
   const out = [];
-  const check = (bad, label) => out.push([!bad.length, label + (bad.length ? ": " + bad.join(", ") : "")]);
+  const check = (bad, label) =>
+    out.push([!bad.length, label + (bad.length ? ": " + bad.join(", ") : "")]);
 
   check(
-    [...new Set(css.slice(rest).match(/#[0-9a-f]{3,8}\b(?=[^{}]*\})|(?:rgb|hsl)a?\((?!0 0 0)[^)]*\)/gi) || [])],
+    [
+      ...new Set(
+        css.slice(rest).match(
+          /#[0-9a-f]{3,8}\b(?=[^{}]*\})|(?:rgb|hsl)a?\((?!0 0 0)[^)]*\)/gi,
+        ) || [],
+      ),
+    ],
     "colours: every one is a name from the top of styles.css (shadows aside)",
   );
-  check(roots.length === 4 && roots[1].trim() === roots[2].trim() ? [] : ["they differ"], "colours: one dark mode");
   check(
-    gates.length === 3 && gates[1].trim() === gates[2].trim() ? [] : ["they differ"],
+    roots.length === 4 && roots[1].trim() === roots[2].trim()
+      ? []
+      : ["they differ"],
+    "colours: one dark mode",
+  );
+  check(
+    gates.length === 3 && gates[1].trim() === gates[2].trim()
+      ? []
+      : ["they differ"],
     "colours: one dark mode in Golden Gate mode too",
   );
   for (
@@ -105,18 +136,28 @@ function paletteChecks(site) {
         backs.filter((b) => !(contrast(c[a], c[b]) >= least))
           .map((b) => a + " on " + b + " " + contrast(c[a], c[b]).toFixed(2))
       );
-    check(weak(TEXT, textMin), `colours: text and all three button styles have ${textMin}:1 contrast in ${mode} mode`);
-    check(weak(SHAPES, shapeMin), `colours: buttons, bars and focus rings stand out ${shapeMin}:1 in ${mode} mode`);
+    check(
+      weak(TEXT, textMin),
+      `colours: text and all three button styles have ${textMin}:1 contrast in ${mode} mode`,
+    );
+    check(
+      weak(SHAPES, shapeMin),
+      `colours: buttons, bars and focus rings stand out ${shapeMin}:1 in ${mode} mode`,
+    );
   }
   const rules = css.slice(rest);
-  const seasonal = ["seasonal.css", "home-training.css"].map((f) => fs.readFileSync(path.join(site, f), "utf8")).join(
+  const seasonal = ["seasonal.css", "home-training.css"].map((f) =>
+    fs.readFileSync(path.join(site, f), "utf8")
+  ).join(
     "",
   )
     .replace(/\/\*[\s\S]*?\*\//g, "");
   check(
     [...(rules + seasonal).matchAll(
       /(?:^|[;{\s])((?:font-size|font|border-radius|(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z]+)?):[^;}]+)/g,
-    )].map((m) => m[1].trim()).filter((d) => /\d(?:px|r?em|%)/.test(d.replace(/\/\d+px/, "")) && !FIXED.includes(d)),
+    )].map((m) => m[1].trim()).filter((d) =>
+      /\d(?:px|r?em|%)/.test(d.replace(/\/\d+px/, "")) && !FIXED.includes(d)
+    ),
     "sizes: every text size, padding, margin, gap and corner in styles.css is a named step",
   );
   check(
@@ -126,7 +167,9 @@ function paletteChecks(site) {
     "sizes: every step used in styles.css exists",
   );
   // Inline styles are only for what the code works out as it runs, such as the width of a bar.
-  const inline = fs.readdirSync(site).filter((f) => /\.(js|html)$/.test(f) && f !== "debug.js").flatMap((f) =>
+  const inline = fs.readdirSync(site).filter((f) =>
+    /\.(js|html)$/.test(f) && f !== "debug.js"
+  ).flatMap((f) =>
     (fs.readFileSync(path.join(site, f), "utf8").match(
       /\bstyle: *(?:"[^"]*"(?! *\+)|(?![ "]).+)|<[^>]*\sstyle="[^"]*"|\.style\.(?!left|top)\w+ *=.*/g,
     ) ||
@@ -134,18 +177,31 @@ function paletteChecks(site) {
   );
   check(inline, "sizes: no inline style that could be a class");
   // Initials circles take a colour from the person's account id, so the scenarios (fixed ids) never see most of them.
-  const list = (/const hues = \[([^\]]+)\]/.exec(fs.readFileSync(path.join(site, "app-state.js"), "utf8")) || [])[1];
+  const list = (/const hues = \[([^\]]+)\]/.exec(
+    fs.readFileSync(path.join(site, "app-state.js"), "utf8"),
+  ) || [])[1];
   const hues = (list || "").match(/#[0-9a-f]{6}/gi) || [];
   check(
-    hues.length < 4 ? ["too few"] : hues.filter((hex) => contrast(hex, "#ffffff") < 4.5),
+    hues.length < 4
+      ? ["too few"]
+      : hues.filter((hex) => contrast(hex, "#ffffff") < 4.5),
     "every initials colour has 4.5:1 contrast with white letters",
   );
   check(
-    [...Object.values(day), ...Object.values(night), ...Object.values(sun), ...hues].filter(isBlue),
+    [
+      ...Object.values(day),
+      ...Object.values(night),
+      ...Object.values(sun),
+      ...hues,
+    ].filter(isBlue),
     "colours: no blue in everyday controls",
   );
   // Every static CSS class token referenced in site JS/HTML must be defined in styles.css (catches typos like .msg.err).
-  const definedClasses = new Set([...(css + seasonal).matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
+  const definedClasses = new Set(
+    [...(css + seasonal).matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) =>
+      m[1]
+    ),
+  );
   // Semantic / DOM query hook classes intentionally unstyled in styles.css (keep minimal; never add visual state classes here).
   const JS_HOOK_CLASSES = new Set([
     "wrap",
@@ -159,30 +215,48 @@ function paletteChecks(site) {
     "video-clips",
   ]);
   const missingClasses = [];
-  for (const f of fs.readdirSync(site).filter((f) => /\.(js|html)$/.test(f) && f !== "debug.js")) {
+  for (
+    const f of fs.readdirSync(site).filter((f) =>
+      /\.(js|html)$/.test(f) && f !== "debug.js"
+    )
+  ) {
     const src = fs.readFileSync(path.join(site, f), "utf8");
     const addTokens = (str) => {
       for (const tok of str.trim().split(/\s+/)) {
-        if (!tok || definedClasses.has(tok) || JS_HOOK_CLASSES.has(tok)) continue;
+        if (!tok || definedClasses.has(tok) || JS_HOOK_CLASSES.has(tok)) {
+          continue;
+        }
         missingClasses.push(f + " ." + tok);
       }
     };
     for (const m of src.matchAll(/\bclass:\s*"([^"]+)"/g)) addTokens(m[1]);
-    for (const m of src.matchAll(/\bclass:\s*"([^"]*)"\s*\+\s*\([^?]+\?\s*"([^"]*)"\s*:\s*"([^"]*)"\)/g)) {
+    for (
+      const m of src.matchAll(
+        /\bclass:\s*"([^"]*)"\s*\+\s*\([^?]+\?\s*"([^"]*)"\s*:\s*"([^"]*)"\)/g,
+      )
+    ) {
       addTokens(m[1]);
       addTokens(m[2]);
       addTokens(m[3]);
     }
     for (const m of src.matchAll(/\bclass="([^"]+)"/g)) addTokens(m[1]);
   }
-  check([...new Set(missingClasses)], "classes: every static CSS class used in site/ exists in styles.css");
+  check(
+    [...new Set(missingClasses)],
+    "classes: every static CSS class used in site/ exists in styles.css",
+  );
   // Cap colors in pool-svg.js must maintain 4.5:1 contrast with white (both white offensive cap fills and white defense labels).
   const poolSrc = fs.readFileSync(path.join(site, "pool-svg.js"), "utf8");
-  const capBlock = (/export const COLORS = \{([^}]+)\}/.exec(poolSrc) || [])[1] || "";
+  const capBlock =
+    (/export const COLORS = \{([^}]+)\}/.exec(poolSrc) || [])[1] || "";
   const capHexes = capBlock.match(/#[0-9a-f]{6}/gi) || [];
   check(
-    capHexes.length < 7 ? ["too few"] : capHexes.filter((hex) => contrast(hex, "#ffffff") < 4.5)
-      .map((hex) => hex + " on #ffffff " + contrast(hex, "#ffffff").toFixed(2)),
+    capHexes.length < 7
+      ? ["too few"]
+      : capHexes.filter((hex) => contrast(hex, "#ffffff") < 4.5)
+        .map((hex) =>
+          hex + " on #ffffff " + contrast(hex, "#ffffff").toFixed(2)
+        ),
     "colours: every pool-svg cap colour has 4.5:1 contrast with white",
   );
   return out;
@@ -191,7 +265,9 @@ module.exports = { paletteChecks };
 
 // Run by itself, as scripts/preflight.sh does, it lists what is wrong.
 if (require.main === module) {
-  const wrong = paletteChecks(require("node:path").join(__dirname, "../../site")).filter(([good]) => !good);
+  const wrong = paletteChecks(
+    require("node:path").join(__dirname, "../../site"),
+  ).filter(([good]) => !good);
   for (const [, label] of wrong) console.log("FAIL  " + label);
   process.exitCode = wrong.length ? 1 : 0;
 }

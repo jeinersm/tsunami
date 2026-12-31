@@ -3,7 +3,9 @@
 const { OTHER } = require("./fixtures.cjs");
 const { openSetup } = require("./harness.cjs");
 
-async function testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME }) {
+async function testRosterNames(
+  { browser, base, page, done, ok, fixtures, coachFixtures, ME },
+) {
   const counts = (id, field, goalie, wait) => ({
     practice_id: id,
     field_taken: field,
@@ -21,20 +23,27 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     created_at: new Date().toISOString(),
   });
   const hidden = (choice, rows) => {
-    const fx = fixtures({ tables: { practice_roster: rows, practice_signup_counts: [counts("p-open", 11, 1, 2)] } });
+    const fx = fixtures({
+      tables: {
+        practice_roster: rows,
+        practice_signup_counts: [counts("p-open", 11, 1, 2)],
+      },
+    });
     fx.tables.settings[0].roster_names = choice;
     return fx;
   };
   const openRoster = async (fx) => {
     const t = await page(browser, base, fx, "#practices");
-    await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+    await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" })
+      .click();
     return [t, t.p.locator("#p-p-open")];
   };
 
   let [t, card] = await openRoster(hidden("been", []));
   await card.getByText("You'll see names after your first practice.").waitFor();
   ok(
-    await card.getByText("12 going").isVisible() && await card.locator(".av").count() === 0 &&
+    await card.getByText("12 going").isVisible() &&
+      await card.locator(".av").count() === 0 &&
       !(await card.getByText("No one yet").count()),
     "roster names: a new account reads how many are going and when names show, not an empty list",
   );
@@ -74,11 +83,16 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     tournamentRosters: {},
   });
   t = await page(browser, base, cup, "#tournaments");
-  await t.p.getByText("7 players in. You'll see names once you're going.").waitFor();
-  ok(!(await t.p.getByText("Who's in").count()), "roster names: a tournament gives the count when names are hidden");
+  await t.p.getByText("7 players in. You'll see names once you're going.")
+    .waitFor();
+  ok(
+    !(await t.p.getByText("Who's in").count()),
+    "roster names: a tournament gives the count when names are hidden",
+  );
   await done(t);
 
-  const party = hidden("numbers", []), at = (h) => new Date(Date.now() + h * 36e5).toISOString();
+  const party = hidden("numbers", []),
+    at = (h) => new Date(Date.now() + h * 36e5).toISOString();
   party.tables.settings[0].features = { club_events: true };
   party.clubEvents = [{
     id: "e-1",
@@ -98,7 +112,9 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     shifts: [],
   }];
   t = await page(browser, base, party, "#events");
-  await t.p.getByText("5 going, you included. The club shows numbers here, not names.").waitFor();
+  await t.p.getByText(
+    "5 going, you included. The club shows numbers here, not names.",
+  ).waitFor();
   ok(true, "roster names: a club event gives the count when names are hidden");
   await done(t);
 
@@ -106,7 +122,8 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
   t = await page(browser, base, coachFixtures(), "#coach/setup");
   await openSetup(t.p, "Players");
   const panel = t.p.locator("#roster-names");
-  const example = (who) => panel.locator(".li").filter({ has: t.p.getByText(who, { exact: true }) });
+  const example = (who) =>
+    panel.locator(".li").filter({ has: t.p.getByText(who, { exact: true }) });
   await panel.getByLabel("Players who have been to a practice").waitFor();
   ok(
     await panel.getByLabel("Players who have been to a practice").isChecked() &&
@@ -114,7 +131,9 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
       /Alex A\./.test(await example("Been to a practice, no spot").innerText()),
     "setup: names start with players who have been to a practice, and the examples say so",
   );
-  await panel.getByLabel("Only people going to that practice, tournament or event").check();
+  await panel.getByLabel(
+    "Only people going to that practice, tournament or event",
+  ).check();
   ok(
     /Alex A\./.test(await example("New account with a spot").innerText()) &&
       /no names/.test(await example("Been to a practice, no spot").innerText()),
@@ -123,7 +142,9 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
   await panel.getByRole("button", { name: "Save who sees names" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   ok(
-    await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].roster_names) === "going",
+    await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].roster_names
+    ) === "going",
     "setup: an admin saves who sees names on rosters",
   );
   await done(t);

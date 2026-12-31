@@ -10,7 +10,9 @@ async function testTwoStepSignIn({ browser, base }) {
   t = await page(browser, base, {}, "#styleguide");
   await t.p.locator(".guide-side").first().waitFor();
   const guide = await t.p.evaluate(() =>
-    [...document.querySelectorAll(".guide-side")].map((el) => getComputedStyle(el).backgroundColor)
+    [...document.querySelectorAll(".guide-side")].map((el) =>
+      getComputedStyle(el).backgroundColor
+    )
   );
   ok(
     guide.join(" ") === "rgb(255, 250, 242) rgb(16, 24, 20)",
@@ -32,7 +34,9 @@ async function testTwoStepSignIn({ browser, base }) {
     "coach without two-step sign-in sees a locked banner",
   );
   ok(
-    !t.calls.some((c) => c.type === "table" && c.table === "profiles" && c.cols !== "*"),
+    !t.calls.some((c) =>
+      c.type === "table" && c.table === "profiles" && c.cols !== "*"
+    ),
     "coach without two-step sign-in does not load other players' profiles",
   );
   await t.p.goto(base + "/#coach");
@@ -53,7 +57,9 @@ async function testTwoStepSignIn({ browser, base }) {
   await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
   ok(
     t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll") &&
-      t.calls.some((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify"),
+      t.calls.some((c) =>
+        c.type === "auth" && c.name === "mfa.challengeAndVerify"
+      ),
     "set-up enrolls an authenticator app and verifies its code, then coach tools open",
   );
   await done(t);
@@ -90,7 +96,13 @@ async function testTwoStepSignIn({ browser, base }) {
       what: i < 30 ? "Practice" : "Water Polo Practice",
       venue: "MLK Pool",
       role: "field",
-      status: i === 5 ? "no-show" : i === 7 ? "late cancel" : i === 40 ? "cancelled" : "came",
+      status: i === 5
+        ? "no-show"
+        : i === 7
+        ? "late cancel"
+        : i === 40
+        ? "cancelled"
+        : "came",
       paid_with: i < 30 ? "membership" : "Drop in",
       amount_cents: 0,
     }),
@@ -169,7 +181,9 @@ async function testTwoStepSignIn({ browser, base }) {
   await t.p.getByRole("button", { name: "Open coach tools" }).click();
   await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
   ok(
-    t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 2,
+    t.calls.filter((c) =>
+      c.type === "auth" && c.name === "mfa.challengeAndVerify"
+    ).length === 2,
     "an address change during the code check is retried once, and coach tools open",
   );
   await done(t);
@@ -189,7 +203,9 @@ async function testTwoStepSignIn({ browser, base }) {
   await t.p.getByText(/Your internet address kept changing/).waitFor();
   ok(
     !(await t.p.getByText(/IP addresses mismatch/).isVisible()) &&
-      t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 3,
+      t.calls.filter((c) =>
+          c.type === "auth" && c.name === "mfa.challengeAndVerify"
+        ).length === 3,
     "if the address keeps changing, the app stops after 3 tries with a plain message, not Supabase's",
   );
   await done(t);

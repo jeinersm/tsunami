@@ -1,7 +1,9 @@
 // Accounts brought over from TeamUp, agreements, and claiming a spot.
 // Called by smoke.cjs.
 const { done, ok, page, SCREENS } = require("../harness.cjs");
-const { DETAILS, fixtures, ME, signup, USAW, USAW2 } = require("../fixtures.cjs");
+const { DETAILS, fixtures, ME, signup, USAW, USAW2 } = require(
+  "../fixtures.cjs",
+);
 const { coachFixtures } = require("../staff-fixtures.cjs");
 const { photograph } = require("../screens.cjs");
 
@@ -140,7 +142,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
       },
     }),
   );
-  await t.p.locator("#first-run").getByText("Check the details we brought over from TeamUp").waitFor();
+  await t.p.locator("#first-run").getByText(
+    "Check the details we brought over from TeamUp",
+  ).waitFor();
   ok(
     !(await t.p.getByText(/Connect your TeamUp/i).count()),
     "TeamUp history is connected without asking",
@@ -201,9 +205,13 @@ async function testAccountsFromTeamUp({ browser, base }) {
     !(await t.p.locator("#a_pronouns input[value='they/them']").isChecked()),
     "Prefer not to answer clears the other choices",
   );
-  await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill("  Private Example  ");
+  await t.p.getByLabel("Legal / USA Water Polo name (optional)").fill(
+    "  Private Example  ",
+  );
   ok(
-    /Helps coaches address you on deck\./.test(await t.p.locator("#a_pronouns").innerText()) &&
+    /Helps coaches address you on deck\./.test(
+      await t.p.locator("#a_pronouns").innerText(),
+    ) &&
       !/teammates/i.test(await t.p.locator("#a_pronouns").innerText()),
     "pronouns reason says it helps coaches address you on deck (not teammates)",
   );
@@ -212,10 +220,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
   await t.p.setViewportSize({ width: 390, height: 844 });
   const stepTopVisible = (firstInputId) =>
     t.p.evaluate((id) => {
-      const lbl = document.getElementById("details-step-label")?.getBoundingClientRect();
+      const lbl = document.getElementById("details-step-label")
+        ?.getBoundingClientRect();
       const first = document.getElementById(id)?.getBoundingClientRect();
       return Boolean(
-        lbl && first && lbl.top >= -2 && lbl.top < 120 && first.top >= 0 && first.top < window.innerHeight,
+        lbl && first && lbl.top >= -2 && lbl.top < 120 && first.top >= 0 &&
+          first.top < window.innerHeight,
       );
     }, firstInputId);
   await t.p.locator("#details").getByRole("button", { name: "Next" }).click();
@@ -223,8 +233,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
     (await t.p.locator("#details-step-label").innerText()) === "Step 2 of 3" &&
       (await stepTopVisible("a_address_line1")) &&
       (await t.p.getByLabel("Street address").inputValue()) === "1 Main St" &&
-      /club membership records/.test(await t.p.locator("#address-help").innerText()) &&
-      /need help at the pool/.test(await t.p.locator("#emergency-help").innerText()),
+      /club membership records/.test(
+        await t.p.locator("#address-help").innerText(),
+      ) &&
+      /need help at the pool/.test(
+        await t.p.locator("#emergency-help").innerText(),
+      ),
     "step 2 scrolls to the top on a phone and shows prefilled TeamUp address with short reasons",
   );
   await t.p.getByLabel("Street address").fill("2 Pool Way");
@@ -233,12 +247,17 @@ async function testAccountsFromTeamUp({ browser, base }) {
     (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
       (await stepTopVisible("a_first_name")) &&
       (await t.p.locator("#a_gender input[value=Genderqueer]").isChecked()) &&
-      (await t.p.locator("#a_gender").getByLabel("Or in your own words").inputValue()) === "butch" &&
-      (await t.p.locator("#a_pronouns input[value='Prefer not to answer']").isChecked()) &&
-      (await t.p.getByLabel("Legal / USA Water Polo name (optional)").inputValue()) === "  Private Example  ",
+      (await t.p.locator("#a_gender").getByLabel("Or in your own words")
+          .inputValue()) === "butch" &&
+      (await t.p.locator("#a_pronouns input[value='Prefer not to answer']")
+        .isChecked()) &&
+      (await t.p.getByLabel("Legal / USA Water Polo name (optional)")
+          .inputValue()) === "  Private Example  ",
     "going back to step 1 scrolls to the top on a phone and preserves all answers entered on step 1",
   );
-  await t.p.locator("#details").getByRole("button", { name: "2. Address & emergency" }).click();
+  await t.p.locator("#details").getByRole("button", {
+    name: "2. Address & emergency",
+  }).click();
   ok(
     (await t.p.locator("#details-step-label").innerText()) === "Step 2 of 3" &&
       (await stepTopVisible("a_address_line1")) &&
@@ -248,10 +267,13 @@ async function testAccountsFromTeamUp({ browser, base }) {
   await t.p.setViewportSize(prevVp);
   if (SCREENS) await photograph(t.p, SCREENS, "profile-form-step-2"); // the scenario ends elsewhere
   // If Confirm fails because of a field on an earlier step (e.g. missing phone), jump back to that step and show the error there.
-  await t.p.locator("#details").getByRole("button", { name: "1. About you" }).click();
+  await t.p.locator("#details").getByRole("button", { name: "1. About you" })
+    .click();
   const savedPhone = await t.p.locator("#a_phone").inputValue();
   await t.p.locator("#a_phone").fill("");
-  await t.p.locator("#details").getByRole("button", { name: "3. USAWP & health" }).click();
+  await t.p.locator("#details").getByRole("button", {
+    name: "3. USAWP & health",
+  }).click();
   ok(
     (await t.p.locator("#details-step-label").innerText()) === "Step 3 of 3",
     "step 3 shows USA Water Polo and health fields",
@@ -265,7 +287,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
     "when Confirm fails for a missing phone number, it opens step 1 and shows the error under Phone",
   );
   await t.p.locator("#a_phone").fill(savedPhone);
-  await t.p.locator("#details").getByRole("button", { name: "3. USAWP & health" }).click();
+  await t.p.locator("#details").getByRole("button", {
+    name: "3. USAWP & health",
+  }).click();
   // A first try with a field missing: the database says what's missing. They fix it and tap Confirm again, without
   // leaving the field first. The button must answer that first tap (it used to stay off until the box lost focus).
   // Reloads take 1.5 s here, as on a phone, so they type while the page is still reloading.
@@ -278,9 +302,13 @@ async function testAccountsFromTeamUp({ browser, base }) {
   ).waitFor();
   await t.p.locator("#a_usaw_expires").fill("2027-08-31");
   ok(
-    /comes with a member number too\. Sign up for it at least two days before your first practice\./.test(
-      await t.p.locator("#usaw-trial-help").innerText(),
-    ) && await t.p.getByLabel("USA Water Polo member number").getAttribute("aria-describedby") === "usaw-trial-help",
+    /comes with a member number too\. Sign up for it at least two days before your first practice\./
+      .test(
+        await t.p.locator("#usaw-trial-help").innerText(),
+      ) &&
+      await t.p.getByLabel("USA Water Polo member number").getAttribute(
+          "aria-describedby",
+        ) === "usaw-trial-help",
     "beside the member number, someone on a trial is told it comes with one and when to sign up",
   );
   const tapped = await t.p.getByRole("button", { name: "Confirm my details" })
@@ -305,7 +333,8 @@ async function testAccountsFromTeamUp({ browser, base }) {
     saved.gender === "Woman, Genderqueer, butch" &&
       saved.pronouns === "Prefer not to answer" &&
       saved.address_line1 === "2 Pool Way" &&
-      saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
+      saved.usaw_expires === "2027-08-31" &&
+      saved.legal_name === "Private Example",
     "several genders, own words, address edits and Prefer not to answer are saved across all three steps: " +
       saved.gender + " / " + saved.pronouns,
   );
@@ -509,7 +538,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
   await usaw2.getByText(USAW.statements[1], { exact: true }).click();
   await agree2.click();
   await usaw2.getByText(/^Agreed /).waitFor();
-  const acc2 = t.calls.filter((c) => c.type === "rpc" && c.name === "accept_agreement").pop();
+  const acc2 = t.calls.filter((c) =>
+    c.type === "rpc" && c.name === "accept_agreement"
+  ).pop();
   ok(
     acc2 && acc2.values.p_on_trial === true &&
       JSON.stringify(acc2.values.p_checked) === "[1,2]" &&
@@ -588,7 +619,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
     t.calls.some((c) => c.type === "rpc" && c.name === "claim_held_spot"),
     "Claim spot goes through claim_held_spot",
   );
-  await t.p.locator("#p-p-open .just-in").getByRole("heading", { name: "You got the spot!" }).waitFor();
+  await t.p.locator("#p-p-open .just-in").getByRole("heading", {
+    name: "You got the spot!",
+  }).waitFor();
   ok(
     await t.p.locator("#p-p-open").evaluate((el) => {
       const top = el.getBoundingClientRect().top;
@@ -596,9 +629,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
     }),
     'claiming from the top of the page brings the practice into view, with "You got the spot!"',
   );
-  const way = await t.p.locator("#p-p-open").getByRole("link", { name: "Directions" }).getAttribute("href");
+  const way = await t.p.locator("#p-p-open").getByRole("link", {
+    name: "Directions",
+  }).getAttribute("href");
   ok(
-    /^https:\/\/(maps\.apple\.com\/\?daddr=|www\.google\.com\/maps\/dir\/\?api=1&destination=)\S+$/.test(way),
+    /^https:\/\/(maps\.apple\.com\/\?daddr=|www\.google\.com\/maps\/dir\/\?api=1&destination=)\S+$/
+      .test(way),
     "Directions opens the phone's maps at the pool's address",
   );
   await done(t);
@@ -665,7 +701,9 @@ async function testAccountsFromTeamUp({ browser, base }) {
       ).first()
         .isVisible(),
     "renewing starts when the TeamUp membership ends" +
-      (process.env.DEBUG ? JSON.stringify(await t.p.locator("#membership").innerText()) : ""),
+      (process.env.DEBUG
+        ? JSON.stringify(await t.p.locator("#membership").innerText())
+        : ""),
   );
   ok(
     await t.p.locator("#membership").getByText("2 credits for bootcamps")

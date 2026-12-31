@@ -5,12 +5,21 @@ const { ALEX } = require("./safety.cjs");
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const SAT = "2027-01-09T18:00:00Z", TUE = "2027-01-12T02:45:00Z";
 
-async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFixtures }) {
+async function testNewPlayers(
+  { browser, base, page, done, ok, fixtures, coachFixtures },
+) {
   const withOn = (fx, booking = "any") => {
-    Object.assign(fx.tables.settings[0], { features: { waitlist_intake: true }, new_account_booking: booking });
+    Object.assign(fx.tables.settings[0], {
+      features: { waitlist_intake: true },
+      new_account_booking: booking,
+    });
     return fx;
   };
-  let t = await page(browser, base, withOn(fixtures({ newPlayer: { show: true, entry: null } })));
+  let t = await page(
+    browser,
+    base,
+    withOn(fixtures({ newPlayer: { show: true, entry: null } })),
+  );
   const card = t.p.locator("#new-player");
   await card.getByText("Join the new player waitlist").click();
   await card.getByLabel("I'm a Tsunami Swim member").check();
@@ -20,32 +29,52 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.locator("#app:not(.busy)").waitFor();
   await card.getByLabel("Water polo experience").selectOption("swimmer");
   ok(
-    await card.getByLabel("About you (optional)").inputValue() === "Swam in college.",
+    await card.getByLabel("About you (optional)").inputValue() ===
+      "Swam in college.",
     "new players: what they typed stays when it can't be saved yet",
   );
   await card.getByRole("button", { name: "Join the waitlist" }).click();
   await card.getByText("You're on the new player waitlist").waitFor();
-  const sent = t.calls.findLast((c) => c.name === "join_new_player_waitlist").values;
+  const sent =
+    t.calls.findLast((c) => c.name === "join_new_player_waitlist").values;
   ok(
-    sent.p_experience === "swimmer" && sent.p_swim_member && sent.p_about === "Swam in college." &&
+    sent.p_experience === "swimmer" && sent.p_swim_member &&
+      sent.p_about === "Swam in college." &&
       await card.locator("li.done").count() === 1 &&
-      /An admin will invite you to a practice.*You can book any practice while you wait/.test(await flat(card)),
+      /An admin will invite you to a practice.*You can book any practice while you wait/
+        .test(await flat(card)),
     "new players: they join, and see the four steps and what they can do meanwhile",
   );
   await card.getByText("Your answers").click();
   await card.getByRole("button", { name: "Leave the waitlist" }).click();
-  await t.p.getByRole("dialog").getByRole("button", { name: "Leave the waitlist" }).click();
+  await t.p.getByRole("dialog").getByRole("button", {
+    name: "Leave the waitlist",
+  }).click();
   await t.p.getByText("You've left the waitlist.").waitFor();
   await card.getByText("Join the new player waitlist").waitFor();
   ok(true, "new players: they can leave the list");
   await done(t);
 
-  t = await page(browser, base, withOn(fixtures({ newPlayer: { show: true, entry: null } }), "none"));
-  await t.p.locator("#new-player").getByLabel("Water polo experience").waitFor();
-  ok(true, "new players: the form is already open when new accounts can't book anything");
+  t = await page(
+    browser,
+    base,
+    withOn(fixtures({ newPlayer: { show: true, entry: null } }), "none"),
+  );
+  await t.p.locator("#new-player").getByLabel("Water polo experience")
+    .waitFor();
+  ok(
+    true,
+    "new players: the form is already open when new accounts can't book anything",
+  );
   await done(t);
 
-  const saturday = { id: "p-sat", title: "CCSF", starts_at: SAT, state: "coming", booked: false };
+  const saturday = {
+    id: "p-sat",
+    title: "CCSF",
+    starts_at: SAT,
+    state: "coming",
+    booked: false,
+  };
   const entry = {
     experience: "new",
     swim_member: false,
@@ -54,12 +83,17 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
     host: "Harper H.",
     practice: saturday,
   };
-  t = await page(browser, base, withOn(fixtures({ newPlayer: { show: true, entry } }), "none"));
+  t = await page(
+    browser,
+    base,
+    withOn(fixtures({ newPlayer: { show: true, entry } }), "none"),
+  );
   await t.p.locator("#new-player").waitFor();
   ok(
-    /You're invited to CCSF, Sat, Jan 9 at 10:00 AM\. Book it below\..*Harper H\. is your host\./.test(
-      await flat(t.p.locator("#new-player")),
-    ) && await t.p.locator("#new-player li.done").count() === 2,
+    /You're invited to CCSF, Sat, Jan 9 at 10:00 AM\. Book it below\..*Harper H\. is your host\./
+      .test(
+        await flat(t.p.locator("#new-player")),
+      ) && await t.p.locator("#new-player li.done").count() === 2,
     "new players: someone invited sees the practice and their host",
   );
   await done(t);
@@ -77,13 +111,22 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
     practice: null,
     host: null,
   };
-  t = await page(browser, base, withOn(fixtures({ hosting: [{ ...casey, stage: "invited", practice: saturday }] })));
+  t = await page(
+    browser,
+    base,
+    withOn(
+      fixtures({
+        hosting: [{ ...casey, stage: "invited", practice: saturday }],
+      }),
+    ),
+  );
   const hosting = t.p.locator("#hosting");
   await hosting.getByText("You're hosting 1 new player").waitFor();
   ok(
     /Casey Lane Invited to Sat, Jan 9 at 10:00 AM · Swimmer, new to water polo · Tsunami Swim member Swam in college\./
       .test(await flat(hosting)) &&
-      await hosting.getByRole("link", { name: "Email Casey Lane" }).getAttribute("href") ===
+      await hosting.getByRole("link", { name: "Email Casey Lane" })
+          .getAttribute("href") ===
         "mailto:casey@example.test",
     "new players: a host sees who they look after and how to reach them",
   );
@@ -118,10 +161,12 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   await list.getByRole("button", { name: "Invite: Casey Lane" }).click();
   const dialog = t.p.getByRole("dialog");
   ok(
-    /Tried it \(1\) Dana Tried.*First practice Dec 26, 2026 · Host: Harper Host.*Applied \(1\) Casey Lane/.test(
-      before,
-    ) &&
-      (await dialog.getByLabel("Practice").locator("option").allInnerTexts()).join("|") ===
+    /Tried it \(1\) Dana Tried.*First practice Dec 26, 2026 · Host: Harper Host.*Applied \(1\) Casey Lane/
+      .test(
+        before,
+      ) &&
+      (await dialog.getByLabel("Practice").locator("option").allInnerTexts())
+          .join("|") ===
         "Sat, Jan 9 at 10:00 AM, CCSF|Mon, Jan 11 at 6:45 PM, MLK (field is full)",
     "new players: an admin sees each stage, and Saturdays come first when inviting someone",
   );
@@ -133,7 +178,8 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   await dialog.getByRole("button", { name: /Alex Park/ }).click();
   await t.p.getByText("Alex Park is the host for Casey Lane.").waitFor();
   await list.getByText("Host: Alex Park", { exact: false }).waitFor();
-  const calls = (name) => t.calls.filter((c) => c.name === name).map((c) => c.values);
+  const calls = (name) =>
+    t.calls.filter((c) => c.name === name).map((c) => c.values);
   ok(
     calls("coach_invite_new_player")[0].p_practice === "p-sat" &&
       calls("coach_set_new_player_host")[0].p_host === OTHER,
@@ -150,7 +196,8 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   await list.getByText("New player waitlist (1)").waitFor();
   ok(
     calls("coach_set_cleared")[0].p_cleared === true &&
-      calls("coach_remove_new_player").map((v) => v.p_removed).join() === "true,false",
+      calls("coach_remove_new_player").map((v) => v.p_removed).join() ===
+        "true,false",
     "new players: an admin clears someone, takes someone off the list and puts them back",
   );
   await done(t);

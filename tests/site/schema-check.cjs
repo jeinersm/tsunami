@@ -92,9 +92,10 @@ function checkSchema() {
       ...body.match(/usaw_status\s+in\s*\(([^)]*)\)/)[1].matchAll(/'([^']+)'/g),
     ].map((x) => x[1]).sort()
       .join("|");
-    const helper = fs.readFileSync(path.join(SITE, "view-helpers.js"), "utf8").match(
-      /usawPrompting = [^\n]*/,
-    )[0];
+    const helper =
+      fs.readFileSync(path.join(SITE, "view-helpers.js"), "utf8").match(
+        /usawPrompting = [^\n]*/,
+      )[0];
     const inSite = [...helper.matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort()
       .join("|");
     ok(
@@ -103,7 +104,9 @@ function checkSchema() {
     );
   }
   const edge = new Set(
-    fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) => !d.startsWith("_")),
+    fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((d) =>
+      !d.startsWith("_")
+    ),
   );
   const called = new Set(
     calls.filter((c) => c.type === "rpc").map((c) => c.name),
@@ -186,7 +189,9 @@ function checkSchema() {
     }
   }
   console.log(
-    `INFO  rpc results not shape-checked, as they are not rows: ${unchecked.join(", ")}`,
+    `INFO  rpc results not shape-checked, as they are not rows: ${
+      unchecked.join(", ")
+    }`,
   );
   console.log(
     "Checked against the schema: tables " + [...seen.tables].sort().join(", ") +

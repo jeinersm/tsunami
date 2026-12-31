@@ -11,7 +11,9 @@ async function testSetup({ browser, base }) {
   const t = await page(browser, base, setupFixtures, "#coach");
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(
-    !t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),
+    !t.calls.some((c) =>
+      c.name === "coach_staff_invites" || c.name === "coach_discount_codes"
+    ),
     "Coach Practices defers Setup-only requests",
   );
   await openCoach(t.p, "Setup");
@@ -35,7 +37,8 @@ async function testSetup({ browser, base }) {
   await t.p.getByText("Resumed. 2 held spots got back the time lost.")
     .waitFor();
   // The page reads its settings again after the message shows.
-  await pauseBox.getByRole("button", { name: "Pause bookings and payments" }).waitFor();
+  await pauseBox.getByRole("button", { name: "Pause bookings and payments" })
+    .waitFor();
   const pauseLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
     .filter((x) => x[0] === "bookings_paused")
     .map((x) => x[1]);
@@ -56,15 +59,22 @@ async function testSetup({ browser, base }) {
   ) {
     await openSetup(t.p, section);
     for (const name of names) {
-      ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+      ok(
+        await t.p.getByRole("heading", { name, exact: true }).isVisible(),
+        "setup: " + name,
+      );
     }
     ok(
-      !(await t.p.getByRole("heading", { name: "Prices and rules" }).isVisible()),
+      !(await t.p.getByRole("heading", { name: "Prices and rules" })
+        .isVisible()),
       "setup: " + section + " hides the other sections",
     );
   }
   await openSetup(t.p, "Prices and booking");
-  ok(await t.p.locator("#c_drop_in").inputValue() === "17", "setup: changing section keeps what was typed");
+  ok(
+    await t.p.locator("#c_drop_in").inputValue() === "17",
+    "setup: changing section keeps what was typed",
+  );
   await t.p.locator("#c_drop_in").fill("15");
   ok(
     !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
@@ -75,10 +85,14 @@ async function testSetup({ browser, base }) {
   const featuresBox = t.p.locator("#features");
   ok(
     /Player tiers/.test(await featuresBox.innerText()) &&
-      await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText("Off", { exact: true }).isVisible(),
+      await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText(
+        "Off",
+        { exact: true },
+      ).isVisible(),
     "setup: Features lists player tiers, off to begin with",
   );
-  await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
+  await featuresBox.getByRole("button", { name: "Turn on player tiers" })
+    .click();
   await openSetup(t.p, "Players");
   await t.p.getByRole("heading", { name: "Tiers", exact: true }).waitFor();
   await t.p.getByRole("button", { name: "Add tier" }).click();
@@ -89,14 +103,19 @@ async function testSetup({ browser, base }) {
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await openCoach(t.p, "Members");
-  await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+  await t.p.getByRole("button", { name: "Drop In", exact: true }).first()
+    .waitFor();
   await openCoach(t.p, "Setup");
   await openSetup(t.p, "Features");
-  await featuresBox.getByRole("button", { name: "Turn off player tiers" }).click();
-  await featuresBox.getByRole("button", { name: "Turn on player tiers" }).waitFor();
-  const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "features");
+  await featuresBox.getByRole("button", { name: "Turn off player tiers" })
+    .click();
+  await featuresBox.getByRole("button", { name: "Turn on player tiers" })
+    .waitFor();
+  const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
+    .filter((x) => x[0] === "features");
   ok(
-    JSON.stringify(featureLog.map((x) => x[1].p_features)) === '[{"tiers":true},{"tiers":false}]' &&
+    JSON.stringify(featureLog.map((x) => x[1].p_features)) ===
+        '[{"tiers":true},{"tiers":false}]' &&
       !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
     "setup: turning player tiers off hides them again",
   );
@@ -131,11 +150,15 @@ async function testSetup({ browser, base }) {
   await t.p.locator("#c_late_refund_pct").fill("40");
   await t.p.locator("#c_full_refund_hours").fill("2");
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
-  await t.p.getByText("The full refund cutoff can't be later than the no-refund cutoff.")
+  await t.p.getByText(
+    "The full refund cutoff can't be later than the no-refund cutoff.",
+  )
     .waitFor();
   ok(
     (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
-      !t.calls.some((c) => c.type === "table" && c.table === "settings" && c.kind === "update"),
+      !t.calls.some((c) =>
+        c.type === "table" && c.table === "settings" && c.kind === "update"
+      ),
     "a rejected Setup save preserves the draft and sends no update",
   );
   await t.p.locator("#c_full_refund_hours").fill("24");
@@ -167,11 +190,15 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
   await t.p.getByText("Saved.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_booking_hours)) === 48,
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].late_booking_hours
+    )) === 48,
     "028: admins change the late-booking window",
   );
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].cap_tie_days)) === 10,
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].cap_tie_days
+    )) === 10,
     "tournaments: admins change how many days tie for first in a cap number clash",
   );
   ok(
@@ -183,11 +210,15 @@ async function testSetup({ browser, base }) {
     "031: admins change the pack price and take it off sale",
   );
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].pack_bootcamp)) === "Spring 2027",
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].pack_bootcamp
+    )) === "Spring 2027",
     "031: admins name the next bootcamp, so everyone may buy its pack",
   );
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40,
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].late_refund_pct
+    )) === 40,
     "coach changes the late refund percentage",
   );
   const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
@@ -198,14 +229,18 @@ async function testSetup({ browser, base }) {
     "saving keeps the Olympic Club price, automatic promotion and quiet hours",
   );
   await openSetup(t.p, "Players");
-  await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
+  await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li")
+    .filter({ hasText: "Privacy policy" })
     .getByRole("button", { name: "Publish" }).click();
   await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
   await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
     .click();
-  await t.p.getByText(/Published\. Players see it on their Account page/).waitFor();
+  await t.p.getByText(/Published\. Players see it on their Account page/)
+    .waitFor();
   ok(
-    t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
+    t.calls.some((c) =>
+      c.type === "rpc" && c.name === "coach_publish_agreement"
+    ),
     "coach publishes a privacy policy",
   );
   // The USA Water Polo agreement is two statements to tick and no text: a new version keeps them unless the coach
@@ -316,7 +351,9 @@ async function testSetup({ browser, base }) {
     "Added. new.admin@example.com becomes an admin after signing up and confirming that email.",
   )
     .waitFor();
-  const inv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_invite_staff");
+  const inv = t.calls.find((c) =>
+    c.type === "rpc" && c.name === "coach_invite_staff"
+  );
   ok(
     inv && inv.values.p_email === "new.admin@example.com" &&
       inv.values.p_role === "admin",

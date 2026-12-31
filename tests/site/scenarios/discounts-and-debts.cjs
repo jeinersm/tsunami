@@ -1,7 +1,9 @@
 // Discount codes, adding someone after a session, and paying what is owed.
 // Called by smoke.cjs.
 const { done, ok, openSetup, page } = require("../harness.cjs");
-const { fixtures, HOUR, ME, OTHER, practice, signup } = require("../fixtures.cjs");
+const { fixtures, HOUR, ME, OTHER, practice, signup } = require(
+  "../fixtures.cjs",
+);
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testDiscountsAndDebts({ browser, base }) {
@@ -46,7 +48,9 @@ async function testDiscountsAndDebts({ browser, base }) {
     .click();
   await t.p.getByText("Code removed. You can add another any time.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) => k === "clear_code"),
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k]) =>
+      k === "clear_code"
+    ),
     "a player can remove their code",
   );
   await done(t);
@@ -179,7 +183,10 @@ async function testDiscountsAndDebts({ browser, base }) {
   await t.p.getByText(
     /Saved BOARD\. 1 membership bought with it will end at the end of the paid period/,
   ).waitFor();
-  const savedCode = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
+  const savedCode =
+    (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
+      k === "save_code"
+    ).pop()[1];
   ok(
     savedCode.p_id === "c1" && savedCode.p_ends === "2027-01-31" &&
       savedCode.p_percent === 50 &&
@@ -193,7 +200,10 @@ async function testDiscountsAndDebts({ browser, base }) {
   await t.p.locator("#cd_max").fill("");
   await t.p.getByRole("button", { name: "Save code" }).click();
   await t.p.getByText(/Saved SPRING\./).waitFor();
-  const made = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "save_code").pop()[1];
+  const made =
+    (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
+      k === "save_code"
+    ).pop()[1];
   ok(
     made.p_id === null && made.p_code === "spring" && made.p_percent === 20 &&
       made.p_max_uses === null &&
@@ -246,7 +256,10 @@ async function testDiscountsAndDebts({ browser, base }) {
     "Added Alex Park. They owe $15 and see a Pay button in the app.",
     { exact: false },
   ).waitFor();
-  let addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+  let addArgs =
+    (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
+      k === "add_player"
+    ).pop()[1];
   ok(
     addArgs.p_practice === "p-past" && addArgs.p_user === OTHER &&
       addArgs.p_role === "field" &&
@@ -258,9 +271,9 @@ async function testDiscountsAndDebts({ browser, base }) {
       c.name === "coach_find_walk_in_players" &&
       c.values.p_practice === "p-past"
     ) &&
-      t.calls.filter((c) => c.table === "profiles" && c.cols?.includes("medical_notes")).every((c) =>
-        c.filters.includes("id")
-      ),
+      t.calls.filter((c) =>
+        c.table === "profiles" && c.cols?.includes("medical_notes")
+      ).every((c) => c.filters.includes("id")),
     "Coach tools scopes medical details to the opened roster and searches for walk-ins separately",
   );
   await done(t);
@@ -288,7 +301,10 @@ async function testDiscountsAndDebts({ browser, base }) {
     exact: true,
   }).click();
   await t.p.getByText(/Added Alex Park/).waitFor();
-  addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+  addArgs =
+    (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
+      k === "add_player"
+    ).pop()[1];
   ok(addArgs.p_how === "manual", "...or paid another way");
   await done(t);
   t = await page(
@@ -304,7 +320,10 @@ async function testDiscountsAndDebts({ browser, base }) {
   await addVia(t.p, "Charge their saved card now");
   await t.p.getByText("Added Alex Park and charged $15 to their visa 4242.")
     .waitFor();
-  addArgs = (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) => k === "add_player").pop()[1];
+  addArgs =
+    (await t.p.evaluate(() => window.__FIXTURES.log)).filter(([k]) =>
+      k === "add_player"
+    ).pop()[1];
   ok(
     addArgs.p_how === "owe" &&
       t.calls.some((c) =>
@@ -369,7 +388,9 @@ async function testDiscountsAndDebts({ browser, base }) {
     .click();
   await t.p.getByText("Waived.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "waive" && a.p_signup === "s-owed"),
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+      k === "waive" && a.p_signup === "s-owed"
+    ),
     "a coach can waive what is owed",
   );
   await done(t);
@@ -420,7 +441,9 @@ async function testDiscountsAndDebts({ browser, base }) {
     amount: 1500,
   }];
   // The card for a practice someone was added to and hasn't paid for.
-  const added = fixtures({ owed: [{ signup_id: "s-added", amount: 1500, label: "MLK Pool" }] });
+  const added = fixtures({
+    owed: [{ signup_id: "s-added", amount: 1500, label: "MLK Pool" }],
+  });
   added.tables.practices.push(
     practice("p-added", 0, {
       starts_at: new Date(Date.now() - HOUR / 2).toISOString(),
@@ -442,7 +465,8 @@ async function testDiscountsAndDebts({ browser, base }) {
   ok(
     await addedCard.getByRole("button", { name: "Pay $15" }).isVisible() &&
       await addedCard.getByText("Free practice").count() === 0 &&
-      await addedCard.getByRole("button", { name: "Cancel spot" }).count() === 0,
+      await addedCard.getByRole("button", { name: "Cancel spot" }).count() ===
+        0,
     "a practice someone owes for says so on its card, with Pay and no Cancel spot",
   );
   await done(t);
@@ -461,7 +485,8 @@ async function testDiscountsAndDebts({ browser, base }) {
   ok(true, "Pay opens Stripe Checkout for what they owe");
   await done(t);
   // 022: owing blocks new signups until it is paid.
-  const OWES = "You owe $15 for Martin Luther King Jr. Pool, Friday Dec 11. Pay it, then you can sign up.";
+  const OWES =
+    "You owe $15 for Martin Luther King Jr. Pool, Friday Dec 11. Pay it, then you can sign up.";
   t = await page(
     browser,
     base,
@@ -522,7 +547,8 @@ async function testDiscountsAndDebts({ browser, base }) {
         "p-open": {
           via: "stripe",
           amount: 1500,
-          problem: "You owe $30 for 2 sessions. Pay them, then you can sign up.",
+          problem:
+            "You owe $30 for 2 sessions. Pay them, then you can sign up.",
         },
       },
     }),
@@ -530,7 +556,9 @@ async function testDiscountsAndDebts({ browser, base }) {
   await t.p.locator("#p-p-open").getByRole("button", {
     name: "See what you owe",
   }).click();
-  await t.p.waitForFunction(() => document.activeElement && !!document.activeElement.closest(".need.owed"));
+  await t.p.waitForFunction(() =>
+    document.activeElement && !!document.activeElement.closest(".need.owed")
+  );
   ok(
     (await t.p.locator(".need.owed").count()) === 2,
     "with two sessions owed, See what you owe goes to the list at the top",
@@ -550,29 +578,36 @@ async function testDiscountsAndDebts({ browser, base }) {
     await t.p.setViewportSize({ width: 375, height: 667 });
     await t.p.locator(".need.owed").first().waitFor();
     // Measured as on the live site once it takes real money: without the test-version notice.
-    const seen = await t.p.locator("article.card .head").first().evaluate((el) => {
-      document.querySelector("#test-notice")?.remove();
-      const { bottom } = el.getBoundingClientRect();
-      return {
-        name: Math.round(el.querySelector("h3").getBoundingClientRect().top),
-        bottom: Math.round(bottom),
-        y: scrollY,
-      };
-    });
+    const seen = await t.p.locator("article.card .head").first().evaluate(
+      (el) => {
+        document.querySelector("#test-notice")?.remove();
+        const { bottom } = el.getBoundingClientRect();
+        return {
+          name: Math.round(el.querySelector("h3").getBoundingClientRect().top),
+          bottom: Math.round(bottom),
+          y: scrollY,
+        };
+      },
+    );
     ok(
       seen.y === 0 && seen.name <= 525 && seen.bottom <= 647,
-      n + " things owed on an iPhone SE: the first practice shows without scrolling, its name in Safari and its " +
+      n +
+        " things owed on an iPhone SE: the first practice shows without scrolling, its name in Safari and its " +
         `whole heading in the Home Screen app (${seen.name} and ${seen.bottom} px)`,
     );
     ok(
       (await t.p.locator(".need").count()) === (n > 3 ? 2 : 3),
-      n > 3 ? "with more than three, two show and a button opens the rest" : "all three show",
+      n > 3
+        ? "with more than three, two show and a button opens the rest"
+        : "all three show",
     );
     if (n > 3) {
       await t.p.getByRole("button", { name: "Show 3 more" }).click();
       ok(
         (await t.p.locator(".need").count()) === 5 &&
-          await t.p.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded") === "true",
+          await t.p.getByRole("button", { name: "Show less" }).getAttribute(
+              "aria-expanded",
+            ) === "true",
         "the rest of the list opens on a tap",
       );
     }
@@ -706,7 +741,9 @@ async function testDiscountsAndDebts({ browser, base }) {
   await t.p.getByText("Coaches can charge your saved card now.").waitFor();
   await cc.getByText(/On since/).waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) &&
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+      k === "card_ok" && a.p_ok === true
+    ) &&
       /On since/.test(await cc.innerText()),
     "a player allows coach charges on their Account page",
   );

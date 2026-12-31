@@ -8,7 +8,8 @@ const { openSetup } = require("./harness.cjs");
 async function testNewAccounts(
   { browser, base, page, done, ok, fixtures, coachFixtures },
 ) {
-  const held = "New accounts start with Saturday practices. Ask a coach to clear yours for other days.";
+  const held =
+    "New accounts start with Saturday practices. Ask a coach to clear yours for other days.";
   let t = await page(
     browser,
     base,
@@ -38,7 +39,9 @@ async function testNewAccounts(
     .click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   ok(
-    await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].new_account_booking) === "saturdays",
+    await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].new_account_booking
+    ) === "saturdays",
     "setup: an admin limits new accounts to Saturdays",
   );
   await done(t);
@@ -71,12 +74,17 @@ async function testNewAccounts(
     const old = document.getElementById("to-clear");
     document.dispatchEvent(new Event("visibilitychange"));
     while (old.isConnected) await new Promise((r) => requestAnimationFrame(r));
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(r))
+    );
     const shown = !!document.querySelector("#to-clear .li");
     window.__FIXTURES.holdRpc = null;
     return shown;
   });
-  ok(kept, "members: drawing the page again keeps the accounts to clear, so nothing under them moves");
+  ok(
+    kept,
+    "members: drawing the page again keeps the accounts to clear, so nothing under them moves",
+  );
   await waiting.getByRole("button", { name: "Clear Alex Park" }).click();
   await waiting.getByText("Nobody is waiting. New accounts show here.")
     .waitFor();

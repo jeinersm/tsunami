@@ -94,7 +94,9 @@ async function testPayments({ browser, base }) {
     "search by receipt number",
   );
   ok(
-    await t.p.locator("#pay_search").evaluate((el) => el === document.activeElement) &&
+    await t.p.locator("#pay_search").evaluate((el) =>
+      el === document.activeElement
+    ) &&
       t.calls.filter((c) => c.table === "payment_list").length ===
         paymentReads,
     "payment search keeps focus and uses the loaded list",
@@ -128,7 +130,9 @@ async function testPayments({ browser, base }) {
     exact: true,
   }).click();
   await t.p.getByText("Refunded $7.50. Stripe emails the receipt.").waitFor();
-  const rc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
+  const rc = t.calls.find((c) =>
+    c.type === "function" && c.name === "refund-payment"
+  );
   ok(
     rc && rc.body.payment_id === "pay1" && rc.body.amount_cents === 750 &&
       /^[0-9a-f-]{36}$/.test(rc.body.request_id),
@@ -215,7 +219,9 @@ async function testPayments({ browser, base }) {
     await t.p.getByText(
       "Refunded $48.75 to their card. 3 unused sessions taken back.",
     ).waitFor();
-    const prc = t.calls.find((c) => c.type === "function" && c.name === "refund-payment");
+    const prc = t.calls.find((c) =>
+      c.type === "function" && c.name === "refund-payment"
+    );
     ok(
       prc && prc.body.pack_purchase_id === PACK_QUOTE.purchase_id &&
         prc.body.amount_cents === undefined,
@@ -287,7 +293,8 @@ async function testPayments({ browser, base }) {
           ...PACK_QUOTE,
           unused: 0,
           card_cents: 0,
-          problem: "Every session of this pack is used or booked, so there is nothing to refund.",
+          problem:
+            "Every session of this pack is used or booked, so there is nothing to refund.",
         },
       }),
       "#coach/payments",
@@ -349,7 +356,9 @@ async function testPayments({ browser, base }) {
         .click();
       await t.p.getByText("Refunded $48.75. Stripe emails the receipt.")
         .waitFor();
-      const again = t.calls.filter((c) => c.type === "function" && c.name === "refund-payment");
+      const again = t.calls.filter((c) =>
+        c.type === "function" && c.name === "refund-payment"
+      );
       ok(
         again.length === 1 && again[0].body.payment_id === "pay-pack" &&
           again[0].body.amount_cents === 4875 &&
@@ -503,8 +512,15 @@ async function testPayments({ browser, base }) {
   );
   ok(
     await shows(
-      t.p.locator("#membership").getByText(/Your last payment didn't go through\. Stripe will try again/),
-    ) && await shows(t.p.locator("#membership").getByRole("button", { name: "Manage billing" })),
+      t.p.locator("#membership").getByText(
+        /Your last payment didn't go through\. Stripe will try again/,
+      ),
+    ) &&
+      await shows(
+        t.p.locator("#membership").getByRole("button", {
+          name: "Manage billing",
+        }),
+      ),
     "Account page: still covered for now, with Manage billing to update the card",
   );
   await done(t);
@@ -522,7 +538,11 @@ async function testPayments({ browser, base }) {
     "#account",
   );
   ok(
-    await shows(t.p.locator("#membership").getByText(/isn't covering practices right now/)),
+    await shows(
+      t.p.locator("#membership").getByText(
+        /isn't covering practices right now/,
+      ),
+    ),
     "after the day of cover, the Account page says it is not covering practices",
   );
   await done(t);
@@ -589,7 +609,11 @@ async function testPayments({ browser, base }) {
     "#account",
   );
   ok(
-    await shows(t.p.locator("#membership").getByText(/bank payment for your Annual membership didn't go through/)),
+    await shows(
+      t.p.locator("#membership").getByText(
+        /bank payment for your Annual membership didn't go through/,
+      ),
+    ),
     "Account page, no membership: the failed bank payment is shown too",
   );
   await done(t);

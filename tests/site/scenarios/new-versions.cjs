@@ -4,7 +4,17 @@ const fs = require("fs");
 const path = require("path");
 const os = require("node:os");
 const { execFileSync } = require("child_process");
-const { done, ok, openCoach, page, photographPages, ROOT, SCREENS, serve, SITE } = require("../harness.cjs");
+const {
+  done,
+  ok,
+  openCoach,
+  page,
+  photographPages,
+  ROOT,
+  SCREENS,
+  serve,
+  SITE,
+} = require("../harness.cjs");
 const { fixtures } = require("../fixtures.cjs");
 const { coachFixtures, members } = require("../staff-fixtures.cjs");
 const { testSentErrors } = require("../app-errors.cjs");
@@ -68,7 +78,9 @@ async function testNewVersions({ browser }) {
             { name },
           ) => new URL(name));
           return list.every((file) =>
-            resources.some((url) => url.pathname === "/" + file && url.searchParams.get("v") === v)
+            resources.some((url) =>
+              url.pathname === "/" + file && url.searchParams.get("v") === v
+            )
           );
         },
         [build, modules],
@@ -84,7 +96,9 @@ async function testNewVersions({ browser }) {
     ok(
       !await t.p.evaluate(
         (list) =>
-          performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))),
+          performance.getEntriesByType("resource").some(({ name }) =>
+            list.includes(new URL(name).pathname.slice(1))
+          ),
         [...COACH_MODULES, ...TAB_MODULES, "coach-reports.js"],
       ),
       "...and none of the coach tools' code",
@@ -92,7 +106,9 @@ async function testNewVersions({ browser }) {
     // F38: the offline page. Stop the server, as when a phone loses its connection, and open the app again.
     await t.p.evaluate(async () => {
       await navigator.serviceWorker.ready;
-      while (!navigator.serviceWorker.controller) await new Promise((resolve) => setTimeout(resolve, 50));
+      while (!navigator.serviceWorker.controller) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
     });
     ok(
       (await t.p.evaluate(() => caches.keys())).join() === "offline-" + first,
@@ -113,7 +129,9 @@ async function testNewVersions({ browser }) {
       "opening the app with no connection says so and shows the practices last loaded, with when they loaded",
     );
     ok(
-      !/Alex|Jamie|Rivera|Park\b(?! St)/.test(await t.p.evaluate(() => localStorage.getItem("tsunami.schedule"))) &&
+      !/Alex|Jamie|Rivera|Park\b(?! St)/.test(
+        await t.p.evaluate(() => localStorage.getItem("tsunami.schedule")),
+      ) &&
         await t.p.evaluate(() =>
           JSON.parse(localStorage.getItem("tsunami.schedule")).list.every((x) =>
             Object.keys(x).join() === "id,start,end,title,address,cancelled"
@@ -123,7 +141,8 @@ async function testNewVersions({ browser }) {
     );
     ok(
       await t.p.evaluate(() =>
-        getComputedStyle(document.querySelector("#offline")).borderRadius === "12px" &&
+        getComputedStyle(document.querySelector("#offline")).borderRadius ===
+          "12px" &&
         document.querySelector(".brand img").naturalWidth > 0
       ),
       "...with its styles and logo",
@@ -131,9 +150,14 @@ async function testNewVersions({ browser }) {
     stampedServer = await serve(stampedSite, port);
     await t.p.getByRole("button", { name: "Try again" }).click();
     await t.p.getByRole("heading", { name: "Payment history" }).waitFor();
-    ok(true, "Try again opens the page that was asked for once the connection is back");
+    ok(
+      true,
+      "Try again opens the page that was asked for once the connection is back",
+    );
     t.errors.length = errorsBefore; // the browser logs each request that got no answer
-    const clients = await t.p.evaluate(() => window.__CALLS.filter((c) => c.type === "client"));
+    const clients = await t.p.evaluate(() =>
+      window.__CALLS.filter((c) => c.type === "client")
+    );
     ok(
       clients.length === 1 && clients[0].opts.auth.flowType === "pkce" &&
         clients[0].opts.auth.persistSession &&
@@ -142,7 +166,9 @@ async function testNewVersions({ browser }) {
       "the browser module initializes one Supabase client with the existing auth options",
     );
     await t.p.waitForFunction(() =>
-      performance.getEntriesByType("resource").some((r) => /version\.txt\?t=/.test(r.name))
+      performance.getEntriesByType("resource").some((r) =>
+        /version\.txt\?t=/.test(r.name)
+      )
     );
     ok(
       await t.p.locator("#update").isHidden(),
@@ -150,20 +176,40 @@ async function testNewVersions({ browser }) {
     );
     await done(t);
 
-    await testSentErrors({ browser, base: stampedBase, page, done, ok, fixtures, build: first });
+    await testSentErrors({
+      browser,
+      base: stampedBase,
+      page,
+      done,
+      ok,
+      fixtures,
+      build: first,
+    });
 
     // F38: a font server that takes 3 seconds to answer doesn't leave the screen blank until then.
-    t = await page(browser, stampedBase, fixtures(), "#practices", "", async (p) => {
-      await p.route(/fonts\.googleapis\.com/, async (r) => {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        await r.fulfill({ status: 200, contentType: "text/css", body: "" });
-      });
-    });
+    t = await page(
+      browser,
+      stampedBase,
+      fixtures(),
+      "#practices",
+      "",
+      async (p) => {
+        await p.route(/fonts\.googleapis\.com/, async (r) => {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          await r.fulfill({ status: 200, contentType: "text/css", body: "" });
+        });
+      },
+    );
     await t.p.locator("#p-p-open").waitFor();
     const firstPaint = await t.p.evaluate(() =>
-      performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? Infinity
+      performance.getEntriesByName("first-contentful-paint")[0]?.startTime ??
+        Infinity
     );
-    ok(firstPaint < 2500, "slow fonts don't hold up the first draw (" + Math.round(firstPaint) + " ms)");
+    ok(
+      firstPaint < 2500,
+      "slow fonts don't hold up the first draw (" + Math.round(firstPaint) +
+        " ms)",
+    );
     await done(t);
 
     fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
@@ -219,14 +265,17 @@ async function testNewVersions({ browser }) {
     await openCoach(t.p, "Reports");
     await t.p.getByRole("heading", { name: "Money check" }).waitFor();
     ok(
-      await t.p.getByRole("group", { name: "Report" }).getByText("Report: Problems").isVisible() &&
+      await t.p.getByRole("group", { name: "Report" }).getByText(
+        "Report: Problems",
+      ).isVisible() &&
         await hasVersion(t.p, next, ["coach-reports.js"]),
       "the stamped release can open the extracted Reports workflow",
     );
     await openCoach(t.p, "Setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
     ok(
-      await t.p.locator("#c_drop_in").isVisible() && await hasVersion(t.p, next, SETUP_MODULES),
+      await t.p.locator("#c_drop_in").isVisible() &&
+        await hasVersion(t.p, next, SETUP_MODULES),
       "the stamped release can open the extracted Setup workflow",
     );
     await done(t);

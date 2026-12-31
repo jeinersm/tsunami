@@ -55,8 +55,12 @@ async function testSchedule({ browser, base }) {
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   const welcomeText = await t.p.locator("#welcome").innerText();
   const welcomeAboveAuth = await t.p.evaluate(() => {
-    const w = document.getElementById("welcome"), a = document.getElementById("auth");
-    return Boolean(w && a && w.getBoundingClientRect().bottom <= a.getBoundingClientRect().top);
+    const w = document.getElementById("welcome"),
+      a = document.getElementById("auth");
+    return Boolean(
+      w && a &&
+        w.getBoundingClientRect().bottom <= a.getBoundingClientRect().top,
+    );
   });
   ok(
     welcomeAboveAuth &&
@@ -71,7 +75,10 @@ async function testSchedule({ browser, base }) {
     const r = el.getBoundingClientRect();
     return r.top >= 0 && r.bottom <= window.innerHeight;
   });
-  ok(signInOnFirstScreen, "at iPhone 13 size, the Sign in heading is on the first screen");
+  ok(
+    signInOnFirstScreen,
+    "at iPhone 13 size, the Sign in heading is on the first screen",
+  );
   await t.p.setViewportSize(prevVp);
   await t.p.locator("#welcome-more summary").click();
   const expandedWelcome = await t.p.locator("#welcome-more").innerText();
@@ -80,7 +87,8 @@ async function testSchedule({ browser, base }) {
       /at least two days before your first practice/.test(expandedWelcome) &&
       /swimsuit, goggles, a towel, and water/.test(expandedWelcome) &&
       /200 yards in under 5 minutes/.test(expandedWelcome) &&
-      await t.p.locator('#welcome a[href="https://www.sftsunami.org/swim"]').isVisible() &&
+      await t.p.locator('#welcome a[href="https://www.sftsunami.org/swim"]')
+        .isVisible() &&
       await t.p.locator(
         '#welcome a[href="https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563"]',
       ).isVisible(),
@@ -123,7 +131,10 @@ async function testSchedule({ browser, base }) {
       await t.p.locator('#visiting-dropin a[href="#new-player"]').isVisible(),
     "opening the visiting player panel explains drop-in, the two-day USA Water Polo trial, and links to #new-player",
   );
-  const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));
+  const sched = (id) =>
+    t.p.locator("#schedule #p-" + id).innerText().then((x) =>
+      x.replace(/\s+/g, " ")
+    );
   ok(
     /27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) &&
       /\$15 drop-in/.test(await sched("pub-open")) &&
@@ -162,7 +173,9 @@ async function testSchedule({ browser, base }) {
   );
   await t.p.setViewportSize(vp);
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 &&
+    (await t.p.evaluate(() =>
+          window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length
+        )) >= 1 &&
       !(await t.p.getByText("Alex P.").count()),
     "signed out: the schedule comes from public_schedule, with no names",
   );
@@ -211,8 +224,12 @@ async function testSchedule({ browser, base }) {
   // and not on the leaked list. Only 5 characters of the password's hash leave the browser; if the list is down, the
   // password is allowed.
   {
-    const LEAKED = "That password has appeared in a data breach. Choose another.";
-    const signUps = (pg) => pg.evaluate(() => window.__CALLS.filter((c) => c.name === "signUp").length);
+    const LEAKED =
+      "That password has appeared in a data breach. Choose another.";
+    const signUps = (pg) =>
+      pg.evaluate(() =>
+        window.__CALLS.filter((c) => c.name === "signUp").length
+      );
     const tryPassword = async (pg, pw) => {
       await pg.getByLabel("Password", { exact: true }).fill(pw);
       await pg.getByRole("button", { name: "Create account", exact: true })
@@ -262,17 +279,30 @@ async function testSchedule({ browser, base }) {
 
     // The form used to stay up with only a short message, so people pressed "Create account" again and were told to
     // wait a minute (found on staging, Dec 24).
-    t = await page(browser, base, fixtures({ session: null }), "", "", (p) => p.clock.install());
+    t = await page(
+      browser,
+      base,
+      fixtures({ session: null }),
+      "",
+      "",
+      (p) => p.clock.install(),
+    );
     await t.p.getByRole("button", { name: "Create an account" }).click();
     await t.p.getByLabel("First name").fill("Pat");
     await t.p.getByLabel("Email").fill("pat@example.test");
     await tryPassword(t.p, "Tsunami-river-7-otter");
-    const sent = t.p.locator("#check-email"), again = sent.getByRole("button", { name: "Send it again" });
+    const sent = t.p.locator("#check-email"),
+      again = sent.getByRole("button", { name: "Send it again" });
     await sent.waitFor();
     ok(
-      /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
-        /If you already have an account, you won't get this email/.test(await sent.innerText()) &&
-        await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
+      /pat@example\.test/.test(await sent.innerText()) &&
+        /spam/.test(await sent.innerText()) &&
+        /If you already have an account, you won't get this email/.test(
+          await sent.innerText(),
+        ) &&
+        await again.isDisabled() &&
+        !(await t.p.getByRole("button", { name: "Create account", exact: true })
+          .count()),
       "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
     );
     await t.p.clock.fastForward(61000);
@@ -280,18 +310,23 @@ async function testSchedule({ browser, base }) {
     await t.p.getByText("Sent again. Open the newest email.").waitFor();
     ok(
       await again.isDisabled() &&
-        (await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "resend"))).map((c) => c.for + c.email)
+        (await t.p.evaluate(() =>
+            window.__CALLS.filter((c) => c.name === "resend")
+          )).map((c) => c.for + c.email)
             .join() === "signuppat@example.test",
       "sign-up: after a minute the email can be sent again, once a minute",
     );
     await t.p.evaluate(() => window.__FIXTURES.resendTooSoon = true);
     await t.p.clock.fastForward(61000);
     await again.click();
-    await t.p.locator(".fault").getByText(/An email went out less than a minute ago/).waitFor();
+    await t.p.locator(".fault").getByText(
+      /An email went out less than a minute ago/,
+    ).waitFor();
     await sent.getByRole("button", { name: "Use a different email" }).click();
     ok(
       await t.p.getByLabel("Email").inputValue() === "pat@example.test" &&
-        await t.p.getByRole("button", { name: "Create account", exact: true }).isVisible(),
+        await t.p.getByRole("button", { name: "Create account", exact: true })
+          .isVisible(),
       "sign-up: a mistyped address can be fixed, with the rest of the form still filled in",
     );
     await done(t);
@@ -322,7 +357,10 @@ async function testSchedule({ browser, base }) {
       fixtures({ pwned: ["Password1234"] }),
       "#account",
     );
-    const updates = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "updateUser").length);
+    const updates = () =>
+      t.p.evaluate(() =>
+        window.__CALLS.filter((c) => c.name === "updateUser").length
+      );
     await t.p.getByRole("heading", { name: "Sign-in" }).waitFor();
     await t.p.getByLabel("New password", { exact: true }).fill(
       "Password1234",
@@ -337,7 +375,9 @@ async function testSchedule({ browser, base }) {
       "Tsunami-river-7-otter",
     );
     await t.p.getByRole("button", { name: "Change password" }).click();
-    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "updateUser"));
+    await t.p.waitForFunction(() =>
+      window.__CALLS.some((c) => c.name === "updateUser")
+    );
     ok(await updates() === 1, "Account: a good new password is saved");
     await done(t);
   }
@@ -345,40 +385,60 @@ async function testSchedule({ browser, base }) {
   // 1b3. While the practices load, grey shapes of them show, with the words for screen readers. Then the screen fades
   // in, but not when the same screen is drawn again, and never with Reduce Motion on.
   for (const motion of ["no-preference", "reduce"]) {
-    t = await page(browser, base, fixtures({ slowReads: 700 }), "", "", async (p) => {
-      await p.emulateMedia({ reducedMotion: motion });
-      await p.addInitScript(() => {
-        window.__moves = 0;
-        const animate = Element.prototype.animate;
-        Element.prototype.animate = function (...args) {
-          if (this.id === "app") window.__moves++;
-          return animate.apply(this, args);
-        };
-      });
-    });
-    const shapes = t.p.locator("#app .loading"), moves = () => t.p.evaluate(() => window.__moves);
-    const breathing = () => shapes.evaluate((el) => el.getAnimations().length), still = motion === "reduce";
+    t = await page(
+      browser,
+      base,
+      fixtures({ slowReads: 700 }),
+      "",
+      "",
+      async (p) => {
+        await p.emulateMedia({ reducedMotion: motion });
+        await p.addInitScript(() => {
+          window.__moves = 0;
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function (...args) {
+            if (this.id === "app") window.__moves++;
+            return animate.apply(this, args);
+          };
+        });
+      },
+    );
+    const shapes = t.p.locator("#app .loading"),
+      moves = () => t.p.evaluate(() => window.__moves);
+    const breathing = () => shapes.evaluate((el) => el.getAnimations().length),
+      still = motion === "reduce";
     await shapes.waitFor();
     ok(
-      await shapes.locator("i").count() === 3 && /Loading practices/.test(await shapes.textContent()) &&
+      await shapes.locator("i").count() === 3 &&
+        /Loading practices/.test(await shapes.textContent()) &&
         (await breathing() > 0) === !still,
-      "grey shapes stand in for the practices while they load" + (still ? ", still with Reduce Motion on" : ""),
+      "grey shapes stand in for the practices while they load" +
+        (still ? ", still with Reduce Motion on" : ""),
     );
     await t.p.locator("#p-p-open").waitFor();
     ok(
       !await shapes.count() && await moves() === (still ? 0 : 1),
-      still ? "with Reduce Motion on, the practices just appear" : "the practices fade in",
+      still
+        ? "with Reduce Motion on, the practices just appear"
+        : "the practices fade in",
     );
     await t.p.evaluate(() => {
       location.hash = "#account";
     });
     await t.p.getByRole("heading", { name: "Your details" }).waitFor();
     const after = await moves();
-    ok(still ? after === 0 : after === 2, still ? "changing screen moves nothing" : "a new screen fades in too");
+    ok(
+      still ? after === 0 : after === 2,
+      still ? "changing screen moves nothing" : "a new screen fades in too",
+    );
     await t.p.evaluate(() => dispatchEvent(new Event("online")));
     await t.p.waitForFunction(() => !window.__SLOW_READS);
     await t.p.waitForTimeout(300);
-    ok(await moves() === after, "loading the same screen again moves nothing" + (still ? " (Reduce Motion)" : ""));
+    ok(
+      await moves() === after,
+      "loading the same screen again moves nothing" +
+        (still ? " (Reduce Motion)" : ""),
+    );
     await done(t);
   }
 
@@ -481,7 +541,9 @@ async function testSchedule({ browser, base }) {
   await t.p.locator(".fault").getByText(/Bookings and payments are paused/)
     .waitFor();
   ok(
-    !t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
+    !t.calls.some((c) =>
+      (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"
+    ),
     "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout",
   );
   await done(t);
@@ -500,10 +562,26 @@ async function testSchedule({ browser, base }) {
   let ordinary;
   for (
     const [time, june, name] of [
-      ["2027-06-01T06:59:59Z", false, "Pride accent starts at midnight Pacific"],
-      ["2027-06-01T07:00:00Z", true, "Pride accent is a thin stripe on Practices in June"],
-      ["2027-07-01T06:59:59Z", true, "Pride accent stays through June 30 Pacific time"],
-      ["2027-07-01T07:00:00Z", false, "Pride accent ends at midnight Pacific on July 1"],
+      [
+        "2027-06-01T06:59:59Z",
+        false,
+        "Pride accent starts at midnight Pacific",
+      ],
+      [
+        "2027-06-01T07:00:00Z",
+        true,
+        "Pride accent is a thin stripe on Practices in June",
+      ],
+      [
+        "2027-07-01T06:59:59Z",
+        true,
+        "Pride accent stays through June 30 Pacific time",
+      ],
+      [
+        "2027-07-01T07:00:00Z",
+        false,
+        "Pride accent ends at midnight Pacific on July 1",
+      ],
     ]
   ) {
     t = await page(browser, base, fixtures(), "#practices", "", at(time));
@@ -512,17 +590,29 @@ async function testSchedule({ browser, base }) {
     ordinary ??= header;
     ok(
       june
-        ? header.image.includes("linear-gradient") && header.size === "100% 2px" &&
-          header.background === ordinary.background && header.title === ordinary.title
+        ? header.image.includes("linear-gradient") &&
+          header.size === "100% 2px" &&
+          header.background === ordinary.background &&
+          header.title === ordinary.title
         : header.image === "none",
       name,
     );
     await done(t);
   }
 
-  t = await page(browser, base, coachFixtures(), "#training", "", at("2027-06-15T18:00:00Z"));
+  t = await page(
+    browser,
+    base,
+    coachFixtures(),
+    "#training",
+    "",
+    at("2027-06-15T18:00:00Z"),
+  );
   await t.p.locator("#training-hub").waitFor();
-  ok((await accent(t.p)).image.includes("linear-gradient"), "Pride accent also shows on Training in June");
+  ok(
+    (await accent(t.p)).image.includes("linear-gradient"),
+    "Pride accent also shows on Training in June",
+  );
   await done(t);
   for (
     const [hash, ready] of [
@@ -532,9 +622,19 @@ async function testSchedule({ browser, base }) {
       ["#safety", "#safety"],
     ]
   ) {
-    t = await page(browser, base, coachFixtures(), hash, "", at("2027-06-15T18:00:00Z"));
+    t = await page(
+      browser,
+      base,
+      coachFixtures(),
+      hash,
+      "",
+      at("2027-06-15T18:00:00Z"),
+    );
     await t.p.locator(ready).waitFor();
-    ok((await accent(t.p)).image === "none", "Pride accent is absent on " + hash + " in June");
+    ok(
+      (await accent(t.p)).image === "none",
+      "Pride accent is absent on " + hash + " in June",
+    );
     await done(t);
   }
 }

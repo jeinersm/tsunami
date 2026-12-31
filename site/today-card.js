@@ -2,7 +2,7 @@
 // The card at the top of Training that says what to do today: the practice someone booked, or something to do at home
 // (home-today.js). It's drawn at once from what the app already has. If Training is the first page they opened, it
 // looks up their practices and draws again.
-import { label, named, readPractices, S } from "./app-state.js?v=__BUILD__";
+import { isEvent, label, named, readPractices, S } from "./app-state.js?v=__BUILD__";
 import { pickToday, styled, todayPoster } from "./home-today.js?v=__BUILD__";
 import { read, today } from "./home-log.js?v=__BUILD__";
 import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
@@ -23,9 +23,11 @@ function poolDays(practices, signups) {
       name: named(next) ? label(next) : "Practice",
       start: next.start,
       place: next.title,
+      event: isEvent(next),
     },
-    today: mine.some((p) => on(p) === today()),
-    yesterday: mine.some((p) => on(p) === pacificDate(now - 864e5)),
+    // An event may be a party, so it doesn't count as training.
+    today: mine.some((p) => !isEvent(p) && on(p) === today()),
+    yesterday: mine.some((p) => !isEvent(p) && on(p) === pacificDate(now - 864e5)),
   };
 }
 /** @param {Element} slot @param {ReturnType<typeof poolDays>} pool */

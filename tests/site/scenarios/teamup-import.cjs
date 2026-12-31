@@ -236,14 +236,18 @@ async function testTeamUpImport({ browser, base }) {
     "lists future TeamUp bookings with no session here",
   );
   ok(
-    !t.calls.some((c) => c.name === "coach_members" || c.name === "coach_teamup_history"),
+    !t.calls.some((c) =>
+      c.name === "coach_members" || c.name === "coach_teamup_history"
+    ),
     "the TeamUp overview defers the member directory and individual history",
   );
   await t.p.evaluate(() => {
     window.__FIXTURES.holdRpc = "coach_members";
   });
   await t.p.locator("#tulist").getByText("No Email Person").click();
-  await t.p.waitForFunction(() => window.__heldRpcs.coach_members?.length === 1);
+  await t.p.waitForFunction(() =>
+    window.__heldRpcs.coach_members?.length === 1
+  );
   await openCoach(t.p, "Practices");
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   await t.p.evaluate(() => {
@@ -272,7 +276,9 @@ async function testTeamUpImport({ browser, base }) {
     "unrecognized.csv doesn't look like a TeamUp export. Nothing was imported.",
   ).waitFor();
   ok(
-    !t.calls.some((c) => c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"),
+    !t.calls.some((c) =>
+      c.name === "coach_teamup_import" || c.name === "coach_teamup_sync"
+    ),
     "a batch with an unrecognized file is rejected before importing any file",
   );
   await t.p.locator("#app:not(.busy) #tu_files").waitFor();
@@ -285,7 +291,8 @@ async function testTeamUpImport({ browser, base }) {
       });
     };
   });
-  const beforeOverlap = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+  const beforeOverlap =
+    t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
   await t.p.locator("#tu_files").setInputFiles([
     {
       name: "slow_customer_list.csv",
@@ -310,7 +317,8 @@ async function testTeamUpImport({ browser, base }) {
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
   await t.p.locator("#app:not(.busy) #tu_files").waitFor();
-  const beginBeforePreflight = t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
+  const beginBeforePreflight =
+    t.calls.filter((c) => c.name === "coach_teamup_import_begin").length;
   await t.p.locator("#tu_files").setInputFiles([
     {
       name: "customer_list_a.csv",
@@ -371,7 +379,8 @@ async function testTeamUpImport({ browser, base }) {
     window.__FIXTURES.teamupPublishError = null;
     window.__FIXTURES.teamupStatusError = null;
   });
-  const chunksBeforeEmpty = t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length;
+  const chunksBeforeEmpty =
+    t.calls.filter((c) => c.name === "coach_teamup_import_chunk").length;
   await t.p.locator("#tu_files").setInputFiles([
     {
       name: "empty_credits.csv",
@@ -379,7 +388,8 @@ async function testTeamUpImport({ browser, base }) {
       buffer: Buffer.from("Balance,Email\n"),
     },
   ]);
-  const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
+  const beforePublish =
+    t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
   await t.p.getByRole("dialog").getByText(
     /One of these reports is empty/,
   ).waitFor();
@@ -392,7 +402,9 @@ async function testTeamUpImport({ browser, base }) {
     name: "Import reports",
   }).click();
   await t.p.getByText("Account Credits: 0 rows").waitFor();
-  const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
+  const emptyManifest = await t.p.evaluate(() =>
+    window.__FIXTURES.teamupManifest[0]
+  );
   ok(
     emptyManifest.row_count === 0 && emptyManifest.chunk_count === 0 &&
       emptyManifest.columns.join(",") === "Balance,Email" &&
@@ -400,7 +412,9 @@ async function testTeamUpImport({ browser, base }) {
         chunksBeforeEmpty,
     "header-only reports send their headers for server validation and publish without fake chunks",
   );
-  const importsBeforeBatch = await t.p.evaluate(() => (window.__FIXTURES.imports || []).length);
+  const importsBeforeBatch = await t.p.evaluate(() =>
+    (window.__FIXTURES.imports || []).length
+  );
   await t.p.locator("#tu_files").setInputFiles([
     {
       name: "attendances.csv",
@@ -446,7 +460,9 @@ async function testTeamUpImport({ browser, base }) {
     "TeamUp's newer Customer Memberships layout is recognised and sent as it is",
   );
   ok(
-    imps.filter((i) => i.kind === "attendances").map((i) => i.n + ":" + i.replace).join(",") ===
+    imps.filter((i) => i.kind === "attendances").map((i) =>
+      i.n + ":" + i.replace
+    ).join(",") ===
       "500:true,500:false,201:false",
     "1,201 rows go in chunks of 500, replacing only on the first",
   );
@@ -474,9 +490,15 @@ async function testTeamUpImport({ browser, base }) {
     "sessions left out for people with no email are counted, with what to do",
   );
   ok(
-    t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_publish") &&
-      t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import_status") &&
-      !t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_import") &&
+    t.calls.some((c) =>
+      c.type === "rpc" && c.name === "coach_teamup_import_publish"
+    ) &&
+      t.calls.some((c) =>
+        c.type === "rpc" && c.name === "coach_teamup_import_status"
+      ) &&
+      !t.calls.some((c) =>
+        c.type === "rpc" && c.name === "coach_teamup_import"
+      ) &&
       await t.p.getByText(
         /3 future bookings matched to sessions · 2 accounts newly connected/,
       ).isVisible(),
@@ -535,7 +557,9 @@ async function testTeamUpImport({ browser, base }) {
   await tuBox.getByRole("button", { name: "Show more (45 more)" }).click();
   ok(
     (await tuBox.locator(".list").first().locator(".li").count()) === 70 &&
-      t.calls.some((c) => c.type === "rpc" && c.name === "coach_teamup_history"),
+      t.calls.some((c) =>
+        c.type === "rpc" && c.name === "coach_teamup_history"
+      ),
     "...and Show more shows every one: no limit per person",
   );
   await t.p.locator("#tu_email").fill("nep@example.test");
@@ -560,7 +584,9 @@ async function testTeamUpImport({ browser, base }) {
   ).click();
   await t.p.getByText("Disconnected.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "unlink" && a.p_customer === "tu1"),
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+      k === "unlink" && a.p_customer === "tu1"
+    ),
     "coach disconnects a TeamUp person",
   );
   const dupes = t.p.locator("#tu_dupes");
@@ -570,7 +596,9 @@ async function testTeamUpImport({ browser, base }) {
   await t.p.evaluate(() => window.dispatchEvent(new Event("hashchange")));
   const dtxt = await dupes.innerText();
   ok(
-    /Merge puts their sessions, payments and memberships in one record/.test(dtxt) &&
+    /Merge puts their sessions, payments and memberships in one record/.test(
+      dtxt,
+    ) &&
       /same phone number/.test(dtxt) &&
       /two different emails/.test(dtxt) &&
       /40 sessions · Jan 9, 2024 to Nov 19, 2026/.test(dtxt) &&
@@ -595,7 +623,9 @@ async function testTeamUpImport({ browser, base }) {
     /Jamie Rivera \(jamie@example\.test\) and Jamie R\. Rivera \(jamie\.r@example\.test\) become one record/,
   ).waitFor();
   ok(
-    !(await t.p.evaluate(() => (window.__FIXTURES.log || []).some(([k]) => k === "merge"))),
+    !(await t.p.evaluate(() =>
+      (window.__FIXTURES.log || []).some(([k]) => k === "merge")
+    )),
     "nothing is merged before the coach confirms",
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Merge" })

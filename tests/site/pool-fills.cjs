@@ -4,7 +4,13 @@ const { fixtures } = require("./fixtures.cjs");
 
 async function testPoolFills({ browser, base }) {
   const count = (n) => [
-    { practice_id: "p-member", field_taken: n, goalie_taken: 0, field_waitlist: 0, goalie_waitlist: 0 },
+    {
+      practice_id: "p-member",
+      field_taken: n,
+      goalie_taken: 0,
+      field_waitlist: 0,
+      goalie_waitlist: 0,
+    },
   ];
   const opened = async (n, over = {}) => {
     const f = fixtures();
@@ -18,7 +24,11 @@ async function testPoolFills({ browser, base }) {
   const level = (t) =>
     t.p.locator("#p-p-member .filling").evaluate(async (row) => {
       const water = row.querySelector("i");
-      await Promise.all(water.getAnimations({ subtree: true }).map((x) => x.finished.catch(() => {})));
+      await Promise.all(
+        water.getAnimations({ subtree: true }).map((x) =>
+          x.finished.catch(() => {})
+        ),
+      );
       const a = row.getBoundingClientRect(), b = water.getBoundingClientRect();
       return Math.round((a.bottom - b.top) / a.height * 100) / 100;
     });
@@ -30,16 +40,26 @@ async function testPoolFills({ browser, base }) {
   await done(t);
 
   t = await opened(6);
-  ok(near(await level(t), 0.4) && !await waves(t), "the pool: 6 people fill 6 of 15 parts, with no wave yet");
+  ok(
+    near(await level(t), 0.4) && !await waves(t),
+    "the pool: 6 people fill 6 of 15 parts, with no wave yet",
+  );
   ok(
     !await t.p.locator("#p-p-member .filling.moving").count() &&
-      await t.p.locator("#p-p-member .filling").getAttribute("aria-hidden") === "true",
+      await t.p.locator("#p-p-member .filling").getAttribute("aria-hidden") ===
+        "true",
     "the pool: the water is still when the page opens, and screen readers get only the count",
   );
-  await t.p.evaluate((rows) => window.__FIXTURES.tables.practice_signup_counts = rows, count(15));
+  await t.p.evaluate(
+    (rows) => window.__FIXTURES.tables.practice_signup_counts = rows,
+    count(15),
+  );
   await refreshVisible(t.p);
   await t.p.locator("#p-p-member .filling.full").waitFor();
-  ok(near(await level(t), 1), "the pool: at 15 it is full, and the water breaks into a wave");
+  ok(
+    near(await level(t), 1),
+    "the pool: at 15 it is full, and the water breaks into a wave",
+  );
   ok(
     /15 going/.test(await t.p.locator("#p-p-member .going").textContent()),
     "the pool: the count is still written out",
@@ -48,7 +68,10 @@ async function testPoolFills({ browser, base }) {
 
   for (const kind of ["bootcamp", "event"]) {
     t = await opened(15, { kind });
-    ok(!await t.p.locator("#p-p-member .filling").count(), "the pool: no water on a card of kind " + kind);
+    ok(
+      !await t.p.locator("#p-p-member .filling").count(),
+      "the pool: no water on a card of kind " + kind,
+    );
     await done(t);
   }
 }

@@ -8,7 +8,12 @@ const steps = {
   kind: "steps",
   body: {
     steps: [
-      { say: "1 has the ball.", at: { 1: [100, 315], 2: [500, 315] }, ball: [126, 325], jobs: { 1: "Look for 2." } },
+      {
+        say: "1 has the ball.",
+        at: { 1: [100, 315], 2: [500, 315] },
+        ball: [126, 325],
+        jobs: { 1: "Look for 2." },
+      },
       {
         say: "Pass and shoot.",
         at: { 1: [100, 215], 2: [400, 215], X1: [300, 165] },
@@ -32,20 +37,28 @@ const byBall = {
         at: { 1: [120, 215], 6: [620, 215], X1: [160, 185] },
         jobs: { X1: "Wait." },
       },
-      { name: "6", at: { 1: [120, 215], 6: [620, 215], X1: [320, 185] }, ball: [594, 225], jobs: { X1: "Drop." } },
+      {
+        name: "6",
+        at: { 1: [120, 215], 6: [620, 215], X1: [320, 185] },
+        ball: [594, 225],
+        jobs: { X1: "Drop." },
+      },
     ],
   },
 };
 
 const editorOf = (t) => t.p.locator("#play-editor");
-async function testPlays({ browser, base, page, done, ok, fixtures, practice }) {
+async function testPlays(
+  { browser, base, page, done, ok, fixtures, practice },
+) {
   const plays = [steps, byBall];
   const mover = (p, spot) =>
-    p.locator(".mover").filter({ hasText: new RegExp("^" + spot + "$") }).evaluate((g) => ({
-      at: g.getAttribute("style"),
-      dim: g.classList.contains("dim"),
-      gone: g.classList.contains("gone"),
-    }));
+    p.locator(".mover").filter({ hasText: new RegExp("^" + spot + "$") })
+      .evaluate((g) => ({
+        at: g.getAttribute("style"),
+        dim: g.classList.contains("dim"),
+        gone: g.classList.contains("gone"),
+      }));
 
   let t = await page(
     browser,
@@ -62,37 +75,47 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   const snap = starterPlays.plays.find((p) => p.title.includes("Fast Snap"));
   ok(
-    snap?.steps.length === 3 && snap.steps.every((step) => step.at["1"][0] < 100) &&
+    snap?.steps.length === 3 &&
+      snap.steps.every((step) => step.at["1"][0] < 100) &&
       snap.steps[2].at["3"][0] > 360 && snap.steps[2].at["6"][0] < 360,
     "plays: Fast Snap keeps cap 1 on the left and both posts on their respective sides",
   );
   await plan.click();
-  await t.p.locator("#plan-plays").getByRole("link", { name: "Test wheel" }).click();
-  const play = t.p.locator(".play"), button = (name) => play.getByRole("button", { name, exact: true });
+  await t.p.locator("#plan-plays").getByRole("link", { name: "Test wheel" })
+    .click();
+  const play = t.p.locator(".play"),
+    button = (name) => play.getByRole("button", { name, exact: true });
   await play.waitFor();
   const status = play.getByRole("status");
   ok(
-    /Step 1 of 2/.test(await status.innerText()) && /1 has the ball\./.test(await status.innerText()) &&
+    /Step 1 of 2/.test(await status.innerText()) &&
+      /1 has the ball\./.test(await status.innerText()) &&
       await button("Back").isDisabled() && (await mover(t.p, "X1")).gone,
     "plays: a play opens at its first step, with only the players in it",
   );
   await button("1").click();
   ok(
-    /You're 1: Look for 2\./.test(await status.innerText()) && (await mover(t.p, "2")).dim &&
+    /You're 1: Look for 2\./.test(await status.innerText()) &&
+      (await mover(t.p, "2")).dim &&
       !(await mover(t.p, "1")).dim,
     "plays: Follow my spot says what it does and fades the others",
   );
   await button("Next").click();
   ok(
-    /You're 1: follow the drawing\./.test(await status.innerText()) && await button("Next").isDisabled() &&
-      (await mover(t.p, "1")).at === "transform:translate(100px,215px)" && !(await mover(t.p, "X1")).gone &&
+    /You're 1: follow the drawing\./.test(await status.innerText()) &&
+      await button("Next").isDisabled() &&
+      (await mover(t.p, "1")).at === "transform:translate(100px,215px)" &&
+      !(await mover(t.p, "X1")).gone &&
       await play.locator("polyline").count() === 1 &&
-      /Step 2 of 2\. Pass and shoot\./.test(await play.locator("svg").getAttribute("aria-label")),
+      /Step 2 of 2\. Pass and shoot\./.test(
+        await play.locator("svg").getAttribute("aria-label"),
+      ),
     "plays: Next moves the players, draws the shot and tells screen readers",
   );
   await button("Play").click();
   ok(
-    /Step 1 of 2/.test(await status.innerText()) && await button("Pause").isVisible(),
+    /Step 1 of 2/.test(await status.innerText()) &&
+      await button("Pause").isVisible(),
     "plays: Play starts again from the top",
   );
   await status.getByText("Step 2 of 2").waitFor();
@@ -104,11 +127,17 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.locator(".play").waitFor();
   const ball = t.p.getByRole("group", { name: "Who has the ball?" });
   await ball.getByRole("button", { name: "6" }).click();
-  await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button", { name: "X1" }).click();
+  await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button", {
+    name: "X1",
+  }).click();
   ok(
-    /You're X1: Drop\./.test(await t.p.locator(".play").getByRole("status").innerText()) &&
+    /You're X1: Drop\./.test(
+      await t.p.locator(".play").getByRole("status").innerText(),
+    ) &&
       (await mover(t.p, "X1")).at === "transform:translate(320px,185px)" &&
-      await t.p.getByRole("group", { name: "Follow my spot" }).getByRole("button").count() === 1,
+      await t.p.getByRole("group", { name: "Follow my spot" }).getByRole(
+          "button",
+        ).count() === 1,
     "plays: tapping who has the ball moves everyone, and only spots with a job can be followed",
   );
   await t.p.getByRole("link", { name: "← Plays" }).click();
@@ -120,33 +149,55 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await done(t);
 
-  t = await page(browser, base, fixtures({ plays, playsClosed: true }), "#plays/play-wheel");
+  t = await page(
+    browser,
+    base,
+    fixtures({ plays, playsClosed: true }),
+    "#plays/play-wheel",
+  );
   await t.p.getByText("Plays open up after your first practice.").waitFor();
   ok(
-    !t.calls.some((c) => c.name === "play_details") && !await t.p.locator(".play").count(),
+    !t.calls.some((c) => c.name === "play_details") &&
+      !await t.p.locator(".play").count(),
     "plays: someone new is told when plays open, and nothing about the play",
   );
   await done(t);
 
   const staff = (role, over) => {
-    const fx = fixtures({ tables: { practices: [practice("p-open", 2)] }, plays: [steps], ...over });
+    const fx = fixtures({
+      tables: { practices: [practice("p-open", 2)] },
+      plays: [steps],
+      ...over,
+    });
     fx.tables.profiles[0].role = role;
     return fx;
   };
-  for (const [role, tools] of [["admin", /Coach tools/], ["coach", /Roster and attendance/]]) {
-    t = await page(browser, base, staff(role, { plays, plans: { "p-open": ["play-wheel"] } }), "#practices");
+  for (
+    const [role, tools] of [["admin", /Coach tools/], [
+      "coach",
+      /Roster and attendance/,
+    ]]
+  ) {
+    t = await page(
+      browser,
+      base,
+      staff(role, { plays, plans: { "p-open": ["play-wheel"] } }),
+      "#practices",
+    );
     await t.p.locator("#p-p-open").getByRole("button", { name: tools }).click();
     await t.p.getByRole("button", { name: "Plan", exact: true }).click();
     const dialog = t.p.getByRole("dialog", { name: "Plan" });
     ok(
-      await dialog.getByLabel("Test wheel").isChecked() && !await dialog.getByLabel("Test press").isChecked(),
+      await dialog.getByLabel("Test wheel").isChecked() &&
+        !await dialog.getByLabel("Test press").isChecked(),
       "plays: " + role + ": Plan opens with what the practice has",
     );
     await dialog.getByLabel("Test press").click();
     await dialog.getByRole("button", { name: "Save plan" }).click();
     await t.p.getByText("Plan saved.").waitFor();
     ok(
-      t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.plays.join() === "play-wheel,play-press" &&
+      t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.plays
+            .join() === "play-wheel,play-press" &&
         !await dialog.count(),
       "plays: " + role + ": ...and saves the plays in the order ticked",
     );
@@ -155,24 +206,38 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   }
 
   t = await page(browser, base, staff("admin", { plays: [] }), "#plays");
-  const file = (name, text) => ({ name, mimeType: "application/json", buffer: Buffer.from(text) });
+  const file = (name, text) => ({
+    name,
+    mimeType: "application/json",
+    buffer: Buffer.from(text),
+  });
   const input = t.p.getByLabel("Add plays from a file");
   await input.setInputFiles(file("a.json", "not a play"));
   await t.p.getByText("Couldn't read that file.").waitFor();
   const flat = (p) => ({ title: p.title, kind: p.kind, steps: p.body.steps });
-  await input.setInputFiles(file("b.json", JSON.stringify({ plays: [flat(steps), flat(byBall)] })));
+  await input.setInputFiles(
+    file("b.json", JSON.stringify({ plays: [flat(steps), flat(byBall)] })),
+  );
   await t.p.getByText("Saved 2 plays.").waitFor();
-  const listed = (n) => t.p.waitForFunction((n) => document.querySelectorAll(".play-link").length === n, n);
+  const listed = (n) =>
+    t.p.waitForFunction(
+      (n) => document.querySelectorAll(".play-link").length === n,
+      n,
+    );
   await listed(2); // the confirmation shows before the list has reloaded
   ok(
-    t.calls.filter((c) => c.name === "coach_save_play")[1].values.p_body.steps.length === 2,
+    t.calls.filter((c) => c.name === "coach_save_play")[1].values.p_body.steps
+      .length === 2,
     "plays: a coach adds plays from a file, and one that can't be read says so",
   );
   await t.p.getByRole("button", { name: "Remove Test press" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Play removed.").waitFor();
   await listed(1);
-  ok(await t.p.getByRole("link", { name: /Test wheel/ }).isVisible(), "plays: ...and removes one");
+  ok(
+    await t.p.getByRole("link", { name: /Test wheel/ }).isVisible(),
+    "plays: ...and removes one",
+  );
   await done(t);
 
   // D4: Skills checklist — 3 tiers (Recreational Fundamentals, Intermediate, Competitive) + Goalie, self-checks, private coach notes.
@@ -201,29 +266,46 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       },
     ],
     statuses: { "rec-eggbeater": "working" },
-    notes: { "rec-eggbeater": { note: "Keep knees wide on pivots.", updated_at: "2026-12-25T18:00:00Z" } },
+    notes: {
+      "rec-eggbeater": {
+        note: "Keep knees wide on pivots.",
+        updated_at: "2026-12-25T18:00:00Z",
+      },
+    },
   };
   t = await page(browser, base, fixtures({ skills: skillFixture }), "#skills");
   const sk = t.p.locator("#skills-page");
   await sk.waitFor();
   ok(
     /Steady eggbeater/.test(await sk.innerText()) &&
-      /Coach note \(private\): Keep knees wide on pivots\./.test(await sk.innerText()) &&
-      await sk.getByRole("button", { name: "Intermediate", exact: true }).isVisible() &&
-      await sk.getByRole("button", { name: "Competitive", exact: true }).isVisible(),
+      /Coach note \(private\): Keep knees wide on pivots\./.test(
+        await sk.innerText(),
+      ) &&
+      await sk.getByRole("button", { name: "Intermediate", exact: true })
+        .isVisible() &&
+      await sk.getByRole("button", { name: "Competitive", exact: true })
+        .isVisible(),
     "skills: shows Recreational Fundamentals, private coach note, Intermediate, and Competitive tiers",
   );
   await sk.getByRole("button", { name: "Comfortable" }).click();
   await sk.getByText("1 of 1 comfortable").waitFor();
   ok(
-    t.calls.some((c) => c.name === "set_my_skill_status" && c.values.p_status === "comfortable") &&
+    t.calls.some((c) =>
+      c.name === "set_my_skill_status" && c.values.p_status === "comfortable"
+    ) &&
       /1 of 1 comfortable/.test(await sk.innerText()),
     "skills: player updates self-check status and sees updated progress count",
   );
   await sk.getByRole("button", { name: "Intermediate", exact: true }).click();
-  ok(/Head-up dribbling/.test(await sk.innerText()), "skills: switches to Intermediate tier");
+  ok(
+    /Head-up dribbling/.test(await sk.innerText()),
+    "skills: switches to Intermediate tier",
+  );
   await sk.getByRole("button", { name: "Competitive", exact: true }).click();
-  ok(/6-on-5 reads/.test(await sk.innerText()), "skills: switches to Competitive tier");
+  ok(
+    /6-on-5 reads/.test(await sk.innerText()),
+    "skills: switches to Competitive tier",
+  );
   await done(t);
   t = await page(
     browser,
@@ -248,19 +330,26 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await csk.getByRole("button", { name: "Find player" }).click();
   await csk.getByRole("button", { name: "Pat One" }).click();
   await csk.getByText("Reviewing Pat One").waitFor();
-  await csk.getByLabel("Coach note for Steady eggbeater").fill("Higher hips on pivot.");
+  await csk.getByLabel("Coach note for Steady eggbeater").fill(
+    "Higher hips on pivot.",
+  );
   await csk.getByRole("button", { name: "Save note" }).click();
   await t.p.getByText("Private coach note saved.").waitFor();
   ok(
-    t.calls.some((c) => c.name === "coach_set_skill_note" && c.values.p_player === "u-pat"),
+    t.calls.some((c) =>
+      c.name === "coach_set_skill_note" && c.values.p_player === "u-pat"
+    ),
     "skills: coach searches a player and saves a private skill note",
   );
-  const removeClip = csk.getByRole("button", { name: "Remove clip Eggbeater drill" });
+  const removeClip = csk.getByRole("button", {
+    name: "Remove clip Eggbeater drill",
+  });
   await removeClip.click();
   const clipDialog = t.p.getByRole("dialog", { name: "Remove video clip?" });
   await clipDialog.getByRole("button", { name: "Keep" }).click();
   ok(
-    await removeClip.isVisible() && !(t.calls.some((c) => c.name === "coach_remove_video_clip")),
+    await removeClip.isVisible() &&
+      !(t.calls.some((c) => c.name === "coach_remove_video_clip")),
     "video clips: keeping a clip leaves the link and skips the delete request",
   );
   await removeClip.click();
@@ -268,8 +357,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByText("Video clip removed.", { exact: true }).waitFor();
   await removeClip.waitFor({ state: "hidden" });
   ok(
-    t.calls.some((c) => c.name === "coach_remove_video_clip" && c.values.p_id === "clip-egg") &&
-      !(await csk.getByRole("link", { name: /Watch: Eggbeater drill/ }).count()),
+    t.calls.some((c) =>
+      c.name === "coach_remove_video_clip" && c.values.p_id === "clip-egg"
+    ) &&
+      !(await csk.getByRole("link", { name: /Watch: Eggbeater drill/ })
+        .count()),
     "video clips: confirming removal refreshes the matching skill links",
   );
   await done(t);
@@ -285,11 +377,15 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
   );
   ok(
-    /Eggbeater with a ball/.test(await sets.innerText()) && /match this pool length/.test(await sets.innerText()),
+    /Eggbeater with a ball/.test(await sets.innerText()) &&
+      /match this pool length/.test(await sets.innerText()),
     "swim-sets: recreational training includes a ball set and says distances match the pool",
   );
   await sets.getByRole("button", { name: "Competitive" }).click();
-  ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
+  ok(
+    /Explosive polo quickness/.test(await sets.innerText()),
+    "swim-sets: switches to Competitive sets",
+  );
   await sets.getByRole("button", { name: "Dryland" }).click();
   ok(
     /12-minute pool-deck AMRAP/.test(await sets.innerText()) &&
@@ -308,18 +404,22 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await off.goto(base + "/offline.html#sets");
   await off.locator("#swim-sets").waitFor();
   ok(
-    /Pool warm-up & hip pivots/.test(await off.locator("#swim-sets").innerText()) &&
+    /Pool warm-up & hip pivots/.test(
+      await off.locator("#swim-sets").innerText(),
+    ) &&
       await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
     "swim-sets: offline page auto-opens #sets with a back-to-schedule button",
   );
   await off.getByRole("button", { name: "Goalie", exact: true }).click();
   ok(
-    await off.getByRole("heading", { name: "Goalie legs & corner lunges" }).isVisible(),
+    await off.getByRole("heading", { name: "Goalie legs & corner lunges" })
+      .isVisible(),
     "swim-sets: opens the goalie conditioning set offline",
   );
   await off.getByRole("button", { name: "← Back to schedule" }).click();
   ok(
-    await off.getByRole("button", { name: "Open swim sets & dryland" }).isVisible(),
+    await off.getByRole("button", { name: "Open swim sets & dryland" })
+      .isVisible(),
     "swim-sets: offline back button returns to the saved schedule view",
   );
   await off.close();
@@ -335,11 +435,13 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await np.getByRole("button", { name: "Next" }).click();
   ok(
     /2m box/.test(await np.locator("svg").textContent()) &&
-      await np.locator("svg .goal").getAttribute("d") === "M241 61v-40h237v40" &&
+      await np.locator("svg .goal").getAttribute("d") ===
+        "M241 61v-40h237v40" &&
       await np.locator("svg .six-mark").getAttribute("d") === "M0 391H720" &&
       await np.locator("svg > rect").getAttribute("y") === "61" &&
       await np.locator("svg > rect").getAttribute("width") === "553" &&
-      /outside 6 m/.test(await np.innerText()) && /behind the line of the ball/.test(await np.innerText()),
+      /outside 6 m/.test(await np.innerText()) &&
+      /behind the line of the ball/.test(await np.innerText()),
     "new-player: card 2 shows the 6 m, 5 m and 2 m lines and the full-width 2 m box",
   );
   await np.getByRole("button", { name: "3. Positions" }).click();
@@ -347,21 +449,26 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     np.locator("svg > g").filter({ hasText: new RegExp("^" + spot + "$") })
       .getAttribute("transform");
   ok(
-    await guideCap("1") === "translate(110 105)" && await guideCap("5") === "translate(610 105)" &&
+    await guideCap("1") === "translate(110 105)" &&
+      await guideCap("5") === "translate(610 105)" &&
       await guideCap("G") === "translate(360 61)",
     "new-player: 6-on-6 has cap 1 on the left and the goalie at the top",
   );
   await np.getByRole("button", { name: "6-on-5 (4-2)" }).click();
   ok(
-    /Top left/.test(await np.innerText()) && /Left post/.test(await np.innerText()) &&
-      await guideCap("1") === "translate(115 100)" && await guideCap("6") === "translate(605 100)" &&
+    /Top left/.test(await np.innerText()) &&
+      /Left post/.test(await np.innerText()) &&
+      await guideCap("1") === "translate(115 100)" &&
+      await guideCap("6") === "translate(605 100)" &&
       await guideCap("G") === "translate(360 61)",
     "new-player: card 3 toggles between 6-on-6 and 6-on-5 US numbering",
   );
   await np.getByRole("button", { name: "4. Glossary" }).click();
   ok(
-    /Hole set/.test(await np.innerText()) && /30 seconds/.test(await np.innerText()) &&
-      /at least 20/.test(await np.innerText()) && /Pass, dribble, pop the ball up/.test(await np.innerText()),
+    /Hole set/.test(await np.innerText()) &&
+      /30 seconds/.test(await np.innerText()) &&
+      /at least 20/.test(await np.innerText()) &&
+      /Pass, dribble, pop the ball up/.test(await np.innerText()),
     "new-player: card 4 explains the shot clock and the 2027 free throw rule",
   );
   await np.getByRole("button", { name: "5. Whistles" }).click();
@@ -389,12 +496,22 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     body: {
       steps: [
         ...byBall.body.steps,
-        { name: "1", at: { 1: [120, 215], 6: [620, 215], X1: [160, 185] }, ball: [146, 225], jobs: { X1: "Press." } },
+        {
+          name: "1",
+          at: { 1: [120, 215], 6: [620, 215], X1: [160, 185] },
+          ball: [146, 225],
+          jobs: { X1: "Press." },
+        },
       ],
     },
   };
   const quizPlays = [steps, byBall, quizSteps, quizByBall];
-  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-wheel");
+  t = await page(
+    browser,
+    base,
+    fixtures({ plays: quizPlays }),
+    "#plays/play-wheel",
+  );
   await t.p.locator(".play").waitFor();
   ok(
     !await t.p.getByRole("button", { name: "Quiz me" }).count(),
@@ -402,7 +519,12 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await done(t);
 
-  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-wheel");
+  t = await page(
+    browser,
+    base,
+    fixtures({ plays: quizPlays }),
+    "#plays/play-quiz-wheel",
+  );
   await t.p.locator(".play").waitFor();
   await t.p.getByRole("button", { name: "Quiz me" }).click();
   const quiz = t.p.locator("#play-quiz");
@@ -424,7 +546,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await quiz.getByRole("button", { name: "Drop to set." }).click();
   await quiz.getByRole("button", { name: "See score" }).click();
   ok(
-    /You got 3 of 3 right on Test wheel\./.test(await quiz.getByRole("status").innerText()),
+    /You got 3 of 3 right on Test wheel\./.test(
+      await quiz.getByRole("status").innerText(),
+    ),
     "plays: finishing a quiz shows the local score",
   );
   await quiz.getByRole("button", { name: "Try again" }).click();
@@ -435,23 +559,36 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await quiz.locator("svg.quiz-pool").scrollIntoViewIfNeeded();
   const poolBox = await quiz.locator("svg.quiz-pool").boundingBox();
-  await t.p.mouse.click(poolBox.x + poolBox.width * (100 / 720), poolBox.y + poolBox.height * (215 / 415));
+  await t.p.mouse.click(
+    poolBox.x + poolBox.width * (100 / 720),
+    poolBox.y + poolBox.height * (215 / 415),
+  );
   ok(
     /Right!/.test(await quiz.getByRole("status").innerText()),
     "plays: tapping the destination on the pool scores right",
   );
   await quiz.getByRole("button", { name: "← Back to play" }).click();
   await t.p.locator(".play").waitFor();
-  ok(await t.p.locator(".play").isVisible(), "plays: Back to play returns to the diagram");
+  ok(
+    await t.p.locator(".play").isVisible(),
+    "plays: Back to play returns to the diagram",
+  );
   await done(t);
 
-  t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-press");
+  t = await page(
+    browser,
+    base,
+    fixtures({ plays: quizPlays }),
+    "#plays/play-quiz-press",
+  );
   await t.p.locator(".play").waitFor();
   await t.p.getByRole("button", { name: "Quiz me" }).click();
   await t.p.locator("#play-quiz").waitFor();
   ok(
     /Ball is at/.test(await t.p.locator("#play-quiz").innerText()) &&
-      !await t.p.locator("#play-quiz").getByRole("button", { name: "Tap the pool" }).count(),
+      !await t.p.locator("#play-quiz").getByRole("button", {
+        name: "Tap the pool",
+      }).count(),
     "plays: by-ball plays quiz by who has the ball without Tap the pool mode",
   );
   await done(t);
@@ -461,8 +598,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const editor = t.p.locator("#play-editor");
   await editor.waitFor();
   const starterAtTop =
-    await editor.locator('.editor-cap[data-spot="1"]').getAttribute("style") === "transform:translate(55px,160px)" &&
-    await editor.locator(".box-mark").getAttribute("d") === "M83 117V61H636V117";
+    await editor.locator('.editor-cap[data-spot="1"]').getAttribute("style") ===
+      "transform:translate(55px,160px)" &&
+    await editor.locator(".box-mark").getAttribute("d") ===
+      "M83 117V61H636V117";
   await editor.getByLabel("Play name").fill("Test 6-in");
   await editor.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
   await editor.getByRole("button", { name: "+ Step" }).click();
@@ -470,11 +609,15 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await editor.getByRole("button", { name: "Curl up." }).click();
   await editor.getByRole("button", { name: "Mirror L/R" }).click();
   ok(
-    await editor.getByLabel("What happens in this step").inputValue() === "Drive right." &&
+    await editor.getByLabel("What happens in this step").inputValue() ===
+        "Drive right." &&
       await editor.getByLabel("Job for 5").inputValue() === "Curl up.",
     "plays: editor adds steps and Mirror L/R flips left/right text and positions",
   );
-  ok(starterAtTop, "plays: the 6-on-5 starter puts cap 1 on the left and marks the goal box at the top");
+  ok(
+    starterAtTop,
+    "plays: the 6-on-5 starter puts cap 1 on the left and marks the goal box at the top",
+  );
   await editor.getByRole("button", { name: "Preview", exact: true }).click();
   await editor.locator(".play").waitFor();
   await editor.getByRole("button", { name: "Back to edit" }).click();
@@ -485,7 +628,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByText("Play saved.").waitFor();
   const savedCall = t.calls.find((c) => c.name === "coach_save_play");
   ok(
-    savedCall && savedCall.values.p_title === "Test 6-in" && savedCall.values.p_formation === "6v6" &&
+    savedCall && savedCall.values.p_title === "Test 6-in" &&
+      savedCall.values.p_formation === "6v6" &&
       savedCall.values.p_allow_replace === false &&
       savedCall.values.p_body.steps.length === 2,
     "plays: a coach builds, previews, and saves a new play with formation in the editor",
@@ -498,7 +642,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await t.p.getByText("Play saved.").waitFor();
   const renameCall = t.calls.filter((c) => c.name === "coach_save_play")[1];
   ok(
-    renameCall && renameCall.values.p_id === "play-wheel" && renameCall.values.p_title === "Test wheel v2" &&
+    renameCall && renameCall.values.p_id === "play-wheel" &&
+      renameCall.values.p_title === "Test wheel v2" &&
       renameCall.values.p_formation === "6v5",
     "plays: ...and edits, renames by p_id, and updates formation on an existing play",
   );
@@ -514,32 +659,44 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const focused = () => t.p.evaluate(() => document.activeElement.dataset.k);
   const marks = (spot) =>
     cap(spot).locator(".cap-mark").evaluateAll((all) =>
-      all.map((m) => m.tagName + (m.getAttribute("stroke-dasharray") ? " dashed" : "")).join()
+      all.map((m) =>
+        m.tagName + (m.getAttribute("stroke-dasharray") ? " dashed" : "")
+      ).join()
     );
   ok(
-    await marks("1") === "" && await marks("2") === "circle" && await marks("X1") === "rect dashed" &&
+    await marks("1") === "" && await marks("2") === "circle" &&
+      await marks("X1") === "rect dashed" &&
       /Double ring: posts · Dashed square: defense/.test(await ed.innerText()),
     "caps: the posts have a double ring and defense a dashed square, and the key says so",
   );
   await cap("2").focus();
   ok(
-    await ed.getByLabel("Job for 2").isVisible() && await focused() === "pool:2" &&
-      /^Player 2, center, between 2 m and 5 m \(243, 160\)$/.test(await cap("2").getAttribute("aria-label")),
+    await ed.getByLabel("Job for 2").isVisible() &&
+      await focused() === "pool:2" &&
+      /^Player 2, center, between 2 m and 5 m \(243, 160\)$/.test(
+        await cap("2").getAttribute("aria-label"),
+      ),
     "keyboard play editor: moving to a cap picks it, names it and says where it is",
   );
   await key("ArrowRight");
   await key("Shift+ArrowUp");
   for (let i = 0; i < 4; i++) await key("Shift+ArrowUp");
   ok(
-    await cap("2").getAttribute("style") === "transform:translate(245px,110px)" && await focused() === "pool:2" &&
-      /^Player 2: center, inside 2 m \(245, 110\)\. Note: Player 2 is inside the 2m goal box/.test(await heard()) &&
-      await ed.locator(".editor-hint", { hasText: "Player 2 is inside the 2m goal box" }).isVisible(),
+    await cap("2").getAttribute("style") ===
+        "transform:translate(245px,110px)" &&
+      await focused() === "pool:2" &&
+      /^Player 2: center, inside 2 m \(245, 110\)\. Note: Player 2 is inside the 2m goal box/
+        .test(await heard()) &&
+      await ed.locator(".editor-hint", {
+        hasText: "Player 2 is inside the 2m goal box",
+      }).isVisible(),
     "keyboard play editor: arrow keys move a cap 2, Shift moves it 10, and going into the goal box is announced",
   );
   await ed.getByRole("button", { name: "Undo", exact: true }).focus();
   await key("Enter");
   ok(
-    await cap("2").getAttribute("style") === "transform:translate(243px,160px)" && await focused() === "step:0",
+    await cap("2").getAttribute("style") ===
+        "transform:translate(243px,160px)" && await focused() === "step:0",
     "keyboard play editor: one Undo takes back the whole move, and focus stays in the editor",
   );
   await cap("1").focus();
@@ -554,8 +711,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await key(" ");
   await key("Escape");
   ok(
-    await focused() === "pool:1" && await heard() === "Arrow finished with 3 points." &&
-      await ed.locator("polyline").getAttribute("points") === "55,160 65,160 479,160",
+    await focused() === "pool:1" &&
+      await heard() === "Arrow finished with 3 points." &&
+      await ed.locator("polyline").getAttribute("points") ===
+        "55,160 65,160 479,160",
     "keyboard play editor: Enter adds a point where it aims or at another cap, and Escape goes back to the first cap",
   );
   await ed.getByRole("button", { name: "Clear arrow" }).click();
@@ -563,7 +722,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await key("Enter");
   await key("Escape");
   ok(
-    await heard() === "No arrow drawn." && !await ed.locator("polyline").count() &&
+    await heard() === "No arrow drawn." &&
+      !await ed.locator("polyline").count() &&
       !await ed.getByRole("button", { name: "Clear arrow" }).count(),
     "keyboard play editor: Escape after one point leaves no arrow",
   );
@@ -583,7 +743,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     await hub.getByRole("link", { name: /Plays & quizzes/ }).isVisible() &&
       await hub.getByRole("link", { name: /Skills checklist/ }).isVisible() &&
-      await hub.getByRole("link", { name: /Swim sets & dryland/ }).isVisible() &&
+      await hub.getByRole("link", { name: /Swim sets & dryland/ })
+        .isVisible() &&
       await hub.getByRole("link", { name: /New player guide/ }).isVisible(),
     "training: #training hub opens signed-out and links to all four training tools",
   );
