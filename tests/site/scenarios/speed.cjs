@@ -69,6 +69,9 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // Also Dec 31: opening Past practice plans adds 0.2 KB to app.js (the page itself loads when opened). The booking screen was
 // at 154.99 KB of 155, so its budget is now 156.
 // Also Dec 31: opening Past team news adds 0.2 KB to app.js. Club tools was at 203.90 KB of 204, so its budget is now 205.
+// Dec 31: Sign out in the account menu, who is signed in on pages that open without reading anything, and the Save bar in
+// Setup add 0.6 KB to code and styles both screens share. They were at 156.0 KB of 156 and 205.0 of 205, so each budget
+// is now 1 KB more.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -77,7 +80,7 @@ const BUDGETS = [
     files: 18,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 156,
+    kb: 157,
     ms: 1300,
     playerOnly: true,
   },
@@ -87,7 +90,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Club tools']",
     coach: true,
     files: 26,
-    kb: 205,
+    kb: 206,
     ms: 1800,
   },
 ];

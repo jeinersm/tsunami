@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 LIMIT = 120
-LAST_EXEMPT = "20261222100000"  # the last migration written before this rule (least_privilege_grants)
+LAST_EXEMPT = "20270107090000"  # the combined file, which is generated
 
 root = Path(__file__).resolve().parents[1]
 

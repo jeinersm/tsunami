@@ -116,8 +116,9 @@ header.top.pride-accent{
 .tag.coach{background:var(--buoy);color:var(--buoy-ink)}
 .menu{position:absolute;right:0;top:calc(100% + 6px);min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);box-shadow:0 12px 30px rgb(0 0 0/.18);padding:var(--sp-3);display:none}
 .menu.open{display:block}
-.menu a{display:block;padding:var(--sp-5) var(--sp-5);border-radius:var(--r-1);text-decoration:none;color:var(--text);font-weight:500}
-.menu a:hover{background:var(--bg)}
+.menu a,.menu button{display:block;padding:var(--sp-5) var(--sp-5);border-radius:var(--r-1);text-decoration:none;color:var(--text);font-weight:500}
+.menu button{width:100%;min-height:44px;border:0;border-top:1px solid var(--line);background:none;font-family:inherit;font-size:inherit;text-align:left;cursor:pointer}
+.menu a:hover,.menu button:hover{background:var(--bg)}
 main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);display:flex;flex-direction:column;gap:var(--sp-6)}
 .tabs{scroll-margin-top:100px;display:grid;grid-template-columns:1fr 1fr;background:var(--line);border-radius:var(--r-2);padding:var(--sp-2);gap:var(--sp-2)}
 .tabs button{border:0;background:transparent;border-radius:var(--r-1);padding:var(--sp-5);font-weight:600;color:var(--muted)}
@@ -411,6 +412,10 @@ details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
 .fold summary small{display:block;color:var(--muted);font-weight:400;font-size:var(--fs-2)}
 .fold-body{display:flex;flex-direction:column;gap:var(--sp-5);padding-bottom:var(--sp-7)}
 .kv a{white-space:nowrap}
+.trip-when{font-weight:600}
+/* Save stays in view while someone scrolls a long form. On phones it sits above the bar of sections. */
+.save-bar{flex-wrap:nowrap;position:sticky;bottom:0;z-index:2;background:var(--card);border-top:1px solid var(--line);padding:var(--sp-4) 0}
+@media (max-width:560px){.save-bar{bottom:calc(48px + 2*var(--sp-2))}}
 .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-5)}
 .sheet-head .btn{flex:none}
 #member-pause .row{margin-bottom:var(--sp-5)}
@@ -622,7 +627,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .np-card,.np-body{display:flex;flex-direction:column;gap:var(--sp-5)}
 .np-steps,.np-toggle{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .np-nav{justify-content:space-between;align-items:center;gap:var(--sp-4)}
-.np-list{display:grid;gap:var(--sp-3);padding:0;margin:0;list-style:none}
+.np-list{display:grid;gap:var(--sp-3)}
 .np-dl{display:grid;gap:var(--sp-2);margin:0}
 .np-dl dt{font-weight:700;margin-top:var(--sp-2)}
 .np-dl dd{margin:0;color:var(--muted)}

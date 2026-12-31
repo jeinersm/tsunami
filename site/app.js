@@ -636,6 +636,24 @@ async function readFeedbackScreen() {
   return { settings, feedbackReaders };
 }
 
+// These pages open without reading anything. If one is the first page someone opens, the account button and the bar
+// still need to know who they are. Without an answer, the page stays as it is.
+let readingWho = null;
+function readWhoFirst() {
+  const revision = sessionRevision;
+  if (readingWho === revision) return;
+  readingWho = revision;
+  Promise.all([readIdentity(), S.settings || readSettings().catch(() => null)]).then(([identity, settings]) => {
+    if (revision !== sessionRevision || S.me) return;
+    Object.assign(S, identity, { settings: S.settings || settings });
+    drawMe();
+    const bar = $(".primary-nav");
+    if (bar) bar.replaceWith(...[primaryNav()].filter(Boolean));
+  }).catch(() => {}).finally(() => {
+    if (readingWho === revision) readingWho = null;
+  });
+}
+
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
   if (S.authKnown) syncClubAlerts(replace);
@@ -645,6 +663,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
     S.view === "new-player" || S.view === "visit"
   ) {
     render();
+    if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
     return Promise.resolve();
   }
   const uid = S.session?.user.id, revision = sessionRevision;
@@ -815,6 +834,15 @@ function drawMe(updateInPlace = false) {
       link("#account", "Account and receipts"),
       featureOn("member_feedback") ? link("#feedback", "Questions and concerns") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
+      h("button", {
+        type: "button",
+        text: "Sign out",
+        onclick: async () => {
+          S.menu = false;
+          await signOutHere("global");
+          location.hash = "#practices"; // the sign-in screen, from a page that opens without signing in too
+        },
+      }),
     ),
   ];
   if (updateInPlace) updatePracticeChildren(me, content);
