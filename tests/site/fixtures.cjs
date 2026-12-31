@@ -278,6 +278,7 @@ function fixtures(over = {}) {
         abc_cert_expires: null,
         season_notes_off: false,
         season_match_on: true,
+        birthday_hat_off: false,
         shared_practices_on: false,
         practice_reminder_hours: null,
         news_about: [],

@@ -1081,7 +1081,8 @@
       }];
       return null;
     },
-    player_pictures: ({ p_users }) => (F.pictures || []).filter((x) => p_users.includes(x.user_id)),
+    player_pictures: ({ p_users }) =>
+      (F.pictures || []).filter((x) => p_users.includes(x.user_id)).map((x) => ({ hat_off: null, ...x })),
     set_my_avatar: ({ p_avatar }) => {
       const id = session.user.id, mine = (F.pictures || []).find((x) => x.user_id === id);
       F.pictures = [...(F.pictures || []).filter((x) => x !== mine), { ...mine, user_id: id, avatar: p_avatar }];
