@@ -38,7 +38,7 @@ async function testSeasonPlan(
   const month = t.p.locator(`#month-${next}-02`);
   await month.waitFor();
   ok(
-    /February Edit 8 practices, 3 with a plan Winter social, Feb 6 Bay Cup, Feb 20 to Feb 22 Focus: Counterattack Head-up sprint in 2 practice plans Steady eggbeater not in a practice plan yet Note for coaches ?Check legs/i
+    /February Edit 8 practices, 3 with a plan Winter social, Feb 6 Bay Cup, Feb 20 to Feb 22 Focus: Counterattack Head-up sprint in 2 practice plans Steady eggbeater not in a practice plan yet At home: .* and .* Note for coaches ?Check legs/i
       .test(await flat(month)),
     "season plan: a month shows its events, focus and skills, and which skills practices have covered",
   );
