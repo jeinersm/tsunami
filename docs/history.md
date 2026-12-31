@@ -60,6 +60,8 @@ Dec 22, 2026, without changes to the wording.
 | `20270106011000_neighbor_note.sql` | A one-line good-neighbor note on a practice (`practices.neighbor_note`) for players with a spot. |
 | `20270106012000_hundredth_practice_cap.sql` | Caps for 100 practices, behind a switch that starts off: `hundredth_caps`, `my_hundredth_cap`, `set_my_hundredth_cap`, `staff_hundredth_caps`, `staff_give_hundredth_cap`. |
 | `20270106013000_after_practice.sql` | Plans for after practice, behind a switch that starts off: `after_practice`, `after_practice_people`, `after_practice_feed`, `save_after_practice`, `remove_after_practice`, `join_after_practice`. |
+| `20270106021000_tournament_first_games.sql` | Each tournament team's first game, in the clock time at that pool, for the player's boarding pass. |
+| `20270106022000_new_name.sql` | A changed name also changes in the activity log, on saved voting lists, and on rosters for a linked TeamUp booking. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

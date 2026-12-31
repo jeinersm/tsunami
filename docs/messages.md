@@ -231,6 +231,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Confirmations
 
+- Got it, …. It's changed everywhere.…. It's changed in the app. To change it on receipts too, save your details again. _(account-details.js)_
 - Only coaches can see your pronouns. _(account-details.js)_
 - Playing status saved. _(account-details.js)_
 - Teammates can see your pronouns on rosters. _(account-details.js)_
@@ -265,6 +266,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
 - Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- First games saved. _(boarding-pass.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_

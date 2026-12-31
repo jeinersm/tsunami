@@ -178,4 +178,13 @@ rollback;
 
 \ir db/shared_practices.sql
 
+\ir db/tournament_first_games.sql
+
+-- ---- New-name day (20270106022000) ----
+\i supabase/migrations/20270106022000_new_name.sql
+\ir db/new_name.sql
+
+\i supabase/migrations/20270106023000_emergency_contact_note.sql
+\ir db/emergency_note.sql
+
 \echo ALL DB TESTS PASSED

@@ -161,7 +161,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .note b{display:block;font:700 var(--fs-1)/1 var(--body);letter-spacing:.12em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 .going{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);flex-wrap:wrap}
 .after-plan>*{flex:0 0 100%}
-.after-plan>.link{flex:none}
+.after-plan>.link{flex:0 1 auto}
 .after-plan small{display:block;color:var(--muted)}
 .after-place{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
 .after-place>:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
@@ -775,3 +775,12 @@ main:has(.guide){max-width:1100px}
   .print-page .scrollx{overflow:visible}}
 .cap-pill{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-3);background:var(--foam);color:var(--wave);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-2);font-weight:600}
 .stamp{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-4);background:var(--good-bg);color:var(--good);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5)}
+/* A tournament spot as a boarding pass (boarding-pass.js). The stub with the cap number tears off at a dashed line. */
+.pass{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--panel-you);color:var(--panel-text);border-radius:var(--r-2)}
+.pass .eyebrow,.pass dt,.pass small{color:var(--panel-muted)}
+.pass-main{padding:var(--sp-6);display:grid;gap:var(--sp-5)}
+.pass dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5)}
+.pass dt{font-size:var(--fs-2)}
+.pass dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.pass-stub{min-width:88px;padding:var(--sp-6);border-left:2px dashed var(--panel-muted);display:flex;flex-direction:column;align-items:center;gap:var(--sp-5)}
+.pass-stub b{margin:auto 0;font:600 var(--fs-6)/1 var(--title)}

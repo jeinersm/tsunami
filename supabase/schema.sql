@@ -347,7 +347,7 @@ declare
   person_fields jsonb := '{"first_name": "first name", "last_name": "last name", "email": "email", "phone": "phone",
     "usaw_number": "USA Water Polo number", "usaw_expires": "USA Water Polo expiry", "birthday": "birthday",
     "emergency_name": "emergency contact", "emergency_relationship": "emergency contact",
-    "emergency_phone": "emergency contact", "gender": "gender", "pronouns": "pronouns", "address_line1": "address",
+    "emergency_phone": "emergency contact", "emergency_note": "emergency contact", "gender": "gender", "pronouns": "pronouns", "address_line1": "address",
     "address_line2": "address", "city": "address", "region": "address", "postcode": "address", "country": "address",
     "marketing_preference": "marketing preference", "medical_notes": "medical notes"}';
 begin
@@ -2155,12 +2155,14 @@ CREATE TABLE public.profiles (
     no_check_ins text,
     pronouns_shown boolean DEFAULT false NOT NULL,
     shared_practices_on boolean DEFAULT false NOT NULL,
+    emergency_note text,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
     CONSTRAINT profiles_closed_member_status_reset CHECK (((closed_at IS NULL) OR (member_status = 'active'::text))),
     CONSTRAINT profiles_closed_without_legal_name CHECK (((closed_at IS NULL) OR (legal_name IS NULL))),
     CONSTRAINT profiles_drag_name_check CHECK (((drag_name = btrim(drag_name)) AND ((char_length(drag_name) >= 1) AND (char_length(drag_name) <= 40)))),
+    CONSTRAINT profiles_emergency_note_check CHECK (((emergency_note = btrim(emergency_note)) AND ((char_length(emergency_note) >= 1) AND (char_length(emergency_note) <= 300)))),
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
@@ -2288,6 +2290,12 @@ COMMENT ON COLUMN public.profiles.pronouns_shown IS 'The player chose to show th
 --
 
 COMMENT ON COLUMN public.profiles.shared_practices_on IS 'The player has asked to see milestones shared with a teammate, and to be named to that teammate.';
+
+--
+-- Name: COLUMN profiles.emergency_note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.emergency_note IS 'Optional. What to know before calling the emergency contact. Seen by the player, coaches and admins.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -2655,6 +2663,7 @@ CREATE FUNCTION public.clear_closed_legal_name() RETURNS trigger
     AS $$
 begin
   new.legal_name := null;
+  new.emergency_note := null;
   return new;
 end;
 $$;
@@ -4448,7 +4457,7 @@ $$;
 -- Name: coach_members(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_members(p_days integer DEFAULT 90) RETURNS TABLE(id uuid, email text, first_name text, last_name text, role public.app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean, usaw_choice_count integer, legal_name text)
+CREATE FUNCTION public.coach_members(p_days integer DEFAULT 90) RETURNS TABLE(id uuid, email text, first_name text, last_name text, role public.app_role, phone text, usaw_number text, usaw_expires date, birthday date, age_dec31 integer, emergency_name text, emergency_relationship text, emergency_phone text, created_at timestamp with time zone, tier_id uuid, tier_name text, tier_set boolean, tier_until date, tier_note text, can_sign_up boolean, membership_status text, membership_plan text, membership_renews timestamp with time zone, agreements_ok boolean, sign_in text, practices integer, cancels integer, late_cancels integer, no_shows integer, last_practice timestamp with time zone, gender text, pronouns text, address_line1 text, address_line2 text, city text, region text, postcode text, country text, marketing_preference text, medical_notes text, profile_confirmed_at timestamp with time zone, membership_covers boolean, membership_ends boolean, membership_source text, membership_note text, complimentary boolean, credits_left integer, usaw_status text, usaw_status_as_of date, usaw_choice_pending boolean, usaw_choice_count integer, legal_name text, emergency_note text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -4480,7 +4489,7 @@ begin
     coalesce((select sum(public.credits_left(cr.id))::int from public.credits cr where cr.user_id = p.id
               and (cr.expires_on is null or cr.expires_on >= (now() at time zone 'America/Los_Angeles')::date)), 0),
     p.usaw_status, p.usaw_status_as_of, p.usaw_choice is not null,
-    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end, p.legal_name
+    case when jsonb_typeof(p.usaw_choice) = 'array' then jsonb_array_length(p.usaw_choice) end, p.legal_name, p.emergency_note
   from public.profiles p
   left join auth.users u on u.id = p.id
   left join lateral (select * from public.tier_of(p.id, now())) t on true
@@ -5938,6 +5947,43 @@ begin
     updated_at = now(), updated_by = auth.uid()
   where id = p_id;
   return p_id;
+end;
+$_$;
+
+--
+-- Name: coach_save_first_games(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare t public.tournaments;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  select * into t from public.tournaments where id = p_tournament for update;
+  if not found then raise exception 'Tournament not found.'; end if;
+  if jsonb_typeof(p_games) is distinct from 'array' or exists (select 1 from jsonb_array_elements(p_games) g
+    where jsonb_typeof(g) <> 'object' or coalesce(g ->> 'team', '') !~ '^[1-4]$'
+      or coalesce(g ->> 'at', '') !~ '^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$') then
+    raise exception 'Enter a date and a time for each first game.';
+  end if;
+  if (select count(*) <> count(distinct g ->> 'team') or max((g ->> 'team')::int) > t.team_count
+      from jsonb_array_elements(p_games) g) then
+    raise exception 'The teams changed. Reload and try again.';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_games) g
+    where left(g ->> 'at', 10)::date not between t.starts_on and t.ends_on) then
+    raise exception 'The first game has to be on one of the tournament''s days.';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_games) g where length(btrim(coalesce(g ->> 'place', ''))) > 120) then
+    raise exception 'Keep the place to 120 characters.';
+  end if;
+  delete from public.tournament_first_games where tournament_id = t.id;
+  insert into public.tournament_first_games (tournament_id, team, starts_at, place)
+    select t.id, (g ->> 'team')::smallint, (g ->> 'at')::timestamp, btrim(coalesce(g ->> 'place', ''))
+    from jsonb_array_elements(p_games) g;
+  perform public.log_action(auth.uid(), 'tournament', null, null, 'Saved first games for ' || t.name);
 end;
 $_$;
 
@@ -8957,12 +9003,15 @@ declare me public.profiles; missing text[];
     'address_line1', 'address_line2', 'city', 'region', 'postcode', 'country', 'emergency_name',
       'emergency_relationship',
     'emergency_phone', 'marketing_preference', 'usaw_number', 'usaw_expires', 'medical_notes', 'allergies',
-      'legal_name'];
+      'legal_name', 'emergency_note'];
   k text;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   if char_length(btrim(p ->> 'legal_name')) > 120 then
     raise exception 'Legal name must be 120 characters or fewer.';
+  end if;
+  if char_length(btrim(p ->> 'emergency_note')) > 300 then
+    raise exception 'The note about your emergency contact must be 300 characters or fewer.';
   end if;
   for k in select jsonb_object_keys(coalesce(p, '{}'::jsonb)) loop
     if not (k = any (function_fields)) then raise exception 'Unknown profile field: %', k; end if;
@@ -8987,6 +9036,8 @@ begin
       '') else emergency_relationship end,
     emergency_phone = case when p ? 'emergency_phone' then nullif(trim(p ->> 'emergency_phone'), '') else
       emergency_phone end,
+    emergency_note = case when p ? 'emergency_note' then nullif(btrim(p ->> 'emergency_note'), '') else
+      emergency_note end,
     marketing_preference = case when p ? 'marketing_preference' then nullif(trim(p ->> 'marketing_preference'), '') else
       marketing_preference end,
     usaw_number = case when p ? 'usaw_number' then nullif(regexp_replace(coalesce(p ->> 'usaw_number', ''), '\s', '',
@@ -14359,6 +14410,42 @@ CREATE FUNCTION public.remove_push_subscription(p_endpoint text) RETURNS void
 $$;
 
 --
+-- Name: rename_saved_copies(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.rename_saved_copies() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  now_name text := public.person_name(new.id); new_text text := replace(now_name, '\', '\\');
+  old_name text := trim(old.first_name || ' ' || old.last_name);
+begin
+  -- The stored name as whole words, with anything special in it taken literally.
+  update public.activity_log a set
+    summary = case when a.subject_user = new.id and a.subject_name <> '' then
+      regexp_replace(a.summary, '(?<!\w)' || regexp_replace(a.subject_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
+        new_text, 'g') else a.summary end,
+    subject_name = case when a.subject_user = new.id then now_name else a.subject_name end,
+    actor_name = case when a.actor = new.id then now_name else a.actor_name end
+  where a.subject_user = new.id or a.actor = new.id;
+  -- Entries about someone else can name this player too, such as "Made Alex Rivera the host for Bo Lee". Only a full
+  -- name nobody else has is safe to look for.
+  if old.first_name <> '' and old.last_name <> '' and not exists (select 1 from public.profiles p
+      where p.id <> new.id and lower(trim(p.first_name || ' ' || p.last_name)) = lower(old_name)) then
+    update public.activity_log a set summary =
+      regexp_replace(a.summary, '(?<!\w)' || regexp_replace(old_name, '([^\w\s])', '\\\1', 'g') || '(?!\w)',
+        new_text, 'g')
+    where strpos(a.summary, old_name) > 0 and a.subject_user is distinct from new.id;
+  end if;
+  if to_regclass('public.voting_list_members') is not null then
+    update public.voting_list_members set name = now_name where user_id = new.id;
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: report_app_error(text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16473,7 +16560,7 @@ $$;
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean)
+CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean, emergency_note text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -16497,7 +16584,7 @@ begin
     nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
     pf.usaw_status, pf.usaw_status_as_of,
     case when pr.kind = 'event' then pf.cap_numbers end,
-    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false)
+    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false), pf.emergency_note
   from public.signups s join public.profiles pf on pf.id = s.user_id join public.practices pr on pr.id = s.practice_id
   left join public.player_cohorts pc on pc.user_id = s.user_id
   left join public.staff_notes sn on sn.user_id = s.user_id
@@ -17398,6 +17485,32 @@ begin
     from public.tournament_extras x join public.tournaments t on t.id = x.tournament_id
     left join public.tournament_player_extras e on e.tournament_id = x.tournament_id and e.user_id = me
     where t.ends_on >= (now() at time zone 'America/Los_Angeles')::date), '{}');
+end;
+$$;
+
+--
+-- Name: tournament_first_games(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tournament_first_games() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare staff boolean := public.is_staff();
+begin
+  if not exists (select 1 from public.profiles p where p.id = auth.uid() and p.closed_at is null) then
+    raise exception 'Sign in to view tournaments.';
+  end if;
+  return coalesce((select jsonb_object_agg(x.id, x.games) from (
+    select t.id, jsonb_object_agg(g.team, jsonb_build_object(
+      'at', to_char(g.starts_at, 'YYYY-MM-DD"T"HH24:MI'), 'place', g.place)) as games
+    from public.tournament_first_games g
+    join public.tournaments t on t.id = g.tournament_id
+    left join public.tournament_players me on me.tournament_id = t.id and me.user_id = auth.uid()
+    where t.ends_on >= public.pacific_today() and g.team <= t.team_count
+      and g.starts_at::date between t.starts_on and t.ends_on
+      and (staff or g.team = public.tournament_published_team(t, me))
+    group by t.id) x), '{}'::jsonb);
 end;
 $$;
 
@@ -21379,13 +21492,18 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
             NULL::uuid AS uuid,
             a.role,
             'confirmed'::text,
-            (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
+            (COALESCE(NULLIF(TRIM(BOTH FROM (lp.first_name ||
+                CASE
+                    WHEN (lp.last_name <> ''::text) THEN ((' '::text || "left"(lp.last_name, 1)) || '.'::text)
+                    ELSE ''::text
+                END)), ''::text), NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
             NULL::bigint AS int8,
             a.starts_at,
             NULL::text AS text,
             NULL::text AS text
-           FROM (teamup.attendances a
+           FROM ((teamup.attendances a
              JOIN teamup.customers c ON ((c.email = a.email)))
+             LEFT JOIN public.profiles lp ON ((lp.id = c.linked_user)))
           WHERE ((a.practice_id IS NOT NULL) AND (a.status = 'registered'::text) AND (NOT (EXISTS ( SELECT 1
                    FROM public.signups s2
                   WHERE ((s2.user_id = c.linked_user) AND (s2.practice_id = a.practice_id))))))) r
@@ -21780,6 +21898,25 @@ CREATE TABLE public.tournament_extras (
     CONSTRAINT tournament_extras_note_check CHECK ((char_length(note) <= 500)),
     CONSTRAINT tournament_extras_volunteer_shifts_check CHECK (((volunteer_shifts >= 0) AND (volunteer_shifts <= 10)))
 );
+
+--
+-- Name: tournament_first_games; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.tournament_first_games (
+    tournament_id uuid NOT NULL,
+    team smallint NOT NULL,
+    starts_at timestamp without time zone NOT NULL,
+    place text DEFAULT ''::text NOT NULL,
+    CONSTRAINT tournament_first_games_place_check CHECK ((length(place) <= 120)),
+    CONSTRAINT tournament_first_games_team_check CHECK (((team >= 1) AND (team <= 4)))
+);
+
+--
+-- Name: TABLE tournament_first_games; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.tournament_first_games IS 'When and where each Tsunami team plays first. starts_at is local time at the tournament. Read through tournament_first_games(), written through coach_save_first_games().';
 
 --
 -- Name: tournament_payments; Type: TABLE; Schema: public; Owner: -
@@ -22963,6 +23100,13 @@ ALTER TABLE ONLY public.tiers
 
 ALTER TABLE ONLY public.tournament_extras
     ADD CONSTRAINT tournament_extras_pkey PRIMARY KEY (tournament_id);
+
+--
+-- Name: tournament_first_games tournament_first_games_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_first_games
+    ADD CONSTRAINT tournament_first_games_pkey PRIMARY KEY (tournament_id, team);
 
 --
 -- Name: tournament_payments tournament_payments_payment_intent_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -24468,6 +24612,12 @@ CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH R
 CREATE TRIGGER profiles_pronouns_emptied BEFORE UPDATE ON public.profiles FOR EACH ROW WHEN ((new.pronouns_shown AND (COALESCE(btrim(new.pronouns), ''::text) = ANY (ARRAY[''::text, 'Prefer not to answer'::text])))) EXECUTE FUNCTION public.hide_emptied_pronouns();
 
 --
+-- Name: profiles profiles_renamed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_renamed AFTER UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW WHEN (((new.closed_at IS NULL) AND ((old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name)))) EXECUTE FUNCTION public.rename_saved_copies();
+
+--
 -- Name: profiles reset_closed_member_status; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -25546,6 +25696,13 @@ ALTER TABLE ONLY public.tournament_extras
     ADD CONSTRAINT tournament_extras_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 
 --
+-- Name: tournament_first_games tournament_first_games_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tournament_first_games
+    ADD CONSTRAINT tournament_first_games_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
+
+--
 -- Name: tournament_payments tournament_payments_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26439,6 +26596,12 @@ CREATE POLICY tiers_update ON public.tiers FOR UPDATE TO authenticated USING (( 
 --
 
 ALTER TABLE public.tournament_extras ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: tournament_first_games; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.tournament_first_games ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: tournament_payments; Type: ROW SECURITY; Schema: public; Owner: -
@@ -28121,6 +28284,14 @@ GRANT ALL ON FUNCTION public.coach_save_compliance(p_id uuid, p_kind text, p_per
 REVOKE ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_discount_code(p_id uuid, p_code text, p_percent integer, p_starts date, p_ends date, p_max_uses integer, p_practices boolean, p_plans uuid[], p_active boolean, p_note text, p_grant_reason text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_first_games(p_tournament uuid, p_games jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_first_games(p_tournament uuid, p_games jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_pause(p_user uuid, p_starts date, p_ends date, p_note text); Type: ACL; Schema: public; Owner: -
@@ -30592,6 +30763,13 @@ GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO servic
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO authenticated;
 
 --
+-- Name: FUNCTION rename_saved_copies(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rename_saved_copies() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rename_saved_copies() TO service_role;
+
+--
 -- Name: FUNCTION report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31384,6 +31562,14 @@ GRANT ALL ON FUNCTION public.tournament_checkouts_to_close() TO service_role;
 REVOKE ALL ON FUNCTION public.tournament_extras_feed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tournament_extras_feed() TO service_role;
 GRANT ALL ON FUNCTION public.tournament_extras_feed() TO authenticated;
+
+--
+-- Name: FUNCTION tournament_first_games(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tournament_first_games() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tournament_first_games() TO service_role;
+GRANT ALL ON FUNCTION public.tournament_first_games() TO authenticated;
 
 --
 -- Name: FUNCTION tournament_has_payments(p_tournament uuid); Type: ACL; Schema: public; Owner: -
@@ -32432,6 +32618,12 @@ GRANT ALL ON TABLE public.team_news TO service_role;
 --
 
 GRANT ALL ON TABLE public.tournament_extras TO service_role;
+
+--
+-- Name: TABLE tournament_first_games; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.tournament_first_games TO service_role;
 
 --
 -- Name: TABLE tournament_payments; Type: ACL; Schema: public; Owner: -
