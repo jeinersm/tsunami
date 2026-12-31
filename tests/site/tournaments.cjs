@@ -96,7 +96,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await answers.p.getByText("You have a Tsunami spot as a field player.")
     .waitFor();
   ok(
-    await answers.p.getByText("Spots taken: field 2 of 2, goalie 1 of 1")
+    await answers.p.locator(".kv", { hasText: "Spots taken" }).getByText("field 2 of 2, goalie 1 of 1")
       .isVisible() &&
       await mine.getByRole("button", { name: "In", exact: true }).getAttribute(
           "aria-pressed",
@@ -201,7 +201,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await individualCard.getByRole("button", { name: "In as field" }).click();
   await individualCard.getByText("You're waiting for a team assignment.", { exact: true }).waitFor();
   ok(
-    !(await individualCard.getByText(/Tsunami spot|Register individually with the host|^Pay by /).count()) &&
+    !(await individualCard.getByText(/Tsunami spot|Register individually with the host|^Pay by/).count()) &&
       !(await individualCard.getByRole("button", { name: /^Pay / }).count()),
     "tournaments: answering In for individual entry shows a pending team assignment",
   );
@@ -252,7 +252,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   ok(
     await card("Individual Open").getByText(/Pay \$60 by .*Mar 4, 2027 to keep your spot/).isVisible() &&
       await publication.p.getByRole("button", { name: /^Pay / }).count() === 1 &&
-      !(await publication.p.getByText(/^Pay by /).count()),
+      !(await publication.p.getByText(/^Pay by/).count()),
     "tournaments: individual entry shows the player's payment deadline only after publication",
   );
   await done(publication);

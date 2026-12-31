@@ -721,7 +721,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       ),
       h(
         "div",
-        { class: "row between" },
+        { class: "row between save-bar" },
         h("small", {
           class: "muted",
           text: st.updated_at

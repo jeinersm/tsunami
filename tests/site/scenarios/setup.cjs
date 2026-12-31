@@ -48,6 +48,14 @@ async function testSetup({ browser, base }) {
   );
   // One section shows at a time, and going back to one keeps what was typed there.
   await t.p.locator("#c_drop_in").fill("17");
+  ok(
+    await t.p.locator(".save-bar button").evaluate((el) => {
+      document.querySelector("#c_drop_in").scrollIntoView({ block: "center" });
+      const { top, bottom } = el.getBoundingClientRect();
+      return top > 0 && bottom <= innerHeight;
+    }),
+    "setup: Save is in view beside the first price",
+  );
   for (
     const [section, names] of Object.entries({
       "Players": ["Agreements"],

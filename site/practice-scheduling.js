@@ -332,8 +332,6 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         })
         : null,
       bc ? h("p", { class: "muted", text: "Bootcamp credits from a pack pay for bootcamps only." }) : null,
-      types?.el,
-      kind === "practice" ? pick("Cohort day", "cohort", [["", "Not a cohort day"], ...Object.entries(COHORTS)]) : null,
       venuePick,
       title,
       address,
@@ -343,6 +341,8 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         inp(ev ? "Starts on" : "Date", "date", "date"),
         h("div", { class: "grid2" }, inp("Start", "from", "time"), inp("End", "to", "time")),
       ),
+      types?.el,
+      kind === "practice" ? pick("Cohort day", "cohort", [["", "Not a cohort day"], ...Object.entries(COHORTS)]) : null,
       ev ? inp("Ends on (for events over several days; blank = same day)", "endDate", "date") : null,
       oc ? inp("Spots", "fc", "number", { min: 0 }) : h(
         "div",

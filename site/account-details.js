@@ -276,7 +276,8 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       h("small", {
         id: "playing-status-help",
         class: "muted",
-        text: "Stops USA Water Polo and booking reminders. You'll still see team news, socials and tournaments.",
+        text:
+          "Taking a break or going social-only stops reminders to book and to renew USA Water Polo. You'll still see team news, socials and tournaments.",
       }),
     );
   }
