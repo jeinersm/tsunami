@@ -233,6 +233,9 @@ rollback;
 -- ---- Fixes from the seventh bug hunt (20270107090000) ----
 \ir db/seventh_bug_hunt.sql
 
+-- ---- Fixes from the ninth bug hunt (20270107095000) ----
+\ir db/ninth_bug_hunt.sql
+
 -- ---- Blessings for a newcomer, and birthday hats (20270107100000) ----
 \ir db/first_practice_blessings.sql
 \ir db/birthday_hats.sql
