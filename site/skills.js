@@ -26,7 +26,7 @@ export async function readSkills() {
 export function skillsPage(act) {
   const data = S.skills || { skills: [], statuses: {}, notes: {} };
   const state = {
-    tier: "recreational",
+    tier: data.skills.find((s) => s.id === S.skillId)?.tier || "recreational",
     coachQuery: "",
     coachHits: [],
     coachPlayerId: "",
@@ -111,7 +111,7 @@ export function skillsPage(act) {
 
     return h(
       "article",
-      { class: "skill-card" },
+      { class: "skill-card", id: "skill-" + skill.id },
       h(
         "div",
         { class: "row skill-head" },

@@ -122,6 +122,11 @@ const readPlanScreen = async (id) =>
     readSettings(),
     rpc("practice_card_summaries", { p_practices: [id] }).catch(() => []),
   );
+const readPastPlansScreen = async () => {
+  const [page, settings] = await Promise.all([import("./past-plans.js?v=__BUILD__"), readSettings()]);
+  pages.past = page;
+  return { settings, pastPlans: await page.readPastPlans() };
+};
 const readSeasonScreen = async (year) => {
   pages.season = await import("./season-plan.js?v=__BUILD__");
   if (isStaff()) await pages.season.readSeason(year);
@@ -695,6 +700,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "plan") data = await readPlanScreen(planId);
+        else if (view === "past-plans") data = await readPastPlansScreen();
         else if (view === "season-plan") data = await readSeasonScreen(S.seasonYear);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
@@ -811,7 +817,7 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "skills", "sets", "at-home", "new-player", "news"].includes(S.view),
+      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player", "news"].includes(S.view),
     ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
@@ -869,6 +875,7 @@ const PRIDE_SCREENS = new Set([
   "practices",
   "training",
   "plan",
+  "past-plans",
   "plays",
   "skills",
   "sets",
@@ -1029,6 +1036,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",
+      "past-plans": "Loading past practice plans…",
       "season-plan": "Loading the season plan…",
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
@@ -1109,6 +1117,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.plays.playsPage(act)
     : S.view === "plan"
     ? pages.plan.planPage(act)
+    : S.view === "past-plans"
+    ? pages.past.pastPlansPage()
     : S.view === "season-plan" && isStaff()
     ? pages.season.seasonPage(act)
     : S.view === "season-plan"
@@ -1150,6 +1160,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     // From a step in the "needs you" area: straight to that section.
     document.getElementById(S.goTo)?.scrollIntoView({ block: "start" });
     S.goTo = null;
+  } else if (S.view === "skills" && S.skillId && S.toTop) {
+    document.getElementById("skill-" + S.skillId)?.scrollIntoView({ block: "start" });
   } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
   else scrollTo(0, S.toTop ? 0 : y);
   if (S.toTop || drawn !== screen) comeIn(app);
@@ -1402,6 +1414,7 @@ function route() {
       "checkin",
       "training",
       "plan",
+      "past-plans",
       "season-plan",
       "plays",
       "skills",
@@ -1430,6 +1443,8 @@ function route() {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
   S.planId = S.view === "plan" ? tab || null : null;
+  S.pastPlanId = S.view === "past-plans" ? tab || null : null;
+  S.skillId = S.view === "skills" ? tab || null : null;
   S.seasonYear = S.view === "season-plan" ? tab || null : null;
   S.playId = S.view === "plays" ? tab || null : null;
   if (/^practice-/.test(x || "")) {

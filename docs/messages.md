@@ -622,7 +622,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
-- That session isn't in the list anymore. Pick another one. _(coach-checkin.js, practice-plan.js)_
+- That session isn't in the list anymore. Pick another one. _(coach-checkin.js)_
 - Club records are off. Turn them on in Setup, under Features. _(coach-club.js)_
 - Everyone with current dues can vote. _(coach-club.js)_
 - No deadlines yet. _(coach-club.js)_
@@ -652,6 +652,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't load this page. Check your connection and reload. _(hello.js, visitor-letter.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
+- No plans match your search. _(past-plans.js)_
+- There is no plan saved for that practice. _(past-plans.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_
 - No plays yet. Check back soon. _(plays.js)_
@@ -660,6 +662,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No costs entered yet. _(practice-costs.js)_
 - No practices in this period. _(practice-costs.js)_
 - No plan for this practice yet. _(practice-plan.js)_
+- That session isn't in the list anymore. _(practice-plan.js)_
+- This practice is over. _(practice-plan.js)_
 - No practices yet. Add one in Club tools. _(practices-view.js)_
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_

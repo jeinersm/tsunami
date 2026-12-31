@@ -64,6 +64,9 @@ export const S = {
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
+  pastPlans: null, // plans of practices that are over (past-plans.js)
+  pastPlanId: null, // the one that is open
+  skillId: null, // the skill a link asked for (skills.js)
   seasonYear: null,
   playId: null, // the play that is open on the Plays page
   play: null,
@@ -335,6 +338,7 @@ export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
   if (S.view === "plan") return "plan/" + S.planId;
+  if (S.view === "past-plans") return "past-plans/" + (S.pastPlanId || "");
   if (S.view === "season-plan") return "season-plan/" + (S.seasonYear || "");
   if (S.view === "plays") return "plays/" + (S.playId || "");
   return S.view;

@@ -415,6 +415,7 @@ export interface DbFunctions {
   pack_refund_plan: { p_purchase: string | null; p_actor: string | null };
   pack_refund_quote: { p_purchase: string | null };
   pack_true_up: { p_purchase: string | null; p_card: number | null };
+  past_practice_plans: Record<string, never>;
   pause_my_membership: { p_starts: string | null; p_ends: string | null };
   pause_stripe_target: { p_user: string | null };
   paused_on: { p_user: string | null; p_at: string | null };
@@ -1028,6 +1029,7 @@ export interface DbFunctionReturns {
   pack_refund_plan: Json;
   pack_refund_quote: Json;
   pack_true_up: null;
+  past_practice_plans: Json;
   pause_my_membership: Json;
   pause_stripe_target: Json;
   paused_on: boolean | null;
