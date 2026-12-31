@@ -412,6 +412,7 @@ export interface DbFunctions {
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
+  rename_letter_greeter: Record<string, never>;
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
   reprice_my_holds: { p_user: string | null };
   request_email_send: Record<string, never>;
@@ -921,6 +922,7 @@ export interface DbFunctionReturns {
   release_uncreated_pack_checkout: boolean | null;
   remove_my_pause: Json;
   remove_push_subscription: null;
+  rename_letter_greeter: unknown;
   report_app_error: boolean | null;
   reprice_my_holds: null;
   request_email_send: number | null;

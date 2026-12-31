@@ -65,3 +65,19 @@ revoke all on function public.forget_closed_letters() from public, anon, authent
 create trigger profiles_closed_letters after update of closed_at on public.profiles
   for each row when (old.closed_at is null and new.closed_at is not null)
   execute function public.forget_closed_letters();
+
+-- The form fills in the writer's own name as who will meet the visitor. When they change their name, those letters
+-- change too. A name typed in by hand stays as it was typed.
+create function public.rename_letter_greeter() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.visitor_letters set greeter = left(btrim(new.first_name || ' ' || new.last_name), 80)
+    where created_by = new.id and greeter = btrim(old.first_name || ' ' || old.last_name)
+      and btrim(new.first_name || ' ' || new.last_name) <> '';
+  return null;
+end;
+$$;
+revoke all on function public.rename_letter_greeter() from public, anon, authenticated;
+create trigger profiles_letter_greeter after update of first_name, last_name on public.profiles for each row
+  when (new.closed_at is null and (old.first_name, old.last_name) is distinct from (new.first_name, new.last_name))
+  execute function public.rename_letter_greeter();
