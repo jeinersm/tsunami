@@ -47,8 +47,8 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
     /Outing someone or sharing their HIV status/.test(safetyText) &&
       /Misgendering someone on purpose/.test(safetyText) &&
       (await t.p.locator("#support-lines a[href^='tel:']").evaluateAll((all) => all.map((a) => a.getAttribute("href"))))
-          .join() === "tel:+18775658860,tel:+18888434564,tel:+18664887386,tel:+18777510880,tel:+18006696196",
-    "safety: outing and deliberate misgendering can be reported, and each helpline the city lists can be called",
+          .join() === "tel:+18775658860,tel:+18888434564,tel:+18664887386",
+    "safety: outing and deliberate misgendering can be reported, and the three LGBTQ helplines can be called",
   );
   await done(t);
 
