@@ -859,9 +859,10 @@ export function createCoachCheckin({
           class: "ci-btn",
           "data-k": "ci-toggle",
           disabled: !open,
-          "aria-label": "Check in " + nm + (unsent ? ". Not sent yet." : ""),
+          "aria-label": unsent ? null : "Check in " + nm,
           onclick: () => ciToggle(s),
         },
+        unsent ? h("span", { class: "sr", text: nm + ": " }) : null,
         "Check in",
         unsent,
       );

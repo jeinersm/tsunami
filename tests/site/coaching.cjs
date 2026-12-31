@@ -203,6 +203,10 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: /^Bo Park:.*Tap to undo/ }).click();
   await t.p.locator("#ci-waiting").waitFor();
+  ok(
+    await t.p.getByRole("button", { name: /^Bo Park: Check in\s*Not sent yet$/ }).count() === 1,
+    "check-in: a waiting undo's button still names the player",
+  );
   await done(t);
 
   // Positions, the mix on deck, and auto-balance that spreads positions without upsetting sizes or cohorts.
