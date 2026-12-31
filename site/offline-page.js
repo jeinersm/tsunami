@@ -15,6 +15,7 @@ const showSchedule = () =>
     ...savedDeckPanels(),
     h("button", { class: "btn", text: "Open swim sets & drills", onclick: openSets }),
     h("button", { class: "btn", text: "Open Train at home", onclick: openHome }),
+    h("button", { class: "btn", text: "Open Keep score at the desk", onclick: openDesk }),
     list,
   );
 async function openSets() {
@@ -36,7 +37,22 @@ async function openHome() {
     ...homeTrainingView({ offline: true, open: location.hash.split("/")[1] }),
   );
 }
+async function openDesk() {
+  const [{ deskLesson }, { styled }] = await Promise.all([
+    import("./score-desk.js?v=__BUILD__"),
+    import("./guide-parts.js?v=__BUILD__"),
+  ]);
+  await styled();
+  fill(
+    app,
+    offlineBanner(list && saved.at, again),
+    h("button", { class: "btn ghost sm", text: "← Back to schedule", onclick: showSchedule }),
+    h("h2", { class: "page-title", text: "Keep score at the desk" }),
+    deskLesson(),
+  );
+}
 if (location.hash === "#sets") openSets();
+else if (location.hash === "#lessons/score-desk") openDesk();
 else if (location.hash.startsWith("#at-home")) openHome();
 else showSchedule();
 addEventListener("online", again);

@@ -78,15 +78,18 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // Practices as rows, a new player's first screen, the Team section and the bar on every page add 3 KB more to both.
 // The loading screen's pool: a 1.7 KB picture, and its lines and styles. Booking 160 to 164 KB, Club tools 189 to 193 and
 // one more file.
+// Practices starts with its drawing (0.4 KB), as the other sections do: one more file for Booking.
+// The drawing beside the guides on Practices, the links to the guides, and the section styles they share: booking just past
+// 164 KB, now 165.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 18,
+    files: 19,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 164,
+    kb: 165,
     ms: 1300,
     playerOnly: true,
   },
@@ -107,6 +110,7 @@ async function testSpeed({ browser, base }) {
   for (const screen of SCREENS || process.env.LAYOUT ? [] : BUDGETS) {
     const runs = [];
     for (let i = 0; i < 3; i++) {
+      const drawings = [];
       const t = await page(
         browser,
         base,
@@ -114,6 +118,10 @@ async function testSpeed({ browser, base }) {
         screen.hash,
         "",
         async (p) => {
+          p.on("requestfinished", (r) => {
+            const { pathname } = new URL(r.url());
+            if (pathname.includes("/sections/")) drawings.push(pathname);
+          });
           // A mid-range phone on a weak mobile connection: Chromium's 4x slower CPU, and Lighthouse's slow 4G
           // (150 ms round trips, 1.6 Mbps down).
           const cdp = await p.context().newCDPSession(p);
@@ -137,11 +145,12 @@ async function testSpeed({ browser, base }) {
         },
       );
       await t.p.locator(screen.ready).first().waitFor();
+      // The avatars (avatar.js) also load after the page shows, on every screen with people on it. They are left out below,
+      // or they would count only when the drawing is slower than they are.
       // The drawing at the top of the page is asked for just after the page shows. Always count it, not only when it's quick.
-      await t.p.waitForFunction(() =>
-        !document.querySelector(".section-top") ||
-        performance.getEntriesByType("resource").some((r) => r.name.includes("/sections/"))
-      );
+      // Counted here and not in the page: Chromium sometimes leaves it out of the page's own list of what it loaded.
+      const drawn = await t.p.locator(".section-top").count();
+      for (let tries = 0; drawn && !drawings.length && tries < 200; tries++) await t.p.waitForTimeout(50);
       const files = await t.p.evaluate(
         () => [
           location.pathname,
@@ -150,8 +159,8 @@ async function testSpeed({ browser, base }) {
         ],
       );
       const own = [
-        ...new Set(files.map((f) => (f === "/" ? "/index.html" : f))),
-      ].filter((f) => fs.existsSync(path.join(SITE, f)));
+        ...new Set([...files, ...drawings].map((f) => (f === "/" ? "/index.html" : f))),
+      ].filter((f) => f !== "/avatar.js" && fs.existsSync(path.join(SITE, f)));
       runs.push({
         ms: await t.p.evaluate(() => window.__shownAt),
         files: own,

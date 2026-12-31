@@ -886,48 +886,11 @@ export function tournamentsPage(tournaments, act) {
         }),
       )
       : h("p", { class: "empty", text: "No upcoming tournaments." }),
-    scoreDeskGuide(),
-  ];
-}
-
-function scoreDeskGuide() {
-  return h(
-    "details",
-    { class: "panel" },
-    h("summary", { text: "Tournament game day & score desk guide" }),
     h(
-      "ul",
-      {},
-      h(
-        "li",
-        {},
-        h("strong", { text: "Game basics: " }),
-        "Four quarters on a countdown clock. Each starts with a sprint for the ball at mid-pool. One team wears " +
-          "white caps and the other dark. Goalies wear red caps, #1 and #1A for the backup. A player with 3 " +
-          "personal fouls (E or P) is out for the game.",
-      ),
-      h(
-        "li",
-        {},
-        h("strong", { text: "Score sheet: " }),
-        "Three sections (Remarks, Player Tracking, Team Tracking). Grab TIME on the clock first, then CAP #, " +
-          "TEAM (W/B), CODE, and W–B running score. If you fall behind, keep Remarks going and fill in the " +
-          "rest from it later.",
-      ),
-      h(
-        "li",
-        {},
-        h("strong", { text: "The 6 codes: " }),
-        "G (normal goal), GE (6-on-5 goal), GP (penalty goal), E (exclusion), P (penalty foul), TO (timeout), " +
-          "plus a squiggly line or X's at quarter end. Under Player Tracking, mark E1/P2 (foul + period, and tell " +
-          "the referee at 3 personal fouls) and I/E/P for goals by period.",
-      ),
-      h(
-        "li",
-        {},
-        h("strong", { text: "What to skip: " }),
-        "Do not log ordinary fouls, turnovers, steals, missed shots, goalie blocks, or cap changes.",
-      ),
+      "a",
+      { class: "play-link", href: "#lessons/score-desk" },
+      h("b", { text: "Keep score at the desk" }),
+      h("small", { text: "What to write on the score sheet, line by line" }),
     ),
-  );
+  ];
 }
