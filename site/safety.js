@@ -69,7 +69,7 @@ function safetyView() {
       "section",
       { class: "panel", id: "support-lines" },
       h("h2", { text: "Talk to someone outside the club" }),
-      h("p", { text: "The city of San Francisco lists these trans-friendly helplines." }),
+      h("p", { text: "The city of San Francisco lists these LGBTQ-friendly hotlines." }),
       LINES.map(([name, number, about]) =>
         h(
           "div",
