@@ -351,12 +351,17 @@ async function testBooking({ browser, base }) {
       stubPush(null),
     );
     await t.p.locator("#phone-alerts").waitFor();
+    // The words name what the reader is holding, so they differ when these run as a phone (DEVICE).
+    const [device, steps] = /iPhone/.test(process.env.DEVICE || "")
+      ? ["iPhone", "Open the Settings app"]
+      : process.env.DEVICE
+      ? ["phone", "Tap the icon left of the web address"]
+      : ["computer", "Click the icon left of the web address"];
+    const offer = await t.p.locator("#phone-alerts").innerText();
     ok(
       !(await t.p.locator("#push_on").isChecked()) &&
-        /Notifications\s[\s\S]*pop up on your screen. They don't use your phone number[\s\S]*on this computer when a spot opens for you/
-          .test(
-            await t.p.locator("#phone-alerts").innerText(),
-          ),
+        /Notifications\s[\s\S]*pop up on your screen. They don't use your phone number/.test(offer) &&
+        offer.includes("on this " + device + " when a spot opens for you"),
       "033: the Account page offers notifications, off at first, and says they aren't texts",
     );
     await t.p.locator("#phone-alerts").getByRole("button", { name: "How notifications work" }).click();
@@ -384,15 +389,14 @@ async function testBooking({ browser, base }) {
     await t.p.evaluate(() => (window.__answer = "denied"));
     await t.p.locator("#push_on").click();
     await t.p.getByText("The steps to allow them are under the checkbox.").waitFor();
+    const blocked = await t.p.locator("#phone-alerts").innerText();
     ok(
-      /blocked on this computer\. .*Click the icon left of the web address.*Then check the box again/.test(
-        await t.p.locator("#phone-alerts").innerText(),
-      ),
+      blocked.includes("blocked on this " + device + ". " + steps) && /Then check the box again/.test(blocked),
       "033: when the browser blocks them, it gives the steps to allow them",
     );
     await t.p.evaluate(() => (window.__answer = "granted"));
     await t.p.locator("#push_on").check();
-    await t.p.getByText("Notifications are on for this computer.").waitFor();
+    await t.p.getByText("Notifications are on for this " + device + ".").waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "rpc" && c.name === "save_push_subscription" &&
@@ -403,7 +407,7 @@ async function testBooking({ browser, base }) {
       "033: turning alerts on waits for the service worker to activate and saves this device",
     );
     await t.p.locator("#push_on").uncheck();
-    await t.p.getByText("Notifications are off for this computer.").waitFor();
+    await t.p.getByText("Notifications are off for this " + device + ".").waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "rpc" && c.name === "remove_push_subscription" &&
