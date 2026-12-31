@@ -716,10 +716,12 @@ const PARTS = [
   ["Scrimmages", ["scrimmage"]],
 ];
 
-/** @param {{ offline?: boolean, mark?: import("./coach-reads.js").Mark }} [options] */
-export function swimSetsView({ offline = false, mark } = {}) {
-  const state = { group: "rec", big: readBig(), course: readCourse(), timer: null };
-  const host = h("section", { class: "panel sets-panel", id: "swim-sets" });
+/** @param {{ offline?: boolean, open?: string, mark?: import("./coach-reads.js").Mark }} [options] open is the group a link
+ * asked for, such as #sets/goalie */
+export function swimSetsView({ offline = false, open = "", mark } = {}) {
+  const linked = PARTS.some(([, ids]) => ids.includes(open));
+  const state = { group: linked ? open : "rec", big: readBig(), course: readCourse(), timer: null };
+  const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
   const pick = (/** @type {string} */ id) => () => {
     state.group = id;
     draw();

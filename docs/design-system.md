@@ -69,6 +69,10 @@ The few fixed measurements it allows are listed, with the reason, in that file.
   that, use the round buttons (`.filters`). A part that opens on the page is a `.fold`.
 - Above the practices, show what someone has to do, then one notice. Announcements pinned by the PDC or an admin and an
   event in the next week always show. Anything else is on Team.
+- Each thing lives on one page, and the others link to it. Workouts, stretches and warm-ups on land, with their clock and
+  log, are in Train at home. The guides explain, and open Train at home for the doing.
+- The swimmers from Train at home show how to do something. The narwhal is for posters, loading and jokes.
+- A link can open one part of Swim sets & drills: `#sets/goalie`, `#sets/drills`, `#sets/scrimmage`.
 
 ## Words
 

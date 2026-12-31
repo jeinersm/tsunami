@@ -308,6 +308,17 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await done(t);
 
+  // A link can open one part, and the page follows when the address changes.
+  t = await page(browser, base, {}, "#sets/goalie");
+  const linked = t.p.locator("#swim-sets");
+  await linked.getByRole("heading", { name: "Goalie legs & corner lunges" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#sets/drills");
+  await linked.getByRole("heading", { name: "Monkey in the middle" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#sets/dryland");
+  await linked.getByRole("heading", { name: "Pool warm-up & hip pivots" }).waitFor();
+  ok(true, "swim-sets: a link opens one part, and one that isn't there opens the first");
+  await done(t);
+
   // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
   const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await off.goto(base + "/offline.html#sets");

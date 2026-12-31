@@ -1010,9 +1010,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "sets") {
-    if ($("#swim-sets")) return;
+    const link = () => location.hash.split("/")[1] || "", drawn = () => $("#swim-sets")?.dataset.open === link();
+    if (drawn()) return;
     Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(([sets, mark]) => {
-      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...top(), ...sets.swimSetsView({ mark }));
+      if (S.view === "sets" && !drawn()) fill(app, ...top(), ...sets.swimSetsView({ mark, open: link() }));
     });
     return;
   }
