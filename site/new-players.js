@@ -185,11 +185,50 @@ function hostCard(people) {
   );
 }
 
+// A week after a new player's first practice, if they haven't been back (20270106232000_host_question.sql).
+const COMING = [["yes", "Yes"], ["unsure", "Not sure yet"], ["no", "No"]];
+function hostQuestion(p, act) {
+  return h(
+    "section",
+    { class: "panel", "data-k": "host-question:" + p.user_id },
+    h("h2", { text: "Is " + p.name + " coming back?" }),
+    h("p", {
+      text: p.next_at
+        ? "It's been over a week since their first practice. They have a spot on " + dt(ms(p.next_at)) + "."
+        : "It's been over a week since their first practice, and they don't have another one booked. Say hello and ask " +
+          "how it went.",
+    }),
+    h(
+      "div",
+      { class: "row wrap" },
+      COMING.map(([key, text]) =>
+        h("button", {
+          class: "btn" + (key === p.answer ? " primary" : ""),
+          text,
+          "aria-pressed": String(key === p.answer),
+          onclick: () =>
+            act(async () => {
+              await rpc("answer_host_question", { p_user: p.user_id, p_answer: key });
+              p.answer = key;
+            }, "Answer sent."),
+        })
+      ),
+      h("a", { class: "btn", href: "mailto:" + p.email, text: "Email", "aria-label": "Email " + p.name }),
+    ),
+    h("p", { class: "muted", text: "Admins can see your answer." }),
+  );
+}
+
 // Returns what draws the cards. The join form is kept between redraws, so typing isn't lost.
 export async function readNewPlayers(act) {
-  const [mine, hosting] = await Promise.all([rpc("my_new_player_waitlist"), rpc("my_new_players")]);
+  const [mine, hosting, asked] = await Promise.all([
+    rpc("my_new_player_waitlist"),
+    rpc("my_new_players"),
+    rpc("my_host_questions"),
+  ]);
   let card = null;
   return () => [
+    (asked || []).map((p) => hostQuestion(p, act)),
     hosting?.length ? hostCard(hosting) : null,
     mine?.show ? card ||= mine.entry ? progressCard(mine.entry, act) : joinCard(act) : null,
   ];

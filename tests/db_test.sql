@@ -206,4 +206,13 @@ rollback;
 
 \ir db/visitor_letters.sql
 
+-- ---- First spots, hosts and thank-yous (20270106230000 to 20270106233000) ----
+\ir db/first_spot.sql
+
+\ir db/socials_answer.sql
+
+\ir db/host_question.sql
+
+\ir db/visitor_thanks.sql
+
 \echo ALL DB TESTS PASSED

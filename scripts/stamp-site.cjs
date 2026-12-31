@@ -56,6 +56,7 @@ const imports = {
   "safety.js": ["app-state.js", "view-helpers.js"],
   "hello.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "visitor-letter.js": ["supabase-client.js", "view-helpers.js"],
+  "first-spot.js": ["app-state.js", "booking.js", "supabase-client.js", "view-helpers.js"],
   "feedback.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "board-summary.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
@@ -174,6 +175,7 @@ const loadedLater = {
     "visitor-letter.js",
     "volunteers.js",
   ],
+  "practice-card.js": ["first-spot.js"],
   "events-view.js": ["practice-scheduling.js"],
   "practices-view.js": ["install-help.js", "season.js", "team-chat.js"],
   "staff-view.js": [

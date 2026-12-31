@@ -29,6 +29,7 @@ import {
   S,
   teamChip,
   tierName,
+  toast,
   typeNames,
   until,
   what,
@@ -464,6 +465,16 @@ function spotPanel(p, b) {
         /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
       ),
     );
+    // A new player can hold one spot with a few details (20270106230000_first_spot.sql).
+    if (/hold your first spot/.test(pb)) {
+      const open = () =>
+        import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p)).catch(() =>
+          toast("Couldn't open the form. Check your connection and try again.", true)
+        );
+      kids.push(
+        h("div", { class: "acts" }, h("button", { class: "btn", text: "Hold your first spot", onclick: open })),
+      );
+    }
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
     pill("Signups open " + opensForMe(p) + dt(opensFor(p)));

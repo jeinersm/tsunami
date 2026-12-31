@@ -60,6 +60,7 @@ function panel(found, act) {
   );
 }
 
+const HOST_SAYS = { yes: "they're coming back", unsure: "they're not sure yet", no: "they're not coming back" };
 const facts = (p) => {
   const n = p.practice, when = n ? dt(ms(n.starts_at)) : "";
   return [
@@ -71,6 +72,7 @@ const facts = (p) => {
     n?.state === "canceled" ? "Their practice on " + when + " was canceled" : null,
     n?.state === "over" && p.stage === "applied" ? "Didn't come on " + when : null,
     p.host ? "Host: " + p.host : "No host yet",
+    p.host_answer ? "Host says " + HOST_SAYS[p.host_answer] : null,
   ].filter(Boolean).join(" · ");
 };
 

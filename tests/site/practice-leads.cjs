@@ -76,6 +76,8 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     contacted_on: null,
     contacted_by: null,
     no_contact: false,
+    answer: null,
+    wants_socials: null,
   });
   const radar = [
     person("r-1", "Remy Regular", "regular", 40),
@@ -110,13 +112,14 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "check-in radar: the others see who wrote to someone and when",
   );
   await t.p.evaluate(() => {
-    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").answer = "soon";
+    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").answer = "injured";
+    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").wants_socials = true;
   });
   await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" }).click();
   await t.p.getByText("Nico Newcomer is marked as contacted.").waitFor();
   ok(
-    /Answered: Coming back soon/.test(await quiet.innerText()),
-    "check-in radar: coaches see what the player answered",
+    /Answered: Injured, but misses the team · Would like to come to socials/.test(await quiet.innerText()),
+    "check-in radar: coaches see what the player answered, and that they'd like to come to socials",
   );
   await quiet.getByText("Newcomers already contacted (1)").click();
   await quiet.getByRole("button", { name: "Undo contacted: Nico Newcomer" }).click();
@@ -152,6 +155,18 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
       /Coaches and admins can see your answer/.test(await hello.innerText()),
     "check-in answers: one tap answers, and the page says who can see it",
   );
+  await hello.getByText("Would you like to come to socials while you heal?").waitFor();
+  await t.p.locator("#app:not(.busy)").waitFor();
+  await hello.getByRole("button", { name: "Yes, count me in" }).click();
+  await hello.getByText("We'd love to see you out of the water too.").waitFor();
+  ok(
+    t.calls.some((c) => c.name === "answer_socials" && c.values.p_yes),
+    "check-in answers: injured players can say yes to socials",
+  );
+  await t.p.locator("#app:not(.busy)").waitFor();
+  await hello.getByRole("button", { name: "See you soon" }).click();
+  await hello.getByText("Great. See you in the water.").waitFor();
+  ok(!await t.p.locator("#hello-socials").count(), "check-in answers: only injured players are asked about socials");
   await done(t);
   t = await page(browser, base, fixtures(), "#hello");
   await t.p.getByText("There's no message to answer right now.").waitFor();
@@ -210,6 +225,19 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   ok(
     t.calls.some((c) => c.name === "staff_write_visitor_letter" && c.values.p_greeter === "Vi"),
     "visitor letter: staff say who will meet them and copy the link",
+  );
+  await done(t);
+  const thanks = {
+    note: "Great game.",
+    tournament: { name: "Splish", starts_on: "2027-02-13", ends_on: "2027-02-14", pool_name: "Big Pool" },
+  };
+  t = await page(browser, base, fixtures({ session: null, letter: { ...letter, thanks } }), "#visit/" + letterId);
+  await t.p.getByRole("heading", { name: "Thanks for playing with us" }).waitFor();
+  ok(
+    /Great game\. Bring your team to Splish ?Feb 13, 2027 to Feb 14, 2027 at Big Pool\./.test(
+      await flat(t.p.locator("#visit")),
+    ) && !await t.p.getByRole("link", { name: "Sign in and book" }).count(),
+    "visitor thanks: the link thanks them and invites their team to the tournament",
   );
   await done(t);
 

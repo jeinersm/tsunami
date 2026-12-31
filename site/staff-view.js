@@ -250,6 +250,12 @@ const letterButton = (p) =>
       text: "Visitor letter",
       onclick: () => walkIn((m) => m.visitorLetterForm(p, act)),
     })
+    : isPast(p) && S.now - p.end < 30 * 864e5 && !p.cancelled && !isEvent(p)
+    ? h("button", {
+      class: "btn sm",
+      text: "Thank visitors",
+      onclick: () => walkIn((m) => m.thankVisitorsForm(p, act)),
+    })
     : null;
 
 export function manageBlock(p) {
