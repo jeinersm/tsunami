@@ -142,7 +142,7 @@
 .home-cheer h3{font:500 var(--fs-5)/1.15 var(--display)}
 .home-cheer>*{position:relative}
 .home-cheer .muted,.home-cheer small{color:var(--panel-muted)}
-.home-cheer .home-badge{box-shadow:0 0 0 3px var(--panel),0 0 0 6px var(--buoy)}
+.home-cheer .home-badge{margin:var(--sp-2);box-shadow:0 0 0 3px var(--panel),0 0 0 6px var(--buoy)}
 .home-drops{position:absolute!important;inset:0;pointer-events:none}
 .home-drops i{position:absolute;top:-20px;width:9px;height:14px;border-radius:var(--sp-1);animation:drop 1.6s ease-in both}
 .home-drops i:nth-child(6n+1){background:#e54a44}
