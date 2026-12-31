@@ -121,8 +121,12 @@ const readSkillsScreen = async () => ({
 async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
   try {
+    // The at-home log has no other copy, so it's put away under their name until they sign in here again (home-log.js).
+    const log = localStorage.getItem("tsunami.home_program");
+    if (log && S.session && scope === "global") localStorage.setItem("tsunami.home_program:" + S.session.user.id, log);
     for (
       const k of [
+        "tsunami.home_program",
         "tsunami_quiz_scores",
         "tsunami.pay",
         "tsunami.recap",
@@ -802,7 +806,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "at-home") {
     import("./home-training.js?v=__BUILD__").then(async (home) => {
       await home.styled();
-      if (S.view === "at-home" && !$("#at-home")) fill(app, ...clubAlertsBanner(), ...home.homeTrainingView());
+      const who = S.session?.user.id;
+      if (S.view === "at-home" && (!$("#at-home") || home.putAway(who))) {
+        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who }));
+      }
     });
     return;
   }

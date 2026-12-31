@@ -107,7 +107,7 @@ const imports = {
   "swim-sets.js": ["deck-timer.js", "view-helpers.js"],
   "home-exercises.js": [],
   "home-classes.js": ["home-exercises.js"],
-  "home-beat.js": [],
+  "home-music.js": [],
   "home-posters.js": ["pool-svg.js"],
   "home-studio.js": [
     "exercise-art.js",
@@ -115,12 +115,12 @@ const imports = {
     "home-classes.js",
     "home-exercises.js",
     "home-log.js",
+    "home-music.js",
     "home-posters.js",
     "view-helpers.js",
   ],
   "home-class.js": [
     "exercise-art.js",
-    "home-beat.js",
     "home-classes.js",
     "home-exercises.js",
     "home-workout.js",

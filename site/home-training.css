@@ -91,7 +91,7 @@
 .home-stage>.ex .ex-art{max-width:min(100%,42vh)}
 .home-stations .ex-art{max-width:min(100%,45vh)}
 .home-stations .ex{justify-items:center}
-.home-says{text-align:center;font-weight:600;min-height:3em}
+.home-says{text-align:center;font-weight:600;font-size:var(--fs-4);line-height:1.3;min-height:2.6em}
 .home-stations{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-5);width:100%;margin:0;padding:0;list-style:none}
 .home-stations li{display:grid;gap:var(--sp-3);align-content:start}
 @media (min-width:900px),(orientation:landscape) and (max-height:600px){
@@ -103,7 +103,7 @@
 @media (orientation:portrait) and (max-height:640px){
 .home-class .home-clock{font:800 min(24vw,15vh)/1 var(--body)}
 .home-class .home-stage>.ex .ex-art{max-width:min(100%,34vh)}
-.home-says{min-height:1.5em}
+.home-says{font-size:var(--fs-3);min-height:1.3em}
 }
 @media (orientation:landscape) and (max-height:600px){
 .home-class .home-stage>.ex .ex-art{max-width:min(100%,52vh)}
@@ -115,6 +115,8 @@
 .home-poster>:not(svg){margin-inline:var(--sp-6)}
 .home-poster .btn{justify-self:start}
 .home-poster h3{font:400 var(--fs-6)/1.05 var(--display)}
+.home-music .btn{display:grid;gap:var(--sp-1);text-align:center;overflow-wrap:anywhere}
+.home-music small{font-weight:400}
 .home-part .play-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 .home-pick{text-align:left;display:grid;grid-template-columns:104px minmax(0,1fr);gap:var(--sp-5);align-items:center;padding:0;overflow:hidden}
 .home-pick>span:last-child{display:grid;gap:var(--sp-1);padding:var(--sp-4) var(--sp-4) var(--sp-4) 0}

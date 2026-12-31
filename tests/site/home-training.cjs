@@ -1,6 +1,6 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
 // scenarios/training.cjs.
-async function testHomeTraining({ browser, base, page, done, ok }) {
+async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   let t = await page(browser, base, {}, "#at-home");
   const home = t.p.locator("#at-home");
   await home.waitFor();
@@ -9,8 +9,8 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w, c, pics] = await Promise.all(
-      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters"].map((f) =>
+    const [x, art, w, c, pics, m] = await Promise.all(
+      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters", "home-music"].map((f) =>
         import(`/${f}.js?v=__BUILD__`)
       ),
     );
@@ -44,6 +44,7 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
       if (beats.some((b) => !(b.seconds >= 10))) bad.push(cls.name + " has no time for something");
       if (!(minutes >= 10 && minutes <= 45)) bad.push(cls.name + " takes " + minutes);
       if (!pics.poster(cls.id).children.length) bad.push(cls.name + " has no poster");
+      if (m.MUSIC[cls.id]?.map((p) => p.app).join() !== "Spotify,Apple Music") bad.push(cls.name + " has no music");
       const counted = beats.filter((b) => b.count);
       if (counted.length !== (cls.count ? 1 : 0) || counted.some((b) => b.kind !== "work" || b.id !== cls.count.id)) {
         bad.push(cls.name + " has no round to count");
@@ -259,7 +260,7 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
   await t.p.clock.runFor(10_000 + 22_000);
   ok(
     !/^(Go|Next)/.test(await room.getByRole("status").innerText()),
-    "at home: a coach says something halfway through",
+    "at home: the screen says something halfway through",
   );
   await tap(room, "Harder");
   ok(
@@ -295,12 +296,13 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
   );
   await gym.locator(".home-pick", { hasText: "Bunny Slope" }).last().click();
   await gym.getByText("14 squats in the last round").waitFor();
-  await tap(gym, "My own music");
-  await tap(gym, "Start class");
+  const songs = await gym.locator(".home-music a").evaluateAll((all) => all.map((a) => a.href));
   ok(
-    await room.getByRole("button", { name: "Beat" }).getAttribute("aria-pressed") === "false",
-    "at home: with your own music, the beat stays off",
+    songs.length === 2 && songs[0].startsWith("https://open.spotify.com/playlist/") &&
+      songs[1].startsWith("https://music.apple.com/us/playlist/"),
+    "at home: each class opens a playlist in Spotify or Apple Music",
   );
+  await tap(gym, "Start class");
   await skipAll();
   await gym.getByLabel("How many squats did you count? Your best is 14.").fill("16");
   await tap(gym, "Save to my log");
@@ -325,6 +327,30 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
   ok(
     await t.p.locator("#at-home details[open] .ex-art").first().isVisible(),
     "at home: every exercise can be looked up",
+  );
+  await done(t);
+
+  // The next person on a shared phone doesn't see the log, and its owner gets it back.
+  t = await page(browser, base, fixtures(), "#account");
+  const log = (id, on) => ({ id, on, title: "Tea Dance", minutes: 21, note: id });
+  const onPhone = () => t.p.evaluate(() => localStorage.getItem("tsunami.home_program"));
+  const me = await t.p.evaluate(() => window.__FIXTURES.session.user.id);
+  await t.p.evaluate(
+    (e) => localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e] })),
+    log("me", "2026-12-01"),
+  );
+  await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
+  await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+  ok(await onPhone() === null, "at home: signing out puts the log away");
+  const back = await t.p.evaluate(async ([id, e]) => {
+    localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e] })); // added while signed out
+    const { read, putAway } = await import("/home-log.js?v=__BUILD__");
+    const other = read("someone-else").log.map((x) => x.id).join();
+    return [other, read(id).log.map((x) => x.id).join(), putAway(id)];
+  }, [me, log("later", "2026-12-02")]);
+  ok(
+    back[0] === "later" && back[1] === "me,later" && back[2] === null,
+    "at home: signing in again brings the log back, and nobody else gets it",
   );
   await done(t);
 

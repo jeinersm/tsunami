@@ -52,7 +52,7 @@ export function signals() {
       if (closed) awake.release();
     } catch (_) { /* the phone may still dim */ }
   }
-  try { // on an iPhone, so the beeps play over someone's own music without stopping it
+  try { // on an iPhone, so the beeps play over someone's own music and never stop it
     /** @type {any} */ (navigator).audioSession.type = "ambient";
   } catch (_) { /* other phones mix sounds anyway */ }
   return {
@@ -64,7 +64,6 @@ export function signals() {
         if (audio?.state !== "running") audio?.resume();
       } catch (_) { /* no sound here: the clock still shows */ }
     },
-    context: () => audio,
     /** @param {number} hertz @param {number} length */
     beep(hertz, length) {
       if (!this.on || audio?.state !== "running") return;

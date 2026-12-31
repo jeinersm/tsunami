@@ -44,13 +44,13 @@ and six for a ski trip. What they borrow is the shape (stations, work and rest b
 floor work, colored light, one screen for a group), not any studio's workouts or names.
 
 - A class is a list of blocks in `site/home-classes.js`. Each block has its stations, work and rest seconds, and rounds.
-  `site/home-class.js` runs it. An exercise done on one side says "Switch sides" halfway, and the rest get a line from the
-  coach. `site/home-studio.js` is the tab itself and `site/home-posters.js` has the posters and the trail map.
+  `site/home-class.js` runs it. An exercise done on one side says "Switch sides" halfway, and the rest get a few words on the screen. `site/home-studio.js` is the tab itself and `site/home-posters.js` has the posters and the trail map.
 - `count` names the exercise people count in its last round. That number goes in their log, and the class page shows their
   best. With friends there's no count, because everyone ends on a different exercise.
-- The beat is made in the browser by `site/home-beat.js`, so it needs no download and no music license. It plays loud for
-  the work, thins out for a rest and goes soft for the cool-down. `tempo` is its beats a minute. Someone who picks "My own
-  music" gets only the voice and beeps. On an iPhone those play over a music app without stopping it.
+- Music plays in someone's own Spotify or Apple Music. Each class has a playlist for both in `site/home-music.js`, and the
+  class adds only beeps, so nothing talks over a song or stops it. Playing Spotify inside the app was ruled out in December
+  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. Until
+  the team has its own playlists, the links open public ones made by other people, which can change or disappear.
 - Today's class comes from the ski plan when there is one. Otherwise it's a different hard class each day, or an easy one
   the day after a hard session.
 - With friends, each person starts at a different station and everyone moves one on. The warm-up and cool-down are done
@@ -74,3 +74,5 @@ reads the program should read the classes too.
   where the hips, chest, hands and feet are, and the code works out the knees and elbows.
 - `tests/site/home-training.cjs` fails if an exercise has no drawing, isn't used, or needs a clock it doesn't have.
 - The log, badges and jokes are in `site/home-log.js`. It is saved in the browser under `tsunami.home_program`.
+  Signing out puts it away under that person's id, because it has no other copy, and signing in again brings it back.
+  Closing the account erases it.

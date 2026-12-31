@@ -16,13 +16,31 @@ const DAY_MS = 864e5;
  *   feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
 /** @typedef {{ level: string, band: boolean, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
- *   live: Live | null, trip: string, music: boolean }} Saved */
+ *   live: Live | null, trip: string }} Saved */
 
-/** @returns {Saved} */
-export function read() {
+/** The log that was put away when this person signed out here, if there is one (signOutHere in app.js).
+ * @param {string} [who] */
+export function putAway(who) {
+  try {
+    return who ? localStorage.getItem(STORE + ":" + who) : null;
+  } catch (_) {
+    return null;
+  }
+}
+/** Brings back the log someone left here, with anything added while they were signed out. @param {string} who */
+function bringBack(who) {
+  const theirs = JSON.parse(putAway(who) || "null"), now = JSON.parse(localStorage.getItem(STORE) || "null");
+  if (!theirs) return;
+  const log = [...(theirs.log || []), ...(now?.log || [])].sort((a, b) => a.on.localeCompare(b.on));
+  localStorage.setItem(STORE, JSON.stringify({ ...theirs, log }));
+  localStorage.removeItem(STORE + ":" + who);
+}
+/** @param {string} [who] the person signed in @returns {Saved} */
+export function read(who) {
   /** @type {any} */
   let saved = null;
   try {
+    if (who) bringBack(who);
     saved = JSON.parse(localStorage.getItem(STORE) || "null");
   } catch (_) { /* no storage, or something else wrote there: start fresh */ }
   return {
@@ -36,7 +54,6 @@ export function read() {
       ? saved.live
       : null,
     trip: /^\d{4}-\d\d-\d\d$/.test(saved?.trip) ? saved.trip : "",
-    music: saved?.music !== false,
   };
 }
 /** @param {Saved} data */

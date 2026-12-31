@@ -1,16 +1,15 @@
 // @ts-check
 // Runs a timed class on Train at home. It never waits for a tap: the clock moves everyone from station to station, the
-// room changes color, a beat plays and a voice coaches. It covers the whole screen. With friends, one screen shows all the
-// stations at once.
+// room changes color, and the screen says what's next. It covers the whole screen. With friends, one screen shows all the
+// stations at once. Its only sound is beeps, which play over someone's own music (home-music.js).
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
-import { beat as houseBeat } from "./home-beat.js?v=__BUILD__";
 import { timeline } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { clock, signals } from "./home-workout.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const LEVELS = ["Easier", "Standard", "Harder"];
-// What the coach says halfway through a station.
+// What the screen says halfway through a station.
 const COACH = [
   "Halfway. You look incredible.",
   "Shoulders away from your ears.",
@@ -26,17 +25,15 @@ const COACH = [
   "Halfway. Next half, same drama.",
 ];
 const CALM = ["Breathe out slowly.", "Let your shoulders drop.", "Nowhere to be.", "Ease off if it pinches."];
-const KEYS = { red: 0, blue: 3, purple: -2, pink: 5, teal: 1 };
 
-/** @param {{ cls: import("./home-classes.js").Class, group: boolean, level: string, music: boolean,
+/** @param {{ cls: import("./home-classes.js").Class, group: boolean, level: string,
  *   art: (id: string) => string, tell: (id: string, level: string) => string, onLevel: (level: string) => void,
  *   onDone: (minutes: number) => void, onStop: (minutes: number) => void }} options */
-export function runClass({ cls, group, level, music, art, tell, onLevel, onDone, onStop }) {
+export function runClass({ cls, group, level, art, tell, onLevel, onDone, onStop }) {
   const beats = timeline(cls), total = beats.reduce((sum, b) => sum + b.seconds, 0);
-  const cue = signals(), voices = globalThis.speechSynthesis;
-  let at = 0, left = beats[0].seconds * 1000, endsAt = Date.now() + left, beeped = 0, halved = false, warned = false;
-  let voice = true, quiet = 0, ticking = setInterval(tick, 200);
-  /** @type {ReturnType<typeof houseBeat> | null} */ let track = null;
+  const cue = signals();
+  let at = 0, left = beats[0].seconds * 1000, endsAt = Date.now() + left, beeped = 0, halved = false;
+  let ticked = Date.now(), ticking = setInterval(tick, 200);
 
   const face = h("div", { class: "home-clock", role: "timer", "aria-label": "Time left" });
   const toGo = h("span");
@@ -98,14 +95,6 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
         h(
           "div",
           { class: "row" },
-          toggle("Beat", music, (yes) => {
-            music = yes;
-            sound();
-          }),
-          toggle("Voice", voice, (yes) => {
-            voice = yes;
-            if (!yes) hush();
-          }),
           toggle("Beeps", cue.on, (yes) => cue.on = yes),
         ),
       ),
@@ -124,45 +113,12 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
     ),
   ));
 
-  /** The beat follows the class: it drops for the work, thins out for a rest and goes soft for the cool-down. */
-  function sound() {
-    const context = cue.context();
-    if (!music || !ticking || !context) return void track?.stop();
-    track ??= houseBeat(context, { tempo: cls.tempo, key: KEYS[cls.light] });
-    const now = beats[at], calm = !cls.tempo || cls.blocks[now.block].title === "Cool-down";
-    track.mood(calm ? "calm" : now.kind === "work" ? "work" : "rest");
-    track.start();
-  }
-  const hush = () => {
-    voices?.cancel();
-    track?.duck(false);
-  };
-  /** Says it out loud, and shows it for anyone who can't hear it. @param {string} text */
-  function say(text) {
-    says.textContent = text;
-    if (!voice || !voices) return;
-    voices.cancel();
-    const words = new SpeechSynthesisUtterance(text);
-    words.lang = "en-US";
-    track?.duck(true);
-    clearTimeout(quiet);
-    // Some phones never say that they've finished talking.
-    quiet = setTimeout(() => track?.duck(false), 1200 + text.length * 75);
-    words.onend = () => {
-      if (voices.speaking) return;
-      clearTimeout(quiet);
-      track?.duck(false);
-    };
-    voices.speak(words);
-  }
+  const say = (text) => says.textContent = text;
   const past = () =>
     beats.slice(0, at).reduce((sum, b) => sum + b.seconds, 0) + beats[at].seconds - Math.max(0, left) / 1000;
   function stop() {
     clearInterval(ticking);
     ticking = 0;
-    clearTimeout(quiet);
-    hush();
-    track?.stop();
   }
   /** @param {(minutes: number) => void} then */
   function end(then) {
@@ -178,10 +134,10 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
   }
   function on() {
     cue.open();
-    endsAt = Date.now() + left;
+    ticked = Date.now();
+    endsAt = ticked + left;
     ticking = setInterval(tick, 200);
     pauseButton.textContent = "Pause";
-    sound();
     picture();
   }
   function tick() {
@@ -189,10 +145,17 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
       stop();
       return cue.close();
     }
-    left = endsAt - Date.now();
+    // Someone who went to their music app to change the song comes back to the same moment.
+    const now = Date.now(), away = now - ticked;
+    ticked = now;
+    if (away > 3000) {
+      endsAt += away;
+      cue.open();
+    }
+    left = endsAt - now;
     const s = Math.ceil(left / 1000), beat = beats[at];
-    if (left <= 0) {
-      cue.beep(880, 0.6);
+    if (left <= 0) { // high and long to start, low to stop
+      cue.beep(beat.kind === "work" ? 440 : 880, 0.6);
       return go(at + 1);
     }
     if (s <= 3 && s !== beeped) {
@@ -202,22 +165,16 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
     if (beat.kind === "work") coach(beat, s);
     times(s);
   }
-  /** What's said during a station. @param {import("./home-classes.js").Beat} beat @param {number} s seconds left */
+  /** A few words halfway through a station. @param {import("./home-classes.js").Beat} beat @param {number} s seconds left */
   function coach(beat, s) {
-    const calm = !cls.tempo || cls.blocks[beat.block].title === "Cool-down";
-    if (!halved && s <= beat.seconds / 2) {
-      halved = true;
-      const sides = together() ? beat.half : beats.some((b) => b.block === beat.block && b.half);
-      if (sides) {
-        cue.beep(740, 0.3);
-        say(together() ? "Switch sides" : "Halfway. Switch sides if your exercise has two.");
-      } else if (beat.seconds >= 30 && !beat.count) {
-        const lines = calm ? CALM : COACH;
-        say(lines[(first + at) % lines.length]);
-      }
-    } else if (!warned && !calm && beat.seconds >= 40 && s <= 10) {
-      warned = true;
-      say("Ten seconds.");
+    if (halved || s > beat.seconds / 2) return;
+    halved = true;
+    if (together() ? beat.half : beats.some((b) => b.block === beat.block && b.half)) {
+      cue.beep(740, 0.3);
+      say(together() ? "Switch sides" : "Halfway. Switch sides if your exercise has two.");
+    } else if (beat.seconds >= 30 && !beat.count) {
+      const lines = cls.run === "lodge" || cls.blocks[beat.block].title === "Cool-down" ? CALM : COACH;
+      say(lines[(first + at) % lines.length]);
     }
   }
   const first = Math.floor(Math.random() * COACH.length);
@@ -237,7 +194,7 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
     left = beats[at].seconds * 1000;
     endsAt = Date.now() + left;
     beeped = 0;
-    halved = warned = false;
+    halved = false;
     draw();
   }
 
@@ -280,7 +237,6 @@ export function runClass({ cls, group, level, music, art, tell, onLevel, onDone,
     const shown = spread ? "block " + beat.block : beat.id + beat.block;
     if (stage.dataset.shown !== shown || !ticking) picture();
     stage.dataset.shown = shown;
-    sound();
     say(beat.kind === "work" ? goLine(beat, spread) : nextLine(beat, block, spread));
   }
   /** @param {import("./home-classes.js").Beat} beat @param {boolean} spread */

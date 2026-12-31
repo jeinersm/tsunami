@@ -10,7 +10,7 @@ import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 /** light is the color of the room while you work. run is how hard a ski class is, as on a trail map. count is the exercise
  * whose reps people count in its last round, so they have a score to beat next time.
  * @typedef {{ id: string, name: string, ski?: boolean, easy?: boolean,
- *   light: string, kind: string, about: string, polo?: string, run?: string, tempo?: number,
+ *   light: string, kind: string, about: string, polo?: string, run?: string,
  *   count?: { id: string, what: string }, blocks: Block[] }} Class */
 
 const warm = (...stations) => ({ title: "Warm-up", stations, work: 40, rest: 10, rounds: 1, together: true });
@@ -22,7 +22,6 @@ export const CLASSES = [
   {
     id: "bunny",
     run: "green",
-    tempo: 118,
     count: { id: "squat", what: "squats" },
     name: "Bunny Slope",
     ski: true,
@@ -54,7 +53,6 @@ export const CLASSES = [
   {
     id: "chair",
     run: "blue",
-    tempo: 122,
     count: { id: "splitSquat", what: "split squats" },
     name: "First Chair",
     ski: true,
@@ -94,7 +92,6 @@ export const CLASSES = [
   {
     id: "moguls",
     run: "black",
-    tempo: 128,
     count: { id: "climbers", what: "mountain climbers" },
     name: "Moguls",
     ski: true,
@@ -126,7 +123,6 @@ export const CLASSES = [
   {
     id: "powder",
     run: "blue",
-    tempo: 118,
     count: { id: "pushUp", what: "push-ups" },
     name: "Fresh Powder",
     ski: true,
@@ -159,7 +155,6 @@ export const CLASSES = [
   {
     id: "diamond",
     run: "black",
-    tempo: 128,
     count: { id: "climbers", what: "mountain climbers" },
     name: "Black Diamond",
     ski: true,
@@ -230,7 +225,6 @@ export const CLASSES = [
   // For any time of year.
   {
     id: "dark",
-    tempo: 128,
     count: { id: "squat", what: "squats" },
     name: "After Dark",
     light: "red",
@@ -275,7 +269,6 @@ export const CLASSES = [
   },
   {
     id: "stage",
-    tempo: 122,
     count: { id: "pushUp", what: "push-ups" },
     name: "Main Stage",
     light: "purple",
@@ -312,7 +305,6 @@ export const CLASSES = [
   },
   {
     id: "counter",
-    tempo: 130,
     count: { id: "sprawl", what: "sprawls" },
     name: "Counterattack",
     light: "blue",
@@ -349,7 +341,6 @@ export const CLASSES = [
   },
   {
     id: "tea",
-    tempo: 116,
     count: { id: "squat", what: "squats" },
     name: "Tea Dance",
     easy: true,
@@ -380,7 +371,6 @@ export const CLASSES = [
   {
     id: "eggs",
     name: "Eggs Benefit",
-    tempo: 122,
     count: { id: "cornerReach", what: "corner reaches" },
     light: "teal",
     kind: "Eggbeater legs",
@@ -418,7 +408,6 @@ export const CLASSES = [
     id: "cold",
     name: "Cold Shoulder",
     easy: true,
-    tempo: 116,
     count: { id: "pushUp", what: "push-ups" },
     light: "blue",
     kind: "Shoulder care & core",

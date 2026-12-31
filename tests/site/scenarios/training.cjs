@@ -16,6 +16,6 @@ async function testTraining({ browser, base }) {
   await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
   await testPlays({ browser, base, page, done, ok, fixtures, practice });
   await testPlayMirror({ browser, base, page, done, ok, fixtures });
-  await testHomeTraining({ browser, base, page, done, ok });
+  await testHomeTraining({ browser, base, page, done, ok, fixtures });
 }
 module.exports = { testTraining };

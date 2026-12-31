@@ -6,6 +6,7 @@ import { runClass } from "./home-class.js?v=__BUILD__";
 import { classById, CLASSES, classForToday, classKit, classMinutes, SKI, skiPlan } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
+import { MUSIC } from "./home-music.js?v=__BUILD__";
 import { poster, trailMap } from "./home-posters.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -136,7 +137,7 @@ export function studio(
       h("h3", { tabIndex: -1, text: "Classes" }),
       h("p", {
         class: "muted",
-        text: "Press start and follow along. The clock moves you to each exercise, and a coach tells you what's next.",
+        text: "Press start and follow along. The clock moves you to each exercise, and the screen shows what's next.",
       }),
       todays(),
       h(
@@ -227,9 +228,22 @@ export function studio(
           }),
         )
         : null,
-      either("Music", [["Tsunami beat", true], ["My own music", false]], () => saved.music, (yes) => {
-        saved.music = yes;
-        keep();
+      h(
+        "div",
+        { class: "home-pair home-music" },
+        MUSIC[c.id].map(({ app, name, url }) =>
+          h(
+            "a",
+            { class: "btn", href: url, target: "_blank", rel: "noopener" },
+            h("b", { text: app }),
+            h("small", { text: name }),
+          )
+        ),
+      ),
+      h("p", {
+        class: "muted",
+        text: "Press play in your music app, then come back and start. The beeps play over the music. On an iPhone, " +
+          "turn off silent mode to hear them.",
       }),
       h("button", { class: "btn primary home-go", text: "Start class", onclick: () => show("running") }),
       kit.length ? h("p", {}, h("b", { text: "What helps: " }), kit.join(", ") + ".") : null,
@@ -266,7 +280,6 @@ export function studio(
       cls: c,
       group: state.group,
       level: saved.level,
-      music: saved.music,
       art,
       tell,
       onLevel: (level) => {

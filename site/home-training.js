@@ -24,6 +24,7 @@ import {
   TOTAL,
   weeksInARow,
 } from "./home-log.js?v=__BUILD__";
+export { putAway } from "./home-log.js?v=__BUILD__";
 import { studio } from "./home-studio.js?v=__BUILD__";
 import { workout } from "./home-workout.js?v=__BUILD__";
 import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
@@ -64,8 +65,9 @@ const fold = (title, small, body, props = {}) =>
     h("div", { class: "fold-body" }, body),
   );
 
-export function homeTrainingView({ offline = false } = {}) {
-  const saved = read();
+/** @param {{ offline?: boolean, who?: string }} [options] who is the person signed in */
+export function homeTrainingView({ offline = false, who } = {}) {
+  const saved = read(who);
   /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any, cls: string,
    *   group: boolean, took: number }} */
   const state = {
@@ -834,7 +836,11 @@ export function homeTrainingView({ offline = false } = {}) {
       ),
       h("h3", { text: "Your log" }),
       history(),
-      h("p", { class: "muted", text: "Your log is saved on this device only. Nobody else can see it." }),
+      h("p", {
+        class: "muted",
+        text:
+          "Your log is saved on this device only. It goes away when you sign out and comes back when you sign in here.",
+      }),
       saved.log.length || Object.values(saved.numbers).some(Boolean) ? reset() : null,
     ];
   }
