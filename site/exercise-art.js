@@ -71,6 +71,15 @@ function ankleOf([x, z, y], yaw, lift) {
   /** @type {V} */ const up = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)];
   return { to: plus([x, y, z], plus(times(toe, -6.4), times(up, 2.5))), end: toe };
 }
+/** The forearm or shin as its own frame: along it, then the way the elbow or knee points, then across.
+ * @param {"arms" | "legs"} kind @param {V} from @param {V} to @param {V} way @returns {V[]} */
+function lowerOf(kind, from, to, way) {
+  const [one, two] = kind === "arms" ? [BODY.upper, BODY.fore] : [BODY.thigh, BODY.shin];
+  const [mid, tip] = solveLimb(from, to, one, two, way), along = unit(minus(tip, mid)), line = unit(minus(tip, from));
+  const bend = unit(minus(way, times(line, dot(way, line))));
+  const front = minus(times(bend, dot(along, line)), times(line, dot(along, bend)));
+  return [along, front, cross(along, front)];
+}
 /** A pose with every point worked out twice: where it is in the room, and where it is from the shoulder or hip, so it can
  * move either way. @param {any} k @param {Player} who */
 function solve(k, who) {
@@ -122,7 +131,9 @@ function solve(k, who) {
     // A knee goes the way the toes point.
     if (on && !v.way) out3.way = into(o, plus(end, [0, 0.12, 0]));
     const near = into(o, minus(to, from));
-    return { ...out3, to, end, straight, endNear: into(o, straight), on, fixed, near };
+    // How the wrist or ankle is bent.
+    const bent = lowerOf(long ? "legs" : "arms", from, to, out(o, out3.way)).map((axis) => dot(straight, axis));
+    return { ...out3, to, end, straight, bent, on, fixed, near };
   };
   return {
     ...base,
@@ -214,6 +225,12 @@ export function loopOf(id) {
       const p = a[kind][s], q = b[kind][s], from = kind === "arms" ? frames.shoulders[s] : frames.hips[s];
       const o = kind === "arms" ? frames.chest : frames.pelvis, get = (what) => (k) => k[kind][s][what];
       const way = out(o, go(get("way"))), hold = p.fixed && q.fixed;
+      /** Between two poses a wrist or ankle bends from one to the other, by way of straight, so it never turns further than a
+       * body can. @param {number[]} bent */
+      const turned = (bent) => {
+        const [along, front, side] = lowerOf(kind, from, to, way);
+        return unit(plus(times(along, bent[0] + arc * 0.2), plus(times(front, bent[1]), times(side, bent[2]))));
+      };
       /** @type {any} */ let to, end = null;
       if (p.on && q.on) {
         const [yaw, lift] = go((k) => k[kind][s].on ? [k[kind][s].on.yaw, k[kind][s].on.lift] : [p.on.yaw, p.on.lift]);
@@ -227,10 +244,10 @@ export function loopOf(id) {
         if (p.end || q.end) end = unit(go(get("straight")));
       } else if (kind === "arms" && free[s]) {
         to = plus(from, out(o, after(swing(kind, s), 45, 0.14)));
-        if (p.end || q.end) end = unit(out(o, after((x) => x.go(get("endNear")), 70, 0.2)));
+        if (p.end || q.end) end = turned(after((x) => x.go(get("bent")), 70, 0.2));
       } else {
         to = plus(from, out(o, swing(kind, s)(now)));
-        if (p.end || q.end) end = unit(out(o, go(get("endNear"))));
+        if (p.end || q.end) end = turned(go(get("bent")));
       }
       return {
         to,
@@ -306,8 +323,8 @@ function ballAt(loop, m, b, air = 0, loose = 0) {
     // Against two open palms.
     if (what === "palms") return { at: plus(mix(r.to, l.to, 0.5), [BALL + 2, 5, 0]), o: null };
     if (what !== "both") return { at: what, o: null };
-    const [p, q] = [heldFrame(r, 0), heldFrame(l, 1)];
-    return { at: mix(grasp(r, 0), grasp(l, 1), 0.5), o: square(plus(p.f, q.f), plus(p.u, q.u)) };
+    // Two palms that face each other cancel out, so the ball is turned by the line from hand to hand.
+    return { at: mix(grasp(r, 0), grasp(l, 1), 0.5), o: ringed(minus(l.to, r.to)) };
   };
   if (from.ball !== "air" && typeof from.ball === "string" && (m.u === 0 || from.ball === next.ball)) {
     return held(from.ball, b);
@@ -328,7 +345,8 @@ function ballAt(loop, m, b, air = 0, loose = 0) {
   const up = FALL * ((end - start) / 1000) ** 2 / 2 * u * (1 - u),
     o = p.o || q.o,
     turn = (keys[at(two)].turns || 0) * 360 * u;
-  const still = p.o && q.o ? square(mix(p.o.f, q.o.f, u), mix(p.o.u, q.o.u, u)) : o;
+  // The seams are rings, the same from both ends, so the line through them takes the short way around.
+  const still = p.o && q.o ? ringed(mix(p.o.u, times(q.o.u, dot(p.o.u, q.o.u) < 0 ? -1 : 1), u)) : o;
   return { at: plus(mix(p.at, q.at, u), [0, up, 0]), o: still && rolled(still, turn) };
 }
 /** A frame from two directions that are almost square. @param {V} f @param {V} u */
@@ -336,6 +354,11 @@ function square(f, u) {
   const one = unit(f), two = unit(minus(u, times(one, dot(u, one))));
   return { f: one, u: two, r: cross(one, two) };
 }
+/** A ball whose seams go around a line. @param {V} line */
+const ringed = (line) => {
+  const o = square(line, abs(unit(line)[1]) < 0.8 ? [0, 1, 0] : [1, 0, 0]);
+  return { f: o.u, u: o.f, r: times(o.r, -1) };
+};
 /** Turned around the line from left to right, as a thrown ball spins. @param {{ f: V, u: V, r: V }} o @param {number} turn */
 function rolled(o, turn) {
   const a = turn * RAD,
@@ -377,10 +400,12 @@ function touches(m, d, wall, b, ball) {
 function backdrop(m, art, reach, bones, ball) {
   if (art.wall !== undefined) {
     const at = art.wall, way = /** @type {V} */ ([at > 0 ? -1 : 1, 0, 0]);
-    m.flat([[at, 0, -90], [at, 0, 90], [at, 190, 90], [at, 190, -90]], way, WALL);
+    // The end near the viewer shows how thick it is, so it's clear where a hand or a foot meets it.
+    const slab = (/** @type {number} */ out, /** @type {number} */ high, /** @type {string} */ color) =>
+      m.box([at - (at > 0 ? out : 5), -0.5, -90], [at + (at > 0 ? 5 : out), high, art.edge ?? 21], color, 0.3);
+    slab(0, 200, WALL), slab(0.7, 5, FRAME);
     if (art.shut) wallOf(m, art);
     touches(m, 0, at, bones, ball);
-    m.flat([[at, 0, -90], [at, 0, 90], [at, 5, 90], [at, 5, -90]], way, FRAME);
   }
   if (art.handle) wallOf(m, art);
   if (art.side !== undefined) {
@@ -465,8 +490,10 @@ const PILLOW = "#f4f6fd";
 /** A doorway, a post or a goal. They are too tall for a shadow. @param {Maker} m */
 function frames(m, art) {
   if (art.door) {
-    const [x, z] = art.door;
-    for (const q of [z, z - 70]) m.box([x, 0, q], [x + 6, 150, q + 7], FRAME, 0.8);
+    const [x, z, wide = 6] = art.door;
+    for (const q of [z, z - 70]) m.box([x, 0, q], [x + wide, 150, q + wide], FRAME, 0.8);
+    // The wall on the far side, so it reads as a doorway. On the near side it would hide the hand.
+    m.box([x + wide * 0.2, 0, z - 160], [x + wide * 0.8, 150, z - 70], WALL, 0.3);
   }
   if (art.goal) {
     for (const q of [-54, 50]) m.box([-22, 0, q], [-18, 98, q + 4], "#ffffff", 1.4);
@@ -663,6 +690,8 @@ export function scene(loop, time, air = 0, loose = 0) {
       at: name === "both" ? mix(spotOf(b, "R"), spotOf(b, "L"), 0.5) : spotOf(b, name),
     };
   });
+  // A hand that holds a door frame wraps around it.
+  if (art.door) { for (const l of b.arms) if (l.fixed && l.grip) l.bar = [0, 1, 0]; }
   const bands = bandsOf(art, b, who);
   return { m, b, ball, bells, bands, pack: packOf(art, b) };
 }

@@ -9,6 +9,7 @@ import {
   BACK,
   BENT,
   BRIDGE,
+  CHEST,
   CLIMB,
   CORNER,
   EGG,
@@ -150,6 +151,16 @@ const MARCH = [
   { ...STAND, ms: 260, arms: { from: [4, -20, 4], way: [-1, -0.4, 0.4] } },
 ];
 
+/** The wrist stretch with the arm somewhere else: where the wrist is, and the other hand with the fingers up and down.
+ * @param {any} m @param {number[]} wrist @param {number[]} up @param {number[]} down @param {number[]} [low] */
+const wristsAt = (m, wrist, up, down, low) =>
+  m.poses.map((/** @type {any} */ k, /** @type {number} */ i) => ({
+    ...k,
+    arms: [
+      { ...k.arms[0], from: wrist, end: low && i === 2 ? low : k.arms[0].end },
+      { ...k.arms[1], from: i === 0 ? up : i === 2 ? down : [wrist[0] - 3, wrist[1], 0] },
+    ],
+  }));
 /** @type {Record<string, { easier?: Change, harder?: Change }>} */
 export const LEVELS = {
   // ---- Warm up ----
@@ -208,7 +219,7 @@ export const LEVELS = {
         ...k,
         r: [-6, ...k.r.slice(1)],
         c: [4, 0, 0],
-        arms: { from: [29.6, 4, -3], way: [0, -1, 0.4] },
+        arms: { from: [29.6, -7, 0], way: [0, -1, 0.4] },
       })),
     }),
   },
@@ -322,6 +333,7 @@ export const LEVELS = {
     easier: {
       says: ["Hands on the wall, chest sinks in", "Push the wall away"],
       wall: 28,
+      cam: [4, 9],
       poses: (() => {
         const base = {
           hd: [-4, 0, 0],
@@ -457,8 +469,8 @@ export const LEVELS = {
       still: [0, 2],
       ...(() => {
         const legs = { on: [0, 28], yaw: 10, way: [1, 0, 0.35] };
-        const side = { ...LUNGE, p: [-8, 36.5, 15], r: [28, 3, 0], hold: 300, legs, arms: GUARD };
-        const mid = { p: [-3, 46, 0], r: [12], hd: [-8, 0, 0], ms: 900, legs, arms: GUARD };
+        const side = { ...LUNGE, p: [-8, 36.5, 15], r: [28, 3, 0], hold: 300, legs, arms: CHEST };
+        const mid = { p: [-3, 46, 0], r: [12], hd: [-8, 0, 0], ms: 900, legs, arms: CHEST };
         return { poses: [side, mid, mirror(side), { ...mid }] };
       })(),
     },
@@ -467,13 +479,13 @@ export const LEVELS = {
   "lateralLunge-body": {
     harder: {
       says: ["Sit back to one side", "Push off, land on one leg"],
-      poses: [{ ...LUNGE, ms: 800, arms: GUARD }, {
+      poses: [{ ...LUNGE, ms: 800, arms: CHEST }, {
         ...LUNGER,
         p: [-1, 52, -25],
         r: [4],
         ms: 480,
         hold: 900,
-        arms: GUARD,
+        arms: CHEST,
         legs: [{ from: [23, -20, 1], way: [1, 0.6, 0.1], flex: 75 }, { on: [0, 27], yaw: 6 }],
       }],
     },
@@ -513,7 +525,7 @@ export const LEVELS = {
   "hinge-body": {
     harder: {
       says: ["Balance on one leg", "3 seconds down, arms in front"],
-      poses: [HINGE[0], { ...HINGE[1], ms: 3000, arms: { from: [7, 31, 4], way: [-0.4, 0, 1] } }],
+      poses: [HINGE[0], { ...HINGE[1], ms: 3000, arms: { from: [7, 29, 12], way: [-0.4, 0, 1] } }],
     },
   },
   "hinge-dumbbells": {
@@ -829,7 +841,7 @@ export const LEVELS = {
       says: ["One foot on a light band", "Press straight up"],
       pull: -1,
       band: [["R", "R-foot", "L"]],
-      poses: PRESS.map((k) => ({ ...k, legs: [{ on: [5, 7] }, { on: [-14, 8], lift: 34 }] })),
+      poses: PRESS.map((k) => ({ ...k, legs: [{ on: [4, 5], yaw: 4 }, { on: [-15, 8], lift: 34 }] })),
     },
     harder: {
       says: ["Feet wider on a heavy band, 3 seconds down", "Press straight up"],
@@ -923,7 +935,7 @@ export const LEVELS = {
     easier: { says: ["No band, elbow at your side", "Turn your forearm out"], band: undefined, handle: undefined },
     harder: {
       says: ["Elbow at shoulder height", "Turn your hand up"],
-      cam: [66, 10],
+      cam: [150, 12],
       roll: undefined,
       poses: (() => {
         const base = { p: [12, 53, 0], r: [0, 0, -90], legs: [{ on: [18, 0], yaw: -90 }, { on: [6, 0], yaw: 90 }] };
@@ -1172,8 +1184,9 @@ export const LEVELS = {
       const base = { ...KNEEPLANK, ms: 1000, hold: 350, legs: [KNEEPLANK.legs, KNEEPLANK.legs] };
       const open = {
         ...base,
-        r: [54.5, 0, 0, 40],
-        c: [0, 0, 36],
+        p: [7.2, 20.4, -3],
+        r: [44, 0, 0, 44],
+        c: [0, 0, 32],
         hd: [0, 0, 12],
         hold: 600,
         // The knees stay down while the hips roll.
@@ -1187,7 +1200,11 @@ export const LEVELS = {
     },
     harder: (m) => {
       const [base, open] = m.poses,
-        up = { ...open, hold: 2000, legs: [{ at: [-39, 29, 5], end: [0.2, -0.1, 1], way: [0.3, 0, 1] }, open.legs[1]] };
+        up = {
+          ...open,
+          hold: 2000,
+          legs: [{ at: [-51, 37.4, -2], end: [0.2, -0.1, 1], way: [1, 0, 0] }, open.legs[1]],
+        };
       return {
         says: ["Start in a plank", "Turn, lift your top leg, hold 2 seconds"],
         poses: [base, up, { ...base }, mirror(up)],
@@ -1249,9 +1266,9 @@ export const LEVELS = {
     },
     harder: (m) => {
       const ball = "both",
-        low = { from: [17, -11, -2.6], way: [-0.5, -0.8, 0.8], end: [0.9, 0.3, -0.05], palm: [0, 0, -1] };
-      const high = { from: [9, 28, -2.6], way: [0.3, -0.5, 1], end: [0.2, 1, -0.05], palm: [0, 0, -1] };
-      const mid = { from: [22, 10, -2.6], way: [-0.2, -1, 0.8], end: [0.6, 0.8, -0.05], palm: [0, 0, -1] };
+        low = { from: [16, -9, -1.4], way: [-0.5, -0.8, 0.8], end: [0.8, 0.6, 0.05], palm: [0, 0, -1] };
+      const high = { from: [9, 28, -1.4], way: [0.3, -0.5, 1], end: [0.2, 1, 0.05], palm: [0, 0, -1] };
+      const mid = { from: [22, 10, -1.4], way: [-0.2, -1, 0.8], end: [0.6, 0.8, 0.05], palm: [0, 0, -1] };
       return {
         says: ["Dip with a ball in both hands", "Jump and block"],
         poses: m.poses.map((k, i) => ({ ...k, ball, arms: [low, low, mid, high, mid, low][i] })),
@@ -1323,7 +1340,7 @@ export const LEVELS = {
       chair: SEAT,
       poses: (() => {
         const arms = { ...PALMS, at: [29, 28.2, 10.5] }, back = ONSEAT.ankle - 4;
-        const near = { on: [2, 6], yaw: 2, way: [1, 0.2, 0.1], hop: 4 },
+        const near = { on: [2, 6], yaw: 2, lift: 26, hop: 4 },
           far = { on: [back, 6], lift: 48, yaw: 0, way: [1, 0, 0.05], hop: 4 };
         const fold = { p: [-13, 40, 0], r: [76], hd: [-20, 0, 0], arms, legs: near };
         const plank = { ...ONSEAT.high, arms };
@@ -1340,7 +1357,7 @@ export const LEVELS = {
       })(),
     },
     harder: (m) => {
-      const [down, plank, , tucked] = m.poses, back = m.poses.slice(7);
+      const [down, plank, , tucked] = m.poses, back = m.poses.slice(8);
       return {
         says: ["Start face down", "Jump your feet in", "Finish with a jump"],
         still: [0, 2, 4],
@@ -1623,7 +1640,7 @@ export const LEVELS = {
   ballFakes: {
     easier: (m) => {
       const [back, fake] = m.poses;
-      const hands = { from: [14, 3, -3], way: [-0.3, -1, 0.7], end: [0.35, 0.9, 0.1], palm: [0.3, 0, -1] };
+      const hands = { from: [15, -9, -3], way: [-0.3, -1, 0.8], end: [0.8, 0.6, 0.05], palm: [0.2, 0, -1] };
       const rest = { ...KNEEL, r: [0], ms: 420, hold: 700, ball: "R", arms: [hands, hands] };
       return {
         says: ["Both hands on the ball", "Ball back, start to throw, stop"],
@@ -1742,7 +1759,7 @@ export const LEVELS = {
   },
   rollDown: {
     easier: (m) => {
-      const legs = { on: [0, 6.5], way: [1, 0, 0.1] };
+      const legs = { on: [0, 6.5] };
       const hands = (/** @type {number} */ x, /** @type {number} */ y) => ({
         at: [x, y, 8.5],
         way: [-1, 0.2, 0.6],
@@ -1852,7 +1869,7 @@ export const LEVELS = {
       says: ["Back knee on the floor", "Reach that arm to the ceiling"],
       poses: m.poses.map((k) => ({
         ...k,
-        legs: [k.legs[0], { at: [-60, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.6, 0] }],
+        legs: [k.legs[0], { at: [-52, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.6, 0] }],
       })),
     }),
     harder: (m) => {
@@ -1924,14 +1941,14 @@ export const LEVELS = {
   },
   pedalDog: {
     easier: () => {
-      const legs = [{ on: [-41, 6], yaw: 0, way: [1, 0, 0.05] }, { on: [-41, 6], yaw: 0, lift: 36, way: [1, 0, 0.05] }];
+      const legs = [{ on: [-46, 6], yaw: 0 }, { on: [-46, 6], yaw: 0, lift: 36 }];
       const pose = {
-        p: [-26, 49.6, 0],
+        p: [-29.6, 49.4, 0],
         r: [116],
         hd: [2, 0, 0],
         ms: 620,
         hold: 480,
-        arms: { at: [29, 28.2, 11], end: [1, 0, 0.05], way: [-0.6, -0.3, 0.8] },
+        arms: { at: [26, 28.2, 11], end: [1, 0, 0.05], way: [-0.6, -0.3, 0.8] },
         legs,
       };
       return {
@@ -1966,7 +1983,7 @@ export const LEVELS = {
       says: ["Hand on your shoulder, elbow down", "Point that elbow at the ceiling"],
       poses: m.poses.map((k, i) => ({
         ...k,
-        c: i ? [-2, 0, 34] : [2, 0, -20],
+        c: i ? [-14, 0, 34] : [2, 0, -20],
         arms: [{ from: [5, 5.6, 2], way: i ? [0.2, -0.3, 1] : [1, -0.3, 0.8], end: [-0.6, 0.5, -0.5] }, k.arms[1]],
       })),
     }),
@@ -2015,6 +2032,7 @@ export const LEVELS = {
   rockBack: {
     easier: (m) => ({
       says: ["A pillow under your knee", "Rock back a little"],
+      cam: [80, 24],
       pillow: [-26, 7, 10, 9, 1.2],
       poses: m.poses.map((k, i) => ({
         ...k,
@@ -2034,7 +2052,7 @@ export const LEVELS = {
     easier: (m) => ({
       says: ["Arm out, a little lower", "Hold it across you, gently"],
       poses: [
-        { ...m.poses[0], arms: [{ from: [27, -15, 5], way: [0, -1, 0.5] }, HANG] },
+        { ...m.poses[0], arms: [{ from: [21, -14, 19], way: [0, -1, 0.3] }, HANG] },
         {
           ...m.poses[1],
           arms: [{ from: [14, -14, -25], way: [0.6, -0.9, 0.3] }, {
@@ -2140,7 +2158,6 @@ export const LEVELS = {
     }),
     harder: (m) => ({
       says: ["Hand down your back", "The other hand eases your elbow"],
-      cam: [54, 9],
       still: [1, 2],
       cue: [0, 0, 1],
       arrow: ["", "L"],
@@ -2197,29 +2214,11 @@ export const LEVELS = {
   wrists: {
     easier: (m) => ({
       says: ["Elbow bent, fingers up", "Elbow bent, fingers down"],
-      poses: [
-        {
-          ...m.poses[0],
-          arms: [{ ...m.poses[0].arms[0], from: [19, -9, -6] }, { ...m.poses[0].arms[1], from: [23, -2, -13] }],
-        },
-        {
-          ...m.poses[1],
-          arms: [{ ...m.poses[1].arms[0], from: [19, -7, -6] }, { ...m.poses[1].arms[1], from: [20.5, -14, -12] }],
-        },
-      ],
+      poses: wristsAt(m, [20, -15, -6], [25.9, -5.7, -12.8], [23.5, -19.9, -12.4], [0.5, -1, 0]),
     }),
     harder: (m) => ({
       says: ["Elbow straight, fingers up", "Elbow straight, fingers down"],
-      poses: [
-        {
-          ...m.poses[0],
-          arms: [{ ...m.poses[0].arms[0], from: [28, -13, -8] }, { ...m.poses[0].arms[1], from: [31, -4, -9.2] }],
-        },
-        {
-          ...m.poses[1],
-          arms: [{ ...m.poses[1].arms[0], from: [29.5, -9, -8] }, { ...m.poses[1].arms[1], from: [27.2, -17, -8.2] }],
-        },
-      ],
+      poses: wristsAt(m, [29, -13, -7], [31.3, -2, -10.8], [26.7, -17.3, -9.6]),
     }),
   },
   standQuad: {
@@ -2282,10 +2281,10 @@ export const LEVELS = {
       arrow: ["", "R-knee"],
       poses: [m.poses[0], { ...m.poses[1], hold: 1200 }, {
         ...m.poses[1],
-        p: [-9, 41, 0],
-        r: [17],
+        p: [-10, 46.2, 0],
+        r: [14],
         hold: 1400,
-        legs: [{ on: [-32, 5.5], yaw: 0, way: [1, 0, 0.05] }, { on: [4, 5.5], yaw: 0, way: [1, 0, 0.1] }],
+        legs: [{ on: [-26, 5.5], yaw: 0 }, { on: [4, 5.5], yaw: 0, way: [1, 0, 0.1] }],
       }],
     }),
   },
@@ -2494,15 +2493,15 @@ export const LEVELS = {
   },
   latReach: {
     easier: () => {
-      const hands = { at: [28, 54.4, 12], end: [1, 0, 0], way: [0, -0.3, 1] };
-      const legs = { on: [-31, 7], way: [1, 0, 0.1], yaw: 2 };
+      const hands = { at: [24.6, 54.4, 12], end: [1, 0, 0], way: [0, -0.3, 1] };
+      const legs = { on: [-39, 7], yaw: 2 };
       return {
         says: ["Hands on a counter", "Let your chest sink"],
         counter: COUNTER,
         chair: undefined,
         poses: [
-          { p: [-26, 51, 0], r: [56], hd: [-8, 0, 0], ms: 1300, hold: 500, arms: hands, legs },
-          { p: [-31, 50.6, 0], r: [88], c: [4, 0, 0], hd: [2, 0, 0], ms: 1400, hold: 1700, arms: hands, legs },
+          { p: [-29.4, 50.6, 0], r: [59], hd: [-8, 0, 0], ms: 1300, hold: 500, arms: hands, legs },
+          { p: [-35.2, 50.4, 0], r: [88], c: [4, 0, 0], hd: [2, 0, 0], ms: 1400, hold: 1700, arms: hands, legs },
         ],
       };
     },
@@ -2572,7 +2571,7 @@ export const LEVELS = {
     easier: (m) => ({
       says: ["Close to a chair, knees up", "Rest your calves on the seat"],
       wall: undefined,
-      chair: [11, 1, 26],
+      chair: [11, null, 26],
       arrow: "R-foot",
       poses: [
         {
@@ -2778,7 +2777,7 @@ export const LEVELS = {
             c: [10, 0, 0],
             hd: [22, 0, 0],
             arms: { at: [-51, 2.4, 13], way: [-1, 0.2, 0.4], end: [-0.9, 0, 0.4] },
-            legs: { ...KNEEL.legs, way: [1, 0.6, 0.05] },
+            legs: { ...KNEEL.legs, way: [0.84, -0.4, 0.05] },
           },
         ],
       };
