@@ -15,7 +15,8 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import { CLASSES, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
-import { CARDS, GLOSSARY, WHISTLES } from "./new-player.js?v=__BUILD__";
+import { DESK, LESSONS } from "./lessons.js?v=__BUILD__";
+import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
 import { searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { GROUPS } from "./swim-sets.js?v=__BUILD__";
@@ -67,7 +68,8 @@ export function pages() {
     on("club_events") && page("Team events", "Socials, trips and fundraisers", "#events", "club party calendar"),
     page("Plays & quizzes", "Step through our plays and test yourself", "#plays", "playbook diagram quiz"),
     page("Past practice plans", "Search what we worked on at earlier practices", "#past-plans", "archive"),
-    page("Skills checklist", "Keep track of what you're learning", "#skills", "progress levels goalie"),
+    page("Skills checklist", "How to do each skill, and how it's going", "#skills", "progress levels goalie learn"),
+    page("Game lessons", "Watch a play move, then make the call", "#lessons", "tactics strategy fundamentals quiz"),
     page("Train at home", "Home workouts and a 12-week program", "#at-home", "gym strength fitness exercise ski"),
     page("Swim sets & drills", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
     page(
@@ -77,7 +79,26 @@ export function pages() {
       "binding binder tucking hormones testosterone estrogen surgery top surgery transgender enby nb queer lgbtq",
       "For trans and nonbinary players",
     ),
-    page("New player guide", "What happens at a first practice", "#new-player", "beginner what to bring cost locker"),
+    page("Goalie guide", "Where to stand, what to shout, and a game", "#goalie", "goalkeeper keeper saves lob penalty"),
+    page(
+      "Body care",
+      "What to do for each part, and when to see a doctor",
+      "#body-care",
+      "injury sore pain hurt shoulder knee back neck ears swimmer's ear concussion head fingers hips cramps eat drink",
+    ),
+    page(
+      "New player guide",
+      "What to bring, what happens at a first practice, and the whistles",
+      "#new-player",
+      "beginner cost locker room lobby first time what to wear",
+    ),
+    page("What to bring", "New player guide", "#new-player/bring", "pack bag swimsuit goggles towel"),
+    page(
+      "The pool and the positions",
+      "New player guide",
+      "#new-player/pool",
+      "lines 2 meter 5 meter 6 meter numbers wing",
+    ),
     (on("board_page") || isAdmin()) &&
     page("Meet the board", "Who runs Tsunami", "#board", "president contact leaders"),
     on("superlatives") && page("Season superlatives", "Vote for the team's awards", "#superlatives", "awards vote"),
@@ -191,12 +212,19 @@ function training() {
     ...Object.values(EXERCISES).map((x) =>
       item("Training", x.name, "Home exercise", "#at-home", { press: ["Exercises"], at: x.name, more: x.kit })
     ),
-    ...[[3, GLOSSARY], [4, WHISTLES]].flatMap(([card, terms]) =>
+    ...[...LESSONS, { ...DESK, part: "At the desk" }].map((l) =>
+      item("Training", l.title, "Game lesson: " + l.line, "#lessons/" + l.id, { more: l.part })
+    ),
+    ...SIGNALS.map((x) =>
+      item("Training", x.name, "New player guide: " + x.means, "#new-player/whistles", {
+        press: [x.name],
+        at: x.name,
+        more: ["whistle referee", x.hear, x.you].join(" "),
+      })
+    ),
+    ...[["whistles", MORE_CALLS], ["words", GLOSSARY]].flatMap(([chapter, terms]) =>
       /** @type {string[][]} */ (terms).map(([term, meaning]) =>
-        item("Training", term, "New player guide: " + meaning, "#new-player", {
-          press: [CARDS[/** @type {number} */ (card)].short],
-          at: term,
-        })
+        item("Training", term, "New player guide: " + meaning, "#new-player/" + chapter, { at: term })
       )
     ),
   ];

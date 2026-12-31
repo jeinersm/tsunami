@@ -62,13 +62,14 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 
 - The bar is on every page once someone is signed in: Practices, Training, Tournaments, Team, and Club for staff. It marks
   the section the page is in.
-- Each section's own page starts with its drawing and its name, and has no back link. Practices has only the lane line,
-  so the first practice is near the top.
+- Each section's own page starts with its drawing and its name, and has no back link. Practices has a low one
+  (`.low`), so the first practice is near the top.
 - Every other page has one link back, first on the page, to the page above it. That page is in the section the bar marks.
   Its title has no drawing.
 - A page is called the same thing in its title, in the row that opens it and in the menu.
 - Account and "What you can do here" open from the menu at the top. They are in no section, so nothing is marked and there
-  is no back link. "What you can do here" has one card for each section, in the bar's order.
+  is no back link. "What you can do here" has one low card for each section, in the bar's order, and
+  the "If you're new" cards, which a new player also has on Practices (`ifNew` in `site/sign-in-view.js`).
 - Club tools pages have their own menu under the bar in place of a back link.
 - A new page goes in `primaryNav` (`site/app.js`) and in the list in `tests/site/scenarios/navigation.cjs`.
 - To switch between up to four parts of a page, use the grey bar (`.seg`). To filter a list, or with more choices than

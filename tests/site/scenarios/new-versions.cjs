@@ -127,6 +127,15 @@ async function testNewVersions({ browser }) {
       ),
       "...with its styles and logo",
     );
+    await t.p.goto("about:blank");
+    await t.p.goto(stampedBase + "/#lessons/score-desk");
+    await t.p.locator("#score-sheet").getByRole("button", { name: "Next" }).click();
+    ok(
+      await t.p.evaluate(() => getComputedStyle(document.querySelector(".score-table")).borderCollapse === "collapse"),
+      "how to keep score at the desk opens with no connection too",
+    );
+    await t.p.goto("about:blank");
+    await t.p.goto(stampedBase + "/#account");
     stampedServer = await serve(stampedSite, port);
     await t.p.getByRole("button", { name: "Try again" }).click();
     await t.p.getByRole("heading", { name: "Payment history" }).waitFor();

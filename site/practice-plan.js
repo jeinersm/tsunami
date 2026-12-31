@@ -176,10 +176,9 @@ const focusCard = (s, p, act) =>
     p.start <= S.now
       ? h(
         "div",
-        { class: "row skill-status", role: "group", "aria-label": "Status for " + s.title },
+        { class: "seg", role: "group", "aria-label": "Status for " + s.title },
         STATUSES.map(([key, text]) =>
           h("button", {
-            class: "btn sm",
             text,
             "aria-pressed": String(s.status === key),
             onclick: () => act(() => rpc("set_my_skill_status", { p_skill: s.id, p_status: key }), "Saved."),

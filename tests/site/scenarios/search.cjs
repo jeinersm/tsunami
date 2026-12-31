@@ -169,7 +169,8 @@ async function testSearch({ browser, base }) {
       ["6-on-5 passing", "6-on-5 passing", "#skills/comp-6on5"],
       ["monkey middle", "Monkey in the middle", "#sets/drills"],
       ["inchworm", "Inchworm", "#at-home"],
-      ["shot clock", "Shot clock", "#new-player"],
+      ["shot clock", "Shot clock", "#new-player/words"],
+      ["kickout corner", "Exclusion", "#new-player/whistles"],
     ]
   ) {
     await look(t, typed);
