@@ -76,6 +76,7 @@ import {
 } from "./saved-schedule.js?v=__BUILD__";
 import {
   authView,
+  ifNew,
   introFor,
   introPage,
   loadPublic,
@@ -1263,7 +1264,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.board.boardPage(S.board, act)
     : S.view === "team"
     ? pages.team.teamPage()
-    : practicesView();
+    : practicesView(ifNew);
   // Flat, because the update in place below adds each piece by itself.
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].flat(Infinity).filter(Boolean);
   if (inPlace) {
