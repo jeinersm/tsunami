@@ -399,7 +399,7 @@ function touches(m, d, wall, b, ball) {
 /** The mat and the walls, which are behind everything. @param {Maker} m @param {Bones} bones @param {V} [ball] */
 function backdrop(m, art, reach, bones, ball) {
   if (art.wall !== undefined) {
-    const at = art.wall, way = /** @type {V} */ ([at > 0 ? -1 : 1, 0, 0]);
+    const at = art.wall;
     // The end near the viewer shows how thick it is, so it's clear where a hand or a foot meets it.
     const slab = (/** @type {number} */ out, /** @type {number} */ high, /** @type {string} */ color) =>
       m.box([at - (at > 0 ? out : 5), -0.5, -90], [at + (at > 0 ? 5 : out), high, art.edge ?? 21], color, 0.3);

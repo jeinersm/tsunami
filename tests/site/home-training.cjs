@@ -1,5 +1,6 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
 // scenarios/training.cjs.
+const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
 
 async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
@@ -234,6 +235,11 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     !sudden.length,
     "at home: no hand, elbow, knee, ball or band jumps" + (sudden.length ? ": " + sudden : ""),
+  );
+  const bent = await t.p.evaluate(joints);
+  ok(
+    !bent.length,
+    "at home: every joint bends the way a body does, and no hand hides a face" + (bent.length ? ": " + bent : ""),
   );
 
   ok(

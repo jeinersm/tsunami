@@ -69,7 +69,9 @@ async function overlaps(most) {
     if (chair) { for (const { low, high } of art.chairOf(chair)) list.push(["chair", [low, high]]); }
     if (counter) list.push(["counter", [[counter[0], 0, -36], [counter[0] + 28, counter[1], 36]]]);
     if (door) {
-      for (const q of [door[1], door[1] - 70]) list.push(["door", [[door[0], 0, q], [door[0] + 6, 150, q + 7]]]);
+      const [x, z, wide = 6] = door;
+      for (const q of [z, z - 70]) list.push(["door", [[x, 0, q], [x + wide, 150, q + wide]]]);
+      list.push(["wall", [[x, 0, z - 160], [x + wide, 150, z - 70]]]);
     }
     if (wall !== undefined) {
       list.push(["wall", wall > 0 ? [[wall, -9, -99], [wall + 99, 199, 99]] : [[wall - 99, -9, -99], [wall, 199, 99]]]);
