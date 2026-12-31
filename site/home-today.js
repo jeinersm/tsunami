@@ -107,8 +107,8 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
       lead: home("Next in your 12 weeks"),
       title: day.title,
       why: "Week " + next.week + ". " + day.about,
-      light: "teal",
-      pic: "program",
+      light: day.light,
+      pic: next.day,
       to: "#at-home/" + next.week + "-" + next.day,
       go: "Open the home workout",
     };

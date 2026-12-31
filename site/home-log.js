@@ -16,7 +16,7 @@ const DAY_MS = 864e5;
 /** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string, gear?: string,
  *   round?: number, feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
-/** @typedef {{ level: string, gear: import("./home-gear.js").Gear, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
+/** @typedef {{ level: string, gear: import("./home-gear.js").Gear, ball: boolean, goalie: boolean, silent: boolean, log: Entry[], numbers: Record<string, string>,
  *   live: Live | null, trip: string, round: number }} Saved round is which time through the 12 weeks they're on */
 
 /** The log that was put away when this person signed out here, if there is one (signOutHere in app.js).
@@ -61,6 +61,7 @@ export function read(who) {
     gear: Object.hasOwn(GEAR, saved?.gear) ? saved.gear : saved?.band === false ? "body" : "bands",
     ball: saved?.ball !== false,
     goalie: saved?.goalie === true,
+    silent: saved?.silent === true, // beeps in an iPhone's silent mode
     log: Array.isArray(saved?.log) ? saved.log.filter((e) => e && /^\d{4}-\d\d-\d\d$/.test(e.on)) : [],
     numbers: saved?.numbers && typeof saved.numbers === "object" ? saved.numbers : {},
     live: saved?.live?.week >= 1 && saved.live.week <= WEEKS.length && DAY_KEYS.includes(saved.live.day)
@@ -230,6 +231,21 @@ const SOFT_CHEERS = [
   "Loose. In the good way.",
   "Stretching counts. You're one of those people now.",
 ];
+const WRAPS = [
+  "Sit down, drink some water, accept the applause.",
+  "The floor is yours. Lie on it if you need to.",
+  "Take a bow, then take a shower.",
+  "Somebody get this diva a towel.",
+];
+const SOFT_WRAPS = [
+  "Get up slowly. You've earned slowly.",
+  "Notice that? That's what loose feels like.",
+  "Go be a puddle.",
+];
+/** What to say as the clock stops, before it's logged. @param {Saved} data @param {boolean} soft */
+export const wrapLine = (data, soft) =>
+  soft ? SOFT_WRAPS[data.log.length % SOFT_WRAPS.length] : WRAPS[data.log.length % WRAPS.length];
+
 /** What to say after a session. @param {Saved} data @param {number} [week] @param {{ ski?: boolean, stretch?: boolean }} [cls] */
 export function cheer(data, week, cls) {
   const done = doneCount(data);

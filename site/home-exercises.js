@@ -1632,9 +1632,9 @@ const COOL = {
   ],
 };
 export const DAYS = {
-  a: { title: "Legs & hips", about: "Builds the legs and hips behind your eggbeater." },
-  b: { title: "Shoulders & core", about: "Balances your throwing shoulder and strengthens your turn." },
-  c: { title: "Whole body", about: "Finishes with hard intervals, for the end of a long scrimmage." },
+  a: { title: "Legs & hips", light: "teal", about: "Builds the legs and hips behind your eggbeater." },
+  b: { title: "Shoulders & core", light: "blue", about: "Balances your throwing shoulder and strengthens your turn." },
+  c: { title: "Whole body", light: "pink", about: "Finishes with hard intervals, for the end of a long scrimmage." },
 };
 export const PHASES = [
   {

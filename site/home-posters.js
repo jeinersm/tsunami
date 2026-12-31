@@ -56,7 +56,7 @@ const ball = (x, y) => [
     `M${x - 17} ${y - 6}Q${x} ${y + 2} ${x + 17} ${y - 7}M${x - 4} ${y - 17}Q${x + 2} ${y} ${x - 3} ${y + 17}`,
   ),
 ];
-/** One for each class, and two more for the card on Training: a practice, and a workout from the 12 weeks.
+/** One for each class, one for each day of the 12 weeks, and one for a practice or a swim.
  * @type {Record<string, () => any[]>} */
 const SCENES = {
   pool: () => [
@@ -68,15 +68,69 @@ const SCENES = {
     ball(250, 92),
     path("#5bcefa", WATER),
   ],
-  program: () => [
-    path("#ffffff", "M0 118H320V150H0Z", { opacity: 0.18 }),
-    box("#dff1f7", 28, 18, 84, 62, 4),
-    path("#ffffff", "M36 66Q52 52 70 60T104 54V74H36Z"),
-    line("#c0362c", 4, "M50 74V34M90 74V34M36 58H104M36 48Q44 52 50 36Q70 62 90 36Q96 52 104 48"),
-    PRIDE.map((c, i) => box(c, 70, 118 + i * 3.4, 220, 3.5)),
-    at(176, 118, 0, 0.72, narwhal()),
-    line("#d9dfe3", 6, "M262 108H300"),
-    [[258, 0], [298, 0]].map(([x]) => box(INK, x - 5, 92, 11, 32, 4)),
+  // Legs: a water ballet, with the narwhal in the front row.
+  a: () => [
+    path("#dff1f7", "M0 0H320V124H0Z", { opacity: 0.16 }),
+    [[116, -9, 0], [162, 0, 2], [208, 9, 4], [254, 18, 1]].map(([x, turn, i]) =>
+      at(
+        x,
+        128,
+        turn,
+        1,
+        // One leg straight up out of the water, in a striped sock.
+        path(
+          ["#8d5a3b", "#f0c3a0", "#5b3826", "#c98b62"][i % 4],
+          "M-13 10L-10 -58Q-9 -70 -4 -78H8Q10 -66 10 -54L13 10Z",
+        ),
+        [0, 1, 2].map((n) =>
+          path(
+            PRIDE[(i + n) % 6],
+            `M${-9.6 + n * 1.6} ${-60 - n * 8}H${9.8 - n * 0.4}V${-51 - n * 8}H${-10 + n * 1.4}Z`,
+          )
+        ),
+        path(PRIDE[(i + 3) % 6], "M-6 -80Q-4 -90 2 -98Q8 -106 11 -103Q13 -98 11 -90L9 -80Z"),
+      )
+    ),
+    at(46, 134, -4, 0.42, narwhal()),
+    path("#6aaa92", WATER),
+    path(
+      "#ffffff",
+      "M100 124Q116 114 132 124ZM146 124Q162 114 178 124ZM194 124Q208 114 224 124ZM242 124Q256 114 272 124Z",
+      { opacity: 0.7 },
+    ),
+    [[30, 26, 5], [292, 30, 6], [70, 48, 3], [300, 74, 4]].map(([x, y, r]) => dot(GOLD, x, y, r)),
+  ],
+  // Arms: a barbell with a ball on each end, balanced on the horn.
+  b: () => [
+    path("#ffffff", "M0 126H320V150H0Z", { opacity: 0.16 }),
+    PRIDE.map((c, i) => box(c, 40, 126 + i * 2.6, 200, 2.7)),
+    at(122, 128, -12, 0.62, narwhal()),
+    line("#dfe6ea", 6, "M106 42H284"),
+    at(106, 42, 0, 1.05, ball(0, 0)),
+    at(284, 42, 0, 1.05, ball(0, 0)),
+    line("#ffffff", 4, "M176 24L170 14M214 24L220 14M195 20V8", { opacity: 0.8 }),
+    line("#ffffff", 4, "M26 82H44M16 98H36M26 114H42", { opacity: 0.5 }),
+  ],
+  // Everything at once: out of the water and through a hoop.
+  c: () => [
+    PRIDE.map((c, i) =>
+      svg("ellipse", {
+        cx: 170,
+        cy: 62,
+        rx: 44 - i * 2.2,
+        ry: 58 - i * 2.8,
+        fill: "none",
+        stroke: c,
+        "stroke-width": 3,
+      })
+    ),
+    at(166, 98, -20, 0.66, narwhal()),
+    // The front half of the hoop, over the narwhal.
+    PRIDE.map((c, i) => line(c, 3, `M170 ${4 + i * 2.8}A${44 - i * 2.2} ${58 - i * 2.8} 0 0 1 170 ${120 - i * 2.8}`)),
+    path("#6aaa92", WATER),
+    path("#ffffff", "M58 124Q50 100 38 96Q56 92 70 112Q72 92 84 84Q84 104 88 124Z", { opacity: 0.85 }),
+    [[30, 84, 4], [58, 74, 5], [92, 70, 4], [20, 104, 3]].map(([x, y, r]) => dot("#ffffff", x, y, r)),
+    [[286, 40, 5], [268, 86, 4], [40, 30, 4], [96, 26, 3]].map(([x, y, r]) => dot(GOLD, x, y, r)),
   ],
   bunny: () => [
     peaks(),
@@ -439,7 +493,7 @@ const SCENES = {
 };
 const picture = (kids, height, attrs) =>
   svg("svg", { viewBox: `0 0 320 ${height}`, class: "home-pic", ...attrs }, ...kids.flat(9));
-/** @param {string} id a class, "pool" or "program" */
+/** @param {string} id a class, a day or "pool" */
 export const poster = (id) =>
   picture(SCENES[id](), 150, { "aria-hidden": "true", preserveAspectRatio: "xMidYMid slice" });
 
