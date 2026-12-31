@@ -76,6 +76,16 @@ floor work, colored light, one screen for a group), not any studio's workouts or
   `site/home-class.js` runs it. An exercise done on one side says "Switch sides" halfway, and the rest get a few words on the screen. `site/home-studio.js` is the tab itself and `site/home-posters.js` has the posters and the trail map.
 - `count` names the exercise people count in its last round. That number goes in their log, and the class page shows their
   best. With friends there's no count, because everyone ends on a different exercise.
+- Before every exercise the screen says "Rest" or "Get ready", the drawing of what's next is faded and marked "Just watch
+  for now", and the room is dark. The room lights up and the screen says "Go" when it's time to move (James, December 31,
+  2026: rests weren't clear). A session from the 12 weeks (`site/home-workout.js`) uses the same screen, posters and music
+  buttons as a class, so people learn one thing. The one difference is that nothing moves on until they say a set is done.
+- The beeps (`signals` in `site/home-workout.js`) hold one loud, buzzy note, because a soft one is lost under music. They
+  play over someone's music, so on an iPhone silent mode mutes them. No web page can beep in silent mode and leave the
+  music playing, so people on an iPhone choose: "Over my music" or "In silent mode too". "Hear the beeps" plays them before
+  someone starts. A phone can leave the app silent after a visit to another app, so the sound is started again on the next
+  tap.
+- Every workout and class ends with "That's a wrap": what they did, how it felt, and then a stretch and what's next.
 - Music plays in someone's own Spotify or Apple Music. Each class has a playlist for both in `site/home-music.js`, and the
   class adds only beeps, so nothing talks over a song or stops it. The stretches have a slow playlist, Tsunami Low Tide. Playing Spotify inside the app was ruled out in December
   2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. The eight

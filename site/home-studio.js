@@ -16,7 +16,8 @@ import {
 import { inClass } from "./home-gear.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
 import { daysBetween, pickToday, planAhead, share, teamClass, todayPoster } from "./home-today.js?v=__BUILD__";
-import { MUSIC } from "./home-music.js?v=__BUILD__";
+import { music } from "./home-music.js?v=__BUILD__";
+import { beepCheck } from "./home-workout.js?v=__BUILD__";
 import { poster, trailMap } from "./home-posters.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -186,6 +187,13 @@ export function studio(
     ];
   }
 
+  /** Draws the page again after a choice, with the button that was pressed still in focus. @param {string} text */
+  function refocus(text) {
+    keep();
+    draw();
+    /** @type {any} */ ([...host.querySelectorAll(".seg button")].find((b) => b.textContent === text))
+      ?.focus({ preventScroll: true });
+  }
   /** Two choices side by side. @param {string} label @param {[string, boolean][]} options @param {() => boolean} get
    * @param {(value: boolean) => void} set */
   const either = (label, options, get, set) =>
@@ -198,9 +206,7 @@ export function studio(
           "aria-pressed": String(get() === value),
           onclick: () => {
             set(value);
-            draw();
-            /** @type {any} */ ([...host.querySelectorAll(".seg button")].find((b) => b.textContent === text))
-              ?.focus({ preventScroll: true });
+            refocus(text);
           },
         })
       ),
@@ -246,23 +252,8 @@ export function studio(
           }),
         )
         : null,
-      h(
-        "div",
-        { class: "home-pair home-music" },
-        MUSIC[c.id].map(({ app, name, url }) =>
-          h(
-            "a",
-            { class: "btn", href: url, target: "_blank", rel: "noopener" },
-            h("b", { text: app }),
-            h("small", { text: name }),
-          )
-        ),
-      ),
-      h("p", {
-        class: "muted",
-        text: "Press play in your music app, then come back and start. The beeps play over the music. On an iPhone, " +
-          "turn off silent mode to hear them.",
-      }),
+      music(c.id),
+      beepCheck(saved, refocus, c.stretch),
       h("button", {
         class: "btn primary home-go",
         text: c.stretch ? "Start stretching" : "Start class",
@@ -299,6 +290,7 @@ export function studio(
       group: state.group,
       level: saved.level,
       gear: saved.gear,
+      silent: saved.silent,
       onLevel: (level) => {
         saved.level = level;
         keep();
