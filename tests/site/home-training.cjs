@@ -11,7 +11,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w, c, pics, m, d, g] = await Promise.all(
+    const [x, art, w, c, pics, m, d, g, levels] = await Promise.all(
       [
         "home-exercises",
         "exercise-art",
@@ -21,6 +21,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
         "home-music",
         "home-today",
         "home-gear",
+        "exercise-levels",
       ]
         .map((f) => import(`/${f}.js?v=__BUILD__`)),
     );
@@ -145,8 +146,13 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     for (const [gear, words] of Object.entries(lacks)) {
       for (const id of Object.keys(x.EXERCISES)) {
         const e = g.version(id, gear);
-        drawn.add(e.art);
-        if (!art.ART[e.art]) bad.push(gear + " " + id + " has no drawing");
+        // Easier, Standard and Harder don't look the same.
+        const three = Object.keys(e.levels).map((level) => levels.drawingOf(e, level));
+        if (new Set(three).size !== 3) bad.push(gear + " " + id + " looks the same in two versions");
+        for (const name of three) {
+          drawn.add(name);
+          if (!art.ART[name]) bad.push(gear + " " + id + " has no drawing");
+        }
         if (words.test(JSON.stringify([e.name, e.kit, e.how, e.levels, e.feel, e.avoid, e.note]))) {
           bad.push(gear + " " + id + " needs something else");
         }
@@ -618,7 +624,10 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     !/^(Go|Next)/.test(await room.getByRole("status").innerText()),
     "at home: the screen says something halfway through",
   );
+  const captions = () => room.locator(".ex-frames").first().innerText();
+  const standard = await captions();
   await tap(room, "Harder");
+  ok(await captions() !== standard, "at home: a harder version has its own drawing in a class");
   ok(
     await room.getByRole("button", { name: "Harder" }).getAttribute("aria-pressed") === "true" &&
       await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).level) === "Harder",
@@ -778,6 +787,16 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     await t.p.locator("#at-home details[open] .ex-art").first().isVisible(),
     "at home: every exercise can be looked up",
+  );
+  const looked = t.p.locator("#at-home details[open]").first(), drawings = [];
+  for (const level of ["Easier", "Standard", "Harder"]) {
+    await looked.getByRole("button", { name: level, exact: true }).click();
+    drawings.push(await looked.locator("figcaption").first().innerText());
+  }
+  ok(
+    new Set(drawings).size === 3 &&
+      await looked.getByRole("button", { name: "Harder" }).getAttribute("aria-pressed") === "true",
+    "at home: the three versions of an exercise can be compared",
   );
   await done(t);
 

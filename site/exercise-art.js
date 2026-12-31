@@ -5,7 +5,7 @@
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
-import { MOVES as ART } from "./exercise-moves.js?v=__BUILD__";
+import { ART, drawingOf } from "./exercise-levels.js?v=__BUILD__";
 import {
   blend,
   BODY,
@@ -301,6 +301,8 @@ function ballAt(loop, m, b, air = 0, loose = 0) {
   const held = (/** @type {any} */ what, /** @type {any} */ bones) => {
     const [r, l] = bones.arms;
     if (what === "R") return { at: grasp(r, 0), o: heldFrame(r, 0) };
+    if (what === "L") return { at: grasp(l, 1), o: heldFrame(l, 1) };
+    if (what === "knees") return { at: mix(bones.legs[0].mid, bones.legs[1].mid, 0.5), o: null };
     // Against two open palms.
     if (what === "palms") return { at: plus(mix(r.to, l.to, 0.5), [BALL + 2, 5, 0]), o: null };
     if (what !== "both") return { at: what, o: null };
@@ -404,41 +406,62 @@ function backdrop(m, art, reach, bones, ball) {
   sheet(0, -1.5, "#4f9383"), sheet(0, -0.7, "#5fa593"), sheet(0, 0, "#86c5b3"), sheet(-3, 0, "#97d0bf");
   if (art.line) m.flat([[-20, 0, -1], [20, 0, -1], [20, 0, 1], [-20, 0, 1]], [0, 1, 0], "#ffffff");
 }
-/** Furniture. @param {Maker} m */
+/** The boxes that a chair is made of: its seat, its back and its legs. chair is how far along its front or back edge is,
+ * where its back is, how high the seat is and how far out its middle is. The back is ahead (1), behind (-1), on the far
+ * side (0) or on the near side (2). With null it's a stool. @param {[number, number | null, number, number?]} chair
+ * @returns {{ low: V, high: V, soft: number }[]} */
+export function chairOf([x, side, top, out = 0]) {
+  const list = [], [near, far] = [out + 13, out - 13];
+  const part = (/** @type {V} */ low, /** @type {V} */ high, soft = 1.2) => list.push({ low, high, soft });
+  part([x, top - 4, far], [x + 26, top, near], 1.8);
+  for (const q of [x + 1, x + 21.5]) {
+    for (const r of [far + 1, near - 4]) part([q, 0, r], [q + 3.4, top - 2, r + 3.4]);
+  }
+  if (side === null) return list;
+  if (side === 1 || side === -1) {
+    const post = side > 0 ? x + 23 : x;
+    for (const r of [far + 1, near - 4]) part([post, top - 2, r], [post + 3, top + 31, r + 3]);
+    part([post, top + 18, far], [post + 3, top + 31, near], 1.5);
+  } else {
+    const post = side ? near - 3 : far;
+    for (const q of [x + 1, x + 21.5]) part([q, top - 2, post], [q + 3, top + 31, post + 3]);
+    part([x, top + 18, post], [x + 26, top + 31, post + 3], 1.5);
+  }
+  return list;
+}
+/** Furniture, pillows and rolled towels. @param {Maker} m */
 function furniture(m, art) {
-  if (art.chair) {
-    // Its back is ahead (1), behind (-1) or on the far side (0).
-    const [x, side, top] = art.chair, z = 13;
-    for (const [q, r] of [[x + 1, -z + 1], [x + 21.5, -z + 1], [x + 1, z - 4], [x + 21.5, z - 4]]) {
-      m.box([q, 0, r], [q + 3.4, top - 2, r + 3.4], WOOD, 1.2);
+  if (art.chair) { for (const { low, high, soft } of chairOf(art.chair)) m.box(low, high, WOOD, soft); }
+  if (art.counter) {
+    // A kitchen counter: how far along its edge is, and how high.
+    const [x, top] = art.counter;
+    m.box([x + 3, 0, -34], [x + 26, top - 3, 34], "#f3ead9", 0.8);
+    for (const z of [-17, 17]) {
+      m.box([x + 2.2, 9, z - 15], [x + 3.4, top - 7, z + 15], "#e4d6bd", 0.6);
+      m.tube([-5, 5].map((q) => ({ at: [x + 1.4, top - 12, z + q], a: 0.8, color: "#8d95ac" })), { sides: 8 });
     }
-    m.box([x, top - 4, -z], [x + 26, top, z], WOOD, 1.8);
-    if (side) {
-      const post = side > 0 ? x + 23 : x;
-      for (const r of [-z + 1, z - 4]) m.box([post, top - 2, r], [post + 3, top + 31, r + 3], WOOD, 1.2);
-      m.box([post, top + 18, -z], [post + 3, top + 31, z], WOOD, 1.5);
-    } else {
-      for (const q of [x + 1, x + 21.5]) m.box([q, top - 2, -z], [q + 3, top + 31, 3 - z], WOOD, 1.2);
-      m.box([x, top + 18, -z], [x + 26, top + 31, 3 - z], WOOD, 1.5);
-    }
+    m.box([x, top - 3.4, -36], [x + 28, top, 36], "#6b7a99", 1.2);
   }
   if (art.log) {
-    // A rolled towel under the upper back: how far along, and how thick.
-    const [x, r] = art.log;
-    m.tube([-25, 25].map((z) => ({ at: [x, r, z], a: r, color: TOWEL })), { sides: 18, round: [0.12, 0.12] });
+    // A rolled towel: how far along, how thick, how far out, half its length, and whether it lies along the mat.
+    const [x, r, out = 0, half = 25, along = 0] = art.log;
+    const at = (/** @type {number} */ q) => /** @type {V} */ (along ? [x + q, r, out] : [x, r, out + q]);
+    m.tube([-half, half].map((q) => ({ at: at(q), a: r, color: TOWEL })), { sides: 18, round: [0.12, 0.12] });
     for (const q of [0.62, 0.3]) {
-      m.tube([25.2, 25.6].map((z) => ({ at: [x, r, z], a: r * q, color: q > 0.5 ? "#dba52b" : TOWEL })), {
+      m.tube([half + 0.2, half + 0.6].map((z) => ({ at: at(z), a: r * q, color: q > 0.5 ? "#dba52b" : TOWEL })), {
         round: [0, 0.1],
         line: 0.4,
       });
     }
   }
-  if (art.pillow) {
-    // Something soft under the head: how far along, how far out, how long, how wide and how thick.
-    const [x, z, long, wide, high] = art.pillow;
-    m.box([x - long, 0, z - wide], [x + long, high * 2, z + wide], "#f4f6fd", high);
+  // Pillows and folded towels: how far along, how far out, how long, how wide and how thick.
+  for (const [x, z, long, wide, high, towel] of pillowsOf(art)) {
+    m.box([x - long, 0, z - wide], [x + long, high * 2, z + wide], towel ? TOWEL : PILLOW, high);
   }
 }
+/** @returns {number[][]} */
+const pillowsOf = ({ pillow }) => !pillow ? [] : Array.isArray(pillow[0]) ? pillow : [pillow];
+const PILLOW = "#f4f6fd";
 /** A doorway, a post or a goal. They are too tall for a shadow. @param {Maker} m */
 function frames(m, art) {
   if (art.door) {
@@ -502,8 +525,9 @@ function viewOf(id) {
     if (art.bells) { for (const a of b.arms) seen(a.to, 9); }
   }
   if (art.chair) {
-    for (const x of [0, 26]) seen([art.chair[0] + x, 0, 13]), seen([art.chair[0] + x, art.chair[2] + 30, 0]);
+    for (const { low, high } of chairOf(art.chair)) seen(low), seen(high), seen([low[0], low[1], high[2]]);
   }
+  if (art.counter) seen([art.counter[0] + 16, 0, 20]), seen([art.counter[0] + 16, art.counter[1], 0]);
   if (art.wall) seen([art.wall + (art.wall > 0 ? 5 : -5), 30, 0]);
   if (art.goal) seen([-20, 98, 54], 3), seen([-20, 98, -54], 3);
   if (art.handle) seen([art.handle[0], 80, art.handle[1]], 6);
@@ -531,16 +555,58 @@ function viewOf(id) {
 /** Eyes closed for a moment every few seconds. @param {number} time */
 const blinkAt = (time) => (time + 900) % 3700 > 3580 ? 1 : 0;
 
-/** A dumbbell. way is the direction of its handle, which is longer when two hands hold it.
- * @param {Maker} m @param {V} at @param {V} way @param {number} [more] */
-function bell(m, at, way, more = 0) {
+/** Where a backpack is: hugged at the chest, or hanging from a hand. @param {any} art @param {Bones} b */
+function packOf(art, b) {
+  if (!art.bag) return null;
+  const { f, u, r } = b.chest;
+  if (art.bag === "front") return { at: plus(b.at[7].at, plus(times(f, 12.4), times(u, -5))), f, u, r };
+  const i = art.bag === "L" ? 1 : 0, ahead = unit(/** @type {V} */ ([b.pelvis.f[0], 0, b.pelvis.f[2]]));
+  const up = /** @type {V} */ ([0, 1, 0]), side = times(cross(ahead, up), i ? -1 : 1);
+  return { at: plus(fist(b.arms[i], i), [0, -13.6, 0]), f: side, u: up, r: ahead };
+}
+/** A backpack full of books. @param {Maker} m @param {{ at: V, f: V, u: V, r: V }} pack */
+function backpack(m, { at, f, u, r }) {
+  const spot = (/** @type {number} */ a, /** @type {number} */ y, /** @type {number} */ z = 0) =>
+    plus(at, plus(times(f, a), plus(times(u, y), times(r, z))));
+  const part = (/** @type {number[][]} */ rows, /** @type {string} */ color, line = undefined) =>
+    m.tube(rows.map(([a, y, wide, deep]) => ({ at: spot(a, y), n: r, a: wide, b: deep, color })), {
+      fine: 3,
+      round: [0.35, 0.35],
+      line,
+    });
+  part([[0, -7.4, 7.2, 4.4], [0, -2, 7.6, 4.7], [0, 4, 7.2, 4.4], [0, 7.6, 5.6, 3.5]], PACK);
+  part([[3.4, -6.6, 5.2, 2.3], [3.6, -3, 5.6, 2.6], [3.4, 0.6, 5.2, 2.3]], "#2b7f95");
+  m.tube([-3.6, 3.6].map((z) => ({ at: spot(6.1, 0.2, z), a: 0.45, color: "#ffd23f" })), { sides: 8, line: 0.3 });
+  m.tube(
+    [[-2.6, 8.4], [-2.2, 10.8], [0, 12], [2.2, 10.8], [2.6, 8.4]].map(([z, y]) => ({
+      at: spot(0, y, z),
+      a: 0.9,
+      color: "#2b7f95",
+    })),
+    { sides: 8, fine: 3 },
+  );
+}
+const PACK = "#3f9fb8";
+
+/** A full water bottle, held around its middle. @param {Maker} m @param {V} at @param {V} way */
+function bottle(m, at, way) {
+  const d = unit(way);
+  m.tube(
+    [[-7, 2.1, "#7cc7ee"], [4.6, 2.1, "#7cc7ee"], [6.4, 1.2, "#7cc7ee"], [6.5, 1.35, "#1f6fae"], [8, 1.35, "#1f6fae"]]
+      .map(([q, a, color]) => ({ at: plus(at, times(d, +q)), a: +a, color: String(color) })),
+    { sides: 14, round: [0.2, 0.2] },
+  );
+}
+/** A dumbbell. way is the direction of its handle, which is longer when two hands hold it, and big is how heavy it looks.
+ * @param {Maker} m @param {V} at @param {V} way @param {number} [more] @param {number} [big] */
+function bell(m, at, way, more = 0, big = 1) {
   const d = unit(way), on = (/** @type {number} */ q) => plus(at, times(d, q));
   m.tube([-5 - more, 0, 5 + more].map((q) => ({ at: on(q), a: 1.15, color: "#c3cad6" })), { sides: 10 });
   for (const z of [1, -1]) {
     m.tube(
       [[3.9, 3.7], [4.3, 4.6], [7.3, 4.6], [7.8, 3.9], [7.85, 2.9], [8.3, 2.7]].map(([q, a]) => ({
-        at: on((q + more) * z),
-        a,
+        at: on((3.9 + (q - 3.9) * big + more) * z),
+        a: a > 3 ? a * big : a,
         color: BELL,
       })),
       { sides: 18, round: [0.05, 0.15] },
@@ -598,7 +664,7 @@ export function scene(loop, time, air = 0, loose = 0) {
     };
   });
   const bands = bandsOf(art, b, who);
-  return { m, b, ball, bells, bands };
+  return { m, b, ball, bells, bands, pack: packOf(art, b) };
 }
 
 /** How long each band is at its shortest. @param {any} loop @returns {number[]} */
@@ -610,7 +676,7 @@ const solid = maker();
 /** Draws a moment of an exercise. @param {HTMLCanvasElement} page @param {string} id @param {number} time @param {number} [air] @param {number} [loose] */
 export function drawing(page, id, time, air = 0, loose = 0) {
   const view = viewOf(id), { loop } = view, { art, who } = loop;
-  const { m, b, ball, bells, bands } = scene(loop, time, air, loose);
+  const { m, b, ball, bells, bands, pack } = scene(loop, time, air, loose);
   b.sway = swayOf(loop, time, b);
   const cam = art.travel
     ? camera(art.cam, view.scale, view.x - m.x * view.cam.right[0] * view.scale, view.y)
@@ -624,7 +690,20 @@ export function drawing(page, id, time, air = 0, loose = 0) {
   furniture(solid, art);
   player(solid, cam, b, who, colorOf(id), { blink: blinkAt(time), time }, ball?.at);
   if (ball) ballOf(solid, ball.at, ball.o);
-  for (const { at, way, more } of bells) bell(solid, at, way, more);
+  for (const { at, way, more } of bells) {
+    if (art.bottles) bottle(solid, at, way);
+    else bell(solid, at, way, more, art.big);
+  }
+  if (pack) backpack(solid, pack);
+  if (art.cushion) {
+    // A pillow between the knees.
+    const [r, l] = b.legs, at = (/** @type {number} */ q) => mix(mix(r.mid, l.mid, 0.5), mix(r.to, l.to, 0.5), q);
+    const up = unit(minus(r.mid, l.mid));
+    solid.tube([-0.12, 0.2, 0.6].map((q) => ({ at: at(q), n: up, a: 3, b: 7, color: PILLOW })), {
+      fine: 2,
+      round: [0.5, 0.5],
+    });
+  }
   if (art.roll) {
     // A rolled towel between the elbow and the ribs.
     const a = b.arms[0], o = b.chest, at = plus(a.mid, plus(times(o.r, -4.2), times(o.u, 2.6)));
@@ -640,11 +719,14 @@ export function drawing(page, id, time, air = 0, loose = 0) {
   ]);
   return { cam, bones: b, ball, push: m.from.push && m.u === 0 ? m.from.push : null };
 }
-/** Short lines around a hand that pushes on something. @param {Camera} cam @param {V} push @param {number} time */
-function pushing(cam, push, time) {
+/** Short lines around a hand that pushes on something. @param {Camera} cam @param {V} push @param {number} time
+ * @param {number} [much] how many lines */
+function pushing(cam, push, time, much = 3) {
   const [x, y, , k] = cam.see(push), r = (9 + (time / 60 % 5) * 0.8) * k;
   const at = (/** @type {number} */ a, /** @type {number} */ q) => `${x + Math.cos(a) * q} ${y + Math.sin(a) * q}`;
-  return [0, 1, 2].map((q) => (-150 + q * 30) * RAD).map((a) => `M${at(a, r)}L${at(a, r + 5 * k)}`).join("");
+  return Array.from({ length: much }, (_, q) => (-120 + (q - (much - 1) / 2) * 30) * RAD).map((a) =>
+    `M${at(a, r)}L${at(a, r + 5 * k)}`
+  ).join("");
 }
 
 /** The way a part of the body moved to get to a pose, as a line with an arrowhead. */
@@ -721,7 +803,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
     const { loop, cam: all } = viewOf(id), { reached } = loop, i = shown[at];
     const { cam, push } = drawing(sized(page), id, reached[i]);
     const follow = Array.isArray(art.arrow) ? art.arrow[at] : art.arrow;
-    const lines = push ? [svg("path", { class: "ex-push", d: pushing(cam, push, 0) })] : [];
+    const lines = push ? [svg("path", { class: "ex-push", d: pushing(cam, push, 0, art.much) })] : [];
     if (at && follow) {
       lines.push(...arrow(id, reached[art.since?.[at] ?? shown[at - 1]], reached[i], follow, art.travel ? all : cam));
     }
@@ -772,7 +854,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
       const before = performance.now();
       const past = max(0, now - started);
       const { cam, push } = drawing(sized(stage), id, past, Math.sin(past / 520), 1);
-      over.setAttribute("d", push ? pushing(cam, push, past) : "");
+      over.setAttribute("d", push ? pushing(cam, push, past, art.much) : "");
       const said = cues && cues[loop.moment(past).goal];
       lines.forEach((line, i) => line.classList.toggle("on", i === said));
       const took = performance.now() - before;
@@ -784,3 +866,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
   else stop();
   return h("div", { class: "ex" }, frames, stillOnly() ? null : button);
 }
+
+/** The drawing of an exercise, in the version someone chose: Easier, Standard or Harder.
+ * @param {ReturnType<typeof import("./home-gear.js").version>} x @param {string} level @param {{ moving?: boolean }} [how] */
+export const pictureOf = (x, level, how) => exerciseArt(drawingOf(x, level), x.name, how);

@@ -21,12 +21,12 @@
 /** @typedef {{ cam: number[], says: string[], still?: number[], arrow?: string | string[], poses: Pose[], [more: string]: any }} Move */
 
 // ---- Hands and feet that many exercises share ----------------------------------------------------------------------
-const HANG = { from: [2, -32, 3], way: [-1, 0, 0.5] };
-const HIPS = { from: [2, -21, 6.5], way: [-0.6, 0, 1], end: [0.5, -0.5, -0.7] };
-const GUARD = { from: [13, 1, -7], way: [0, -1, 0.5], end: [0.2, 1, 0.1] };
-const FEET = { on: [0, 6] };
+export const HANG = { from: [2, -32, 3], way: [-1, 0, 0.5] };
+export const HIPS = { from: [2, -21, 6.5], way: [-0.6, 0, 1], end: [0.5, -0.5, -0.7] };
+export const GUARD = { from: [13, 1, -7], way: [0, -1, 0.5], end: [0.2, 1, 0.1] };
+export const FEET = { on: [0, 6] };
 /** A pose for the other side. @param {Pose} k @returns {Pose} */
-const mirror = (k) => {
+export const mirror = (k) => {
   const swap = (/** @type {any} */ v) => Array.isArray(v) ? [v[1], v[0]] : v;
   const turn = (/** @type {number[] | undefined} */ v) => v && [v[0], -(v[1] || 0), -(v[2] || 0), -(v[3] || 0)];
   return {
@@ -39,25 +39,25 @@ const mirror = (k) => {
     legs: swap(k.legs),
   };
 };
-const STAND = { p: [0, 53, 0], arms: HANG, legs: FEET };
+export const STAND = { p: [0, 53, 0], arms: HANG, legs: FEET };
 
 // ---- On the floor --------------------------------------------------------------------------------------------------
 /** Hips and lean for a straight body from the ankles to the shoulders. @param {number} x @param {number} low @param {number} high */
-const straight = (x, low, high) => {
+export const straight = (x, low, high) => {
   const long = 74.6, up = (high - low) / long, along = Math.sqrt(1 - up * up);
   return { p: [x + 49.2 * along, low + 49.2 * up, 0], r: [90 - Math.asin(up) * 180 / Math.PI] };
 };
-const TOES = { on: [-48, 5], lift: 74, yaw: 0, way: [1, 0, 0.05] };
-const PALMS = { at: [28, 2.2, 13], end: [1, 0, 0.08], way: [-0.5, -1, 0.8] };
-const PLANK = { ...straight(-41, 8.4, 34), hd: [-14, 0, 0], arms: PALMS, legs: TOES };
-const LOW = { ...straight(-41, 8.4, 11.5), hd: [-26, 0, 0], arms: PALMS, legs: TOES };
-const KNEES = { at: [-46, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.1, 0.12] };
-const FOURS = { p: [-22, 28.6, 0], r: [80], hd: [-14, 0, 0], arms: { ...PALMS, at: [4, 2.2, 10] }, legs: KNEES };
+export const TOES = { on: [-48, 5], lift: 74, yaw: 0, way: [1, 0, 0.05] };
+export const PALMS = { at: [28, 2.2, 13], end: [1, 0, 0.08], way: [-0.5, -1, 0.8] };
+export const PLANK = { ...straight(-41, 8.4, 34), hd: [-14, 0, 0], arms: PALMS, legs: TOES };
+export const LOW = { ...straight(-41, 8.4, 11.5), hd: [-26, 0, 0], arms: PALMS, legs: TOES };
+export const KNEES = { at: [-46, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.1, 0.12] };
+export const FOURS = { p: [-22, 28.6, 0], r: [80], hd: [-14, 0, 0], arms: { ...PALMS, at: [4, 2.2, 10] }, legs: KNEES };
 // On the back, with the head to the left.
-const SIDES = { from: [-3.4, -32, 6], way: [0.2, 0, 1] };
-const BENT = { on: [19, 6], way: [1, 0.2, 0.05] };
-const BACK = { p: [0, 7.4, 0], r: [-90], hd: [6, 0, 0], arms: SIDES, legs: BENT };
-const BRIDGE = {
+export const SIDES = { from: [-3.4, -32, 6], way: [0.2, 0, 1] };
+export const BENT = { on: [19, 6], way: [1, 0.2, 0.05] };
+export const BACK = { p: [0, 7.4, 0], r: [-90], hd: [6, 0, 0], arms: SIDES, legs: BENT };
+export const BRIDGE = {
   p: [-3.4, 20, 0],
   r: [-119],
   c: [26, 0, 0],
@@ -67,17 +67,17 @@ const BRIDGE = {
 };
 // Face down, with the head to the right.
 const FLAT = { from: [-1, -48.6, 1], flex: 24, way: [1, 0, 0] };
-const PRONE = { p: [-4, 7.2, 0], r: [90], c: [-7, 0, 0], hd: [-6, 0, 0], legs: FLAT };
+export const PRONE = { p: [-4, 7.2, 0], r: [90], c: [-7, 0, 0], hd: [-6, 0, 0], legs: FLAT };
 // On one knee, with the right foot in front.
-const HALF = [{ on: [24, 7], yaw: 4 }, { at: [-24, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.6, 0] }];
-const HALFKNEEL = { p: [0, 28.8, 0], arms: HIPS, legs: HALF };
+export const HALF = [{ on: [24, 7], yaw: 4 }, { at: [-24, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.6, 0] }];
+export const HALFKNEEL = { p: [0, 28.8, 0], arms: HIPS, legs: HALF };
 // On the left side, facing the camera, with the head to the right.
-const SIDE = { r: [0, -90, 90] };
+export const SIDE = { r: [0, -90, 90] };
 
-const LEG = { from: [24, -23, 1.5], way: [1, 0.5, 0.1], flex: 80 };
-const SQUAT = [{ on: [0, 8.5], yaw: 16, way: [1, 0, 0.32] }, { on: [0, 8.5], yaw: 16, way: [1, 0, 0.32] }];
+export const LEG = { from: [24, -23, 1.5], way: [1, 0.5, 0.1], flex: 80 };
+export const SQUAT = [{ on: [0, 8.5], yaw: 16, way: [1, 0, 0.32] }, { on: [0, 8.5], yaw: 16, way: [1, 0, 0.32] }];
 
-const PRESS = [
+export const PRESS = [
   {
     ...STAND,
     ms: 1300,
@@ -93,7 +93,7 @@ const PRESS = [
     legs: { on: [0, 9] },
   },
 ];
-const MARCHER = {
+export const MARCHER = {
   ...STAND,
   p: [0, 53, 0],
   r: [0],
@@ -105,7 +105,7 @@ const MARCHER = {
 };
 
 /** One foot sweeping around, eight poses for a circle. The left foot is half a circle behind. */
-const EGG = Array.from({ length: 8 }, (_, i) => {
+export const EGG = Array.from({ length: 8 }, (_, i) => {
   /** @param {number} turn @param {number} side */
   const foot = (turn, side) => {
     const a = (i + turn) / 8 * 2 * Math.PI;
@@ -132,7 +132,7 @@ const EGG = Array.from({ length: 8 }, (_, i) => {
 });
 
 /** Running on the spot, or with the hands down: one knee and then the other. */
-const RUN = [
+export const RUN = [
   {
     p: [0, 53.5, 0],
     r: [5],
@@ -150,7 +150,12 @@ const RUN = [
     legs: [{ from: [9, -42, 0], way: [1, 0.3, 0], flex: 60 }, { from: [-7, -40, 0], way: [1, 0.2, 0], flex: 45 }],
   },
 ];
-const CLIMB = [
+/** A jog, with the knees halfway to the hips. */
+const JOG = [
+  { ...RUN[0], legs: [{ from: [17, -33, 0.5], way: [1, 0.4, 0], flex: 70 }, RUN[0].legs[1]] },
+  { ...RUN[1], p: [0, 55, 0] },
+];
+export const CLIMB = [
   {
     ...straight(-41, 8.4, 34),
     p: [6, 30, 0],
@@ -175,38 +180,38 @@ const CLIMB = [
   },
 ];
 
-const step = (
+export const step = (
   /** @type {number} */ r,
   /** @type {number} */ l,
 ) => [{ on: [r, 6], lift: -14, way: [1, 0.4, 0.05], hop: 2 }, { on: [l, 6], lift: -14, way: [1, 0.4, 0.05], hop: 2 }];
-const WALKOUT = { ...BRIDGE, ms: 380, p: [-3.4, 18, 0], r: [-115], c: [22, 0, 0] };
+export const WALKOUT = { ...BRIDGE, ms: 380, p: [-3.4, 18, 0], r: [-115], c: [22, 0, 0] };
 /** Down to the floor and back up. The room moves along with the player, so the last pose leads into the first. */
-const inch = (/** @type {number} */ x, /** @type {Pose} */ k) => ({ ...k, x });
-const palm = (/** @type {number} */ x, hop = 2) => ({
+export const inch = (/** @type {number} */ x, /** @type {Pose} */ k) => ({ ...k, x });
+export const palm = (/** @type {number} */ x, hop = 2) => ({
   at: [x, 2.2, 12.5],
   end: [1, 0, 0],
   way: [-0.6, -0.8, 0.8],
   hop,
 });
-const toe = (/** @type {number} */ x, lift = 60, hop = 2.5) => ({ on: [x, 5], lift, yaw: 0, hop });
+export const toe = (/** @type {number} */ x, lift = 60, hop = 2.5) => ({ on: [x, 5], lift, yaw: 0, hop });
 
-const KNEEL = { p: [0, 28.8, 0], legs: { at: [-24, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.6, 0] } };
-const HINGED = { p: [-12, 45.5, 0], r: [62], hd: [-22, 0, 0], legs: { on: [0, 6.5], way: [1, 0, 0.1] } };
+export const KNEEL = { p: [0, 28.8, 0], legs: { at: [-24, 4.4, 6], end: [-0.93, -0.36, 0], way: [1, -0.6, 0] } };
+export const HINGED = { p: [-12, 45.5, 0], r: [62], hd: [-22, 0, 0], legs: { on: [0, 6.5], way: [1, 0, 0.1] } };
 /** Arms hanging straight down when the chest leans this far. @param {number} lean @param {number} out */
-const hanging = (lean, out) => ({
+export const hanging = (lean, out) => ({
   from: [32 * Math.sin(lean * Math.PI / 180), -32 * Math.cos(lean * Math.PI / 180), out],
   way: [-0.6, -0.6, 0.6],
   grip: 1,
 });
 // One hand on the chair, a flat back, and the elbow goes up past the ribs.
-const ROW = {
+export const ROW = {
   p: [-12, 45, 0],
   r: [70],
   hd: [-26, 0, 0],
   legs: [{ on: [-30, 8], way: [1, 0, 0.1], lift: 14 }, { on: [3, 8], way: [1, 0, 0.1] }],
 };
-const REST = { at: [27, 29.4, 9], end: [1, -0.1, 0], way: [-1, 0.1, 0.3] };
-const ROWS = [
+export const REST = { at: [27, 29.4, 9], end: [1, -0.1, 0], way: [-1, 0.1, 0.3] };
+export const ROWS = [
   { ...ROW, ms: 1300, hold: 350, arms: [{ at: [13, 23, 15.5], way: [-1, 0.5, 0.3], end: [0, -1, 0], grip: 1 }, REST] },
   {
     ...ROW,
@@ -216,8 +221,8 @@ const ROWS = [
     arms: [{ at: [-5, 43, 16], way: [-0.6, 1, 0.3], end: [0, -1, 0], grip: 1 }, REST],
   },
 ];
-const GOBLET = { from: [12.5, -7, -6.4], way: [0, -1, 0.35], end: [0.5, 1, -0.3] };
-const LUNGE = {
+export const GOBLET = { from: [12.5, -7, -6.4], way: [0, -1, 0.35], end: [0.5, 1, -0.3] };
+export const LUNGE = {
   p: [-9, 32, 16],
   r: [34, 4, 0],
   hd: [-22, 0, 0],
@@ -225,14 +230,14 @@ const LUNGE = {
   hold: 350,
   legs: [{ on: [0, 28], yaw: 12, way: [1, 0, 0.35], hop: 3 }, { on: [0, 27], yaw: 6 }],
 };
-const LUNGER = {
+export const LUNGER = {
   ...STAND,
   p: [0, 53, -20],
   ms: 750,
   hold: 450,
   legs: [{ on: [0, -14], hop: 3 }, { on: [0, 27], yaw: 6 }],
 };
-const HINGE = [
+export const HINGE = [
   { ...STAND, p: [0, 52.6, 2], ms: 1100, hold: 450, legs: [{ on: [0, 4], yaw: 2 }, { on: [-9, 5], lift: 34, yaw: 2 }] },
   {
     p: [-8, 50.6, 2],
@@ -244,7 +249,7 @@ const HINGE = [
     legs: [{ on: [0, 4], yaw: 2, way: [1, 0, 0] }, { from: [-3, -48.2, 0], flex: 80, way: [1, 0, 0] }],
   },
 ];
-const SPLIT = [
+export const SPLIT = [
   {
     p: [-3, 46.6, 0],
     ms: 900,
@@ -261,7 +266,7 @@ const SPLIT = [
   },
 ];
 const goblet = (/** @type {Pose} */ k) => ({ ...k, arms: GOBLET });
-const SKATE = {
+export const SKATE = {
   p: [-4, 39, 27],
   r: [30, -4, -6],
   c: [4, 0, -14],
@@ -271,7 +276,7 @@ const SKATE = {
   arms: [{ from: [-12, -22, 10], way: [-1, 0, 0.5] }, { from: [22, -16, -4], way: [-0.2, -1, 0.5] }],
   legs: [{ on: [0, 27], yaw: 6, way: [1, 0, 0.1] }, { at: [-24, 12, -14], end: [0.4, -0.9, 0], way: [1, -0.3, -0.1] }],
 };
-const SKIP = {
+export const SKIP = {
   p: [0, 52, 0],
   r: [14],
   ms: 240,
@@ -279,7 +284,7 @@ const SKIP = {
   arms: { from: [6, -26, 14], way: [-1, 0, 0.8] },
   legs: [{ from: [4, -40, 7], way: [1, 0, 0.2], flex: 50 }, { from: [4, -40, 7], way: [1, 0, 0.2], flex: 50 }],
 };
-const HOP = {
+export const HOP = {
   p: [-9, 40, 17],
   r: [26],
   hd: [-14, 0, 0],
@@ -288,14 +293,14 @@ const HOP = {
   arms: { from: [13, -12, 8], way: [-0.6, -0.8, 1] },
   legs: [{ on: [0, 22], yaw: 2 }, { on: [0, -12.5], yaw: 2 }],
 };
-const HOPPING = {
+export const HOPPING = {
   p: [-2, 55, 0],
   r: [12],
   ms: 210,
   arms: { from: [13, -6, 10], way: [-0.6, -0.8, 1] },
   legs: { from: [2, -38, 0], way: [1, 0, 0], flex: 45 },
 };
-const READY = {
+export const READY = {
   p: [-6, 36, 0],
   r: [22],
   hd: [-12, 0, 0],
@@ -304,7 +309,7 @@ const READY = {
   arms: { from: [17, 0, 6], way: [-0.2, -1, 0.7], end: [0.3, 1, 0] },
   legs: { on: [0, 19], yaw: 24, way: [1, 0, 0.6] },
 };
-const CORNER = {
+export const CORNER = {
   p: [-3, 38, 20],
   r: [8, 16, 0],
   c: [-4, 8, 0],
@@ -943,27 +948,17 @@ export const MOVES = {
     who: "rose",
     cam: [26, 12],
     says: ["Lower slowly", "Push up fast"],
-    cue: [1, 0, 1],
+    cue: [1, 0],
     arrow: "chest",
-    still: [1, 2],
-    poses: [
-      { ...PLANK, ms: 190, hold: 450 },
-      { ...LOW, ms: 1200 },
-      {
-        ...straight(-41, 8.4, 40),
-        hd: [-14, 0, 0],
-        ms: 300,
-        arms: { at: [27, 8.6, 13], end: [0.9, -0.5, 0.05], way: [-0.5, -1, 0.8] },
-        legs: TOES,
-      },
-    ],
+    still: [1, 0],
+    poses: [{ ...PLANK, ms: 260, hold: 450 }, { ...LOW, ms: 1200 }],
   },
   sprawl: {
     who: "sealion",
     cam: [24, 11],
     says: ["Start face down", "Hands and feet under you", "Up with high hands"],
-    cue: [0, 1, 1, 2, 2, 2, 0, 0],
-    still: [0, 2, 3],
+    cue: [0, 1, 1, 1, 2, 2, 2, 0, 0],
+    still: [0, 3, 4],
     arrow: "hips",
     poses: (() => {
       const hands = { at: [24, 2.4, 14], end: [1, 0, 0], way: [-0.6, -1, 0.8] },
@@ -991,14 +986,29 @@ export const MOVES = {
           arms: hands,
           legs: { on: [-51, 6], lift: 74, yaw: 0, way: [0.6, 0.8, 0.1] },
         },
+        // One foot and then the other.
+        {
+          p: [-16, 34, 0],
+          r: [88],
+          c: [6, 0, 0],
+          hd: [-28, 0, 0],
+          ms: 270,
+          arms: hands,
+          legs: [{ on: [-2, 17], lift: 18, yaw: 24, way: [0.2, 1, 0.8], hop: 4 }, {
+            on: [-51, 6],
+            lift: 74,
+            yaw: 0,
+            way: [0.6, 0.4, 0.1],
+          }],
+        },
         {
           p: [-19, 33, 0],
           r: [92],
           c: [10, 0, 0],
           hd: [-34, 0, 0],
-          ms: 320,
+          ms: 260,
           arms: hands,
-          legs: { on: [-2, 17], lift: 18, yaw: 24, way: [0.2, 1, 0.8], hop: 7 },
+          legs: { on: [-2, 17], lift: 18, yaw: 24, way: [0.2, 1, 0.8], hop: 4 },
         },
         { ...run, ms: 310 },
         mirror(run),
@@ -1130,7 +1140,7 @@ export const MOVES = {
     says: ["Quick knee", "Switch"],
     still: [0, 2],
     arrow: "L-knee",
-    poses: [RUN[0], RUN[1], mirror(RUN[0]), mirror(RUN[1])],
+    poses: [JOG[0], JOG[1], mirror(JOG[0]), mirror(JOG[1])],
   },
   jacks: {
     who: "axolotl",
@@ -2380,10 +2390,8 @@ export const MOVES = {
   pigeon: {
     who: "otter",
     cam: [50, 18],
-    says: ["One shin in front of you", "Sit tall, then fold forward"],
-    still: [1, 2],
-    cue: [0, 0, 1],
-    arrow: ["", "chest"],
+    says: ["Hands and knees", "One shin in front, sit tall"],
+    arrow: "R-knee",
     poses: (() => {
       const legs = [{ at: [-6, 4.8, -9], way: [0.6, 1, 1], end: [0.35, -0.1, -1] }, {
         at: [-76, 4.4, 6],
@@ -2398,18 +2406,8 @@ export const MOVES = {
           c: [-6, 0, 0],
           hd: [-20, 0, 0],
           ms: 1400,
-          hold: 700,
+          hold: 1900,
           arms: { ...PALMS, at: [10, 2.4, 13] },
-          legs,
-        },
-        {
-          p: [-30, 12, 0],
-          r: [70],
-          c: [8, 0, 0],
-          hd: [4, 0, 0],
-          ms: 1400,
-          hold: 1800,
-          arms: { at: [23.4, 2.4, 11], way: [-0.6, -0.4, 1], end: [1, 0, -0.2] },
           legs,
         },
       ];

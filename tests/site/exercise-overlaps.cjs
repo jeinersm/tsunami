@@ -64,19 +64,10 @@ async function overlaps(most) {
     return r - (away > 0 ? away : max(...q));
   };
   /** The furniture and walls, as boxes. */
-  const roomOf = ({ chair, door, wall, side }) => {
+  const roomOf = ({ chair, counter, door, wall, side }) => {
     const list = [["floor", [[-999, -99, -999], [999, 0, 999]]]];
-    if (chair) {
-      const [x, faces, top] = chair, z = 13, post = faces > 0 ? x + 23 : x;
-      list.push(["chair", [[x, top - 4, -z], [x + 26, top, z]]]);
-      list.push([
-        "chair",
-        faces ? [[post, top + 18, -z], [post + 3, top + 31, z]] : [[x, top + 18, -z], [x + 26, top + 31, 3 - z]],
-      ]);
-      for (const q of [x + 1, x + 21.5]) {
-        for (const r of [-z + 1, z - 4]) list.push(["chair", [[q, 0, r], [q + 3.4, top - 2, r + 3.4]]]);
-      }
-    }
+    if (chair) { for (const { low, high } of art.chairOf(chair)) list.push(["chair", [low, high]]); }
+    if (counter) list.push(["counter", [[counter[0], 0, -36], [counter[0] + 28, counter[1], 36]]]);
     if (door) {
       for (const q of [door[1], door[1] - 70]) list.push(["door", [[door[0], 0, q], [door[0] + 6, 150, q + 7]]]);
     }
@@ -91,7 +82,7 @@ async function overlaps(most) {
   for (const id of Object.keys(art.ART)) {
     const loop = art.loopOf(id), { art: move, who } = loop, room = roomOf(move), worst = {};
     for (let i = 0; i < 24; i++) {
-      const { b, ball, bells, bands } = art.scene(loop, loop.total * i / 24, 0, 1),
+      const { b, ball, bells, bands, pack } = art.scene(loop, loop.total * i / 24, 0, 1),
         parts = partsOf(b, who),
         names = Object.keys(parts);
       const note = (pair, deep) => worst[pair] = max(worst[pair] || 0, deep);
@@ -118,6 +109,11 @@ async function overlaps(most) {
         name === "both" ? /hand|forearm/ : new RegExp(name + " hand"),
       ]);
       if (ball) things.push(["ball", [[ball.at, players.BALL]], /hand/]);
+      if (pack) {
+        const spots = [-5, 0, 5].flatMap((y) => [-2.5, 2.5].map((z) => [y, z]));
+        const list = spots.map(([y, z]) => [plus(pack.at, plus(times(pack.u, y), times(pack.r, z))), 4.6]);
+        things.push(["backpack", list, /hand|forearm/]);
+      }
       for (const [name, list, held] of things) {
         touch(name, list, names.filter((x) => !held.test(x)));
         for (const [p, r] of list) {
