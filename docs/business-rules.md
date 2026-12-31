@@ -151,7 +151,8 @@ Migration from TeamUp
   "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
   instead of naming a first practice.
 - **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
-  and choose the awards and the last day; in January it is for the season that just ended. Players who have been to a
+  and choose the awards and the last day; in January it is for the season that just ended. A
+  vote that runs into February stays with that season, and once its results are shared, the next season can have one. Players who have been to a
   practice can vote, once for each award and not for themselves, and only for players who said yes. An award needs 2
   votes for the same player, and a tie goes to everyone in it. The app shows no one the votes: coaches see how many
   people voted, then the winners once voting ends. A coach shares the awards they choose, which deletes the votes. A
@@ -411,7 +412,8 @@ Migration from TeamUp
 - Board summary (20270105110000; Reports, admins only). One month beside the month before and the same month a year
   earlier. Attendance counts the app and TeamUp, without club events, no-shows or canceled practices. A new player is
   someone whose first practice ever was that month. Money is the Money report's, in the month it was paid; months before
-  the app took payments say so. Costs are the practice costs above, and a practice missing one leaves "Left after costs"
+  the app took payments say so. Money kept outside Stripe counts too: what came in is in the total, and expenses and
+  scholarship payouts come off "Left after costs". Costs are the practice costs above, and a practice missing one leaves "Left after costs"
   not known. Amounts are rounded to whole dollars. Figures are worked out when the page opens, so a late TeamUp import or corrected attendance changes them. An
   admin writes the good thing at the end (`board_summary_notes`). Opening the page is in the activity log.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
