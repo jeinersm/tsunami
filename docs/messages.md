@@ -294,6 +294,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your link is ready. Now add it to your calendar. _(calendar-link.js)_
 - staff_mark_contacted… is marked as contacted.… is marked as not contacted. _(checkin-radar.js)_
 - staff_set_no_check_ins… won't be suggested again.… is back on the list. _(checkin-radar.js)_
+- You won't hear about these anymore. _(club-news.js)_
 - Positions saved. _(coach-checkin.js)_
 - Practice cohort saved. _(coach-checkin.js)_
 - Saved. No no-shows. _(coach-checkin.js)_

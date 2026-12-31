@@ -1,5 +1,4 @@
 -- ---- A first spot with less information, finished before the water (20270106230000) ----
-\i supabase/migrations/20270106230000_first_spot.sql
 begin;
 create function pg_temp.fs(n int) returns uuid language sql immutable as $$
   select ('d4000000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid $$;

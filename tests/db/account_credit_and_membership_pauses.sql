@@ -175,7 +175,7 @@ select pg_temp.fails('030: someone with no membership cannot be paused',
 select public.coach_save_pause(:'PZ', :'pz_today'::date + 3, :'pz_today'::date + 9, 'Travel') as pz_save \gset
 select pg_temp.chk('030: an admin pauses a Stripe membership for 7 days; Stripe is told to move the renewal by 7 days',
   (:'pz_save'::jsonb ->> 'shift_days')::int = 7 and :'pz_save'::jsonb ->> 'stripe_subscription_id' = 'sub_pause'
-  and public.pause_stripe_target(:'PZ') = jsonb_build_object('subscription', 'sub_pause', 'days', 7));
+  and public.pause_stripe_target(:'PZ') - 'rev' = jsonb_build_object('subscription', 'sub_pause', 'days', 7));
 select pg_temp.fails('030: pauses cannot overlap',
   format('select public.coach_save_pause(%L, %L, %L, %L)', :'PZ', :'pz_today'::date + 8, :'pz_today'::date + 12,
     'Again'), 'overlaps');

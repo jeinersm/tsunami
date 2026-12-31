@@ -46,7 +46,7 @@ Every rule about booking, waitlists, refunds and memberships is a database funct
 3. **Write it.** Start with a comment that says what changes for players and why. Copy the function from `schema.sql`, write
    `create or replace function`, and change only what you need. Keep `security definer set search_path = ''`, or
    whatever the function already has. Keep lines to 120 characters.
-4. **Load it in the tests.** Search `tests/` for the name of the migration before yours and add yours right after it.
+4. **Load it in the tests.** Add it to the end of the list in `tests/db/bootstrap.sql`, right after the migration before yours.
    `python3 tests/check_migrations.py` fails until the order is right, and says what is missing.
 5. **Test it.** Add checks in `tests/db/`, in the file for that area or a new one that `tests/db_test.sql` includes. A
    check is `select pg_temp.chk('what should be true', <true or false>);`. See `tests/db/award_jar.sql` for a short example

@@ -1211,7 +1211,9 @@ begin
     return jsonb_build_object('answer', 'in', 'status', mine.status);
   end if;
 
-  if p_answer <> 'out' and not public.tournament_answers_open(t) then
+  if p_answer <> 'out' and not public.tournament_answers_open(t)
+     and not (p_answer = 'maybe' and (t.response_due_on is null
+       or (t.field_cap is null and t.response_due_on >= public.pacific_today()))) then
     raise exception '%', case when t.response_due_on is null or t.field_cap is null
       then 'This tournament isn''t taking answers yet.'
       else 'The reply date has passed. Ask a coach about a spot.' end;
@@ -2299,6 +2301,7 @@ CREATE TABLE public.profiles (
     shared_practices_on boolean DEFAULT false NOT NULL,
     emergency_note text,
     first_spot_at timestamp with time zone,
+    news_about text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -2309,6 +2312,7 @@ CREATE TABLE public.profiles (
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
+    CONSTRAINT profiles_news_about_check CHECK ((news_about <@ ARRAY['tournaments'::text, 'events'::text, 'schedule'::text])),
     CONSTRAINT profiles_no_check_ins_check CHECK ((no_check_ins = ANY (ARRAY['player'::text, 'staff'::text]))),
     CONSTRAINT profiles_practice_reminder_hours_check CHECK ((practice_reminder_hours = ANY (ARRAY[2, 4, 12, 24, 48]))),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
@@ -2445,6 +2449,12 @@ COMMENT ON COLUMN public.profiles.emergency_note IS 'Optional. What to know befo
 --
 
 COMMENT ON COLUMN public.profiles.first_spot_at IS 'When they gave the short details that hold a first spot. Until the rest is done, they can''t be checked in.';
+
+--
+-- Name: COLUMN profiles.news_about; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.news_about IS 'What the player asked to hear about: tournaments, events, schedule.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -2834,6 +2844,7 @@ CREATE FUNCTION public.clear_closed_reminder() RETURNS trigger
     AS $$
 begin
   new.practice_reminder_hours := null;
+  new.news_about := '{}';
   return new;
 end;
 $$;
@@ -6609,10 +6620,10 @@ $$;
 COMMENT ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) IS 'Coach-only: save cap numbers for players with a spot. Each player sees their own.';
 
 --
--- Name: coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text) RETURNS void
+CREATE FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean DEFAULT NULL::boolean, p_trip text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -6623,17 +6634,25 @@ begin
     raise exception 'Tournament not found.';
   end if;
   if coalesce(p_shifts, 0) not between 0 and 10 then raise exception 'Use 0 to 10 volunteer shifts.'; end if;
-  if not coalesce(p_divisions, '{}') <@ array['competitive', 'rec', 'wtnb'] then
+  if not coalesce(p_divisions, '{}') <@ array['competitive', 'intermediate', 'rec', 'wtnb'] then
     raise exception 'Choose divisions from the list.';
   end if;
+  if p_trip not in ('near', 'drive', 'far') then raise exception 'Choose how far away it is.'; end if;
   if char_length(trim(coalesce(p_note, ''))) > 500 then raise exception 'Keep it under 500 characters.'; end if;
-  insert into public.tournament_extras (tournament_id, divisions, silver_needed, volunteer_shifts, travel, note)
+  insert into public.tournament_extras as x
+      (tournament_id, divisions, silver_needed, volunteer_shifts, travel, note, wtnb_game, trip)
     values (p_tournament, coalesce(p_divisions, '{}'), coalesce(p_silver, false), coalesce(p_shifts, 0),
-      coalesce(p_travel, false), trim(coalesce(p_note, '')))
+      coalesce(p_travel, false), trim(coalesce(p_note, '')), coalesce(p_wtnb_game, false),
+      case when p_travel then coalesce(p_trip, 'drive') end)
     on conflict (tournament_id) do update set divisions = excluded.divisions, silver_needed = excluded.silver_needed,
-      volunteer_shifts = excluded.volunteer_shifts, travel = excluded.travel, note = excluded.note;
+      volunteer_shifts = excluded.volunteer_shifts, travel = excluded.travel, note = excluded.note,
+      wtnb_game = coalesce(p_wtnb_game, x.wtnb_game),
+      trip = case when p_travel then coalesce(p_trip, x.trip, 'drive') end;
   update public.tournament_player_extras set division = null
     where tournament_id = p_tournament and division is not null and division <> all (coalesce(p_divisions, '{}'));
+  if p_wtnb_game = false then
+    update public.tournament_player_extras set wtnb_game = false where tournament_id = p_tournament and wtnb_game;
+  end if;
 end;
 $$;
 
@@ -11686,7 +11705,7 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     from public.player_intros i where i.user_id = auth.uid()
     union all
     select 'Tournament choices', t.starts_on::timestamptz, jsonb_build_object('record', 'Tournament choices',
-      'tournament', t.name, 'division', o.division, 'ride', o.ride, 'housing', o.housing,
+      'tournament', t.name, 'division', o.division, 'ride', o.ride, 'housing', o.housing, 'team_housing', o.team_housing, 'wtnb_game', o.wtnb_game,
       'registered', o.registered_at is not null)
     from public.tournament_player_extras o join public.tournaments t on t.id = o.tournament_id
     where o.user_id = auth.uid()) x
@@ -12437,6 +12456,58 @@ CREATE FUNCTION public.new_to_practice(p_user uuid) RETURNS boolean
       and p.new_player is distinct from false)
     and not exists (select 1 from public.memberships m where m.user_id = p_user and m.source = 'teamup')
     and public.first_practice_at(p_user) is null
+$$;
+
+--
+-- Name: note_event_news(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.note_event_news() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  insert into public.club_news (what, event_id) values ('added', new.id);
+  return null;
+end;
+$$;
+
+--
+-- Name: note_practice_news(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.note_practice_news() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.club_news (what, practice_id) values ('added', new.id);
+  elsif new.cancelled and not old.cancelled then
+    insert into public.club_news (what, practice_id) values ('canceled', new.id);
+  elsif not new.cancelled and (new.starts_at <> old.starts_at or new.title <> old.title) then
+    insert into public.club_news (what, practice_id) values ('moved', new.id);
+  end if;
+  return null;
+end;
+$$;
+
+--
+-- Name: note_tournament_news(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.note_tournament_news() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.club_news (what, tournament_id) values ('added', new.id);
+  elsif old.announced_at is null and new.announced_at is not null then
+    insert into public.club_news (what, tournament_id) values ('open', new.id);
+  end if;
+  return null;
+end;
 $$;
 
 --
@@ -13826,6 +13897,106 @@ begin
   delete from public.push_subscriptions where endpoint = any (coalesce(p_gone_endpoints, '{}'));
   update public.push_outbox set sent_at = case when p_ok then now() end, last_error = left(p_error, 500), taken_at = null
     where id = p_id;
+end;
+$$;
+
+--
+-- Name: queue_club_news(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_club_news() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r record; n int := 0; url text; batch bigint[];
+  pacific timestamp := now() at time zone 'America/Los_Angeles';
+  br constant text := chr(10) || chr(10);
+begin
+  delete from public.club_news where created_at < now() - interval '30 days';
+  if pacific::time not between time '09:00' and time '21:00' then return 0; end if;
+  select array_agg(x.id) into batch from (
+    select id from public.club_news where sent_at is null order by id for update skip locked) x;
+  if batch is null or exists (
+    select 1 from public.club_news where id = any (batch)
+    having max(created_at) > now() - interval '15 minutes' and min(created_at) > now() - interval '1 hour') then
+    return 0;
+  end if;
+  update public.club_news set sent_at = now() where id = any (batch);
+  select st.site_url into url from public.settings st where st.id = 1;
+  for r in
+    with waiting as (
+      select w.tournament_id, w.event_id, w.practice_id, min(w.created_at) as since, bool_or(w.what = 'open') as opened,
+        bool_or(w.what = 'added') as added, bool_or(w.what = 'canceled') as canceled
+      from public.club_news w where w.id = any (batch) group by 1, 2, 3
+    ), items as (
+      select 'tournaments' as topic, w.tournament_id as id, w.opened, w.since,
+        case when w.opened then 'Tournament spots are open: ' else 'New tournament: ' end || t.name as headline,
+        to_char(t.starts_on, 'FMMon FMDD')
+          || case when t.ends_on > t.starts_on then ' to ' || to_char(t.ends_on, 'FMMon FMDD') else '' end || '. '
+          || case when w.opened then 'Answer In by ' || to_char(t.response_due_on, 'FMMon FMDD') || ' to get a spot.'
+               else 'Tell us if you''re interested.' end as says,
+        '/#tournaments' as link, t.starts_on::timestamp as day
+      from waiting w join public.tournaments t on t.id = w.tournament_id
+      where t.starts_on > pacific::date and (not w.opened or public.tournament_answers_open(t))
+      union all
+      select 'events', w.event_id, false, w.since, 'New event: ' || e.title,
+        to_char(e.starts_at at time zone 'America/Los_Angeles', 'FMDay, FMMon FMDD "at" FMHH12:MI AM')
+          || coalesce(', ' || nullif(e.place, ''), '') || '.',
+        '/#events', e.starts_at at time zone 'America/Los_Angeles'
+      from waiting w join public.club_events e on e.id = w.event_id
+      where e.cancelled_at is null and e.starts_at > now() and public.feature_enabled('club_events')
+      union all
+      select 'schedule', w.practice_id, false, w.since,
+        case when p.cancelled then 'Canceled: ' when w.added then 'Added to the schedule: ' else 'Changed: ' end
+          || public.session_label(p.id),
+        case when p.cancelled then 'This one isn''t happening.'
+          when w.added then 'It isn''t part of the usual week.' else 'The time or the pool is different now.' end,
+        case when p.cancelled then '/#practices' else '/#practice-' || p.id end,
+        p.starts_at at time zone 'America/Los_Angeles'
+      from waiting w join public.practices p on p.id = w.practice_id
+      where p.starts_at > now() and p.eligibility <> 'invite'
+        -- Added and canceled in one sitting is no news, and neither is another week of the usual schedule.
+        and not (w.added and (p.cancelled or public.usual_practice(p.id)))
+        and (p.cancelled or not w.canceled)
+    )
+    select f.id as user_id, count(*)::int as things, min(i.headline) as headline, min(i.says) as says,
+      min(i.link) as link,
+      string_agg(i.headline || chr(10) || i.says || chr(10) || url || i.link, br
+        order by i.day, i.headline) as everything,
+      left(string_agg(i.headline, '. ' order by i.day, i.headline), 240) as short,
+      bool_or(i.topic = any (f.news_about)) as asked
+    from items i join public.profiles f on f.closed_at is null and (i.topic = any (f.news_about)
+      or (i.opened and exists (select 1 from public.tournament_players tp
+        where tp.tournament_id = i.id and tp.user_id = f.id and tp.answer = 'maybe')))
+    left join lateral public.tier_of(f.id, now()) tier on true
+    where coalesce(tier.can_sign_up, true)
+      and not (i.topic = 'tournaments' and i.opened and exists (select 1 from public.tournament_players tp
+        where tp.tournament_id = i.id and tp.user_id = f.id and tp.answer <> 'maybe'))
+      and not (i.topic = 'schedule' and (
+        -- Players with a place there have their own message about it.
+        exists (select 1 from public.signups s where s.practice_id = i.id and s.user_id = f.id
+          and (s.status in ('pending', 'confirmed', 'waitlist') or s.cancelled_at >= i.since - interval '1 minute'))
+        or exists (select 1 from public.practices p where p.id = i.id and p.eligibility = 'tiers'
+          and (tier.id is null or tier.id <> all (p.eligible_tiers)))
+        or coalesce(public.cohort_limit(f.id, i.id) = 'only', false)))
+    group by f.id
+  loop
+    if exists (select 1 from public.push_subscriptions where user_id = r.user_id) then
+      perform public.queue_push(r.user_id, 'club_news',
+        case when r.things = 1 then r.headline else r.things || ' updates from Tsunami' end,
+        case when r.things = 1 then r.says else r.short end,
+        case when r.things = 1 then r.link else '/#practices' end);
+    else
+      perform public.queue_email(r.user_id, 'club_news',
+        case when r.things = 1 then r.headline else r.things || ' updates from Tsunami' end,
+        r.everything || br || case
+          when r.asked then 'You asked to hear about this. To change what we send, go to Club news on your '
+            || 'Account page: ' || url || '/#account'
+          else 'You said you were interested. If you can''t make it, change your answer to Out.' end);
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
 end;
 $$;
 
@@ -15742,10 +15913,10 @@ end;
 $$;
 
 --
--- Name: save_my_tournament_extras(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: save_my_tournament_extras(uuid, text, text, text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text) RETURNS void
+CREATE FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text, p_wtnb_game boolean DEFAULT NULL::boolean, p_team_housing text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -15753,8 +15924,10 @@ declare me uuid := auth.uid(); x public.tournament_extras;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   perform public.require_feature('tournaments_igla', 'Tournament extras');
+  -- Held until commit, so a coach can't take a question away while it's being answered.
   select e.* into x from public.tournament_extras e join public.tournaments t on t.id = e.tournament_id
-    where e.tournament_id = p_tournament and t.ends_on >= (now() at time zone 'America/Los_Angeles')::date;
+    where e.tournament_id = p_tournament and t.ends_on >= (now() at time zone 'America/Los_Angeles')::date
+    for share of e;
   if not found then raise exception 'Tournament not found.'; end if;
   if not exists (select 1 from public.tournament_players
                  where tournament_id = p_tournament and user_id = me and answer <> 'out') then
@@ -15764,13 +15937,21 @@ begin
     raise exception 'Choose a division from the list.';
   end if;
   if (p_ride is not null and p_ride not in ('need', 'offer'))
-     or (p_housing is not null and p_housing not in ('need', 'offer')) then
+     or (p_housing is not null and p_housing not in ('need', 'offer'))
+     or (p_team_housing is not null and p_team_housing not in ('', 'yes', 'maybe', 'no')) then
     raise exception 'Choose from the list.';
   end if;
-  insert into public.tournament_player_extras (tournament_id, user_id, division, ride, housing)
-    values (p_tournament, me, p_division, case when x.travel then p_ride end, case when x.travel then p_housing end)
+  insert into public.tournament_player_extras as o
+      (tournament_id, user_id, division, ride, housing, wtnb_game, team_housing)
+    values (p_tournament, me, p_division, case when x.trip in ('near', 'drive') then p_ride end,
+      case when x.trip in ('drive', 'far') then p_housing end,
+      x.wtnb_game and coalesce(p_wtnb_game, false),
+      case when x.trip in ('drive', 'far') then nullif(p_team_housing, '') end)
     on conflict (tournament_id, user_id) do update set division = excluded.division, ride = excluded.ride,
-      housing = excluded.housing;
+      housing = excluded.housing, wtnb_game = x.wtnb_game and coalesce(p_wtnb_game, o.wtnb_game),
+      team_housing = case when x.trip is null or x.trip = 'near' then null
+        when p_team_housing is null then o.team_housing
+        else nullif(p_team_housing, '') end;
 end;
 $$;
 
@@ -16290,6 +16471,25 @@ begin
   update public.profiles set member_status = p_status where id = auth.uid() and closed_at is null;
   if not found then raise exception 'Account unavailable.'; end if;
   return p_status;
+end;
+$$;
+
+--
+-- Name: set_my_news(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_news(p_topic text, p_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if p_topic is null or p_topic not in ('tournaments', 'events', 'schedule') then
+    raise exception 'Choose one of the kinds of news listed.';
+  end if;
+  update public.profiles set news_about = case when p_on then array_remove(news_about, p_topic) || p_topic
+    else array_remove(news_about, p_topic) end
+  where id = auth.uid() and closed_at is null;
+  if not found then raise exception 'Sign in first.'; end if;
 end;
 $$;
 
@@ -18092,13 +18292,16 @@ begin
   if not public.feature_enabled('tournaments_igla') then return null; end if;
   return coalesce((select jsonb_object_agg(x.tournament_id, jsonb_build_object('divisions', x.divisions,
       'silver_needed', x.silver_needed, 'volunteer_shifts', x.volunteer_shifts, 'travel', x.travel, 'note', x.note,
+      'wtnb_game', x.wtnb_game, 'trip', x.trip,
       'mine', jsonb_build_object('division', e.division, 'ride', e.ride, 'housing', e.housing,
+        'team_housing', e.team_housing, 'wtnb_game', coalesce(e.wtnb_game, false),
         'registered', e.registered_at is not null,
         'silver', case when x.silver_needed then public.usawp_silver(me) end,
         'shifts', case when x.volunteer_shifts > 0 then public.volunteer_shifts_this_year(me) end),
       'players', case when staff then coalesce((select jsonb_agg(jsonb_build_object('user_id', tp.user_id,
           'name', public.person_name(tp.user_id), 'answer', tp.answer, 'status', tp.status, 'division', o.division,
-          'ride', o.ride, 'housing', o.housing, 'registered', o.registered_at is not null,
+          'ride', o.ride, 'housing', o.housing, 'team_housing', o.team_housing,
+          'wtnb_game', coalesce(o.wtnb_game, false), 'registered', o.registered_at is not null,
           'silver', case when x.silver_needed then public.usawp_silver(tp.user_id) end,
           'shifts', case when x.volunteer_shifts > 0 then public.volunteer_shifts_this_year(tp.user_id) end)
           order by public.person_name(tp.user_id))
@@ -18743,6 +18946,23 @@ CREATE FUNCTION public.user_for_stripe(p_user uuid, p_customer text) RETURNS uui
     AS $$
   select coalesce((select id from public.profiles where id = p_user),
                   (select id from public.profiles where stripe_customer_id = p_customer and p_customer is not null limit 1));
+$$;
+
+--
+-- Name: usual_practice(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.usual_practice(p_practice uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select p.kind in ('practice', 'olympic_club') and exists (
+    select 1 from public.practices o
+    where o.id <> p.id and o.title = p.title and o.kind = p.kind
+      and o.starts_at at time zone 'America/Los_Angeles' in (
+        p.starts_at at time zone 'America/Los_Angeles' - interval '7 days',
+        p.starts_at at time zone 'America/Los_Angeles' + interval '7 days'))
+  from public.practices p where p.id = p_practice
 $$;
 
 --
@@ -20990,6 +21210,41 @@ CREATE TABLE public.club_events (
 );
 
 --
+-- Name: club_news; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.club_news (
+    id bigint NOT NULL,
+    what text NOT NULL,
+    tournament_id uuid,
+    event_id uuid,
+    practice_id uuid,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    sent_at timestamp with time zone,
+    CONSTRAINT club_news_check CHECK ((num_nonnulls(tournament_id, event_id, practice_id) = 1)),
+    CONSTRAINT club_news_what_check CHECK ((what = ANY (ARRAY['added'::text, 'open'::text, 'canceled'::text, 'moved'::text])))
+);
+
+--
+-- Name: TABLE club_news; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.club_news IS 'Changes waiting to be told to players who asked for that kind of news.';
+
+--
+-- Name: club_news_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.club_news ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.club_news_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: coach_charge_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22606,8 +22861,11 @@ CREATE TABLE public.tournament_extras (
     volunteer_shifts integer DEFAULT 0 NOT NULL,
     travel boolean DEFAULT false NOT NULL,
     note text DEFAULT ''::text NOT NULL,
-    CONSTRAINT tournament_extras_divisions_check CHECK ((divisions <@ ARRAY['competitive'::text, 'rec'::text, 'wtnb'::text])),
+    wtnb_game boolean DEFAULT false NOT NULL,
+    trip text,
+    CONSTRAINT tournament_extras_divisions_check CHECK ((divisions <@ ARRAY['competitive'::text, 'intermediate'::text, 'rec'::text, 'wtnb'::text])),
     CONSTRAINT tournament_extras_note_check CHECK ((char_length(note) <= 500)),
+    CONSTRAINT tournament_extras_trip_check CHECK ((trip = ANY (ARRAY['near'::text, 'drive'::text, 'far'::text]))),
     CONSTRAINT tournament_extras_volunteer_shifts_check CHECK (((volunteer_shifts >= 0) AND (volunteer_shifts <= 10)))
 );
 
@@ -22676,9 +22934,12 @@ CREATE TABLE public.tournament_player_extras (
     housing text,
     registered_at timestamp with time zone,
     registered_by uuid,
-    CONSTRAINT tournament_player_extras_division_check CHECK ((division = ANY (ARRAY['competitive'::text, 'rec'::text, 'wtnb'::text]))),
+    wtnb_game boolean DEFAULT false NOT NULL,
+    team_housing text,
+    CONSTRAINT tournament_player_extras_division_check CHECK ((division = ANY (ARRAY['competitive'::text, 'intermediate'::text, 'rec'::text, 'wtnb'::text]))),
     CONSTRAINT tournament_player_extras_housing_check CHECK ((housing = ANY (ARRAY['need'::text, 'offer'::text]))),
-    CONSTRAINT tournament_player_extras_ride_check CHECK ((ride = ANY (ARRAY['need'::text, 'offer'::text])))
+    CONSTRAINT tournament_player_extras_ride_check CHECK ((ride = ANY (ARRAY['need'::text, 'offer'::text]))),
+    CONSTRAINT tournament_player_extras_team_housing_check CHECK ((team_housing = ANY (ARRAY['yes'::text, 'maybe'::text, 'no'::text])))
 );
 
 --
@@ -23337,6 +23598,13 @@ ALTER TABLE ONLY public.club_compliance
 
 ALTER TABLE ONLY public.club_events
     ADD CONSTRAINT club_events_pkey PRIMARY KEY (id);
+
+--
+-- Name: club_news club_news_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_news
+    ADD CONSTRAINT club_news_pkey PRIMARY KEY (id);
 
 --
 -- Name: coach_charge_attempts coach_charge_attempts_idempotency_key_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -24242,6 +24510,12 @@ CREATE INDEX board_summary_notes_updated_by ON public.board_summary_notes USING 
 CREATE INDEX booking_checkout_reservations_user_idx ON public.booking_checkout_reservations USING btree (user_id);
 
 --
+-- Name: club_alerts_practice_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_alerts_practice_id_idx ON public.club_alerts USING btree (practice_id);
+
+--
 -- Name: club_compliance_editor_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24266,6 +24540,30 @@ CREATE INDEX club_events_created_by_idx ON public.club_events USING btree (creat
 CREATE INDEX club_events_starts_at_idx ON public.club_events USING btree (starts_at);
 
 --
+-- Name: club_news_event_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_news_event_idx ON public.club_news USING btree (event_id);
+
+--
+-- Name: club_news_practice_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_news_practice_idx ON public.club_news USING btree (practice_id);
+
+--
+-- Name: club_news_tournament_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_news_tournament_idx ON public.club_news USING btree (tournament_id);
+
+--
+-- Name: club_news_waiting_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX club_news_waiting_idx ON public.club_news USING btree (created_at) WHERE (sent_at IS NULL);
+
+--
 -- Name: coach_charge_attempts_actor_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24276,6 +24574,12 @@ CREATE INDEX coach_charge_attempts_actor_idx ON public.coach_charge_attempts USI
 --
 
 CREATE UNIQUE INDEX coach_charge_one_pending ON public.coach_charge_attempts USING btree (signup_id) WHERE (state = 'pending'::text);
+
+--
+-- Name: coach_refund_attempts_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX coach_refund_attempts_actor_id_idx ON public.coach_refund_attempts USING btree (actor_id);
 
 --
 -- Name: coach_refund_attempts_payment_open_idx; Type: INDEX; Schema: public; Owner: -
@@ -24788,6 +25092,12 @@ CREATE INDEX superlative_players_user ON public.superlative_players USING btree 
 CREATE INDEX superlative_seasons_opened_by ON public.superlative_seasons USING btree (opened_by);
 
 --
+-- Name: superlative_votes_award_season_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_votes_award_season_idx ON public.superlative_votes USING btree (award_id, season);
+
+--
 -- Name: superlative_votes_choice; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24798,6 +25108,12 @@ CREATE INDEX superlative_votes_choice ON public.superlative_votes USING btree (s
 --
 
 CREATE INDEX superlative_votes_voter ON public.superlative_votes USING btree (voter);
+
+--
+-- Name: superlative_winners_award_season_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX superlative_winners_award_season_idx ON public.superlative_winners USING btree (award_id, season);
 
 --
 -- Name: superlative_winners_user; Type: INDEX; Schema: public; Owner: -
@@ -24876,6 +25192,12 @@ CREATE INDEX tournament_players_user_idx ON public.tournament_players USING btre
 --
 
 CREATE INDEX tournaments_calendar_idx ON public.tournaments USING btree (ends_on, starts_on);
+
+--
+-- Name: tournaments_created_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tournaments_created_by_idx ON public.tournaments USING btree (created_by);
 
 --
 -- Name: video_clips_author_idx; Type: INDEX; Schema: public; Owner: -
@@ -25092,6 +25414,36 @@ CREATE TRIGGER clear_closed_legal_name BEFORE UPDATE OF closed_at ON public.prof
 --
 
 CREATE TRIGGER clear_closed_reminder BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.clear_closed_reminder();
+
+--
+-- Name: practices club_news_change; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER club_news_change AFTER UPDATE OF cancelled, starts_at, title ON public.practices FOR EACH ROW EXECUTE FUNCTION public.note_practice_news();
+
+--
+-- Name: club_events club_news_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER club_news_insert AFTER INSERT ON public.club_events FOR EACH ROW EXECUTE FUNCTION public.note_event_news();
+
+--
+-- Name: practices club_news_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER club_news_insert AFTER INSERT ON public.practices FOR EACH ROW EXECUTE FUNCTION public.note_practice_news();
+
+--
+-- Name: tournaments club_news_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER club_news_insert AFTER INSERT ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.note_tournament_news();
+
+--
+-- Name: tournaments club_news_open; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER club_news_open AFTER UPDATE OF announced_at ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.note_tournament_news();
 
 --
 -- Name: profiles coach_charge_close_account; Type: TRIGGER; Schema: public; Owner: -
@@ -25836,6 +26188,27 @@ ALTER TABLE ONLY public.club_compliance
 
 ALTER TABLE ONLY public.club_events
     ADD CONSTRAINT club_events_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: club_news club_news_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_news
+    ADD CONSTRAINT club_news_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.club_events(id) ON DELETE CASCADE;
+
+--
+-- Name: club_news club_news_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_news
+    ADD CONSTRAINT club_news_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
+-- Name: club_news club_news_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.club_news
+    ADD CONSTRAINT club_news_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 
 --
 -- Name: coach_charge_attempts coach_charge_attempts_actor_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -26898,6 +27271,12 @@ ALTER TABLE public.club_compliance ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.club_events ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: club_news; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.club_news ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: coach_charge_attempts; Type: ROW SECURITY; Schema: public; Owner: -
@@ -29238,12 +29617,12 @@ GRANT ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_cap
 GRANT ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) TO authenticated;
 
 --
--- Name: FUNCTION coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text) TO service_role;
-GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -
@@ -30966,6 +31345,27 @@ REVOKE ALL ON FUNCTION public.new_to_practice(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.new_to_practice(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION note_event_news(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.note_event_news() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.note_event_news() TO service_role;
+
+--
+-- Name: FUNCTION note_practice_news(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.note_practice_news() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.note_practice_news() TO service_role;
+
+--
+-- Name: FUNCTION note_tournament_news(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.note_tournament_news() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.note_tournament_news() TO service_role;
+
+--
 -- Name: FUNCTION on_auth_user_staff_invite(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31498,6 +31898,13 @@ REVOKE ALL ON FUNCTION public.push_done(p_id bigint, p_ok boolean, p_error text,
 GRANT ALL ON FUNCTION public.push_done(p_id bigint, p_ok boolean, p_error text, p_gone_endpoints text[]) TO service_role;
 
 --
+-- Name: FUNCTION queue_club_news(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.queue_club_news() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.queue_club_news() TO service_role;
+
+--
 -- Name: FUNCTION queue_email(p_user uuid, p_kind text, p_subject text, p_body text, p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31943,12 +32350,12 @@ GRANT ALL ON FUNCTION public.save_my_drag_name(p_name text) TO service_role;
 GRANT ALL ON FUNCTION public.save_my_drag_name(p_name text) TO authenticated;
 
 --
--- Name: FUNCTION save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text, p_wtnb_game boolean, p_team_housing text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text) TO service_role;
-GRANT ALL ON FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text) TO authenticated;
+REVOKE ALL ON FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text, p_wtnb_game boolean, p_team_housing text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text, p_wtnb_game boolean, p_team_housing text) TO service_role;
+GRANT ALL ON FUNCTION public.save_my_tournament_extras(p_tournament uuid, p_division text, p_ride text, p_housing text, p_wtnb_game boolean, p_team_housing text) TO authenticated;
 
 --
 -- Name: FUNCTION save_pause(p_user uuid, p_starts date, p_ends date, p_note text); Type: ACL; Schema: public; Owner: -
@@ -32081,6 +32488,14 @@ GRANT ALL ON FUNCTION public.set_my_discount_code(p_code text) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_member_status(p_status text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_member_status(p_status text) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_news(p_topic text, p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_news(p_topic text, p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_news(p_topic text, p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_news(p_topic text, p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_no_check_ins(p_no boolean); Type: ACL; Schema: public; Owner: -
@@ -32769,6 +33184,13 @@ REVOKE ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) FROM
 GRANT ALL ON FUNCTION public.user_for_stripe(p_user uuid, p_customer text) TO service_role;
 
 --
+-- Name: FUNCTION usual_practice(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.usual_practice(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.usual_practice(p_practice uuid) TO service_role;
+
+--
 -- Name: FUNCTION valid_video_clip_url(p_url text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33266,6 +33688,20 @@ GRANT ALL ON TABLE public.club_compliance TO service_role;
 --
 
 GRANT ALL ON TABLE public.club_events TO service_role;
+
+--
+-- Name: TABLE club_news; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.club_news TO service_role;
+
+--
+-- Name: SEQUENCE club_news_id_seq; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON SEQUENCE public.club_news_id_seq TO anon;
+GRANT ALL ON SEQUENCE public.club_news_id_seq TO authenticated;
+GRANT ALL ON SEQUENCE public.club_news_id_seq TO service_role;
 
 --
 -- Name: TABLE coach_charge_attempts; Type: ACL; Schema: public; Owner: -

@@ -1,5 +1,4 @@
 -- ---- Thanking visitors after a practice (20270106233000) ----
-\i supabase/migrations/20270106233000_visitor_thanks.sql
 begin;
 \set VT_COACH 'd7000000-0000-0000-0000-000000000001'
 \set VT_PLAYER 'd7000000-0000-0000-0000-000000000002'

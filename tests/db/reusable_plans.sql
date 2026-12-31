@@ -1,4 +1,3 @@
-\i supabase/migrations/20270105210000_reusable_plans.sql
 
 begin;
 select gen_random_uuid() as rp_coach, gen_random_uuid() as rp_new, gen_random_uuid() as rp_soon,

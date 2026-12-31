@@ -226,6 +226,6 @@ select pg_temp.chk('016: each weekly time slot shows how full it runs and how ma
          'America/Los_Angeles')));
 select pg_temp.as_user(:'A1');
 select pg_temp.fails('016: players cannot read the treasurer''s report',
-  'select * from public.coach_money_report(''2030-01-01'', ''2030-12-31'')', 'Coaches only');
+  'select * from public.coach_money_report(''2030-01-01'', ''2030-12-31'')', 'Admins only');
 select pg_temp.fails('...or attendance trends', 'select * from public.coach_attendance_weeks(4)',
   'Coaches and admins only');

@@ -1,4 +1,3 @@
-\i supabase/migrations/20261221120000_usawp_import.sql
 
 -- USA Water Polo import: staging, date and number cleaning, duplicate folding. Made-up people only.
 begin;
@@ -161,8 +160,9 @@ select pg_temp.chk('usawp: same name, different birthday needs a check',
   (select o = 'review' and rsn = 'birthday_differs' from pg_temp.mp('Bdiff')));
 select pg_temp.chk('usawp: two candidates needs a check listing both',
   (select o = 'review' and rsn = 'several' and ncand = 2 from pg_temp.mp('Several')));
-select pg_temp.chk('usawp: one record wanted by two export people sends both to review',
-  (select count(*) = 2 and bool_and(outcome = 'review' and reason = 'shared_record')
+select pg_temp.chk('usawp: two export people with one name and birthday are one person with two memberships',
+  (select count(*) = 2 and bool_or(first_name = 'Shay' and outcome = 'fill' and reason = 'name_birthday')
+     and bool_or(first_name = 'Shea' and outcome = 'folded' and reason = 'second_membership')
    from usawp.run_people where run_id = :'mrun' and last_name = 'Shared'));
 select pg_temp.chk('usawp: a TeamUp person linked to an account matches as the account',
   (select o = 'fill' and rsn = 'name_birthday' and ncand = 1 from pg_temp.mp('Linked'))

@@ -315,12 +315,12 @@ select pg_temp.fails('031: an attendances file with no start time is refused',
   $q$select public.coach_teamup_import('attendances',
     '[{"Customer Email":"nia.new@example.com","Offering Type Name":"Water Polo Practice","Status":"Attended"}]', false,
     'x.csv')$q$,
-  'no "Event Starts At" column');
+  'no "Event Starts At" column', 'service_role');
 select pg_temp.fails('031: a memberships file with neither column name for the membership is refused',
   $q$select public.coach_teamup_import('memberships',
     '[{"Customer Email":"nia.new@example.com","Type":"pack","Status":"active","Start Date":"2026-01-01"}]', false,
     'x.csv')$q$,
-  'no "Membership" column');
+  'no "Membership" column', 'service_role');
 reset role;
 
 -- 031: sessions of people TeamUp had without an email.

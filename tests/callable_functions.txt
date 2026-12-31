@@ -53,7 +53,7 @@ public.coach_mark_paid(uuid) | authenticated | coach
 public.coach_mark_registered(uuid,uuid,boolean) | authenticated | coach,own
 public.coach_mark_tournament_paid(uuid,uuid,boolean) | authenticated | admin,own
 public.coach_save_compliance(uuid,text,uuid,text,date,text) | authenticated | admin,own
-public.coach_save_tournament_extras(uuid,text[],boolean,integer,boolean,text) | authenticated | coach
+public.coach_save_tournament_extras(uuid,text[],boolean,integer,boolean,text,boolean,text) | authenticated | coach
 public.coach_set_pause_limits(integer,integer,integer) | authenticated | admin,own
 public.coach_set_practice_types(uuid,text[]) | authenticated | coach,own
 public.coach_voting_members() | authenticated | admin
@@ -149,7 +149,7 @@ public.my_pause_options() | authenticated | own
 public.my_welcome_back() | authenticated | own
 public.pause_my_membership(date,date) | authenticated | own
 public.remove_my_pause(uuid) | authenticated | own
-public.save_my_tournament_extras(uuid,text,text,text) | authenticated | own
+public.save_my_tournament_extras(uuid,text,text,text,boolean,text) | authenticated | own
 public.set_my_member_status(text) | authenticated | own
 public.admin_grants_by_reason(date,date) | authenticated | admin
 public.admin_treasurer_summary(date,date) | authenticated | admin
@@ -201,6 +201,7 @@ public.set_my_discount_code(text) | authenticated | own
 public.set_pronouns_shown(boolean) | authenticated | own
 # What the caller may see on rosters; the practice_roster view runs it as the caller.
 public.roster_access() | authenticated | coach,own
+public.set_my_news(text,boolean) | authenticated | own
 public.set_my_practice_reminder(integer) | authenticated | own
 public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own

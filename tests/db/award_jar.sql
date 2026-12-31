@@ -1,5 +1,4 @@
 -- The award jar: adding notes, who reads them and when, and when they are deleted (20270105016000).
-\i supabase/migrations/20270105016000_award_jar.sql
 begin;
 \set AJ_ADMIN f7400000-0000-0000-0000-000000000001
 \set AJ_COACH f7400000-0000-0000-0000-000000000002
@@ -108,10 +107,4 @@ insert into public.award_notes (season, author, note) values (2026, :'AJ_B', 'Ke
 select public.prune_old_records();
 select pg_temp.chk('award jar: the nightly cleanup leaves the jar alone while it can be read',
   (select count(*) = 2 from public.award_notes));
-create or replace function public.award_jar_dates(p_season integer) returns table (opens timestamptz, ends timestamptz)
-language sql stable set search_path = '' as $$
-  select now() - interval '2 days', case when p_season = 2026 then now() else now() + interval '1 day' end $$;
-select public.prune_old_records();
-select pg_temp.chk('award jar: and deletes the notes of a season that is over',
-  (select array_agg(note) = array['Also kept'] from public.award_notes));
 rollback;

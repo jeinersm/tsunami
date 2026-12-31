@@ -1,5 +1,4 @@
 -- ---- A free practice for people coming back (20270104020000) ----
-\i supabase/migrations/20270104020000_free_practice_back.sql
 begin;
 \set FB_P 'fb000000-0000-0000-0000-000000000001'
 \set FB_TU 'fb000000-0000-0000-0000-000000000002'

@@ -99,10 +99,11 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(live.check(ROOT, DB_URL, run=run, probe=probe), [])
 
     def test_names_each_migration_not_yet_applied(self):
-        newest, earlier = self.migrations[-1], self.migrations[-2]
-        run, _ = psql_returning([v for v in self.migrations if v not in (newest, earlier)])
+        earlier, newest = "20990101000000", "20990102000000"
+        run, _ = psql_returning(self.migrations)
         probe, _ = probe_from({})
-        problems = live.check(ROOT, DB_URL, run=run, probe=probe)
+        with patch.object(live, "repo_migrations", return_value=[*self.migrations, earlier, newest]):
+            problems = live.check(ROOT, DB_URL, run=run, probe=probe)
         self.assertEqual(len(problems), 2)
         self.assertTrue(any(earlier in p for p in problems) and any(newest in p for p in problems), problems)
 

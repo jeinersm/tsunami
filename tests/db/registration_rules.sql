@@ -50,7 +50,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
  (:'U1', 'pat@x.com', '{"full_name":"Pat Payer"}'), (:'U2', 'mo@x.com', '{"full_name":"Mo Member"}'),
  (:'U3', 'cy@x.com', '{"full_name":"Cy Comp"}'), (:'U4', 'cri@x.com', '{"full_name":"Cri Credits"}'),
  (:'U5', 'ann@x.com', '{"full_name":"Ann Annual"}');
-update public.profiles set code_of_conduct_at = now() where id in (:'U1', :'U2', :'U3', :'U4', :'U5');
+update public.profiles set code_of_conduct_at = now(), new_player = false
+  where id in (:'U1', :'U2', :'U3', :'U4', :'U5');
 insert into public.agreement_acceptances (user_id, agreement_id)
   select id, :'waiver1' from public.profiles where id in (:'U1', :'U2', :'U3', :'U4', :'U5') on conflict do nothing;
 insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end)
@@ -85,13 +86,12 @@ select pg_temp.chk('...and clears the way', (public.my_price(:'Q1') ->> 'problem
 select pg_temp.fails('players cannot mark their own details confirmed',
   'update public.profiles set profile_confirmed_at = now() where id = auth.uid()', 'permission denied');
 select pg_temp.fails('005: the USA Water Polo number and expiry are required',
-  'select public.confirm_my_profile(''{"usaw_expires": ""}''::jsonb)', 'USA Water Polo membership expiry date');
+  'select public.confirm_my_profile(''{"usaw_expires": ""}''::jsonb)', 'USA Water Polo membership expiration date');
 update public.profiles set usaw_expires = (now() at time zone 'America/Los_Angeles')::date where id = :'U1';
 select pg_temp.chk('005: an expiry before the practice warns but does not block',
   (public.my_price(:'Q1') ->> 'problem') is null
   and (public.my_price(:'Q1') ->> 'warning') =
-    'Your USA Water Polo membership expires before this practice. Renew it, or register for a trial at least two days'
-      ' before, so you''re covered.');
+    'Your USA Water Polo membership expires before this practice. Renew it before then so you''re covered.');
 select pg_temp.as_user(:'U2');
 set role authenticated;
 select count(*) as comp_plans_seen from public.plans where billing = 'coach' \gset
