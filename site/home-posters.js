@@ -47,8 +47,37 @@ const skier = (x, y, turn, size) =>
   );
 
 let pops = 0; // each ice pop on the page cuts out its own shape
-/** @type {Record<string, () => any[]>} */
+const WATER = "M0 122Q20 110 40 122T80 122T120 122T160 122T200 122T240 122T280 122T320 122V150H0Z";
+const ball = (x, y) => [
+  dot("#f2c230", x, y, 18),
+  line(
+    INK,
+    2.5,
+    `M${x - 17} ${y - 6}Q${x} ${y + 2} ${x + 17} ${y - 7}M${x - 4} ${y - 17}Q${x + 2} ${y} ${x - 3} ${y + 17}`,
+  ),
+];
+/** One for each class, and two more for the card on Training: a practice, and a workout from the 12 weeks.
+ * @type {Record<string, () => any[]>} */
 const SCENES = {
+  pool: () => [
+    dot(GOLD, 262, 40, 20),
+    path("#ffffff", "M0 96V70H28V52H70V74H112V44H150V80H196V62H232V82H320V96Z", { opacity: 0.22 }),
+    path("#2f7fb8", "M0 92H320V150H0Z"),
+    Array.from({ length: 20 }, (_, i) => box(PRIDE[i % 6], i * 16 + 1, 96, 13, 7, 3.5)),
+    at(146, 134, -4, 0.74, narwhal()),
+    ball(250, 92),
+    path("#5bcefa", WATER),
+  ],
+  program: () => [
+    path("#ffffff", "M0 118H320V150H0Z", { opacity: 0.18 }),
+    box("#dff1f7", 28, 18, 84, 62, 4),
+    path("#ffffff", "M36 66Q52 52 70 60T104 54V74H36Z"),
+    line("#c0362c", 4, "M50 74V34M90 74V34M36 58H104M36 48Q44 52 50 36Q70 62 90 36Q96 52 104 48"),
+    PRIDE.map((c, i) => box(c, 70, 118 + i * 3.4, 220, 3.5)),
+    at(176, 118, 0, 0.72, narwhal()),
+    line("#d9dfe3", 6, "M262 108H300"),
+    [[258, 0], [298, 0]].map(([x]) => box(INK, x - 5, 92, 11, 32, 4)),
+  ],
   bunny: () => [
     peaks(),
     path(SNOW, "M0 92Q90 84 170 112T320 134V150H0Z"),
@@ -177,10 +206,9 @@ const SCENES = {
     line("#ffffff", 7, "M262 134V34H320"),
     [50, 66, 82, 98, 114].map((y) => line("#ffffff", 2, `M262 ${y}H320`, { opacity: 0.5 })),
     [278, 294, 310].map((x) => line("#ffffff", 2, `M${x} 34V134`, { opacity: 0.5 })),
-    dot("#f2c230", 236, 58, 18),
-    line(INK, 2.5, "M219 52Q236 60 253 51M232 41Q238 58 233 75"),
+    ball(236, 58),
     at(142, 128, -8, 0.72, narwhal()),
-    path("#5bcefa", "M0 122Q20 110 40 122T80 122T120 122T160 122T200 122T240 122T280 122T320 122V150H0Z"),
+    path("#5bcefa", WATER),
   ],
   tea: () => [
     [62, 52, 42, 32, 22, 12].map((r, i) => dot(PRIDE[i], 236, 96, r)),
@@ -229,8 +257,9 @@ const SCENES = {
 };
 const picture = (kids, height, attrs) =>
   svg("svg", { viewBox: `0 0 320 ${height}`, class: "home-pic", ...attrs }, ...kids.flat(9));
-/** @param {string} id a class */
-export const poster = (id) => picture(SCENES[id](), 150, { "aria-hidden": "true" });
+/** @param {string} id a class, "pool" or "program" */
+export const poster = (id) =>
+  picture(SCENES[id](), 150, { "aria-hidden": "true", preserveAspectRatio: "xMidYMid slice" });
 
 // Where each ski class is on the map, from the bottom lift to the summit and back down to the lodge.
 const STOPS = [

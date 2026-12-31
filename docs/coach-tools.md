@@ -126,6 +126,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   people tap **I'm in** on the one they want. Coaches can change or remove any place.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
+  A trip can have a last day. An event with "ski" in its name also shows this week's ski class from Train at home.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.

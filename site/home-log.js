@@ -13,10 +13,10 @@ export const FEELS = { easy: "Too easy", right: "About right", hard: "Too hard" 
 const DAY_MS = 864e5;
 
 /** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string,
- *   feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
+ *   round?: number, feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
 /** @typedef {{ level: string, band: boolean, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
- *   live: Live | null, trip: string }} Saved */
+ *   live: Live | null, trip: string, round: number }} Saved round is which time through the 12 weeks they're on */
 
 /** The log that was put away when this person signed out here, if there is one (signOutHere in app.js).
  * @param {string} [who] */
@@ -27,12 +27,23 @@ export function putAway(who) {
     return null;
   }
 }
-/** Brings back the log someone left here, with anything added while they were signed out. @param {string} who */
+/** Brings back the log someone left here, with anything added while they were signed out. There can be more than one, if
+ * they signed out again before opening this. The first has their settings. @param {string} who */
 function bringBack(who) {
-  const theirs = JSON.parse(putAway(who) || "null"), now = JSON.parse(localStorage.getItem(STORE) || "null");
-  if (!theirs) return;
-  const log = [...(theirs.log || []), ...(now?.log || [])].sort((a, b) => a.on.localeCompare(b.on));
-  localStorage.setItem(STORE, JSON.stringify({ ...theirs, log }));
+  const away = putAway(who);
+  if (!away) return;
+  const all = [JSON.parse(away), JSON.parse(localStorage.getItem(STORE) || "null")].flat(Infinity).filter(Boolean);
+  localStorage.setItem(
+    STORE,
+    JSON.stringify({
+      ...all[0],
+      log: all.flatMap((x) => x.log || []).sort((a, b) => a.on.localeCompare(b.on)),
+      // A number they wrote before signing out stays. The workout they started last is the one to carry on with.
+      numbers: Object.assign({}, ...all.map((x) => x.numbers).reverse()),
+      live: all.map((x) => x.live).filter(Boolean).sort((a, b) => b.started - a.started)[0] || null,
+      round: Math.max(...all.map((x) => x.round || 1)),
+    }),
+  );
   localStorage.removeItem(STORE + ":" + who);
 }
 /** @param {string} [who] the person signed in @returns {Saved} */
@@ -53,7 +64,8 @@ export function read(who) {
     live: saved?.live?.week >= 1 && saved.live.week <= WEEKS.length && DAY_KEYS.includes(saved.live.day)
       ? saved.live
       : null,
-    trip: /^\d{4}-\d\d-\d\d$/.test(saved?.trip) ? saved.trip : "",
+    trip: /^(\d{4}-\d\d-\d\d|none)$/.test(saved?.trip) ? saved.trip : "",
+    round: saved?.round > 1 ? Math.floor(saved.round) : 1,
   };
 }
 /** @param {Saved} data */
@@ -70,12 +82,13 @@ export const today = () => pacificDate(Date.now());
 /** @param {Saved} data @param {Omit<Entry, "id">} entry */
 export function addEntry(data, entry) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  data.log.push({ id, ...entry });
+  data.log.push({ id, ...entry, ...(entry.week && data.round > 1 ? { round: data.round } : {}) });
   data.log.sort((a, b) => a.on.localeCompare(b.on));
   return save(data);
 }
-/** @param {Saved} data @param {number} week @param {string} day */
-export const isDone = (data, week, day) => data.log.some((e) => e.week === week && e.day === day);
+/** In this round of the 12 weeks. @param {Saved} data @param {number} week @param {string} day */
+export const isDone = (data, week, day) =>
+  data.log.some((e) => e.week === week && e.day === day && (e.round || 1) === (data.round || 1));
 /** Sessions of the program that are done, each counted once. @param {Saved} data */
 export const doneCount = (data) =>
   WEEKS.reduce((sum, _, i) => sum + DAY_KEYS.filter((d) => isDone(data, i + 1, d)).length, 0);
@@ -95,7 +108,7 @@ export const lastTime = (data, exercise) =>
 export const best = (data, id) => Math.max(0, ...data.log.map((e) => e.class === id ? e.count || 0 : 0));
 
 /** Which week a day is in, counted from a Monday. @param {string} day */
-const weekOf = (day) => Math.floor((Date.parse(day) / DAY_MS + 3) / 7);
+export const weekOf = (day) => Math.floor((Date.parse(day) / DAY_MS + 3) / 7);
 /** Weeks in a row with something logged. This week counts once there's something in it. @param {Saved} data */
 export function weeksInARow(data, now = today()) {
   const weeks = new Set(data.log.map((e) => weekOf(e.on)));
@@ -134,7 +147,10 @@ export function suggestLevel(data) {
 /** @param {Saved} data */
 function counts(data) {
   const day = (d) => data.log.filter((e) => e.day === d).length;
-  const week = (w) => DAY_KEYS.every((d) => isDone(data, w, d));
+  // A badge from an earlier round stays.
+  const rounds = Array.from({ length: data.round }, (_, i) => ({ ...data, round: i + 1 }));
+  const weeks = (/** @type {number[]} */ all) =>
+    rounds.some((r) => all.every((w) => DAY_KEYS.every((d) => isDone(r, w, d))));
   const days = [...new Set(data.log.map((e) => e.on))].sort();
   return {
     all: data.log.length,
@@ -142,13 +158,13 @@ function counts(data) {
     arms: day("b"),
     whole: day("c"),
     swims: data.log.filter((e) => e.day === "swim" || e.title === "Swim").length,
-    fullWeek: WEEKS.some((_, i) => week(i + 1)),
-    base: [1, 2, 3, 4].every(week),
-    strong: [5, 6, 7, 8].every(week),
+    fullWeek: WEEKS.some((_, i) => weeks([i + 1])),
+    base: weeks([1, 2, 3, 4]),
+    strong: weeks([5, 6, 7, 8]),
     run: bestRun(data),
     back: days.some((d, i) => i > 0 && Date.parse(d) - Date.parse(days[i - 1]) >= 14 * DAY_MS),
     tested: ["push", "plank", "hold", "sit"].every((t) => data.numbers[t + 0] && data.numbers[t + 1]),
-    done: doneCount(data),
+    done: Math.max(...rounds.map(doneCount)),
     classes: data.log.filter((e) => e.class).length,
     better: data.log.some((e, i) => {
       const before = e.count ? best({ ...data, log: data.log.slice(0, i) }, e.class || "") : 0;

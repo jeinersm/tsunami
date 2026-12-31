@@ -3,9 +3,19 @@
 // home-training.js shows it and keeps the log; home-class.js runs a class.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
-import { classById, CLASSES, classForToday, classKit, classMinutes, SKI, skiPlan } from "./home-classes.js?v=__BUILD__";
+import {
+  classById,
+  CLASSES,
+  classKit,
+  classMinutes,
+  nextTrip,
+  PLAN_DAYS,
+  SKI,
+  TEAM_TRIP,
+} from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
+import { daysBetween, pickToday, planAhead, share, teamClass, todayPoster } from "./home-today.js?v=__BUILD__";
 import { MUSIC } from "./home-music.js?v=__BUILD__";
 import { poster, trailMap } from "./home-posters.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
@@ -15,12 +25,12 @@ const RUNS = { green: "Green run", blue: "Blue run", black: "Black run", lodge: 
 /** What the page lends to this tab.
  * @typedef {{ saved: import("./home-log.js").Saved, state: { cls: string, group: boolean }, keep: () => void,
  *   draw: (focus?: string) => void, show: (screen: string, more?: object) => void, host: Element,
- *   news: () => Element | null, safety: () => Element[], share: (button: HTMLElement, text: string) => void, fold: (title: string, small: string, body: any) => Element, howTo: (x: any, noBand?: string) => any,
+ *   news: () => Element | null, safety: () => Element[], fold: (title: string, small: string, body: any) => Element, howTo: (x: any, noBand?: string) => any,
  *   levelPicker: () => Element, dayText: (on: string) => string, art: (id: string) => string,
  *   swapped: (id: string) => string | undefined, mark: import("./coach-reads.js").Mark }} Page */
 /** @param {Page} page */
 export function studio(
-  { saved, state, keep, draw, show, host, news, safety, share, fold, howTo, levelPicker, dayText, art, swapped, mark },
+  { saved, state, keep, draw, show, host, news, safety, fold, howTo, levelPicker, dayText, art, swapped, mark },
 ) {
   const open = (c) => show("class", { cls: c.id });
   const tell = (id, level) => swapped(id) || EXERCISES[id].levels[level];
@@ -46,64 +56,45 @@ export function studio(
   const list = (all) => h("div", { class: "play-list" }, all.map((c) => card(c)));
 
   const now = today();
-  const daysToGo = () => saved.trip ? Math.round((Date.parse(saved.trip) - Date.parse(now)) / 864e5) : NaN;
-  const skied = () => saved.log.filter((e) => e.class !== "apres" && classById(e.class || "")?.ski);
-  function plan() {
-    if (!(daysToGo() > 0)) return [];
-    // A class done today counts for today, so the plan carries on from tomorrow or the day after.
-    const from = skied().some((e) => e.on === now)
-      ? new Date(Date.parse(now) + 2 * 864e5).toISOString().slice(0, 10)
-      : now;
-    return skiPlan(from, saved.trip, skied().length);
-  }
-
   /** The one to do today, big. */
   function todays() {
-    const did = saved.log.find((e) => e.class && e.on === now), days = daysToGo();
-    const planned = plan().find((p) => p.on === now);
-    const pick = classForToday(now, saved.log);
-    const c = /** @type {any} */ (classById(
-      did || (days <= 0 && days > -10) ? "apres" : planned ? planned.id : days > 0 ? "apres" : pick.id,
-    ));
-    const why = did?.class === "apres"
-      ? "Done for today. See you tomorrow."
-      : did
-      ? "You did " + did.title + " today. If you feel stiff, finish with this."
-      : planned
-      ? "From your ski plan."
-      : days > 0
-      ? "A rest day in your ski plan. Stretch if you feel like it."
-      : days > -10
-      ? "Legs up. You skied today."
-      : pick.tired
-      ? "You worked hard yesterday, so here's an easier one."
-      : c.about;
-    return h(
-      "div",
-      { class: "home-poster", "data-light": c.light, id: "home-today" },
-      poster(c.id),
-      h("p", { text: did || (days > 0 && !planned) ? "If you want more" : "Today's class" }),
-      h("h3", { text: c.name }),
-      h("p", { text: why }),
-      h("button", { class: "btn", text: "Open " + c.name, onclick: () => open(c) }),
+    const pick = pickToday(now, saved);
+    return todayPoster(
+      pick,
+      h("button", { class: "btn", text: pick.go, onclick: () => open(classById(pick.cls || "")) }),
     );
   }
 
-  /** Counts back from the day they leave. */
+  /** Counts back from the first day of the team's trip, or of their own. */
   function trip() {
-    const days = daysToGo(), ahead = plan(), away = days <= 0 && days > -10;
+    const next = nextTrip(now, saved.trip), days = next ? daysBetween(now, next.start) : NaN, away = days <= 0;
+    const ahead = planAhead(now, saved), team = next?.team ? teamClass(now, next.start) : null;
+    const change = (to) => {
+      saved.trip = to;
+      keep();
+      draw("#home-trip h3");
+    };
+    const dates = next?.team ? "The team skis " + TEAM_TRIP.dates + ". " : "";
     return h(
       "div",
       { class: "set-card", id: "home-trip" },
       h("h3", {
         tabIndex: -1,
-        text: days > 0 ? plural(days, "day") + " until you ski" : away ? "Have a great trip" : "Going skiing?",
+        text: days > 0
+          ? plural(days, "day") + (next?.team ? " until the ski trip" : " until you ski")
+          : away
+          ? "Have a great trip"
+          : "Going skiing?",
       }),
       h("p", {
-        text: days > 0
-          ? ahead.length > 1
-            ? "Here's what to do and when. If you miss one, the plan moves it for you."
-            : "It's too close to train hard now. Stretch, sleep and arrive with fresh legs."
+        text: days > PLAN_DAYS
+          ? dates + (team ? "Until your own plan starts" : "Your plan starts") + " " + dayText(ahead[0].on) +
+            (team ? ", everyone does the same class each week." : ". You can do any ski class before then too.")
+          : days > 0
+          ? dates +
+            (ahead.length > 1
+              ? "Here's what to do and when. If you miss one, the plan moves it for you."
+              : "It's too close to train hard now. Stretch, sleep and arrive with fresh legs.")
           : away
           ? "Do Après in the evening, and stop for the day while your legs still feel good."
           : "Say when you ski and get a plan that builds up to it. Every class helps your water polo too.",
@@ -114,19 +105,24 @@ export function studio(
         "First day of skiing",
         h("input", {
           type: "date",
-          value: saved.trip,
+          value: next?.start || "",
           min: now,
-          onchange: (e) => {
-            saved.trip = e.currentTarget.value;
-            keep();
-            draw("#home-trip h3");
-          },
+          onchange: (e) => change(e.currentTarget.value === TEAM_TRIP.start ? "" : e.currentTarget.value),
         }),
       ),
-      ahead.length
+      next?.team
+        ? h("button", { class: "btn sm", text: "I'm not going", onclick: () => change("none") })
+        : nextTrip(now, "")
+        ? h("button", { class: "btn sm", text: "Use the team trip, " + TEAM_TRIP.dates, onclick: () => change("") })
+        : null,
+      team
+        ? h("div", { class: "play-list" }, card(team, "This week's class"))
+        : ahead.length
         ? h("div", { class: "play-list" }, ahead.slice(0, 3).map((p) => card(classById(p.id), dayText(p.on))))
         : null,
-      ahead.length > 3 ? h("p", { class: "muted", text: "Then " + (ahead.length - 3) + " more before you go." }) : null,
+      !team && ahead.length > 3
+        ? h("p", { class: "muted", text: "Then " + (ahead.length - 3) + " more before you go." })
+        : null,
     );
   }
 
@@ -223,8 +219,8 @@ export function studio(
             onclick: (e) =>
               share(
                 e.currentTarget,
-                "Do " + c.name + " with me? It's a " + classMinutes(c) +
-                  "-minute class in Tsunami's app, under Classes.",
+                "Do " + c.name + " with me? It's a " + classMinutes(c) + "-minute class in Tsunami's app.",
+                c.id,
               ),
           }),
         )

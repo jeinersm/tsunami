@@ -3,14 +3,21 @@
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
 import { ask, featureOn, isStaff, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { add, F, h, ms, pacificDate, range } from "./view-helpers.js?v=__BUILD__";
+import { add, F, h, ms, pacificDate, range, tm } from "./view-helpers.js?v=__BUILD__";
 
 const KINDS = { social: "Social", fundraiser: "Fundraiser", volunteer: "Volunteering", meeting: "Meeting" };
+
+const isSki = (event) => /\bski\b/i.test(event.title);
+/** home-today.js, loaded only when there's a ski trip. @type {any} */
+let atHome = null;
 
 // Null while the feature is off.
 export async function readEvents() {
   try {
-    return await rpc("club_events_feed");
+    const events = await rpc("club_events_feed");
+    // The page works without it, so a failed load only leaves that part out.
+    if (events?.some(isSki)) atHome ??= await import("./home-today.js?v=__BUILD__").catch(() => null);
+    return events;
   } catch (e) {
     if (/are off/.test(e.message)) return null;
     throw e;
@@ -22,6 +29,8 @@ let editor = null;
 addEventListener("hashchange", () => {
   editor = null;
 });
+/** A trip runs longer than a day, so it shows and asks for its last day. */
+const longTrip = (e) => !!e.starts_at && ms(e.ends_at) - ms(e.starts_at) > 864e5;
 const field = (label, input) => h("label", { class: "f" }, label, input);
 
 async function openForm(event, act, redraw) {
@@ -35,6 +44,7 @@ async function openForm(event, act, redraw) {
     Object.entries(KINDS).map(([value, text]) => h("option", { value, text, selected: value === event.kind })),
   );
   const day = input("date", event.starts_at && pacificDate(ms(event.starts_at)), { required: true });
+  const last = input("date", longTrip(event) ? pacificDate(ms(event.ends_at)) : "");
   const from = input("time", clock(event.starts_at), { required: true });
   const to = input("time", clock(event.ends_at), { required: true });
   const place = input("text", event.place, { maxLength: 200 });
@@ -64,8 +74,8 @@ async function openForm(event, act, redraw) {
       onsubmit: (e) => {
         e.preventDefault();
         const start = pacificToUtc(day.value, from.value);
-        let end = pacificToUtc(day.value, to.value);
-        if (end <= start) end += 864e5; // past midnight
+        let end = pacificToUtc(last.value || day.value, to.value);
+        if (end <= start && !last.value) end += 864e5; // past midnight
         act(async () => {
           await rpc("coach_save_club_event", {
             p_id: event.id || null,
@@ -90,6 +100,7 @@ async function openForm(event, act, redraw) {
     field("Event name", title),
     field("What kind", kind),
     field("Date", day),
+    field("Last day (optional, for a trip)", last),
     h("div", { class: "grid2" }, field("Start", from), field("End", to)),
     field("Place (optional)", place),
     field("Details (optional)", details),
@@ -176,6 +187,12 @@ function whoIsGoing(event) {
   return event.count + (mine ? " going, you included. " : " going. ") + whyNoNames();
 }
 
+/** @type {Intl.DateTimeFormatOptions} */
+const LONG_DAY = { weekday: "long", month: "long", day: "numeric" };
+const dayAt = (at) => F(at, LONG_DAY) + " at " + tm(at);
+/** A ski trip's event says how to get ready for it, with the ski classes from Train at home. */
+const skiBlock = (event) =>
+  isSki(event) && atHome ? atHome.trainTogether(pacificDate(Date.now()), pacificDate(ms(event.starts_at))) : null;
 function eventPanel(event, act, redraw) {
   const going = event.my_guests != null, over = ms(event.ends_at) <= S.now, open = !event.cancelled && !over;
   const answer = (yes, guests, said) =>
@@ -194,7 +211,9 @@ function eventPanel(event, act, redraw) {
       }),
     ),
     h("p", {
-      text: F(times.start, { weekday: "long", month: "long", day: "numeric" }) + " · " + range(times) +
+      text: (longTrip(event)
+        ? dayAt(times.start) + " to " + dayAt(times.end)
+        : F(times.start, LONG_DAY) + " · " + range(times)) +
         (event.place ? " · " + event.place : ""),
     }),
     event.details ? h("p", { text: event.details }) : null,
@@ -228,6 +247,7 @@ function eventPanel(event, act, redraw) {
           : null,
       )
       : null,
+    open ? skiBlock(event) : null,
     event.shifts.length
       ? [
         h("h4", { text: "Volunteer shifts" }),
@@ -247,7 +267,7 @@ function eventPanel(event, act, redraw) {
         h("button", {
           class: "btn sm ghost",
           text: "Cancel event",
-          "aria-label": "Cancel " + event.title,
+          "aria-label": "Cancel event: " + event.title,
           onclick: async () => {
             if (
               await ask(
