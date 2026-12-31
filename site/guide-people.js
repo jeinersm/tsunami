@@ -112,7 +112,9 @@ function stage(paint) {
     next = took > 12 && !busy ? now + took * 2 : 0; // a slow phone gets time for everything else
   };
   const wake = () => {
-    if (!drawing) timer ||= requestAnimationFrame(tick);
+    if (drawing) return;
+    next = 0; // something changed, so a slow phone draws it right away too
+    timer ||= requestAnimationFrame(tick);
   };
   // It starts once it's on the page.
   new ResizeObserver(wake).observe(root);
