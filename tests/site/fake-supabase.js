@@ -109,6 +109,9 @@
         filters: this.filters.map((f) => f.col),
         row: this.row ? Object.keys(this.row) : [],
       });
+      if (this.kind !== "select" && F.writeErrors?.[this.t]) {
+        return { data: null, error: { message: F.writeErrors[this.t] } };
+      }
       const data = this.t === "agreement_status" ? agreementStatus() : (F.tables[this.t] = F.tables[this.t] || []);
       if (this.kind === "insert") {
         data.push({ id: "new-" + data.length, ...this.row });

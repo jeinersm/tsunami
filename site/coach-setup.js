@@ -27,8 +27,8 @@ export async function readCoachSetup(current, {
     readTiers(),
     readAgreements(),
     rpc("my_pack").catch(() => null),
-    rpc("coach_discount_codes").catch(() => []),
-    rpc("coach_staff_invites").catch(() => []),
+    rpc("coach_discount_codes"),
+    rpc("coach_staff_invites"),
     rpc("coach_team_chat_link"),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
@@ -127,8 +127,10 @@ function showAgain(el) {
 }
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
+  /** What was typed in the smaller panels and isn't saved yet, by panel. @type {Record<string, any>} */
+  const typed = {};
   const { tiersPanel, plansPanel, codesAdminPanel } = createSetupPlans({ act, ask, modal, now });
-  const { agreementsAdminPanel, venuesPanel, coachesPanel } = createSetupClub({ act, modal, pname });
+  const { agreementsAdminPanel, venuesPanel, coachesPanel } = createSetupClub({ act, modal, pname, typed });
   let draft = null;
   let section = "Prices and booking";
   let query = "";
@@ -137,6 +139,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   function clearDraft() {
     draft = null;
     query = "";
+    Object.keys(typed).forEach((panel) => delete typed[panel]);
   }
 
   function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites, chatLink }) {
@@ -151,11 +154,11 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         blockedPanel(settings),
         safetyPanel(settings),
         agreementsAdminPanel(agreements, settings),
-        featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
+        featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act, typed)) : null,
         later((m) => m.comebackPractice(settings, act)),
         featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       ]],
-      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans), drawChat(chatLink, act)]],
+      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans), drawChat(chatLink, act, typed)]],
       ["Pools and staff", [venuesPanel(venues), coachesPanel(profiles, staffInvites)]],
     ];
     // Hidden sections stay on the page, so switching between them keeps what an admin has typed.
@@ -438,7 +441,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   }
   // The report form, the financial aid address and the drop-in limit: what the Safety and money switches use.
   function safetyPanel(settings) {
-    const v = {
+    const v = typed.safety ?? {
       url: settings.incident_report_url || "",
       email: settings.financial_aid_email || "",
       limit: String(settings.new_player_dropins ?? 3),
@@ -454,6 +457,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           value: v[key],
           oninput: (e) => {
             v[key] = e.target.value;
+            typed.safety = v;
           },
           ...attrs,
         }),
@@ -494,7 +498,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           class: "btn",
           text: "Save safety settings",
           onclick: () =>
-            act(() => {
+            act(async () => {
               const url = v.url.trim(), email = v.email.trim(), limit = Math.round(+v.limit);
               if (url && !/^https:\/\/\S+$/i.test(url)) {
                 throw fieldError("Use a link that starts with https://.", "s_incident_url");
@@ -504,7 +508,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
               }
               if (!(limit >= 1 && limit <= 50)) throw fieldError("Enter a limit from 1 to 50.", "s_dropins");
               if (!v.from) throw fieldError("Choose a day.", "s_new_from");
-              return q(
+              await q(
                 sb.from("settings").update({
                   incident_report_url: url || null,
                   financial_aid_email: email || null,
@@ -512,6 +516,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   new_player_from: v.from,
                 }).eq("id", 1),
               );
+              delete typed.safety;
             }, "Saved."),
         }),
       ),

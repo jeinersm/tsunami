@@ -242,11 +242,23 @@ export async function readCards(act, render, settings) {
   return cards;
 }
 
-// Setup, for admins: how long and how often members may pause.
-export function pauseLimits(settings, act) {
-  const number = (value, max) => h("input", { type: "number", min: 1, max, step: 1, value });
-  const min = number(settings.self_pause_min_days ?? 14, 180), max = number(settings.self_pause_max_days ?? 60, 180);
-  const times = number(settings.self_pause_per_year ?? 2, 12);
+// Setup, for admins: how long and how often members may pause. What was typed is kept if saving it fails.
+export function pauseLimits(settings, act, typed) {
+  const v = typed.pauses ??= {};
+  const number = (key, saved, max) =>
+    h("input", {
+      type: "number",
+      min: 1,
+      max,
+      step: 1,
+      value: v[key] ?? saved,
+      oninput: (e) => {
+        v[key] = e.target.value;
+      },
+    });
+  const min = number("min", settings.self_pause_min_days ?? 14, 180);
+  const max = number("max", settings.self_pause_max_days ?? 60, 180);
+  const times = number("times", settings.self_pause_per_year ?? 2, 12);
   return h(
     "section",
     { class: "panel", id: "pause-limits" },
@@ -264,15 +276,14 @@ export function pauseLimits(settings, act) {
         class: "btn",
         text: "Save pause limits",
         onclick: () =>
-          act(
-            () =>
-              rpc("coach_set_pause_limits", {
-                p_min: min.valueAsNumber || null,
-                p_max: max.valueAsNumber || null,
-                p_per_year: times.valueAsNumber || null,
-              }),
-            "Pause limits saved.",
-          ),
+          act(async () => {
+            await rpc("coach_set_pause_limits", {
+              p_min: min.valueAsNumber || null,
+              p_max: max.valueAsNumber || null,
+              p_per_year: times.valueAsNumber || null,
+            });
+            delete typed.pauses;
+          }, "Pause limits saved."),
       }),
     ),
   );

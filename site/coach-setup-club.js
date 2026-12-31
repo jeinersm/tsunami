@@ -15,9 +15,9 @@ const AGREEMENT_KINDS = [
   ["team_culture_pledge", "Team culture pledge"],
 ];
 
-export function createSetupClub({ act, modal, pname }) {
+export function createSetupClub({ act, modal, pname, typed }) {
   function agreementsAdminPanel(agreements, settings) {
-    let payFrom = settings.payment_agreement_all_from || "";
+    let payFrom = typed.payFrom ?? settings.payment_agreement_all_from ?? "";
     const form = (kind, a, fix) => {
       const usaw = kind === "usa_water_polo";
       const statements = (a && a.statements) || [], trial = (a && a.trial_statements) || [];
@@ -148,20 +148,21 @@ export function createSetupClub({ act, modal, pname }) {
           h("button", {
             class: "btn primary",
             text: fix ? "Save" : "Publish",
+            // It closes once saved, so a refused save keeps the text.
             onclick: () => {
-              close();
               act(
-                () => (fix
-                  ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
-                  : rpc("coach_publish_agreement", {
-                    p_kind: kind,
-                    p_title: v.title,
-                    p_body: v.body,
-                    p_url: v.url,
-                    p_statements: lines(v.statements),
-                    p_trial_statements: usaw ? lines(v.trial) : [],
-                    p_ask_again: v.askAgain,
-                  })),
+                () =>
+                  (fix
+                    ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
+                    : rpc("coach_publish_agreement", {
+                      p_kind: kind,
+                      p_title: v.title,
+                      p_body: v.body,
+                      p_url: v.url,
+                      p_statements: lines(v.statements),
+                      p_trial_statements: usaw ? lines(v.trial) : [],
+                      p_ask_again: v.askAgain,
+                    })).then(close),
                 fix
                   ? "Saved."
                   : !requiredAgreement({ kind })
@@ -238,7 +239,7 @@ export function createSetupClub({ act, modal, pname }) {
           type: "date",
           value: payFrom,
           oninput: (e) => {
-            payFrom = e.target.value;
+            payFrom = typed.payFrom = e.target.value;
           },
         }),
       ),
@@ -253,10 +254,10 @@ export function createSetupClub({ act, modal, pname }) {
           class: "btn",
           text: "Save payment agreement day",
           onclick: () =>
-            act(
-              () => q(sb.from("settings").update({ payment_agreement_all_from: payFrom || null }).eq("id", 1)),
-              "Saved.",
-            ),
+            act(async () => {
+              await q(sb.from("settings").update({ payment_agreement_all_from: payFrom || null }).eq("id", 1));
+              delete typed.payFrom;
+            }, "Saved."),
         }),
       ),
     );
@@ -439,9 +440,8 @@ export function createSetupClub({ act, modal, pname }) {
             class: "btn primary",
             text: "Save",
             onclick: () => {
-              close();
               act(
-                () => q(ve ? sb.from("venues").update(v).eq("id", ve.id) : sb.from("venues").insert(v)),
+                () => q(ve ? sb.from("venues").update(v).eq("id", ve.id) : sb.from("venues").insert(v)).then(close),
                 "Pool saved.",
               );
             },

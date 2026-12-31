@@ -17,7 +17,7 @@ const SCENARIOS = {
   "club": 100,
   "members": 10,
   "payments": 30,
-  "setup": 12,
+  "setup": 30,
   "accounts-from-teamup": 25,
   "usa-water-polo-status": 35,
   "teamup-import": 8,
