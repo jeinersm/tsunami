@@ -15,36 +15,33 @@ export function showHello(app, above, act) {
   if (document.getElementById("hello")) return;
   const revision = sessionRevision, host = h("section", { class: "panel", id: "hello" });
   fill(app, ...above, h("a", { href: "#practices", class: "link", text: "← Practices" }), host);
-  const socials = (note) =>
+  const socials = (note) => [
+    h("h2", { id: "hello-socials", text: "Would you like to come to socials while you heal?" }),
     h(
       "div",
-      { id: "hello-socials" },
-      h("h2", { text: "Would you like to come to socials while you heal?" }),
-      h(
-        "div",
-        { class: "row wrap" },
-        [[true, "Yes, count me in"], [false, "Not right now"]].map(([yes, text]) =>
-          h("button", {
-            class: "btn" + (yes === note.socials ? " primary" : ""),
-            text,
-            "aria-pressed": String(yes === note.socials),
-            onclick: () =>
-              act(async () => {
-                await rpc("answer_socials", { p_yes: yes });
-                draw({ ...note, socials: yes });
-              }, "Answer sent."),
-          })
-        ),
+      { class: "row wrap" },
+      [[true, "Yes, count me in"], [false, "Not right now"]].map(([yes, text]) =>
+        h("button", {
+          class: "btn" + (yes === note.socials ? " primary" : ""),
+          text,
+          "aria-pressed": String(yes === note.socials),
+          onclick: () =>
+            act(async () => {
+              await rpc("answer_socials", { p_yes: yes });
+              draw({ ...note, socials: yes });
+            }, "Answer sent."),
+        })
       ),
-      note.socials
-        ? h(
-          "p",
-          {},
-          "We'd love to see you out of the water too. ",
-          featureOn("club_events") ? h("a", { href: "#events", text: "See club events" }) : null,
-        )
-        : null,
-    );
+    ),
+    note.socials
+      ? h(
+        "p",
+        {},
+        "We'd love to see you out of the water too. ",
+        featureOn("club_events") ? h("a", { href: "#events", text: "See club events" }) : null,
+      )
+      : null,
+  ];
   const draw = (note) => {
     if (!note) {
       return fill(

@@ -263,7 +263,9 @@
     },
     my_profile: () => {
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      return me ? { member_status: "active", legal_name: null, emergency_note: null, ...me } : null;
+      return me
+        ? { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me }
+        : null;
     },
     confirm_my_profile: (a) => {
       const missing = [];
@@ -276,7 +278,7 @@
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -291,7 +293,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],

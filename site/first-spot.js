@@ -5,7 +5,7 @@
 import { label, modal, S } from "./app-state.js?v=__BUILD__";
 import { claim } from "./booking.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { h, whenText } from "./view-helpers.js?v=__BUILD__";
+import { F, h, range } from "./view-helpers.js?v=__BUILD__";
 
 const FIELDS = /** @type {const} */ ([
   ["first_name", "First name", "text", "given-name"],
@@ -41,7 +41,9 @@ export function firstSpotForm(p) {
   );
   const close = modal([
     h("h3", { text: "Hold your first spot" }),
-    h("p", { text: label(p) + ", " + whenText(p) }),
+    h("p", {
+      text: label(p) + ", " + F(p.start, { weekday: "long", month: "long", day: "numeric" }) + ", " + range(p),
+    }),
     h("div", { class: "grid2" }, first, last),
     phone,
     contact,

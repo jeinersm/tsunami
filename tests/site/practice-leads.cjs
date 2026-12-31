@@ -76,6 +76,8 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     contacted_on: null,
     contacted_by: null,
     no_contact: false,
+    answer: null,
+    wants_socials: null,
   });
   const radar = [
     person("r-1", "Remy Regular", "regular", 40),
@@ -110,13 +112,14 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "check-in radar: the others see who wrote to someone and when",
   );
   await t.p.evaluate(() => {
-    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").answer = "soon";
+    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").answer = "injured";
+    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").wants_socials = true;
   });
   await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" }).click();
   await t.p.getByText("Nico Newcomer is marked as contacted.").waitFor();
   ok(
-    /Answered: Coming back soon/.test(await quiet.innerText()),
-    "check-in radar: coaches see what the player answered",
+    /Answered: Injured, but misses the team · Would like to come to socials/.test(await quiet.innerText()),
+    "check-in radar: coaches see what the player answered, and that they'd like to come to socials",
   );
   await quiet.getByText("Newcomers already contacted (1)").click();
   await quiet.getByRole("button", { name: "Undo contacted: Nico Newcomer" }).click();
