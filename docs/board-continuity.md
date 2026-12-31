@@ -5,7 +5,8 @@ holds no passwords, API keys, or personal names. Keep credentials and recovery c
 manager.
 
 The goal is simple: if the volunteer who built or maintains the app steps back, the club can keep practices running,
-export every record, and hand operations to a new volunteer without using a terminal or writing code.
+export every record, and hand operations to a new volunteer without using a terminal or writing code. The new volunteer
+starts with the [maintainer guide](maintainer-guide.md).
 
 ## 1. Club-Owned Accounts Checklist
 
@@ -14,7 +15,7 @@ with at least **two active board officers** having admin/owner access:
 
 | Service | What it runs | Minimum board access |
 |---|---|---|
-| **GitHub** (`jeinersm/tsunami`) | App source code, automated tests, and nightly backups | 2 owners (or org owners) |
+| **GitHub** (`jeinersm/tsunami`) | App source code, automated tests, and nightly backups | 2 owners. A repository in one person's account can only have one, so this needs a GitHub organization |
 | **Supabase** | Database (members, rosters, payments, plays) and Edge Functions | 2 organization owners |
 | **Cloudflare** (`sf-tsunami-signup`, `app.tsunamipolo.org`) | Website hosting and DNS | 2 super admins |
 | **Stripe** | Drop-in, membership, and tournament payments + bank payouts | Treasurer + 1 officer (Owner) |

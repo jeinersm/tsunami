@@ -6,7 +6,8 @@ Thank you for your interest in contributing. This repository powers the practice
 
 Read these short docs first so your change fits the existing architecture:
 
-- [README.md](README.md) — project overview and setup
+- [docs/maintainer-guide.md](docs/maintainer-guide.md): setting up your computer, and your first change from start to finish
+- [docs/how-to-change.md](docs/how-to-change.md): the steps for common changes, and [docs/code-map.md](docs/code-map.md): which file does what
 - [docs/architecture.md](docs/architecture.md) — how the static site, Edge Functions, and Postgres database fit together
 - [docs/business-rules.md](docs/business-rules.md) — signup, waitlist, membership, and refund rules
 - [docs/testing.md](docs/testing.md) — local test suites and CI checks
@@ -23,7 +24,7 @@ For larger changes, open an issue first to align on scope before writing code.
 
 ## Running checks locally
 
-The local test suites use Postgres, Deno 2, Python 3, and Node with Playwright (no live Supabase or Stripe account required):
+The local test suites use Postgres 17, Deno 2, Python 3, and Node with Playwright (no live Supabase or Stripe account required):
 
 ```bash
 # Fast static checks (formatting, lint, type-check, migration order, pinned actions, SQL line lengths, palette)
@@ -51,7 +52,8 @@ node tests/site/smoke.cjs
 
 1. Branch off `main` and keep pull requests focused on one change.
 2. Run `deno fmt` and `deno task preflight` before pushing.
-3. Fill out the pull request checklist and wait for CI checks to pass.
+3. Fill out the pull request checklist and wait for CI checks to pass. [When a check fails](docs/testing.md#when-a-check-fails) says what each one usually means.
+4. Merging puts the change live. See [How a change reaches players](docs/maintainer-guide.md#how-a-change-reaches-players).
 
 ## Community
 
