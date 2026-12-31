@@ -137,6 +137,17 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
+- **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
+  and choose the awards and the last day; in January it is for the season that just ended. Players who have been to a
+  practice can vote, once for each award and not for themselves, and only for players who said yes. An award needs 2
+  votes for the same player, and a tie goes to everyone in it. The app shows no one the votes: coaches see how many
+  people voted, then the winners once voting ends. A coach shares the awards they choose, which deletes the votes. A
+  winner can take their name off at any time.
+- **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,
+  write down what deserves an award, with an award name if they have one, up to 30 notes a year. Admins can read and
+  remove the year's notes at any time (James, Dec 30), and coaches from December 1 through January 31, Pacific time.
+  Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
+  notes after January 31, and closing an account deletes the notes that person wrote.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
@@ -289,6 +300,20 @@ Migration from TeamUp
 - Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
   the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
+- Questions, comments and concerns (`member_feedback`, off until an admin turns it on; James, Dec 30; built in 20270105012000): signed-in members write
+  to the board (admins). It replaces the club's Google Form and, like it, leaves the name off unless the sender adds it.
+  Without a name, `member_feedback` has no account and only the day it was sent. Anyone with access to the database
+  itself, or to Supabase's request logs, is outside this promise.
+  - A concern can be kept from particular admins. They don't get it, a count or a log line; the admins who do get it see
+    who it was kept from. At least one admin has to be able to read it. Only
+    people who have been to a practice, or whom `settings.roster_names` lets see everyone, get the admins' names to choose
+    from. Anyone else is told the whole board reads it. Someone made an admin later can read it.
+  - Marking one done or not done isn't in the activity log, because every admin reads that log.
+  - Limits: 10 a day from one person with their name. A message without a name uses up a pass, given when the form opens,
+    20 a day for each account. `feedback_passes` doesn't say whose a pass is. `feedback_openings` counts who opened the
+    form that day, whether or not they sent anything, and is cleared the next night.
+  - A message is deleted two years after it was marked done. Closing an account takes the name off.
+  - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a

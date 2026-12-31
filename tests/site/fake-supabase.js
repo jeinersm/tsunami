@@ -832,6 +832,58 @@
     },
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
+    superlatives_feed: () => F.superlatives || { phase: "none", can_vote: true },
+    set_superlatives_running: ({ p_in }) => {
+      F.superlatives.in = p_in;
+      return null;
+    },
+    vote_superlative: ({ p_award, p_choice }) => {
+      F.superlatives.awards.find((a) => a.id === p_award).my_vote = p_choice;
+      return null;
+    },
+    staff_save_superlatives: (a) => {
+      (F.log = F.log || []).push(["superlatives", a]);
+      if (a.p_titles.length > 12) return { error: { message: "Add between 1 and 12 awards." } };
+      F.superlatives = {
+        phase: "open",
+        can_vote: true,
+        in: false,
+        season: 2026,
+        players: [],
+        voters: 0,
+        closes_at: new Date(Date.parse(a.p_last_day) + 32 * 36e5).toISOString(),
+        awards: a.p_titles.map((title, i) => ({ id: "aw-" + i, title, my_vote: null, winners: null })),
+      };
+      return null;
+    },
+    staff_end_superlatives: () => {
+      F.superlatives.phase = "closed";
+      return null;
+    },
+    staff_share_superlatives: ({ p_awards }) => {
+      const awards = F.superlatives.awards.filter((a) => p_awards.includes(a.id));
+      F.superlatives = { ...F.superlatives, phase: "shared", shared_at: new Date().toISOString(), awards };
+      return null;
+    },
+    staff_remove_superlatives: () => {
+      F.superlatives = null;
+      return null;
+    },
+    award_jar_feed: () => F.awardJar || { reading: null, can_add: true, mine: [], seasons: null },
+    add_award_note: ({ p_note, p_title }) => {
+      if (p_note === "Too much") return { error: { message: "You have 30 notes in the jar." } };
+      F.awardJar.mine.unshift({ id: "n-new", note: p_note, title: p_title || null });
+      return null;
+    },
+    remove_award_note: ({ p_id }) => {
+      const without = (list) => list.filter((n) => n.id !== p_id);
+      F.awardJar = {
+        ...F.awardJar,
+        mine: without(F.awardJar.mine),
+        seasons: F.awardJar.seasons?.map((s) => ({ ...s, notes: without(s.notes) })),
+      };
+      return null;
+    },
     my_volunteering: () => F.volunteering,
     set_my_abc_certificate: (a) => {
       F.volunteering.abc_cert_expires = a.p_expires;
@@ -1004,6 +1056,19 @@
     }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    feedback_readers: () => F.feedbackReaders || [],
+    feedback_pass: () => "aaaaaaaa-0000-4000-8000-0000000000ff",
+    send_feedback: (a) => {
+      (F.log = F.log || []).push(["feedback", a]);
+      return null;
+    },
+    admin_feedback: () => F.feedback || [],
+    admin_set_feedback_done: (a) => {
+      const f = F.feedback.find((x) => x.id === a.p_id);
+      f.done_on = a.p_done ? "2026-12-12" : null;
+      f.done_by_name = a.p_done ? "Test Coach" : null;
+      return null;
+    },
     coach_app_errors: () => F.appErrors || [],
     report_app_error: () => !F.reportsFull,
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
