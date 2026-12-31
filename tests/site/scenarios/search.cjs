@@ -176,10 +176,13 @@ async function testSearch({ browser, base }) {
     await look(t, typed);
     await results(t).filter({ has: t.p.getByText(title, { exact: true }) }).first().click();
     await arrived(t).waitFor();
-    // The page opens, then scrolls to what was found.
+    // The page opens, then scrolls to what was found. It can draw once more and scroll again, so look it up each time.
     const inView = await t.p.waitForFunction(
-      (el) => el.getBoundingClientRect().top < innerHeight && !!el.offsetParent,
-      await arrived(t).elementHandle(),
+      () => {
+        const el = document.querySelector(".found");
+        return el instanceof HTMLElement && el.getBoundingClientRect().top < innerHeight && !!el.offsetParent;
+      },
+      null,
       { timeout: 5000 },
     ).then(() => true, () => false);
     ok(
