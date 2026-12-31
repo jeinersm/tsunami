@@ -271,6 +271,7 @@ insert into arg_values values ('p_user', array[:'QUILLON']), ('p_player', array[
   ('p_id', array[nullif(:'letter', '')]),
   ('p_credit', array[(select id from public.credits where user_id = :'QUILLON' limit 1)::text]),
   ('p_query', array['quillon', 'marisol', 'player@nc']), ('p_role', array['field']),
+  ('p_typed', array['ada']), ('p_first', array['Ada']), ('p_last', array['Lovelace']),
   ('p_year', array[extract(year from :'today'::date)::text]), ('p_kind', array['pack']),
   ('p_ref', array[:'PACK']), ('p_before', array[null]), ('p_limit', array['200']),
   ('p_sensitive', array['false', 'true']), ('p_days', array['60']),
