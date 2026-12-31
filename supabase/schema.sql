@@ -1728,7 +1728,8 @@ begin
     'members', coalesce((
       select jsonb_agg(x.card order by x.place, x.added_at, x.id) from (
         select b.place, b.added_at, b.user_id as id, jsonb_build_object('id', b.user_id,
-          'name', public.feedback_name(b.user_id), 'role', b.role, 'email', b.email, 'photo_at', f.photo_at,
+          'name', public.feedback_name(b.user_id), 'role', b.role, 'email', b.email,
+          'photo_at', case when b.show_photo then f.photo_at end,
           'pronouns', case when b.show_pronouns and coalesce(btrim(p.pronouns), '') not in ('', 'Prefer not to answer')
             then p.pronouns end)
           -- For the form: whoever can change the card also needs to know what is chosen.
@@ -1834,7 +1835,8 @@ CREATE FUNCTION public.board_photo(p_user uuid) RETURNS text
     AS $$
   select translate(encode(f.photo, 'base64'), E'\n', '') from public.profile_photos f
   where auth.uid() is not null and f.user_id = p_user and (p_user = auth.uid()
-    or (public.can_see_board() and exists (select 1 from public.board_members b where b.user_id = p_user)))
+    or (public.can_see_board() and exists (select 1 from public.board_members b
+      where b.user_id = p_user and b.show_photo)))
 $$;
 
 --
@@ -9768,7 +9770,7 @@ begin
   delete from public.board_invites i where i.join_email = lower(btrim(p_email)) returning * into inv;
   if not found then return false; end if;
   insert into public.board_members (user_id, role, place, email) values (p_user, inv.role, inv.place, inv.email)
-    on conflict (user_id) do nothing;
+    on conflict (user_id) do update set email = coalesce(board_members.email, excluded.email);
   perform public.log_action(inv.added_by, 'board_page', p_user, null,
     public.person_name(p_user) || ' joined, and their Meet the board card connected to their account');
   return true;
@@ -13726,16 +13728,19 @@ begin
   access := public.roster_access();
   board := public.can_see_board();
   return query
-    select p.id, p.avatar, translate(encode(f.thumb, 'base64'), E'\n', ''), f.photo_at
-    from public.profiles p left join public.profile_photos f on f.user_id = p.id
-    where p.id = any(p_users) and p.closed_at is null and (p.avatar is not null or f.thumb is not null)
-      and (p.id = me or access = 'staff'
-        or (board and exists (select 1 from public.board_members b where b.user_id = p.id))
+    select x.id, x.avatar, case when x.named or b.show_photo then translate(encode(f.thumb, 'base64'), E'\n', '') end,
+      case when x.named or b.show_photo then f.photo_at end
+    from (select p.id, p.avatar, (p.id = me or access = 'staff'
         or p.id in (select r.user_id from public.practice_roster r where r.user_id = any(p_users))
         or exists (select 1 from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
           where tp.user_id = p.id and tp.status = 'spot' and t.ends_on >= public.pacific_today()
             and (access = 'all' or (access = 'going' and exists (select 1 from public.tournament_players mine
-              where mine.tournament_id = t.id and mine.user_id = me and mine.status = 'spot')))));
+              where mine.tournament_id = t.id and mine.user_id = me and mine.status = 'spot'))))) as named
+      from public.profiles p where p.id = any(p_users) and p.closed_at is null) x
+    left join public.board_members b on b.user_id = x.id and board
+    left join public.profile_photos f on f.user_id = x.id
+    where (x.named and (x.avatar is not null or f.thumb is not null))
+      or (b.user_id is not null and (x.avatar is not null or (b.show_photo and f.thumb is not null)));
 end;
 $$;
 
@@ -16663,6 +16668,7 @@ begin
   insert into public.profile_photos as f (user_id, photo, thumb, added_by) values (p_user, picture, small, auth.uid())
     on conflict (user_id) do update set photo = excluded.photo, thumb = excluded.thumb,
       added_by = excluded.added_by, photo_at = clock_timestamp();
+  update public.board_members b set show_photo = true where b.user_id = p_user;
 end;
 $$;
 
@@ -18594,7 +18600,7 @@ begin
       'created_at', n.created_at
     ) order by (pins and n.pinned) desc, n.created_at desc, n.id desc)
     from public.team_news n
-    where n.expires_on >= today and (staff or n.starts_on is null or n.starts_on <= today)
+    where not n.newsletter and n.expires_on >= today and (staff or n.starts_on is null or n.starts_on <= today)
   ), '[]'::jsonb);
 end;
 $$;
@@ -19769,10 +19775,10 @@ begin
   select * into f from public.profiles where id = p_user;
   if f.id is null or f.role <> 'player' then return '{}'; end if;
   is_new := public.new_to_practice(p_user);
-  if not is_new and f.first_spot_at is null then return '{}'; end if;
   -- A held spot can count as a practice before anyone checked them in, so the membership date is asked until they are.
   swam := not is_new and exists (select 1 from public.signups s
     where s.user_id = p_user and s.checked_in_at is not null);
+  if not is_new and (swam or f.first_spot_at is null) then return '{}'; end if;
   missing := public.profile_missing(p_user);
   return array_remove(array[
     case when public.is_under_18(p_user) then 'age' end,
@@ -19781,7 +19787,7 @@ begin
     case when exists (select 1 from public.current_agreements a where a.kind = 'usa_water_polo'
         and not public.agreement_done(p_user, a.kind)) then 'usa_water_polo' end,
     case when exists (select 1 from unnest(missing) m where m like 'USA Water Polo%')
-        or not swam and f.usaw_expires < p_day then 'membership' end,
+        or f.usaw_expires < p_day then 'membership' end,
     case when f.profile_confirmed_at is null
         or exists (select 1 from unnest(missing) m where m not like 'USA Water Polo%') then 'details' end
   ], null);
@@ -21785,6 +21791,7 @@ CREATE TABLE public.board_members (
     email text,
     show_pronouns boolean DEFAULT false NOT NULL,
     added_at timestamp with time zone DEFAULT now() NOT NULL,
+    show_photo boolean DEFAULT false NOT NULL,
     CONSTRAINT board_members_email_check CHECK (((char_length(email) <= 200) AND (email ~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$'::text))),
     CONSTRAINT board_members_role_check CHECK (((char_length(btrim(role)) >= 1) AND (char_length(btrim(role)) <= 60)))
 );
@@ -21794,6 +21801,12 @@ CREATE TABLE public.board_members (
 --
 
 COMMENT ON TABLE public.board_members IS 'The Meet the board page. Names, pronouns and photos come from the account. All but the role show by choice.';
+
+--
+-- Name: COLUMN board_members.show_photo; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.board_members.show_photo IS 'Whether their photo shows on Meet the board. A photo saved while they are on the page turns it on.';
 
 --
 -- Name: board_summary_notes; Type: TABLE; Schema: public; Owner: -

@@ -32,6 +32,10 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
       /An admin will invite you to a practice.*You can book any practice while you wait/.test(await flat(card)),
     "new players: they join, and see the four steps and what they can do meanwhile",
   );
+  const roster = t.p.locator(".card .roster").first(), quiet = t.errors.length;
+  await t.p.getByRole("button", { name: /See roster/ }).first().click();
+  await roster.locator(".who").first().waitFor();
+  ok(t.errors.length === quiet, "new players: a roster opens below their waitlist card");
   await card.getByText("Your answers").click();
   await card.getByRole("button", { name: "Leave the waitlist" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Leave the waitlist" }).click();

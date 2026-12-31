@@ -86,7 +86,7 @@ Practices
   their name, phone number and emergency contact. Before they get in the water they need both agreements, their confirmed
   details and a USA Water Polo membership that covers the day (a trial counts). Until then nobody can check them in or add
   them as a walk-in, coaches and admins included. A second booking needs everything first. Nothing changes for players who
-  have been before. The app can't look up a membership, so it goes by the number and date the player gives.
+  have been before, and after their first check-in it doesn't ask again. The app can't look up a membership, so it goes by the number and date the player gives.
 - Asking the host (built in 20270106232000): a week after a new player's first practice, if they haven't been back, their
   host gets an email and answers on Practices. Admins see the answer in the new player waitlist.
 - Injured players (built in 20270106231000): someone who answers a check-in with "injured" is asked whether they'd like to
@@ -164,7 +164,7 @@ Migration from TeamUp
   news to Past team news, which anyone signed in can search. Whoever posts one can keep it out. The PDC and admins can
   hide one, show it again (`coach_keep_team_news`) or remove it for good. Nothing else deletes them. Announcements posted
   before this existed stay hidden, because they were written to disappear. The same page has the board's monthly
-  newsletters, which name many teammates, so only players who have been to a practice see those.
+  newsletters, which name many teammates, so only players who have been to a practice see those. A newsletter never shows in Team news.
   Their pictures (`news_pictures`) follow the same rule. They are kept in the database, so no web address opens one, and
   the PDC and admins can take one down (`coach_remove_news_picture`).
 - **Searching** (James, Dec 31 2026): every search forgives a typo. Past practice plans, Past team news and Setup also find
@@ -223,6 +223,8 @@ Migration from TeamUp
   member's name, as on rosters, and role. The photo, pronouns and email show only if that person chose to, or an admin
   confirms that they agreed (`check_board_card`). Pronouns come from their details, so a change there shows at once. While
   the switch is off, only admins and the people on the page see it. Blocked players and signed-out visitors never do.
+  - A photo someone already had for rosters doesn't show here until one is added while they're on the page
+    (`board_members.show_photo`).
   - Taking someone off the page deletes a photo an admin added for them. A photo they added themselves stays on their
     account.
   - Someone on the board also sees and edits their own card on their Account page.

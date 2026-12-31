@@ -194,6 +194,7 @@
 \i supabase/migrations/20270107060000_past_team_news.sql
 \i supabase/migrations/20270107070000_forgiving_name_search.sql
 \i supabase/migrations/20270107080000_check_in_retention.sql
+\i supabase/migrations/20270107090000_seventh_bug_hunt_fixes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
