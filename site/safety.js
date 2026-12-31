@@ -7,15 +7,25 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 const USAWP_URL = "https://usawaterpolo.org/safesport";
 const CENTER_URL = "https://uscenterforsafesport.org/report-a-concern/";
 const REPORTS = [
-  "Harassment or unsafe behavior",
-  "A team injury",
-  "Telling other people that someone is gay, trans or living with HIV without their permission",
-  "Using the wrong name or pronouns for someone on purpose",
+  "Harassment or discrimination of any kind",
+  "Unsafe behavior or an injury",
+  "Misgendering someone on purpose",
+  "Outing someone or sharing their HIV status",
 ];
-// Both are run by LGBTQ people. Their hours change, so the page links to them instead of listing them.
+// Names, numbers and hours as the city's Office of Transgender Initiatives lists them (read Dec 30, 2026).
+const CITY_URL = "https://www.sf.gov/information--tgnci-emergency-helplines";
 const LINES = [
-  ["Trans Lifeline", "+18775658860", "877-565-8860", "https://translifeline.org/hotline/"],
-  ["LGBT National Hotline", "+18888434564", "888-843-4564", "https://lgbthotline.org/"],
+  ["Trans Lifeline", "877-565-8860", "Peer support by and for trans people. Every day, 2 PM to 10 PM."],
+  [
+    "LGBTQ National Hotline",
+    "888-843-4564",
+    "LGBTQ peer support for all ages. Monday to Friday, 1 PM to 9 PM, and Saturday, 9 AM to 2 PM.",
+  ],
+  [
+    "Trevor Lifeline",
+    "866-488-7386",
+    "Crisis support and suicide prevention for LGBTQ young people. Any time, day or night. You can also text START to 678-678.",
+  ],
 ];
 const out = (href, text, cls = "btn") => h("a", { class: cls, href, target: "_blank", rel: "noopener", text });
 
@@ -68,27 +78,21 @@ function safetyView() {
       "section",
       { class: "panel", id: "support-lines" },
       h("h2", { text: "Talk to someone outside the club" }),
-      h("p", { text: "These phone lines are free and answered by LGBTQ people." }),
-      LINES.map(([name, tel, number, site]) =>
+      h("p", { text: "The city of San Francisco lists these LGBTQ-friendly hotlines." }),
+      LINES.map(([name, number, about]) =>
         h(
           "div",
           { class: "li" },
-          h("b", { text: name }),
-          h(
-            "div",
-            { class: "row" },
-            h("a", { class: "btn sm", href: "tel:" + tel, text: number, "aria-label": "Call " + name + ": " + number }),
-            h("a", {
-              class: "btn sm",
-              href: site,
-              target: "_blank",
-              rel: "noopener",
-              text: "See hours",
-              "aria-label": "See hours for " + name,
-            }),
-          ),
+          h("div", {}, h("b", { text: name }), h("small", { text: about })),
+          h("a", {
+            class: "btn sm",
+            href: "tel:+1" + number.replaceAll("-", ""),
+            text: number,
+            "aria-label": "Call " + name + ": " + number,
+          }),
         )
       ),
+      out(CITY_URL, "See the city's list", "link"),
     ),
   ];
 }

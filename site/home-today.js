@@ -42,7 +42,7 @@ export function planAhead(now, saved) {
   return skiPlan(from, trip.start, skied(saved).length);
 }
 
-/** What someone booked at the pool. @typedef {{ ahead?: { id: string, name: string, start: number, place: string },
+/** What someone booked at the pool. @typedef {{ ahead?: { id: string, name: string, start: number, place: string, event?: boolean },
  *   today?: boolean, yesterday?: boolean }} Pool */
 /** @typedef {{ lead: string, title: string, why: string, light: string, pic: string, to: string, go: string,
  *   cls?: string }} Pick */
@@ -67,11 +67,12 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
     return {
       lead: "Today",
       title: pool.ahead.name + " at " + tm(pool.ahead.start),
-      why: "At " + pool.ahead.place + ". That's your workout for today, so save your legs for it.",
+      why: "At " + pool.ahead.place +
+        (pool.ahead.event ? ". See you there." : ". That's your workout for today, so save your legs for it."),
       light: "blue",
       pic: "pool",
       to: "#practice-" + pool.ahead.id,
-      go: "See your practice",
+      go: pool.ahead.event ? "See the details" : "See your practice",
     };
   }
   const more = "If you want more", did = saved.log.filter((e) => e.on === now).at(-1);

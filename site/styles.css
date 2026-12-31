@@ -654,10 +654,13 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-btn{width:96px;min-height:50px;border-radius:var(--r-2);border:2px solid var(--wave);background:var(--card);color:var(--wave);font-weight:700;font-size:var(--fs-3);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
 .ci-btn.in{background:var(--good);border-color:var(--good);color:var(--solid-ink)}
 .ci-btn small{font-size:var(--fs-1);font-weight:500}
+.ci-btn:not(.in){position:relative} /* "Not sent yet" goes under the words without moving them */
+.ci-btn:not(.in) small{position:absolute;inset:auto 0 2px}
 .ci-btn:disabled{opacity:.45;cursor:not-allowed}
 .ci-more{grid-column:1/-1;display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-3);border-top:1px solid var(--line);padding-top:var(--sp-5)}
 .ci-more .medical{background:var(--bad-bg);color:var(--text);border-radius:var(--r-1);padding:var(--sp-4) var(--sp-5)}
 .ci-more .usaw-warn{background:var(--warn-bg);color:var(--warn);border-radius:var(--r-1);padding:var(--sp-3) var(--sp-5);font-weight:600}
+.ci-needs{grid-column:1/-1;margin:0;background:var(--bad-bg);color:var(--text);border-radius:var(--r-1);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-3)}
 .ci-more a{font-weight:700;white-space:nowrap}
 .ci-none{text-align:center;padding:var(--sp-6)}
 .ci-others{display:flex;flex-direction:column;gap:var(--sp-4)}
@@ -665,7 +668,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-others .ci-row{margin-top:var(--sp-4)}
 .ci-foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);background:var(--bg);padding:var(--sp-5) 0 calc(var(--sp-5) + env(safe-area-inset-bottom))}
 .ci-foot .btn{min-height:50px}
-.ci-foot .banner{grid-column:1/-1;margin:0}
+.ci-wait{grid-column:1/-1;margin:0;min-height:1.4em;font-size:var(--fs-1);font-weight:600;line-height:1.4;text-align:center}
 .btn.dark{background:var(--panel);border-color:var(--panel);color:var(--panel-text)}
 .ci-open{display:flex;align-items:center;gap:var(--sp-5)}
 /* Keep two and three teams in a single row. Four teams share two rows. */

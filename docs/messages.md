@@ -183,6 +183,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Offline emergency sheet cleared. _(coach-checkin.js)_
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - check-in… sent. _(coach-checkin.js)_
+- … isn't checked in. Check your connection and try again. _(coach-checkin.js)_
+- … still needs …. Check them in when you have a connection. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js, staff-view.js)_
@@ -196,6 +198,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
+- Couldn't open the form. Check your connection and try again. _(practice-card.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
 - Couldn't load your poster. Check your connection and try again. _(practices-view.js)_
 - Couldn't load your season. Check your connection and try again. _(practices-view.js)_
@@ -284,6 +287,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in (Complimentary). _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
+- You have a new link. Add it to your calendar. _(calendar-link.js)_
+- Your calendar link is off. _(calendar-link.js)_
+- Your calendar link will leave out the team's name. _(calendar-link.js)_
+- Your calendar link will show the team's name. _(calendar-link.js)_
+- Your link is ready. Now add it to your calendar. _(calendar-link.js)_
 - staff_mark_contacted… is marked as contacted.… is marked as not contacted. _(checkin-radar.js)_
 - staff_set_no_check_ins… won't be suggested again.… is back on the list. _(checkin-radar.js)_
 - Positions saved. _(coach-checkin.js)_
@@ -379,7 +387,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
-- Answer sent. _(hello.js)_
+- Answer sent. _(hello.js, new-players.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -478,6 +486,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift removed. _(volunteers.js)_
 - Invited …. They see it next time they open the app. _(walk-in.js)_
 - Link copied. Send it to the visitor. _(walk-in.js)_
+- Link copied. Send it to the visitors. _(walk-in.js)_
 
 ## Questions before doing something
 
@@ -491,6 +500,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up this spot? _(booking.js)_
 - Leave the waitlist? _(booking.js, new-players.js, tournaments.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
+- Replace link _(calendar-link.js)_
+- Replace your calendar link? _(calendar-link.js)_
+- The old link stops working. Remove it from your calendar and add the new one. _(calendar-link.js)_
+- Turn off link _(calendar-link.js)_
+- Turn off your calendar link? _(calendar-link.js)_
+- Your calendar stops getting your bookings. Remove the old link from your calendar too. _(calendar-link.js)_
 - Coaches will see them under Asked not to be contacted. Any coach can undo this. _(checkin-radar.js)_
 - Did … ask not to be contacted? _(checkin-radar.js)_
 - Don't contact them _(checkin-radar.js)_

@@ -71,7 +71,8 @@ advertising.
 
 As with any website, these companies can see your internet address when your browser contacts them. The app also has
 links to other sites, such as videos, maps, calendars and the club's social pages. Those sites get nothing from the app
-unless you tap a link.
+unless you tap a link. If you add your private calendar link to a calendar, the company that runs that calendar sees
+what you signed up for, and when and where it is. You can replace the link or turn it off on the Account page.
 
 ## How long it is kept
 

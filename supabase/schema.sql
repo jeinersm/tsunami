@@ -1035,6 +1035,20 @@ end;
 $$;
 
 --
+-- Name: agreement_done(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.agreement_done(p_user uuid, p_kind text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.current_agreements a
+    join public.agreements b on b.kind = a.kind and b.version between a.counts_from and a.version
+    join public.agreement_acceptances x on x.agreement_id = b.id and x.user_id = p_user
+    where a.kind = p_kind)
+$$;
+
+--
 -- Name: agreement_url_check(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1080,7 +1094,8 @@ begin
   perform public.require_feature('attrition_radar', 'Check-in lists');
   c := public.open_check_in(me);
   if c.id is null then raise exception 'There is no message to answer.'; end if;
-  update public.player_contacts set answer = p_answer, answered_at = now() where id = c.id;
+  update public.player_contacts set answer = p_answer, answered_at = now(),
+    wants_socials = case when p_answer = 'injured' then wants_socials end where id = c.id;
   if c.answered_at is null and c.contacted_by is not null then
     select st.site_url into url from public.settings st where st.id = 1;
     perform public.queue_email(c.contacted_by, 'check_in_answer', public.person_name(me) || ' answered your check-in',
@@ -1118,6 +1133,43 @@ begin
   if p_guests = 1 and not e.guests_ok then raise exception 'This event is for members only.'; end if;
   insert into public.event_rsvps (event_id, user_id, guests) values (e.id, me, coalesce(p_guests, 0))
     on conflict (event_id, user_id) do update set guests = excluded.guests;
+end;
+$$;
+
+--
+-- Name: answer_host_question(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_host_question(p_user uuid, p_answer text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if p_answer is null or p_answer not in ('yes', 'unsure', 'no') then
+    raise exception 'Choose one of the answers listed.';
+  end if;
+  perform public.require_feature('waitlist_intake', 'New player waitlist sign-ups');
+  update public.player_intros set host_answer = p_answer
+    where user_id = p_user and host_id = auth.uid() and removed_at is null
+      and host_asked_at > now() - interval '21 days';
+  if not found then raise exception 'There is no question to answer.'; end if;
+end;
+$$;
+
+--
+-- Name: answer_socials(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_socials(p_yes boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare c public.player_contacts;
+begin
+  perform public.require_feature('attrition_radar', 'Check-in lists');
+  c := public.open_check_in(auth.uid());
+  if c.answer is distinct from 'injured' then raise exception 'Tell us you''re injured first.'; end if;
+  update public.player_contacts set wants_socials = p_yes where id = c.id;
 end;
 $$;
 
@@ -1617,6 +1669,56 @@ CREATE FUNCTION public.bootcamp_scheduled() RETURNS boolean
     SET search_path TO 'public'
     AS $$
   select exists (select 1 from public.practices where kind = 'bootcamp' and not cancelled and starts_at > now());
+$$;
+
+--
+-- Name: calendar_feed(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.calendar_feed(p_token text) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('neutral', l.neutral, 'practices', coalesce((
+    select jsonb_agg(jsonb_build_object('signup_id', s.id, 'practice_id', p.id, 'role', s.role, 'kind', p.kind,
+        'name', p.name, 'title', p.title, 'address', p.address, 'starts_at', p.starts_at, 'ends_at', p.ends_at,
+        'has_goalies', p.goalie_cap <> 0, 'changed_at', coalesce(p.updated_at, p.created_at))
+      order by p.starts_at, p.id)
+    from public.signups s join public.practices p on p.id = s.practice_id
+    where s.user_id = l.user_id and s.status = 'confirmed' and not p.cancelled
+      and p.starts_at > now() - interval '1 year'), '[]'::jsonb),
+    'tournaments', coalesce((
+    select jsonb_agg(jsonb_build_object('id', t.id, 'role', tp.role, 'name', t.name, 'pool_name', t.pool_name,
+        'starts_on', t.starts_on, 'ends_on', t.ends_on) order by t.starts_on, t.id)
+    from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
+    where tp.user_id = l.user_id and tp.status = 'spot'
+      and t.ends_on > public.pacific_today() - interval '1 year'), '[]'::jsonb),
+    'events', coalesce((
+    select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'place', e.place, 'starts_at', e.starts_at,
+        'ends_at', e.ends_at) order by e.starts_at, e.id)
+    from public.club_events e
+    where public.feature_enabled('club_events') and e.cancelled_at is null and e.starts_at > now() - interval '1 year'
+      and (exists (select 1 from public.event_rsvps r where r.event_id = e.id and r.user_id = l.user_id)
+        or exists (select 1 from public.event_shift_people w join public.event_shifts s on s.id = w.shift_id
+          where s.event_id = e.id and w.user_id = l.user_id))), '[]'::jsonb))
+  from public.calendar_links l where l.token = p_token
+$$;
+
+--
+-- Name: can_hold_first_spot(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.practices n where n.id = p_practice and n.kind = 'practice'
+      and n.starts_at > now())
+    and not public.is_under_18(p_user)
+    and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
+      where s.user_id = p_user and s.practice_id <> p_practice and s.status in ('pending', 'confirmed', 'waitlist')
+        and not n.cancelled and n.kind <> 'event' and n.ends_at > now())
+    and public.new_to_practice(p_user)
 $$;
 
 --
@@ -2196,6 +2298,7 @@ CREATE TABLE public.profiles (
     pronouns_shown boolean DEFAULT false NOT NULL,
     shared_practices_on boolean DEFAULT false NOT NULL,
     emergency_note text,
+    first_spot_at timestamp with time zone,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -2336,6 +2439,12 @@ COMMENT ON COLUMN public.profiles.shared_practices_on IS 'The player has asked t
 --
 
 COMMENT ON COLUMN public.profiles.emergency_note IS 'Optional. What to know before calling the emergency contact. Seen by the player, coaches and admins.';
+
+--
+-- Name: COLUMN profiles.first_spot_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.first_spot_at IS 'When they gave the short details that hold a first spot. Until the rest is done, they can''t be checked in.';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -3212,6 +3321,7 @@ begin
   if p_role = 'goalie' and pr.goalie_cap = 0 then raise exception 'This has no goalie spots.'; end if;
   select * into p from public.profiles where id = p_user;
   if not found then raise exception 'No account for that player.'; end if;
+  perform public.refuse_unready(p_user, p_practice);
 
   -- Lock order matches claim_spot / claim_held_spot: practices -> membership bucket -> signups.
   perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 019
@@ -3621,7 +3731,7 @@ $$;
 -- Name: coach_checkin_radar(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer, email text, contacted_on date, contacted_by text, no_contact boolean, answer text)
+CREATE FUNCTION public.coach_checkin_radar() RETURNS TABLE(user_id uuid, name text, reason text, last_on date, times integer, email text, contacted_on date, contacted_by text, no_contact boolean, answer text, wants_socials boolean)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -3651,9 +3761,9 @@ begin
   )
   select f.person, public.person_name(f.person), f.reason, (f.last_at at time zone 'America/Los_Angeles')::date,
     f.lately, p.email, (k.contacted_at at time zone 'America/Los_Angeles')::date,
-    case when k.contacted_by is not null then public.person_name(k.contacted_by) end, p.no_check_ins is not null, k.answer
+    case when k.contacted_by is not null then public.person_name(k.contacted_by) end, p.no_check_ins is not null, k.answer, k.wants_socials
   from found f join public.profiles p on p.id = f.person
-  left join lateral (select c.contacted_at, c.contacted_by, (select a.answer from public.player_contacts a where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null order by a.answered_at desc limit 1) as answer from public.player_contacts c
+  left join lateral (select c.contacted_at, c.contacted_by, (select a.answer from public.player_contacts a where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null order by a.answered_at desc limit 1) as answer, (select a.wants_socials from public.player_contacts a where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null order by a.answered_at desc limit 1) as wants_socials from public.player_contacts c
     where c.user_id = f.person and c.contacted_at > f.last_at order by c.contacted_at desc, c.id limit 1) k on true
   where f.reason is not null and p.closed_at is null and p.member_status = 'active'
     and p.no_check_ins is distinct from 'player'
@@ -4664,7 +4774,7 @@ begin
         'joined_on', (i.created_at at time zone 'America/Los_Angeles')::date,
         'stage', case when i.removed_at is not null then 'removed' else public.new_player_stage(i.user_id) end,
         'first_on', (public.first_practice_at(i.user_id) at time zone 'America/Los_Angeles')::date,
-        'practice', public.new_player_practice(i.user_id),
+        'practice', public.new_player_practice(i.user_id), 'host_answer', i.host_answer,
         'host', case when i.host_id is not null then public.person_name(i.host_id) end)
         order by i.swim_member desc, i.created_at, i.user_id)
       from public.player_intros i join public.profiles p on p.id = i.user_id
@@ -6982,7 +7092,7 @@ begin
       raise exception '% hasn''t been to a practice yet. Pick someone who has.', public.person_name(p_host);
     end if;
   end if;
-  update public.player_intros set host_id = p_host where user_id = p_user;
+  update public.player_intros set host_id = p_host, host_answer = null where user_id = p_user;
   if p_host is not null then
     select st.site_url into address from public.settings st where st.id = 1;
     -- No name in the message: a phone alert can show on a locked screen.
@@ -9991,6 +10101,19 @@ CREATE FUNCTION public.first_practice_at(p_user uuid) RETURNS timestamp with tim
 $$;
 
 --
+-- Name: first_spot_missing(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.first_spot_missing(p_user uuid) RETURNS text[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select array(select m from unnest(public.profile_missing(p_user)) with ordinality x(m, i)
+    where m in ('first name', 'last name', 'phone number', 'emergency contact name', 'emergency contact phone number')
+    order by i)
+$$;
+
+--
 -- Name: first_to_claim(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10110,6 +10233,20 @@ CREATE FUNCTION public.forget_closed_booking_checkouts() RETURNS trigger
     AS $$
 begin
   delete from public.booking_checkout_reservations where user_id=new.id;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_calendar_link() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.calendar_links where user_id = new.id;
   return new;
 end;
 $$;
@@ -10697,6 +10834,14 @@ begin
   end if;
   owed := public.owed_problem(p_user);   -- Keep the block from 022 for unpaid sessions.
   if owed is not null then return owed; end if;
+  if (public.missing_agreement(p_user) is not null or public.profile_problem(p_user) is not null)
+      and public.can_hold_first_spot(p_user, p_practice) then
+    if cardinality(public.first_spot_missing(p_user)) = 0
+        and exists (select 1 from public.profiles f where f.id = p_user and f.first_spot_at is not null) then
+      return null;
+    end if;
+    return 'Add your name, phone number and an emergency contact to hold your first spot.';
+  end if;
   missing := public.missing_agreement(p_user);
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
@@ -11108,6 +11253,23 @@ end;
 $$;
 
 --
+-- Name: make_my_calendar_link(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.make_my_calendar_link(p_neutral boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare key text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  insert into public.calendar_links (user_id, token, neutral) values (auth.uid(), key, coalesce(p_neutral, false))
+    on conflict (user_id) do update set token = excluded.token, neutral = excluded.neutral, created_at = now();
+  return public.my_calendar_link();
+end;
+$$;
+
+--
 -- Name: member_covers(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11414,6 +11576,18 @@ end;
 $$;
 
 --
+-- Name: my_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_calendar_link() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('token', l.token, 'neutral', l.neutral)
+  from public.calendar_links l where l.user_id = auth.uid()
+$$;
+
+--
 -- Name: my_cancellation_quote(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11437,7 +11611,7 @@ begin
   if not public.feature_enabled('attrition_radar') then return null; end if;
   c := public.open_check_in(auth.uid());
   if c.id is null then return null; end if;
-  return jsonb_build_object('answer', c.answer, 'from',
+  return jsonb_build_object('answer', c.answer, 'socials', c.wants_socials, 'from',
     (select nullif(btrim(f.first_name || case when f.last_name <> '' then ' ' || left(f.last_name, 1) || '.'
        else '' end), '') from public.profiles f where f.id = c.contacted_by and f.closed_at is null));
 end;
@@ -11508,7 +11682,7 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     select 'New player waitlist', i.created_at, jsonb_build_object('record', 'New player waitlist',
       'joined_at', i.created_at, 'experience', i.experience, 'swim_member', i.swim_member, 'note', i.about,
       'invited_to', public.session_label(i.practice_id), 'cleared_at', i.cleared_at, 'removed_at', i.removed_at,
-      'has_host', i.host_id is not null)
+      'has_host', i.host_id is not null, 'host_said_coming_back', i.host_answer)
     from public.player_intros i where i.user_id = auth.uid()
     union all
     select 'Tournament choices', t.starts_on::timestamptz, jsonb_build_object('record', 'Tournament choices',
@@ -11625,8 +11799,11 @@ begin
     'club_records', public.my_club_records(),
     'check_ins', coalesce((
       select jsonb_agg(jsonb_build_object('contacted_at', c.contacted_at, 'answer', c.answer,
-                                          'answered_at', c.answered_at) order by c.contacted_at desc)
+                                          'answered_at', c.answered_at,
+                                          'wants_socials', c.wants_socials) order by c.contacted_at desc)
       from public.player_contacts c where c.user_id = me), '[]'::jsonb),
+    'calendar_link', (select jsonb_build_object('made_at', l.created_at, 'titled_pool', l.neutral)
+      from public.calendar_links l where l.user_id = me),
     'usa_water_polo', jsonb_build_object(
       'status', (select p.usaw_status from public.profiles p where p.id = me),
       'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = me),
@@ -11671,6 +11848,28 @@ CREATE FUNCTION public.my_history() RETURNS jsonb
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   return public.history_for(auth.uid());
+end;
+$$;
+
+--
+-- Name: my_host_questions(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_host_questions() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not public.feature_enabled('waitlist_intake')
+     or not coalesce((select t.can_sign_up from public.tier_of(me, now()) t), true) then return '[]'::jsonb; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('user_id', i.user_id, 'name', public.person_name(i.user_id),
+      'email', p.email, 'answer', i.host_answer, 'next_at', (select min(n.starts_at) from public.signups s
+        join public.practices n on n.id = s.practice_id where s.user_id = i.user_id and s.status = 'confirmed'
+          and not n.cancelled and n.kind <> 'event' and n.starts_at > now())) order by i.host_asked_at, i.user_id)
+    from public.player_intros i join public.profiles p on p.id = i.user_id and p.closed_at is null
+    where i.host_id = me and i.removed_at is null and i.host_asked_at > now() - interval '21 days'), '[]');
 end;
 $$;
 
@@ -12177,8 +12376,11 @@ CREATE TABLE public.player_intros (
     practice_id uuid,
     cleared_at timestamp with time zone,
     removed_at timestamp with time zone,
+    host_asked_at timestamp with time zone,
+    host_answer text,
     CONSTRAINT player_intros_about_check CHECK ((char_length(about) <= 500)),
     CONSTRAINT player_intros_experience_check CHECK ((experience = ANY (ARRAY['new'::text, 'swimmer'::text, 'played'::text, 'club'::text]))),
+    CONSTRAINT player_intros_host_answer_check CHECK ((host_answer = ANY (ARRAY['yes'::text, 'unsure'::text, 'no'::text]))),
     CONSTRAINT player_intros_not_own_host CHECK ((host_id <> user_id))
 );
 
@@ -12224,6 +12426,20 @@ end;
 $$;
 
 --
+-- Name: new_to_practice(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.new_to_practice(p_user uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.profiles p where p.id = p_user and p.closed_at is null and p.role = 'player'
+      and p.new_player is distinct from false)
+    and not exists (select 1 from public.memberships m where m.user_id = p_user and m.source = 'teamup')
+    and public.first_practice_at(p_user) is null
+$$;
+
+--
 -- Name: on_auth_user_staff_invite(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12263,6 +12479,7 @@ CREATE TABLE public.player_contacts (
     contacted_at timestamp with time zone DEFAULT now() NOT NULL,
     answer text,
     answered_at timestamp with time zone,
+    wants_socials boolean,
     CONSTRAINT player_contacts_answer_check CHECK ((answer = ANY (ARRAY['soon'::text, 'not_season'::text, 'injured'::text])))
 );
 
@@ -12939,6 +13156,15 @@ CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE
   where c.practice_id=any(p_practices)
   order by c.practice_id;
 $$;
+
+--
+-- Name: practice_day(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practice_day(p_at timestamp with time zone) RETURNS date
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ select (p_at at time zone 'America/Los_Angeles')::date $$;
 
 --
 -- Name: practice_deck_info(uuid[]); Type: FUNCTION; Schema: public; Owner: -
@@ -13635,9 +13861,7 @@ begin
     cross join lateral public.practice_deck_info(array[p.id]) d
     where p.kind = 'practice' and not p.cancelled
       and p.starts_at > now() + interval '1 hour' and p.starts_at <= now() + interval '24 hours'
-      and coalesce(public.dropin_exempt(s.user_id), '') not in ('staff', 'lifted')
-      and not exists (select 1 from public.memberships m where m.user_id = s.user_id and m.source = 'teamup')
-      and public.first_practice_at(s.user_id) is null
+      and public.new_to_practice(s.user_id)
       -- One message a player, about the first practice they have booked.
       and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
         where o.user_id = s.user_id and o.status = 'confirmed' and e.kind = 'practice' and not e.cancelled
@@ -13656,6 +13880,9 @@ begin
       || 'Where to go: ' || r.title || coalesce(', ' || nullif(btrim(r.address), ''), '') || '. Be in the lobby by '
       || to_char(r.starts_at at time zone 'America/Los_Angeles', 'FMHH12:MI AM "on" FMDay') || '.'
       || coalesce(' ' || r.deck_notes, '') || br
+      || coalesce('Before you get in the water, please finish: ' || public.water_needs_text(
+           nullif(public.water_needs(r.user_id, public.practice_day(r.starts_at)), '{}'), 'your')
+           || '. The coach can''t check you in until it''s done. Finish here: ' || url || '/#account' || br, '')
       || 'Who to look for: ' || coalesce(r.lead_name || ' is leading practice.', 'Look for the coach.')
       || ' Tell them it''s your first time.' || br
       || 'The first ten minutes: Change in the locker room you''re comfortable in. Before we get in, we share our '
@@ -13664,6 +13891,43 @@ begin
       || 'You don''t need to know any plays. If you''d like to read ahead, see the new player guide: ' || url
       || '/#new-player' || br
       || 'Can''t make it? Cancel your spot here: ' || url || '/#practice-' || r.practice, r.practice);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+--
+-- Name: queue_host_questions(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_host_questions() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare r record; n int := 0; url text;
+begin
+  if not public.feature_enabled('waitlist_intake') then return 0; end if;
+  select st.site_url into url from public.settings st where st.id = 1;
+  for r in
+    select i.user_id, i.host_id from public.player_intros i
+    join public.profiles p on p.id = i.user_id and p.closed_at is null
+    join public.profiles h on h.id = i.host_id and h.closed_at is null
+    cross join lateral (select public.first_practice_at(i.user_id) as at) f
+    where i.removed_at is null and i.host_asked_at is null
+      and f.at between now() - interval '21 days' and now() - interval '7 days'
+      and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
+        where s.user_id = i.user_id and s.status = 'confirmed' and not s.no_show and not n.cancelled
+          and n.kind <> 'event' and n.starts_at > f.at and n.ends_at <= now())
+    order by i.user_id
+    for update of i skip locked
+  loop
+    update public.player_intros set host_asked_at = now() where user_id = r.user_id;
+    -- No name in the message: a phone alert can show on a locked screen.
+    perform public.queue_email(r.host_id, 'host_question', 'Is your new player coming back?',
+      'It''s been a week since the first practice of a new player you''re hosting, and they haven''t been back yet.'
+        || chr(10) || chr(10) || 'Say hello and ask how it went. Then tell us with one tap, on Practices: '
+        || url || '/#practices');
     n := n + 1;
   end loop;
   return n;
@@ -14473,6 +14737,26 @@ end;
 $$;
 
 --
+-- Name: refuse_unready(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.refuse_unready(p_user uuid, p_practice uuid) RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare n public.practices; needs text[];
+begin
+  select * into n from public.practices where id = p_practice;
+  if n.kind = 'event' or n.ends_at <= now() then return; end if;
+  needs := public.water_needs(p_user, public.practice_day(n.starts_at));
+  if cardinality(needs) > 0 then
+    raise exception '% can''t get in the water yet. Still needed: %. They can finish on their Account page.',
+      public.person_name(p_user), public.water_needs_text(needs, 'their');
+  end if;
+end;
+$$;
+
+--
 -- Name: rejected_pack_checkouts_settled(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14645,6 +14929,17 @@ begin
     and (n.author = auth.uid() or n.season in (select public.award_jar_seasons()));
   if not found then raise exception 'That note is gone. Reload the page.'; end if;
 end;
+$$;
+
+--
+-- Name: remove_my_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_my_calendar_link() RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  delete from public.calendar_links where user_id = auth.uid()
 $$;
 
 --
@@ -15355,6 +15650,36 @@ end;
 $$;
 
 --
+-- Name: save_first_spot(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_first_spot(p jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); k text; missing text[];
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  for k in select jsonb_object_keys(coalesce(p, '{}'::jsonb)) loop
+    if k not in ('first_name', 'last_name', 'phone', 'emergency_name', 'emergency_phone') then
+      raise exception 'Unknown profile field: %', k;
+    end if;
+  end loop;
+  if not public.new_to_practice(me) then raise exception 'Change your details on your Account page.'; end if;
+  update public.profiles set
+    first_name = btrim(coalesce(p ->> 'first_name', first_name)),
+    last_name = btrim(coalesce(p ->> 'last_name', last_name)),
+    phone = nullif(btrim(coalesce(p ->> 'phone', phone)), ''),
+    emergency_name = nullif(btrim(coalesce(p ->> 'emergency_name', emergency_name)), ''),
+    emergency_phone = nullif(btrim(coalesce(p ->> 'emergency_phone', emergency_phone)), ''),
+    first_spot_at = coalesce(first_spot_at, now())
+  where id = me;
+  missing := public.first_spot_missing(me);
+  if cardinality(missing) > 0 then raise exception 'Please fill in: %.', array_to_string(missing, ', '); end if;
+end;
+$$;
+
+--
 -- Name: save_membership_checkout_attempt(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15755,7 +16080,7 @@ CREATE FUNCTION public.self_check_in(p_practice uuid, p_code text) RETURNS times
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare s public.signups; pr public.practices; c text;
+declare s public.signups; pr public.practices; c text; needs text[];
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   select * into pr from public.practices where id = p_practice;
@@ -15765,6 +16090,11 @@ begin
   if s.checked_in_at is not null then return s.checked_in_at; end if;
   if now() < public.checkin_opens(pr.starts_at) or now() > pr.ends_at then
     raise exception 'Check-in is open from 30 minutes before the start until the end.';
+  end if;
+  needs := public.water_needs(auth.uid(), public.practice_day(pr.starts_at));
+  if cardinality(needs) > 0 then
+    raise exception 'Before you get in the water, finish on your Account page: %.',
+      public.water_needs_text(needs, 'your');
   end if;
   select code into c from public.checkin_codes where practice_id = p_practice;
   if c is null then raise exception 'Self check-in isn''t open yet. Ask a coach.'; end if;
@@ -15903,6 +16233,17 @@ begin
   update public.profiles set abc_cert_expires = p_expires where id = auth.uid() and closed_at is null;
   if not found then raise exception 'Sign in to save this.'; end if;
 end;
+$$;
+
+--
+-- Name: set_my_calendar_link_neutral(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_calendar_link_neutral(p_on boolean) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.calendar_links set neutral = coalesce(p_on, false) where user_id = auth.uid()
 $$;
 
 --
@@ -16480,6 +16821,7 @@ begin
   if now() < public.checkin_opens(pr.starts_at) then raise exception 'Check-in opens 30 minutes before the start.'; end
     if;
   if now() > public.checkin_closes(pr.ends_at) then raise exception 'Check-in closed a day after this ended.'; end if;
+  if p_here and s.checked_in_at is null then perform public.refuse_unready(s.user_id, s.practice_id); end if;
   if p_here then
     update public.signups set checked_in_at = coalesce(checked_in_at, now()),
         checked_in_by = case when checked_in_at is null then auth.uid() else checked_in_by end, no_show = false
@@ -16765,7 +17107,7 @@ $$;
 -- Name: staff_roster(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean, emergency_note text)
+CREATE FUNCTION public.staff_roster(p_practices uuid[]) RETURNS TABLE(signup_id uuid, practice_id uuid, user_id uuid, first_name text, last_name text, pronouns text, role text, status text, place integer, paid_via text, owes_cents integer, no_show boolean, created_at timestamp with time zone, phone text, emergency_name text, emergency_relationship text, emergency_phone text, medical_notes text, usaw_expires date, warning text, no_shows integer, birthday_days integer, checked_in_at timestamp with time zone, team text, walk_in boolean, cohort text, email text, allergies text, staff_note text, usaw_status text, usaw_status_as_of date, cap_numbers text[], plays_set boolean, plays_hole_d boolean, lefty boolean, emergency_note text, still_needs text[])
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -16789,7 +17131,9 @@ begin
     nullif(concat_ws(E'\n', sn.note, 'From TeamUp: ' || tc.notes), ''),
     pf.usaw_status, pf.usaw_status_as_of,
     case when pr.kind = 'event' then pf.cap_numbers end,
-    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false), pf.emergency_note
+    coalesce(pc.plays_set, false), coalesce(pc.plays_hole_d, false), coalesce(pc.lefty, false), pf.emergency_note,
+    case when pr.kind <> 'event' and pr.ends_at > now()
+      then public.water_needs(s.user_id, public.practice_day(pr.starts_at)) end
   from public.signups s join public.profiles pf on pf.id = s.user_id join public.practices pr on pr.id = s.practice_id
   left join public.player_cohorts pc on pc.user_id = s.user_id
   left join public.staff_notes sn on sn.user_id = s.user_id
@@ -16961,6 +17305,42 @@ begin
   delete from public.superlative_awards a where a.season = s.season
     and not exists (select 1 from public.superlative_winners w where w.award_id = a.id);
   update public.superlative_seasons set shared_at = now() where season = s.season;
+end;
+$$;
+
+--
+-- Name: staff_thank_visitors(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare p public.practices; letter uuid; says text := btrim(coalesce(p_note, ''));
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if char_length(says) > 300 then raise exception 'Use up to 300 characters for the note.'; end if;
+  select * into p from public.practices where id = p_practice;
+  if not found or p.cancelled or p.kind = 'event' then raise exception 'Choose a practice.'; end if;
+  if p.ends_at > now() then raise exception 'Thank them after the practice.'; end if;
+  if p.ends_at < now() - interval '30 days' then
+    raise exception 'This practice was more than 30 days ago, so the link would not work.';
+  end if;
+  if p_tournament is not null and not exists (select 1 from public.tournaments t
+      where t.id = p_tournament and t.ends_on >= (now() at time zone 'America/Los_Angeles')::date) then
+    raise exception 'Choose an upcoming tournament.';
+  end if;
+  -- Every letter for this practice, so the links visitors already have say thank you too.
+  update public.visitor_letters set thanked_at = now(), thanks_note = says, tournament_id = p_tournament
+    where practice_id = p.id;
+  select l.id into letter from public.visitor_letters l where l.practice_id = p.id
+    order by l.created_at desc, l.id limit 1;
+  if letter is null then
+    insert into public.visitor_letters (practice_id, greeter, created_by, thanked_at, thanks_note, tournament_id)
+      values (p.id, coalesce(nullif(left(public.person_name(auth.uid()), 80), ''), 'SF Tsunami'), auth.uid(),
+        now(), says, p_tournament) returning id into letter;
+  end if;
+  return letter;
 end;
 $$;
 
@@ -18388,9 +18768,13 @@ CREATE FUNCTION public.visitor_letter(p_id uuid) RETURNS jsonb
     SET search_path TO ''
     AS $$
   select jsonb_build_object('practice_id', p.id, 'title', p.title, 'address', p.address, 'starts_at', p.starts_at,
-    'ends_at', p.ends_at, 'fee_cents', p.fee_cents, 'cancelled', p.cancelled, 'greeter', l.greeter, 'note', l.note)
+    'ends_at', p.ends_at, 'fee_cents', p.fee_cents, 'cancelled', p.cancelled, 'greeter', l.greeter, 'note', l.note,
+    'thanks', case when l.thanked_at is not null then jsonb_build_object('note', l.thanks_note, 'tournament',
+      (select jsonb_build_object('name', t.name, 'starts_on', t.starts_on, 'ends_on', t.ends_on,
+         'pool_name', t.pool_name) from public.tournaments t where t.id = l.tournament_id)) end)
   from public.visitor_letters l join public.practices p on p.id = l.practice_id
-  where l.id = p_id and p.ends_at > now() - interval '1 day'
+  where l.id = p_id
+    and p.ends_at > now() - case when l.thanked_at is null then interval '1 day' else interval '30 days' end
 $$;
 
 --
@@ -18447,6 +18831,57 @@ CREATE FUNCTION public.voting_list_counts(p_list uuid) RETURNS jsonb
       where v.list_id = l.id and v.can_vote and v.attendance is not null),
     'voted', (select count(*) from public.voting_list_members v where v.list_id = l.id and v.voted_at is not null))
   from public.voting_lists l where l.id = p_list;
+$$;
+
+--
+-- Name: water_needs(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.water_needs(p_user uuid, p_day date) RETURNS text[]
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare f public.profiles; missing text[]; is_new boolean; swam boolean;
+begin
+  select * into f from public.profiles where id = p_user;
+  if f.id is null or f.role <> 'player' then return '{}'; end if;
+  is_new := public.new_to_practice(p_user);
+  if not is_new and f.first_spot_at is null then return '{}'; end if;
+  -- A held spot can count as a practice before anyone checked them in, so the membership date is asked until they are.
+  swam := not is_new and exists (select 1 from public.signups s
+    where s.user_id = p_user and s.checked_in_at is not null);
+  missing := public.profile_missing(p_user);
+  return array_remove(array[
+    case when public.is_under_18(p_user) then 'age' end,
+    case when exists (select 1 from public.current_agreements a where a.kind = 'code_of_conduct'
+        and not public.agreement_done(p_user, a.kind)) then 'code_of_conduct' end,
+    case when exists (select 1 from public.current_agreements a where a.kind = 'usa_water_polo'
+        and not public.agreement_done(p_user, a.kind)) then 'usa_water_polo' end,
+    case when exists (select 1 from unnest(missing) m where m like 'USA Water Polo%')
+        or not swam and f.usaw_expires < p_day then 'membership' end,
+    case when f.profile_confirmed_at is null
+        or exists (select 1 from unnest(missing) m where m not like 'USA Water Polo%') then 'details' end
+  ], null);
+end;
+$$;
+
+--
+-- Name: water_needs_text(text[], text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.water_needs_text(p_needs text[], p_your text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  with named as (
+    select n.i, case n.need when 'age' then 'to be 18 or older' when 'code_of_conduct' then 'the code of conduct'
+      when 'usa_water_polo' then 'the USA Water Polo agreement'
+      when 'membership' then 'a USA Water Polo membership or free trial' else p_your || ' details' end as name,
+      cardinality(p_needs) as total
+    from unnest(p_needs) with ordinality n(need, i)
+  )
+  select string_agg(case when i = 1 then '' when i = total then ' and ' else ', ' end || name, '' order by i)
+  from named
 $$;
 
 --
@@ -20425,6 +20860,30 @@ CREATE TABLE public.booking_checkout_reservations (
 );
 
 --
+-- Name: calendar_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_links (
+    user_id uuid NOT NULL,
+    token text NOT NULL,
+    neutral boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT calendar_links_token_check CHECK ((token ~ '^[0-9a-f]{64}$'::text))
+);
+
+--
+-- Name: TABLE calendar_links; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.calendar_links IS 'Each player''s private calendar link. Read it only through my_calendar_link() and, for the link, calendar_feed().';
+
+--
+-- Name: COLUMN calendar_links.neutral; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.calendar_links.neutral IS 'Whether entries are titled Pool or Plans and leave out the team''s name and the app''s address.';
+
+--
 -- Name: carried_terms; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22293,8 +22752,12 @@ CREATE TABLE public.visitor_letters (
     note text DEFAULT ''::text NOT NULL,
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    thanked_at timestamp with time zone,
+    thanks_note text DEFAULT ''::text NOT NULL,
+    tournament_id uuid,
     CONSTRAINT visitor_letters_greeter_check CHECK (((char_length(greeter) >= 1) AND (char_length(greeter) <= 80))),
-    CONSTRAINT visitor_letters_note_check CHECK ((char_length(note) <= 300))
+    CONSTRAINT visitor_letters_note_check CHECK ((char_length(note) <= 300)),
+    CONSTRAINT visitor_letters_thanks_note_check CHECK ((char_length(thanks_note) <= 300))
 );
 
 --
@@ -22811,6 +23274,20 @@ ALTER TABLE ONLY public.board_summary_notes
 
 ALTER TABLE ONLY public.booking_checkout_reservations
     ADD CONSTRAINT booking_checkout_reservations_pkey PRIMARY KEY (kind, booking_id);
+
+--
+-- Name: calendar_links calendar_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: calendar_links calendar_links_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_token_key UNIQUE (token);
 
 --
 -- Name: carried_terms carried_terms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -24425,6 +24902,12 @@ CREATE INDEX visitor_letters_created_by_idx ON public.visitor_letters USING btre
 CREATE INDEX visitor_letters_practice_id_idx ON public.visitor_letters USING btree (practice_id);
 
 --
+-- Name: visitor_letters_tournament_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX visitor_letters_tournament_id_idx ON public.visitor_letters USING btree (tournament_id);
+
+--
 -- Name: volunteer_shifts_added_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24645,6 +25128,12 @@ CREATE TRIGGER forget_closed_after_practice AFTER UPDATE OF closed_at ON public.
 --
 
 CREATE TRIGGER forget_closed_award_notes AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_award_notes();
+
+--
+-- Name: profiles forget_closed_calendar_link; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_calendar_link AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_calendar_link();
 
 --
 -- Name: profiles forget_closed_check_ins; Type: TRIGGER; Schema: public; Owner: -
@@ -25298,6 +25787,13 @@ ALTER TABLE ONLY public.board_summary_notes
 
 ALTER TABLE ONLY public.booking_checkout_reservations
     ADD CONSTRAINT booking_checkout_reservations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: calendar_links calendar_links_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: carried_terms carried_terms_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -26077,6 +26573,13 @@ ALTER TABLE ONLY public.visitor_letters
     ADD CONSTRAINT visitor_letters_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
 
 --
+-- Name: visitor_letters visitor_letters_tournament_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.visitor_letters
+    ADD CONSTRAINT visitor_letters_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE SET NULL;
+
+--
 -- Name: volunteer_shifts volunteer_shifts_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26347,6 +26850,12 @@ ALTER TABLE public.board_summary_notes ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.booking_checkout_reservations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: calendar_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.calendar_links ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: carried_terms; Type: ROW SECURITY; Schema: public; Owner: -
@@ -27252,6 +27761,13 @@ GRANT ALL ON FUNCTION public.after_practice_feed() TO service_role;
 GRANT ALL ON FUNCTION public.after_practice_feed() TO authenticated;
 
 --
+-- Name: FUNCTION agreement_done(p_user uuid, p_kind text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.agreement_done(p_user uuid, p_kind text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agreement_done(p_user uuid, p_kind text) TO service_role;
+
+--
 -- Name: FUNCTION agreement_url_check(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27280,6 +27796,22 @@ GRANT ALL ON FUNCTION public.answer_check_in(p_answer text) TO authenticated;
 REVOKE ALL ON FUNCTION public.answer_club_event(p_event uuid, p_going boolean, p_guests integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.answer_club_event(p_event uuid, p_going boolean, p_guests integer) TO service_role;
 GRANT ALL ON FUNCTION public.answer_club_event(p_event uuid, p_going boolean, p_guests integer) TO authenticated;
+
+--
+-- Name: FUNCTION answer_host_question(p_user uuid, p_answer text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_host_question(p_user uuid, p_answer text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_host_question(p_user uuid, p_answer text) TO service_role;
+GRANT ALL ON FUNCTION public.answer_host_question(p_user uuid, p_answer text) TO authenticated;
+
+--
+-- Name: FUNCTION answer_socials(p_yes boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_socials(p_yes boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_socials(p_yes boolean) TO service_role;
+GRANT ALL ON FUNCTION public.answer_socials(p_yes boolean) TO authenticated;
 
 --
 -- Name: FUNCTION answer_tournament(p_tournament uuid, p_answer text, p_role text); Type: ACL; Schema: public; Owner: -
@@ -27393,6 +27925,20 @@ GRANT ALL ON FUNCTION public.bookings_paused_message() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.bootcamp_scheduled() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.bootcamp_scheduled() TO service_role;
+
+--
+-- Name: FUNCTION calendar_feed(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.calendar_feed(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.calendar_feed(p_token text) TO service_role;
+
+--
+-- Name: FUNCTION can_hold_first_spot(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) TO service_role;
 
 --
 -- Name: FUNCTION can_join_new_players(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -29574,6 +30120,13 @@ REVOKE ALL ON FUNCTION public.first_practice_at(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.first_practice_at(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION first_spot_missing(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.first_spot_missing(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.first_spot_missing(p_user uuid) TO service_role;
+
+--
 -- Name: FUNCTION first_to_claim(p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29635,6 +30188,13 @@ GRANT ALL ON FUNCTION public.forget_closed_award_notes() TO service_role;
 
 REVOKE ALL ON FUNCTION public.forget_closed_booking_checkouts() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_booking_checkouts() TO service_role;
+
+--
+-- Name: FUNCTION forget_closed_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_calendar_link() TO service_role;
 
 --
 -- Name: FUNCTION forget_closed_cap_numbers(); Type: ACL; Schema: public; Owner: -
@@ -30048,6 +30608,14 @@ REVOKE ALL ON FUNCTION public.log_waitlist_settings() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_waitlist_settings() TO service_role;
 
 --
+-- Name: FUNCTION make_my_calendar_link(p_neutral boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) TO service_role;
+GRANT ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) TO authenticated;
+
+--
 -- Name: FUNCTION member_covers(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30142,6 +30710,14 @@ GRANT ALL ON FUNCTION public.my_account_credit() TO service_role;
 GRANT ALL ON FUNCTION public.my_account_credit() TO authenticated;
 
 --
+-- Name: FUNCTION my_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_calendar_link() TO service_role;
+GRANT ALL ON FUNCTION public.my_calendar_link() TO authenticated;
+
+--
 -- Name: FUNCTION my_cancellation_quote(p_signup uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30195,6 +30771,14 @@ GRANT ALL ON FUNCTION public.my_discount_code() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_history() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_history() TO service_role;
 GRANT ALL ON FUNCTION public.my_history() TO authenticated;
+
+--
+-- Name: FUNCTION my_host_questions(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_host_questions() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_host_questions() TO service_role;
+GRANT ALL ON FUNCTION public.my_host_questions() TO authenticated;
 
 --
 -- Name: FUNCTION my_membership(); Type: ACL; Schema: public; Owner: -
@@ -30373,6 +30957,13 @@ GRANT ALL ON TABLE public.player_intros TO service_role;
 
 REVOKE ALL ON FUNCTION public.new_player_to_change(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.new_player_to_change(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION new_to_practice(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.new_to_practice(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.new_to_practice(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION on_auth_user_staff_invite(); Type: ACL; Schema: public; Owner: -
@@ -30740,6 +31331,13 @@ GRANT ALL ON FUNCTION public.practice_card_summaries(p_practices uuid[]) TO serv
 GRANT ALL ON FUNCTION public.practice_card_summaries(p_practices uuid[]) TO authenticated;
 
 --
+-- Name: FUNCTION practice_day(p_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practice_day(p_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practice_day(p_at timestamp with time zone) TO service_role;
+
+--
 -- Name: FUNCTION practice_deck_info(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30912,6 +31510,13 @@ GRANT ALL ON FUNCTION public.queue_email(p_user uuid, p_kind text, p_subject tex
 
 REVOKE ALL ON FUNCTION public.queue_first_practice_messages() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.queue_first_practice_messages() TO service_role;
+
+--
+-- Name: FUNCTION queue_host_questions(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.queue_host_questions() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.queue_host_questions() TO service_role;
 
 --
 -- Name: FUNCTION queue_membership_reminders(); Type: ACL; Schema: public; Owner: -
@@ -31089,6 +31694,13 @@ REVOKE ALL ON FUNCTION public.refuse_tier_changes_when_off() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.refuse_tier_changes_when_off() TO service_role;
 
 --
+-- Name: FUNCTION refuse_unready(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.refuse_unready(p_user uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_unready(p_user uuid, p_practice uuid) TO service_role;
+
+--
 -- Name: FUNCTION rejected_pack_checkouts_settled(p_purchase uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31131,6 +31743,14 @@ GRANT ALL ON FUNCTION public.remove_after_practice(p_plan uuid) TO authenticated
 REVOKE ALL ON FUNCTION public.remove_award_note(p_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO service_role;
 GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO authenticated;
+
+--
+-- Name: FUNCTION remove_my_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.remove_my_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_my_calendar_link() TO service_role;
+GRANT ALL ON FUNCTION public.remove_my_calendar_link() TO authenticated;
 
 --
 -- Name: FUNCTION remove_my_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
@@ -31292,6 +31912,14 @@ REVOKE ALL ON FUNCTION public.save_coach_charge_refund(p_attempt uuid, p_refund 
 GRANT ALL ON FUNCTION public.save_coach_charge_refund(p_attempt uuid, p_refund text, p_status text) TO service_role;
 
 --
+-- Name: FUNCTION save_first_spot(p jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_first_spot(p jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_first_spot(p jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.save_first_spot(p jsonb) TO authenticated;
+
+--
 -- Name: FUNCTION save_membership_checkout_attempt(p_user uuid, p_plan uuid, p_session text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31429,6 +32057,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_calendar_link_neutral(p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_discount_code(p_code text); Type: ACL; Schema: public; Owner: -
@@ -31741,6 +32377,14 @@ GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) TO
 REVOKE ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO service_role;
 GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_write_visitor_letter(p_practice uuid, p_greeter text, p_note text); Type: ACL; Schema: public; Owner: -
@@ -32163,6 +32807,20 @@ REVOKE ALL ON FUNCTION public.voting_list_counts(p_list uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.voting_list_counts(p_list uuid) TO service_role;
 
 --
+-- Name: FUNCTION water_needs(p_user uuid, p_day date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.water_needs(p_user uuid, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.water_needs(p_user uuid, p_day date) TO service_role;
+
+--
+-- Name: FUNCTION water_needs_text(p_needs text[], p_your text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.water_needs_text(p_needs text[], p_your text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.water_needs_text(p_needs text[], p_your text) TO service_role;
+
+--
 -- Name: FUNCTION withdraw_new_player_invite(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32564,6 +33222,12 @@ GRANT ALL ON TABLE public.board_summary_notes TO service_role;
 --
 
 GRANT ALL ON TABLE public.booking_checkout_reservations TO service_role;
+
+--
+-- Name: TABLE calendar_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.calendar_links TO service_role;
 
 --
 -- Name: TABLE carried_terms; Type: ACL; Schema: public; Owner: -

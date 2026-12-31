@@ -49,7 +49,7 @@ export function trainingView(events) {
       { class: "play-list", id: "training-hub", "aria-label": "Training" },
       [
         ...CARDS,
-        events && { href: "#events", title: "Club events", desc: "Picnics, fundraisers, and volunteer shifts." },
+        events && { href: "#events", title: "Club events", desc: "Socials, trips, and fundraisers." },
       ].filter(Boolean).map((c) =>
         h("a", { class: "play-link", href: c.href }, h("b", { text: c.title }), h("small", { text: c.desc }))
       ),

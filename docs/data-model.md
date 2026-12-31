@@ -19,6 +19,7 @@ erDiagram
   public__award_notes
   public__board_summary_notes
   public__booking_checkout_reservations
+  public__calendar_links
   public__carried_terms
   public__checkin_codes
   public__checkout_refund_states
@@ -131,6 +132,7 @@ erDiagram
   public__profiles ||--o{ public__award_notes : "author"
   public__profiles |o--o{ public__board_summary_notes : "updated_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
+  public__profiles ||--o{ public__calendar_links : "user_id"
   public__profiles ||--o{ public__carried_terms : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__practices ||--o{ public__club_alerts : "practice_id"
@@ -263,6 +265,7 @@ erDiagram
   public__profiles |o--o{ public__video_clips : "created_by"
   public__profiles |o--o{ public__visitor_letters : "created_by"
   public__practices ||--o{ public__visitor_letters : "practice_id"
+  public__tournaments |o--o{ public__visitor_letters : "tournament_id"
   public__profiles |o--o{ public__volunteer_shifts : "added_by"
   public__event_shifts |o--o{ public__volunteer_shifts : "shift_id"
   public__profiles ||--o{ public__volunteer_shifts : "user_id"

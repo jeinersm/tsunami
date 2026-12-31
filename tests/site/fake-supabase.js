@@ -185,6 +185,9 @@
       const result = this.run();
       const pending = F.holdRpc === this.name
         ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result)))
+        // A weak signal takes a moment to fail, long enough for anything that then moves to count as moving by itself.
+        : this.name === "staff_check_in" && /Failed to fetch/.test(F.rpcErrors?.[this.name])
+        ? new Promise((resolve) => setTimeout(() => resolve(result), 900))
         : Promise.resolve(result);
       return pending.then(ok, bad);
     }
@@ -263,7 +266,9 @@
     },
     my_profile: () => {
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      return me ? { member_status: "active", legal_name: null, emergency_note: null, ...me } : null;
+      return me
+        ? { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me }
+        : null;
     },
     confirm_my_profile: (a) => {
       const missing = [];
@@ -276,7 +281,7 @@
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -291,7 +296,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
@@ -430,6 +435,9 @@
     staff_check_in: (a) => {
       (F.log = F.log || []).push(["check_in", a]);
       const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
+      if (a.p_here && r?.still_needs?.length && !F.finished) {
+        return { error: { message: "Nia New can't get in the water yet. Still needed: their details." } };
+      }
       const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null;
       if (r) r.checked_in_at = t;
       return t;
@@ -581,6 +589,20 @@
     coach_team_chat_link: () => F.chatLink || null,
     coach_set_team_chat_link: ({ p_url }) => {
       F.chatLink = p_url || null;
+      return null;
+    },
+    my_calendar_link: () => F.calendarLink || null,
+    make_my_calendar_link: ({ p_neutral }) => {
+      F.calendarLinks = (F.calendarLinks || 0) + 1;
+      F.calendarLink = { token: String(F.calendarLinks).repeat(64), neutral: p_neutral };
+      return F.calendarLink;
+    },
+    set_my_calendar_link_neutral: ({ p_on }) => {
+      F.calendarLink = { ...F.calendarLink, neutral: p_on };
+      return null;
+    },
+    remove_my_calendar_link: () => {
+      F.calendarLink = null;
       return null;
     },
     my_season: () => F.season || { on: true, milestone: null, recap: null },
@@ -858,6 +880,21 @@
     // Letters for visiting players (20270106220000_visitor_letters.sql).
     staff_write_visitor_letter: () => "11111111-2222-3333-4444-555555555555",
     visitor_letter: () => F.letter || null,
+    staff_thank_visitors: () => "11111111-2222-3333-4444-555555555555",
+    answer_socials: (a) => {
+      F.checkIn.socials = a.p_yes;
+      return null;
+    },
+    // A week after a new player's first practice (20270106232000_host_question.sql).
+    my_host_questions: () => F.hostQuestions || [],
+    answer_host_question: () => null,
+    // A first spot (20270106230000_first_spot.sql): with the details saved, the practice can be booked.
+    save_first_spot: (a) => {
+      if (!a.p.emergency_phone) return { error: { message: "Please fill in: emergency contact phone number." } };
+      Object.assign(F.tables.profiles.find((x) => x.id === F.signInAs), a.p, { first_spot_at: "2026-12-20T00:00:00Z" });
+      for (const price of Object.values(F.prices || {})) price.problem = null;
+      return null;
+    },
     staff_set_no_check_ins: (a) => {
       F.radar.find((r) => r.user_id === a.p_user).no_contact = a.p_no;
       return null;

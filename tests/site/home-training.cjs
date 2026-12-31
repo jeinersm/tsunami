@@ -286,6 +286,24 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await done(t);
 
+  // An event may be a party, so the card doesn't call it a workout, and a party yesterday isn't training.
+  Object.assign(tonight, { kind: "event", name: "Beta Test" });
+  t = await page(browser, base, booked, "#training", "", onThe("2027-01-20"));
+  await t.p.locator("#training-today").getByRole("heading", { name: "Beta Test at 6:45 PM" }).waitFor();
+  ok(
+    !await t.p.locator("#training-today").getByText("your workout").count(),
+    "training: today's card doesn't call an event a workout",
+  );
+  await done(t);
+  t = await page(browser, base, booked, "#training", "", onThe("2027-01-21"));
+  await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "signups"));
+  await t.p.waitForTimeout(300); // the card draws again once the answer is in
+  ok(
+    await t.p.locator("#training-today").getByRole("heading", { name: "First Chair" }).isVisible(),
+    "training: an event yesterday doesn't count as practice",
+  );
+  await done(t);
+
   // A class runs by itself: the clock moves on, the screen says what's next, and it goes in the log.
   t = await page(browser, base, {}, "#at-home", "", (p) => p.clock.install({ time: new Date("2027-01-01T20:00:00Z") }));
   const gym = t.p.locator("#at-home"), room = t.p.locator("#home-class");

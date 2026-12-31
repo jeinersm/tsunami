@@ -197,12 +197,23 @@ rollback;
 -- ---- The sign-in sheet for a meeting (20270106170000) ----
 \ir db/meeting_sign_in.sql
 
+\ir db/calendar_link.sql
+
 -- ---- New and returning players (20270106200000 to 20270106220000) ----
 \ir db/first_practice_message.sql
 
 \ir db/check_in_answers.sql
 
 \ir db/visitor_letters.sql
+
+-- ---- First spots, hosts and thank-yous (20270106230000 to 20270106233000) ----
+\ir db/first_spot.sql
+
+\ir db/socials_answer.sql
+
+\ir db/host_question.sql
+
+\ir db/visitor_thanks.sql
 
 -- ---- Read by a coach, and the month's focus for at-home exercises (20270106234000) ----
 \ir db/coach_reads.sql

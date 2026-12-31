@@ -154,7 +154,15 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   // How far down the page the list starts. A weak signal takes seconds to fail, when the coach is on the next player.
   const listTop = () =>
     t.p.locator("#ci_list").evaluate((list) => Math.round(list.getBoundingClientRect().top + scrollY));
-  const top = await listTop();
+  // The bottom bar's first button and the list's height, neither of which a failed check-in may change.
+  const sizes = () =>
+    t.p.evaluate(() =>
+      [
+        /** @type {any} */ (document.querySelector(".ci-foot .btn")).offsetTop,
+        /** @type {any} */ (document.querySelector("#ci_list")).offsetHeight,
+      ].join()
+    );
+  const top = await listTop(), before = await sizes();
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
   await t.p.getByRole("button", { name: "Check in Bo Park" }).click();
@@ -165,6 +173,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
     "check-in: with no signal, players show as here and as not sent yet",
   );
   ok(topNow === top, "check-in: no signal doesn't push the players down under the coach's finger");
+  ok(await sizes() === before, "check-in: no signal doesn't move the rows or the buttons at the bottom");
   // The roster loads again with the server's older answer.
   await t.p.evaluate(() => dispatchEvent(new Event("offline")));
   await t.p.waitForTimeout(400);
@@ -194,6 +203,10 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: /^Bo Park:.*Tap to undo/ }).click();
   await t.p.locator("#ci-waiting").waitFor();
+  ok(
+    await t.p.getByRole("button", { name: /^Bo Park: Check in\s*Not sent yet$/ }).count() === 1,
+    "check-in: a waiting undo's button still names the player",
+  );
   await done(t);
 
   // Positions, the mix on deck, and auto-balance that spreads positions without upsetting sizes or cohorts.
