@@ -54,7 +54,14 @@ function draw(slot, pool) {
   const key = JSON.stringify(pick);
   if (slot instanceof HTMLElement && slot.dataset.pick !== key) {
     slot.dataset.pick = key;
-    fill(slot, todayPoster(pick, h("a", { class: "btn", href: pick.to, text: pick.go })));
+    const link = (to, text, more = "") => h("a", { class: "btn" + more, href: to, text });
+    fill(
+      slot,
+      todayPoster(
+        pick,
+        h("div", { class: "row wrap" }, link(pick.to, pick.go), pick.also ? link(pick.also.to, pick.also.go) : null),
+      ),
+    );
   }
   return slot;
 }

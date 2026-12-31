@@ -2,17 +2,30 @@
 // The timed classes on Train at home: what's in each one, the clock it runs on, and the plan for a ski trip.
 // home-class.js runs them. The ideas behind them are in docs/home-program.md.
 /** Stations are done in order for a number of rounds, each for work seconds and then rest seconds. together means that
- * people who share a screen all do the same thing, such as the warm-up.
+ * people who share a screen all do the same thing, such as the warm-up. each means that work is the time for each side of
+ * a stretch that has two, so nothing gets cut in half.
  * @typedef {{ title: string, stations: string[], work: number, rest: number, rounds: number, say?: string,
- *   together?: boolean }} Block */
+ *   together?: boolean, each?: boolean }} Block */
 /** light is the color of the room while you work. run is how hard a ski class is, as on a trail map. count is the exercise
- * whose reps people count in its last round, so they have a score to beat next time.
- * @typedef {{ id: string, name: string, ski?: boolean, easy?: boolean,
+ * whose reps people count in its last round, so they have a score to beat next time. stretch is a class with only stretches, and moves
+ * is one of those that keeps you moving and doesn't hold them.
+ * @typedef {{ id: string, name: string, ski?: boolean, easy?: boolean, stretch?: boolean, moves?: boolean,
  *   light: string, kind: string, about: string, polo?: string, run?: string,
  *   count?: { id: string, what: string }, blocks: Block[] }} Class */
 
 const warm = (...stations) => ({ title: "Warm-up", stations, work: 40, rest: 10, rounds: 1, together: true });
 const cool = (...stations) => ({ title: "Cool-down", stations, work: 45, rest: 10, rounds: 1, together: true });
+/** Part of a stretch class. @param {string} title @param {number} work @param {string} say @param {string[]} stations */
+const ease = (title, work, say, stations) => ({
+  title,
+  stations,
+  work,
+  rest: 10,
+  rounds: 1,
+  together: true,
+  each: true,
+  say,
+});
 
 /** @type {Class[]} */
 export const CLASSES = [
@@ -45,7 +58,7 @@ export const CLASSES = [
         rounds: 2,
         say: "Knees over toes, like you're steering with them.",
       },
-      cool("hipFlexor", "rockBack"),
+      cool("hipFlexor", "rockBack", "figureFour", "child"),
     ],
   },
   {
@@ -84,7 +97,7 @@ export const CLASSES = [
         rounds: 2,
         say: "This is where people fall over. Not you.",
       },
-      cool("hipFlexor", "rockBack", "child"),
+      cool("standQuad", "hamStrap", "rockBack", "figureFour", "child"),
     ],
   },
   {
@@ -115,7 +128,7 @@ export const CLASSES = [
         rounds: 2,
         say: "Quick feet, calm shoulders.",
       },
-      cool("hipFlexor", "child"),
+      cool("calfWall", "standQuad", "figureFour", "child"),
     ],
   },
   {
@@ -147,7 +160,7 @@ export const CLASSES = [
         rounds: 2,
         say: "Push-ups are how you get up after a fall. Practice looking good doing it.",
       },
-      cool("openBook", "hipFlexor", "child"),
+      cool("openBook", "hipFlexor", "lyingTwist", "child"),
     ],
   },
   {
@@ -186,7 +199,7 @@ export const CLASSES = [
         rounds: 3,
         say: "Empty the tank. Leave some for the hot tub.",
       },
-      cool("hipFlexor", "rockBack", "child"),
+      cool("hipFlexor", "hamStrap", "rockBack", "figureFour", "child"),
     ],
   },
   {
@@ -195,29 +208,20 @@ export const CLASSES = [
     name: "Après",
     ski: true,
     easy: true,
+    stretch: true,
     light: "pink",
     kind: "Stretch",
     about: "For the evening after skiing, or the day after a hard class. Robe optional.",
     polo: "The hips and upper back are the same ones that get tight from eggbeater and throwing.",
     blocks: [
-      {
-        title: "Unclip",
-        stations: ["march", "hipSwitch", "openBook"],
-        work: 45,
-        rest: 10,
-        rounds: 1,
-        together: true,
-        say: "Boots off. Breathe out longer than you breathe in.",
-      },
-      {
-        title: "Melt",
-        stations: ["hipFlexor", "rockBack", "bridge", "child"],
-        work: 60,
-        rest: 10,
-        rounds: 2,
-        together: true,
-        say: "Nothing here should hurt. If it does, do less.",
-      },
+      ease("Unclip", 30, "Boots off. Breathe out longer than you breathe in.", ["catCow", "openBook", "neckSide"]),
+      ease("Melt", 40, "Nothing here should hurt. If it does, do less.", [
+        "hipFlexor",
+        "rockBack",
+        "figureFour",
+        "hamStrap",
+      ]),
+      ease("Stay a while", 60, "Last orders. Lie back and let the floor have you.", ["child", "legsUp"]),
     ],
   },
   // For any time of year.
@@ -262,7 +266,7 @@ export const CLASSES = [
         rounds: 2,
         say: "Last block. Finish it like the lights are about to come on.",
       },
-      cool("hipFlexor", "crossBody", "child"),
+      cool("hipFlexor", "crossBody", "sphinx", "child"),
     ],
   },
   {
@@ -298,7 +302,7 @@ export const CLASSES = [
         rounds: 3,
         say: "They're still clapping. Keep going.",
       },
-      cool("hipFlexor", "doorway", "child"),
+      cool("hipFlexor", "doorway", "hamStrap", "child"),
     ],
   },
   {
@@ -334,7 +338,7 @@ export const CLASSES = [
         rounds: 4,
         say: "Nobody between you and the goalie.",
       },
-      cool("hipFlexor", "child"),
+      cool("standQuad", "calfWall", "crossBody", "child"),
     ],
   },
   {
@@ -363,7 +367,7 @@ export const CLASSES = [
         rounds: 2,
         say: "You said you'd leave at six. It's ten.",
       },
-      cool("hipFlexor", "openBook", "child"),
+      cool("neckSide", "hipFlexor", "openBook", "child"),
     ],
   },
   {
@@ -399,7 +403,7 @@ export const CLASSES = [
         rounds: 2,
         say: "Hips high, hands up. Make them shoot around you.",
       },
-      cool("rockBack", "hipFlexor", "child"),
+      cool("hipFlexor", "frog", "butterfly", "figureFour", "child"),
     ],
   },
   {
@@ -436,13 +440,215 @@ export const CLASSES = [
         rounds: 2,
         say: "Long arms, quiet hips.",
       },
-      cool("crossBody", "doorway", "child"),
+      cool("crossBody", "doorway", "threadNeedle", "latReach", "child"),
+    ],
+  },
+  // Stretches. The first is for the pool deck, so it needs no mat and nobody lies down.
+  // Mobility: moving the whole time, so these are also good before practice.
+  {
+    id: "snap",
+    name: "Bend and Snap",
+    easy: true,
+    stretch: true,
+    moves: true,
+    light: "pink",
+    kind: "Before practice",
+    about: "Wakes up everything you're about to use. You stay on your feet, so you can do it on the pool deck.",
+    polo: "Do it before you get in, and your first throws and kicks won't be the warm-up.",
+    blocks: [
+      ease("Bend", 30, "Easy to start. You're only waking things up.", ["armCircles", "twists", "rollDown"]),
+      ease("And snap", 20, "Keep a hand on the wall. Nobody needs to see you slip.", [
+        "legSwing",
+        "ankleCircles",
+      ]),
+      ease("Ready", 30, "Works every time.", ["lateralLunge", "passOver", "streamline"]),
+    ],
+  },
+  {
+    id: "spin",
+    name: "Spin Cycle",
+    easy: true,
+    stretch: true,
+    moves: true,
+    light: "teal",
+    kind: "Eggbeater hips & ankles",
+    about: "Circles for your hips and ankles, then the whole eggbeater, sitting on a chair.",
+    polo: "Eggbeater needs hips that turn in and out, and feet that turn out on every kick. This works on all of it.",
+    blocks: [
+      ease("Wash", 30, "Slow circles. Start on delicate.", ["hipCircle", "hipSwitch", "rockBack"]),
+      ease("Rinse", 30, "Your ankles do half the work and get none of the credit.", [
+        "ankleRock",
+        "ankleCircles",
+        "heelSit",
+      ]),
+      ease("Spin", 40, "Now put it all together.", ["deepSquat", "frog", "seatedEgg"]),
+    ],
+  },
+  {
+    id: "cannon",
+    name: "Loose Cannon",
+    easy: true,
+    stretch: true,
+    moves: true,
+    light: "red",
+    kind: "Throwing arm & upper back",
+    about: "Gets your upper back turning and your shoulders moving all the way around.",
+    polo:
+      "A hard throw comes from your whole body turning. The more your upper back turns, the less your shoulder has to.",
+    blocks: [
+      ease("Load", 30, "Move slowly, and follow your hand with your eyes.", ["catCow", "foursTurn", "openBook"]),
+      ease("Aim", 30, "Big circles, no pinching.", ["armCircles", "passOver", "wallSlide"]),
+      ease("Fire", 40, "Open everything up, then let it all go.", ["lungeReach", "puppy", "chestOpen"]),
+    ],
+  },
+  {
+    id: "wring",
+    name: "Wring Out",
+    easy: true,
+    stretch: true,
+    light: "teal",
+    kind: "Pool deck stretch",
+    about: "For the pool deck, right after practice. A bench works for anything that says chair.",
+    polo: "Your shoulders, chest and forearms did the throwing and your hips did the eggbeater, so they go first.",
+    blocks: [
+      ease("Drip dry", 20, "Stand somewhere you won't slip, and stay near a wall.", [
+        "neckSide",
+        "crossBody",
+        "backReach",
+        "wrists",
+        "doorway",
+      ]),
+      ease("Legs", 20, "The deck is slippery, so keep a hand on the wall.", [
+        "standQuad",
+        "calfWall",
+        "seatFour",
+        "seatHam",
+      ]),
+    ],
+  },
+  {
+    id: "loose",
+    name: "Long and Loose",
+    easy: true,
+    stretch: true,
+    light: "purple",
+    kind: "Whole body stretch",
+    about: "For home after practice. Everything the pool made tight, from your shoulders to your ankles.",
+    polo:
+      "It follows a practice: the shoulders you throw with, the back you swim with, then the hips you eggbeater with.",
+    blocks: [
+      ease("Shoulders", 30, "Go to where you feel it, then stop there and breathe.", [
+        "crossBody",
+        "doorway",
+        "threadNeedle",
+      ]),
+      ease("Back", 45, "Nobody needs anything from you for the next few minutes.", [
+        "catCow",
+        "latReach",
+        "sphinx",
+      ]),
+      ease("Hips and legs", 30, "Tight hips are just feelings you haven't dealt with. Breathe out.", [
+        "hipFlexor",
+        "figureFour",
+        "hamStrap",
+      ]),
+      ease("Eggbeater", 45, "Knees wide. You've been training for this.", ["frog", "butterfly"]),
+      ease("Lights low", 45, "Almost there. Let the floor hold you.", ["lyingTwist", "legsUp"]),
+    ],
+  },
+  {
+    id: "season",
+    name: "Shoulder Season",
+    easy: true,
+    stretch: true,
+    light: "pink",
+    kind: "Shoulder & back stretch",
+    about: "Neck, shoulders, chest and upper back. Good the day after you threw a lot.",
+    polo:
+      "Throwing and freestyle both pull your shoulders forward. This opens your chest and the back of your shoulders.",
+    blocks: [
+      ease("Standing", 30, "Drop your shoulders. Lower. There they are.", [
+        "neckSide",
+        "crossBody",
+        "backReach",
+        "sideReach",
+        "streamline",
+        "doorway",
+      ]),
+      ease("On the floor", 40, "Slow breaths, all the way into your back.", [
+        "catCow",
+        "latReach",
+        "threadNeedle",
+        "openBook",
+        "child",
+      ]),
+    ],
+  },
+  {
+    id: "hips",
+    name: "Hips Don't Lie",
+    easy: true,
+    stretch: true,
+    light: "red",
+    kind: "Hip & leg stretch",
+    about: "Everything around your hips, front, back and in between. Yours have been trying to tell you something.",
+    polo: "Eggbeater needs hips that open wide and turn easily. This works on both.",
+    blocks: [
+      ease("Warm them up", 40, "Small and easy to start. Let your hips have the first word.", [
+        "hipSwitch",
+        "rockBack",
+      ]),
+      ease("Front and back", 30, "Stop before it hurts. A stretch should feel like relief.", [
+        "hipFlexor",
+        "standQuad",
+        "hamStrap",
+        "calfWall",
+      ]),
+      ease("All the way open", 45, "Knees wide, jaw loose.", ["butterfly", "pigeon", "deepSquat", "happyBaby"]),
+    ],
+  },
+  {
+    id: "deep",
+    name: "The Deep End",
+    easy: true,
+    stretch: true,
+    light: "blue",
+    kind: "Long holds",
+    about: "Every hold is a full minute or more. Do it on a night off, when you want to get more flexible.",
+    polo:
+      "Do it once or twice a week and hold each one. Long, regular holds are what make you more flexible over time.",
+    blocks: [
+      ease("Wade in", 60, "Settle in. Each breath out takes you a little deeper.", ["child", "straddle"]),
+      ease("Hips", 60, "If it's too much, come up an inch and stay there.", ["hipFlexor", "pigeon", "frog"]),
+      ease("Legs and back", 60, "You're floating. Nothing to do but breathe.", ["hamStrap", "puppy", "chestOpen"]),
+      ease("The bottom", 90, "It's quiet down here. Stay as long as you like.", ["legsUp"]),
+    ],
+  },
+  {
+    id: "lights",
+    name: "Lights Out",
+    easy: true,
+    stretch: true,
+    light: "blue",
+    kind: "Bedtime stretch",
+    about: "Slow and easy, mostly lying down. You can do most of it in bed.",
+    polo: "Rest is part of training. Yes, this counts.",
+    blocks: [
+      ease("Wind down", 40, "Put your phone where you can see it, and leave everyone on read.", [
+        "neckSide",
+        "chinTuck",
+        "catCow",
+        "child",
+      ]),
+      ease("Lie back", 45, "Everything heavy. Nowhere to be until morning.", ["butterfly", "figureFour", "lyingTwist"]),
+      ease("Good night", 90, "Last one. Close your eyes if you like, and listen for the beep.", ["legsUp"]),
     ],
   },
 ];
 /** @param {string} id */
 export const classById = (id) => CLASSES.find((c) => c.id === id);
 export const SKI = CLASSES.filter((c) => c.ski);
+export const STRETCHES = CLASSES.filter((c) => c.stretch && !c.ski);
 
 // Done on one side and then the other, so the time is split.
 const SIDES = new Set([
@@ -458,6 +664,25 @@ const SIDES = new Set([
   "rockBack",
   "crossBody",
   "doorway",
+  "neckSide",
+  "backReach",
+  "sideReach",
+  "wrists",
+  "standQuad",
+  "calfWall",
+  "seatFour",
+  "seatHam",
+  "figureFour",
+  "threadNeedle",
+  "lyingTwist",
+  "hamStrap",
+  "legSwing",
+  "ankleCircles",
+  "hipCircle",
+  "ankleRock",
+  "foursTurn",
+  "lungeReach",
+  "pigeon",
 ]);
 const READY = 10, WATER = 45;
 
@@ -470,9 +695,10 @@ export function timeline(c) {
   const work = [];
   c.blocks.forEach((b, block) => {
     for (let round = 1; round <= b.rounds; round++) {
-      b.stations.forEach((id, station) =>
-        work.push({ kind: "work", seconds: b.work, block, station, round, id, half: SIDES.has(id) })
-      );
+      b.stations.forEach((id, station) => {
+        const half = SIDES.has(id);
+        work.push({ kind: "work", seconds: half && b.each ? b.work * 2 : b.work, block, station, round, id, half });
+      });
     }
   });
   const last = work.map((b) => b.id === c.count?.id).lastIndexOf(true);
@@ -527,6 +753,6 @@ export function classForToday(now, log) {
     const hard = e.class ? !classById(e.class)?.easy : ["a", "b", "c"].includes(String(e.day));
     return hard && (e.on === now || e.on === shift(now, -1));
   });
-  const picks = tired ? ["cold", "tea", "apres"] : ["stage", "eggs", "dark", "counter"];
+  const picks = tired ? ["cold", "loose", "tea", "hips"] : ["stage", "eggs", "dark", "counter"];
   return { id: picks[day % picks.length], tired };
 }

@@ -582,7 +582,7 @@ async function testBooking({ browser, base }) {
     });
   };
   t = await page(browser, base, regular([1, 2, 3]));
-  const offered = t.p.locator(".need.again");
+  const offered = t.p.locator('.need.again[data-k^="again:"]');
   await offered.waitFor();
   ok(
     /^Same as last \w+day\? Field at Martin Luther King Jr\. Pool, \w{3}, \w{3} \d+ at 6:45 PM\.Book it$/
@@ -591,7 +591,7 @@ async function testBooking({ browser, base }) {
   );
   await done(t);
   t = await page(browser, base, regular([1, 2, 3]));
-  const bookAgain = t.p.locator(".need.again").getByRole("button", { name: /^Book it/ });
+  const bookAgain = t.p.locator('.need.again[data-k^="again:"]').getByRole("button", { name: /^Book it/ });
   await bookAgain.click();
   const sure = t.p.getByRole("dialog", { name: /^Book \w+day\?$/ });
   ok(/\$15 · pay now\./.test(await sure.textContent()), "it says what it costs before booking");
@@ -623,7 +623,7 @@ async function testBooking({ browser, base }) {
     return F;
   };
   t = await page(browser, base, justWent(1, {}, { "p-member": { via: "membership", unlimited: true } }));
-  const nextWeek = t.p.locator(".need.again");
+  const nextWeek = t.p.locator('.need.again[data-k^="again:"]');
   await nextWeek.waitFor();
   ok(/^Same time next \w+day\?/.test(await nextWeek.textContent()), "after practice, next week's is offered");
   await nextWeek.getByRole("button", { name: /^Book it/ }).click();
@@ -639,7 +639,7 @@ async function testBooking({ browser, base }) {
   ) {
     t = await page(browser, base, data);
     await t.p.locator("#p-p-free").waitFor();
-    ok(!await t.p.locator(".need.again").count(), "next week's isn't offered " + why);
+    ok(!await t.p.locator('.need.again[data-k^="again:"]').count(), "next week's isn't offered " + why);
     await done(t);
   }
   for (
@@ -655,7 +655,7 @@ async function testBooking({ browser, base }) {
   ) {
     t = await page(browser, base, data);
     await t.p.locator("#p-p-member").waitFor();
-    ok(!await t.p.locator(".need.again").count(), "no rebooking offer " + why);
+    ok(!await t.p.locator('.need.again[data-k^="again:"]').count(), "no rebooking offer " + why);
     await done(t);
   }
 

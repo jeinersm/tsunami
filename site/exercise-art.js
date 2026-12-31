@@ -1,14 +1,46 @@
 // @ts-check
-// The drawings on Train at home: a player in a sweatband, in two or three positions per exercise, and the same positions
-// played as a loop when someone asks to see it move. A pose names where the hips, chest, hands and feet are; the knees
-// and elbows are worked out from the length of the limbs, so every position in between is one a body can make.
+// The drawings on Train at home: a player in still pictures of an exercise, and the same player moving when someone asks
+// to see it. exercise-moves.js says how each exercise goes, exercise-figure.js works out where the body is, and
+// exercise-players.js draws the player on it.
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
-import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
+import { MOVES as ART } from "./exercise-moves.js?v=__BUILD__";
+import {
+  blend,
+  BODY,
+  camera,
+  cross,
+  dot,
+  frame,
+  into,
+  minus,
+  mix,
+  out,
+  plus,
+  size,
+  skeleton,
+  solveLimb,
+  times,
+  trunk,
+  unit,
+} from "./exercise-figure.js?v=__BUILD__";
+import { BALL, CAST, fist, grasp, headAt, heldFrame, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import { bandsOf, drawBands, handleOf, TOWEL, wallOf } from "./exercise-bands.js?v=__BUILD__";
+import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
 
-const THIGH = 30, SHIN = 30, UPPER = 20, FORE = 20, FLOOR = 151;
-// The sweatbands are the pride colors, one for each kind of exercise, with the trans flag's pink and blue for the last two.
-const BANDS = {
+/** @typedef {import("./exercise-mesh.js").Maker} Maker */
+/** @typedef {import("./exercise-figure.js").Camera} Camera */
+
+export { ART };
+/** @typedef {import("./exercise-figure.js").V} V */
+/** @typedef {import("./exercise-figure.js").Bones} Bones */
+/** @typedef {import("./exercise-players.js").Player} Player */
+const { min, max, abs } = Math, RAD = Math.PI / 180;
+
+// The sweatbands and shoes are the pride colors, one for each kind of exercise, with the trans flag's pink and blue for
+// the last two.
+const COLORS = {
   warm: "#e54a44",
   legs: "#f28a37",
   push: "#f0cb4b",
@@ -16,1073 +48,665 @@ const BANDS = {
   core: "#438bc9",
   power: "#8d61bd",
   ball: "#f5a9b8",
+  mobility: "#2fb0a4",
   stretch: "#5bcefa",
 };
-const BALL = "#f2c230", BAND = "#c0362c", BELL = "#4a3f6b";
+const BELL = "#4a3f6b",
+  WOOD = "#c79a6b",
+  WALL = "#d5e6de",
+  FRAME = "#b9cfc5",
+  SHADE = "#bcd2c8";
+/** Each exercise always has the same player. */
+const playerOf = (/** @type {string} */ id) => CAST[ART[id].who];
+const colorOf = (/** @type {string} */ id) => COLORS[EXERCISES[id.split("-")[0]].group];
 
-/** The team in the drawings. Hair, build and suit are mixed on purpose, so nobody has to look one way to be in here.
- * trunk, leg and arm are how thick each is, wide and hips are half the shoulders and hips from the front, waist is how
- * far it curves in, and bust shows from the side.
- * @typedef {{ hair: string, color: string, suit: string, trunk: number, leg: number, arm: number, wide: number,
- *   hips: number, waist?: number, bust?: number, beard?: boolean }} Player */
-/** @type {Player[]} */
-const TEAM = [
-  { hair: "tail", color: "#6b3a1e", suit: "one", trunk: 14, leg: 11, arm: 7, wide: 8, hips: 8, waist: 3, bust: 5 },
-  { hair: "short", color: "#1f1a1a", suit: "brief", trunk: 15, leg: 11, arm: 8, wide: 11, hips: 6 },
-  { hair: "curls", color: "#4a2617", suit: "top", trunk: 16, leg: 13, arm: 8, wide: 9, hips: 9, waist: 3, bust: 6 },
-  { hair: "bob", color: "#c2417c", suit: "shorts", trunk: 15, leg: 11, arm: 7.5, wide: 9, hips: 7, waist: 1 },
-  { hair: "bun", color: "#d79a2b", suit: "one", trunk: 19, leg: 14, arm: 9, wide: 10, hips: 10, waist: 1, bust: 6 },
-  { hair: "none", color: "#6b3a1e", suit: "brief", trunk: 19, leg: 13, arm: 9.5, wide: 12, hips: 8, beard: true },
-  { hair: "braid", color: "#1f1a1a", suit: "top", trunk: 13, leg: 10, arm: 7, wide: 8, hips: 7, waist: 2, bust: 4 },
-  { hair: "long", color: "#a8431f", suit: "shorts", trunk: 15, leg: 12, arm: 8, wide: 10, hips: 7 },
-  { hair: "short", color: "#8f979b", suit: "one", trunk: 16, leg: 11.5, arm: 7.5, wide: 9, hips: 9, waist: 2, bust: 5 },
-];
+// ---- From poses to a moment ----------------------------------------------------------------------------------------
 
-/** A point. @typedef {[number, number]} P */
-/** h hips, c chest, n and f the near and far hand, a and b the near and far foot. kn, kf, en and ef put a knee or elbow
- * somewhere exact. kb and eb say which way they bend. arch curves the back.
- * @typedef {{ h: P, c: P, n: P, f?: P, a: P, b?: P, kn?: P, kf?: P, en?: P, ef?: P, kb?: number, eb?: number,
- *   head?: P, ball?: P, arch?: number }} Pose */
-/** @typedef {{ front?: boolean, above?: boolean, chair?: P, wall?: number, post?: P, band?: string,
- *   bell?: { at: string, up?: boolean, end?: boolean },
- *   still?: number[], arrow?: string, says: string[], poses: Pose[] }} Drawing */
-
-/** @type {Pose} */
-const STAND = { h: [95, 88], c: [95, 48], n: [100, 87], f: [92, 87], a: [97, 147], b: [93, 147] };
-/** @type {Pose} */
-const PLANK = { h: [101, 124], c: [139, 111], n: [141, 148], a: [45, 144] };
-/** @type {Pose} */
-const LOW = { h: [102, 138], c: [141, 133], n: [141, 148], a: [45, 144] };
-/** @type {Pose} */
-const FOURS = { h: [85, 117], c: [124, 111], n: [124, 148], a: [56, 147] };
-/** @type {Pose} */
-const FRONT = { h: [100, 88], c: [100, 48], n: [118, 86], f: [82, 86], a: [108, 147], b: [92, 147] };
-/** @type {Pose} */
-const BACK = { h: [102, 143], c: [62, 143], head: [43, 142], n: [98, 146], a: [131, 147] };
-/** @type {Pose} */
-const BRIDGE = { h: [99, 122], c: [64, 140], head: [44, 143], n: [98, 146], a: [131, 147] };
-/** @type {Pose} */
-const KNEEL = { h: [90, 117], c: [90, 77], n: [96, 114], a: [61, 147] };
-/** Bent forward from the hips, feet under the shoulders. @type {Pose} */
-const LEAN = { h: [74, 92], c: [108, 72], n: [108, 111], f: [104, 111], a: [80, 147], b: [74, 147] };
-/** @type {Pose[]} */
-const PRESS = [
-  { ...FRONT, n: [124, 45], f: [76, 45], en: [122, 64], ef: [78, 64], a: [116, 147], b: [84, 147] },
-  { ...FRONT, n: [120, 13], f: [80, 13], a: [116, 147], b: [84, 147] },
-];
-
-/** @type {Record<string, Drawing>} */
-export const ART = {
-  march: {
-    says: ["Stand tall", "Knee up, reach up"],
-    arrow: "a",
-    poses: [STAND, { ...STAND, a: [124, 117], n: [82, 84], f: [112, 14] }],
-  },
-  hipSwitch: {
-    front: true,
-    says: ["Knees to one side", "Knees up", "Roll to the other side"],
-    still: [0, 2],
-    arrow: "kn",
-    poses: [
-      {
-        h: [100, 130],
-        c: [100, 92],
-        n: [132, 140],
-        f: [68, 140],
-        a: [130, 147],
-        b: [62, 147],
-        kn: [92, 142],
-        kf: [46, 138],
-      },
-      {
-        h: [100, 130],
-        c: [100, 92],
-        n: [132, 140],
-        f: [68, 140],
-        a: [134, 147],
-        b: [66, 147],
-        kn: [126, 116],
-        kf: [74, 116],
-      },
-      {
-        h: [100, 130],
-        c: [100, 92],
-        n: [132, 140],
-        f: [68, 140],
-        a: [138, 147],
-        b: [70, 147],
-        kn: [154, 138],
-        kf: [108, 142],
-      },
-    ],
-  },
-  inchworm: {
-    says: ["Fold and touch the floor", "Walk your hands out"],
-    arrow: "n",
-    poses: [
-      { h: [55, 88], c: [84, 114], n: [90, 147], a: [45, 147] },
-      PLANK,
-    ],
-  },
-  wallSlide: {
-    wall: 131,
-    says: ["Forearms on the wall", "Slide up"],
-    arrow: "n",
-    poses: [
-      { ...STAND, c: [99, 48], n: [127, 32], f: [127, 34] },
-      { ...STAND, c: [99, 48], n: [126, 18], f: [126, 20] },
-    ],
-  },
-  pullApart: {
-    front: true,
-    band: "hands",
-    says: ["Arms out in front", "Pull to your chest"],
-    arrow: "n",
-    poses: [
-      { ...FRONT, n: [110, 62], f: [90, 62], en: [115, 56], ef: [85, 56] },
-      { ...FRONT, n: [151, 52], f: [49, 52] },
-    ],
-  },
-  plusPushUp: {
-    says: ["Let your chest sink", "Push the floor away"],
-    arrow: "c",
-    poses: [{ ...FOURS, c: [124, 114], arch: 9 }, { ...FOURS, c: [124, 108], arch: -12 }],
-  },
-  openBook: {
-    above: true,
-    says: ["Arms together", "Open the top arm"],
-    arrow: "n",
-    poses: [
-      { h: [82, 96], c: [122, 96], n: [128, 58], f: [122, 58], a: [57, 70], b: [54, 74], kb: -1 },
-      { h: [82, 96], c: [122, 96], n: [130, 135], f: [122, 58], a: [57, 70], b: [54, 74], kb: -1, eb: 1 },
-    ],
-  },
-  squat: {
-    says: ["Stand tall", "Sit back, heels down"],
-    arrow: "h",
-    poses: [STAND, { h: [72, 122], c: [98, 92], n: [137, 90], f: [137, 93], a: [97, 147], b: [93, 147] }],
-  },
-  splitSquat: {
-    says: ["Long step", "Drop your back knee"],
-    arrow: "h",
-    poses: [
-      { h: [97, 94], c: [97, 54], n: [100, 91], a: [126, 147], b: [66, 144] },
-      { h: [97, 118], c: [97, 78], n: [100, 115], a: [126, 147], b: [66, 144] },
-    ],
-  },
-  lateralLunge: {
-    front: true,
-    says: ["Stand tall", "Sit into one hip"],
-    arrow: "h",
-    poses: [FRONT, { h: [128, 120], c: [120, 81], n: [127, 96], f: [115, 96], a: [142, 147], b: [66, 147] }],
-  },
-  hinge: {
-    says: ["Balance on one leg", "Hips back, back flat"],
-    arrow: "b",
-    poses: [
-      { ...STAND, b: [82, 143] },
-      { h: [83, 92], c: [121, 82], n: [124, 121], f: [121, 121], a: [97, 147], b: [25, 84] },
-    ],
-  },
-  bridge: { says: ["Feet flat", "Lift your hips"], arrow: "h", poses: [BACK, BRIDGE] },
-  hamWalkout: {
-    says: ["Hips up", "Walk your heels out"],
-    arrow: "a",
-    poses: [BRIDGE, { ...BRIDGE, h: [100, 130], c: [63, 142], a: [156, 147] }],
-  },
-  adductor: {
-    chair: [122, 114],
-    says: ["Top leg on the chair", "Press down, hips up"],
-    arrow: "h",
-    poses: [
-      { h: [100, 139], c: [62, 126], n: [92, 130], f: [83, 148], ef: [62, 146], a: [156, 110], b: [157, 147] },
-      { h: [100, 122], c: [62, 118], n: [92, 114], f: [83, 148], ef: [64, 146], a: [156, 110], b: [155, 140] },
-    ],
-  },
-  seatedEgg: {
-    front: true,
-    chair: [78, 118],
-    says: ["One foot sweeps in", "", "Then the other", ""],
-    still: [0, 2],
-    arrow: "a",
-    poses: [
-      {
-        h: [100, 112],
-        c: [100, 72],
-        n: [130, 92],
-        f: [70, 92],
-        kn: [130, 110],
-        kf: [70, 110],
-        a: [110, 134],
-        b: [48, 132],
-      },
-      {
-        h: [100, 112],
-        c: [100, 72],
-        n: [126, 94],
-        f: [74, 94],
-        kn: [130, 110],
-        kf: [70, 110],
-        a: [128, 142],
-        b: [62, 124],
-      },
-      {
-        h: [100, 112],
-        c: [100, 72],
-        n: [130, 92],
-        f: [70, 92],
-        kn: [130, 110],
-        kf: [70, 110],
-        a: [152, 132],
-        b: [90, 134],
-      },
-      {
-        h: [100, 112],
-        c: [100, 72],
-        n: [126, 94],
-        f: [74, 94],
-        kn: [130, 110],
-        kf: [70, 110],
-        a: [138, 124],
-        b: [72, 142],
-      },
-    ],
-  },
-  wideHold: {
-    front: true,
-    says: ["Feet wide", "Sink and hold, hands up"],
-    arrow: "h",
-    poses: [
-      { ...FRONT, h: [100, 96], c: [100, 56], n: [118, 93], f: [82, 93], a: [138, 147], b: [62, 147] },
-      { h: [100, 119], c: [100, 79], n: [134, 54], f: [66, 54], a: [138, 147], b: [62, 147] },
-    ],
-  },
-  pushUp: { says: ["Straight line", "Lower your chest"], arrow: "c", poses: [PLANK, LOW] },
-  press: {
-    front: true,
-    band: "feet",
-    says: ["Stand on the band, hands at your shoulders", "Press straight up"],
-    arrow: "n",
-    poses: PRESS,
-  },
-  row: {
-    chair: [120, 110],
-    band: "near",
-    post: [86, 147],
-    says: ["Stand on the band", "Pull to your hip"],
-    arrow: "n",
-    poses: [
-      { h: [72, 92], c: [106, 72], n: [106, 111], f: [128, 107], a: [68, 147], b: [86, 147] },
-      { h: [72, 92], c: [106, 72], n: [88, 90], f: [128, 107], a: [68, 147], b: [86, 147] },
-    ],
-  },
-  rotation: {
-    front: true,
-    band: "near",
-    post: [22, 70],
-    says: ["Elbow at your side", "Turn your forearm out"],
-    arrow: "n",
-    poses: [{ ...FRONT, en: [115, 68], n: [96, 70] }, { ...FRONT, en: [115, 68], n: [136, 68] }],
-  },
-  ytw: {
-    front: true,
-    above: true,
-    says: ["Y", "T", "W"],
-    poses: [
-      { h: [100, 98], c: [100, 58], n: [138, 26], f: [62, 26], a: [108, 156], b: [92, 156] },
-      { h: [100, 98], c: [100, 58], n: [151, 58], f: [49, 58], a: [108, 156], b: [92, 156] },
-      {
-        h: [100, 98],
-        c: [100, 58],
-        n: [138, 50],
-        f: [62, 50],
-        en: [128, 70],
-        ef: [72, 70],
-        a: [108, 156],
-        b: [92, 156],
-      },
-    ],
-  },
-  swimPull: {
-    wall: 184,
-    band: "near",
-    post: [183, 14],
-    says: ["Arms straight out", "Pull down to your thighs"],
-    arrow: "n",
-    poses: [
-      { ...STAND, h: [76, 88], c: [84, 49], n: [122, 38], a: [80, 147], b: [74, 147] },
-      { ...STAND, h: [76, 88], c: [86, 49], n: [90, 88], a: [80, 147], b: [74, 147] },
-    ],
-  },
-  deadBug: {
-    says: ["Arms and knees up", "Opposite arm and leg out"],
-    arrow: "a",
-    poses: [
-      { ...BACK, n: [66, 104], f: [60, 104], a: [132, 113], b: [128, 111] },
-      { ...BACK, n: [66, 104], f: [24, 133], a: [161, 137], b: [128, 111] },
-    ],
-  },
-  sidePlank: {
-    says: ["Elbow under shoulder", "Lift into a straight line"],
-    arrow: "h",
-    poses: [
-      { h: [100, 144], c: [62, 128], n: [92, 136], f: [83, 148], ef: [62, 146], a: [159, 146], b: [159, 146] },
-      { h: [99, 130], c: [62, 118], n: [64, 79], f: [83, 148], ef: [64, 146], a: [156, 146], b: [156, 146] },
-    ],
-  },
-  bearTaps: {
-    says: ["Knees an inch up", "Tap your shoulder"],
-    arrow: "n",
-    poses: [
-      { ...FOURS, h: [85, 111], c: [124, 110], a: [58, 143] },
-      { ...FOURS, h: [85, 111], c: [124, 110], n: [134, 116], f: [124, 148], a: [58, 143] },
-    ],
-  },
-  hollow: {
-    says: ["Lie flat", "Shoulders and legs up"],
-    arrow: "a",
-    poses: [
-      { ...BACK, a: [161, 146] },
-      { ...BACK, c: [66, 131], head: [50, 121], n: [104, 126], a: [157, 121] },
-    ],
-  },
-  chop: {
-    front: true,
-    band: "near",
-    post: [18, 72],
-    says: ["Hands toward the band", "Turn away from it"],
-    arrow: "n",
-    poses: [
-      {
-        h: [100, 116],
-        c: [100, 76],
-        n: [80, 80],
-        f: [74, 80],
-        kn: [122, 118],
-        a: [124, 147],
-        kf: [90, 145],
-        b: [80, 147],
-      },
-      {
-        h: [100, 116],
-        c: [102, 76],
-        n: [146, 76],
-        f: [138, 80],
-        kn: [122, 118],
-        a: [124, 147],
-        kf: [90, 145],
-        b: [80, 147],
-      },
-    ],
-  },
-  squatJump: {
-    says: ["Dip quickly", "Jump, then land softly"],
-    arrow: "h",
-    poses: [
-      { h: [76, 114], c: [100, 82], n: [70, 104], a: [97, 147], b: [93, 147] },
-      { h: [95, 76], c: [95, 38], n: [108, 6], f: [104, 6], a: [95, 134], b: [91, 133] },
-    ],
-  },
-  skater: {
-    front: true,
-    says: ["Land on one leg", "", "Jump to the other"],
-    still: [0, 2],
-    arrow: "h",
-    poses: [
-      { h: [68, 104], c: [78, 66], n: [100, 92], f: [52, 86], a: [104, 136], b: [62, 147] },
-      { h: [100, 86], c: [100, 46], n: [132, 62], f: [68, 62], a: [118, 138], b: [82, 138] },
-      { h: [132, 104], c: [122, 66], n: [148, 86], f: [100, 92], a: [138, 147], b: [96, 136] },
-    ],
-  },
-  fastPushUp: {
-    says: ["Lower with control", "Push up fast"],
-    arrow: "c",
-    poses: [LOW, { ...PLANK, h: [101, 121], c: [139, 104], n: [143, 140] }],
-  },
-  sprawl: {
-    says: ["Start face down", "Hands and feet under you", "Up with high hands"],
-    arrow: "h",
-    poses: [
-      { h: [88, 143], c: [128, 141], n: [134, 147], a: [30, 146] },
-      { h: [78, 112], c: [112, 96], n: [124, 134], a: [92, 147], b: [84, 147] },
-      { ...STAND, n: [112, 14], f: [104, 12], a: [122, 118] },
-    ],
-  },
-  intervals: {
-    says: ["Mountain climbers: one knee in", "Switch, fast"],
-    arrow: "b",
-    poses: [
-      { h: [98, 111], c: [138, 107], n: [141, 147], a: [44, 143], b: [110, 141] },
-      { h: [98, 111], c: [138, 107], n: [141, 147], a: [110, 141], b: [44, 143] },
-    ],
-  },
-  wallSit: {
-    says: ["Back on the wall", "Slide down and hold"],
-    arrow: "h",
-    wall: 58,
-    poses: [
-      { h: [76, 93], c: [76, 53], n: [84, 91], f: [80, 91], a: [104, 146], b: [100, 146] },
-      {
-        h: [76, 118],
-        c: [76, 78],
-        n: [104, 104],
-        f: [102, 104],
-        a: [106, 147],
-        kn: [106, 118],
-        b: [103, 147],
-        kf: [103, 118],
-      },
-    ],
-  },
-  tuck: {
-    says: ["Knees soft, hands forward", "Sink into a tuck"],
-    arrow: "h",
-    poses: [
-      { h: [86, 98], c: [98, 60], n: [126, 80], f: [124, 82], a: [97, 147], b: [93, 147], eb: -1 },
-      { h: [72, 116], c: [106, 95], n: [138, 98], f: [136, 101], a: [97, 147], b: [93, 147], eb: -1 },
-    ],
-  },
-  balance: {
-    says: ["Stand on one leg", "Sit back and reach"],
-    arrow: "b",
-    poses: [
-      { ...STAND, h: [95, 89], b: [110, 134], n: [114, 76], f: [80, 78] },
-      { h: [82, 101], c: [92, 63], a: [97, 147], b: [138, 144], n: [128, 72], f: [126, 76] },
-    ],
-  },
-  run: {
-    says: ["Quick knee", "Switch"],
-    arrow: "b",
-    poses: [
-      { h: [95, 88], c: [98, 48], n: [76, 70], f: [126, 58], a: [112, 126], kn: [122, 101], b: [92, 147], eb: -1 },
-      { h: [95, 88], c: [98, 48], n: [126, 58], f: [76, 70], a: [92, 147], b: [112, 126], kf: [122, 101], eb: -1 },
-    ],
-  },
-  jacks: {
-    front: true,
-    says: ["Feet together", "Jump wide, arms up"],
-    arrow: "n",
-    poses: [FRONT, { h: [100, 92], c: [100, 52], n: [128, 20], f: [72, 20], a: [130, 146], b: [70, 146] }],
-  },
-  climbers: {
-    says: ["One knee in", "Switch"],
-    arrow: "b",
-    poses: [
-      { h: [98, 111], c: [138, 107], n: [141, 147], a: [44, 143], b: [110, 141] },
-      { h: [98, 111], c: [138, 107], n: [141, 147], a: [110, 141], b: [44, 143] },
-    ],
-  },
-  sideHops: {
-    front: true,
-    says: ["Land soft", "", "Hop across"],
-    still: [0, 2],
-    arrow: "h",
-    poses: [
-      { h: [62, 102], c: [68, 63], n: [94, 78], f: [42, 80], a: [72, 147], b: [58, 147] },
-      { h: [100, 82], c: [100, 42], n: [126, 62], f: [74, 62], a: [106, 136], b: [94, 136] },
-      { h: [138, 102], c: [132, 63], n: [158, 80], f: [106, 78], a: [142, 147], b: [128, 147] },
-    ],
-  },
-  ballFingers: {
-    says: ["Palm down, let go, catch", "Roll under and lift"],
-    arrow: "n",
-    poses: [
-      { ...STAND, n: [134, 50], ball: [138, 60] },
-      { ...STAND, n: [114, 26], ball: [115, 15] },
-    ],
-  },
-  ballBack: {
-    says: ["Elbow on the floor", "Flick it straight up"],
-    arrow: "ball",
-    poses: [
-      { ...BACK, en: [67, 144], n: [66, 124], f: [44, 128], ball: [66, 114] },
-      { ...BACK, en: [67, 144], n: [65, 121], f: [44, 128], ball: [66, 46] },
-    ],
-  },
-  ballWall: {
-    wall: 184,
-    says: ["Elbow high, ball back", "Turn and throw"],
-    arrow: "ball",
-    poses: [
-      {
-        h: [82, 89],
-        c: [78, 50],
-        en: [60, 46],
-        n: [58, 26],
-        f: [112, 58],
-        a: [68, 146],
-        b: [104, 147],
-        ball: [55, 17],
-      },
-      { h: [88, 89], c: [94, 50], n: [130, 38], f: [86, 80], a: [66, 145], b: [104, 147], ball: [168, 34] },
-    ],
-  },
-  ballFakes: {
-    says: ["Ball back, elbow high", "Start to throw, then stop"],
-    arrow: "ball",
-    poses: [
-      { ...KNEEL, en: [72, 74], n: [70, 54], f: [122, 86], ball: [67, 45] },
-      { ...KNEEL, c: [94, 77], n: [122, 58], f: [104, 108], ball: [127, 49] },
-    ],
-  },
-  hipFlexor: {
-    says: ["Half kneel", "Hips forward, reach up"],
-    arrow: "h",
-    poses: [
-      { h: [88, 117], c: [88, 77], n: [96, 112], a: [118, 147], b: [59, 147] },
-      { h: [102, 121], c: [98, 82], n: [106, 116], f: [94, 43], a: [118, 147], b: [55, 147] },
-    ],
-  },
-  rockBack: {
-    front: true,
-    above: true,
-    says: ["One leg out to the side", "Rock your hips back"],
-    arrow: "h",
-    poses: [
-      { h: [100, 90], c: [100, 52], n: [112, 22], f: [88, 22], a: [164, 92], b: [94, 128], kf: [94, 98] },
-      { h: [100, 118], c: [100, 78], n: [114, 40], f: [86, 40], a: [160, 94], b: [94, 132], kf: [92, 100] },
-    ],
-  },
-  cornerReach: {
-    front: true,
-    says: ["Ready position", "Lunge and reach to the corner"],
-    arrow: "n",
-    poses: [
-      { h: [84, 112], c: [84, 72], n: [116, 62], f: [52, 62], a: [112, 147], b: [56, 147] },
-      { h: [114, 114], c: [122, 75], n: [160, 50], f: [146, 42], a: [140, 147], b: [56, 147] },
-    ],
-  },
-  wallBlock: {
-    wall: 184,
-    says: ["Push the ball at the wall", "Stop it with both palms"],
-    arrow: "ball",
-    poses: [
-      { h: [72, 104], c: [84, 66], n: [122, 60], f: [122, 64], a: [92, 147], b: [64, 147], ball: [172, 50] },
-      { h: [72, 104], c: [82, 66], n: [116, 46], f: [116, 52], a: [92, 147], b: [64, 147], ball: [126, 48] },
-    ],
-  },
-  // The same exercises for someone with no band.
-  "rotation-dumbbells": {
-    says: ["Lie on your side, weight at your belly", "Lift it toward the ceiling"],
-    arrow: "n",
-    poses: [
-      {
-        h: [100, 136],
-        c: [62, 134],
-        head: [44, 138],
-        n: [98, 140],
-        en: [82, 130],
-        f: [30, 146],
-        a: [156, 144],
-        b: [152, 147],
-      },
-      {
-        h: [100, 136],
-        c: [62, 134],
-        head: [44, 138],
-        n: [84, 108],
-        en: [82, 130],
-        f: [30, 146],
-        a: [156, 144],
-        b: [152, 147],
-      },
-    ],
-    bell: { at: "near" },
-  },
-  "swimPull-body": {
-    front: true,
-    above: true,
-    says: ["Face down, arms overhead", "Sweep down to your hips"],
-    arrow: "n",
-    poses: [
-      { h: [100, 98], c: [100, 58], n: [122, 20], f: [78, 20], a: [108, 156], b: [92, 156] },
-      { h: [100, 98], c: [100, 58], n: [124, 94], f: [76, 94], a: [108, 156], b: [92, 156] },
-    ],
-  },
-  "chop-body": {
-    says: ["Start in a plank", "Turn, and reach to the ceiling"],
-    poses: [{ ...PLANK, f: [141, 148] }, { ...PLANK, h: [101, 125], c: [139, 109], n: [137, 70], f: [141, 148] }],
-  },
-  crossBody: {
-    front: true,
-    says: ["Arm out in front", "Hold it across you"],
-    arrow: "n",
-    poses: [
-      { ...FRONT, n: [140, 62], f: [82, 86] },
-      { ...FRONT, n: [73, 58], en: [92, 57], f: [98, 58], ef: [84, 74] },
-    ],
-  },
-  doorway: {
-    front: true,
-    wall: 141,
-    says: ["Forearm on the frame", "Step through"],
-    arrow: "c",
-    poses: [
-      { ...FRONT, en: [130, 54], n: [136, 34] },
-      { ...FRONT, h: [90, 90], c: [90, 51], en: [121, 54], n: [136, 34], f: [70, 88], a: [104, 147], b: [74, 147] },
-    ],
-  },
-  child: {
-    says: ["Hands and knees", "Sit back and reach"],
-    arrow: "h",
-    poses: [
-      { ...FOURS, kn: [87, 146], kf: [87, 146] },
-      { h: [66, 128], c: [104, 134], head: [121, 141], n: [142, 147], kn: [88, 146], kf: [88, 146], a: [58, 147] },
-    ],
-  },
-
-  // What the body weight and dumbbell versions change (home-gear.js).
-  "pullApart-body": {
-    front: true,
-    says: ["Arms out in front", "Open wide and squeeze"],
-    arrow: "n",
-    poses: [
-      { ...FRONT, n: [110, 62], f: [90, 62], en: [115, 56], ef: [85, 56] },
-      { ...FRONT, n: [149, 50], f: [51, 50] },
-    ],
-  },
-  "press-body": {
-    says: ["Hips high, arms straight", "Lower the top of your head"],
-    arrow: "c",
-    poses: [
-      { h: [98, 90], c: [126, 117], n: [145, 148], a: [72, 146] },
-      { h: [104, 97], c: [131, 126], n: [145, 148], a: [72, 146] },
-    ],
-  },
-  "row-body": {
-    wall: 122,
-    says: ["Lean back, arm straight", "Pull your chest in"],
-    arrow: "c",
-    poses: [
-      { h: [96, 92], c: [83, 54], n: [122, 62], f: [92, 92], a: [116, 147], b: [110, 147] },
-      { h: [108, 89], c: [103, 49], n: [122, 62], f: [106, 88], a: [116, 147], b: [110, 147] },
-    ],
-  },
-  "rotation-body": {
-    front: true,
-    wall: 134,
-    says: ["Back of your hand on the wall", "Press and hold"],
-    arrow: "n",
-    poses: [{ ...FRONT, en: [113, 68], n: [122, 71] }, { ...FRONT, en: [113, 68], n: [132, 68] }],
-  },
-  "pullApart-dumbbells": {
-    front: true,
-    bell: { at: "each" },
-    says: ["Lean forward, arms hanging", "Lift out to the sides"],
-    arrow: "n",
-    poses: [
-      { ...FRONT, h: [100, 90], c: [100, 72], head: [100, 62], n: [112, 110], f: [88, 110] },
-      { ...FRONT, h: [100, 90], c: [100, 72], head: [100, 62], n: [148, 68], f: [52, 68] },
-    ],
-  },
-  "squat-dumbbells": {
-    bell: { at: "hands", up: true },
-    says: ["Weight at your chest", "Sit back, heels down"],
-    arrow: "h",
-    poses: [
-      { ...STAND, n: [112, 58], f: [110, 58] },
-      { h: [72, 122], c: [96, 90], n: [112, 101], f: [110, 101], a: [97, 147], b: [93, 147] },
-    ],
-  },
-  "splitSquat-dumbbells": {
-    bell: { at: "near" },
-    says: ["Long step, arms by your sides", "Drop your back knee"],
-    arrow: "h",
-    poses: [
-      { h: [97, 94], c: [97, 54], n: [101, 94], f: [91, 94], a: [126, 147], b: [66, 144] },
-      { h: [97, 118], c: [97, 78], n: [101, 118], f: [91, 118], a: [126, 147], b: [66, 144] },
-    ],
-  },
-  "lateralLunge-dumbbells": {
-    front: true,
-    bell: { at: "hands", up: true },
-    says: ["Weight at your chest", "Sit into one hip"],
-    arrow: "h",
-    poses: [
-      { ...FRONT, n: [104, 63], f: [96, 63] },
-      { h: [128, 120], c: [120, 81], n: [125, 97], f: [117, 97], a: [142, 147], b: [66, 147] },
-    ],
-  },
-  "hinge-dumbbells": {
-    bell: { at: "near" },
-    says: ["Balance on one leg", "Hips back, back flat"],
-    arrow: "b",
-    poses: [
-      { ...STAND, b: [82, 143] },
-      { h: [83, 92], c: [121, 82], n: [118, 121], f: [104, 100], a: [97, 147], b: [25, 84] },
-    ],
-  },
-  "bridge-dumbbells": {
-    bell: { at: "near", end: true },
-    says: ["Weight on your hips", "Lift your hips"],
-    arrow: "h",
-    poses: [{ ...BACK, n: [96, 127] }, { ...BRIDGE, n: [97, 106] }],
-  },
-  "pushUp-dumbbells": {
-    bell: { at: "near" },
-    says: ["Elbows on the floor", "Press straight up"],
-    arrow: "n",
-    poses: [
-      { ...BACK, en: [70, 147], n: [68, 122], f: [72, 124] },
-      { ...BACK, n: [64, 104], f: [68, 105] },
-    ],
-  },
-  "press-dumbbells": {
-    front: true,
-    bell: { at: "each" },
-    says: ["At your shoulders", "Press straight up"],
-    arrow: "n",
-    poses: PRESS,
-  },
-  "row-dumbbells": {
-    chair: [120, 110],
-    bell: { at: "near" },
-    says: ["Let it hang", "Pull to your hip"],
-    arrow: "n",
-    poses: [
-      { h: [72, 92], c: [106, 72], n: [106, 111], f: [128, 107], a: [68, 147], b: [86, 147] },
-      { h: [72, 92], c: [106, 72], n: [88, 90], f: [128, 107], a: [68, 147], b: [86, 147] },
-    ],
-  },
-  "swimPull-dumbbells": {
-    bell: { at: "near" },
-    says: ["Lean forward, arms hanging", "Sweep straight arms back"],
-    arrow: "n",
-    poses: [LEAN, { ...LEAN, n: [70, 78], f: [70, 82] }],
-  },
-  "chop-dumbbells": {
-    front: true,
-    bell: { at: "hands" },
-    says: ["Weight by your hip", "Lift it across you"],
-    arrow: "n",
-    poses: [
-      {
-        h: [100, 116],
-        c: [99, 76],
-        n: [84, 106],
-        f: [78, 106],
-        kn: [122, 118],
-        a: [124, 147],
-        kf: [90, 145],
-        b: [80, 147],
-      },
-      {
-        h: [100, 116],
-        c: [102, 76],
-        n: [132, 47],
-        f: [126, 47],
-        kn: [122, 118],
-        a: [124, 147],
-        kf: [90, 145],
-        b: [80, 147],
-      },
-    ],
-  },
-};
-
-/** Where the joint between two bones goes. A target out of reach is pulled in.
- * @param {P} from @param {P} to @param {number} upper @param {number} lower @param {number} bend
- * @returns {[P, P]} the joint and the end */
-function reach(from, to, upper, lower, bend) {
-  let dx = to[0] - from[0], dy = to[1] - from[1];
-  const long = Math.hypot(dx, dy) || 0.01, far = Math.min(long, upper + lower - 0.01);
-  dx /= long;
-  dy /= long;
-  const along = (far * far + upper * upper - lower * lower) / (2 * far);
-  // An almost straight limb is drawn straight, so a player standing up doesn't look like they're crouching.
-  const slack = Math.min(1, Math.max(0, 1 - far / (upper + lower) - 0.01) / 0.05);
-  const out = Math.sqrt(Math.max(0, upper * upper - along * along)) * bend * slack;
-  return [
-    [from[0] + dx * along + dy * out, Math.min(FLOOR - 4, from[1] + dy * along - dx * out)],
-    [from[0] + dx * far, from[1] + dy * far],
-  ];
+/** @param {any} v @returns {any[]} right and left; one pose for both is mirrored */
+const both = (v) => Array.isArray(v) ? v : [v, v];
+/** Where an ankle is when the ball of the foot is on the floor. @param {number[]} on x, z, height @param {number} yaw @param {number} lift */
+function ankleOf([x, z, y], yaw, lift) {
+  const [a, b] = [yaw * RAD, lift * RAD];
+  /** @type {V} */ const toe = [Math.cos(b) * Math.cos(a), -Math.sin(b), Math.cos(b) * Math.sin(a)];
+  /** @type {V} */ const up = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)];
+  return { to: plus([x, y, z], plus(times(toe, -6.4), times(up, 2.5))), end: toe };
 }
-
-/** Every point of a pose, with the knees and elbows filled in. @param {Pose} p @param {boolean} front @param {Player} who */
-function joints(p, front, who) {
-  const s = front ? who.wide : 0, hip = front ? who.hips : 0;
-  /** @type {P} */ const cn = [p.c[0] + s, p.c[1]];
-  /** @type {P} */ const cf = [p.c[0] - s, p.c[1]];
-  /** @type {P} */ const hn = [p.h[0] + hip, p.h[1]];
-  /** @type {P} */ const hf = [p.h[0] - hip, p.h[1]];
-  /** @param {P} from @param {P | undefined} at @param {P} to @param {number} side */
-  const limb = (from, at, to, one, two, bend, side) => {
-    if (at) return [at, to];
-    if (!front) return reach(from, to, one, two, bend);
-    // From the front, knees and elbows point away from the body.
-    const a = reach(from, to, one, two, 1), b = reach(from, to, one, two, -1);
-    return (a[0][0] - b[0][0]) * side > 0 ? a : b;
+/** A pose with every point worked out twice: where it is in the room, and where it is from the shoulder or hip, so it can
+ * move either way. @param {any} k @param {Player} who */
+function solve(k, who) {
+  const base = {
+    p: k.p,
+    root: [0, 0, 0, 0].map((_, i) => (k.r || [])[i] || 0),
+    chest: k.c || [0, 0, 0],
+    head: [0, 1, 2, 3].map((i) => (k.hd || [])[i] || 0),
+    arch: k.arch || 0,
+    shrug: k.sh || [0, 0],
   };
-  const [kn, a] = limb(hn, p.kn, p.a, THIGH, SHIN, p.kb ?? 1, 1);
-  const [kf, b] = limb(hf, p.kf, p.b || p.a, THIGH, SHIN, p.kb ?? 1, -1);
-  const [en, n] = limb(cn, p.en, p.n, UPPER, FORE, p.eb ?? -1, 1);
-  const [ef, f] = limb(cf, p.ef, p.f || p.n, UPPER, FORE, -1, -1);
-  const tall = Math.hypot(p.c[0] - p.h[0], p.c[1] - p.h[1]) || 1;
-  /** @type {P} */
-  const head = p.head || [p.c[0] + (p.c[0] - p.h[0]) / tall * 19, p.c[1] + (p.c[1] - p.h[1]) / tall * 19];
-  return { cn, cf, hn, hf, kn, a, kf, b, en, n, ef, f, head, h: p.h, c: p.c, ball: p.ball, arch: p.arch || 0 };
-}
-/** @typedef {ReturnType<typeof joints>} Joints */
-
-const line = (cls, ...points) =>
-  svg("path", { class: cls, d: "M" + points.map((q) => q.map(round).join(" ")).join("L") });
-const round = (x) => Math.round(x * 10) / 10;
-
-const HAIR = {
-  // From the side the hair covers the top and the back of the head. From the front, the top. From above, all of it.
-  side: "M10.3 -3A10.8 10.8 0 0 0 -10.8 0Q-10.6 7 -5 9Q-3 3 -3.5 -1Z",
-  front: "M-10.8 0A10.8 10.8 0 0 1 10.8 0Q0 -4 -10.8 0Z",
-  above: "M-10.8 0A10.8 10.8 0 1 1 10.8 0A10.8 10.8 0 1 1 -10.8 0Z",
-};
-const LOOSE = {
-  bob: { side: "M4 -10Q-15 -13 -14 9Q-9 13 -4 9L-2 -4Z", front: "M-12 11Q-17 -12 0 -12Q17 -12 12 11Q0 8 -12 11Z" },
-  long: { side: "M4 -10Q-15 -13 -14 14Q-11 20 -6 17L-2 -4Z", front: "M-12 18Q-17 -12 0 -12Q17 -12 12 18Q0 12 -12 18Z" },
-};
-
-/** The head: hair behind the face, a sweatband across it, and a tail or braid that hangs down.
- * @param {Drawing} art @param {Joints} j @param {string} sweatband @param {Player} who */
-function head(art, j, sweatband, who) {
-  const [x, y] = j.head, tilt = Math.atan2(y - j.c[1], x - j.c[0]) + Math.PI / 2;
-  const view = !art.front ? "side" : art.above ? "above" : "front";
-  const hair = (d) => svg("path", { class: "ex-hair", fill: who.color, d });
-  const puff = (cx, cy, size) => svg("circle", { cx, cy, r: size, fill: who.color });
-  const face = svg("circle", { class: "ex-face", r: 10 });
-  const loose = LOOSE[who.hair] && hair(LOOSE[who.hair][view === "side" ? "side" : "front"]);
-  // Curls are a row of small puffs around the head, from the back of the neck to the forehead. When the player lies down
-  // they rest on the floor, not under it.
-  const curls = [];
-  if (who.hair === "curls") {
-    const [from, to] = view === "side" ? [140, 325] : view === "front" ? [165, 375] : [0, 330];
-    for (let deg = from; deg <= to; deg += (to - from) / 7) {
-      const turn = deg * Math.PI / 180 + tilt, cy = y + Math.sin(turn) * 10;
-      curls.push(puff(round(x + Math.cos(turn) * 10), round(art.above ? cy : Math.min(cy, FLOOR - 3)), 5));
+  const t = trunk({ ...base, arms: [], legs: [] }, who);
+  const limb = (v, i, from, o, long) => {
+    const side = i ? -1 : 1, flip = (q) => [q[0], q[1], q[2] * side];
+    const out3 = {
+      grip: v.grip || 0,
+      hop: v.hop || 0,
+      set: !!v.set,
+      flat: v.flat ? 1 : 0,
+      palm: v.palm && flip(v.palm),
+      way: v.way ? flip(v.way) : long ? [1, 0.05, 0.12 * side] : [-1, -0.2, 0.35 * side],
+    };
+    /** @type {any} */ let to, end = null, on = null, fixed = true;
+    if (v.on) {
+      const lift = v.lift || 0, yaw = (v.yaw ?? 8) * side;
+      const heel = lift < 0 ? 8.5 * Math.sin(-lift * RAD) : 0;
+      on = {
+        ball: [v.on[0] + 6.4 * Math.cos(yaw * RAD), v.on[1] * side + 6.4 * Math.sin(yaw * RAD), 2 + heel + (v.up || 0)],
+        yaw,
+        lift,
+      };
+      ({ to, end } = ankleOf(on.ball, yaw, lift));
+    } else if (v.at) {
+      to = [v.at[0], v.at[1], v.at[2] * side];
+      if (v.end) end = unit([v.end[0], v.end[1], v.end[2] * side]);
+    } else {
+      fixed = false;
+      to = plus(from, out(o, flip(v.from)));
+      if (v.end) end = unit(out(o, flip(v.end)));
     }
-  }
-  return [
-    ...curls,
-    svg(
-      "g",
-      { transform: `translate(${round(x)} ${round(y)}) rotate(${round(tilt * 180 / Math.PI)})` },
-      who.hair === "bun" ? (view === "side" ? puff(-9, -9, 5.5) : puff(0, -13, 5.5)) : null,
-      view === "above" ? null : loose,
-      face,
-      who.beard && view !== "above"
-        ? hair(view === "side" ? "M10 2Q9 12 0 11.5Q-3 10 -3 3Q4 6 10 2Z" : "M-9.8 2Q-9 13 0 13Q9 13 9.8 2Q0 7 -9.8 2Z")
-        : null,
-      who.hair === "none" ? null : hair(HAIR[view]),
-      view === "above" ? loose : null,
-      svg("path", { class: "ex-sweat", fill: sweatband, d: "M-9.6 -6.2Q0 -8.6 9.6 -6.2L10.9 -0.6Q0 -3 -10.9 -0.6Z" }),
-    ),
-    who.hair === "tail" || who.hair === "braid" ? tail(art, j, tilt, who, view) : null,
-  ];
-}
-/** A ponytail or braid, from the back of the head toward the floor. From the front it falls past one shoulder.
- * @param {Drawing} art @param {Joints} j @param {number} tilt @param {Player} who @param {string} view */
-function tail(art, j, tilt, who, view) {
-  const at = (
-    x,
-    y,
-  ) => [j.head[0] + x * Math.cos(tilt) - y * Math.sin(tilt), j.head[1] + x * Math.sin(tilt) + y * Math.cos(tilt)];
-  const long = who.hair === "braid" ? 24 : 17;
-  const start = view === "side" ? at(-10, -3) : view === "above" ? at(0, 0) : at(-9, 1);
-  const out = view === "side" ? at(-17, 1) : view === "above" ? at(1, 9) : at(-14, 7);
-  const end = art.above || view === "above" ? at(view === "side" ? -13 : 0, long) : [out[0], out[1] + long - 4];
-  const floor = art.above ? 160 : FLOOR - 2;
-  const [a, b, c] = [start, out, end].map(([x, y]) => `${round(x)} ${round(Math.min(floor, y))}`);
-  const d = `M${a}Q${b} ${c}`;
-  return svg("path", { class: "ex-tail " + who.hair, stroke: who.color, d });
-}
-
-/** @param {P} a @param {P} b @param {number} t */
-const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-
-/** The trunk and the suit on it. @param {Drawing} art @param {Joints} j @param {Player} who */
-function trunk(art, j, who) {
-  const wide = who.trunk;
-  if (art.front) {
-    // The sides curve in at the waist. Up is a height on the trunk, 0 at the hips and 1 at the shoulders.
-    const mid = along(j.h, j.c, 0.45), pull = who.waist || 0;
-    const side = (a, b, t, way) => {
-      const m = along(a, b, 0.45), x = m[0] + pull * way * 2;
-      return [round((1 - t) * (1 - t) * a[0] + 2 * t * (1 - t) * x + t * t * b[0]), round(a[1] + (b[1] - a[1]) * t)];
-    };
-    const near = (t) => side(j.hn, j.cn, t, mid[0] < j.hn[0] ? -1 : 1);
-    const far = (t) => side(j.hf, j.cf, t, mid[0] < j.hf[0] ? -1 : 1);
-    const upTo = (top) => {
-      const steps = [0, 0.25, 0.5, 0.75, 1].map((t) => t * top);
-      return "M" + [...steps.map(near), ...[...steps].reverse().map(far)].join("L") + "Z";
-    };
-    const straps = () =>
-      svg("path", {
-        class: "ex-strap",
-        d: `M${near(0.75)}L${along(j.cn, j.c, 0.35)}V${j.c[1] - 7}M${far(0.75)}L${along(j.cf, j.c, 0.35)}V${
-          j.c[1] - 7
-        }`,
-      });
-    return [
-      svg("path", { class: "ex-body", "stroke-width": wide, d: upTo(1) }),
-      svg("path", { class: "ex-suit", "stroke-width": wide, d: who.suit === "one" ? upTo(0.55) : `M${j.hf}L${j.hn}` }),
-      who.suit === "top"
-        ? svg("path", {
-          class: "ex-suit ex-cut",
-          "stroke-width": 11,
-          d: `M${far(0.72)}h${-wide / 2}M${far(0.72)}L${near(0.72)}h${wide / 2}`,
-        })
-        : null,
-      who.suit === "one" || who.suit === "top" ? straps() : null,
-    ];
-  }
-  const mid = along(j.h, j.c, 0.5).map(round);
-  mid[1] = round(mid[1] + j.arch * 2);
-  const d = `M${j.h}Q${mid} ${j.c}`;
-  /** Part of the trunk in the suit's color, by how far up it is. */
-  const cloth = (from, to) =>
-    svg("path", {
-      class: from ? "ex-suit ex-cut" : "ex-suit",
-      "stroke-width": wide,
-      pathLength: 100,
-      "stroke-dasharray": from ? `0 ${from} ${to - from} 200` : `${to} 200`,
-      d,
-    });
-  const tall = Math.hypot(j.c[0] - j.h[0], j.c[1] - j.h[1]) || 1;
-  // The front of the body is on the right when the player stands, and turns with them.
-  const ahead = [-(j.c[1] - j.h[1]) / tall, (j.c[0] - j.h[0]) / tall], at = along(j.h, j.c, 0.8);
-  const covered = who.suit === "one" || who.suit === "top";
-  return [
-    svg("path", { class: "ex-body", "stroke-width": wide, d }),
-    who.bust
-      ? svg("circle", {
-        class: covered ? "ex-cloth" : "ex-face",
-        cx: round(at[0] + ahead[0] * (wide / 2 - 2)),
-        cy: round(at[1] + ahead[1] * (wide / 2 - 2)),
-        r: who.bust,
-      })
-      : null,
-    cloth(0, who.suit === "one" ? 72 : 20),
-    who.suit === "top" ? cloth(62, 92) : null,
-  ];
-}
-
-/** @param {Drawing} art @param {Joints} j @param {string} sweatband @param {Player} who */
-function body(art, j, sweatband, who) {
-  const limb = (cls, width, ...points) => {
-    const drawn = line(cls, ...points);
-    drawn.setAttribute("stroke-width", String(width));
-    return drawn;
+    const way = out(o, out3.way);
+    if (long && !end) {
+      const shin = unit(minus(to, solveLimb(from, to, BODY.thigh, BODY.shin, way)[0])), flex = (v.flex ?? 85) * RAD;
+      const ahead = unit(minus(way, times(shin, dot(way, shin))));
+      end = plus(times(shin, Math.cos(flex)), times(ahead, Math.sin(flex)));
+    }
+    // The fingers go on from the forearm when nothing else is asked for.
+    const straight = end || unit(minus(to, solveLimb(from, to, BODY.upper, BODY.fore, way)[0]));
+    // A knee goes the way the toes point.
+    if (on && !v.way) out3.way = into(o, plus(end, [0, 0.12, 0]));
+    const near = into(o, minus(to, from));
+    return { ...out3, to, end, straight, endNear: into(o, straight), on, fixed, near };
   };
-  const shorts = (hip, knee) => who.suit === "shorts" ? limb("ex-suit", who.leg + 2, hip, along(hip, knee, 0.4)) : null;
-  const over = art.front && who.suit === "one", farLeg = limb("ex-leg far", who.leg, j.hf, j.kf, j.b);
-  // Each near limb has an edge the color of the water, so it shows where it crosses the body.
-  return [
-    limb("ex-arm far", who.arm, j.cf, j.ef, j.f),
-    // A one-piece is cut above both legs, so from the front both are drawn over it.
-    over ? null : farLeg,
-    shorts(j.hf, j.kf),
-    trunk(art, j, who),
-    over ? farLeg : null,
-    art.front ? null : limb("ex-leg edge", who.leg + 4, j.kn, j.a),
-    limb("ex-leg", who.leg, j.hn, j.kn, j.a),
-    shorts(j.hn, j.kn),
-    head(art, j, sweatband, who),
-    limb("ex-arm edge", who.arm + 4, j.en, j.n),
-    limb("ex-arm", who.arm, j.cn, j.en, j.n),
-  ];
+  return {
+    ...base,
+    ms: k.ms || 700,
+    hold: k.hold || 0,
+    hop: k.hop || 0,
+    bow: k.bow || [0, 0, 0],
+    x: k.x || 0,
+    arms: both(k.arms).map((v, i) => limb(v, i, t.shoulders[i], t.chest, false)),
+    legs: both(k.legs).map((v, i) => limb(v, i, t.hips[i], t.pelvis, true)),
+    ball: k.ball,
+    push: k.push,
+    turns: k.turns,
+  };
 }
 
-/** What stands behind the player. @param {Drawing} art */
-function room(art) {
-  const parts = [];
-  if (!art.above) parts.push(svg("path", { class: "ex-floor", d: `M8 ${FLOOR + 3}H192` }));
-  if (art.wall) parts.push(svg("path", { class: "ex-prop", d: `M${art.wall + 5} 6V${FLOOR + 3}` }));
-  if (art.chair) {
-    const [x, y] = art.chair, right = x + 42;
-    parts.push(
-      svg("path", {
-        class: "ex-prop",
-        d: `M${x} ${y + 4}H${right}M${x + 3} ${y + 4}V${FLOOR}M${right - 3} ${y + 4}V${FLOOR}`,
+/** A value part of the way from one pose to the next. It slows to a stop at a pose that holds, and flows through one that
+ * doesn't. */
+const flow = (a, b, ma, mb, u, ms) => {
+  const v = u * u, w = v * u;
+  return (2 * w - 3 * v + 1) * a + (w - 2 * v + u) * ms * ma + (3 * v - 2 * w) * b + (w - v) * ms * mb;
+};
+
+/** An exercise as a loop. @param {string} id */
+export function loopOf(id) {
+  const art = ART[id], who = playerOf(id);
+  const keys = art.poses.map((k) => solve(k, who)), count = keys.length;
+  const next = (i) => keys[(i + 1) % count], before = (i) => keys[(i + count - 1) % count];
+  // When each pose is reached. The first is at 0.
+  const reached = [0];
+  for (let i = 1; i < count; i++) reached.push(reached[i - 1] + keys[i - 1].hold + keys[i].ms);
+  const total = reached[count - 1] + keys[count - 1].hold + keys[0].ms;
+  const slope = (i, get) => {
+    const k = keys[i];
+    if (k.hold || count < 3) return null;
+    const a = get(before(i)), b = get(next(i)), ms = k.ms + next(i).ms;
+    if (!a || !b) return null;
+    return b.map((x, j) => (x - a[j]) / ms);
+  };
+  /** Where the loop is at a time: between which poses, and how far. @param {number} time */
+  const place = (time) => {
+    const t = ((time % total) + total) % total;
+    let i = count - 1;
+    while (i && reached[i] > t) i--;
+    const a = keys[i], b = next(i), j = (i + 1) % count, ms = b.ms;
+    const u = count < 2 ? 0 : max(0, min(1, (t - reached[i] - a.hold) / ms));
+    const go = (get) => {
+      const p = get(a), q = get(b), ma = slope(i, get), mb = slope(j, get);
+      return p.map((x, d) => flow(x, q[d], ma ? ma[d] : 0, mb ? mb[d] : 0, u, ms));
+    };
+    return { t, a, b, i, j, u, arc: 4 * u * (1 - u), ease: u * u * (3 - 2 * u), go };
+  };
+  // An arm that never holds on to anything can swing a little.
+  const free = [0, 1].map((s) => keys.every((k) => !k.arms[s].fixed && !k.ball));
+  /** @param {number} time @param {number} [air] a little movement for breathing @param {number} [loose] 1 when it plays: the
+   * chest, the head and free hands follow the hips a moment later and settle, the way people move */
+  function moment(time, air = 0, loose = 0) {
+    const now = place(time), { t, a, b, j, u, arc, ease, go } = now;
+    /** Late by a moment, and a little past the end before it settles. @param {(s: any) => number[]} get @param {number} late @param {number} over */
+    const after = (get, late, over) => {
+      if (!loose) return get(now);
+      const one = get(place(time - late)), two = get(place(time - late * 3));
+      return one.map((x, d) => x + (x - two[d]) * over);
+    };
+    const base = {
+      p: go((k) => k.p),
+      root: go((k) => k.root),
+      chest: after((s) => s.go((k) => k.chest), 35, 0.12),
+      head: after((s) => s.go((k) => k.head), 80, 0.2),
+      arch: go((k) => [k.arch])[0],
+      shrug: go((k) => k.shrug),
+    };
+    base.p = plus(base.p, times(b.bow, 4 * ease * (1 - ease)));
+    base.p[1] += b.hop * arc;
+    base.shrug = [base.shrug[0], base.shrug[1] + air * 0.35];
+    base.head = [base.head[0] + air * 0.8, ...base.head.slice(1)];
+    const frames = trunk({ ...base, arms: [], legs: [] }, who);
+    /** Swung from the shoulder or hip, so a hand goes around in a curve, not through the body. */
+    const swing = (kind, s) => ({ a, b, ease: e, go }) => {
+      const p = a[kind][s], q = b[kind][s];
+      const [m, n] = [unit(p.near), unit(q.near)], angle = Math.acos(max(-1, min(1, dot(m, n))));
+      const long = go((k) => [size(k[kind][s].near)])[0];
+      const dir = angle > 1.6
+        ? unit(plus(times(m, Math.sin((1 - e) * angle)), times(n, Math.sin(e * angle))))
+        : unit(go((k) => unit(k[kind][s].near)));
+      return times(dir, long);
+    };
+    const limb = (kind, s) => {
+      const p = a[kind][s], q = b[kind][s], from = kind === "arms" ? frames.shoulders[s] : frames.hips[s];
+      const o = kind === "arms" ? frames.chest : frames.pelvis, get = (what) => (k) => k[kind][s][what];
+      const way = out(o, go(get("way"))), hold = p.fixed && q.fixed;
+      /** @type {any} */ let to, end = null;
+      if (p.on && q.on) {
+        const [yaw, lift] = go((k) => k[kind][s].on ? [k[kind][s].on.yaw, k[kind][s].on.lift] : [p.on.yaw, p.on.lift]);
+        const still = p.on.ball.every((x, d) => abs(x - q.on.ball[d]) < 0.01);
+        const ball = still ? p.on.ball : p.on.ball.map((x, d) => x + (q.on.ball[d] - x) * ease);
+        ({ to, end } = ankleOf([ball[0], ball[1], ball[2] + q.hop * arc], yaw, lift));
+      } else if (hold) {
+        const still = size(minus(p.to, q.to)) < 0.01;
+        to = still ? p.to : go(get("to"));
+        to = [to[0], to[1] + q.hop * arc, to[2]];
+        if (p.end || q.end) end = unit(go(get("straight")));
+      } else if (kind === "arms" && free[s]) {
+        to = plus(from, out(o, after(swing(kind, s), 45, 0.14)));
+        if (p.end || q.end) end = unit(out(o, after((x) => x.go(get("endNear")), 70, 0.2)));
+      } else {
+        to = plus(from, out(o, swing(kind, s)(now)));
+        if (p.end || q.end) end = unit(out(o, go(get("endNear"))));
+      }
+      return {
+        to,
+        way,
+        end: end || undefined,
+        grip: p.grip + (q.grip - p.grip) * ease,
+        fixed: hold,
+        set: p.set || q.set,
+        flat: p.flat + (q.flat - p.flat) * ease,
+        palm: (p.palm || q.palm) && {
+          way: p.palm && q.palm ? go(get("palm")) : p.palm || q.palm,
+          much: (p.palm ? 1 - ease : 0) + (q.palm ? ease : 0),
+        },
+      };
+    };
+    const ball = Array.isArray(a.ball) && Array.isArray(b.ball)
+      ? go((k) => Array.isArray(k.ball) ? k.ball : a.ball)
+      : null;
+    return {
+      ...base,
+      ball,
+      arms: [limb("arms", 0), limb("arms", 1)],
+      legs: [limb("legs", 0), limb("legs", 1)],
+      from: a,
+      next: b,
+      // The pose it's in, or on its way to.
+      goal: u > 0 ? j : now.i,
+      u,
+      arc,
+      t,
+      x: go((k) => [k.x])[0],
+    };
+  }
+  const bonesAt = (k) => skeleton(moment(reached[keys.indexOf(k)]), who);
+  return { art, who, keys, total, reached, moment, bonesAt };
+}
+
+// ---- The picture ---------------------------------------------------------------------------------------------------
+
+/** Named spots on the player, for bands, dumbbells and arrows. */
+function spotOf(b, name, ball) {
+  if (Array.isArray(name)) return name;
+  const i = name[0] === "L" ? 1 : 0;
+  if (name === "ball") return ball;
+  if (name === "hips") return b.at[0].at;
+  if (name === "chest") return b.at[7].at;
+  if (name === "head") return b.head;
+  if (name.endsWith("-foot")) return plus(b.legs[i].to, [1, -3.6, 0]);
+  if (name.endsWith("-knee")) return b.legs[i].mid;
+  if (name.endsWith("-elbow")) return b.arms[i].mid;
+  if (name.endsWith("-sole")) {
+    const l = b.legs[i],
+      toe = unit(l.end),
+      shin = minus(l.mid, l.to),
+      up = unit(minus(shin, times(toe, dot(shin, toe))));
+    return plus(l.to, plus(times(toe, 6), times(up, -5.6)));
+  }
+  return fist(b.arms[i], i);
+}
+/** How fast something falls, in the drawings' own size. */
+const FALL = 400;
+/** Where the ball is and which way it's turned: in a hand, in both hands, or on its way between two places. In the air it
+ * goes in a curve, from where the hands were when they let go to where they are when they catch it.
+ * @param {any} loop @param {any} m @param {any} b @param {number} [air] @param {number} [loose] @returns {{ at: V, o: any } | null} */
+function ballAt(loop, m, b, air = 0, loose = 0) {
+  const { keys, reached, total, who } = loop, count = keys.length, { from, next } = m;
+  if (!from.ball) return null;
+  const held = (/** @type {any} */ what, /** @type {any} */ bones) => {
+    const [r, l] = bones.arms;
+    if (what === "R") return { at: grasp(r, 0), o: heldFrame(r, 0) };
+    // Against two open palms.
+    if (what === "palms") return { at: plus(mix(r.to, l.to, 0.5), [BALL + 2, 5, 0]), o: null };
+    if (what !== "both") return { at: what, o: null };
+    const [p, q] = [heldFrame(r, 0), heldFrame(l, 1)];
+    return { at: mix(grasp(r, 0), grasp(l, 1), 0.5), o: square(plus(p.f, q.f), plus(p.u, q.u)) };
+  };
+  if (from.ball !== "air" && typeof from.ball === "string" && (m.u === 0 || from.ball === next.ball)) {
+    return held(from.ball, b);
+  }
+  const i = keys.indexOf(from), at = (/** @type {number} */ j) => (j + count) % count;
+  let one = i, two = i + 1;
+  while (keys[at(one)].ball === "air") one--;
+  while (keys[at(two)].ball === "air") two++;
+  const start = reached[at(one)] + keys[at(one)].hold - (one < 0 ? total : 0),
+    end = reached[at(two)] + (two >= count ? total : 0);
+  const spot = (/** @type {number} */ j, /** @type {number} */ time) => {
+    const what = keys[at(j)].ball;
+    return typeof what === "string"
+      ? held(what, tidy(skeleton(loop.moment(time, air, loose), who), who))
+      : held(what, b);
+  };
+  const p = spot(one, start), q = spot(two, end), u = max(0, min(1, (m.t - start) / (end - start)));
+  const up = FALL * ((end - start) / 1000) ** 2 / 2 * u * (1 - u),
+    o = p.o || q.o,
+    turn = (keys[at(two)].turns || 0) * 360 * u;
+  const still = p.o && q.o ? square(mix(p.o.f, q.o.f, u), mix(p.o.u, q.o.u, u)) : o;
+  return { at: plus(mix(p.at, q.at, u), [0, up, 0]), o: still && rolled(still, turn) };
+}
+/** A frame from two directions that are almost square. @param {V} f @param {V} u */
+function square(f, u) {
+  const one = unit(f), two = unit(minus(u, times(one, dot(u, one))));
+  return { f: one, u: two, r: cross(one, two) };
+}
+/** Turned around the line from left to right, as a thrown ball spins. @param {{ f: V, u: V, r: V }} o @param {number} turn */
+function rolled(o, turn) {
+  const a = turn * RAD,
+    spin = (
+      /** @type {V} */ v,
+    ) => /** @type {V} */ ([v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]]);
+  return { f: spin(o.f), u: spin(o.u), r: spin(o.r) };
+}
+
+/** How far something loose, such as hair or a tail, is left behind as the player moves. */
+function swayOf(loop, time, b) {
+  const then = skeleton(loop.moment(time - 110), loop.who);
+  const drag = times(plus(minus(then.head, b.head), minus(then.at[0].at, b.at[0].at)), 0.8), far = size(drag);
+  return far > 9 ? times(drag, 9 / far) : drag;
+}
+
+/** The shadow on a wall of whatever is close to it, so it's clear what touches. d is 0 for a wall ahead or behind and 2 for one
+ * at the side. @param {Maker} m @param {number} d @param {number} wall @param {Bones} b @param {V} [ball] */
+function touches(m, d, wall, b, ball) {
+  /** @type {[V, number][]} */
+  const near = [...b.arms, ...b.legs].map((l) => [plus(l.to, times(l.end, 5)), 4]);
+  for (const { at } of b.at) near.push([at, 9]);
+  near.push([b.head, 11]);
+  if (ball) near.push([ball, BALL]);
+  for (const [at, big] of near) {
+    const r = (big + 2.5) * min(1, 1.3 - (abs(wall - at[d]) - big) / 7);
+    if (r < 1.5) continue;
+    m.flat(
+      Array.from({ length: 20 }, (_, i) => {
+        const a = i * Math.PI / 10, across = Math.cos(a) * r, y = max(5, at[1] - 2.5 + Math.sin(a) * r);
+        return /** @type {V} */ (d ? [at[0] + across, y, wall] : [wall, y, at[2] + across]);
       }),
+      d ? [0, 0, 1] : [1, 0, 0],
+      SHADE,
     );
   }
-  return parts;
 }
-/** What the player holds. @param {Drawing} art @param {Joints} j */
-function kit(art, j) {
-  const parts = [];
-  if (art.band) {
-    const to = art.band === "hands" ? j.f : art.post;
-    if (art.post) parts.push(svg("circle", { cx: art.post[0], cy: art.post[1], r: 4, fill: BAND }));
-    const d = art.band === "feet" ? `M${j.n}L${j.a}L${j.b}L${j.f}` : `M${j.n}L${to}`;
-    parts.push(svg("path", { class: "ex-band", stroke: BAND, d }));
+/** The mat and the walls, which are behind everything. @param {Maker} m @param {Bones} bones @param {V} [ball] */
+function backdrop(m, art, reach, bones, ball) {
+  if (art.wall !== undefined) {
+    const at = art.wall, way = /** @type {V} */ ([at > 0 ? -1 : 1, 0, 0]);
+    m.flat([[at, 0, -90], [at, 0, 90], [at, 190, 90], [at, 190, -90]], way, WALL);
+    if (art.shut) wallOf(m, art);
+    touches(m, 0, at, bones, ball);
+    m.flat([[at, 0, -90], [at, 0, 90], [at, 5, 90], [at, 5, -90]], way, FRAME);
   }
-  if (art.bell) {
-    const { at, up, end } = art.bell;
-    const spots = at === "each" ? [j.f, j.n] : [at === "hands" ? along(j.n, j.f, 0.5) : j.n];
-    for (const spot of spots) {
-      const [x, y] = spot.map(round), turn = up ? `rotate(90 ${x} ${y})` : null;
-      parts.push(
-        end ? svg("circle", { class: "ex-bell", cx: x, cy: y, r: 8, fill: BELL }) : svg("path", {
-          class: "ex-bell",
-          fill: BELL,
-          transform: turn,
-          d: `M${x - 5} ${y - 2.5}h10v-5.5h7v16h-7v-5.5h-10v5.5h-7v-16h7Z`,
-        }),
+  if (art.handle) wallOf(m, art);
+  if (art.side !== undefined) {
+    const at = art.side;
+    m.flat([[-120, 0, at], [120, 0, at], [120, 190, at], [-120, 190, at]], [0, 0, 1], WALL);
+    touches(m, 2, at, bones, ball);
+    m.flat([[-120, 0, at], [120, 0, at], [120, 5, at], [-120, 5, at]], [0, 0, 1], FRAME);
+  }
+  if (art.bare) return;
+  const { x, z, across } = reach, [a, b] = across ? [21, 56] : [58, 21];
+  // Round corners.
+  const sheet = (grow, y, color) => {
+    const c = 5 + min(0, grow), list = [];
+    for (let i = 0; i < 24; i++) {
+      const q = (Math.floor(i / 6) + (i % 6) / 5) * Math.PI / 2, s = Math.floor(i / 6);
+      const [i1, j1] = [s === 0 || s === 3 ? 1 : -1, s < 2 ? 1 : -1];
+      list.push(
+        /** @type {V} */ ([x + i1 * (a + grow - c) + Math.cos(q) * c, y, z + j1 * (b + grow - c) + Math.sin(q) * c]),
       );
     }
+    m.flat(list, [0, 1, 0], color);
+  };
+  sheet(0, -1.5, "#4f9383"), sheet(0, -0.7, "#5fa593"), sheet(0, 0, "#86c5b3"), sheet(-3, 0, "#97d0bf");
+  if (art.line) m.flat([[-20, 0, -1], [20, 0, -1], [20, 0, 1], [-20, 0, 1]], [0, 1, 0], "#ffffff");
+}
+/** Furniture. @param {Maker} m */
+function furniture(m, art) {
+  if (art.chair) {
+    // Its back is ahead (1), behind (-1) or on the far side (0).
+    const [x, side, top] = art.chair, z = 13;
+    for (const [q, r] of [[x + 1, -z + 1], [x + 21.5, -z + 1], [x + 1, z - 4], [x + 21.5, z - 4]]) {
+      m.box([q, 0, r], [q + 3.4, top - 2, r + 3.4], WOOD, 1.2);
+    }
+    m.box([x, top - 4, -z], [x + 26, top, z], WOOD, 1.8);
+    if (side) {
+      const post = side > 0 ? x + 23 : x;
+      for (const r of [-z + 1, z - 4]) m.box([post, top - 2, r], [post + 3, top + 31, r + 3], WOOD, 1.2);
+      m.box([post, top + 18, -z], [post + 3, top + 31, z], WOOD, 1.5);
+    } else {
+      for (const q of [x + 1, x + 21.5]) m.box([q, top - 2, -z], [q + 3, top + 31, 3 - z], WOOD, 1.2);
+      m.box([x, top + 18, -z], [x + 26, top + 31, 3 - z], WOOD, 1.5);
+    }
   }
-  if (j.ball) parts.push(svg("circle", { class: "ex-ball", cx: j.ball[0], cy: j.ball[1], r: 8, fill: BALL }));
-  return parts;
-}
-
-/** The way the body moved to get here. @param {Joints} from @param {Joints} to @param {string} [what] */
-function arrow(from, to, what) {
-  const p = what && from[what], q = what && to[what];
-  if (!p || !q) return null;
-  const dx = q[0] - p[0], dy = q[1] - p[1], long = Math.hypot(dx, dy);
-  if (long < 5) return null;
-  const ux = dx / long, uy = dy / long;
-  const tip = [q[0], q[1]], tail = long < 16 ? [q[0] - ux * 16, q[1] - uy * 16] : p;
-  const wing = (s) => [tip[0] - ux * 8 + uy * 6 * s, tip[1] - uy * 8 - ux * 6 * s];
-  return svg("path", { class: "ex-arrow", d: `M${tail}L${tip}M${wing(1).map(round)}L${tip}L${wing(-1).map(round)}` });
-}
-
-const canvas = () => svg("svg", { viewBox: "0 0 200 160", class: "ex-art", "aria-hidden": "true" });
-
-/** Halfway between two poses, for a t from 0 to 1. @param {Joints} a @param {Joints} b @param {number} t */
-function between(a, b, t) {
-  /** @type {any} */
-  const out = {};
-  for (const k of Object.keys(a)) {
-    const x = a[k], y = b[k];
-    out[k] = Array.isArray(x) && Array.isArray(y)
-      ? x.map((v, i) => v + (y[i] - v) * t)
-      : k === "arch"
-      ? x + (y - x) * t
-      : x;
+  if (art.log) {
+    // A rolled towel under the upper back: how far along, and how thick.
+    const [x, r] = art.log;
+    m.tube([-25, 25].map((z) => ({ at: [x, r, z], a: r, color: TOWEL })), { sides: 18, round: [0.12, 0.12] });
+    for (const q of [0.62, 0.3]) {
+      m.tube([25.2, 25.6].map((z) => ({ at: [x, r, z], a: r * q, color: q > 0.5 ? "#dba52b" : TOWEL })), {
+        round: [0, 0.1],
+        line: 0.4,
+      });
+    }
   }
-  return out;
+  if (art.pillow) {
+    // Something soft under the head: how far along, how far out, how long, how wide and how thick.
+    const [x, z, long, wide, high] = art.pillow;
+    m.box([x - long, 0, z - wide], [x + long, high * 2, z + wide], "#f4f6fd", high);
+  }
 }
-/** A pose between two others, worked out from the hands and feet so the limbs keep their length.
- * @param {Drawing} art @param {Pose} a @param {Pose} b @param {number} t @param {Player} who */
-function poseBetween(art, a, b, t, who) {
-  const from = joints(a, !!art.front, who), to = joints(b, !!art.front, who), at = between(from, to, t);
-  /** @type {any} */
-  const mix = { h: at.h, c: at.c, n: at.n, f: at.f, a: at.a, b: at.b, head: at.head, ball: at.ball, arch: at.arch };
-  // A joint that a pose puts somewhere exact is moved in a straight line.
-  for (const k of ["kn", "kf", "en", "ef"]) if (a[k] || b[k]) mix[k] = at[k];
-  return joints({ ...mix, kb: a.kb, eb: a.eb }, !!art.front, who);
+/** A doorway, a post or a goal. They are too tall for a shadow. @param {Maker} m */
+function frames(m, art) {
+  if (art.door) {
+    const [x, z] = art.door;
+    for (const q of [z, z - 70]) m.box([x, 0, q], [x + 6, 150, q + 7], FRAME, 0.8);
+  }
+  if (art.goal) {
+    for (const q of [-54, 50]) m.box([-22, 0, q], [-18, 98, q + 4], "#ffffff", 1.4);
+    m.box([-22, 94, -54], [-18, 98, 54], "#ffffff", 1.4);
+  }
 }
 
-const MOVE_MS = 900, HOLD_MS = 450;
+/** Where the camera stands, so the whole exercise fits. @type {Map<string, any>} */
+const views = new Map();
+function viewOf(id) {
+  const known = views.get(id);
+  if (known) return known;
+  const loop = loopOf(id), { art, who, total } = loop, cam = camera(art.cam, 1, 0, 0);
+  let [left, right, top, bottom] = [1e9, -1e9, 1e9, -1e9];
+  const seen = (/** @type {V} */ p, r = 0) => {
+    if (p[1] < (art.near || -99)) return;
+    const [x, y] = cam.see(p);
+    left = min(left, x - r);
+    right = max(right, x + r);
+    top = min(top, y - r);
+    bottom = max(bottom, y + r);
+  };
+  const low = [1e9, -1e9, 1e9, -1e9];
+  for (let i = 0; i < 24; i++) {
+    const m = loop.moment(total * i / 24), b = skeleton(m, who), move = /** @type {V} */ ([-m.x, 0, 0]);
+    seen(plus(headAt(b), move), who.kind === "axolotl" ? 21 : 17);
+    if (who.kind === "narwhal") seen(plus(plus(headAt(b), out(b.skull, [15, 28, 0])), move), 3);
+    for (const l of b.arms) seen(plus(plus(l.to, times(unit(l.end), 7)), move), 2), seen(plus(l.mid, move), 3);
+    for (const l of b.legs) {
+      const tip = plus(l.to, times(unit(l.end), 9));
+      seen(plus(tip, move), 2), seen(plus(l.mid, move), 4), seen(plus(l.to, move), 4);
+      for (const p of [l.to, l.mid]) {
+        if (p[1] < 12) {
+          low[0] = min(low[0], p[0]),
+            low[1] = max(low[1], p[0]),
+            low[2] = min(low[2], p[2]),
+            low[3] = max(low[3], p[2]);
+        }
+      }
+    }
+    for (const l of b.arms) {
+      if (l.to[1] < 12) {
+        low[0] = min(low[0], l.to[0]),
+          low[1] = max(low[1], l.to[0]),
+          low[2] = min(low[2], l.to[2]),
+          low[3] = max(low[3], l.to[2]);
+      }
+    }
+    for (const q of b.at) seen(plus(q.at, move), 8);
+    if (m.p[1] < 26) {
+      low[0] = min(low[0], b.head[0], m.p[0]), low[1] = max(low[1], b.head[0], m.p[0]);
+      low[2] = min(low[2], b.head[2] - 7, m.p[2] - 7), low[3] = max(low[3], b.head[2] + 7, m.p[2] + 7);
+    }
+    const ball = ballAt(loop, m, b);
+    if (ball) seen(ball.at, 8);
+    if (art.bells) { for (const a of b.arms) seen(a.to, 9); }
+  }
+  if (art.chair) {
+    for (const x of [0, 26]) seen([art.chair[0] + x, 0, 13]), seen([art.chair[0] + x, art.chair[2] + 30, 0]);
+  }
+  if (art.wall) seen([art.wall + (art.wall > 0 ? 5 : -5), 30, 0]);
+  if (art.goal) seen([-20, 98, 54], 3), seen([-20, 98, -54], 3);
+  if (art.handle) seen([art.handle[0], 80, art.handle[1]], 6);
+  if (art.shut) seen([art.wall, 124, 0], 1);
+  if (art.door) seen([art.door[0], 40, art.door[1]], 8);
+  const reach = { x: (low[0] + low[1]) / 2, z: (low[2] + low[3]) / 2, across: low[3] - low[2] > low[1] - low[0] + 8 };
+  if (!art.bare && !art.near) {
+    for (const i of [1, -1]) {
+      for (const j of [1, -1]) {
+        seen([reach.x + i * (reach.across ? 21 : 58), 0, reach.z + j * (reach.across ? 56 : 21)]);
+      }
+    }
+  }
+  if (art.near) seen([0, art.near, 0]);
+  const scale = min(188 / (right - left), 144 / (bottom - top), art.near ? 2.2 : 1.5);
+  // Someone standing has the floor near the bottom. Someone lying down is a little below the middle.
+  const x = 100 - (left + right) / 2 * scale, tall = (bottom - top) * scale;
+  // Up close, the picture ends at their hips.
+  const y = art.near ? 162 - bottom * scale : 152 - bottom * scale - (144 - tall) * 0.4;
+  const view = { loop, cam: camera(art.cam, scale, x, y), scale, x, y, reach };
+  views.set(id, view);
+  return view;
+}
+
+/** Eyes closed for a moment every few seconds. @param {number} time */
+const blinkAt = (time) => (time + 900) % 3700 > 3580 ? 1 : 0;
+
+/** A dumbbell. way is the direction of its handle, which is longer when two hands hold it.
+ * @param {Maker} m @param {V} at @param {V} way @param {number} [more] */
+function bell(m, at, way, more = 0) {
+  const d = unit(way), on = (/** @type {number} */ q) => plus(at, times(d, q));
+  m.tube([-5 - more, 0, 5 + more].map((q) => ({ at: on(q), a: 1.15, color: "#c3cad6" })), { sides: 10 });
+  for (const z of [1, -1]) {
+    m.tube(
+      [[3.9, 3.7], [4.3, 4.6], [7.3, 4.6], [7.8, 3.9], [7.85, 2.9], [8.3, 2.7]].map(([q, a]) => ({
+        at: on((q + more) * z),
+        a,
+        color: BELL,
+      })),
+      { sides: 18, round: [0.05, 0.15] },
+    );
+  }
+}
+/** The ball, with seams that show it spin. @param {Maker} m @param {V} at @param {any} turned */
+function ballOf(m, at, turned) {
+  const r = BALL, o = turned || frame([0, 24, 30]);
+  m.egg(at, o, [r, r, r], "#ffd23f", undefined, 24);
+  for (const [h, w] of [[0, 1], [0.6, 0.8], [-0.6, 0.8]]) {
+    const ring = Array.from({ length: 33 }, (_, i) => {
+      const a = i / 16 * Math.PI;
+      return {
+        at: plus(at, times(plus(times(o.f, Math.cos(a) * w), plus(times(o.r, Math.sin(a) * w), times(o.u, h))), r)),
+        a: 0.34,
+        color: "#8a5a12",
+      };
+    });
+    m.tube(ring, { sides: 5, line: 0 });
+  }
+}
+
+/** Which end of a weight each thumb is at: the higher or front one, over the whole exercise. @param {any} loop @returns {number[]} */
+function thumbsOf(loop) {
+  return loop.thumbs ||= [0, 1].map((i) => {
+    const [f, u, r, fixed] = loop.art.grip, way = [f, u, i && !fixed ? -r : r];
+    const sum = loop.keys.reduce((all, k) => {
+      const v = fixed ? way : out(loop.bonesAt(k).chest, way);
+      return all + v[0] * 0.6 + v[1] * 0.7;
+    }, 0);
+    return sum < 0 ? -1 : 1;
+  });
+}
+
+/** Everything in a moment of an exercise: the player's joints, and where the ball, the weights and the band are.
+ * @param {ReturnType<typeof loopOf>} loop @param {number} time @param {number} [air] @param {number} [loose] */
+export function scene(loop, time, air = 0, loose = 0) {
+  const { art, who } = loop, m = loop.moment(time, air, loose), b = tidy(skeleton(m, who), who);
+  const ball = ballAt(loop, m, b, air, loose);
+  const bells = (art.bells || []).map((name) => {
+    const i = name === "L" ? 1 : 0, [f, u, r, fixed] = art.grip;
+    let way = unit(/** @type {V} */ (fixed ? [f, u, r] : out(b.chest, [f, u, i ? -r : r])));
+    if (name !== "both") {
+      // The handle goes across the hand.
+      const end = unit(b.arms[i].end);
+      way = unit(minus(way, times(end, dot(way, end))));
+      b.arms[i].bar = times(way, thumbsOf(loop)[i]);
+    } else if (r) way = unit(minus(b.arms[0].to, b.arms[1].to));
+    return {
+      name,
+      way,
+      more: name === "both" && r ? 3.6 : 0,
+      at: name === "both" ? mix(spotOf(b, "R"), spotOf(b, "L"), 0.5) : spotOf(b, name),
+    };
+  });
+  const bands = bandsOf(art, b, who);
+  return { m, b, ball, bells, bands };
+}
+
+/** How long each band is at its shortest. @param {any} loop @returns {number[]} */
+function slackOf({ art, who, keys, bonesAt }) {
+  const all = keys.map((k) => bandsOf(art, tidy(bonesAt(k), who), who).map((strip) => strip.free));
+  return all[0].map((_, i) => min(...all.map((list) => list[i])));
+}
+const solid = maker();
+/** Draws a moment of an exercise. @param {HTMLCanvasElement} page @param {string} id @param {number} time @param {number} [air] @param {number} [loose] */
+export function drawing(page, id, time, air = 0, loose = 0) {
+  const view = viewOf(id), { loop } = view, { art, who } = loop;
+  const { m, b, ball, bells, bands } = scene(loop, time, air, loose);
+  b.sway = swayOf(loop, time, b);
+  const cam = art.travel
+    ? camera(art.cam, view.scale, view.x - m.x * view.cam.right[0] * view.scale, view.y)
+    : view.cam;
+  solid.clear();
+  backdrop(solid, art, view.reach, b, ball?.at);
+  const back = solid.used;
+  if (bands.length) drawBands(solid, art, bands, loop.slack ||= slackOf(loop)), handleOf(solid, art);
+  frames(solid, art);
+  const plain = solid.used;
+  furniture(solid, art);
+  player(solid, cam, b, who, colorOf(id), { blink: blinkAt(time), time }, ball?.at);
+  if (ball) ballOf(solid, ball.at, ball.o);
+  for (const { at, way, more } of bells) bell(solid, at, way, more);
+  if (art.roll) {
+    // A rolled towel between the elbow and the ribs.
+    const a = b.arms[0], o = b.chest, at = plus(a.mid, plus(times(o.r, -4.2), times(o.u, 2.6)));
+    solid.tube([-5, 0, 5].map((q) => ({ at: plus(at, times(o.f, q)), a: 2.7, color: "#f4f6fd" })), {
+      round: [0.4, 0.4],
+    });
+  }
+  show(page, solid, cam, back, plain, blend(colorOf(id), "#ffffff", 0.7), [
+    art.wall < 0 ? art.wall : -999,
+    art.wall > 0 ? art.wall : 999,
+    -999,
+    art.side ?? 999,
+  ]);
+  return { cam, bones: b, ball, push: m.from.push && m.u === 0 ? m.from.push : null };
+}
+/** Short lines around a hand that pushes on something. @param {Camera} cam @param {V} push @param {number} time */
+function pushing(cam, push, time) {
+  const [x, y, , k] = cam.see(push), r = (9 + (time / 60 % 5) * 0.8) * k;
+  const at = (/** @type {number} */ a, /** @type {number} */ q) => `${x + Math.cos(a) * q} ${y + Math.sin(a) * q}`;
+  return [0, 1, 2].map((q) => (-150 + q * 30) * RAD).map((a) => `M${at(a, r)}L${at(a, r + 5 * k)}`).join("");
+}
+
+/** The way a part of the body moved to get to a pose, as a line with an arrowhead. */
+function arrow(id, start, end, name, cam) {
+  const { loop } = viewOf(id), line = [], steps = 24;
+  for (let i = 0; i <= steps; i++) {
+    const m = loop.moment(start + (end - start) * i / steps), b = skeleton(m, loop.who);
+    const spot = spotOf(b, name, ballAt(loop, m, b)?.at);
+    const [x, y] = cam.see(plus(spot, [-m.x, 0, 0]));
+    const last = line[line.length - 1];
+    if (!last || Math.hypot(x - last[0], y - last[1]) > 1.5) line.push([x, y]);
+  }
+  const long = line.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0);
+  if (line.length < 3 || long < 9) return [];
+  const tip = line[line.length - 1], before = line[max(0, line.length - 4)];
+  const a = Math.atan2(tip[1] - before[1], tip[0] - before[0]);
+  const wing = (turn) => `${tip[0] - 8 * Math.cos(a + turn)} ${tip[1] - 8 * Math.sin(a + turn)}`;
+  const d = "M" + line.map((p) => p.map((v) => Math.round(v * 10) / 10).join(" ")).join("L") +
+    `M${wing(0.6)}L${tip[0]} ${tip[1]}L${wing(-0.6)}`;
+  return [svg("path", { class: "ex-arrow back", d }), svg("path", { class: "ex-arrow", d })];
+}
+
+/** Somewhere to draw: a canvas for the player, and lines over it. */
+const easel = () =>
+  h("div", { class: "ex-art", "aria-hidden": "true" }, h("canvas", {}), svg("svg", { viewBox: "0 0 200 160" }));
+/** As many dots as the screen has, up to a point. @param {HTMLElement} page @returns {HTMLCanvasElement} */
+function sized(page) {
+  const canvas = /** @type {HTMLCanvasElement} */ (page.firstElementChild);
+  const wide = Math.round(min(1200, (page.clientWidth || 320) * min(3, devicePixelRatio || 1))),
+    high = Math.round(wide * 0.8);
+  if (canvas.width !== wide || canvas.height !== high) canvas.width = wide, canvas.height = high;
+  return canvas;
+}
+
+/** Which of the words go with each pose while the player moves. Nothing when it all goes too fast to read. @param {any} loop
+ * @returns {number[] | null} */
+function cuesOf({ art, total }) {
+  const count = art.poses.length, still = art.still || art.poses.map((_, i) => i);
+  const cues = art.cue || art.poses.map((_, i) => Math.max(0, still.findIndex((s) => s >= i)));
+  const changes = cues.filter((c, i) => c !== cues[(i + 1) % count]).length;
+  return changes && total / changes > 700 ? cues : null;
+}
+
+/** Pictures are drawn when they are about to be seen and wiped when they're gone, because a page can have fifty of them.
+ * @type {WeakMap<Element, () => void>} */
+const waiting = new WeakMap();
+const watcher = new IntersectionObserver((list) => {
+  for (const { target, isIntersecting } of list) {
+    if (isIntersecting) waiting.get(target)?.();
+    else {
+      const canvas = /** @type {HTMLCanvasElement} */ (target.firstElementChild);
+      canvas.width = canvas.height = 0;
+    }
+  }
+}, { rootMargin: "400px" });
+
 const stillOnly = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The drawing of an exercise. @param {string} id a drawing's name, which version() in home-gear.js gives @param {string} name @param {{ moving?: boolean }} [opts] */
 export function exerciseArt(id, name, { moving = false } = {}) {
   const art = ART[id];
   if (!art) return null;
-  const sweatband = BANDS[EXERCISES[id.split("-")[0]].group];
-  // Each exercise always has the same player, and the next one in the list has another.
-  const who = TEAM[Object.keys(ART).indexOf(id) % TEAM.length];
-  const all = art.poses.map((p) => joints(p, !!art.front, who));
   const shown = art.still || art.poses.map((_, i) => i);
   let timer = 0;
   const frames = h("div", { class: "ex-frames" });
@@ -1092,6 +716,17 @@ export function exerciseArt(id, name, { moving = false } = {}) {
     onclick: () => (timer ? stop() : play()),
   });
 
+  /** One of the still pictures. @param {HTMLElement} page @param {number} at */
+  function draw(page, at) {
+    const { loop, cam: all } = viewOf(id), { reached } = loop, i = shown[at];
+    const { cam, push } = drawing(sized(page), id, reached[i]);
+    const follow = Array.isArray(art.arrow) ? art.arrow[at] : art.arrow;
+    const lines = push ? [svg("path", { class: "ex-push", d: pushing(cam, push, 0) })] : [];
+    if (at && follow) {
+      lines.push(...arrow(id, reached[art.since?.[at] ?? shown[at - 1]], reached[i], follow, art.travel ? all : cam));
+    }
+    fill(/** @type {Element} */ (page.lastElementChild), ...lines);
+  }
   function stop() {
     cancelAnimationFrame(timer);
     timer = 0;
@@ -1100,50 +735,52 @@ export function exerciseArt(id, name, { moving = false } = {}) {
     frames.classList.remove("one");
     fill(
       frames,
-      shown.map((i, at) =>
-        h(
+      shown.map((_, at) => {
+        const page = easel();
+        waiting.set(page, () => draw(page, at));
+        watcher.observe(page);
+        return h(
           "figure",
           {},
-          fill(
-            canvas(),
-            room(art),
-            body(art, all[i], sweatband, who),
-            kit(art, all[i]),
-            at ? arrow(all[shown[at - 1]], all[i], art.arrow) : null,
-          ),
-          h("figcaption", { text: shown.length > 1 ? at + 1 + ". " + art.says[i] : art.says[i] }),
-        )
-      ),
+          page,
+          h("figcaption", { text: shown.length > 1 ? at + 1 + ". " + art.says[at] : art.says[at] }),
+        );
+      }),
     );
   }
   function play() {
-    const stage = canvas(), started = performance.now(), step = MOVE_MS + HOLD_MS;
-    // There and back again, or round and round when the last pose leads into the first.
-    const loop = id === "seatedEgg" ? [0, 1, 2, 3] : [...all.keys(), ...[...all.keys()].slice(1, -1).reverse()];
-    const hold = id === "seatedEgg" ? 0 : HOLD_MS, each = id === "seatedEgg" ? 260 : step;
+    const stage = easel(),
+      over = svg("path", { class: "ex-push" }),
+      started = performance.now(),
+      { loop } = viewOf(id),
+      cues = cuesOf(loop);
+    // The words stay under the picture, and the ones for this moment stand out.
+    const lines = art.says.map((text) => h("li", { text }));
     button.textContent = "Stop";
     button.setAttribute("aria-label", "Stop: " + name);
     frames.classList.add("one");
-    fill(frames, stage);
+    add(/** @type {Element} */ (stage.lastElementChild), over);
+    fill(frames, h("figure", {}, stage, h("ol", { class: "ex-says" }, lines)));
+    let next = 0;
     const tick = (now) => {
       // It starts just before it is put on the page, so give it a moment.
       if (!stage.isConnected && now - started > 500) return void (timer = 0);
-      const past = Math.max(0, now - started), i = Math.floor(past / each) % loop.length;
-      const t = Math.min(1, Math.max(0, (past % each) - hold) / (each - hold));
-      const eased = hold ? t * t * (3 - 2 * t) : t;
-      const j = poseBetween(art, art.poses[loop[i]], art.poses[loop[(i + 1) % loop.length]], eased, who);
-      fill(stage, room(art), body(art, j, sweatband, who), kit(art, j));
       timer = requestAnimationFrame(tick);
+      // Off the screen it rests, and a slow phone gets time for everything else.
+      const box = stage.getBoundingClientRect();
+      if (now < next || box.bottom < 0 || box.top > innerHeight) return;
+      const before = performance.now();
+      const past = max(0, now - started);
+      const { cam, push } = drawing(sized(stage), id, past, Math.sin(past / 520), 1);
+      over.setAttribute("d", push ? pushing(cam, push, past) : "");
+      const said = cues && cues[loop.moment(past).goal];
+      lines.forEach((line, i) => line.classList.toggle("on", i === said));
+      const took = performance.now() - before;
+      next = took > 12 ? now + took * 2 : 0;
     };
     timer = requestAnimationFrame(tick);
   }
-  stop();
   if (moving && !stillOnly()) play();
-  return h(
-    "div",
-    { class: "ex" },
-    art.above ? h("span", { class: "muted ex-view", text: "Seen from above" }) : null,
-    frames,
-    stillOnly() ? null : button,
-  );
+  else stop();
+  return h("div", { class: "ex" }, frames, stillOnly() ? null : button);
 }

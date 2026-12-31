@@ -64,6 +64,7 @@ export const S = {
   came: null, // how many practices they have been to, once something has asked (readIntro, today-card.js)
   team: null, // what the Team page shows (team.js)
   allNeeds: false, // every row of the "needs you" area, not only the first few
+  stretched: null, // the practice whose stretch they opened (practices-view.js), so it stops being suggested
   justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)

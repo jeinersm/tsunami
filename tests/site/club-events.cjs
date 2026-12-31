@@ -167,7 +167,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await ski.getByText("Train for it together").waitFor();
   ok(
     await ski.getByText("Thursday, March 11 at 3:00 PM to Sunday, March 14 at 4:00 PM").isVisible() &&
-      await ski.getByText("does the same home workout each week. This week it's First Chair, 25 minutes.")
+      await ski.getByText("does the same home workout each week. This week it's First Chair, 27 minutes.")
         .isVisible() &&
       await ski.getByRole("link", { name: "Open First Chair" }).getAttribute("href") === "#at-home/chair",
     "club events: a ski trip shows its first and last day and this week's ski class",
