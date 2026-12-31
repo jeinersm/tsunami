@@ -89,6 +89,15 @@ async function testPictures({ browser, base, page, done, ok, fixtures, coachFixt
   await form.getByRole("button", { name: "Save" }).click();
   await form.waitFor({ state: "detached" });
   ok(await shows(mine.locator(`img[src="${chosen}"]`)), "pictures: removing it leaves the avatar");
+  const hat = mine.getByLabel("Put a party hat on my avatar the week of my birthday, for teammates to see");
+  ok(await hat.isChecked(), "pictures: the birthday hat is on until they turn it off");
+  await hat.uncheck();
+  await t.p.getByText("Saved.", { exact: true }).waitFor();
+  ok(
+    t.calls.filter((c) => c.name === "set_my_birthday_hat").map((c) => c.values.p_on).join() === "false" &&
+      !await hat.isChecked(),
+    "pictures: and they can turn it off",
+  );
   await done(t);
 
   // 3. An admin takes a photo down.

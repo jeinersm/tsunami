@@ -96,6 +96,8 @@ import {
   coachView,
   loadClub,
   loadCoach,
+  loadMembers,
+  loadPayments,
   loadReports,
   loadSetup,
   loadTeamUp,
@@ -404,7 +406,14 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
     readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
     ids.length
-      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
+      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).then(
+        async (rows) => {
+          if (rows.some((c) => c.hello)) {
+            S.hellos ||= (await import("./blessing.js?v=__BUILD__").catch(() => null))?.hellos;
+          }
+          return rows;
+        },
+      ).catch(() => null)
       : [],
     featureOn("club_notices", settings)
       ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
@@ -520,7 +529,7 @@ async function readCoachScreen(tab, background, current) {
       break;
     case "members": {
       const [members, tiers, settings] = await Promise.all([
-        coachData.readCoachMembers(S.membersDays),
+        loadMembers().then((m) => m.readCoachMembers(S.membersDays)),
         readTiers(),
         S.settings || readSettings(),
       ]);
@@ -528,7 +537,7 @@ async function readCoachScreen(tab, background, current) {
       break;
     }
     case "payments":
-      data = await coachData.readCoachPayments();
+      data = await (await loadPayments()).readCoachPayments();
       break;
     case "setup":
       data = await (await loadSetup()).readCoachSetup(current, setupQueries);

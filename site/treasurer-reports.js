@@ -1,5 +1,5 @@
 // @ts-check
-import { GRANT_REASONS } from "./coach-members.js?v=__BUILD__";
+import { GRANT_REASONS } from "./coach-shared.js?v=__BUILD__";
 import { practiceCostRows, practiceCostsPanel, readPracticeCosts } from "./practice-costs.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, h, money } from "./view-helpers.js?v=__BUILD__";

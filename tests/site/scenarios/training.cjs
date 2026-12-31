@@ -16,7 +16,7 @@ const { testPlayMirror } = require("../play-mirror.cjs");
 
 async function testTraining({ browser, base }) {
   await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
-  await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
+  await testCoaching({ browser, base, page, done, ok, coachOnly, fixtures, practice });
   await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
   await testPastPlans({ browser, base, page, done, ok, fixtures, practice });
   await testPastNews({ browser, base, page, done, ok, coachFixtures, fixtures });

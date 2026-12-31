@@ -1,4 +1,4 @@
-// The pool fills up: water under a practice's count, from the number alone. Called by scenarios/booking.cjs.
+// The pool fills up: water under a practice's count, with the avatars of people whose names you can see. Called by scenarios/booking.cjs.
 const { done, ok, page, refreshVisible } = require("./harness.cjs");
 const { fixtures } = require("./fixtures.cjs");
 
@@ -6,10 +6,11 @@ async function testPoolFills({ browser, base }) {
   const count = (n) => [
     { practice_id: "p-member", field_taken: n, goalie_taken: 0, field_waitlist: 0, goalie_waitlist: 0 },
   ];
-  const opened = async (n, over = {}) => {
+  const opened = async (n, over = {}, names = null) => {
     const f = fixtures();
     Object.assign(f.tables.practices.find((x) => x.id === "p-member"), over);
     f.tables.practice_signup_counts = count(n);
+    f.tables.practice_roster = f.tables.practice_roster.filter((r) => r.practice_id !== "p-member").concat(names || []);
     const t = await page(browser, base, f);
     await t.p.locator("#p-p-member .going").waitFor();
     return t;
@@ -27,6 +28,34 @@ async function testPoolFills({ browser, base }) {
 
   let t = await opened(0);
   ok(await level(t) === 0, "the pool: no water with no one signed up");
+  await done(t);
+
+  // Avatars: one for each person whose name you can see, however many there are, inside the card.
+  const names = [...Array(20)].map((_, i) => ({
+    practice_id: "p-member",
+    user_id: i ? "u-" + i : null, // a TeamUp booking with no account has no avatar
+    role: "field",
+    status: i === 19 ? "waitlist" : "confirmed",
+    display_name: "Player " + i,
+  }));
+  t = await opened(19, {}, names);
+  const swimmers = t.p.locator("#p-p-member .filling .swimmer");
+  await swimmers.last().locator("img").waitFor({ state: "attached" });
+  const card = await t.p.locator("#p-p-member").boundingBox();
+  const boxes = await swimmers.locator("img").evaluateAll((all) =>
+    all.map((x) => [x.getBoundingClientRect().left, x.getBoundingClientRect().right])
+  );
+  ok(
+    boxes.length === 18 && boxes.every(([a, b]) => a >= card.x && b <= card.x + card.width + 1),
+    "the pool: an avatar for each of 18 people with an account, all inside the card: " + boxes.length,
+  );
+  ok(
+    await t.p.locator("#p-p-member .avs .pic").count() === 3,
+    "the pool: the small pictures by the count are still three",
+  );
+  await done(t);
+  t = await opened(6);
+  ok(!await t.p.locator("#p-p-member .swimmer").count(), "the pool: no avatars when names are hidden");
   await done(t);
 
   t = await opened(6);

@@ -4,7 +4,8 @@
 /* June: the water in each pool and the "You're in!" wave are rainbows. The water still rises with the count,
    starting 8px up so that one person already makes a whole wave. */
 .pride .filling{height:44px}
-.pride .filling i{background:url("seasonal/rainbow-water.svg") repeat-x;-webkit-mask:none;mask:none;transform:translateY(calc((100% - 8px)*(1 - var(--at)) + 8px*(1 - min(1,15*var(--at)))))}
+.pride .filling i{background:url("seasonal/rainbow-water.svg") repeat-x;-webkit-mask:none;mask:none}
+.pride .filling>*{transform:translateY(calc((100% - 8px)*(1 - var(--at)) + 8px*(1 - min(1,15*var(--at)))))}
 .pride .just-in>.wave{height:46px;transform:none;background:url("seasonal/rainbow-wave.svg") repeat-x;-webkit-mask:none;mask:none}
 .pride .just-in.new>.wave{animation:drift 1.4s ease-out}
 @keyframes drift{from{background-position-x:-320px}}

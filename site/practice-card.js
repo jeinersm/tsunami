@@ -266,10 +266,10 @@ function gameOn(p, b) {
     b.total + " signed up so far.",
   );
 }
-// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. It is drawn from the
-// number alone, so it shows no one's name. It moves only when the count changes while the card is on screen.
+// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. The avatars of people
+// whose names you can see float in it. It moves only when the count changes while the card is on screen.
 const drawn = {}, RISE = 900;
-function pool(p, b) {
+function pool(p, b, going) {
   if (!isScrimmage(p)) return null;
   const at = Math.min(1, b.total / FULL), was = drawn[p.id];
   if (was?.at !== at) drawn[p.id] = { at, from: was?.at ?? at, since: performance.now() };
@@ -280,8 +280,10 @@ function pool(p, b) {
       class: "filling" + (at === 1 ? " full" : "") + (b.mine === "going" ? " in" : "") +
         (from !== at && gone < RISE ? " moving" : ""),
       "aria-hidden": "true",
+      style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms",
     },
-    h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
+    h("div", {}, going.filter((x) => x.user_id).map((x) => picture(x.user_id, x.display_name, "swimmer"))),
+    h("i", {}),
   );
 }
 // For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
@@ -338,7 +340,7 @@ function spotPanel(p, b) {
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
-    kids.push(gameOn(p, b));
+    kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
     kids.push(
       h(
@@ -743,7 +745,7 @@ export function card(p) {
           if (S.open[p.id]) refresh({ updateRoster: true });
         },
       }),
-      pool(p, b),
+      pool(p, b, going),
     ),
   ];
   if (S.open[p.id]) {
@@ -914,6 +916,17 @@ function canceledLines(p) {
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
 
+// The playful name beside the cap color, once its file is here.
+let campName = null;
+function campLine(p, team) {
+  const line = h("span", {}), write = () => line.textContent = campName(p, team) && "The " + campName(p, team);
+  if (campName) write();
+  else {import("./team-names.js?v=__BUILD__").then((m) => {
+      campName = m.campName;
+      write();
+    }).catch(() => {});}
+  return line;
+}
 // A player's own signup: their cap color, and checking themselves in with the pool code.
 function myCheckinLine(p, s) {
   const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
@@ -923,6 +936,7 @@ function myCheckinLine(p, s) {
     "div",
     { class: "acts myci" },
     showTeam ? teamChip(s.team, "Your team · ") || h("span", { class: "chip", text: "Not assigned yet" }) : null,
+    showTeam && s.team ? campLine(p, s.team) : null,
     s.checked_in_at ? h("span", { class: "chip good", text: "Checked in " + tm(ms(s.checked_in_at)) }) : null,
     canSelf ? h("button", { class: "btn sm", text: "I'm here", onclick: () => selfCheckIn(p) }) : null,
   );

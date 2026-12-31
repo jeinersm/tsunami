@@ -581,7 +581,7 @@ async function testSeasonal({ browser, base }) {
   ok(names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.", "drag names: next to the real name: " + names.join("|"));
   await done(t);
 
-  // Avatars dress up too: the ski trip's week, June, and a player's own birthday week, which only they see.
+  // Avatars dress up too: the ski trip's week, June, and a teammate's birthday week, except on days of remembrance.
   const tripEnds =
     fs.readFileSync(path.join(SITE, "home-classes.js"), "utf8").match(/TEAM_TRIP = .*end: "([\d-]+)"/)[1];
   ok(
@@ -589,18 +589,18 @@ async function testSeasonal({ browser, base }) {
     "avatars: the ski goggles come off after the trip in home-classes.js",
   );
   for (
-    const [iso, born, goggles, rainbow, hats] of [
-      ["2027-03-10T18:00:00Z", null, true, false, 0],
-      ["2027-03-16T18:00:00Z", null, false, false, 0],
-      ["2027-06-10T18:00:00Z", null, false, true, 0],
-      ["2027-09-10T18:00:00Z", "1990-09-12", false, false, 1],
-      ["2027-11-19T18:00:00Z", "1990-11-20", false, false, 0],
+    const [iso, birthday_hat, goggles, rainbow, hats] of [
+      ["2027-03-10T18:00:00Z", false, true, false, 0],
+      ["2027-03-16T18:00:00Z", false, false, false, 0],
+      ["2027-06-10T18:00:00Z", false, false, true, 0],
+      ["2027-09-10T18:00:00Z", true, false, false, 1],
+      ["2027-11-19T18:00:00Z", true, false, false, 0],
     ]
   ) {
     t = await at(iso, {
       tables: { practice_roster: [roster2("u-a", "Alex P.", null), roster2(ME, "Jamie R.", null)] },
-      pictures: [{ user_id: "u-a", avatar: "102341" }, { user_id: ME, avatar: "102341" }],
-    }, { birthday: born });
+      pictures: [{ user_id: "u-a", avatar: "102341", birthday_hat }, { user_id: ME, avatar: "102341" }],
+    });
     await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
     const drawn = t.p.locator("#p-p-open .roster .av img");
     await drawn.nth(1).waitFor();
@@ -609,7 +609,7 @@ async function testSeasonal({ browser, base }) {
     ok(
       all.length === 2 && all.every((x) => x.includes('rx="3.6"') === goggles && x.includes("url(#r)") === rainbow) &&
         all.filter((x) => x.includes("#8d61bd") && !x.includes("url(#r)")).length === hats,
-      "avatars: dressed for " + iso.slice(0, 10) + (hats ? ", with a party hat only on your own" : ""),
+      "avatars: dressed for " + iso.slice(0, 10) + (hats ? ", with a party hat for a birthday" : ""),
     );
     await done(t);
   }

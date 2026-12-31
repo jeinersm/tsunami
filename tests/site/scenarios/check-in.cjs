@@ -329,7 +329,8 @@ async function testCheckIn({ browser, base }) {
   await refreshVisible(t.p);
   await t.p.locator('[data-team="white"] [data-player="r-now"]').waitFor();
   const dropTarget = t.p.locator('[data-team="blue"] .team-band');
-  await alexTeam.scrollIntoViewIfNeeded();
+  // To the middle: at the edge of the screen, the section bar can cover the button.
+  await alexTeam.evaluate((button) => button.scrollIntoView({ block: "center" }));
   const source = await alexTeam.boundingBox(),
     target = await dropTarget.boundingBox();
   await t.p.mouse.move(
@@ -367,7 +368,7 @@ async function testCheckIn({ browser, base }) {
     "teams: drag-and-drop still works on the refreshed board and saves against the latest assignment",
   );
   ok(
-    await t.p.getByText("Goalies · Gale Rivera").isVisible(),
+    await t.p.getByRole("region", { name: "Goalies" }).getByText("Gale Rivera").isVisible(),
     "teams: goalies are listed apart, with no team",
   );
   await done(t);
@@ -587,6 +588,7 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, selfFx(), "#practices");
   const nowCard = t.p.locator("#p-p-now");
   await nowCard.getByText("Your team · Orange").waitFor();
+  await nowCard.getByText(/^The [A-Z]/).waitFor();
   ok(true, "player: their card shows their team colour");
   await nowCard.getByRole("button", { name: "I'm here" }).click();
   await t.p.locator("#sc_code").fill("4821");
