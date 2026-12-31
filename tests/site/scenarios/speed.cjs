@@ -107,6 +107,7 @@ async function testSpeed({ browser, base }) {
   for (const screen of SCREENS || process.env.LAYOUT ? [] : BUDGETS) {
     const runs = [];
     for (let i = 0; i < 3; i++) {
+      const drawings = [];
       const t = await page(
         browser,
         base,
@@ -114,6 +115,10 @@ async function testSpeed({ browser, base }) {
         screen.hash,
         "",
         async (p) => {
+          p.on("requestfinished", (r) => {
+            const { pathname } = new URL(r.url());
+            if (pathname.includes("/sections/")) drawings.push(pathname);
+          });
           // A mid-range phone on a weak mobile connection: Chromium's 4x slower CPU, and Lighthouse's slow 4G
           // (150 ms round trips, 1.6 Mbps down).
           const cdp = await p.context().newCDPSession(p);
@@ -138,10 +143,9 @@ async function testSpeed({ browser, base }) {
       );
       await t.p.locator(screen.ready).first().waitFor();
       // The drawing at the top of the page is asked for just after the page shows. Always count it, not only when it's quick.
-      await t.p.waitForFunction(() =>
-        !document.querySelector(".section-top") ||
-        performance.getEntriesByType("resource").some((r) => r.name.includes("/sections/"))
-      );
+      // Counted here and not in the page: Chromium sometimes leaves it out of the page's own list of what it loaded.
+      const drawn = await t.p.locator(".section-top").count();
+      for (let tries = 0; drawn && !drawings.length && tries < 200; tries++) await t.p.waitForTimeout(50);
       const files = await t.p.evaluate(
         () => [
           location.pathname,
@@ -150,7 +154,7 @@ async function testSpeed({ browser, base }) {
         ],
       );
       const own = [
-        ...new Set(files.map((f) => (f === "/" ? "/index.html" : f))),
+        ...new Set([...files, ...drawings].map((f) => (f === "/" ? "/index.html" : f))),
       ].filter((f) => fs.existsSync(path.join(SITE, f)));
       runs.push({
         ms: await t.p.evaluate(() => window.__shownAt),
