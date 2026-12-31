@@ -596,9 +596,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         h("p", { text: "Wear whatever you feel good in. The program is the same for everyone, and so is the team." }),
         h("p", {
           class: "muted",
-          text:
-            "This is general advice, so go with what your own doctor or surgeon says. The app doesn't record that " +
-            "you opened this.",
+          text: "This is general advice, so go with what your own doctor or surgeon says.",
         }),
       ],
       { id: "home-trans" },
