@@ -3,6 +3,7 @@
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { $, daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
+import { milestoneArt } from "./milestone-art.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
@@ -217,7 +218,12 @@ const card = (id, picture, title, ...kids) =>
   h(
     "section",
     { class: "card seasonal", id, "aria-labelledby": id + "-title" },
-    picture && h("div", { class: picture, "aria-hidden": "true" }),
+    picture &&
+      h(
+        "div",
+        { class: typeof picture === "string" ? picture : null, "aria-hidden": "true" },
+        picture.nodeType && picture,
+      ),
     h("div", { class: "words" }, h("h2", { id: id + "-title", text: title }), ...kids),
   );
 
@@ -254,6 +260,7 @@ function birthdayCard() {
 }
 
 // Every practice ever, TeamUp history included. The season's own count is a quiet line (practices-view.js).
+// The picture adds one thing each time (milestone-art.js).
 // The database sends 10, 25 and every 50th; past 1,000 two lines take turns.
 const LIFETIME = {
   10: "The suit is officially broken in.",
@@ -286,7 +293,7 @@ function milestoneCard(openHundred) {
   const words = LIFETIME[count] || BEYOND[count % 100 ? 0 : 1];
   return card(
     "milestone-card",
-    "narwhal" + (count < 25 ? "" : count < 50 ? " sash" : " crown"),
+    milestoneArt(count),
     "Your " + count.toLocaleString("en-US") + "th practice",
     h("p", { text: words }),
     S.season.hundred?.practices === count &&
