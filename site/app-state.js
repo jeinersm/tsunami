@@ -123,6 +123,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   superlatives: false,
   award_jar: false,
   after_practice: false,
+  board_page: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;

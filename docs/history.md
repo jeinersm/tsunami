@@ -66,6 +66,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270106031000_hundred_poster.sql` | A poster for every 100 practices: `hundred_for`, and its numbers in `my_season`. |
 | `20270106234000_coach_reads.sql` | Which plans, sets, drills and at-home content a coach has read (`coach_reads`), with `coach_read_marks` and `coach_set_read`, and `month_focus` for the at-home program. |
 | `20270107000000_missing_foreign_key_indexes.sql` | An index for each of the five foreign keys added without one since 20261222090000. |
+| `20270107030000_meet_the_board.sql` | The Meet the board page, behind a switch that starts off: `board_members` holds each role, the email and photo they agreed to show, and whether to show their pronouns. `board` and `board_photo` give it to signed-in players. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

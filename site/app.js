@@ -342,6 +342,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     clubEvents,
     superlatives,
     afterPractice,
+    boardFaces,
   ] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
@@ -368,6 +369,9 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       : null,
     featureOn("after_practice", settings)
       ? import("./after-practice.js?v=__BUILD__").then((m) => m.readAfterPractice(act)).catch(() => null)
+      : null,
+    featureOn("board_page", settings)
+      ? import("./board.js?v=__BUILD__").then((m) => m.boardFaces()).catch(() => null)
       : null,
   ]);
   if (!current()) return {};
@@ -410,6 +414,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     lifecycle,
     superlatives,
     afterPractice,
+    boardFaces,
     mine,
     prices: prices || {},
     practicePayments,
@@ -524,6 +529,11 @@ async function readSuperlativesScreen() {
   const [feature, settings] = await Promise.all([import("./superlatives.js?v=__BUILD__"), readSettings()]);
   superlativesPage = feature.superlativesPage;
   return { settings, superlativesFeed: await feature.readSuperlatives() };
+}
+async function readBoardScreen() {
+  pages.board = await import("./board.js?v=__BUILD__");
+  const [settings, board] = await Promise.all([readSettings(), pages.board.readBoard()]);
+  return { settings, board };
 }
 let awardJarPage = null;
 async function readAwardJarScreen() {
@@ -643,6 +653,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "events") data = await readEventsScreen();
         else if (view === "superlatives") data = await readSuperlativesScreen();
         else if (view === "award-jar") data = await readAwardJarScreen();
+        else if (view === "board") data = await readBoardScreen();
         else if (view === "news" || view === "hello") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
@@ -727,6 +738,7 @@ function drawMe(updateInPlace = false) {
       "div",
       { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
       // Not here: Practices, Training, Tournaments and Coach, which are in the bar on every page (primaryNav).
+      featureOn("board_page") || isAdmin() ? link("#board", "Meet the board") : null,
       featureOn("club_events") ? link("#events", "Club events") : null,
       featureOn("superlatives") ? link("#superlatives", "Season superlatives") : null,
       featureOn("award_jar") ? link("#award-jar", "Award jar") : null,
@@ -816,6 +828,7 @@ const PRIDE_SCREENS = new Set([
   "events",
   "superlatives",
   "award-jar",
+  "board",
 ]);
 function showJunePride() {
   const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
@@ -963,6 +976,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       events: "Loading events…",
       superlatives: "Loading superlatives…",
       "award-jar": "Loading the award jar…",
+      board: "Loading the board…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -1045,6 +1059,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? superlativesPage(S.superlativesFeed, act)
     : S.view === "award-jar"
     ? awardJarPage(S.awardJar, act)
+    : S.view === "board"
+    ? pages.board.boardPage(S.board, act)
     : practicesView();
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
   if (inPlace) {
@@ -1337,6 +1353,7 @@ function route() {
       "visit",
       "superlatives",
       "award-jar",
+      "board",
     ]
       .includes(x)
     ? x

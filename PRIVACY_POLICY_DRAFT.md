@@ -44,6 +44,9 @@ removes all three. A few small settings, such as hiding the details in phone ale
   for. A player who practiced on at least two of the same days as you in a season may also see your first name and last
   initial in their season recap, as the person they practiced with most. You can turn this off on the Account page. Your
   attendance rank is shown only to you.
+  If you're on the club's board, they can also see your role and any photo, pronouns and email you agree to show on the
+  Meet the board page. Your photo is deleted from the app when you leave the page or close your account. Encrypted backups
+  keep a copy for up to 90 days.
 - **Coaches** see, for the people signed up for a session, what they need to run it: full name, pronouns, phone, email,
   emergency contact, medical notes, allergies, USA Water Polo status, attendance, coaches' notes, whether a birthday is
   close, and anything owed for that session. They can also see any player's skills checklist and the notes on it.

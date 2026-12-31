@@ -721,6 +721,21 @@ end;
 $$;
 
 --
+-- Name: admin_order_board(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_order_board(p_users uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  update public.board_members b set place = x.n
+    from unnest(p_users) with ordinality x(id, n) where b.user_id = x.id;
+end;
+$$;
+
+--
 -- Name: admin_pool_permit_roi(date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -871,6 +886,24 @@ end;
 $$;
 
 --
+-- Name: admin_remove_board_member(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_remove_board_member(p_user uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  delete from public.board_members b where b.user_id = p_user;
+  if found then
+    perform public.log_action(auth.uid(), 'board_page', p_user, null,
+      public.person_name(p_user) || ' removed from Meet the board');
+  end if;
+end;
+$$;
+
+--
 -- Name: admin_remove_practice_cost(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -886,6 +919,33 @@ begin
     perform public.log_action(auth.uid(), 'practice_cost', null, null,
       'Removed the ' || c.what || ' cost at ' || c.pool || ', ' || public.fmt_money(c.cents) || ' per ' || c.per ||
         ' from ' || to_char(c.starts_on, 'Mon FMDD, YYYY'));
+  end if;
+end;
+$$;
+
+--
+-- Name: admin_save_board_role(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_save_board_role(p_user uuid, p_role text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare title text := btrim(coalesce(p_role, '')); fresh boolean;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if title = '' then raise exception 'Enter their role on the board.'; end if;
+  if char_length(title) > 60 then raise exception 'Use up to 60 characters for the role.'; end if;
+  if not exists (select 1 from public.profiles p where p.id = p_user and p.closed_at is null) then
+    raise exception 'That account was not found.';
+  end if;
+  insert into public.board_members as b (user_id, role, place)
+    values (p_user, title, coalesce((select max(m.place) from public.board_members m), 0) + 1)
+    on conflict (user_id) do update set role = excluded.role
+    returning b.xmax = 0 into fresh;
+  if fresh then
+    perform public.log_action(auth.uid(), 'board_page', p_user, null,
+      public.person_name(p_user) || ' added to Meet the board as ' || title);
   end if;
 end;
 $$;
@@ -1562,6 +1622,39 @@ CREATE FUNCTION public.birthday_days(p_birthday date, p_on date) RETURNS integer
 $$;
 
 --
+-- Name: board(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.board() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); admin boolean := public.is_admin(); been integer;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not public.can_see_board() then return null; end if;
+  select (select count(*) from public.signups s join public.practices pr on pr.id = s.practice_id
+      where s.user_id = me and s.status = 'confirmed' and not s.no_show and not pr.cancelled and pr.kind <> 'event'
+        and pr.ends_at <= now())
+    + (select count(*) from jsonb_array_elements(teamup.history_parts(coalesce((select array_agg(c.email)
+        from teamup.customers c where c.linked_user = me and c.email is not null), '{}'), me) -> 'sessions') x
+      where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= now()) into been;
+  return jsonb_build_object(
+    -- Fewer than five practices: the Practices page shows them the board's faces.
+    'new_here', been < 5,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.user_id, 'name', public.feedback_name(b.user_id), 'role', b.role,
+        'email', b.email, 'photo_at', b.photo_at,
+        'pronouns', case when b.show_pronouns and coalesce(btrim(p.pronouns), '') not in ('', 'Prefer not to answer')
+          then p.pronouns end)
+        -- For the form: whoever can change the card also needs to know what is chosen.
+        || case when admin or b.user_id = me then jsonb_build_object('show_pronouns', b.show_pronouns) else '{}' end
+        order by b.place, b.added_at, b.user_id)
+      from public.board_members b join public.profiles p on p.id = b.user_id where p.closed_at is null), '[]'::jsonb));
+end;
+$$;
+
+--
 -- Name: board_month(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1636,6 +1729,18 @@ begin
     || jsonb_build_object('money', cash, 'costs', costs);
 end;
 $_$;
+
+--
+-- Name: board_photo(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.board_photo(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select translate(encode(b.photo, 'base64'), E'\n', '') from public.board_members b
+  where auth.uid() is not null and b.user_id = p_user and public.can_see_board()
+$$;
 
 --
 -- Name: booking_closes_at(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -1735,6 +1840,19 @@ CREATE FUNCTION public.can_join_new_players(p_user uuid) RETURNS boolean
     when 'before' then public.first_practice_at(p.id) is null
     else public.account_cleared(p.id) is null end
   from public.profiles p where p.id = p_user
+$$;
+
+--
+-- Name: can_see_board(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.can_see_board() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.is_admin() or exists (select 1 from public.board_members b where b.user_id = auth.uid())
+    or (public.feature_enabled('board_page') and not public.is_suspended(auth.uid())
+      and exists (select 1 from public.profiles p where p.id = auth.uid() and p.closed_at is null))
 $$;
 
 --
@@ -2076,6 +2194,28 @@ begin
     perform public.tell_admins('SF Tsunami app: working again', 'Working again: ' || over || '.', emails_fixed);
   end if;
   return (select coalesce(array_agg(name order by name), '{}') from public.app_health where down_since is not null);
+end;
+$$;
+
+--
+-- Name: check_board_card(uuid, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.check_board_card(p_user uuid, p_adds boolean, p_said_yes boolean) RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_user is distinct from auth.uid() and not public.is_admin() then
+    raise exception 'You can only change your own card.';
+  end if;
+  if not exists (select 1 from public.board_members b where b.user_id = p_user) then
+    raise exception 'That person isn''t on the board page.';
+  end if;
+  if p_adds and p_user <> auth.uid() and p_said_yes is not true then
+    raise exception 'Ask them first, then check the box that says they agreed.';
+  end if;
 end;
 $$;
 
@@ -9861,7 +10001,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "member_feedback": false,
     "superlatives": false,
     "award_jar": false,
-    "after_practice": false}'::jsonb
+    "after_practice": false,
+    "board_page": false}'::jsonb
 $$;
 
 --
@@ -10238,6 +10379,20 @@ CREATE FUNCTION public.forget_closed_award_notes() RETURNS trigger
     AS $$
 begin
   delete from public.award_notes where author = new.id;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_board_member(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_board_member() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.board_members where user_id = new.id;
   return new;
 end;
 $$;
@@ -11816,6 +11971,9 @@ begin
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
     'club_records', public.my_club_records(),
+    'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns,
+        'photo', 'data:image/jpeg;base64,' || translate(encode(b.photo, 'base64'), E'\n', ''))
+      from public.board_members b where b.user_id = me),
     'check_ins', coalesce((
       select jsonb_agg(jsonb_build_object('contacted_at', c.contacted_at, 'answer', c.answer,
                                           'answered_at', c.answered_at,
@@ -15730,6 +15888,53 @@ begin
     values (p_practice, place_, details_, me) returning id into plan;
   insert into public.after_practice_people (practice_id, user_id, plan_id) values (p_practice, me, plan)
     on conflict (practice_id, user_id) do update set plan_id = excluded.plan_id, joined_at = clock_timestamp();
+end;
+$$;
+
+--
+-- Name: save_board_card(uuid, text, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_board_card(p_user uuid, p_email text, p_show_pronouns boolean, p_said_yes boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare address text := nullif(lower(btrim(coalesce(p_email, ''))), ''); old public.board_members;
+begin
+  select * into old from public.board_members b where b.user_id = p_user for update;
+  perform public.check_board_card(p_user, (address is not null and address is distinct from old.email)
+    or (p_show_pronouns is true and not coalesce(old.show_pronouns, false)), p_said_yes);
+  if address !~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$' or char_length(address) > 200 then
+    raise exception 'Enter an email address.';
+  end if;
+  update public.board_members b set email = address, show_pronouns = coalesce(p_show_pronouns, false)
+    where b.user_id = p_user;
+end;
+$_$;
+
+--
+-- Name: save_board_photo(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_board_photo(p_user uuid, p_photo text, p_said_yes boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare picture bytea;
+begin
+  perform public.check_board_card(p_user, p_photo is not null, p_said_yes);
+  if char_length(p_photo) > 270000 then raise exception 'That photo is too big. Try another one.'; end if;
+  begin
+    picture := decode(p_photo, 'base64');
+  exception when invalid_parameter_value then
+    raise exception 'That photo couldn''t be read. Try another one.';
+  end;
+  if octet_length(picture) > 200000 then raise exception 'That photo is too big. Try another one.'; end if;
+  if picture is not null and substring(picture from 1 for 3) is distinct from '\xffd8ff'::bytea then
+    raise exception 'That photo couldn''t be read. Try another one.';
+  end if;
+  update public.board_members b
+    set photo = picture, photo_at = case when picture is not null then clock_timestamp() end where b.user_id = p_user;
 end;
 $$;
 
@@ -21045,6 +21250,31 @@ CREATE TABLE public.award_notes (
 COMMENT ON TABLE public.award_notes IS 'The award jar. Only functions use it, and none of them says who wrote a note.';
 
 --
+-- Name: board_members; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.board_members (
+    user_id uuid NOT NULL,
+    role text NOT NULL,
+    place integer NOT NULL,
+    email text,
+    show_pronouns boolean DEFAULT false NOT NULL,
+    photo bytea,
+    photo_at timestamp with time zone,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT board_members_email_check CHECK (((char_length(email) <= 200) AND (email ~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$'::text))),
+    CONSTRAINT board_members_photo_at_check CHECK (((photo IS NULL) = (photo_at IS NULL))),
+    CONSTRAINT board_members_photo_check CHECK (((octet_length(photo) <= 200000) AND (SUBSTRING(photo FROM 1 FOR 3) = '\xffd8ff'::bytea))),
+    CONSTRAINT board_members_role_check CHECK (((char_length(btrim(role)) >= 1) AND (char_length(btrim(role)) <= 60)))
+);
+
+--
+-- Name: TABLE board_members; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.board_members IS 'The Meet the board page. Names and pronouns are read from profiles. Everything but the role is shown by choice.';
+
+--
 -- Name: board_summary_notes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -23523,6 +23753,13 @@ ALTER TABLE ONLY public.award_notes
     ADD CONSTRAINT award_notes_pkey PRIMARY KEY (id);
 
 --
+-- Name: board_members board_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_members
+    ADD CONSTRAINT board_members_pkey PRIMARY KEY (user_id);
+
+--
 -- Name: board_summary_notes board_summary_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25482,6 +25719,12 @@ CREATE TRIGGER forget_closed_after_practice AFTER UPDATE OF closed_at ON public.
 CREATE TRIGGER forget_closed_award_notes AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_award_notes();
 
 --
+-- Name: profiles forget_closed_board_member; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_board_member AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_board_member();
+
+--
 -- Name: profiles forget_closed_calendar_link; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -26125,6 +26368,13 @@ ALTER TABLE ONLY public.agreements
 
 ALTER TABLE ONLY public.award_notes
     ADD CONSTRAINT award_notes_author_fkey FOREIGN KEY (author) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: board_members board_members_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_members
+    ADD CONSTRAINT board_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: board_summary_notes board_summary_notes_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -27213,6 +27463,12 @@ ALTER TABLE public.app_health ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.award_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: board_members; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.board_members ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: board_summary_notes; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -28069,6 +28325,14 @@ GRANT ALL ON FUNCTION public.admin_grants_by_reason(p_start date, p_end date) TO
 GRANT ALL ON FUNCTION public.admin_grants_by_reason(p_start date, p_end date) TO authenticated;
 
 --
+-- Name: FUNCTION admin_order_board(p_users uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_order_board(p_users uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_order_board(p_users uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.admin_order_board(p_users uuid[]) TO authenticated;
+
+--
 -- Name: FUNCTION admin_pool_permit_roi(p_start date, p_end date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -28085,12 +28349,28 @@ GRANT ALL ON FUNCTION public.admin_practice_costs(p_start date, p_end date) TO s
 GRANT ALL ON FUNCTION public.admin_practice_costs(p_start date, p_end date) TO authenticated;
 
 --
+-- Name: FUNCTION admin_remove_board_member(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_remove_board_member(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_remove_board_member(p_user uuid) TO service_role;
+GRANT ALL ON FUNCTION public.admin_remove_board_member(p_user uuid) TO authenticated;
+
+--
 -- Name: FUNCTION admin_remove_practice_cost(p_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO service_role;
 GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO authenticated;
+
+--
+-- Name: FUNCTION admin_save_board_role(p_user uuid, p_role text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_save_board_role(p_user uuid, p_role text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_save_board_role(p_user uuid, p_role text) TO service_role;
+GRANT ALL ON FUNCTION public.admin_save_board_role(p_user uuid, p_role text) TO authenticated;
 
 --
 -- Name: FUNCTION admin_save_good_thing(p_month date, p_text text); Type: ACL; Schema: public; Owner: -
@@ -28277,11 +28557,27 @@ REVOKE ALL ON FUNCTION public.birthday_days(p_birthday date, p_on date) FROM PUB
 GRANT ALL ON FUNCTION public.birthday_days(p_birthday date, p_on date) TO service_role;
 
 --
+-- Name: FUNCTION board(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.board() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.board() TO service_role;
+GRANT ALL ON FUNCTION public.board() TO authenticated;
+
+--
 -- Name: FUNCTION board_month(p_month date); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.board_month(p_month date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.board_month(p_month date) TO service_role;
+
+--
+-- Name: FUNCTION board_photo(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.board_photo(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.board_photo(p_user uuid) TO service_role;
+GRANT ALL ON FUNCTION public.board_photo(p_user uuid) TO authenticated;
 
 --
 -- Name: FUNCTION booking_closes_at(p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -28325,6 +28621,13 @@ GRANT ALL ON FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) T
 
 REVOKE ALL ON FUNCTION public.can_join_new_players(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.can_join_new_players(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION can_see_board(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.can_see_board() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_see_board() TO service_role;
 
 --
 -- Name: FUNCTION can_see_health_notes(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -28400,6 +28703,13 @@ GRANT ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund 
 --
 
 REVOKE ALL ON FUNCTION public.check_app_health() FROM PUBLIC;
+
+--
+-- Name: FUNCTION check_board_card(p_user uuid, p_adds boolean, p_said_yes boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.check_board_card(p_user uuid, p_adds boolean, p_said_yes boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_board_card(p_user uuid, p_adds boolean, p_said_yes boolean) TO service_role;
 
 --
 -- Name: FUNCTION check_signup_status_transition(); Type: ACL; Schema: public; Owner: -
@@ -30562,6 +30872,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_award_notes() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_award_notes() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_board_member(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_board_member() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_board_member() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_booking_checkouts(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32298,6 +32615,22 @@ GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_plan uuid, p
 GRANT ALL ON FUNCTION public.save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text) TO authenticated;
 
 --
+-- Name: FUNCTION save_board_card(p_user uuid, p_email text, p_show_pronouns boolean, p_said_yes boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_board_card(p_user uuid, p_email text, p_show_pronouns boolean, p_said_yes boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_board_card(p_user uuid, p_email text, p_show_pronouns boolean, p_said_yes boolean) TO service_role;
+GRANT ALL ON FUNCTION public.save_board_card(p_user uuid, p_email text, p_show_pronouns boolean, p_said_yes boolean) TO authenticated;
+
+--
+-- Name: FUNCTION save_board_photo(p_user uuid, p_photo text, p_said_yes boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_board_photo(p_user uuid, p_photo text, p_said_yes boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_board_photo(p_user uuid, p_photo text, p_said_yes boolean) TO service_role;
+GRANT ALL ON FUNCTION public.save_board_photo(p_user uuid, p_photo text, p_said_yes boolean) TO authenticated;
+
+--
 -- Name: FUNCTION save_booking_checkout(p_kind text, p_booking uuid, p_reservation uuid, p_session text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33632,6 +33965,12 @@ GRANT ALL ON TABLE public.app_health TO service_role;
 --
 
 GRANT ALL ON TABLE public.award_notes TO service_role;
+
+--
+-- Name: TABLE board_members; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.board_members TO service_role;
 
 --
 -- Name: TABLE board_summary_notes; Type: ACL; Schema: public; Owner: -
