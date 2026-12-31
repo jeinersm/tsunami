@@ -120,7 +120,8 @@ export function loadingPage(text, { rows = true, shapes = true } = {}) {
       h("div", { class: "loading" }, h("i"), h("i")),
     );
   }
-  const pool = page, line = /** @type {HTMLElement} */ (pool.querySelector("p"));
+  const pool = /** @type {HTMLElement & { ticking?: boolean }} */ (page),
+    line = /** @type {HTMLElement} */ (pool.querySelector("p"));
   /** @type {HTMLElement} */ (pool.querySelector(".sr")).textContent = text;
   const grey = /** @type {HTMLElement} */ (pool.querySelector(".loading"));
   grey.classList.toggle("rows", rows);
