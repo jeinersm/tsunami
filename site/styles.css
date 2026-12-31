@@ -640,10 +640,9 @@ ul.plain li{margin:var(--sp-2) 0}
 .skill-note b{display:inline}
 .skill-id-in,.skill-note-in{width:100%;min-height:44px;padding:var(--sp-4);border:1px solid var(--line);border-radius:var(--r-1);background:var(--card);color:var(--text);font:inherit}
 .skill-coach-row .skill-id-in{flex:1 1 200px}
-/* Swim sets and dryland (swim-sets.js, D6): high contrast, arm's-length deck view. */
+/* Swim sets and drills (swim-sets.js, D6): high contrast, arm's-length deck view. */
 .sets-panel{display:flex;flex-direction:column;gap:var(--sp-5)}
 .sets-top,.sets-head{justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--sp-3)}
-.sets-tabs{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .set-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:grid;gap:var(--sp-3)}
 .set-steps{margin:0;padding-left:var(--sp-6);display:grid;gap:var(--sp-2)}
 .set-levels{margin:0;display:grid;gap:var(--sp-3)}

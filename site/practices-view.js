@@ -402,7 +402,7 @@ function nextClubEventRow(seasonal) {
       h("b", { text: event.title }),
       " ",
       h("span", {
-        text: "Club event, " + F(start, { weekday: "short", month: "short", day: "numeric" }) + ", " + tm(start) +
+        text: "Team event, " + F(start, { weekday: "short", month: "short", day: "numeric" }) + ", " + tm(start) +
           (event.place ? " at " + event.place : "") + (event.count ? ". " + event.count + " going." : "."),
       }),
     ),
@@ -477,22 +477,26 @@ export function practicesView() {
   const fresh = !isStaffRole() && !S.teamupLinked && !S.myHistory.length && !Object.keys(S.mine).length &&
     S.tab === "all" && !S.focus && (S.came === 0 || (!!S.me && !S.came && isFirstRun()));
   const needs = needsYou();
+  // One notice at a time, so the practices stay near the top. Team has them all. Announcements the PDC or an admin pinned
+  // always show, and so does an event in the next week, so socials aren't missed.
+  const news = S.news?.() || [], event = nextClubEventRow(seasonal), vote = S.superlatives?.() || null;
+  const thisWeek = event && ms(S.nextClubEvent.starts_at) < S.now + 7 * DAY;
+  const notice = thisWeek ? event : news.length ? null : vote || event;
   const out = [
     lock,
     movedNotice(),
     bookingWarning,
     ...statusBanners(),
     ...(fresh ? [welcome()] : [
-      ...(S.news?.() || []),
+      ...news,
       ...(S.lifecycle?.view() || []),
       ...confirmRows(),
       needs,
       stretchRow(),
       rebookRow(),
       seasonRow(),
-      S.superlatives?.() || null,
       ...seasonal,
-      nextClubEventRow(seasonal),
+      notice,
       install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
     ]),
   ];
@@ -550,7 +554,7 @@ export function practicesView() {
       ]),
       needs,
       install,
-      ...(S.news?.() || []),
+      ...news,
       ...(S.lifecycle?.view() || []),
       ...seasonal,
       nextClubEventRow(seasonal),

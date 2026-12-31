@@ -19,8 +19,8 @@ export function trainingView() {
       rowLinks("In the water", [
         {
           href: "#sets",
-          title: "Swim sets & dryland",
-          desc: "Sets, drills and a deck timer, for the team or on your own",
+          title: "Swim sets & drills",
+          desc: "For the team or on your own, with a deck timer",
         },
         { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
       ]),

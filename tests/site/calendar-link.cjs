@@ -120,7 +120,7 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
   ok(
     fresh.b.calls.filter((c) => c.name === "set_my_news").map((c) => c.values.p_topic + c.values.p_on).join() ===
       "tournamentstrue,eventstrue",
-    "news after booking: Yes turns on tournaments and club events, and the question goes away",
+    "news after booking: Yes turns on tournaments and team events, and the question goes away",
   );
   await done(fresh.b);
   const declined = await book(null, []);

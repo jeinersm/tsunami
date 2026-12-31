@@ -41,6 +41,52 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
   ok(!(await line.count()), "superlatives: a hidden line stays hidden");
   await done(t);
 
+  // One notice at a time above the practices: a pinned announcement, or an event this week, goes before the vote.
+  const busy = (days) => {
+    const starts = Date.now() + days * 864e5;
+    const fx = fixtures({
+      superlatives: open(),
+      teamNews: [{
+        id: "n-pin",
+        title: "Rank your caps",
+        body: "Before the next tournament.",
+        starts_on: null,
+        expires_on: "2099-01-01",
+        pinned: true,
+        created_at: new Date().toISOString(),
+      }],
+      clubEvents: [{
+        id: "ev",
+        title: "Club picnic",
+        place: "Dolores Park",
+        starts_at: new Date(starts).toISOString(),
+        ends_at: new Date(starts + 36e5).toISOString(),
+        cancelled: false,
+        count: 3,
+        going: [],
+        shifts: [],
+      }],
+    });
+    fx.tables.settings[0].features = { superlatives: true, club_notices: true, club_events: true };
+    return fx;
+  };
+  for (const [days, first, then] of [[3, "event", "event"], [20, "", "vote"]]) {
+    t = await page(browser, base, busy(days));
+    const pin = t.p.getByText("Rank your caps"), event = t.p.locator("#next-club-event");
+    const vote = t.p.locator("#superlatives-line");
+    const shows = async () => [await event.count() && "event", await vote.count() && "vote"].filter(Boolean).join();
+    await pin.waitFor();
+    const before = await shows();
+    await t.p.getByRole("button", { name: "Hide Rank your caps" }).click();
+    await pin.waitFor({ state: "detached" });
+    ok(
+      before === first && await shows() === then,
+      "notices: with an announcement pinned, only an event this week shows too; without one, one notice (" + days +
+        " days)",
+    );
+    await done(t);
+  }
+
   t = await page(browser, base, on(fixtures({ superlatives: open() })), "#superlatives");
   await t.p.getByLabel("Teammates can vote for me").check();
   await t.p.getByText("Teammates can vote for you.").waitFor();

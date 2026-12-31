@@ -26,7 +26,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
     "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",
   );
   // Every drill comes in three versions, on the same card.
-  await sets.getByRole("button", { name: "Drill bank" }).click();
+  await sets.getByRole("button", { name: "Drills" }).click();
   const drills = sets.locator(".set-card");
   const versions = await drills.evaluateAll((cards) =>
     cards.map((c) => [...c.querySelectorAll("dt")].map((x) => x.textContent).join())
@@ -37,7 +37,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
       !await sets.getByRole("group", { name: "Pool length" }).count(),
     "drill bank: seven drills, each with an easier, standard and harder version",
   );
-  await sets.getByRole("button", { name: "Scrimmage rules" }).click();
+  await sets.getByRole("button", { name: "Scrimmages" }).click();
   ok(
     await sets.locator(".set-card").count() === 10 &&
       await sets.getByRole("heading", { name: "Skip pass goals count double" }).isVisible() &&

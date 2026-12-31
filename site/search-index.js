@@ -64,12 +64,12 @@ export function pages() {
     page("Team", "Events, news, awards and the board", "#team", "the current club community social"),
     page("Team news", "Announcements, our website and Instagram", "#news", "social media socials announcement"),
     page("Past team news", "Earlier announcements and newsletters", "#past-news", "archive newsletter"),
-    on("club_events") && page("Club events", "Socials, trips and fundraisers", "#events", "party calendar"),
+    on("club_events") && page("Team events", "Socials, trips and fundraisers", "#events", "club party calendar"),
     page("Plays & quizzes", "Step through our plays and test yourself", "#plays", "playbook diagram quiz"),
     page("Past practice plans", "Search what we worked on at earlier practices", "#past-plans", "archive"),
     page("Skills checklist", "Keep track of what you're learning", "#skills", "progress levels goalie"),
-    page("Swim sets & dryland", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
     page("Train at home", "Home workouts and a 12-week program", "#at-home", "gym strength fitness exercise ski"),
+    page("Swim sets & drills", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
     page(
       "For trans and nonbinary players",
       "Train at home",
@@ -174,10 +174,10 @@ function adminPages() {
 /* ---------- what doesn't change between visits ---------- */
 function training() {
   return [
-    ...GROUPS.flatMap((g) =>
+    // The dryland sets are only for practice plans. Train at home has the exercises people do on land.
+    ...GROUPS.filter((g) => g.id !== "dryland").flatMap((g) =>
       g.sets.map((s) =>
-        item("Training", s.title, "Swim sets & dryland, " + g.label, "#sets", {
-          press: [g.label],
+        item("Training", s.title, "Swim sets & drills, " + g.label, "#sets/" + g.id, {
           at: s.title,
           more: s.steps.join(" "),
         })

@@ -1,5 +1,5 @@
 // @ts-check
-// Club events (#events): socials, trips, fundraisers, volunteering and meetings, with RSVPs. Fundraisers and volunteering
+// Team events (#events): socials, trips, fundraisers, volunteering and meetings, with RSVPs. Fundraisers and volunteering
 // also have shifts to take (James, December 30, 2026: shifts aren't for socials or trips). Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
 import { ask, backToTeam, featureOn, isStaff, notificationHelpButton, S, whyNoNames } from "./app-state.js?v=__BUILD__";
@@ -297,15 +297,15 @@ function eventPanel(event, act, redraw) {
 export function eventsPage(events, act, redraw) {
   const top = [
     backToTeam(),
-    h("h2", { class: "page-title", text: "Club events" }),
+    h("h2", { class: "page-title", text: "Team events" }),
   ];
-  if (!events) return [...top, h("div", { class: "empty", text: "Club events aren't open right now." })];
+  if (!events) return [...top, h("div", { class: "empty", text: "Team events aren't open right now." })];
   const draw = (e) => editor?.id === e.id ? editor.form : eventPanel(e, act, redraw);
   const over = events.filter((e) => ms(e.ends_at) <= S.now).reverse();
   const coming = events.filter((e) => !over.includes(e));
   return [
     ...top,
-    S.me ? newsChoice("events", act, "Tell me about new club events") : null,
+    S.me ? newsChoice("events", act, "Tell me about new team events") : null,
     S.me ? notificationHelpButton() : null,
     isStaff() && !editor
       ? h(

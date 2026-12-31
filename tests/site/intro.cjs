@@ -68,7 +68,7 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   await t.p.locator('#intro a[href="#team"]').waitFor();
   ok(
     /socials and trips/.test(await t.p.locator('#intro a[href="#team"]').innerText()),
-    "intro: Team mentions socials and trips when club events are on",
+    "intro: Team mentions socials and trips when team events are on",
   );
   ok(
     await t.p.locator('#intro a[href="#team"] .section-name').innerText() === "THE CURRENT" &&

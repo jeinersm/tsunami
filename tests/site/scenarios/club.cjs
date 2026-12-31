@@ -1,4 +1,4 @@
-// Tournaments, club records, safety, questions and concerns, who sees names, new accounts, the new player waitlist, suspensions, practice leads, club events, member
+// Tournaments, club records, safety, questions and concerns, who sees names, new accounts, the new player waitlist, suspensions, practice leads, team events, member
 // pauses and error reports.
 // Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");

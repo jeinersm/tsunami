@@ -167,7 +167,7 @@ async function testSearch({ browser, base }) {
       ["new caps", "New caps are here", "#news"],
       ["picnic hit", "June 2026 newsletter", "#past-news"],
       ["6-on-5 passing", "6-on-5 passing", "#skills/comp-6on5"],
-      ["monkey middle", "Monkey in the middle", "#sets"],
+      ["monkey middle", "Monkey in the middle", "#sets/drills"],
       ["inchworm", "Inchworm", "#at-home"],
       ["shot clock", "Shot clock", "#new-player"],
     ]
@@ -187,6 +187,14 @@ async function testSearch({ browser, base }) {
   ok(
     /No exact match/.test(await t.p.locator("#search-list").innerText()) && (await titles(t)).includes("Inchworm"),
     "search: a typo finds similar names, and says so",
+  );
+  await look(t, "dryland");
+  const land = await results(t).evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  ok(
+    land.includes("#at-home") && !(land.indexOf("#sets") + 1 && land.indexOf("#sets") < land.indexOf("#at-home")) &&
+      !land.some((href) => href.startsWith("#sets/")),
+    "search: dryland leads to Train at home before Swim sets, and not to sets that are only for practice plans: " +
+      land.join(" "),
   );
   await look(t, "practice");
   const all = t.p.getByRole("button", { name: /^Show all \d+ in Pages/ });
