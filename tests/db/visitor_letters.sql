@@ -37,6 +37,14 @@ select pg_temp.chk('visitor letter: anyone with the link reads it, signed out',
     'note', 'Ring the bell.'));
 select pg_temp.chk('visitor letter: a made-up link shows nothing', public.visitor_letter(gen_random_uuid()) is null);
 reset role;
+-- Changing a name changes it on the letters that were filled in with it, and leaves a typed one alone.
+insert into public.visitor_letters (practice_id, greeter, created_by) values (:'VL_P', 'Vi Coach', :'VL_COACH')
+  returning id as own_letter \gset
+update public.profiles set first_name = 'Violet' where id = :'VL_COACH';
+select pg_temp.chk('visitor letter: a new name replaces the old one',
+  public.visitor_letter(:'own_letter') ->> 'greeter' = 'Violet Coach');
+select pg_temp.chk('visitor letter: a name typed by hand stays',
+  public.visitor_letter(:'letter') ->> 'greeter' = 'Vi, in the red cap');
 update public.practices set cancelled = true where id = :'VL_P';
 select pg_temp.chk('visitor letter: it says when the practice is canceled',
   (public.visitor_letter(:'letter') ->> 'cancelled')::boolean);

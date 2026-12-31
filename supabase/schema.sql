@@ -14625,6 +14625,22 @@ CREATE FUNCTION public.remove_push_subscription(p_endpoint text) RETURNS void
 $$;
 
 --
+-- Name: rename_letter_greeter(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.rename_letter_greeter() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.visitor_letters set greeter = left(btrim(new.first_name || ' ' || new.last_name), 80)
+    where created_by = new.id and greeter = btrim(old.first_name || ' ' || old.last_name)
+      and btrim(new.first_name || ' ' || new.last_name) <> '';
+  return null;
+end;
+$$;
+
+--
 -- Name: rename_saved_copies(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -24807,6 +24823,12 @@ CREATE TRIGGER profiles_coc_accept AFTER UPDATE OF code_of_conduct_at ON public.
 CREATE TRIGGER profiles_delete_guard BEFORE DELETE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.profile_delete_guard();
 
 --
+-- Name: profiles profiles_letter_greeter; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_letter_greeter AFTER UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW WHEN (((new.closed_at IS NULL) AND ((old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name)))) EXECUTE FUNCTION public.rename_letter_greeter();
+
+--
 -- Name: profiles profiles_pronouns_emptied; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -31006,6 +31028,13 @@ GRANT ALL ON FUNCTION public.remove_my_pause(p_pause uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO service_role;
 GRANT ALL ON FUNCTION public.remove_push_subscription(p_endpoint text) TO authenticated;
+
+--
+-- Name: FUNCTION rename_letter_greeter(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rename_letter_greeter() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rename_letter_greeter() TO service_role;
 
 --
 -- Name: FUNCTION rename_saved_copies(); Type: ACL; Schema: public; Owner: -

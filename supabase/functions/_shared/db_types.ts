@@ -453,6 +453,7 @@ export interface DbFunctions {
   remove_award_note: { p_id: string | null };
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
+  rename_letter_greeter: Record<string, never>;
   rename_saved_copies: Record<string, never>;
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
   reprice_my_holds: { p_user: string | null };
@@ -1023,6 +1024,7 @@ export interface DbFunctionReturns {
   remove_award_note: null;
   remove_my_pause: Json;
   remove_push_subscription: null;
+  rename_letter_greeter: unknown;
   rename_saved_copies: unknown;
   report_app_error: boolean | null;
   reprice_my_holds: null;
