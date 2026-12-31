@@ -1,6 +1,7 @@
 // @ts-check
 // Volunteer shifts: a member's own count on their Account page, and the club's record in Reports. An admin
 // switches this on in Setup, Features.
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, fill, h, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -84,6 +85,7 @@ export function recordView(r, act, period, changePeriod) {
       if (mine !== search) return;
       fill(
         results,
+        found && similarNote(query, found),
         !found
           ? nothing("Couldn't search. Check your connection and try again.")
           : !found.length

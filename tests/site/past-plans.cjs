@@ -67,6 +67,60 @@ async function testPastPlans({ browser, base, page, done, ok, fixtures, practice
   );
   await search.fill("june");
   ok(await links.count() === 1, "past plans: a month's name finds its plans");
+  for (
+    const [typed, day] of [["man-up", "Jun 15"], ["keep away", "Jun 15"], ["kickouts", ""], ["treading", "Jul 7"], [
+      "game",
+      "May 12",
+    ]]
+  ) {
+    await search.fill(typed);
+    ok(
+      day
+        ? await links.count() === 1 && (await flat(links)).includes(day) && !/No exact match/.test(await flat(list))
+        : await links.count() === 0,
+      "past plans: other words for the same thing find it, and only those: " + typed,
+    );
+  }
+  for (const [typed, day] of [["eggbeter", "Jul 7"], ["egbeater", "Jul 7"], ["mokney", "Jun 15"]]) {
+    await search.fill(typed);
+    ok(
+      await links.count() === 1 && (await flat(links)).includes(day) &&
+        await list.getByText("No exact match. Showing similar words: 1 plan").isVisible(),
+      "past plans: a typo finds the plan with the word that was meant: " + typed,
+    );
+  }
+  const words = await t.p.evaluate(async () => {
+    const { findByWords, nearly, searchWords } = await import("/search-words.js?v=__BUILD__");
+    const near = [["pasing", "passing"], ["conterattack", "counterattack"], ["6v5", "6v6"], ["press", "drive"]]
+      .map(([a, b]) => nearly(a, b));
+    const same = [
+      ["fee", "The price of a practice"],
+      ["passes", "Passing under pressure"],
+      ["6v5", "6 on 5: 6 in"],
+      ["man up", "5 on 6 defense"],
+      ["man up", "Pick up a man"],
+      ["drop in", "M drop"],
+      ["keeper passing", "Goalie passes"],
+      ["2m", "No shot until set touches it"],
+      ["2 meters", "Hole set offense"],
+      ["set", "Center forward"],
+      ["center forward", "Short sprint set"],
+      ["zone", "Drop-in price"],
+      ["5v6", "Five-player defense basics"],
+      ["kickouts", "Draw exclusions"],
+      ["fast break", "Counter-attack build set"],
+    ].map(([typed, text]) => {
+      const { found, close } = findByWords([{ words: searchWords(text) }], typed);
+      return found.length && !close;
+    });
+    return { near: near.join(), same: same.map(Boolean).join() };
+  });
+  ok(
+    words.near === "true,true,false,false" && words.same ===
+        "true,true,true,false,false,false,true,true,true,true,false,false,true,true,true",
+    "search: numbers have to be exact, a phrase has to be together, and different words stay different " +
+      JSON.stringify(words),
+  );
   await search.fill("submarine");
   await list.getByText("No plans match your search.").waitFor();
   await list.getByRole("button", { name: "Clear search" }).click();

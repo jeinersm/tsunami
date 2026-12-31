@@ -38,6 +38,28 @@ export function later(draw, part = "lifecycle") {
   return box;
 }
 
+// People in a list, by what someone typed. When nobody matches, the ones whose names are spelled almost like it, with
+// a line that says so, because opening the wrong person is worse than finding nobody. An email, phone or number that
+// matches nobody finds nobody. The code for that loads the first time it is needed, then the list draws again.
+/** @type {typeof import("./search-words.js") | null} */
+let speller = null;
+/** @template T @param {T[]} list @param {string} typed @param {(x: T) => boolean} matches
+ * @param {(x: T) => string} name @param {() => void} again @returns {{ found: T[], note: HTMLElement | null }} */
+export function findPeople(list, typed, matches, name, again) {
+  const found = list.filter(matches);
+  if (found.length || !list.length || !typed.trim() || /[@\d]/.test(typed)) return { found, note: null };
+  if (speller) {
+    const near = speller.almost(typed), words = speller.searchWords;
+    const similar = list.filter((x) => near(words(name(x) || "")));
+    return { found: similar, note: similar.length ? speller.similarNames() : null };
+  }
+  import("./search-words.js?v=__BUILD__").then((m) => {
+    speller = m;
+    again();
+  }).catch(() => {});
+  return { found, note: null };
+}
+
 // Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
 export const GRANT_REASONS = [
   ["scholarship", "Financial aid"],
@@ -180,14 +202,22 @@ export function createCoachMembers({
     const [, , matchesFilter] = filters.find(([key]) => key === filter) || filters[0];
     const matching = () => {
       const text = query.trim().toLowerCase();
-      return members?.filter((m) =>
-        matchesFilter(m) &&
-        (!text || [m.first_name, m.last_name, m.email, m.phone, m.usaw_number].some((x) =>
-          x && String(x).toLowerCase().includes(text)
-        ))
-      ) ?? null;
+      return findPeople(
+        members.filter(matchesFilter),
+        text,
+        (m) =>
+          !text ||
+          [m.first_name + " " + m.last_name, m.email, m.phone, m.usaw_number].some((x) =>
+            x && String(x).toLowerCase().includes(text)
+          ),
+        (m) => m.first_name + " " + m.last_name,
+        () => redrawList("memberlist", draw),
+      );
     };
-    const draw = () => memberRows(matching(), (m) => memberDetail(m, { days, now, tiers }));
+    const draw = () => {
+      const { found, note } = members ? matching() : { found: null, note: null };
+      return [note, memberRows(found, (m) => memberDetail(m, { days, now, tiers }))];
+    };
     return [
       h(
         "section",
@@ -241,7 +271,7 @@ export function createCoachMembers({
           h("button", {
             class: "btn sm",
             text: "Copy emails",
-            onclick: () => copyEmails((matching() || []).map((m) => m.email), "member_emails"),
+            onclick: () => copyEmails(members ? matching().found.map((m) => m.email) : [], "member_emails"),
           }),
         ),
         liveList("memberlist", draw),

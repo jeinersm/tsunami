@@ -3,7 +3,7 @@
 // its drills, skills and plays. Loaded when it opens. The database decides who can see them and leaves out anything
 // that wasn't for players (past_practice_plans). A plan shows each drill, skill and play as it is now.
 import { featureOn, label, S, typeNames } from "./app-state.js?v=__BUILD__";
-import { hasWords, searchWords } from "./search-words.js?v=__BUILD__";
+import { CLOSE, findByWords, searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
 import { F, h, liveList, ms, pacificDate, plural, redrawList } from "./view-helpers.js?v=__BUILD__";
@@ -33,10 +33,9 @@ function open(data) {
     return { ...p, start, skills, sets, plays, month: pacificDate(start).slice(0, 7), words: searchWords(text) };
   });
 }
-function matches(p) {
+function chosen(p) {
   const [kind, id] = find.part.split(":");
-  return (!find.month || p.month === find.month) && (!id || p[kind].some((x) => x.id === id)) &&
-    hasWords(p.words, find.text);
+  return (!find.month || p.month === find.month) && (!id || p[kind].some((x) => x.id === id));
 }
 
 export function pastPlansPage() {
@@ -78,9 +77,13 @@ function listPage(plans, back) {
   const months = [...new Map(plans.map((p) => [p.month, F(p.start, { month: "long", year: "numeric" })]))];
   const option = ([value, text]) => h("option", { value, text });
   const list = () => {
-    const found = plans.filter(matches);
+    const { found, close } = findByWords(plans.filter(chosen), find.text);
     return [
-      h("p", { class: "muted", role: "status", text: found.length ? plural(found.length, "plan") : "" }),
+      h("p", {
+        class: "muted",
+        role: "status",
+        text: found.length ? (close ? CLOSE : "") + plural(found.length, "plan") : "",
+      }),
       found.length
         ? h("nav", { class: "play-list", "aria-label": TITLE }, found.map(planLink))
         : h("div", { class: "empty" }, "No plans match your search. ", clear()),

@@ -194,6 +194,26 @@ async function testMembers({ browser, base }) {
     await t.p.evaluate(() => window.__copied) === "blair@example.test",
     "Copy emails uses the filtered directory",
   );
+  const people = t.p.locator("#memberlist"), similar = people.getByText("These names are similar:");
+  await t.p.locator("#m_search").fill("blari chen");
+  await similar.waitFor();
+  ok(
+    await people.getByText("Blair Chen").isVisible() && !(await people.getByText("Alex Park").count()),
+    "a typo in the member search finds similar names, and says that nobody has exactly that one",
+  );
+  const notes = await t.p.evaluate(async () => {
+    const { similarNote } = await import("/search-words.js?v=__BUILD__");
+    const blair = [{ first_name: "Blair", last_name: "Chen", email: "bc@example.test" }];
+    return ["blari", "blair", "Chen", "bc@example.test", "bc@"].map((typed) => !!similarNote(typed, blair)).join();
+  });
+  ok(notes === "true,false,false,false,false", "the searches in the database say it too, only for a similar name");
+  await t.p.locator("#m_search").fill("blari@example.test");
+  ok(!(await people.getByText("Blair Chen").count()), "an email that matches nobody finds nobody");
+  await t.p.locator("#m_search").fill("Blair Chen");
+  ok(
+    await people.getByText("Blair Chen").isVisible() && !(await similar.count()),
+    "a full name finds that person, with no line about similar names",
+  );
   await t.p.locator("#m_search").fill("");
   await t.p.getByRole("button", { name: "Pending", exact: true }).click();
   ok(

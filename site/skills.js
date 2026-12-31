@@ -2,6 +2,7 @@
 // Skills checklist: three visible tiers (Recreational Fundamentals, Intermediate,
 // Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill.
 import { isStaff, S } from "./app-state.js?v=__BUILD__";
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
@@ -220,6 +221,7 @@ export function skillsPage(act) {
             })
             : null,
         ),
+        similarNote(state.coachQuery, state.coachHits),
         state.coachHits.length
           ? h(
             "div",
