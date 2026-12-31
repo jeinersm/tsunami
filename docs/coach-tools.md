@@ -12,7 +12,6 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they agreed to it (the payment agreement, which new players accept when they join).
-- **Led by**, in a practice's form, puts a coach's or admin's short name on the card. Players with a spot
 - **Led by**, in a practice's form, puts a PDC member's or admin's short name on the card. Players with a spot
   also see the pool's notes (Setup, Pools).
 - **Season plan** (Club tools, Practices; for the PDC, on the Club page): each month of a year with its tournaments,

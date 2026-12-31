@@ -17,8 +17,8 @@ This page is public, so it doesn't say who holds which account. The current main
 
 ## Know what you are looking after
 
-SF Tsunami is an LGBTQ+ water polo team. The app is where players book practices and pay, and where coaches and the board
-run the club. Read [the first part of business-rules.md](business-rules.md#booking-waitlist-and-refunds-in-brief) for
+SF Tsunami is an LGBTQ+ water polo team. The app is where players book practices and pay, and where the board runs
+the club. Read [the first part of business-rules.md](business-rules.md#booking-waitlist-and-refunds-in-brief) for
 what it does, and the [glossary](glossary.md) for the club's words.
 
 Three things need more care than the rest:

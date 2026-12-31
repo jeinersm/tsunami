@@ -1147,7 +1147,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     : S.view === "board"
     ? pages.board.boardPage(S.board, act)
     : practicesView();
-  const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
+  // Flat, because the update in place below adds each piece by itself.
+  const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].flat(Infinity).filter(Boolean);
   if (inPlace) {
     updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
     return;

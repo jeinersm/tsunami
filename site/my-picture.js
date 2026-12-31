@@ -223,7 +223,7 @@ function pictureForm(m, mine, onBoard, act) {
       h("h4", { text: "Photo (optional)" }),
       h("p", {
         text: (onBoard
-          ? "You're on the board page, so everyone who signs in can see it."
+          ? "You're on the board page, so everyone who signs in can see a photo you add here."
           : "Everyone who can see your name on a roster can see it, and so can the board.") +
           " You'll keep your avatar.",
       }),
