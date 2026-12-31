@@ -350,6 +350,9 @@ label.f textarea{min-height:80px;resize:vertical}
 .btn.google{gap:var(--sp-5)}
 /* On its own, a link is as tall as a button. Inside a sentence it stays as tall as the line. */
 :is(.row,.msg,.cal)>:is(.linkish,a:not(.btn,.link)),.ci-more a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+.easy-list{display:grid;gap:var(--sp-4)}
+.easy-list .play-link{text-align:left;cursor:pointer;font:inherit;color:inherit}
+.easy-list [aria-pressed=true]{border-color:var(--wave);background:var(--foam)}
 .linkish{border:0;background:none;padding:0;color:var(--wave);font-weight:600;text-decoration:underline;cursor:pointer}
 .banner{display:flex;flex-direction:column;gap:var(--sp-5)}
 .fault{flex-direction:row;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0;padding-top:0;padding-bottom:0;font-size:var(--fs-2);scroll-margin:100px 0 var(--sp-6);overflow-wrap:anywhere}

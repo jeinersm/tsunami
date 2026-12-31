@@ -298,6 +298,13 @@ function deckNote(p) {
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
+// Says they're skipping something at this practice. Once they have, the card says what (going-easy.js, by S.hellos).
+const easyButton = (p, s) =>
+  isEvent(p) || p.cancelled || S.counts[p.id]?.hello?.easy ? null : h("button", {
+    class: "btn sm",
+    text: "Going easy?",
+    onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
+  });
 function spotPanel(p, b) {
   const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [
@@ -354,6 +361,7 @@ function spotPanel(p, b) {
           })
           : null,
         // The database won't cancel a spot they still owe for.
+        easyButton(p, s),
         owesFor(s) ? null : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
       ),
     );
@@ -967,7 +975,9 @@ export function nextCard(p) {
         text: "See everything",
         onclick: () => openCard(p, true),
       }),
+      easyButton(p, s),
     ),
+    S.hellos?.(p) || null,
     S.afterPractice?.(p) || null,
     S.bookingErrors?.counts ? null : h(
       "div",

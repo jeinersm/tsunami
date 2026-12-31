@@ -336,3 +336,9 @@ public.first_practice_hellos(uuid[]) | authenticated | own
 public.set_my_birthday_hat(boolean) | authenticated | own
 public.tell_first_practice(uuid,boolean) | authenticated | own
 public.bless_newcomer(uuid) | authenticated | own
+# Going easy and walking in together (20270107130000). Going easy is read only by the player and by staff.
+public.set_going_easy(uuid,text) | authenticated | own
+public.my_going_easy(uuid[]) | authenticated | own
+public.staff_going_easy(uuid) | authenticated | coach
+public.ask_to_walk_in(uuid,boolean) | authenticated | own
+public.offer_to_walk_in(uuid,boolean) | authenticated | own

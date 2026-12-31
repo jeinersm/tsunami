@@ -4,6 +4,7 @@
 \i supabase/migrations/20270107100000_blessings_and_birthday_hats.sql
 \i supabase/migrations/20270107110000_team_builder.sql
 \i supabase/migrations/20270107120000_confirm_attendance.sql
+\i supabase/migrations/20270107130000_looking_after_each_other.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
