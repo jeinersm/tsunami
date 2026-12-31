@@ -17,7 +17,7 @@ OUT = ROOT / "docs/messages.md"
 SKIP = {"debug.js", "styleguide.js", "sw.js", "config.js"}
 # What starts a message -> the heading it is listed under.
 STARTS = [
-    (r"\b(?:fieldError|showProblem)\(", "Errors"),
+    (r"\b(?:fieldError|showProblem|refuse)\(", "Errors"),
     (r"\bnew Error\(", "Errors"),
     (r"\btoast\(", "Notes at the foot of the screen"),
     (r"(?<![\w.])act\(", "Confirmations"),

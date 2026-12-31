@@ -196,16 +196,87 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
     await t.p.locator(".ci-count b").innerText() === "2" && !(await t.p.locator("#ci-waiting").count()),
     "check-in: a refusal puts the row back and names the player",
   );
-  ok(
-    await t.p.locator(".ci-row", { hasText: "Alex Park" }).locator(".ci-who").evaluate((el) => el.clientWidth > 150),
-    "check-in: the message goes under the row and doesn't squeeze the name",
-  );
+  // A message for another player stays; the next try for the same one takes its message away.
+  await cut(null);
+  await t.p.getByRole("button", { name: /^Alex Park:.*Tap to undo/ }).click();
+  await t.p.getByText("Alex Park: This was canceled.").waitFor({ state: "detached" });
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: /^Bo Park:.*Tap to undo/ }).click();
   await t.p.locator("#ci-waiting").waitFor();
   ok(
     await t.p.getByRole("button", { name: /^Bo Park: Check in\s*Not sent yet$/ }).count() === 1,
     "check-in: a waiting undo's button still names the player",
+  );
+  await done(t);
+
+  // A refusal can take seconds on a weak signal, when the coach is about to tap the next player. Whichever list is open
+  // and whichever tab, nothing may move: the row that comes back goes last, and the message covers the page.
+  const crowd = () => {
+    const f = fx(), [row] = f.staffRoster;
+    f.tables.practices.at(-1).team_colors = ["blue", "white"];
+    f.staffRoster = Array.from({ length: 12 }, (_, i) => ({
+      ...row,
+      signup_id: "c-" + i,
+      user_id: "u-c" + i,
+      first_name: "Player" + String.fromCharCode(65 + i),
+      team: i % 2 ? "blue" : "white",
+    }));
+    return f;
+  };
+  // Where each player and button is on screen.
+  const places = (what) =>
+    t.p.evaluate((what) =>
+      Object.fromEntries(
+        [...document.querySelectorAll(what)].map((el) => [
+          /** @type {any} */ (el).dataset.k || el.textContent,
+          Math.round(el.getBoundingClientRect().top),
+        ]),
+      ), what);
+  const still = (then, now) => Object.keys(then).every((k) => then[k] === now[k]);
+  const hold = () => t.p.evaluate(() => window.__FIXTURES.holdRpc = "staff_check_in");
+  const answer = () => t.p.evaluate(() => window.__releaseRpc("staff_check_in"));
+  const refused = () => t.p.locator(".fault", { hasText: "PlayerB Park: This was canceled." });
+  for (const filter of ["Not here", "All"]) {
+    t = await page(browser, base, crowd(), "#checkin/p-now");
+    await t.p.getByRole("button", { name: new RegExp("^" + filter + " \\(") }).click();
+    await cut("This was canceled.");
+    await hold();
+    await t.p.getByRole("button", { name: "Check in PlayerB Park" }).click();
+    // As on an iPhone, where a tapped button doesn't take the focus that would hold the page in place.
+    await t.p.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    const rows = ".ci-list .ci-row, .ci-foot .btn", then = await places(rows);
+    await answer();
+    await refused().waitFor();
+    const now = await places(rows);
+    ok(
+      still(then, now) && "ci:c-1" in now && await refused().getAttribute("role") === "alert" &&
+        await t.p.locator(".ci-count b").innerText() === "0",
+      `check-in: a late refusal moves no other row or button (${filter})`,
+    );
+    // For its first moment, taps go through to the row behind it.
+    await refused().locator("..").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await refused().getByRole("button", { name: "Dismiss" }).click();
+    ok(!(await refused().count()) && still(now, await places(rows)), `check-in: nor does dismissing it (${filter})`);
+    await done(t);
+  }
+
+  // The same two messages while the coach is making teams.
+  t = await page(browser, base, crowd(), "#checkin/p-now");
+  const board = ".team-person, .team-band, [role=tab]";
+  await cut(NO_SIGNAL);
+  await t.p.getByRole("button", { name: "Check in PlayerB Park" }).click();
+  await t.p.getByRole("tab", { name: "Teams" }).click();
+  await t.p.locator(".team-person").first().waitFor();
+  const teamsThen = await places(board);
+  await t.p.getByRole("status").getByText("1 check-in waiting for a signal.", { exact: false }).waitFor();
+  ok(still(teamsThen, await places(board)), "teams: a check-in waiting for a signal doesn't move the teams");
+  await cut("This was canceled.");
+  await t.p.evaluate(() => dispatchEvent(new Event("online")));
+  await refused().waitFor();
+  ok(
+    !(await t.p.locator("#ci-waiting").count()) && still(teamsThen, await places(board)),
+    "teams: nor does the message going away, or a refusal",
   );
   await done(t);
 

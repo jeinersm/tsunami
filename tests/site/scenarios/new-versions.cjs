@@ -42,9 +42,8 @@ async function testNewVersions({ browser }) {
     ];
     const COACH_MODULES = [
       "coach-checkin.js",
-      "coach-members.js",
-      "coach-payments.js",
       "coach-practices.js",
+      "coach-shared.js",
       "practice-scheduling.js",
     ];
     // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
@@ -85,7 +84,7 @@ async function testNewVersions({ browser }) {
       !await t.p.evaluate(
         (list) =>
           performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))),
-        [...COACH_MODULES, ...TAB_MODULES, "coach-reports.js"],
+        [...COACH_MODULES, ...TAB_MODULES, "coach-members.js", "coach-payments.js", "coach-reports.js"],
       ),
       "...and none of the Club tools' code",
     );

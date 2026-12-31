@@ -96,6 +96,8 @@ import {
   coachView,
   loadClub,
   loadCoach,
+  loadMembers,
+  loadPayments,
   loadReports,
   loadSetup,
   loadTeamUp,
@@ -527,7 +529,7 @@ async function readCoachScreen(tab, background, current) {
       break;
     case "members": {
       const [members, tiers, settings] = await Promise.all([
-        coachData.readCoachMembers(S.membersDays),
+        loadMembers().then((m) => m.readCoachMembers(S.membersDays)),
         readTiers(),
         S.settings || readSettings(),
       ]);
@@ -535,7 +537,7 @@ async function readCoachScreen(tab, background, current) {
       break;
     }
     case "payments":
-      data = await coachData.readCoachPayments();
+      data = await (await loadPayments()).readCoachPayments();
       break;
     case "setup":
       data = await (await loadSetup()).readCoachSetup(current, setupQueries);

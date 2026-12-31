@@ -3,7 +3,7 @@
 // everyone else (20270103010000_new_player_waitlist.sql). What players see is in new-players.js.
 import { ask, modal, S } from "./app-state.js?v=__BUILD__";
 import { EXPERIENCE } from "./new-players.js?v=__BUILD__";
-import { findPeople } from "./coach-members.js?v=__BUILD__";
+import { findPeople } from "./coach-shared.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, F, fill, h, loading, ms, shortDate } from "./view-helpers.js?v=__BUILD__";
 

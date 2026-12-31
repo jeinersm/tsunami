@@ -79,7 +79,10 @@ export function calendarLinkPart(link, act) {
           const on = e.target.checked;
           e.target.blur();
           act(
-            () => rpc("set_my_calendar_link_neutral", { p_on: on }),
+            async () => {
+              await rpc("set_my_calendar_link_neutral", { p_on: on });
+              link.neutral = on; // for "Replace link", if it's tapped before this part is drawn again
+            },
             on ? "Your calendar link will leave out the team's name." : "Your calendar link will show the team's name.",
           );
         },

@@ -243,4 +243,7 @@ rollback;
 -- ---- The team builder (20270107110000) ----
 \ir db/team_builder.sql
 
+-- ---- Limits and conditions that no other test would notice losing (issue 326) ----
+\ir db/limits_and_conditions.sql
+
 \echo ALL DB TESTS PASSED

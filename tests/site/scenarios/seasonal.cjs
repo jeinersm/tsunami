@@ -114,8 +114,8 @@ async function testSeasonal({ browser, base }) {
     return bad;
   }, pictures);
   ok(
-    pictures.length === 27 && !broken.length,
-    "seasonal: all 27 pictures can be drawn: " + (broken.join(", ") || "yes"),
+    pictures.length === 25 && !broken.length,
+    "seasonal: all 25 pictures can be drawn: " + (broken.join(", ") || "yes"),
   );
   await done(t);
 
@@ -484,24 +484,39 @@ async function testSeasonal({ browser, base }) {
 
   // Lifetime milestones are a card with a narwhal dressed for it, and take the place of the season's quiet line.
   for (
-    const [count, picture, title, said] of [
-      [10, "narwhal.svg", "Your 10th practice", "The suit is officially broken in."],
-      [25, "narwhal-sash.svg", "Your 25th practice", "You've earned a sash."],
-      [50, "narwhal-crown.svg", "Your 50th practice", "Someone get this narwhal a crown."],
-      [1000, "narwhal-crown.svg", "Your 1,000th practice", "Icon. Legend. Prune."],
-      [1050, "narwhal-crown.svg", "Your 1,050th practice", "Still here. Still gorgeous."],
+    const [count, pieces, title, said] of [
+      [10, 1, "Your 10th practice", "The suit is officially broken in."],
+      [25, 2, "Your 25th practice", "You've earned a sash."],
+      [50, 3, "Your 50th practice", "Fifty practices. You get pearls."],
+      [1000, 22, "Your 1,000th practice", "Icon. Legend. Prune."],
+      [1050, 22, "Your 1,050th practice", "Still here. Still gorgeous."],
     ]
   ) {
     t = await at("2027-08-20T18:00:00Z", { season: { on: true, milestone: 10, lifetime: count, recap: null } });
-    await t.p.locator("#milestone-card").waitFor();
-    const drawn = await t.p.locator("#milestone-card .narwhal").evaluate((el) => getComputedStyle(el).backgroundImage);
+    await t.p.locator("#milestone-card .scene svg").waitFor();
+    const drawn = await t.p.locator("#milestone-card .scene [data-from]").count();
     ok(
-      await words(t, "#milestone-card") === title + " " + said && drawn.includes(picture) &&
+      await words(t, "#milestone-card .words") === title + " " + said && drawn === pieces &&
         !await has(t, ".need.again"),
-      "milestones: a card for a lifetime one: " + await words(t, "#milestone-card"),
+      "milestones: a card for a lifetime one: " + await words(t, "#milestone-card .words"),
     );
     await done(t);
   }
+
+  // Each picture is the one before it and one thing more.
+  t = await at("2027-08-20T18:00:00Z", { season: { on: true, milestone: null, lifetime: 10, recap: null } });
+  await t.p.locator("#milestone-card").waitFor();
+  const wrong = await t.p.evaluate(async () => {
+    const { milestoneArt } = await import(new URL("milestone-art.js?v=__BUILD__", document.baseURI).href);
+    const parts = (count) => [...milestoneArt(count).children].map((el) => el.outerHTML);
+    const counts = [10, 25, ...Array.from({ length: 40 }, (_, i) => (i + 1) * 50)];
+    return counts.filter((count, i) => {
+      const now = parts(count), before = parts(i ? counts[i - 1] : 0);
+      return now.length !== before.length + 1 || before.some((part) => !now.includes(part));
+    });
+  });
+  ok(!wrong.length, "milestones: every picture from 10 to 2,000 adds one thing to the last: " + wrong.join());
+  await done(t);
 
   t = await at("2027-08-20T18:00:00Z", {
     season: { on: true, lifetime: 100, recap: null, hundred: { practices: 100, first_on: "2026-01-02", hours: 200 } },
