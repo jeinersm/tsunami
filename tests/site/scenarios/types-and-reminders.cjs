@@ -84,7 +84,7 @@ async function testTypesAndReminders({ browser, base }) {
   const news = t.p.locator("#club-news").getByRole("checkbox");
   ok(
     await news.count() === 2 && !(await news.first().isChecked()) && !(await news.last().isChecked()),
-    "club news: tournaments and schedule changes, off to start with, and no club events while those are off",
+    "club news: tournaments and schedule changes, off to start with, and no team events while those are off",
   );
   await news.last().check();
   await t.p.getByText("You'll hear about schedule changes.").waitFor();

@@ -56,7 +56,7 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
   );
   await done(t);
 
-  // Tournaments and club events say the same.
+  // Tournaments and team events say the same.
   const cup = hidden("going", []);
   Object.assign(cup, {
     tournaments: [{
@@ -99,7 +99,7 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
   }];
   t = await page(browser, base, party, "#events");
   await t.p.getByText("5 going, you included. The club shows numbers here, not names.").waitFor();
-  ok(true, "roster names: a club event gives the count when names are hidden");
+  ok(true, "roster names: a team event gives the count when names are hidden");
   await done(t);
 
   // An admin picks, sees what it means for each player, and saves.

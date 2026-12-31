@@ -40,7 +40,7 @@ const SECTION_NAMES = {
   practices: "Home Pool",
   training: "The Swell",
   tournaments: "High Tide",
-  team: "The Current", // team news and club events
+  team: "The Current", // team news and team events
   club: "The Bridge", // Club tools
 };
 /** @param {keyof typeof SECTION_NAMES} section */
@@ -86,7 +86,7 @@ export const S = {
   profiles: {},
   nextClubEvent: null,
   intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
-  splish: null, // the club event with "Splish" in its name
+  splish: null, // the team event with "Splish" in its name
   seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)
   tiers: [],

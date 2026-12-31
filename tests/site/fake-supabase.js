@@ -942,8 +942,8 @@
         .filter((r) => r.level);
       return null;
     },
-    // Club events, volunteers and money outside Stripe (20261229150000_club_events_and_volunteers.sql).
-    club_events_feed: () => F.clubEvents || { error: { message: "Club events are off." } },
+    // Team events, volunteers and money outside Stripe (20261229150000_club_events_and_volunteers.sql).
+    club_events_feed: () => F.clubEvents || { error: { message: "Team events are off." } },
     answer_club_event: (a) => {
       const e = F.clubEvents.find((x) => x.id === a.p_event);
       e.my_guests = a.p_going ? a.p_guests : null;

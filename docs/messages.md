@@ -663,7 +663,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - No confirmed players on this roster. _(deck-sheet.js)_
-- Club events aren't open right now. _(events-view.js)_
+- Team events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_

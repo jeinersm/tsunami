@@ -1,4 +1,4 @@
-// Club events, volunteer shifts and money outside Stripe (Wave 6, PR 21).
+// Team events, volunteer shifts and money outside Stripe (Wave 6, PR 21).
 const fs = require("fs");
 
 const at = (hours) => new Date(Date.now() + hours * 36e5).toISOString();
@@ -28,11 +28,11 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     return fx;
   };
   let t = await page(browser, base, fixtures(), "#events");
-  await t.p.getByText("Club events aren't open right now.").waitFor();
+  await t.p.getByText("Team events aren't open right now.").waitFor();
   await t.p.getByRole("button", { name: /Jamie/ }).click();
   ok(
-    !(await t.p.locator(".menu a", { hasText: "Club events" }).count()),
-    "club events: no page or menu link while the feature is off",
+    !(await t.p.locator(".menu a", { hasText: "Team events" }).count()),
+    "team events: no page or menu link while the feature is off",
   );
   await t.p.getByRole("button", { name: /Jamie/ }).click();
   await done(t);
@@ -51,7 +51,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await t.p.locator("#next-club-event").count()) && !t.calls.some((c) => c.name === "club_events_feed"),
-    "next club event: Practices skips the card and event request while the feature is off",
+    "next team event: Practices skips the card and event request while the feature is off",
   );
   await done(t);
 
@@ -63,7 +63,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
       await next.getByRole("link", { name: "See Club picnic" }).getAttribute("href") === "#events" &&
       !(await t.p.getByText("Restricted roster entry +1").count()) &&
       !(await t.p.getByRole("heading", { name: /Past event|Canceled event|Later event/ }).count()),
-    "next club event: Practices shows the first upcoming event and its count without roster names",
+    "next team event: Practices shows the first upcoming event and its count without roster names",
   );
   await done(t);
 
@@ -74,7 +74,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     "#practices",
   );
   await t.p.locator("#p-p-open").waitFor();
-  ok(!(await t.p.locator("#next-club-event").count()), "next club event: no card when no upcoming event is scheduled");
+  ok(!(await t.p.locator("#next-club-event").count()), "next team event: no card when no upcoming event is scheduled");
   await done(t);
 
   const fx = withOn(
@@ -99,7 +99,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     /Setup 1 of 2 taken/.test(text) && /Cleanup 2 of 2 taken Full/.test(text) &&
       !(await t.p.getByRole("button", { name: "Add event" }).count()) &&
       (await picnic.getByRole("link").getAttribute("href")).startsWith("https://www.zeffy.com/"),
-    "club events: a player answers, brings a guest and takes a shift",
+    "team events: a player answers, brings a guest and takes a shift",
   );
   await done(t);
 
@@ -128,7 +128,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   const addShift = t.p.getByRole("button", { name: "Add shift" });
   const social = await addShift.isVisible();
   await t.p.getByLabel("What kind").selectOption({ label: "Fundraiser" });
-  ok(!social && await addShift.isVisible(), "club events: only fundraisers and volunteering have shifts");
+  ok(!social && await addShift.isVisible(), "team events: only fundraisers and volunteering have shifts");
   await addShift.click();
   await t.p.getByLabel("Shift", { exact: true }).fill("Bar");
   await t.p.getByLabel("People needed").fill("3");
@@ -138,19 +138,19 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   ok(
     saved.p_starts === "2027-12-12T05:00:00.000Z" && saved.p_ends === "2027-12-12T08:30:00.000Z" &&
       JSON.stringify(saved.p_shifts) === '[{"id":null,"title":"Bar","slots":3}]',
-    "club events: a coach adds one that runs past midnight, in Pacific time, with a shift",
+    "team events: a coach adds one that runs past midnight, in Pacific time, with a shift",
   );
   await t.p.getByText("Last 90 days (1)").click();
   await t.p.getByRole("button", { name: "Record shift: Blair Baker" }).click();
   await t.p.getByRole("button", { name: "Remove from record: Blair Baker" }).waitFor();
-  ok(true, "club events: a coach records who worked a shift");
+  ok(true, "team events: a coach records who worked a shift");
   await t.p.getByRole("button", { name: "Cancel event: Pride Picnic" }).click();
   await t.p.getByText("4 people are going.").waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel event" }).click();
   await t.p.locator("#event-e-1").getByText("Canceled", { exact: true }).waitFor();
   ok(
     !(await t.p.locator("#event-e-1").getByRole("button", { name: "I'm going" }).count()),
-    "club events: a cancelled one stays, marked, and takes no answers",
+    "team events: a cancelled one stays, marked, and takes no answers",
   );
   await done(t);
 
@@ -170,18 +170,18 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
       await ski.getByText("does the same home workout each week. This week it's First Chair, 25 minutes.")
         .isVisible() &&
       await ski.getByRole("link", { name: "Open First Chair" }).getAttribute("href") === "#at-home/chair",
-    "club events: a ski trip shows its first and last day and this week's ski class",
+    "team events: a ski trip shows its first and last day and this week's ski class",
   );
   await ski.getByRole("button", { name: "Edit Ski trip" }).click();
   const lastDay = t.p.getByLabel("Last day (optional, for a trip)");
-  ok(await lastDay.inputValue() === "2027-03-14", "club events: a trip's form shows its last day");
+  ok(await lastDay.inputValue() === "2027-03-14", "team events: a trip's form shows its last day");
   await lastDay.fill("2027-03-15");
   await t.p.getByRole("button", { name: "Save event" }).click();
   await t.p.getByText("Event saved.").waitFor();
   const longer = t.calls.find((c) => c.name === "coach_save_club_event").values;
   ok(
     longer.p_starts === "2027-03-11T23:00:00.000Z" && longer.p_ends === "2027-03-15T23:00:00.000Z",
-    "club events: a coach changes the last day of a trip",
+    "team events: a coach changes the last day of a trip",
   );
   await done(t);
 

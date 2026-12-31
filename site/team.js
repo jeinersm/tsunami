@@ -53,7 +53,7 @@ export function teamPage() {
     rowLinks("What's happening", [
       featureOn("club_events") && {
         href: "#events",
-        title: "Club events",
+        title: "Team events",
         desc: after ? "After that: " + after.title + ", " + when(after) : "Socials, trips and fundraisers",
       },
       { href: "#news", title: "Team news", desc: news[0]?.title || "Announcements, and where to find us online" },

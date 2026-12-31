@@ -65,14 +65,14 @@ Practices
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
   a spot in. It is a notification if theirs are on, otherwise an email.
 - Club news (James, Dec 30; built in 20270106236000): players can ask to hear about tournaments (a new one, or spots
-  opening), club events, and schedule changes. All three start off, and are changed on Account, or on the Tournaments and
-  Club events pages. Schedule changes are practices added, canceled or moved, but not another week of the usual schedule
+  opening), team events, and schedule changes. All three start off, and are changed on Account, or on the Tournaments and
+  Team events pages. Schedule changes are practices added, canceled or moved, but not another week of the usual schedule
   (the same pool and time a week before or after). A message goes out once nothing has changed for 15 minutes (an hour at
   most), between 9 AM and 9 PM Pacific, with everything in one. Players aren't told about a practice they can't join, or
   one where they have a spot, because that has its own message. Anyone who said they're interested in a tournament hears
   when its spots open, whatever they chose here.
   - The first time someone books and has asked for no news, "You're in!" asks once whether they'd like news about
-    tournaments and socials (James, Dec 31). Yes turns on tournaments and club events. The phone remembers that it asked.
+    tournaments and socials (James, Dec 31). Yes turns on tournaments and team events. The phone remembers that it asked.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -190,7 +190,7 @@ Migration from TeamUp
 - **First practice** (`my_season`'s `first`): for 7 days after a player's only practice ends, here or in TeamUp, they see a
   narwhal card. Not for coaches, someone marked as not new, a member brought over from TeamUp, or a practice before
   `settings.new_player_from`.
-- **Seasonal touches** (`site/seasonal.js`), all Pacific time: Pride is June. Splish is a club event with "Splish" in its
+- **Seasonal touches** (`site/seasonal.js`), all Pacific time: Pride is June. Splish is a team event with "Splish" in its
   name, with a card from 21 days before and sequins from 6. Montreal is a tournament with "Montreal" in its name or
   pool, with a card from 56 days before. Holidays dress the header for seven days, the last one the day itself: Easter,
   Trans Day of Visibility (March 31), Lesbian Visibility Day (April 26), Harvey Milk Day (May 22), Marriage Equality Day
@@ -216,7 +216,8 @@ Migration from TeamUp
   latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
   "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
   instead of naming a first practice.
-- **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
+- **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off). Practices leaves out its line while
+  an announcement is pinned or an event is less than a week away: coaches start one vote a season
   and choose the awards and the last day; in January it is for the season that just ended. A
   vote that runs into February stays with that season, and once its results are shared, the next season can have one. Players who have been to a
   practice can vote, once for each award and not for themselves, and only for players who said yes. An award needs 2
@@ -276,7 +277,7 @@ Migration from TeamUp
   Off to start (`profiles.shared_practices_on`), and both must turn it on. Nobody else sees it, staff included. It is
   hidden from a suspended player, and from players while rosters show only numbers.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
-  of Splish, while Club events is on, and only to people who may see that player's name.
+  of Splish, while Team events is on, and only to people who may see that player's name.
 - **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
   teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
   answer" is never shown, and emptying the pronouns turns it off.
@@ -289,9 +290,9 @@ Migration from TeamUp
   services have, and emails already sent stay as they were.
 - **Calendar link** (`calendar_links`): one private address per player that a calendar app adds once and then checks by
   itself. It lists the practices, sessions, events and bootcamps they have a spot in, the tournaments whose roster they
-  are on (all day), and the club events they said yes to or took a shift at, up to a year back. What is canceled leaves
+  are on (all day), and the team events they said yes to or took a shift at, up to a year back. What is canceled leaves
   it, and waitlists and unpaid practice spots aren't in it. The player can replace the link, turn it off, or have it
-  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place. "You're in!" points
+  leave out the team's name: practices and tournaments say "Pool", and team events say "Plans" with no place. "You're in!" points
   to it after a booking, only for someone who has no link.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
@@ -314,7 +315,7 @@ Migration from TeamUp
 - Who sees names on rosters (James, Dec 28: a setting, so the club can change its mind; built in 20261229210000).
   Setup, "Who sees names" (`settings.roster_names`): anyone with an account, players who have been to a practice (the
   start; TeamUp history counts), only people going to that one, or nobody. It covers practice rosters and cards,
-  tournaments, club events and the season screen's most shared practice days. Always: players see themselves and the
+  tournaments, team events and the season screen's most shared practice days. Always: players see themselves and the
   counts, coaches and admins see everyone, and players can't read the roster of a practice that is over.
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
@@ -413,7 +414,7 @@ Migration from TeamUp
   coach who wrote gets one email saying there is an answer, without what it says. The answer is deleted with the contact.
 - Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
-- Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
+- Team events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
   also says you're going; saying you can't go gives the shift back. A shift someone has taken can't be removed or cut
   below the number who took it. Members see who is going by first name and last
   initial, when "Who sees names" lets them.
@@ -526,7 +527,7 @@ Migration from TeamUp
   host is staff or someone who has been to a practice; leaving the list, or closing the account, deletes the answers.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
-  rosters, tournaments or club events, whatever "Who sees names" says. They can still sign in and pay what they owe. The
+  rosters, tournaments or team events, whatever "Who sees names" says. They can still sign in and pay what they owe. The
   block covers practices through the last day, so they can book one after it. The admin sees the spots they hold through
   that day and picks: cancel and refund (cards in full, membership practices and credits back, tournaments by their own
   refund date), or keep. Setup, "When a player is blocked" (`settings.suspension_spots`) says which answer it starts on:
@@ -549,7 +550,7 @@ Migration from TeamUp
   split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
   month. A membership refund lowers every month that payment covered.
 - Board summary (20270105110000; Reports, admins only). One month beside the month before and the same month a year
-  earlier. Attendance counts the app and TeamUp, without club events, no-shows or canceled practices. A new player is
+  earlier. Attendance counts the app and TeamUp, without team events, no-shows or canceled practices. A new player is
   someone whose first practice ever was that month. Money is the Money report's, in the month it was paid; months before
   the app took payments say so. Money kept outside Stripe counts too: what came in is in the total, and expenses and
   scholarship payouts come off "Left after costs". Costs are the practice costs above, and a practice missing one leaves "Left after costs"

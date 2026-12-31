@@ -70,7 +70,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   by word, by skill, play or drill, and by month. Keep names out of the note for players, because it stays there.
 - **How long it took**, on the plan page once practice has started: tap 5 minutes more or less for each part, or mark it
   skipped, then save. The next time you copy that plan, it starts with those times and names what was skipped.
-- **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
+- **Scrimmage rules** (Training, Swim sets & drills, Scrimmages): ten rules that make a scrimmage practice one thing, such as skip
   pass goals counting double. Anyone can read them, with no connection too, and a coach can put one in a plan.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
@@ -81,10 +81,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   even if the app is closed, and sends them when the connection is back. Signing out drops any that haven't gone.
   A check-in list opened earlier, and an emergency sheet saved with **Save offline (2h)**, still open with no signal,
   from Practices or from the page the app shows when it can't load. There they can be read, but nobody can be checked in.
-- **Deck timer** (Training, Swim sets & dryland): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
+- **Deck timer** (Training, Swim sets & drills): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
   and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
   sets above it switch between 25 yd, 25 m and 30 m pools.
-- **Drill bank** (Training, Swim sets & dryland): seven drills. Each card has an easier, a standard and a harder version
+- **Drills** (Training, Swim sets & drills): seven drills. Each card has an easier, a standard and a harder version
   of the same drill, so a mixed group can do it together. A drill added to a plan shows all three versions to players.
 - **Train at home** (Training, Train at home): a 12-week strength program anyone can follow, with a drawing of every
   exercise, a guided workout that counts sets and times rests, a log, and badges. Players set whether they play goalie
@@ -139,7 +139,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.
 - **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
   people tap **I'm in** on the one they want. Coaches can change or remove any place.
-- **Club events** (under Team; off until an admin turns them on): coaches add socials, fundraisers,
+- **Team events** (under Team; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link. Members say they're going and bring one guest. Fundraisers and
   volunteering events can also have shifts to take. A trip can have a last day, and an event with "ski" in its name
   shows this week's ski class from Train at home.

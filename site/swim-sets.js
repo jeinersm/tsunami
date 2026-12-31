@@ -1,5 +1,5 @@
 // @ts-check
-// Swim sets, swims to do alone, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
+// Swim sets, swims to do alone, drills and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
@@ -263,9 +263,10 @@ const GROUPS = [
     ],
   },
   {
+    // Only for practice plans, and for the past plans that have one. Players work out with Train at home, which has these
+    // exercises with drawings and a timer.
     id: "dryland",
     label: "Dryland",
-    hint: "Short sessions for the pool deck or your living room.",
     sets: [
       {
         id: "dry-amrap",
@@ -418,7 +419,7 @@ const GROUPS = [
   },
   {
     id: "drills",
-    label: "Drill bank",
+    label: "Drills",
     hint: "Each drill has three versions, so newer and stronger players can do it side by side.",
     sets: [
       {
@@ -527,7 +528,7 @@ const GROUPS = [
   },
   {
     id: "scrimmage",
-    label: "Scrimmage rules",
+    label: "Scrimmages",
     hint: "Pick one rule and tell both teams before the first sprint.",
     sets: [
       {
@@ -707,21 +708,54 @@ export const setCard = (
     mark("set:" + s.id, s.title, setText(s), { button }),
   );
 
+// The grey bar: each part, and the groups in it.
+/** @type {[string, string[]][]} */
+const PARTS = [
+  ["Swim sets", ["rec", "int", "comp", "goalie", "solo"]],
+  ["Drills", ["drills"]],
+  ["Scrimmages", ["scrimmage"]],
+];
+
 /** @param {{ offline?: boolean, mark?: import("./coach-reads.js").Mark }} [options] */
 export function swimSetsView({ offline = false, mark } = {}) {
   const state = { group: "rec", big: readBig(), course: readCourse(), timer: null };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets" });
+  const pick = (/** @type {string} */ id) => () => {
+    state.group = id;
+    draw();
+  };
 
   function draw() {
     host.classList.toggle("deck-big", state.big);
     const active = GROUPS.find((g) => g.id === state.group) || GROUPS[0];
+    const part = PARTS.find(([, ids]) => ids.includes(active.id)) || PARTS[0];
     const swim = (line) => (swims(active) ? forCourse(line, state.course) : line);
     fill(
       host,
       h(
         "div",
-        { class: "row sets-top" },
-        h("span", { class: "chip", text: offline ? "Offline ready" : "Works offline" }),
+        { class: "seg three", role: "group", "aria-label": "Show" },
+        PARTS.map(([text, ids]) =>
+          h("button", { text, "aria-pressed": String(part[1] === ids), onclick: pick(ids[0]) })
+        ),
+      ),
+      part[1].length > 1
+        ? h(
+          "div",
+          { class: "filters", role: "group", "aria-label": "Set level" },
+          part[1].map((id) =>
+            h("button", {
+              class: "fchip",
+              text: GROUPS.find((g) => g.id === id)?.label,
+              "aria-pressed": String(id === active.id),
+              onclick: pick(id),
+            })
+          ),
+        )
+        : null,
+      h(
+        "div",
+        { class: "row" },
         h("button", {
           class: "btn sm",
           text: "Deck timer",
@@ -759,21 +793,6 @@ export function swimSetsView({ offline = false, mark } = {}) {
         }),
       ),
       state.timer,
-      h(
-        "div",
-        { class: "sets-tabs", role: "group", "aria-label": "Set level" },
-        GROUPS.map((g) =>
-          h("button", {
-            class: "btn sm",
-            text: g.label,
-            "aria-pressed": String(g.id === active.id),
-            onclick: () => {
-              state.group = g.id;
-              draw();
-            },
-          })
-        ),
-      ),
       swims(active)
         ? h(
           "div",
@@ -802,11 +821,11 @@ export function swimSetsView({ offline = false, mark } = {}) {
         ? h("p", { class: "muted", text: active.hint })
         : null,
       active.id === "solo" ? h("p", { class: "muted", text: active.hint }) : null,
-      !offline && (active.id === "dryland" || active.id === "solo")
+      !offline && active.id === "solo"
         ? h("a", {
           class: "btn",
           href: "#at-home",
-          text: "Open the 12-week home program",
+          text: "Open Train at home",
         })
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),
@@ -816,7 +835,8 @@ export function swimSetsView({ offline = false, mark } = {}) {
   draw();
   return [
     offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
-    h("h2", { class: "page-title", text: "Swim sets & dryland" }),
+    h("h2", { class: "page-title", text: "Swim sets & drills" }),
+    h("p", { class: "sub", text: "For practice or on your own. This page opens without a signal too." }),
     host,
   ];
 }

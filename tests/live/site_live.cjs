@@ -290,7 +290,7 @@ const signups = (user) =>
       "live rules: full refund until 2 h, no refund after, signups 7 days ahead, 30 minutes to claim",
     );
     await t.p.goto(base + "/#coach");
-    await t.p.getByRole("button", { name: "Add event or tournament" }).click();
+    await t.p.getByRole("button", { name: "Add paid event" }).click();
     await t.p.locator("#p_name").fill("tsunami-e2e-event");
     await t.p.locator("#p_title").fill("Test pool");
     await t.p.locator("#p_date").fill(new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10));

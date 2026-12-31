@@ -89,7 +89,7 @@ ski for fun. So the app says the classes get legs ready, and doesn't say they pr
 
 Everyone gets a countdown to the team's trip, March 11 to 14, 2027 (`TEAM_TRIP` in `site/home-classes.js`). Someone can pick
 their own dates or say they aren't going. Until the ski plans start, everyone going does the same class each week, and it
-gets harder toward the trip (`teamClass` in `site/home-today.js`). A club event with "ski" in its name shows that class
+gets harder toward the trip (`teamClass` in `site/home-today.js`). A team event with "ski" in its name shows that class
 too, so people can train together.
 
 The ski plan counts back from the first day of skiing: a class every other day for up to four weeks, the class with no

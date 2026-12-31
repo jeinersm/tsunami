@@ -65,6 +65,10 @@ The few fixed measurements it allows are listed, with the reason, in that file.
   is no back link. "What you can do here" has one card for each section, in the bar's order.
 - Club tools pages have their own menu under the bar in place of a back link.
 - A new page goes in `primaryNav` (`site/app.js`) and in the list in `tests/site/scenarios/navigation.cjs`.
+- To switch between up to four parts of a page, use the grey bar (`.seg`). To filter a list, or with more choices than
+  that, use the round buttons (`.filters`). A part that opens on the page is a `.fold`.
+- Above the practices, show what someone has to do, then one notice. Announcements pinned by the PDC or an admin and an
+  event in the next week always show. Anything else is on Team.
 
 ## Words
 

@@ -38,7 +38,7 @@ export function showHello(app, above, act) {
         "p",
         {},
         "We'd love to see you out of the water too. ",
-        featureOn("club_events") ? h("a", { href: "#events", text: "See club events" }) : null,
+        featureOn("club_events") ? h("a", { href: "#events", text: "See team events" }) : null,
       )
       : null,
   ];
