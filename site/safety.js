@@ -26,12 +26,6 @@ const LINES = [
     "866-488-7386",
     "Crisis support and suicide prevention for LGBTQ young people. Any time, day or night. You can also text START to 678-678.",
   ],
-  ["Asian Women's Shelter", "877-751-0880", "For survivors of domestic violence. Any time, day or night."],
-  [
-    "Larkin Street Youth Helpline",
-    "800-669-6196",
-    "For people 24 and under in San Francisco who are experiencing homelessness.",
-  ],
 ];
 const out = (href, text, cls = "btn") => h("a", { class: cls, href, target: "_blank", rel: "noopener", text });
 
