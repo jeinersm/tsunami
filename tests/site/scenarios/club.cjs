@@ -10,6 +10,7 @@ const { testAfterPractice } = require("../after-practice.cjs");
 const { testAppErrors } = require("../app-errors.cjs");
 const { testAwardJar } = require("../award-jar.cjs");
 const { testBoard } = require("../board.cjs");
+const { testPictures } = require("../pictures.cjs");
 const { testBlocking } = require("../blocking.cjs");
 const { testClubEvents } = require("../club-events.cjs");
 const { testClubRecords } = require("../club-records.cjs");
@@ -44,6 +45,7 @@ async function testClub({ browser, base }) {
   await testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAwardJar({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testBoard({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
+  await testPictures({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
   await testAfterPractice({ browser, base, page, done, ok, fixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures });

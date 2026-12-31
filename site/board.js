@@ -2,48 +2,15 @@
 // Meet the board (#board): who is on the board, with the photo, pronouns and email each of them chose to show, and the
 // forms to change it. New players also see the board's faces on Practices, in sign-in-view.js (boardFaces), and a board member sees their
 // own card on Account (accountCard). Signed-in players only; the rules are in the database
-// (20270107030000_meet_the_board.sql). Loaded when opened.
-import { ask, featureOn, hue, initials, isAdmin, modal, S, sessionRevision } from "./app-state.js?v=__BUILD__";
+// (20270107030000_meet_the_board.sql, 20270107055000_board_invites.sql). An admin can add someone before they have an
+// account: m.waiting then holds their name and the email they'll join with, which connects the card. Loaded when opened.
+import { ask, featureOn, isAdmin, modal, S } from "./app-state.js?v=__BUILD__";
+import { face, photoPicker, savePhoto, styled } from "./my-picture.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, fill, h } from "./view-helpers.js?v=__BUILD__";
 
-export const readBoard = () => rpc("board");
-
-/* ---------- photos ---------- */
-// Read one at a time and kept only until someone else signs in. Nothing is saved on the phone.
-const SIDE = 480;
-let photos = new Map(), photosFor = null;
-function readPhoto(m) {
-  if (photosFor !== sessionRevision) {
-    photos = new Map();
-    photosFor = sessionRevision;
-  }
-  const key = m.id + m.photo_at;
-  if (!photos.has(key)) {
-    const kept = { src: "", wait: null };
-    kept.wait = rpc("board_photo", { p_user: m.id }).then((data) => {
-      if (data) kept.src = "data:image/jpeg;base64," + data;
-    }, () => photos.delete(key));
-    photos.set(key, kept);
-  }
-  return photos.get(key);
-}
-// Their photo, or their initials until it arrives and when there is none. Their name is always beside it.
-function face(m) {
-  const box = h("span", {
-    class: "face",
-    "aria-hidden": "true",
-    style: "background:" + hue(m.id),
-    text: initials(m.name),
-  });
-  if (!m.photo_at) return box;
-  const kept = readPhoto(m);
-  const show = () => kept.src && fill(box, h("img", { src: kept.src, alt: "" }));
-  if (kept.src) show();
-  else kept.wait.then(show);
-  return box;
-}
+export const readBoard = async () => (await Promise.all([rpc("board"), styled()]))[0];
 
 /* ---------- the page ---------- */
 const firstName = (m) => m.name.split(" ")[0];
@@ -60,12 +27,15 @@ function card(m, all, act, heading = "h2") {
       m.pronouns ? h("p", { class: "muted", text: m.pronouns }) : null,
       h("p", { text: m.role }),
       m.email ? h("a", { href: "mailto:" + m.email }, user + "@", h("wbr"), domain) : null,
+      m.waiting
+        ? h("p", { class: "muted", text: "No account yet. Connects when " + m.waiting.email + " joins." })
+        : null,
       mine || isAdmin()
         ? h("button", {
           class: "btn sm",
           text: mine ? "Edit my card" : "Edit",
           "aria-label": mine ? null : "Edit " + m.name,
-          onclick: () => cardForm(m, all, act),
+          onclick: () => (m.waiting ? waitingForm : cardForm)(m, all, act),
         })
         : null,
     ),
@@ -90,7 +60,7 @@ export function boardPage(board, act) {
         class: "empty",
         text: board && (on || isAdmin()) ? "Nobody has been added yet." : "This page isn't available.",
       }),
-    members.length ? h("ul", { class: "board" }, members.map((m) => card(m, members, act))) : null,
+    members.length ? h("ul", { class: "board board-page" }, members.map((m) => card(m, members, act))) : null,
     isAdmin()
       ? h(
         "section",
@@ -100,7 +70,11 @@ export function boardPage(board, act) {
           "Add someone, and they can fill in the rest of their card.",
           "You can also add a photo, pronouns and email for them once they agree. Being on this page doesn't change what they can do in the app.",
         ),
-        h("div", { class: "row" }, h("button", { class: "btn", text: "Add someone", onclick: () => addForm(act) })),
+        h(
+          "div",
+          { class: "row" },
+          h("button", { class: "btn", text: "Add someone", onclick: () => addForm(members, act) }),
+        ),
       )
       : null,
   ];
@@ -131,14 +105,15 @@ let settled = null; // who has been to enough practices, so their next visits do
 export async function boardFaces() {
   const who = S.session?.user.id;
   if (settled === who) return null;
-  const board = await readBoard();
+  const board = await rpc("board");
   if (!board?.new_here) settled = who;
   if (!board?.new_here || !board.members.length) return null;
+  await styled();
   return () => facesRow(board.members);
 }
 
 /* ---------- the forms ---------- */
-function addForm(act) {
+function addForm(all, act) {
   const found = h("div", { class: "list", "aria-live": "polite" });
   let latest = 0;
   const search = async (query) => {
@@ -174,7 +149,7 @@ function addForm(act) {
         : h("p", { class: "muted", text: "Nobody by that name has an account." }),
     );
   };
-  const role = h("input", { maxLength: 60, placeholder: "Treasurer" });
+  const role = roleField("");
   const close = modal([
     h("h3", { text: "Add someone to the board page" }),
     h("p", { text: "Ask them first. Everyone who signs in will see their first name, last initial and role." }),
@@ -186,94 +161,116 @@ function addForm(act) {
       h("input", { type: "search", autocomplete: "off", oninput: (e) => search(e.target.value) }),
     ),
     found,
-    h("div", { class: "row end" }, h("button", { class: "btn ghost", text: "Close", onclick: () => close() })),
+    h(
+      "div",
+      { class: "row end" },
+      h("button", {
+        class: "btn ghost",
+        text: "They don't have an account yet",
+        onclick: () => {
+          close();
+          waitingForm(null, all, act, role.value);
+        },
+      }),
+      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+    ),
   ]);
 }
 
-// Cuts a photo to a small square. Drawing it again also leaves out where and when it was taken.
-function photoPicker(m) {
-  const canvas = h("canvas", { width: SIDE, height: SIDE, class: "face", role: "img", "aria-label": "The new photo" });
-  let picture = null, removed = false;
-  const slide = h("input", { type: "range", min: 0, max: 100, oninput: () => draw() });
-  const slider = h("label", { class: "f", hidden: true }, "Move the photo", slide);
-  const shown = h("div", {}, face(m));
-  const draw = () => {
-    const side = Math.min(picture.width, picture.height), at = Number(slide.value) / 100;
-    canvas.getContext("2d").drawImage(
-      picture,
-      (picture.width - side) * at,
-      (picture.height - side) * at,
-      side,
-      side,
-      0,
-      0,
-      SIDE,
-      SIDE,
-    );
+const roleField = (value) => h("input", { value, maxLength: 60, placeholder: "Treasurer" });
+const placeField = (all, at) =>
+  h("select", {}, all.map((_, i) => h("option", { value: i, text: String(i + 1), selected: i === at })));
+const emailField = (value) =>
+  h("input", {
+    type: "email",
+    value: value || "",
+    maxLength: 200,
+    autocomplete: "off",
+    placeholder: "treasurer@tsunamipolo.org",
+  });
+const emailHint = () =>
+  h("p", { class: "muted", text: "Use a role address if there is one, so it stays the same when the board changes." });
+async function savePlace(m, all, place, at) {
+  if (Number(place.value) === at) return;
+  const order = all.map((x) => x.id).filter((id) => id !== m.id);
+  order.splice(Number(place.value), 0, m.id);
+  await rpc("admin_order_board", { p_users: order });
+}
+async function takeOff(m, says, close, act) {
+  if (!await ask("Take " + m.name + " off this page?", says, "Take off", true)) return;
+  close();
+  act(() => rpc("admin_remove_board_member", { p_user: m.id }), m.name + " is off the page.");
+}
+
+// Someone with no account yet. With m empty, it adds them.
+function waitingForm(m, all, act, startRole = "") {
+  const at = all.findIndex((x) => x.id === m?.id);
+  const text = (value) => h("input", { value: value || "", maxLength: 60, autocomplete: "off" });
+  const first = text(m?.waiting.first), last = text(m?.waiting.last), role = roleField(m ? m.role : startRole);
+  const joins = h("input", { type: "email", value: m?.waiting.email || "", maxLength: 200, autocomplete: "off" });
+  const place = placeField(all, at), email = emailField(m?.email), agreed = h("input", { type: "checkbox" });
+  const save = () => {
+    const shown = email.value.trim().toLowerCase();
+    if (!first.value.trim() || !last.value.trim()) return showProblem("Enter their first and last name.", "First name");
+    if (!role.value.trim()) return showProblem("Enter their role on the board.", "Role");
+    if (!joins.value.includes("@")) return showProblem("Enter the email they'll join with.", "Email they'll join with");
+    if (shown && shown !== m?.email && !agreed.checked) {
+      return showProblem("Ask them first, then check the box that says they agreed.");
+    }
+    act(async () => {
+      const connected = await rpc("admin_save_board_invite", {
+        p_id: m?.id ?? null,
+        p_first: first.value,
+        p_last: last.value,
+        p_join_email: joins.value,
+        p_role: role.value,
+        p_email: email.value,
+        p_said_yes: agreed.checked,
+      });
+      if (m && !connected) await savePlace(m, all, place, at);
+      close();
+    }, m ? "Saved." : first.value.trim() + " is on the page.");
   };
-  const choose = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const opened = await createImageBitmap(file).catch(() => null);
-    if (!opened) return showProblem("That photo couldn't be opened. Try a JPEG or PNG.", "New photo");
-    picture = opened;
-    removed = false;
-    // Faces are near the top of a tall photo.
-    slide.value = picture.height > picture.width ? "25" : "50";
-    slider.hidden = picture.width === picture.height;
-    draw();
-    fill(shown, canvas);
-  };
-  return {
-    part: h(
+  const close = modal([
+    h("h3", { text: m ? "Edit " + m.name : "Add someone without an account" }),
+    h("p", {
+      text:
+        "Their card goes up now with a drawn avatar. It connects to their account when they join with this email. " +
+        "Then they can add a photo and pronouns.",
+    }),
+    h(
       "div",
-      { class: "board-photo" },
-      shown,
-      h(
-        "div",
-        {},
-        h(
-          "label",
-          { class: "f" },
-          "New photo",
-          h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: choose }),
-        ),
-        slider,
-        m.photo_at
-          ? h("button", {
-            class: "btn sm",
-            text: "Remove photo",
-            onclick: (e) => {
-              picture = null;
-              removed = slider.hidden = e.target.hidden = true;
-              fill(shown, face({ ...m, photo_at: null }));
-            },
-          })
-          : null,
-      ),
+      { class: "grid2" },
+      h("label", { class: "f" }, "First name", first),
+      h("label", { class: "f" }, "Last name", last),
+      h("label", { class: "f" }, "Role", role),
+      m ? h("label", { class: "f" }, "Place on the page", place) : null,
     ),
-    added: () => !!picture,
-    changed: () => !!picture || removed,
-    data: () => picture ? canvas.toDataURL("image/jpeg", 0.85).split(",")[1] : null,
-  };
+    h("label", { class: "f" }, "Email they'll join with", joins),
+    h("p", { class: "muted", text: "Only admins see this one." }),
+    h("label", { class: "f" }, "Email to show on the page (optional)", email),
+    emailHint(),
+    h("label", { class: "check" }, agreed, h("span", { text: "They agreed to show this email" })),
+    h(
+      "div",
+      { class: "row end" },
+      m
+        ? h("button", {
+          class: "btn ghost",
+          text: "Take off this page",
+          onclick: () => takeOff(m, "This deletes their card. You can add them again later.", close, act),
+        })
+        : null,
+      h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+      h("button", { class: "btn primary", text: m ? "Save" : "Add to the page", onclick: save }),
+    ),
+  ]);
 }
 
 function cardForm(m, all, act) {
   const mine = m.id === S.session?.user.id, admin = isAdmin(), at = all.findIndex((x) => x.id === m.id);
   const photo = photoPicker(m);
-  const role = h("input", { value: m.role, maxLength: 60 });
-  const place = h(
-    "select",
-    {},
-    all.map((_, i) => h("option", { value: i, text: String(i + 1), selected: i === at })),
-  );
-  const email = h("input", {
-    type: "email",
-    value: m.email || "",
-    maxLength: 200,
-    autocomplete: "off",
-    placeholder: "treasurer@tsunamipolo.org",
-  });
+  const role = roleField(m.role), place = placeField(all, at), email = emailField(m.email);
   const pronouns = h("input", { type: "checkbox", checked: !!m.show_pronouns });
   const agreed = h("input", { type: "checkbox" });
   const save = () => {
@@ -289,26 +286,13 @@ function cardForm(m, all, act) {
         await rpc("admin_save_board_role", { p_user: m.id, p_role: role.value });
       }
       await rpc("save_board_card", { ...said, p_email: email.value, p_show_pronouns: pronouns.checked });
-      if (photo.changed()) await rpc("save_board_photo", { ...said, p_photo: photo.data() });
-      if (admin && Number(place.value) !== at) {
-        const order = all.map((x) => x.id).filter((id) => id !== m.id);
-        order.splice(Number(place.value), 0, m.id);
-        await rpc("admin_order_board", { p_users: order });
-      }
+      if (photo.changed()) await savePhoto(m.id, photo, agreed.checked);
+      if (admin) await savePlace(m, all, place, at);
       close();
     }, "Saved.");
   };
-  const remove = async () => {
-    const yes = await ask(
-      "Take " + m.name + " off this page?",
-      "This deletes their photo and email from the page. Their account stays the same.",
-      "Take off",
-      true,
-    );
-    if (!yes) return;
-    close();
-    act(() => rpc("admin_remove_board_member", { p_user: m.id }), m.name + " is off the page.");
-  };
+  const deletes =
+    "This deletes their role and email, and their photo if an admin added it. Their account stays the same.";
   const close = modal([
     h("h3", { text: mine ? "Edit my card" : "Edit " + m.name }),
     h("p", {
@@ -325,10 +309,7 @@ function cardForm(m, all, act) {
       )
       : null,
     h("label", { class: "f" }, "Email (optional)", email),
-    h("p", {
-      class: "muted",
-      text: "Use a role address if there is one, so it stays the same when the board changes.",
-    }),
+    emailHint(),
     h(
       "label",
       { class: "check" },
@@ -341,7 +322,13 @@ function cardForm(m, all, act) {
     h(
       "div",
       { class: "row end" },
-      admin ? h("button", { class: "btn ghost", text: "Take off this page", onclick: remove }) : null,
+      admin
+        ? h("button", {
+          class: "btn ghost",
+          text: "Take off this page",
+          onclick: () => takeOff(m, deletes, close, act),
+        })
+        : null,
       h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
       h("button", { class: "btn primary", text: "Save", onclick: save }),
     ),

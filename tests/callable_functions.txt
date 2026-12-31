@@ -313,6 +313,11 @@ public.board_photo(uuid) | authenticated | own
 public.admin_save_board_role(uuid,text) | authenticated | admin,own
 public.admin_remove_board_member(uuid) | authenticated | admin,own
 public.admin_order_board(uuid[]) | authenticated | admin
+public.admin_save_board_invite(uuid,text,text,text,text,text,boolean) | authenticated | admin,own
 # The check is in check_board_card(): the person on the card, or an admin.
 public.save_board_card(uuid,text,boolean,boolean) | authenticated | delegates:public.check_board_card
-public.save_board_photo(uuid,text,boolean) | authenticated | delegates:public.check_board_card
+# Your own photo, or someone on the board page after check_board_card().
+public.save_photo(uuid,text,text,boolean) | authenticated | own
+public.admin_remove_photo(uuid) | authenticated | admin,own
+public.set_my_avatar(text) | authenticated | own
+public.player_pictures(uuid[]) | authenticated | own

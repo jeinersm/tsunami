@@ -191,7 +191,7 @@ async function testTypesAndReminders({ browser, base }) {
   );
   await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
   await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
-  const names = (await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts()).join("|");
+  const names = (await t.p.locator("#p-p-open .roster .who").allInnerTexts()).join("|");
   ok(names === "Alex P. (they/them)|Bo B.", "pronouns: next to the name on a roster: " + names);
   await done(t);
 

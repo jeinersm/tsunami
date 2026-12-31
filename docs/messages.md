@@ -22,9 +22,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Ask them first, then check the box that says they agreed. _(board.js)_
+- Email they'll join with _(board.js)_
+- Enter the email they'll join with. _(board.js)_
+- Enter their first and last name. _(board.js)_
 - Enter their role on the board. _(board.js)_
-- New photo _(board.js)_
-- That photo couldn't be opened. Try a JPEG or PNG. _(board.js)_
+- First name _(board.js, sign-in-view.js)_
 - Pick the player first. _(coach-checkin.js)_
 - Enter 0 to 90 days of notice. _(coach-club.js)_
 - Enter a quorum from 1% to 100%. _(coach-club.js)_
@@ -68,6 +70,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your message _(feedback.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
+- New photo _(my-picture.js)_
+- That photo couldn't be opened. Try a JPEG or PNG. _(my-picture.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
 - Use whole minutes, from 1 to 180. _(practice-plan.js)_
@@ -82,7 +86,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter your email first. _(sign-in-view.js)_
 - Enter your first name. _(sign-in-view.js)_
 - Enter your password. _(sign-in-view.js)_
-- First name _(sign-in-view.js)_
 - Incorrect email or password. If you're coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?". _(sign-in-view.js)_
 - Reset code _(sign-in-view.js)_
 - 6-digit code _(staff-view.js)_
@@ -205,6 +208,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
+- Photo removed. _(my-picture.js)_
 - Couldn't open the form. Check your connection and try again. _(practice-card.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
 - Couldn't load your poster. Check your connection and try again. _(practices-view.js)_
@@ -278,6 +282,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
 - Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- Saved.… is on the page. _(board.js)_
 - admin_remove_board_member… is off the page. _(board.js)_
 - admin_save_board_role… is on the page. _(board.js)_
 - First games saved. _(boarding-pass.js)_
@@ -405,6 +410,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Playing status set to Active. _(lifecycle.js)_
 - Your membership is paused for those days. _(lifecycle.js)_
 - Your next payment date is up to date. _(lifecycle.js)_
+- Your picture is saved. _(my-picture.js)_
 - Answers saved. _(new-players.js)_
 - You've left the waitlist. _(new-players.js)_
 - You're on the waitlist. _(new-players.js, tournaments.js)_
@@ -511,7 +517,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - The note will be deleted. _(award-jar.js)_
 - Take off _(board.js)_
 - Take … off this page? _(board.js)_
-- This deletes their photo and email from the page. Their account stays the same. _(board.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
@@ -562,6 +567,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Pause your membership? _(lifecycle.js)_
 - Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_
 - day… later. Once the pause starts, an admin can end it early. _(lifecycle.js)_
+- Remove …'s photo? _(my-picture.js)_
+- Their avatar shows instead. They can add another photo. _(my-picture.js)_
 - Leave the waitlist _(new-players.js)_
 - Stay on it _(new-players.js)_
 - This deletes your answers and any invitation you haven't used. A spot you've booked stays yours. _(new-players.js)_

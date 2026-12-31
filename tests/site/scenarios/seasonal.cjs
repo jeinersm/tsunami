@@ -562,7 +562,7 @@ async function testSeasonal({ browser, base }) {
   }, on);
   await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
   await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
-  const names = await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts();
+  const names = await t.p.locator("#p-p-open .roster .who").allInnerTexts();
   ok(names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.", "drag names: next to the real name: " + names.join("|"));
   await done(t);
 }

@@ -8,6 +8,7 @@ import {
   isStaff,
   leaveFor,
   notificationHelpButton,
+  picture,
   refuseIfPaused,
   S,
   sectionTitle,
@@ -610,7 +611,15 @@ function whoIsIn(tournament, roster) {
     return h("p", { class: "muted", text: plural(total, "player") + " in. " + whyNoNames() });
   }
   if (!roster.length) return null;
-  const group = (title, rows) => rows.length ? h("p", {}, h("b", { text: title + ": " }), names(rows)) : null;
+  const group = (title, rows) =>
+    rows.length
+      ? h(
+        "div",
+        { class: "who-in" },
+        h("b", { text: title }),
+        h("ul", {}, rows.map((x) => h("li", { class: "who" }, picture(x.user_id, x.name, "av"), x.name))),
+      )
+      : null;
   const byTeam = tournament.teams_published;
   return h(
     "details",

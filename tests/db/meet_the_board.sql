@@ -33,7 +33,7 @@ select pg_temp.fails('board page: an admin needs their yes for an email',
 select pg_temp.fails('board page: and for pronouns',
   format('select public.save_board_card(%L, null, true, null)', :'MB_PRES'), 'Ask them first');
 select pg_temp.fails('board page: and for a photo',
-  format('select public.save_board_photo(%L, %L, false)', :'MB_PRES', :'MB_JPEG'), 'Ask them first');
+  format('select public.save_photo(%L, %L, %L, false)', :'MB_PRES', :'MB_JPEG', :'MB_JPEG'), 'Ask them first');
 select public.save_board_card(:'MB_PRES', ' President@Club.example ', false, true);
 select pg_temp.chk('board page: with it, the email is saved',
   pg_temp.card(:'MB_PRES') ->> 'email' = 'president@club.example');
@@ -49,7 +49,7 @@ select pg_temp.chk('board page: someone on it does, to fill in their card', pg_t
 
 -- Their own card, without two-step sign-in and with no box to check.
 select public.save_board_card(:'MB_PRES', null, true, false);
-select public.save_board_photo(:'MB_PRES', :'MB_JPEG', false);
+select public.save_photo(:'MB_PRES', :'MB_JPEG', :'MB_JPEG', false);
 select pg_temp.chk('board page: someone on the board changes their own card',
   pg_temp.card(:'MB_PRES') ->> 'pronouns' = 'they/them' and pg_temp.card(:'MB_PRES') -> 'email' = 'null'
     and pg_temp.card(:'MB_PRES') ->> 'photo_at' is not null and public.board_photo(:'MB_PRES') = :'MB_JPEG');
@@ -58,15 +58,16 @@ select pg_temp.chk('board page: their data download has it',
 select pg_temp.fails('board page: but not another card',
   format('select public.save_board_card(%L, null, false, true)', :'MB_TREAS'), 'only change your own');
 select pg_temp.fails('board page: or another photo',
-  format('select public.save_board_photo(%L, null, true)', :'MB_TREAS'), 'only change your own');
+  format('select public.save_photo(%L, null, null, true)', :'MB_TREAS'), 'only change your own');
 select pg_temp.fails('board page: or their own role',
   format('select public.admin_save_board_role(%L, ''Queen'')', :'MB_PRES'), 'Admins only');
 select pg_temp.fails('board page: a photo has to be a JPEG',
-  format('select public.save_board_photo(%L, ''iVBORw0KGgo='', true)', :'MB_PRES'), 'couldn''t be read');
+  format('select public.save_photo(%L, ''iVBORw0KGgo='', %L, true)', :'MB_PRES', :'MB_JPEG'), 'couldn''t be read');
 select pg_temp.fails('board page: a photo has to be readable',
-  format('select public.save_board_photo(%L, ''%%%%'', true)', :'MB_PRES'), 'couldn''t be read');
+  format('select public.save_photo(%L, ''%%%%'', %L, true)', :'MB_PRES', :'MB_JPEG'), 'couldn''t be read');
 select pg_temp.fails('board page: a photo has a limit',
-  format('select public.save_board_photo(%L, %L, true)', :'MB_PRES', '/9j/' || repeat('A', 270000)), 'too big');
+  format('select public.save_photo(%L, %L, %L, true)', :'MB_PRES', '/9j/' || repeat('A', 270000), :'MB_JPEG'),
+  'too big');
 
 -- On.
 select pg_temp.as_user(:'MB_ADMIN');
@@ -111,19 +112,23 @@ select pg_temp.chk('board page: new pronouns show at once', pg_temp.card(:'MB_PR
 update public.profiles set pronouns = 'Prefer not to answer' where id = :'MB_PRES';
 select pg_temp.chk('board page: "Prefer not to answer" shows nothing', pg_temp.card(:'MB_PRES') -> 'pronouns' = 'null');
 
--- The photo goes when they do.
-select public.save_board_photo(:'MB_TREAS', :'MB_JPEG', false);
+-- A photo an admin added goes when they do. One they added themselves stays on their account.
+select public.save_photo(:'MB_TREAS', :'MB_JPEG', :'MB_JPEG', false);
 select pg_temp.as_user(:'MB_ADMIN');
 select public.admin_remove_board_member(:'MB_PRES');
-select pg_temp.chk('board page: taking someone off deletes their photo',
-  public.board_photo(:'MB_PRES') is null
-    and not exists (select 1 from public.board_members where user_id = :'MB_PRES')
-    and not exists (select 1 from public.profile_photos where user_id = :'MB_PRES'));
+select pg_temp.chk('board page: someone taken off keeps the photo they added themselves',
+  not exists (select 1 from public.board_members where user_id = :'MB_PRES')
+    and exists (select 1 from public.profile_photos where user_id = :'MB_PRES'));
+select public.admin_save_board_role(:'MB_PRES', 'President');
+select public.save_photo(:'MB_PRES', :'MB_JPEG', :'MB_JPEG', true);
+select public.admin_remove_board_member(:'MB_PRES');
+select pg_temp.chk('board page: but not one an admin added',
+  not exists (select 1 from public.profile_photos where user_id = :'MB_PRES'));
 update public.profiles set closed_at = now() where id = :'MB_TREAS';
 select pg_temp.chk('board page: so does closing an account',
   not exists (select 1 from public.board_members where user_id = :'MB_TREAS')
     and not exists (select 1 from public.profile_photos where user_id = :'MB_TREAS'));
 select pg_temp.chk('board page: the activity log says who was added and removed',
-  (select count(*) from public.activity_log where action = 'board_page' and actor = :'MB_ADMIN') = 3);
+  (select count(*) from public.activity_log where action = 'board_page' and actor = :'MB_ADMIN') = 5);
 select pg_temp.as_user('');
 rollback;

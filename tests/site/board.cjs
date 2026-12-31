@@ -63,18 +63,18 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   // 2. A new player sees the faces on Practices, and opens the page from there.
   t = await page(browser, base, fx(fixtures));
   const faces = t.p.locator('#intro a[href="#board"]');
-  await faces.locator("img").waitFor();
+  await faces.locator('img[src*="jpeg"]').waitFor();
   ok(
-    /Robin SS Sasha QQ Quinn/.test(await flat(faces.locator("ul"))),
+    /Robin Sasha Quinn/.test(await flat(faces.locator("ul"))),
     "board page: a new player sees the board's faces on Practices",
   );
   await faces.click();
   const cards = t.p.locator(".board-card");
-  await cards.first().locator("img").waitFor();
+  await cards.first().locator('img[src*="jpeg"]').waitFor();
   ok(
     await flat(cards.first()) === "Robin R. they/them President president@club.example" &&
       await cards.first().getByRole("link").getAttribute("href") === "mailto:president@club.example" &&
-      await flat(cards.nth(2)) === "QQ Quinn Q. Social chair",
+      await flat(cards.nth(2)) === "Quinn Q. Social chair",
     "board page: each card shows only what that person chose",
   );
   ok(
@@ -122,9 +122,9 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   await form.waitFor({ state: "detached" });
   await t.p.locator("#app:not(.busy)").waitFor();
   const sent = await t.p.evaluate(async () => {
-    const log = Object.fromEntries(__FIXTURES.log.filter(([name]) => name.startsWith("board")));
+    const log = Object.fromEntries(__FIXTURES.log.filter(([name]) => /^(board|photo)/.test(name)));
     const img = new Image();
-    img.src = "data:image/jpeg;base64," + log["board photo"].p_photo;
+    img.src = "data:image/jpeg;base64," + log.photo.p_photo;
     await img.decode();
     const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 });
     c.getContext("2d").drawImage(img, 0, 0, 1, 1);
@@ -179,19 +179,48 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   await sheet.waitFor({ state: "detached" });
   const first = cardsOn(t).first().filter({ hasText: "Jordan L." }).filter({ hasText: "secretary@club.example" });
   ok(
-    await shows(first) && /^JL Jordan L. Secretary secretary@club.example/.test(await flat(first)),
+    await shows(first) && /^Jordan L. Secretary secretary@club.example/.test(await flat(first)),
     "board page: an admin adds someone, says they agreed, and puts them first",
   );
   await t.p.getByRole("button", { name: "Edit Robin R." }).click();
   await sheet.getByRole("button", { name: "Remove photo" }).click();
   await sheet.getByRole("button", { name: "Save" }).click();
   await sheet.waitFor({ state: "detached" });
-  ok(await gone(cardsOn(t).locator("img")), "board page: an admin can remove a photo without asking");
+  ok(await gone(cardsOn(t).locator('img[src*="jpeg"]')), "board page: an admin can remove a photo without asking");
   await t.p.getByRole("button", { name: "Edit Robin R." }).click();
   await sheet.getByRole("button", { name: "Take off this page" }).click();
   await t.p.getByRole("button", { name: "Take off", exact: true }).click();
   await t.p.getByText("Robin R. is off the page.").waitFor();
   ok(await gone(cardsOn(t).nth(3)) && await cardsOn(t).count() === 3, "board page: and take someone off it");
+  await done(t);
+
+  // 6. Someone with no account yet: added by name, with the email that will connect the card.
+  t = await page(browser, base, fx(coachFixtures), "#board");
+  const waits = t.p.getByRole("dialog");
+  await t.p.getByRole("button", { name: "Add someone" }).click();
+  await waits.getByLabel("Role").fill("Vice President");
+  await waits.getByRole("button", { name: "They don't have an account yet" }).click();
+  await waits.getByLabel("First name").fill("Marlo");
+  await waits.getByLabel("Last name").fill("Tide");
+  await waits.getByRole("button", { name: "Add to the page" }).click();
+  await waits.getByText("Enter the email they'll join with.").waitFor();
+  await waits.getByLabel("Email they'll join with").fill("marlo@home.example");
+  await waits.getByLabel("Email to show on the page").fill("vp@club.example");
+  await waits.getByRole("button", { name: "Add to the page" }).click();
+  await waits.getByText("Ask them first, then check the box").waitFor();
+  await waits.getByLabel("They agreed to show this email").check();
+  await waits.getByRole("button", { name: "Add to the page" }).click();
+  const marlo = cardsOn(t).filter({ hasText: "Marlo T." });
+  await marlo.getByText("No account yet. Connects when marlo@home.example joins.").waitFor();
+  ok(/Vice President vp@club.example/.test(await flat(marlo)), "board page: someone without an account gets a card");
+  await t.p.getByRole("button", { name: "Edit Marlo T." }).click();
+  await waits.getByLabel("Place on the page").selectOption({ label: "1" });
+  await waits.getByRole("button", { name: "Save" }).click();
+  await waits.waitFor({ state: "detached" });
+  ok(
+    await shows(cardsOn(t).first().filter({ hasText: "Marlo T." })),
+    "board page: a waiting card can be changed and moved",
+  );
   await done(t);
 }
 const cardsOn = (t) => t.p.locator(".board-card");

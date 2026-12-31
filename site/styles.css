@@ -59,7 +59,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 /* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
-h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .r span:first-child{overflow-wrap:anywhere}
+h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .who{overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
 input{accent-color:var(--primary)}
@@ -188,27 +188,24 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .filling.full i{-webkit-mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat;mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat}
 .avs{display:flex}
 .av{width:26px;height:26px;border-radius:var(--r-pill);display:grid;place-items:center;font:700 var(--fs-1)/1 var(--body);color:var(--white);border:2px solid var(--card);margin-left:calc(-1*var(--sp-4))}
-.avs .av:first-child{margin-left:0}
-/* Meet the board (board.js): a photo, or initials on the person's color. */
-.face{display:grid;place-items:center;flex:none;width:112px;aspect-ratio:1;border-radius:var(--r-3);overflow:hidden;font:600 var(--fs-5)/1 var(--body);color:var(--white)}
-.face img{display:block;width:100%;height:100%;object-fit:cover}
-.board,.faces{list-style:none;margin:0;padding:0}
-.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--sp-6)}
-.board-card{display:flex;gap:var(--sp-6);align-items:center;min-width:0}
-.board-card>div,.board-photo>div:last-child{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--sp-2);flex:1;min-width:0}
-.board-card :is(h2,h3){font:600 var(--fs-4)/1.2 var(--body)}
-.board-card a{font-size:var(--fs-2);overflow-wrap:anywhere;padding-block:var(--sp-5)}
-.board-card :is(h2,h3,p,a){max-width:100%}
-.faces{display:flex;flex-wrap:wrap;gap:var(--sp-5)}
-.faces li{display:grid;justify-items:center;gap:var(--sp-2);width:64px;font-size:var(--fs-2);text-align:center}
-.play-link .faces{margin-top:var(--sp-5)}
-.faces .face{width:56px;border-radius:var(--r-pill);font-size:var(--fs-3)}
-.board-photo{display:flex;gap:var(--sp-6);align-items:center}
+.avs .av:first-child,.who .av{margin-left:0}
+/* A person's picture (picture() in app-state.js): their photo, their avatar, or initials on a color. */
+.pic{overflow:hidden;flex:none}
+.pic::before{content:attr(data-initials)}
+.pic img{display:block;width:100%;height:100%;object-fit:cover}
+/* A photo keeps the avatar on its corner. The smallest circles show only the avatar (avatar.js). */
+.pic.both{position:relative;overflow:visible}
+.pic.both img{border-radius:var(--r-pill)}
+.pic.both img+img{position:absolute;right:-6px;bottom:-4px;width:22px;height:22px;border:2px solid var(--card)}
+.who{display:flex;align-items:center;gap:var(--sp-4);min-width:0}
+.who .av{width:40px;height:40px;border:0}
+.who-in{display:grid;gap:var(--sp-3);margin-top:var(--sp-5)}
+.who-in ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-4) var(--sp-6)}
 .link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;border:0;background:none;padding:0 var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
 .link:hover{background:var(--bg)}
 .roster{padding:0 var(--sp-6) var(--sp-5);display:grid;gap:var(--sp-3)}
 .roster .r{display:flex;justify-content:space-between;gap:var(--sp-5);font-size:var(--fs-3);padding:var(--sp-3) 0;border-bottom:1px solid var(--line)}
-.roster .r span:last-child{color:var(--muted)}
+.roster .r>span:last-child{color:var(--muted)}
 .spot{background:var(--panel);color:var(--panel-text);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
 .spot .eyebrow{color:var(--panel-accent)}
 .spot :focus-visible{outline-color:var(--panel-accent)}

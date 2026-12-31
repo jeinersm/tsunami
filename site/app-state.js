@@ -570,6 +570,32 @@ const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
 // name picks the color instead, and nothing here may throw, or the whole schedule fails to draw.
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+// The picture beside a name: their photo or avatar (avatar.js, loaded after the page shows). A TeamUp booking without an
+// account has initials. Hidden from screen readers, because the name is always there too.
+let pictures = null, drawing;
+// Two frames later, so the drawings never hold up the page or a holiday's banner.
+const afterPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));
+/** @param {string | null} id @param {string} name @param {string} cls */
+export function picture(id, name, cls) {
+  const box = h("span", {
+    class: cls + " pic",
+    "aria-hidden": "true",
+    style: "background:" + hue(id || name),
+    "data-initials": id ? null : initials(name),
+  });
+  if (pictures && id) pictures.show(box, id);
+  else if (id) {
+    drawing ||= afterPaint().then(() => import("./avatar.js?v=__BUILD__"));
+    drawing.then((m) => {
+      pictures = m;
+      m.show(box, id);
+    }).catch(() => {
+      drawing = null;
+      box.dataset.initials = initials(name);
+    });
+  }
+  return box;
+}
 
 /* ---------- Club tools ---------- */
 export const stripeUrl = (pi) =>

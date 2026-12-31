@@ -1,0 +1,30 @@
+/* Big pictures, Meet the board and choosing an avatar or photo. my-picture.js loads this the first time one is shown. */
+/* Choosing an avatar (my-picture.js). */
+.faced{position:relative;flex:none;display:block}
+.badge{position:absolute;right:-6px;bottom:-6px;width:34%;aspect-ratio:1;border-radius:var(--r-pill);border:3px solid var(--card)}
+.faces .badge{border-width:2px}
+.board-page .badge{border-color:var(--bg)}
+.no-photo{border:2px dashed var(--line)}
+.picture-form{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
+.picture-form h4,.picture-form p{margin:0}
+.picture-form details summary{padding:0}
+.picks{display:grid;gap:var(--sp-5)}
+.looks{display:flex;flex-wrap:wrap;gap:var(--sp-3);border:0;margin:0;padding:0}
+.looks legend{font-weight:600;font-size:var(--fs-2);padding:0 0 var(--sp-3)}
+.looks button{width:48px;height:48px;padding:0;border-radius:var(--r-2);border:2px solid var(--line);background:var(--card);overflow:hidden;cursor:pointer}
+.looks button[aria-pressed="true"]{border-color:var(--text);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--text)}
+.looks img{display:block;width:100%;height:100%}
+/* The same at a bigger size, on Meet the board (board.js) and Account. */
+.face{display:grid;place-items:center;flex:none;width:112px;aspect-ratio:1;border-radius:var(--r-3);overflow:hidden;font:600 var(--fs-5)/1 var(--body);color:var(--white)}
+.board,.faces{list-style:none;margin:0;padding:0}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--sp-6)}
+.board-card{display:flex;gap:var(--sp-6);align-items:center;min-width:0}
+.board-card>div,.board-photo>div:last-child{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--sp-2);flex:1;min-width:0}
+.board-card :is(h2,h3){font:600 var(--fs-4)/1.2 var(--body)}
+.board-card a{font-size:var(--fs-2);overflow-wrap:anywhere;padding-block:var(--sp-5)}
+.board-card :is(h2,h3,p,a){max-width:100%}
+.faces{display:flex;flex-wrap:wrap;gap:var(--sp-5)}
+.faces li{display:grid;justify-items:center;gap:var(--sp-2);width:64px;font-size:var(--fs-2);text-align:center}
+.play-link .faces{margin-top:var(--sp-5)}
+.faces .face{width:56px;border-radius:var(--r-pill);font-size:var(--fs-3)}
+.board-photo{display:flex;gap:var(--sp-6);align-items:center}

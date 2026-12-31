@@ -47,8 +47,6 @@ export function createCoachCheckin({
   label,
   what,
   roleName,
-  hue,
-  initials,
   addedMessage,
   checkinOpen,
   checkinOpens,
@@ -57,6 +55,7 @@ export function createCoachCheckin({
   teamOf,
   teamChip,
   birthdayText,
+  picture,
 }) {
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
   const purgeExpiredIce = () => purgeExpiredOffline(now());
@@ -795,11 +794,7 @@ export function createCoachCheckin({
             h(
               "div",
               { class: "ci-row", "data-k": "ci-other:" + s.signup_id },
-              h("span", {
-                class: "ci-av",
-                style: "background:" + hue(s.user_id || fullName(s)),
-                text: initials(fullName(s)),
-              }),
+              picture(s.user_id, fullName(s), "ci-av"),
               h(
                 "div",
                 { class: "ci-who" },
@@ -907,7 +902,7 @@ export function createCoachCheckin({
     return h(
       "div",
       { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
-      h("span", { class: "ci-av", style: "background:" + hue(s.user_id || nm), text: initials(nm) }),
+      picture(s.user_id, nm, "ci-av"),
       h(
         "div",
         { class: "ci-who" },
