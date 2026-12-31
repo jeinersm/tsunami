@@ -190,6 +190,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         cancel: hrs(p.start, p.cancelBy),
         pct: String(p.latePct),
         note: p.note || "",
+        neighbor: p.neighborNote,
         eligibility: p.eligibility,
         tiers: [...p.eligibleTiers],
         byTier: p.opensByTier,
@@ -213,6 +214,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         cancel: String(st.cancel_hours || 0),
         pct: String(st.late_refund_pct == null ? 0 : st.late_refund_pct),
         note: "",
+        neighbor: "",
         eligibility: "everyone",
         tiers: [],
         byTier: !ev,
@@ -398,6 +400,16 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
           text: v.note,
         }),
       ),
+      ev ? null : inp("Good-neighbor note (optional)", "neighbor", "text", {
+        maxLength: 160,
+        placeholder: "Please tighten the lane lines after practice.",
+        "aria-describedby": "neighbor-help",
+      }),
+      ev ? null : h("p", {
+        id: "neighbor-help",
+        class: "muted",
+        text: "One line about sharing the pool. Players with a spot see it.",
+      }),
       h(
         "div",
         { class: "row end" },
@@ -442,6 +454,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
               note: String(v.note).trim(),
             };
             if (v.lead !== init.lead) row.lead_user_id = v.lead || null;
+            if (v.neighbor !== init.neighbor) row.neighbor_note = v.neighbor.trim();
             if (types) row.types = types.value();
             if (v.cohort !== init.cohort) row.cohort = v.cohort || null;
             // A new one gets every deadline. An edit sends only the ones whose hours changed (a new date moves the rest
@@ -640,7 +653,14 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
         h("small", { text: (edit ? "New · " : "") + proposed }),
         edit && row.old_address !== row.address ? h("small", { text: row.address }) : null,
         booking ? h("small", { class: "muted", text: booking }) : null,
-        row.existing
+        row.canceled
+          ? h("small", {
+            class: "muted",
+            text: row.existing
+              ? "Canceled · skipped. To add it back, use Pick dates on calendar."
+              : "The canceled practice stays on the schedule, and this one is added.",
+          })
+          : row.existing
           ? h("small", { class: "muted", text: "Already on the calendar · skipped" })
           : row.problem
           ? h("small", { class: "banner bad", text: row.problem })

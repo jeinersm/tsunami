@@ -21,6 +21,22 @@ import {
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
 
+// Draws a part of another file once it has loaded; once loaded, draws right away so redraws don't shift the page.
+const parts = {
+  lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
+  "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
+};
+const loaded = {};
+export function later(draw, part = "lifecycle") {
+  if (loaded[part]) return h("div", {}, draw(loaded[part]));
+  const box = h("div", {});
+  parts[part]().then((m) => {
+    loaded[part] = m;
+    fill(box, draw(m));
+  }).catch(() => {});
+  return box;
+}
+
 // Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
 export const GRANT_REASONS = [
   ["scholarship", "Financial aid"],
@@ -436,7 +452,11 @@ export function createCoachMembers({
                   rpc("coach_save_pause", { p_user: m.id, p_starts: v.start, p_ends: v.end, p_note: v.note.trim() }),
                 (r) =>
                   "Paused for " + plural(r.shift_days, "day") + ". Their renewal moved " + plural(r.shift_days, "day") +
-                  " later.",
+                  " later." +
+                  (r.still_booked
+                    ? " They still have " + plural(r.still_booked, "spot") +
+                      " in that time. Remove them from any they won't come to."
+                    : ""),
               );
             },
           }),
@@ -455,9 +475,10 @@ export function createCoachMembers({
     return box;
   }
   // 029: a member's account credit, and adding or removing some (with a note, which the player sees).
-  function memberCreditBox(m, close) {
+  function memberCreditBox(m, close, onbalance) {
     const box = h("div", { id: "member-credit" }, h("small", { class: "muted", text: "Loading account credit…" }));
     rpc("coach_account_credit", { p_user: m.id }).then((c) => {
+      onbalance(c.balance);
       const v = { amount: "", note: "" };
       const change = (sign) => {
         const cents = Math.round(+v.amount * 100);
@@ -823,381 +844,505 @@ export function createCoachMembers({
       blockNote: m.tier_note || "",
       blockUntil: (!m.can_sign_up && m.tier_until) || "",
     };
+    const usawDue = !m.usaw_expires || m.usaw_expires < today || usawPrompting(m.usaw_status);
+    const button = (text, href) => h("a", { class: "btn sm", href, text });
+    const emergency = [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : ""]
+      .filter(Boolean).join(" ");
+    const creditText = h("small", { text: plural(m.credits_left, "session credit") });
+    const history = h("div", { class: "mhist" });
+    // One row of the list under the staff note: what it is, how it stands now, and the rest once it is opened.
+    const row = (title, now, body, onopen) =>
+      h(
+        "details",
+        {
+          class: "fold",
+          ontoggle: (e) => {
+            if (e.target === e.currentTarget && e.target.open) onopen?.();
+          },
+        },
+        h("summary", {}, h("span", {}, h("b", { text: title }), now instanceof Node ? now : h("small", { text: now }))),
+        h("div", { class: "fold-body" }, body),
+      );
     const close = modal([
-      h("h3", { text: name }),
       h(
         "div",
-        { class: "kvs" },
-        line("Email", m.email),
-        line("Phone", m.phone),
-        line("USA Water Polo", usaw),
-        m.usaw_choice_pending
-          ? h("small", {
-            class: "muted",
-            text: "USA Water Polo: " + countWord(m.usaw_choice_count) +
-              " memberships, waiting for the player to choose",
-          })
-          : null,
-        line(
-          "Birthday",
-          m.birthday ? m.birthday + (m.age_dec31 != null ? " · " + m.age_dec31 + " on Dec 31" : "") : "",
-        ),
-        line(
-          "Emergency contact",
-          [m.emergency_name, m.emergency_relationship ? "(" + m.emergency_relationship + ")" : "", m.emergency_phone]
-            .filter(Boolean).join(" "),
-        ),
-        m.emergency_note ? line("Before you call them", m.emergency_note) : null,
-        line(
-          "Signs in with",
-          m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in,
-        ),
-        line("Pronouns", m.pronouns),
-        line("Gender", m.gender),
-        line(
-          "Address",
-          [
-            m.address_line1,
-            m.address_line2,
-            m.city,
-            [m.region, m.postcode].filter(Boolean).join(" "),
-            m.country && m.country !== "United States" ? m.country : "",
-          ].filter(Boolean).join(", "),
-        ),
-        line("Medical notes", m.medical_notes),
-        line(
-          "Details",
-          m.profile_confirmed_at ? "Confirmed " + shortDate(ms(m.profile_confirmed_at)) : "Not confirmed yet",
-        ),
-        line("Joined", shortDate(ms(m.created_at))),
-        line(
-          "Membership",
-          plan
-            ? plan + (m.membership_source ? " · " + (SOURCE[m.membership_source] || m.membership_source) : "")
-            : "None",
-        ),
-        line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"),
-        usawAgreedAs(m),
-        line(
-          days ? "Last 90 days" : "All time",
-          plural(m.practices, "practice") + " · " + m.cancels + " canceled (" + m.late_cancels + " late) · " +
-            plural(m.no_shows, "no-show"),
-        ),
-        line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : ""),
+        { class: "sheet-head" },
+        h("h3", { text: name }),
+        h("button", { class: "btn sm ghost", text: "Close", onclick: () => close() }),
       ),
-      h(
-        "div",
-        { class: "row end" },
-        h("a", {
-          href: "#coach/reports",
-          class: "btn sm ghost",
-          text: "What coaches changed for " + (m.first_name || "them"),
-          onclick: () => {
-            close();
-            openActivity(m.id, name);
-          },
-        }),
-      ),
-      staffNoteBox(m),
-      isAdmin() ? memberCreditBox(m, () => close()) : null,
-      isAdmin() && m.membership_plan ? memberPauseBox(m, () => close(), today) : null,
-      (() => {
-        const box = h("div", {});
-        return h(
-          "details",
-          {
-            class: "mhist",
-            ontoggle: (ev) => {
-              if (ev.target.open && !box.childNodes.length) memberHistory(m, box);
-            },
-          },
-          h("summary", { text: "Practice and payment history" }),
-          box,
-        );
-      })(),
-      h("h4", { text: "Complimentary" }),
-      h("p", {
-        class: "muted",
-        text: "Free practices, Olympic Club and bootcamps for someone on financial aid. Only coaches can give it.",
-      }),
-      grantReasonField("", (x) => {
-        g.compReason = x;
-      }, "comp_reason"),
       h(
         "div",
         { class: "row wrap" },
-        h("input", {
-          id: "comp_note",
-          placeholder: "Note (optional)",
-          value: g.compNote,
-          oninput: (e) => {
-            g.compNote = e.target.value;
-          },
+        h("span", {
+          class: "chip" + (!m.can_sign_up ? " bad" : m.membership_covers ? " blue" : ""),
+          text: memberStatus(m),
         }),
-        h("button", {
-          class: "btn sm" + (m.complimentary ? " ghost" : ""),
-          text: m.complimentary ? "End Complimentary" : "Give Complimentary",
-          onclick: () => {
-            close();
-            invalidateMembers();
-            act(
-              () =>
-                rpc("coach_set_complimentary", {
-                  p_user: m.id,
-                  p_on: !m.complimentary,
-                  p_note: g.compNote.trim(),
-                  p_grant_reason: g.compReason ?? null,
-                }),
-              m.complimentary ? "Complimentary ended." : "Complimentary given.",
-            );
-          },
-        }),
-        !m.complimentary ? null : h("button", {
-          class: "btn sm",
-          text: "Save note and reason",
-          onclick: () => {
-            close();
-            invalidateMembers();
-            act(() =>
-              rpc("coach_set_complimentary", {
-                p_user: m.id,
-                p_on: true,
-                p_note: g.compNote.trim(),
-                p_grant_reason: g.compReason ?? null,
-              }), "Saved.");
-          },
-        }),
+        m.agreements_ok ? null : h("span", { class: "chip warn", text: "Agreements not accepted" }),
+        usawDue || m.usaw_choice_pending
+          ? h("span", {
+            class: "chip warn",
+            text: m.usaw_choice_pending ? "USAWP: player to choose" : "USAWP needs action",
+          })
+          : null,
       ),
-      dropinBox(m, g, () => close()),
-      h("h4", { text: "Credits" }),
-      h("p", {
-        class: "muted",
-        text: "Each credit pays for one session of the types you check. Canceling in time gives it back.",
-      }),
-      creditsBox(m, () => close()),
       h(
-        "details",
-        {},
-        h("summary", { text: "Give credits" }),
+        "div",
+        { class: "row wrap" },
+        m.phone ? [button("Call", "tel:" + m.phone), button("Text", "sms:" + m.phone)] : null,
+        button("Email", "mailto:" + m.email),
+        h("button", { class: "btn sm", text: "Copy email", onclick: () => copyEmails([m.email]) }),
+      ),
+      h(
+        "div",
+        { class: "kvs" },
+        line("Phone", m.phone),
+        line("Email", m.email),
         h(
           "div",
-          { class: "row wrap" },
-          CREDIT_KINDS.map(([k, t]) =>
+          { class: "kv" },
+          h("span", { text: "Emergency contact" }),
+          h(
+            "b",
+            {},
+            emergency || (m.emergency_phone ? "" : "—"),
+            " ",
+            m.emergency_phone ? h("a", { href: "tel:" + m.emergency_phone, text: m.emergency_phone }) : null,
+          ),
+        ),
+        m.emergency_note ? line("Before you call them", m.emergency_note) : null,
+        line("Medical notes", m.medical_notes),
+      ),
+      staffNoteBox(m),
+      h(
+        "div",
+        {},
+        row(
+          "Membership",
+          !m.membership_plan
+            ? "None"
+            : m.membership_plan + (m.membership_renews
+              ? (m.membership_ends ? ", ends " : ", renews ") + shortDate(ms(m.membership_renews))
+              : ""),
+          [
+            plan
+              ? h(
+                "div",
+                { class: "kvs" },
+                line(
+                  "Membership",
+                  plan + (m.membership_source ? " · " + (SOURCE[m.membership_source] || m.membership_source) : ""),
+                ),
+              )
+              : null,
+            isAdmin() && m.membership_plan ? memberPauseBox(m, () => close(), today) : null,
+            isAdmin() && m.membership_covers && m.membership_source === "once"
+              ? h("button", {
+                class: "btn sm ghost",
+                text: "End membership",
+                onclick: async () => {
+                  const sure = await ask(
+                    "End this membership?",
+                    (m.first_name + " " + m.last_name).trim() + "'s " + m.membership_plan +
+                      " membership will end today instead of " +
+                      shortDate(ms(m.membership_renews)) +
+                      ". This doesn't refund the payment; do that in Payments. They keep the spots they've booked.",
+                    "End membership",
+                    true,
+                  );
+                  if (!sure) return;
+                  close();
+                  invalidateMembers();
+                  act(() => rpc("coach_end_membership", { p_user: m.id }), "Membership ended.");
+                },
+              })
+              : null,
+            h("h4", { text: "Complimentary" }),
+            h("p", {
+              class: "muted",
+              text:
+                "Free practices, Olympic Club and bootcamps for someone on financial aid. Only coaches can give it.",
+            }),
+            grantReasonField("", (x) => {
+              g.compReason = x;
+            }, "comp_reason"),
             h(
-              "label",
-              { class: "check" },
+              "div",
+              { class: "row wrap" },
               h("input", {
-                type: "checkbox",
-                checked: g.kinds.includes(k),
-                onchange: (e) => {
-                  g.kinds = e.target.checked ? [...g.kinds, k] : g.kinds.filter((x) => x !== k);
+                id: "comp_note",
+                placeholder: "Note (optional)",
+                value: g.compNote,
+                oninput: (e) => {
+                  g.compNote = e.target.value;
                 },
               }),
-              h("span", { text: t }),
-            )
-          ),
-        ),
-        h(
-          "div",
-          { class: "grid2" },
-          h(
-            "label",
-            { class: "f" },
-            "How many",
-            h("input", {
-              type: "number",
-              id: "cr_count",
-              min: 1,
-              value: g.count,
-              oninput: (e) => {
-                g.count = e.target.value;
-              },
-            }),
-          ),
-          h(
-            "label",
-            { class: "f" },
-            "Use by (blank = no end)",
-            h("input", {
-              type: "date",
-              id: "cr_expires",
-              oninput: (e) => {
-                g.expires = e.target.value;
-              },
-            }),
-          ),
-        ),
-        h(
-          "label",
-          { class: "f" },
-          "Note",
-          h("input", {
-            id: "cr_note",
-            oninput: (e) => {
-              g.note = e.target.value;
-            },
-          }),
-        ),
-        grantReasonField("", (x) => {
-          g.creditReason = x;
-        }, "cr_reason"),
-        h(
-          "div",
-          { class: "row end" },
-          h("button", {
-            class: "btn sm",
-            text: "Give credits",
-            onclick: () => {
-              if (!g.kinds.length) {
-                showProblem("Check what the credits pay for.");
-                return;
-              }
-              close();
-              invalidateMembers();
-              act(() =>
-                rpc("coach_grant_credits", {
-                  p_user: m.id,
-                  p_kinds: g.kinds,
-                  p_count: Math.round(+g.count || 0),
-                  p_expires: g.expires || null,
-                  p_note: g.note.trim(),
-                  p_grant_reason: g.creditReason || null,
-                }), "Credits given.");
-            },
-          }),
-        ),
-      ),
-      ...blockFields(m, name, g, () => close()),
-      tiersEnabled() ? h("h4", { text: "Tier" }) : null,
-      tiersEnabled()
-        ? h("p", {
-          class: "muted",
-          text: "Tiers set who can sign up and who can sign up early. They don't change prices.",
-        })
-        : null,
-      !tiersEnabled() ? null : h(
-        "div",
-        { class: "grid2" },
-        h(
-          "label",
-          { class: "f" },
-          "Tier",
-          h(
-            "select",
-            {
-              id: "t_tier",
-              onchange: (e) => {
-                v.tier = e.target.value;
-              },
-            },
-            h("option", {
-              value: "",
-              text: "Automatic (now " + (m.tier_set ? "set by a coach" : m.tier_name) + ")",
-              selected: !v.tier,
-            }),
-            tiers.map((t) => h("option", { value: t.id, text: t.name, selected: v.tier === t.id })),
-          ),
-        ),
-        h(
-          "label",
-          { class: "f" },
-          "Until (blank = no end)",
-          h("input", {
-            type: "date",
-            id: "t_until",
-            value: v.until,
-            oninput: (e) => {
-              v.until = e.target.value;
-            },
-          }),
-        ),
-      ),
-      tiersEnabled()
-        ? h(
-          "label",
-          { class: "f" },
-          "Note for coaches",
-          h("input", {
-            id: "t_note",
-            value: v.note,
-            oninput: (e) => {
-              v.note = e.target.value;
-            },
-          }),
-        )
-        : null,
-      h(
-        "div",
-        { class: "row between" },
-        h(
-          "span",
-          { class: "row" },
-          h("button", { class: "btn sm", text: "Copy email", onclick: () => copyEmails([m.email]) }),
-          h(
-            "select",
-            {
-              id: "m_role",
-              "aria-label": "Staff access for " + name,
-              onchange: async (e) => {
-                const from = m.role || "player", to = e.target.value;
-                if (to === from) return;
-                const say = {
-                  admin: [
-                    "Make " + name + " an admin?",
-                    "Admins can do everything: see everyone's details, refund payments, change prices and practices, and set staff access.",
-                    "Make admin",
-                  ],
-                  coach: [
-                    "Make " + name + " a coach?",
-                    "Coaches see rosters with phone, emergency contact and medical notes, mark no-shows and see attendance. They can't see payments or change practices.",
-                    "Make coach",
-                  ],
-                  player: [
-                    "Remove staff access from " + name + "?",
-                    "They keep their account and signups.",
-                    "Remove access",
-                  ],
-                }[to];
-                if (!(await ask(say[0], say[1], say[2], to === "player"))) {
-                  e.target.value = from;
-                  return;
-                }
-                close();
-                invalidateMembers();
-                act(
-                  () => rpc("coach_set_role", { p_email: m.email, p_role: to }),
-                  to === "player"
-                    ? "Staff access removed."
-                    : "Done. They see their tools after a refresh and two-step sign-in.",
-                );
-              },
-            },
-            [["player", "Player"], ["coach", "Coach (attendance)"], ["admin", "Admin (everything)"]].map(([v, t]) =>
-              h("option", { value: v, text: t, selected: (m.role || "player") === v })
+              h("button", {
+                class: "btn sm" + (m.complimentary ? " ghost" : ""),
+                text: m.complimentary ? "End Complimentary" : "Give Complimentary",
+                onclick: () => {
+                  close();
+                  invalidateMembers();
+                  act(
+                    () =>
+                      rpc("coach_set_complimentary", {
+                        p_user: m.id,
+                        p_on: !m.complimentary,
+                        p_note: g.compNote.trim(),
+                        p_grant_reason: g.compReason ?? null,
+                      }),
+                    m.complimentary ? "Complimentary ended." : "Complimentary given.",
+                  );
+                },
+              }),
+              !m.complimentary ? null : h("button", {
+                class: "btn sm",
+                text: "Save note and reason",
+                onclick: () => {
+                  close();
+                  invalidateMembers();
+                  act(() =>
+                    rpc("coach_set_complimentary", {
+                      p_user: m.id,
+                      p_on: true,
+                      p_note: g.compNote.trim(),
+                      p_grant_reason: g.compReason ?? null,
+                    }), "Saved.");
+                },
+              }),
             ),
-          ),
+          ],
         ),
-        h(
-          "span",
-          { class: "row" },
-          h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
-          tiersEnabled()
-            ? h("button", {
-              class: "btn primary",
-              text: "Save tier",
-              onclick: () => {
-                close();
-                invalidateMembers();
-                act(() =>
-                  rpc("coach_set_tier", {
-                    p_user: m.id,
-                    p_tier: v.tier || null,
-                    p_until: v.tier && v.until ? v.until : null,
-                    p_note: v.note.trim(),
-                  }), "Tier saved.");
-              },
+        row("Credits", creditText, [
+          isAdmin()
+            ? memberCreditBox(m, () => close(), (cents) => {
+              if (cents) creditText.textContent = money(cents) + " account credit, " + creditText.textContent;
             })
             : null,
+          h("h4", { text: "Session credits" }),
+          h("p", {
+            class: "muted",
+            text: "Each credit pays for one session of the types you check. Canceling in time gives it back.",
+          }),
+          creditsBox(m, () => close()),
+          h(
+            "details",
+            {},
+            h("summary", { text: "Give credits" }),
+            h(
+              "div",
+              { class: "row wrap" },
+              CREDIT_KINDS.map(([k, t]) =>
+                h(
+                  "label",
+                  { class: "check" },
+                  h("input", {
+                    type: "checkbox",
+                    checked: g.kinds.includes(k),
+                    onchange: (e) => {
+                      g.kinds = e.target.checked ? [...g.kinds, k] : g.kinds.filter((x) => x !== k);
+                    },
+                  }),
+                  h("span", { text: t }),
+                )
+              ),
+            ),
+            h(
+              "div",
+              { class: "grid2" },
+              h(
+                "label",
+                { class: "f" },
+                "How many",
+                h("input", {
+                  type: "number",
+                  id: "cr_count",
+                  min: 1,
+                  value: g.count,
+                  oninput: (e) => {
+                    g.count = e.target.value;
+                  },
+                }),
+              ),
+              h(
+                "label",
+                { class: "f" },
+                "Use by (blank = no end)",
+                h("input", {
+                  type: "date",
+                  id: "cr_expires",
+                  oninput: (e) => {
+                    g.expires = e.target.value;
+                  },
+                }),
+              ),
+            ),
+            h(
+              "label",
+              { class: "f" },
+              "Note",
+              h("input", {
+                id: "cr_note",
+                oninput: (e) => {
+                  g.note = e.target.value;
+                },
+              }),
+            ),
+            grantReasonField("", (x) => {
+              g.creditReason = x;
+            }, "cr_reason"),
+            h(
+              "div",
+              { class: "row end" },
+              h("button", {
+                class: "btn sm",
+                text: "Give credits",
+                onclick: () => {
+                  if (!g.kinds.length) {
+                    showProblem("Check what the credits pay for.");
+                    return;
+                  }
+                  close();
+                  invalidateMembers();
+                  act(() =>
+                    rpc("coach_grant_credits", {
+                      p_user: m.id,
+                      p_kinds: g.kinds,
+                      p_count: Math.round(+g.count || 0),
+                      p_expires: g.expires || null,
+                      p_note: g.note.trim(),
+                      p_grant_reason: g.creditReason || null,
+                    }), "Credits given.");
+                },
+              }),
+            ),
+          ),
+        ]),
+        row(
+          "Practice and payment history",
+          plural(m.practices, "practice") + (days ? " in the last 90 days" : " in all"),
+          [
+            h(
+              "div",
+              { class: "kvs" },
+              line(
+                days ? "Last 90 days" : "All time",
+                plural(m.practices, "practice") + " · " + m.cancels + " canceled (" + m.late_cancels + " late) · " +
+                  plural(m.no_shows, "no-show"),
+              ),
+              line("Last practice", m.last_practice ? shortDate(ms(m.last_practice)) : ""),
+            ),
+            history,
+          ],
+          () => history.childNodes.length || memberHistory(m, history),
+        ),
+        row(
+          "Profile",
+          m.profile_confirmed_at ? "Confirmed " + shortDate(ms(m.profile_confirmed_at)) : "Not confirmed yet",
+          h(
+            "div",
+            { class: "kvs" },
+            line("Pronouns", m.pronouns),
+            line("Gender", m.gender),
+            line(
+              "Birthday",
+              m.birthday ? m.birthday + (m.age_dec31 != null ? " · " + m.age_dec31 + " on Dec 31" : "") : "",
+            ),
+            line(
+              "Address",
+              [
+                m.address_line1,
+                m.address_line2,
+                m.city,
+                [m.region, m.postcode].filter(Boolean).join(" "),
+                m.country && m.country !== "United States" ? m.country : "",
+              ].filter(Boolean).join(", "),
+            ),
+            line(
+              "Signs in with",
+              m.sign_in === "google" ? "Google" : m.sign_in === "email" ? "Email and password" : m.sign_in,
+            ),
+            line("Joined", shortDate(ms(m.created_at))),
+          ),
+        ),
+        row(
+          "USA Water Polo and agreements",
+          (!m.usaw_number
+            ? "No USA Water Polo number"
+            : !m.usaw_expires
+            ? "No expiration date"
+            : (m.usaw_expires < today ? "Expired " : "Expires ") + shortDate(ms(m.usaw_expires + "T20:00:00Z"))) +
+            (m.agreements_ok ? ", agreements up to date" : ", agreements not accepted"),
+          h(
+            "div",
+            { class: "kvs" },
+            line("USA Water Polo", usaw),
+            m.usaw_choice_pending
+              ? h("small", {
+                class: "muted",
+                text: "USA Water Polo: " + countWord(m.usaw_choice_count) +
+                  " memberships, waiting for the player to choose",
+              })
+              : null,
+            line("Agreements", m.agreements_ok ? "Up to date" : "Not accepted yet"),
+            usawAgreedAs(m),
+          ),
+        ),
+        row(
+          "Sign-up access",
+          (m.can_sign_up
+            ? "Can sign up"
+            : "Blocked" + (m.tier_until ? " through " + reportDayText(m.tier_until) : "")) +
+            (tiersEnabled() && m.can_sign_up ? ", " + m.tier_name + " tier" : ""),
+          [
+            dropinBox(m, g, () => close()),
+            ...blockFields(m, name, g, () => close()),
+            tiersEnabled() ? h("h4", { text: "Tier" }) : null,
+            tiersEnabled()
+              ? h("p", {
+                class: "muted",
+                text: "Tiers set who can sign up and who can sign up early. They don't change prices.",
+              })
+              : null,
+            !tiersEnabled() ? null : h(
+              "div",
+              { class: "grid2" },
+              h(
+                "label",
+                { class: "f" },
+                "Tier",
+                h(
+                  "select",
+                  {
+                    id: "t_tier",
+                    onchange: (e) => {
+                      v.tier = e.target.value;
+                    },
+                  },
+                  h("option", {
+                    value: "",
+                    text: "Automatic (now " + (m.tier_set ? "set by a coach" : m.tier_name) + ")",
+                    selected: !v.tier,
+                  }),
+                  tiers.map((t) => h("option", { value: t.id, text: t.name, selected: v.tier === t.id })),
+                ),
+              ),
+              h(
+                "label",
+                { class: "f" },
+                "Until (blank = no end)",
+                h("input", {
+                  type: "date",
+                  id: "t_until",
+                  value: v.until,
+                  oninput: (e) => {
+                    v.until = e.target.value;
+                  },
+                }),
+              ),
+            ),
+            tiersEnabled()
+              ? h(
+                "label",
+                { class: "f" },
+                "Note for coaches",
+                h("input", {
+                  id: "t_note",
+                  value: v.note,
+                  oninput: (e) => {
+                    v.note = e.target.value;
+                  },
+                }),
+              )
+              : null,
+            tiersEnabled()
+              ? h(
+                "div",
+                { class: "row end" },
+                h("button", {
+                  class: "btn primary",
+                  text: "Save tier",
+                  onclick: () => {
+                    close();
+                    invalidateMembers();
+                    act(() =>
+                      rpc("coach_set_tier", {
+                        p_user: m.id,
+                        p_tier: v.tier || null,
+                        p_until: v.tier && v.until ? v.until : null,
+                        p_note: v.note.trim(),
+                      }), "Tier saved.");
+                  },
+                }),
+              )
+              : null,
+          ],
+        ),
+        row(
+          "Staff access",
+          m.role === "admin" ? "Admin" : m.role === "coach" ? "Coach" : "Player, no staff access",
+          [
+            h(
+              "label",
+              { class: "f" },
+              "What they can use",
+              h(
+                "select",
+                {
+                  id: "m_role",
+                  "aria-label": "Staff access for " + name,
+                  onchange: async (e) => {
+                    const from = m.role || "player", to = e.target.value;
+                    if (to === from) return;
+                    const say = {
+                      admin: [
+                        "Make " + name + " an admin?",
+                        "Admins can do everything: see everyone's details, refund payments, change prices and practices, and set staff access.",
+                        "Make admin",
+                      ],
+                      coach: [
+                        "Make " + name + " a coach?",
+                        "Coaches see rosters with phone, emergency contact and medical notes, mark no-shows and see attendance. They can't see payments or change practices.",
+                        "Make coach",
+                      ],
+                      player: [
+                        "Remove staff access from " + name + "?",
+                        "They keep their account and signups.",
+                        "Remove access",
+                      ],
+                    }[to];
+                    if (!(await ask(say[0], say[1], say[2], to === "player"))) {
+                      e.target.value = from;
+                      return;
+                    }
+                    close();
+                    invalidateMembers();
+                    act(
+                      () => rpc("coach_set_role", { p_email: m.email, p_role: to }),
+                      to === "player"
+                        ? "Staff access removed."
+                        : "Done. They see their tools after a refresh and two-step sign-in.",
+                    );
+                  },
+                },
+                [["player", "Player"], ["coach", "Coach (attendance)"], ["admin", "Admin (everything)"]].map(([v, t]) =>
+                  h("option", { value: v, text: t, selected: (m.role || "player") === v })
+                ),
+              ),
+            ),
+            h(
+              "div",
+              { class: "row" },
+              h("a", {
+                href: "#coach/reports",
+                class: "btn sm ghost",
+                text: "What coaches changed for " + (m.first_name || "them"),
+                onclick: () => {
+                  close();
+                  openActivity(m.id, name);
+                },
+              }),
+            ),
+          ],
         ),
       ),
     ]);

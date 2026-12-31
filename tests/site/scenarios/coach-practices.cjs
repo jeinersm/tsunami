@@ -323,12 +323,17 @@ async function testCoachPractices({ browser, base }) {
     "the editor still locks price and refunds when bookings exist",
   );
   await editor.getByLabel("Coach note").fill("Use the side entrance");
+  await editor.getByLabel("Good-neighbor note (optional)").fill(" Please tighten the lane lines after practice. ");
   await editor.getByRole("button", { name: "Save changes" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const edited = await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-open"));
   ok(
     edited.note === "Use the side entrance" && edited.fee_cents === 1700,
     "a booked practice can save its note while preserving its price",
+  );
+  ok(
+    edited.neighbor_note === "Please tighten the lane lines after practice.",
+    "good-neighbor note: an admin writes it on the practice",
   );
   await done(t);
 
@@ -362,7 +367,17 @@ async function testCoachPractices({ browser, base }) {
     base,
     coachFixtures({
       scheduleEdit,
-      scheduleAdd: { rows: [proposed], token: "add-token", ready: true },
+      scheduleAdd: {
+        rows: [proposed, {
+          ...proposed,
+          starts_at: new Date(Date.parse(initial.starts_at) + 7 * 864e5).toISOString(),
+          ends_at: new Date(Date.parse(initial.ends_at) + 7 * 864e5).toISOString(),
+          existing: true,
+          canceled: true,
+        }],
+        token: "add-token",
+        ready: true,
+      },
     }),
     "#coach",
   );
@@ -412,6 +427,10 @@ async function testCoachPractices({ browser, base }) {
   await scheduler.getByRole("checkbox", { name: "Tuesday" }).check();
   await scheduler.getByRole("checkbox", { name: "Thursday" }).check();
   await scheduler.getByRole("button", { name: "Preview" }).click();
+  ok(
+    await scheduler.getByText("Canceled · skipped. To add it back, use Pick dates on calendar.").count() === 1,
+    "the preview says a canceled date is skipped, and how to add it back",
+  );
   await scheduler.getByRole("button", { name: "Add 1 practice", exact: true })
     .click();
   await t.p.getByText("1 practice added.").waitFor();
@@ -428,6 +447,19 @@ async function testCoachPractices({ browser, base }) {
   await t.p.getByRole("button", { name: "Add multiple practices" }).click();
   await scheduler.getByLabel("Choose dates").selectOption("calendar");
   await scheduler.getByRole("button", { name: "Next month" }).click();
+  const phone = t.p.viewportSize(), days = {};
+  for (const width of [320, 360, 375, 390]) {
+    await t.p.setViewportSize({ width, height: 800 });
+    days[width] = await scheduler.locator(".schedule-calendar .btn").evaluateAll((all) =>
+      Math.min(...all.flatMap((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height]))
+    );
+  }
+  const across = await scheduler.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  await t.p.setViewportSize(phone);
+  ok(
+    Object.values(days).every((least) => least >= 44) && across,
+    "each day in the calendar is at least 44 pixels wide and tall, down to a 320-pixel phone: " + JSON.stringify(days),
+  );
   const saturday = scheduler.getByRole("button", { name: /^Saturday,/ })
     .first();
   await saturday.click();

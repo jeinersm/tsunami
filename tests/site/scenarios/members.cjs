@@ -1,6 +1,6 @@
 // Coach tools, Members: search, details, tiers, notes, credit and pauses.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { done, ok, openCoach, openRow, page } = require("../harness.cjs");
 const { fixtures, OTHER, PACK_QUOTE } = require("../fixtures.cjs");
 const { coachFixtures, members } = require("../staff-fixtures.cjs");
 
@@ -211,8 +211,26 @@ async function testMembers({ browser, base }) {
     });
   }, OTHER);
   await t.p.locator("#memberlist").getByText("Alex Park").click();
-  await t.p.locator(".kv", { hasText: "Before you call them" }).getByText("Knows me as Al").waitFor();
+  const sheet = t.p.getByRole("dialog");
+  await sheet.locator(".kv", { hasText: "Before you call them" }).getByText("Knows me as Al").waitFor();
   ok(true, "Members: what to know before calling is under the emergency contact");
+  ok(
+    await sheet.getByText("Sam Park").isVisible() && await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
+      await sheet.getByRole("link", { name: "Call" }).getAttribute("href") === "tel:415-555-0199" &&
+      !(await sheet.getByText("1 Main St", { exact: false }).isVisible()) &&
+      !(await sheet.locator("#comp_note").isVisible()),
+    "a player's page opens on contact, health and the staff note, with everything else closed",
+  );
+  await sheet.getByText("$20 account credit, 2 session credits").waitFor();
+  ok(
+    await sheet.locator(".fold").count() === 7 &&
+      await sheet.getByText("9 practices in the last 90 days").isVisible() &&
+      await sheet.getByText("Expires Jun 30, 2027, agreements", { exact: false }).isVisible() &&
+      await sheet.getByText("Player, no staff access").isVisible(),
+    "each closed row says how things stand",
+  );
+  await openRow(t.p, "Profile");
+  await openRow(t.p, "USA Water Polo and agreements");
   await t.p.getByRole("dialog").getByText("Agreed as a member", {
     exact: true,
   }).waitFor();
@@ -270,6 +288,7 @@ async function testMembers({ browser, base }) {
     ).count()) === 1,
     "...and can filter it, for example to no-shows",
   );
+  await openRow(t.p, "Credits");
   await t.p.getByRole("dialog").getByText("2 of 4 left · bootcamps")
     .waitFor();
   ok(
@@ -321,6 +340,7 @@ async function testMembers({ browser, base }) {
     "029: Add credit calls coach_change_account_credit with the amount and note",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Credits");
   await t.p.locator("#ac_amount").fill("5");
   await t.p.locator("#ac_note").fill("Entered twice");
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove credit" })
@@ -331,6 +351,7 @@ async function testMembers({ browser, base }) {
     "029: Remove credit takes it off",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Credits");
   await t.p.getByRole("dialog").locator("summary", {
     hasText: "Give credits",
   }).click();
@@ -348,6 +369,7 @@ async function testMembers({ browser, base }) {
     "coach gives practice credits",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Membership");
   await t.p.getByRole("button", { name: "Give Complimentary" }).click();
   await t.p.getByText("Complimentary given.").waitFor();
   lg = await t.p.evaluate(() => window.__FIXTURES.log);
@@ -379,6 +401,7 @@ async function testMembers({ browser, base }) {
   );
   // 031: a pack bought here is refunded pro-rata from the member's credits; a TeamUp pack can only be taken back.
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Credits");
   const packRow = t.p.getByRole("dialog").locator(".li").filter({
     hasText: "3 of 4 left",
   });
@@ -433,6 +456,7 @@ async function testMembers({ browser, base }) {
       "#coach/members",
     );
     await t.p.locator("#memberlist").getByText("Blair Chen").click();
+    await openRow(t.p, "Membership");
     await t.p.locator("#member-pause").getByText("Travel").waitFor();
     ok(
       /7 days/.test(await t.p.locator("#member-pause").innerText()),
@@ -445,7 +469,7 @@ async function testMembers({ browser, base }) {
       name: "Pause membership",
     }).click();
     await t.p.getByText(
-      "Paused for 7 days. Their renewal moved 7 days later.",
+      "Paused for 7 days. Their renewal moved 7 days later. They still have 2 spots in that time.",
     ).waitFor();
     const lg = await t.p.evaluate(() => window.__FIXTURES.log);
     ok(
@@ -461,12 +485,33 @@ async function testMembers({ browser, base }) {
       "030: Pause membership saves it, then moves the Stripe renewal",
     );
     await t.p.locator("#memberlist").getByText("Blair Chen").click();
+    await openRow(t.p, "Membership");
     await t.p.locator("#member-pause").getByRole("button", { name: "Remove" })
       .click();
     await t.p.getByText("Pause removed.").waitFor();
     ok(
       (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pause_end" && a.p_pause === "pz-1"),
       "030: Remove calls coach_end_pause",
+    );
+    await done(t);
+    // An Annual membership has no subscription to cancel in Stripe, so an admin ends it here.
+    const annual = coachFixtures({
+      members: members.map((m) => m.id === BLAIR ? { ...m, membership_plan: "Annual", membership_source: "once" } : m),
+    });
+    t = await page(browser, base, annual, "#coach/members");
+    await t.p.locator("#memberlist").getByText("Blair Chen").click();
+    await openRow(t.p, "Membership");
+    await t.p.getByRole("button", { name: "End membership" }).click();
+    const sure = t.p.getByRole("dialog", { name: "End this membership?" });
+    ok(
+      /Annual membership will end today instead of .+This doesn't refund the payment/.test(await sure.innerText()),
+      "members: ending an Annual membership asks first and says it isn't a refund",
+    );
+    await sure.getByRole("button", { name: "End membership" }).click();
+    await t.p.getByText("Membership ended.").waitFor();
+    ok(
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "membership_end" && a.p_user === BLAIR),
+      "members: ...then ends it",
     );
     await done(t);
     t = await page(

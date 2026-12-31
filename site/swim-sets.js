@@ -1,5 +1,5 @@
 // @ts-check
-// Swim sets and dryland: pool-deck cards readable at arm's length and cached offline.
+// Swim sets, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
@@ -30,7 +30,8 @@ export function forCourse(line, key) {
     .replace(/(^|[^:\d])(25|50|100|200|300)\b/g, (_, before, n) => before + n * course.length / 25);
 }
 
-// Practice plans keep these ids (practice_plans.sets), so don't change one. "drills" names each line of a drill bank card.
+// Practice plans keep these ids (practice_plans.sets), so don't change one. A drill's "levels" are the
+// same drill made easier or harder, all shown on its card.
 const GROUPS = [
   {
     id: "rec",
@@ -218,48 +219,229 @@ const GROUPS = [
   {
     id: "drills",
     label: "Drill bank",
+    hint: "Each drill has three versions, so newer and stronger players can do it side by side.",
     sets: [
       {
-        drills: ["drill-3s", "drill-monkey", "drill-triangle", "drill-2-line", "drill-post-to-post"],
-        title: "Passing & shooting warm-up drills",
-        time: "Practice drill bank",
+        id: "drill-3s",
+        title: "3s passing",
+        time: "Passing",
         steps: [
-          "3s passing: 3 players in a line, 4–5 m apart. Pass through the middle; catch dry with hips up and elbow high.",
-          "Monkey in the middle: 2 passers 5 m apart and 1 defender between them. Show one lane, pass through the other. Rotate on a steal.",
-          "UCLA triangle: 3 players in a 4–5 m triangle, 1 ball. Pass around the triangle, then reverse on a call. Get your hips up before the catch.",
-          "2-line shots with blockers: put one line at each flat with a blocker between the shooter and goalie. Alternate sides. Call who takes each corner.",
-          "Post-to-post at 5 m: one feeder and two shooters across the face of goal. Skip the pass across the cage for a one-touch finish.",
+          "Three players in a row, 4–5 m apart, with one ball. Every pass goes through the middle player.",
+          "Change who is in the middle every minute.",
+        ],
+        levels: {
+          Easier: "Move in to 3 m. Let the pass land on the water in front of you, then pick it up and throw.",
+          Standard: "Catch dry with your hips up and your elbow high.",
+          Harder:
+            "The middle player has 2 seconds to catch, turn and pass. If you have a fourth player, have them guard the middle.",
+        },
+      },
+      {
+        id: "drill-monkey",
+        title: "Monkey in the middle",
+        time: "Passing",
+        steps: [
+          "Two passers 5 m apart, with one ball and one defender between them.",
+          "After a steal, the player who threw the ball goes in the middle.",
+        ],
+        levels: {
+          Easier: "The defender stays halfway between the passers. Take as long as you need to throw.",
+          Standard: "The defender can press whoever has the ball. Show one lane, then pass through the other.",
+          Harder: "You have 3 seconds to throw. A pass that lands on the water counts as a steal.",
+        },
+      },
+      {
+        id: "drill-triangle",
+        title: "UCLA triangle",
+        time: "Passing",
+        steps: [
+          "Three players in a triangle, 4–5 m apart, with one ball. Pass it around the triangle.",
+        ],
+        levels: {
+          Easier: "Move in to 3 m and pass one way only. Let the ball land on the water, then pick it up and throw.",
+          Standard: "Reverse direction when the coach calls it. Get your hips up before you catch.",
+          Harder:
+            "Fake before every pass. After you throw, swim three strokes out and back before the ball reaches you again.",
+        },
+      },
+      {
+        id: "drill-2-line",
+        title: "2-line shots with blockers",
+        time: "Shooting",
+        steps: [
+          "Put one line at each flat, with a blocker between the shooter and the goalie. Alternate sides.",
+          "The blocker and goalie call which corner each one takes.",
+        ],
+        levels: {
+          Easier: "The blocker holds one arm up and keeps it still. Set your legs, then shoot around the arm.",
+          Standard: "The blocker moves to cover their corner. Shoot for whichever corner is open.",
+          Harder:
+            "Shoot off a pass from the other line, within 2 seconds of catching it. The blocker comes out to arm's length as the pass arrives.",
+        },
+      },
+      {
+        id: "drill-post-to-post",
+        title: "Post-to-post at 5 m",
+        time: "Shooting",
+        steps: [
+          "Two shooters set up 5 m out, one in front of each post.",
+          "One feeder passes across the face of the goal.",
+        ],
+        levels: {
+          Easier: "Play without a goalie. Catch the pass, set your legs, then shoot.",
+          Standard: "Play with a goalie. Shoot in one touch, before the goalie gets across.",
+          Harder:
+            "Add a defender between the two shooters. The feeder passes to whoever is open, and they shoot in one touch.",
+        },
+      },
+      {
+        id: "drill-counter",
+        title: "Counter with a chaser",
+        time: "Transition",
+        steps: [
+          "Start at mid-pool and attack the goal.",
+          "Begin with one attacker, then add players until you have the numbers for your version.",
+        ],
+        levels: {
+          Easier: "Play 2-on-1 with no chaser. Swim with the ball until the defender comes to you, then pass.",
+          Standard:
+            "Play 3-on-2, with a chaser who starts one stroke behind. The wings stay wide until a defender commits.",
+          Harder: "Play 3-on-2 with two chasers. Shoot within 10 seconds.",
+        },
+      },
+      {
+        id: "drill-whistle",
+        title: "Follow the whistle",
+        time: "Transition",
+        steps: [
+          "Line up across the pool.",
+          "One whistle means sprint, two means hip-pivot, and three means drop back toward the ball.",
+        ],
+        levels: {
+          Easier: "Swim at your own pace. On two whistles, stop and eggbeater while you turn around.",
+          Standard: "Sprint and pivot at full speed. Keep your head up the whole way.",
+          Harder: "Swim with a ball. Keep it with you through the hip-pivots, and leave it when you hear three.",
+        },
+      },
+    ],
+  },
+  {
+    id: "scrimmage",
+    label: "Scrimmage rules",
+    hint: "Pick one rule and tell both teams before the first sprint.",
+    sets: [
+      {
+        id: "scrim-first-goal",
+        title: "Your first goal counts double",
+        time: "Works on spreading the shots around",
+        steps: [
+          "Each player's first goal of the scrimmage is worth 2. After that, their goals are worth 1.",
+          "Good for a mixed group: teams look for the players who haven't scored yet.",
         ],
       },
       {
-        drills: ["drill-counter", "drill-whistle"],
-        title: "Transition & game-IQ drills",
-        time: "Practice drill bank",
+        id: "scrim-everyone",
+        title: "Everyone touches it first",
+        time: "Works on passing and getting open",
         steps: [
-          "Counter with a chaser: start at mid-pool with one attacker and add players until you have 3v2. Release the chaser a stroke behind. Keep the wings wide until a defender commits.",
-          "Follow the whistle: line up across the pool. One whistle means sprint; two means hip-pivot; three means drop toward the ball. Keep your head up to see the next cue.",
+          "Every field player on the team has to touch the ball before anyone shoots.",
+          "If the other team wins the ball, the count starts over.",
+          "A shot before that is a turnover.",
+        ],
+      },
+      {
+        id: "scrim-names",
+        title: "Say the name, then pass",
+        time: "Works on talking",
+        steps: [
+          "Say the name of the player you're passing to before you let go of the ball.",
+          "A pass without a name is a turnover.",
+          "Do a round of names before you start if there are new players.",
+        ],
+      },
+      {
+        id: "scrim-skip",
+        title: "Skip pass goals count double",
+        time: "Works on moving the goalie",
+        steps: [
+          "A goal is worth 2 if the last pass before the shot skipped at least one teammate on the perimeter.",
+          "Other goals are worth 1.",
+        ],
+      },
+      {
+        id: "scrim-set",
+        title: "No shot until set touches it",
+        time: "Works on entry passes and holding position",
+        steps: [
+          "The ball has to reach set before anyone can shoot.",
+          "Once set has touched it, anyone can shoot for the rest of that possession.",
+          "On a counterattack the rule is off. If you're ahead of the defense, shoot.",
+        ],
+      },
+      {
+        id: "scrim-no-swimming",
+        title: "No swimming with the ball",
+        time: "Works on driving without the ball",
+        steps: [
+          "Past half, you can't swim with the ball. Pass it or shoot it.",
+          "Move by driving, then get the ball back.",
+          "Swimming with it past half is a turnover.",
+        ],
+      },
+      {
+        id: "scrim-counter",
+        title: "Counterattack goals count double",
+        time: "Works on the first strokes after a turnover",
+        steps: [
+          "A goal within 10 seconds of winning the ball is worth 2.",
+          "A coach counts the 10 seconds out loud.",
+          "Other goals are worth 1.",
+        ],
+      },
+      {
+        id: "scrim-20-seconds",
+        title: "20 seconds to shoot",
+        time: "Works on deciding quickly",
+        steps: [
+          "Each possession is 20 seconds. Set the deck timer to 20 s and restart it when the ball changes hands.",
+          "No shot in 20 seconds is a turnover.",
+          "For newer players, start at 30 and work down.",
+        ],
+      },
+      {
+        id: "scrim-press",
+        title: "Press the whole time",
+        time: "Works on defending one-on-one",
+        steps: [
+          "Every defender stays within arm's reach of their player. Nobody drops back to help on set.",
+          "The first time someone drops, remind them. After that, the other team gets a point.",
+          "Switch who guards set every few minutes.",
+        ],
+      },
+      {
+        id: "scrim-6-on-5",
+        title: "Every third possession is 6-on-5",
+        time: "Works on 6-on-5, both ways",
+        steps: [
+          "Every third time a team has the ball, one defender waits in the corner for 20 seconds, then comes back in.",
+          "Count each team's possessions out loud so both sides know when it's coming.",
+          "With fewer players, take one defender out the same way.",
         ],
       },
     ],
   },
 ];
 
-// Everything a coach can put in a plan: each set, and each drill by itself.
+const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
+
+// Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
 export const PLAN_ITEMS = GROUPS.flatMap((g) =>
-  g.sets.flatMap((s) =>
-    s.drills
-      ? s.steps.map((line, i) => {
-        const [, title, text] = line.match(/^([^:]+): (.*)$/);
-        return {
-          id: s.drills[i],
-          group: g.label,
-          title,
-          time: "Drill",
-          steps: [text[0].toUpperCase() + text.slice(1)],
-        };
-      })
-      : [{ ...s, group: g.label, swim: / yd \/ m/.test(s.time) }]
-  )
+  g.sets.map((s) => ({
+    ...s,
+    title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
+    group: g.label,
+    swim: swims(g),
+  }))
 );
 
 function readBig() {
@@ -291,9 +473,7 @@ function saveCourse(key) {
   } catch (_) { /* ignore when storage is disabled */ }
 }
 
-const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
-
-export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line)) =>
+export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line), minutes = 0) =>
   h(
     "article",
     { class: "set-card" },
@@ -301,9 +481,16 @@ export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse
       "div",
       { class: "row sets-head" },
       h("h3", { text: s.title }),
-      h("span", { class: "muted", text: swim(s.time) }),
+      h("span", { class: "muted", text: minutes ? minutes + " min" : swim(s.time) }),
     ),
     h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
+    s.levels
+      ? h(
+        "dl",
+        { class: "set-levels" },
+        Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
+      )
+      : null,
   );
 
 export function swimSetsView({ offline = false } = {}) {
@@ -396,6 +583,8 @@ export function swimSetsView({ offline = false } = {}) {
             text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
           }),
         )
+        : active.hint
+        ? h("p", { class: "muted", text: active.hint })
         : null,
       ...active.sets.map((s) => setCard(s, swim)),
     );

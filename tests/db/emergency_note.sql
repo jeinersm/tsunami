@@ -1,4 +1,4 @@
--- What staff should know before they call a player's emergency contact (20270106120000).
+-- What staff should know before they call a player's emergency contact (20270106023000).
 begin;
 \set EN_PLAYER 'f8120000-0000-0000-0000-000000000001'
 \set EN_ADMIN 'f8120000-0000-0000-0000-000000000002'

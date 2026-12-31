@@ -1,17 +1,20 @@
 // @ts-check
-// Coach tools, Club records: who can vote and the member register, and the dates the club keeps up (safety meetings,
-// insurance, coach certifications). Every rule is in the database (20261229020000_club_records.sql).
-import { logExport, rpc } from "./supabase-client.js?v=__BUILD__";
-import { downloadCsv, explain, fill, h, loading, shortDate } from "./view-helpers.js?v=__BUILD__";
+// Coach tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
+// club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
+// (20261229020000_club_records.sql, 20270104030000_voting_lists.sql).
+import { fieldError } from "./problems.js?v=__BUILD__";
+import { client as sb, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
+import { downloadCsv, explain, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 export async function readCoachClub({ readSettings, readStaff, featureOn }) {
   const settings = await readSettings();
-  const [voting, deadlines, staff] = await Promise.all([
+  const [voting, lists, deadlines, staff] = await Promise.all([
     featureOn("voting_standing", settings) ? rpc("coach_voting_members") : null,
+    featureOn("voting_standing", settings) ? rpc("coach_voting_lists") : [],
     featureOn("compliance_tracker", settings) ? rpc("coach_compliance") : null,
     featureOn("compliance_tracker", settings) ? readStaff() : [],
   ]);
-  return { settings, club: { voting, deadlines, staff } };
+  return { settings, club: { voting, lists, deadlines, staff } };
 }
 
 // person: whose certification it is; day: what the date in the form means.
@@ -26,7 +29,12 @@ const KINDS = [
   { key: "other", name: "Something else", label: "Name" },
 ];
 const STATUS = { overdue: ["Overdue", "bad"], soon: ["Due soon", "warn"], ok: ["Up to date", "good"] };
-const MISSING = { usa_water_polo: "USA Water Polo", code_of_conduct: "Code of conduct" };
+const MISSING = {
+  usa_water_polo: "USA Water Polo",
+  code_of_conduct: "Code of conduct",
+  paused: "Membership is paused",
+  complimentary: "Complimentary membership",
+};
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 
 export function createCoachClub({ act, ask, modal, render }) {
@@ -62,17 +70,225 @@ export function createCoachClub({ act, ask, modal, render }) {
     );
   }
 
-  function votingPanel(v) {
+  // The rules in words, for the panel's explanation.
+  function rulesText(v) {
+    const { needs_usawp, needs_code, paused_counts, comp_counts } = v.rules;
+    const needs = [
+      "current dues",
+      needs_usawp && "a valid USA Water Polo membership",
+      needs_code &&
+      "the current code of conduct",
+    ].filter(Boolean);
+    const list = needs.length < 3 ? needs.join(" and ") : needs.slice(0, 2).join(", ") + ", and " + needs[2];
+    return "Voting members have " + list + ". A Complimentary membership " +
+      (comp_counts ? "counts" : "doesn't count") +
+      " as dues for voting, and a paused one " + (paused_counts ? "does" : "doesn't") +
+      ". The quorum for a meeting is " + v.quorum_pct + "% of voting members, rounded up.";
+  }
+
+  function rulesForm(v) {
+    const now = { ...v.rules, quorum_pct: String(v.quorum_pct), notice_days: String(v.rules.notice_days) };
+    const tick = (key, text) =>
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          checked: now[key],
+          onchange: (e) => {
+            now[key] = e.target.checked;
+          },
+        }),
+        h("span", { text }),
+      );
+    const number = (key, text, min, max) =>
+      h(
+        "label",
+        { class: "f" },
+        text,
+        h("input", {
+          id: "cl_" + key,
+          type: "number",
+          min,
+          max,
+          value: now[key],
+          oninput: (e) => {
+            now[key] = e.target.value;
+          },
+        }),
+      );
+    const close = modal([
+      h("h3", { text: "Who can vote" }),
+      h("p", { class: "muted", text: "A voter always needs current dues. Lists you already saved don't change." }),
+      tick("needs_usawp", "Needs a valid USA Water Polo membership"),
+      tick("needs_code", "Needs to have accepted the current code of conduct"),
+      tick("paused_counts", "Members with a paused membership can vote"),
+      tick("comp_counts", "Members with a Complimentary membership can vote"),
+      number("quorum_pct", "Quorum (% of voting members)", 1, 100),
+      number("notice_days", "Notice before a meeting (days)", 0, 90),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", {
+          class: "btn primary",
+          text: "Save",
+          onclick: () =>
+            act(async () => {
+              const quorum = now.quorum_pct === "" ? NaN : +now.quorum_pct;
+              const notice = now.notice_days === "" ? NaN : +now.notice_days;
+              if (!Number.isInteger(quorum) || quorum < 1 || quorum > 100) {
+                throw fieldError("Enter a quorum from 1% to 100%.", "cl_quorum_pct");
+              }
+              if (!Number.isInteger(notice) || notice < 0 || notice > 90) {
+                throw fieldError("Enter 0 to 90 days of notice.", "cl_notice_days");
+              }
+              await q(
+                sb.from("settings").update({
+                  voting_needs_usawp: now.needs_usawp,
+                  voting_needs_code: now.needs_code,
+                  voting_paused_counts: now.paused_counts,
+                  voting_comp_counts: now.comp_counts,
+                  voting_quorum_pct: quorum,
+                  voting_notice_days: notice,
+                }).eq("id", 1),
+              );
+              close();
+            }, "Voting rules saved."),
+        }),
+      ),
+    ]);
+  }
+
+  function saveListForm(v) {
+    const now = { meeting: "Annual meeting", held_on: "", note: "" };
+    const notice = h("p", { class: "muted" });
+    const input = (text, key, attrs) =>
+      h(
+        "label",
+        { class: "f" },
+        text,
+        h("input", {
+          id: "cl_" + key,
+          value: now[key],
+          oninput: (e) => {
+            now[key] = e.target.value;
+            draw();
+          },
+          ...attrs,
+        }),
+      );
+    const draw = () => {
+      const by = now.held_on && new Date(Date.parse(now.held_on + "T12:00:00Z") - v.rules.notice_days * 864e5);
+      notice.textContent = by && v.rules.notice_days
+        ? "Tell members about this meeting by " + day(by.toISOString().slice(0, 10)) + "."
+        : "";
+    };
+    const close = modal([
+      h("h3", { text: "Save the voting list" }),
+      h("p", {
+        text: "This keeps who can vote today: " + plural(v.voters, "voter") + ", with " + v.quorum +
+          " needed for a quorum. It doesn't change when memberships do.",
+      }),
+      input("Meeting", "meeting", { maxLength: 80 }),
+      input("Day of the meeting", "held_on", { type: "date", min: v.as_of }),
+      notice,
+      input("Note, such as proxies (optional)", "note", { maxLength: 500 }),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", { class: "btn ghost", text: "Close", onclick: () => close() }),
+        h("button", {
+          class: "btn primary",
+          text: "Save list",
+          onclick: () =>
+            act(async () => {
+              await rpc("coach_save_voting_list", {
+                p_meeting: now.meeting,
+                p_held_on: now.held_on || null,
+                p_note: now.note,
+              });
+              close();
+            }, "Voting list saved."),
+        }),
+      ),
+    ]);
+  }
+
+  const downloadList = (l) =>
+    downloadCsv(
+      "tsunami-voting-list-" + l.held_on + ".csv",
+      ["Name", "Membership class", "Voting standing", "Missing"],
+      l.members.map((m) => [
+        m.name,
+        m.membership + (m.paused ? " (paused)" : ""),
+        m.can_vote ? "Can vote" : "Can't vote",
+        m.missing.map((x) => MISSING[x]).join(", "),
+      ]),
+    );
+
+  function savedLists(lists) {
+    return [
+      h("h3", { text: "Saved voting lists" }),
+      h(
+        "div",
+        { class: "list" },
+        lists.map((l) => {
+          const title = l.meeting + ", " + day(l.held_on);
+          return h(
+            "div",
+            { class: "li" },
+            h(
+              "div",
+              {},
+              h("b", { text: title }),
+              h("small", {
+                text: [
+                  plural(l.voters, "voter"),
+                  l.quorum + " needed for a quorum (" + l.quorum_pct + "%)",
+                  "saved " + shortDate(l.saved_at) + (l.saved_by ? " by " + l.saved_by : ""),
+                  l.rules.notice_days ? "notice due " + day(l.notice_by) : "",
+                  l.note,
+                ].filter(Boolean).join(" · "),
+              }),
+            ),
+            h(
+              "div",
+              { class: "row" },
+              h("button", {
+                class: "btn sm",
+                text: "Download",
+                "aria-label": "Download the voting list for " + title,
+                onclick: () =>
+                  act(() => rpc("coach_log_voting_list_download", { p_id: l.id }).then(() => downloadList(l))),
+              }),
+              h("button", {
+                class: "btn sm ghost",
+                text: "Remove",
+                "aria-label": "Remove the voting list for " + title,
+                onclick: async () => {
+                  const sure = "The saved list for " + title + " is deleted. You can't get it back.";
+                  if (!await ask("Remove this voting list?", sure, "Remove", true)) return;
+                  act(() => rpc("coach_remove_voting_list", { p_id: l.id }), "Voting list removed.");
+                },
+              }),
+            ),
+          );
+        }),
+      ),
+    ];
+  }
+
+  function votingPanel(v, lists) {
     const groups = { can: v.members.filter((m) => m.can_vote), not: v.members.filter((m) => !m.can_vote) };
     return h(
       "section",
       { class: "panel", id: "voting" },
       h("h2", { text: "Voting members" }),
       explain(
-        "Members who can vote at the annual meeting.",
-        "Voting members have current dues, a valid USA Water Polo membership, and the current code of conduct. This follows section 2.1 of the bylaws. Paid and Complimentary memberships both count as dues, and so does a paused one. The quorum for the annual meeting is " +
-          v.quorum_pct +
-          "% of voting members, rounded up. The register lists everyone with current dues: name, postal address, membership class, and voting standing (section 11.2).",
+        "Members who can vote at a club meeting.",
+        rulesText(v) +
+          " You can change these rules here. The register lists name, postal address, membership class and voting status for everyone with current dues (bylaws, section 11.2). The vote itself happens outside the app.",
       ),
       h("div", { class: "kv" }, h("span", { text: "Can vote today" }), h("b", { text: v.voters })),
       h("div", { class: "kv" }, h("span", { text: "Needed for a quorum" }), h("b", { text: v.quorum })),
@@ -125,12 +341,15 @@ export function createCoachClub({ act, ask, modal, render }) {
       h(
         "div",
         { class: "row end" },
+        h("button", { class: "btn ghost", text: "Change who can vote", onclick: () => rulesForm(v) }),
         h("button", {
           class: "btn",
           text: "Download member register (CSV)",
           onclick: () => act(() => logExport("member_register").then(() => register(v))),
         }),
+        h("button", { class: "btn", text: "Save list for a meeting", onclick: () => saveListForm(v) }),
       ),
+      lists.length ? savedLists(lists) : null,
     );
   }
 
@@ -278,13 +497,13 @@ export function createCoachClub({ act, ask, modal, render }) {
   return {
     view(data) {
       if (!data) return [loading("Loading club records…")];
-      const { voting, deadlines, staff } = data;
+      const { voting, lists, deadlines, staff } = data;
       if (!voting && !deadlines) {
         return [h("div", { class: "empty", text: "Club records are off. Turn them on in Setup, under Features." })];
       }
       return [
         deadlines ? deadlinesPanel(deadlines, staff) : null,
-        voting ? votingPanel(voting) : null,
+        voting ? votingPanel(voting, lists) : null,
       ].filter(Boolean);
     },
   };
