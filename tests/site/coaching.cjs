@@ -306,12 +306,15 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   );
   await marks.getByRole("button", { name: "Set", exact: true }).click();
   await t.p.waitForFunction(() => !window.__FIXTURES.staffRoster[0].plays_set);
-  ok(
-    /Signed up:\s*A 6\s*B 6\s*Set 2\s*Hole D 2\s*Lefty 2/.test(await t.p.locator("#ci-mix").innerText()),
-    "check-in: shows the mix of cohorts and positions to plan teams with",
-  );
   await t.p.getByRole("tab", { name: "Teams" }).click();
-  await t.p.getByRole("group", { name: "Number of teams" }).getByRole("button", { name: "2" }).click();
+  ok(
+    /^Signed up:\s*Set 2\s*Hole D 2\s*Lefty 2$/.test((await t.p.locator("#ci-mix").innerText()).trim()),
+    "check-in: Teams shows the mix of positions to plan with, and no levels",
+  );
+  await t.p.getByRole("group", { name: "Number of teams" }).getByRole(
+    "button",
+    { name: "2" },
+  ).click();
   let even = true;
   for (let round = 0; round < 4; round++) {
     await t.p.getByRole("button", { name: round ? "New teams" : "Auto-balance" }).click();

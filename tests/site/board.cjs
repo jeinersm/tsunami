@@ -62,7 +62,7 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
 
   // 2. A new player sees the faces on Practices, and opens the page from there.
   t = await page(browser, base, fx(fixtures));
-  const faces = t.p.locator('#intro a[href="#board"]');
+  const faces = t.p.locator('#app a[href="#board"]');
   await faces.locator('img[src*="jpeg"]').waitFor();
   ok(
     /Robin Sasha Quinn/.test(await flat(faces.locator("ul"))),
@@ -83,15 +83,15 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   );
   await done(t);
 
-  // 3. Not new any more: no faces, and the link is in the menu.
+  // 3. Not new any more: no faces, and the link is on Team.
   t = await page(
     browser,
     base,
     fx(fixtures, { hist: { totals: { came: 9 } }, board: { new_here: false, members: seats() } }),
   );
   await t.p.locator("#p-p-open").waitFor();
-  await t.p.locator(".mebtn").click();
-  await t.p.locator("#account-menu").getByRole("link", { name: "Meet the board" }).click();
+  await t.p.locator(".primary-nav").getByRole("link", { name: "Team" }).click();
+  await t.p.getByRole("link", { name: /^Meet the board/ }).click();
   await cardsOn(t).first().waitFor();
   await t.p.goto(base + "/#practices");
   await t.p.locator("#p-p-open").waitFor();

@@ -57,7 +57,7 @@ const srv = http.createServer((req, res) => {
           const me = document.querySelector("#me");
           me.insertAdjacentHTML(
             "beforeend",
-            '<div class="menu open"><a href="#practices">Practices</a><a href="#account">Account and receipts</a>' +
+            '<div class="menu open"><a href="#practices">Practices</a><a href="#account">Account</a>' +
               '<a href="#coach">Club tools</a></div>',
           );
           const links = [...me.querySelectorAll(".menu a")];

@@ -59,6 +59,10 @@ export const S = {
   counts: {},
   mine: {},
   myHistory: [],
+  allPractices: false, // a new player asked for the whole list, not only the first few
+  openCards: {}, // practices opened from their row to the full card (rowCard)
+  came: null, // how many practices they have been to, once something has asked (readIntro, today-card.js)
+  team: null, // what the Team page shows (team.js)
   allNeeds: false, // every row of the "needs you" area, not only the first few
   justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
@@ -82,6 +86,7 @@ export const S = {
   profiles: {},
   nextClubEvent: null,
   intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
+  toConfirm: null, // practices where someone who didn't check in may have come (staff_attendance_to_confirm)
   splish: null, // the club event with "Splish" in its name
   seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)
@@ -152,6 +157,13 @@ export const featureOn = (key, settings = S.settings) => settings?.features?.[ke
 // "contact the board", linked to the form that reaches it when the form is on.
 export const contactBoard = () =>
   featureOn("member_feedback") ? h("a", { href: "#feedback", text: "contact the board" }) : "contact the board";
+// The way back from a page Team opens. Some of them open without signing in, and Team doesn't.
+export const backToTeam = () =>
+  h("a", {
+    href: S.session ? "#team" : "#practices",
+    class: "link",
+    text: S.session ? "← Team" : "← Practices",
+  });
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),

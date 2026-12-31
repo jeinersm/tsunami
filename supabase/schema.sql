@@ -17847,6 +17847,28 @@ CREATE FUNCTION public.spots_taken(p_practice uuid, p_role text) RETURNS integer
 $$;
 
 --
+-- Name: staff_attendance_to_confirm(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_attendance_to_confirm() RETURNS TABLE(practice_id uuid, starts_at timestamp with time zone, missing integer, remind boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  return query
+    select p.id, p.starts_at, count(*)::integer,
+      public.is_admin() or coalesce(p.lead_user_id = auth.uid(), false)
+    from public.practices p join public.signups s on s.practice_id = p.id
+    where p.ends_at <= now() and p.ends_at > now() - interval '7 days' and not p.cancelled and p.kind <> 'event'
+      and s.status = 'confirmed' and s.checked_in_at is null and not s.no_show
+      and not exists (select 1 from public.attendance_checks a where a.practice_id = p.id)
+    group by p.id
+    order by p.starts_at desc;
+end;
+$$;
+
+--
 -- Name: staff_check_in(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -17894,6 +17916,29 @@ begin
     on conflict (practice_id) do nothing;
   select code into c from public.checkin_codes where practice_id = p_practice;
   return c;
+end;
+$$;
+
+--
+-- Name: staff_confirm_attendance(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_confirm_attendance(p_practice uuid, p_no_shows uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare pr public.practices;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  select * into pr from public.practices where id = p_practice for share;
+  if not found then raise exception 'Practice not found.'; end if;
+  if pr.cancelled then raise exception 'This was canceled.'; end if;
+  if pr.ends_at > now() then raise exception 'You can confirm who came once practice ends.'; end if;
+  update public.signups s set no_show = s.id = any (coalesce(p_no_shows, '{}'))
+    where s.practice_id = pr.id and s.status = 'confirmed' and s.checked_in_at is null
+      and s.no_show <> (s.id = any (coalesce(p_no_shows, '{}')));
+  insert into public.attendance_checks (practice_id) values (pr.id) on conflict on constraint attendance_checks_pkey
+    do update set confirmed_at = now();
 end;
 $$;
 
@@ -21941,6 +21986,21 @@ CREATE TABLE public.app_health (
 COMMENT ON TABLE public.app_health IS 'What check_app_health looks at: bad checks in a row, and since when admins have been told it is down.';
 
 --
+-- Name: attendance_checks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.attendance_checks (
+    practice_id uuid NOT NULL,
+    confirmed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE attendance_checks; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.attendance_checks IS 'Practices where someone has confirmed who came and who was a no-show.';
+
+--
 -- Name: award_notes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -24596,6 +24656,13 @@ ALTER TABLE ONLY public.app_errors
 
 ALTER TABLE ONLY public.app_health
     ADD CONSTRAINT app_health_pkey PRIMARY KEY (name);
+
+--
+-- Name: attendance_checks attendance_checks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_checks
+    ADD CONSTRAINT attendance_checks_pkey PRIMARY KEY (practice_id);
 
 --
 -- Name: award_notes award_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -27294,6 +27361,13 @@ ALTER TABLE ONLY public.agreements
     ADD CONSTRAINT agreements_published_by_fkey FOREIGN KEY (published_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: attendance_checks attendance_checks_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attendance_checks
+    ADD CONSTRAINT attendance_checks_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
 -- Name: award_notes award_notes_author_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28435,6 +28509,12 @@ ALTER TABLE public.app_errors ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.app_health ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: attendance_checks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.attendance_checks ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: award_notes; Type: ROW SECURITY; Schema: public; Owner: -
@@ -34171,6 +34251,14 @@ REVOKE ALL ON FUNCTION public.spots_taken(p_practice uuid, p_role text) FROM PUB
 GRANT ALL ON FUNCTION public.spots_taken(p_practice uuid, p_role text) TO service_role;
 
 --
+-- Name: FUNCTION staff_attendance_to_confirm(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_attendance_to_confirm() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_attendance_to_confirm() TO service_role;
+GRANT ALL ON FUNCTION public.staff_attendance_to_confirm() TO authenticated;
+
+--
 -- Name: FUNCTION staff_check_in(p_signup uuid, p_here boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -34185,6 +34273,14 @@ GRANT ALL ON FUNCTION public.staff_check_in(p_signup uuid, p_here boolean) TO au
 REVOKE ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO service_role;
 GRANT ALL ON FUNCTION public.staff_checkin_code(p_practice uuid) TO authenticated;
+
+--
+-- Name: FUNCTION staff_confirm_attendance(p_practice uuid, p_no_shows uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_confirm_attendance(p_practice uuid, p_no_shows uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_confirm_attendance(p_practice uuid, p_no_shows uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.staff_confirm_attendance(p_practice uuid, p_no_shows uuid[]) TO authenticated;
 
 --
 -- Name: FUNCTION staff_end_superlatives(); Type: ACL; Schema: public; Owner: -
@@ -35162,6 +35258,12 @@ GRANT ALL ON SEQUENCE public.app_errors_id_seq TO service_role;
 --
 
 GRANT ALL ON TABLE public.app_health TO service_role;
+
+--
+-- Name: TABLE attendance_checks; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.attendance_checks TO service_role;
 
 --
 -- Name: TABLE award_notes; Type: ACL; Schema: public; Owner: -

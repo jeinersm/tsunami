@@ -5,7 +5,7 @@
 import { isEvent, label, named, readPractices, S } from "./app-state.js?v=__BUILD__";
 import { pickToday, styled, todayPoster } from "./home-today.js?v=__BUILD__";
 import { read, today } from "./home-log.js?v=__BUILD__";
-import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
+import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h, pacificDate } from "./view-helpers.js?v=__BUILD__";
 export { styled };
 
@@ -30,8 +30,26 @@ function poolDays(practices, signups) {
     yesterday: mine.some((p) => !isEvent(p) && on(p) === pacificDate(now - 864e5)),
   };
 }
+/** Nobody signed in, or someone who hasn't been to a practice yet (S.came is what my_history counts, TeamUp included). */
+export const isNew = () => !S.session || S.came === 0;
+const guide = () =>
+  h(
+    "section",
+    { class: "panel start-here" },
+    h("div", { class: "eyebrow", text: "Start here" }),
+    h("h3", { text: "Your first practice" }),
+    h("p", { text: "What to bring, what happens, and who to look for." }),
+    h("a", { class: "btn primary", href: "#new-player", text: "Open the new player guide" }),
+  );
 /** @param {Element} slot @param {ReturnType<typeof poolDays>} pool */
 function draw(slot, pool) {
+  if (isNew() && !pool.ahead) {
+    if (slot instanceof HTMLElement && slot.dataset.pick !== "guide") {
+      slot.dataset.pick = "guide";
+      fill(slot, guide());
+    }
+    return slot;
+  }
   const pick = pickToday(today(), read(S.session?.user.id), { pool, program: true });
   const key = JSON.stringify(pick);
   if (slot instanceof HTMLElement && slot.dataset.pick !== key) {
@@ -48,6 +66,7 @@ export async function checkToday() {
   let practices = S.practices, signups = S.myHistory;
   if (uid && !practices.length) {
     try {
+      S.came ??= (await rpc("my_history").catch(() => null))?.totals?.came ?? null;
       practices = await readPractices();
       const ids = practices.map((p) => p.id);
       signups = ids.length ? await q(sb.from("signups").select("*").eq("user_id", uid).in("practice_id", ids)) : [];

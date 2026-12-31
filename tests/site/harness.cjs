@@ -78,6 +78,9 @@ function serve(directory = SITE, port = 0) {
 
 async function openCoach(p, section) {
   const nav = p.getByRole("navigation", { name: "Club tools" });
+  await nav.waitFor();
+  const closed = nav.locator("details:not([open]) > summary");
+  if (await closed.count()) await closed.click();
   await nav.getByRole("link", { name: section, exact: true }).click();
 }
 async function openSetup(p, section) {
@@ -95,6 +98,23 @@ async function openRow(p, name) {
 }
 
 // ---- browser ----
+function openEverything() {
+  const seen = new WeakSet();
+  const open = () => {
+    const rows = "#app article > button[aria-expanded=false], .next-card .acts button[aria-expanded=false], " +
+      "#app [data-k=all-practices], #app .account-rows > details:not([open])";
+    for (const el of document.querySelectorAll(rows)) {
+      if (seen.has(el) || !el.isConnected) continue;
+      seen.add(el);
+      if (el.localName === "details") el.open = true;
+      else el.click();
+    }
+  };
+  new MutationObserver(open).observe(document, {
+    childList: true,
+    subtree: true,
+  });
+}
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   const ctx = await browser.newContext({
     ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
@@ -113,6 +133,9 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     await p.addInitScript(watchShifts);
     await p.addInitScript(longAnswers);
   }
+  // Practices are rows and the Account page is a list until tapped. Most scenarios are about what's inside, so this taps
+  // each one as it appears. A scenario about the rows themselves passes { asRows: true } in its fixtures.
+  if (!fx?.asRows) await p.addInitScript(openEverything);
   const errors = [], mine = [];
   await p.exposeFunction("__record", (c) => {
     mine.push(c);

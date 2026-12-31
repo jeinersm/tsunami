@@ -2,7 +2,7 @@
 // The award jar (#award-jar): players write down things that deserve an award all year. Admins can read the notes at any
 // time, and coaches in December and January, to choose the season superlatives. An admin switches this on in Setup, Features
 // (20270105016000_award_jar.sql, 20270105019000_award_jar_history.sql).
-import { ask, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";
+import { ask, backToTeam, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -130,7 +130,7 @@ function form(act) {
 
 export function awardJarPage(feed, act) {
   const top = [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    backToTeam(),
     h("h2", { class: "page-title", text: "Award jar" }),
   ];
   const empty = (text) => h("div", { class: "empty", text });

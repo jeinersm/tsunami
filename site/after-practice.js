@@ -110,11 +110,16 @@ function placeRow(p, plan, act) {
   );
 }
 
-// Returns what draws the places on a practice's card.
+// Returns what draws the places on a practice's card, or with `row`, one line for its row in the list.
 export async function readAfterPractice(act) {
   const all = await rpc("after_practice_feed");
-  return (p) => {
+  return (p, row = false) => {
     const plans = all[p.id] || [];
+    if (row) {
+      return plans.length
+        ? h("small", { text: "After practice: " + (plans.length > 1 ? plans.length + " places" : plans[0].place) })
+        : null;
+    }
     // From the day before, so the schedule isn't full of links.
     const soon = S.now > p.start - 24 * HOUR && S.now < p.end + 4 * HOUR;
     const going = isStaff() || S.mine[p.id]?.status === "confirmed";

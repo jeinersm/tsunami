@@ -1,6 +1,6 @@
 // @ts-check
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
-import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
+import { createAccountDetails } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
 import { APP_NAME, ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
@@ -618,68 +618,132 @@ export function createAccount({
           }),
         ),
       ),
-      h(
-        "div",
-        { class: "row end" },
-        h("button", { class: "btn ghost", text: "Sign out", onclick: () => signOutHere("global") }),
-      ),
     );
   }
-  function accountJumpBar() {
-    const items = [
-      ["details", "Profile"],
-      ["membership", "Membership"],
-      ["history", "History"],
-      ["sign-in", "Sign-in & data"],
-    ];
+  // The page is a list of rows, each saying where things stand. Tapping one opens its sections in place. One that needs
+  // something starts open.
+  /** @param {string} key @param {string} name @param {any[]} body @param {{ status?: any, tone?: string, open?: any }} [more] */
+  function row(
+    key,
+    name,
+    body,
+    { status = null, tone = "", open = false } = {},
+  ) {
+    const inside = body.filter(Boolean);
+    if (!inside.length) return null;
     return h(
-      "nav",
-      { class: "jump-bar", "aria-label": "Account sections" },
-      items.map(([id, text]) =>
-        h("button", {
-          type: "button",
-          class: "jump-pill",
-          text,
-          onclick: () => {
-            document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-            focusOn(id);
-          },
-        })
+      "details",
+      { class: "fold", "data-k": "account:" + key, open: !!open },
+      h(
+        "summary",
+        {},
+        h("span", { text: name }),
+        status ? h("span", { class: tone ? "chip " + tone : "muted", text: status }) : null,
       ),
+      h("div", { class: "fold-body" }, inside),
     );
   }
+  const group = (name, rows) => {
+    const shown = rows.filter(Boolean);
+    return shown.length
+      ? [
+        h("h3", { class: "eyebrow", text: name }),
+        h("section", { class: "account-rows", "aria-label": name }, shown),
+      ]
+      : [];
+  };
+  const shortDay = (at) => F(ms(at), { month: "short", day: "numeric" });
   function accountView(context, data) {
     const { me, now, teamupLinked, agreements, accepted, admin, mustAgree } = context;
     const { hist, payments, credit, pack } = data;
+    const confirmed = me?.profile_confirmed_at;
+    const toAgree = agreements.filter((a) => mustAgree(a) && !accepted[a.id]).length;
+    const plan = context.membership?.active ? context.membership.tier || "Active" : null;
+    const came = hist?.totals?.came;
     return [
-      h("a", { href: "#practices", class: "link", text: "← Practices" }),
-      accountJumpBar(),
+      h("h2", { class: "page-title", text: "Account" }),
       usawStatusNotice(me),
       usawChoiceCard(me),
-      detailsPanel(me, now, teamupLinked),
-      data.picturePanel?.(me, act, !!context.boardCard) || null,
-      capNumbersPanel(me),
-      data.positionsPanel?.(act) || null,
-      pronounsPanel(me),
-      dragNamePanel(me),
-      context.boardCard,
-      agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails, mustAgree),
-      membershipPanel(context, data),
-      data.chat?.() || null,
-      creditPanel(credit),
-      packPanel(pack, credit),
-      alertsPanel(),
-      reminderPanel(),
-      newsPanel(act),
-      calendarPanel(data.calendarLink),
-      cardChargePanel(me, agreements.some((a) => a.kind === "payment" && mustAgree(a))),
-      seasonPanel(context.season),
-      context.checkIns ? checkInsPanel(me) : null,
-      ...context.extras,
-      practiceHistoryPanel(hist),
-      historyPanel(hist, payments),
-      signInPanel(context),
-      dataPanel(me, admin, context.safety),
+      ...group("You", [
+        row("details", "Your details", [detailsPanel(me, now, teamupLinked)], {
+          status: confirmed ? "Confirmed " + shortDay(confirmed) : "To do",
+          tone: confirmed ? "" : "warn",
+          open: !confirmed || ui.editDetails,
+        }),
+        row("picture", "Picture, pronouns and drag name", [
+          data.picturePanel?.(me, act, !!context.boardCard),
+          pronounsPanel(me),
+          dragNamePanel(me),
+          context.boardCard,
+        ]),
+        row("caps", "Cap numbers and positions", [capNumbersPanel(me), data.positionsPanel?.(act)], {
+          status: me?.cap_numbers?.join(", "),
+        }),
+        row("agreements", "Agreements", [
+          agreementsPanel(
+            agreements,
+            accepted,
+            confirmed && !ui.editDetails,
+            mustAgree,
+          ),
+        ], {
+          status: toAgree ? toAgree + " to do" : "Agreed",
+          tone: toAgree ? "warn" : "",
+          open: toAgree,
+        }),
+      ]),
+      ...group("Money", [
+        row("membership", "Membership", [membershipPanel(context, data)], {
+          status: plan,
+        }),
+        row("credit", "Credit and bootcamp pack", [
+          creditPanel(credit),
+          packPanel(pack, credit),
+        ]),
+        row("payments", "Payments and receipts", [
+          historyPanel(hist, payments),
+        ]),
+        row("charges", "Paying when you didn't sign up", [
+          cardChargePanel(
+            me,
+            agreements.some((a) => a.kind === "payment" && mustAgree(a)),
+          ),
+        ]),
+      ]),
+      ...group("Practices", [
+        row("history", "Practice history", [
+          practiceHistoryPanel(hist),
+          seasonPanel(context.season),
+        ], {
+          status: came ? plural(came, "practice") : null,
+        }),
+        row("reminders", "Notifications, reminders and calendar", [
+          alertsPanel(),
+          reminderPanel(),
+          newsPanel(act),
+          calendarPanel(data.calendarLink),
+        ]),
+        row("more", "Check-ins, breaks and volunteering", [
+          context.checkIns ? checkInsPanel(me) : null,
+          ...context.extras,
+        ]),
+      ]),
+      ...group("Sign-in and data", [
+        row("chat", "Team WhatsApp", [data.chat?.()]),
+        row("sign-in", "Email and password", [signInPanel(context)]),
+        row("data", "Your data and help", [
+          dataPanel(me, admin, context.safety),
+        ]),
+      ]),
+      h(
+        "div",
+        { class: "row" },
+        h("button", {
+          class: "btn ghost",
+          text: "Sign out",
+          onclick: () => signOutHere("global"),
+        }),
+      ),
     ].filter(Boolean);
   }
   // Download what the app holds about you, or close your account (015_my_data.sql and the close-account

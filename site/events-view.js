@@ -2,15 +2,7 @@
 // Club events (#events): socials, trips, fundraisers, volunteering and meetings, with RSVPs. Fundraisers and volunteering
 // also have shifts to take (James, December 30, 2026: shifts aren't for socials or trips). Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
-import {
-  ask,
-  featureOn,
-  isStaff,
-  notificationHelpButton,
-  S,
-  sectionTitle,
-  whyNoNames,
-} from "./app-state.js?v=__BUILD__";
+import { ask, backToTeam, featureOn, isStaff, notificationHelpButton, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, range, tm } from "./view-helpers.js?v=__BUILD__";
@@ -304,8 +296,8 @@ function eventPanel(event, act, redraw) {
 
 export function eventsPage(events, act, redraw) {
   const top = [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
-    sectionTitle("Club events", "team"),
+    backToTeam(),
+    h("h2", { class: "page-title", text: "Club events" }),
   ];
   if (!events) return [...top, h("div", { class: "empty", text: "Club events aren't open right now." })];
   const draw = (e) => editor?.id === e.id ? editor.form : eventPanel(e, act, redraw);

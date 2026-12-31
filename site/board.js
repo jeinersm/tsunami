@@ -4,7 +4,7 @@
 // own card on Account (accountCard). Signed-in players only; the rules are in the database
 // (20270107030000_meet_the_board.sql, 20270107055000_board_invites.sql). An admin can add someone before they have an
 // account: m.waiting then holds their name and the email they'll join with, which connects the card. Loaded when opened.
-import { ask, featureOn, isAdmin, modal, S } from "./app-state.js?v=__BUILD__";
+import { ask, backToTeam, featureOn, isAdmin, modal, S } from "./app-state.js?v=__BUILD__";
 import { face, photoPicker, savePhoto, styled } from "./my-picture.js?v=__BUILD__";
 import { similarNote } from "./search-words.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
@@ -46,7 +46,7 @@ function card(m, all, act, heading = "h2") {
 export function boardPage(board, act) {
   const members = board?.members || [], on = featureOn("board_page");
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    backToTeam(),
     h("h1", { class: "page-title", id: "board", text: "Meet the board" }),
     board && !on
       ? h("div", {

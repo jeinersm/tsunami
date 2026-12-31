@@ -6,6 +6,7 @@ import {
   ask,
   build,
   cfg,
+  checkinOpen,
   copyText,
   featureOn,
   isAdmin,
@@ -27,6 +28,7 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import {
   claim,
+  isFirstRun,
   needsYou,
   paymentConfirming,
   quietBookingReminders,
@@ -41,14 +43,16 @@ import {
   card,
   laterRow,
   lostSpot,
+  nextCard,
   notOpenYet,
   priceLine,
   refundWaiting,
+  rowCard,
   shownHints,
 } from "./practice-card.js?v=__BUILD__";
 import { dismissClubAlert } from "./staff-view.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, getAppCtx, h, ms, pacificDate, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
+import { F, getAppCtx, h, ms, pacificDate, rowLinks, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -109,6 +113,22 @@ function rebook() {
   }
   return null;
 }
+// For the person who led a practice, and admins: someone who had a spot didn't check in, so were they there?
+const confirmRows = () =>
+  (S.toConfirm || []).filter((x) => x.remind && S.practices.some((p) => p.id === x.practice_id)).map((x) =>
+    h(
+      "div",
+      { class: "need again", "data-k": "confirm:" + x.practice_id },
+      h(
+        "div",
+        {},
+        h("b", { text: "Confirm who came on " + F(ms(x.starts_at), { weekday: "long" }) + "." }),
+        " ",
+        h("span", { text: (x.missing === 1 ? "1 person" : x.missing + " people") + " didn't check in." }),
+      ),
+      h("a", { class: "btn sm", href: "#checkin/" + x.practice_id, text: "Confirm" }),
+    )
+  );
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
@@ -343,21 +363,38 @@ export async function readClubEvents(settings) {
   };
 }
 
-function nextClubEventCard(seasonal) {
+// One line, so the practices stay near the top. Team has the rest.
+function nextClubEventRow(seasonal) {
   const event = S.nextClubEvent, start = ms(event?.starts_at);
   if (!event || !featureOn("club_events") || start <= S.now) return null;
   if (seasonal.some((c) => c.id === "splish-card") && event.starts_at === S.splish?.starts_at) return null;
   return h(
-    "section",
-    { class: "panel", id: "next-club-event", "aria-labelledby": "next-club-event-title" },
-    h("div", { class: "eyebrow", text: "Next club event" }),
-    h("h2", { id: "next-club-event-title", text: event.title }),
-    h("p", { text: F(start, { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(start) }),
-    event.place ? h("p", { text: event.place }) : null,
-    h("p", { class: "muted", text: event.count + " going" }),
-    h("a", { class: "btn sm", href: "#events", text: "View club events" }),
+    "div",
+    { class: "need again", id: "next-club-event" },
+    h(
+      "div",
+      {},
+      h("b", { text: event.title }),
+      " ",
+      h("span", {
+        text: "Club event, " + F(start, { weekday: "short", month: "short", day: "numeric" }) + ", " + tm(start) +
+          (event.place ? " at " + event.place : "") + (event.count ? ". " + event.count + " going." : "."),
+      }),
+    ),
+    h("a", { class: "btn sm", href: "#events", text: "See it", "aria-label": "See it: " + event.title }),
   );
 }
+
+const FIRST_FEW = 3;
+const welcome = () =>
+  h(
+    "section",
+    { class: "panel", id: "first-welcome" },
+    h("h2", { text: "Welcome to Tsunami" }),
+    h("p", {
+      text: "We're an LGBTQ+ water polo team, and we're glad you're here.",
+    }),
+  );
 
 export function practicesView() {
   shownHints.clear();
@@ -411,40 +448,120 @@ export function practicesView() {
     )
     : null;
   const seasonal = S.seasonal?.cards(openHundred) || [];
+  // Someone who has never booked: the practices come first, then what they need before getting in the water.
+  const fresh = !isStaffRole() && !S.teamupLinked && !S.myHistory.length && !Object.keys(S.mine).length &&
+    S.tab === "all" && !S.focus && (S.came === 0 || (!!S.me && !S.came && isFirstRun()));
+  const needs = needsYou();
   const out = [
     lock,
     movedNotice(),
     bookingWarning,
     ...statusBanners(),
-    ...(S.news?.() || []),
-    ...(S.lifecycle?.view() || []),
-    needsYou(),
-    S.intro?.(S.boardFaces) || null,
-    rebookRow(),
-    seasonRow(),
-    S.superlatives?.() || null,
-    ...seasonal,
-    nextClubEventCard(seasonal),
-    install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
+    ...(fresh ? [welcome()] : [
+      ...(S.news?.() || []),
+      ...(S.lifecycle?.view() || []),
+      ...confirmRows(),
+      needs,
+      rebookRow(),
+      seasonRow(),
+      S.superlatives?.() || null,
+      ...seasonal,
+      nextClubEventRow(seasonal),
+      install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
+    ]),
   ];
   // Under Mine, canceled ones come after what the player is signed up for.
   const lost = S.tab === "mine" && !isStaff() ? up.filter((p) => p.cancelled) : [];
   const list = S.tab === "all" ? up : up.filter((p) => mineOf(p) && !lost.includes(p));
-  const row = (p) => p.cancelled && !isStaff() ? canceledRow(p) : notOpenYet(p) ? laterRow(p) : card(p);
-  out.push(
-    S.tab === "all"
-      ? h("div", { class: "eyebrow lane" }, "Upcoming practices ", sectionName("practices"))
-      : h("div", { class: "eyebrow", text: "You're signed up for" }),
+  // The next practice they booked, or for staff the one check-in is open for, is a full card at the top. So is anything
+  // waiting for an answer. The rest are rows until tapped.
+  const next = list.find((p) =>
+    !p.cancelled && (S.mine[p.id]?.status === "confirmed" || (isStaff() && checkinOpen(p)))
   );
-  if (list.length) out.push(...list.map(row));
-  else {out.push(h(
-      "div",
-      { class: "empty" },
-      S.tab === "all"
-        ? (isAdmin() ? "No practices yet. Add one in Club tools." : "Nothing on the schedule. Go touch up your roots.")
-        : "Your dance card is empty. Pick a practice under All.",
-    ));}
-  if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));
+  if (S.focus) S.openCards[S.focus] = true;
+  const whole = (p) =>
+    S.openCards[p.id] || S.manage[p.id] || S.open[p.id] ||
+    S.mine[p.id]?.status === "pending" ||
+    !!S.invites[p.id] ||
+    (p === next && checkinOpen(p)) ||
+    (!!S.justIn && S.justIn.id === S.mine[p.id]?.id);
+  const row = (p) =>
+    p.cancelled && !isStaff()
+      ? canceledRow(p)
+      : notOpenYet(p)
+      ? laterRow(p)
+      : whole(p)
+      ? card(p)
+      : p === next
+      ? nextCard(p)
+      : rowCard(p);
+  if (fresh) {
+    const few = S.allPractices ? list : list.slice(0, FIRST_FEW);
+    out.push(
+      h("div", { class: "eyebrow lane" }, "Pick your first practice ", sectionName("practices")),
+      ...few.map(row),
+      list.length ? null : h("div", { class: "empty", text: "Nothing on the schedule yet. Check back soon." }),
+      list.length > few.length
+        ? h("button", {
+          class: "linkish",
+          "data-k": "all-practices",
+          text: "See all " + list.length + " practices",
+          onclick: () => {
+            S.allPractices = true;
+            render();
+          },
+        })
+        : null,
+      ...rowLinks("Before you come", [
+        { href: "#new-player", title: "What happens at a first practice", desc: "What to bring, and who to look for" },
+        featureOn("board_page") && {
+          href: "#board",
+          title: "Meet the board",
+          desc: "Say hi to them at practice",
+          more: S.boardFaces?.(),
+        },
+        { href: "#intro", title: "What else you can do here", desc: "Training, tournaments and socials" },
+      ]),
+      needs,
+      install,
+      ...(S.news?.() || []),
+      ...(S.lifecycle?.view() || []),
+      ...seasonal,
+      nextClubEventRow(seasonal),
+    );
+  } else {
+    const rest = list.filter((p) => p !== next);
+    if (next) {
+      out.push(
+        h("div", {
+          class: "eyebrow",
+          text: S.mine[next.id]?.status === "confirmed" ? "Your next practice" : "Check-in is open",
+        }),
+        row(next),
+      );
+    }
+    if (rest.length || !next) {
+      out.push(
+        S.tab === "all"
+          ? h("div", { class: "eyebrow lane" }, "Upcoming practices ", sectionName("practices"))
+          : h("div", { class: "eyebrow", text: next ? "Also signed up for" : "You're signed up for" }),
+      );
+    }
+    if (rest.length) out.push(...rest.map(row));
+    else if (!next) {
+      out.push(h(
+        "div",
+        { class: "empty" },
+        S.tab === "all"
+          ? (isAdmin()
+            ? "No practices yet. Add one in Club tools."
+            : "Nothing on the schedule. Go touch up your roots.")
+          : "Your dance card is empty. Pick a practice under All.",
+      ));
+    }
+    if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));
+    out.push(S.intro?.(S.boardFaces) || null);
+  }
   // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
   const late = past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
   if (S.tab === "all" && late.length) {
@@ -455,7 +572,7 @@ export function practicesView() {
   const pl = S.tab === "all" ? rest.slice(0, isStaff() ? rest.length : 3) : rest.filter(mineOf);
   if (pl.length) {
     out.push(h("div", { class: "eyebrow", text: "Past" }));
-    out.push(...pl.map((p) => p.cancelled ? row(p) : card(p)));
+    out.push(...pl.map(row));
   }
   return out;
 }

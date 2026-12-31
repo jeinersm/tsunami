@@ -128,18 +128,18 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   color. Tap the circle beside a name to check them in. **Big screen** shows the teams in large type to hold up on deck.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
-- **Season superlatives** (account menu; off until an admin turns them on): start a vote, change the last day, end it early,
+- **Season superlatives** (under Team; off until an admin turns them on): start a vote, change the last day, end it early,
   look over the winners and share the ones you choose.
-- **Meet the board** (account menu; off until an admin turns it on): add board members, set their role and order, and add a
+- **Meet the board** (under Team; off until an admin turns it on): add board members, set their role and order, and add a
   photo, pronouns and email for anyone who agreed. Each person on the page can also fill in their own card.
   Someone who hasn't joined yet can have a card too: enter the email they'll join with, and it connects by itself.
 - **Player photos** (Members, then a player's page; admins): **Remove photo** takes down a photo. Their avatar stays.
-- **Award jar** (account menu; off until an admin turns it on): read the notes players wrote during the year.
+- **Award jar** (under Team; off until an admin turns it on): read the notes players wrote during the year.
   Notes from past years are kept, and admins can look back at them.
   Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.
 - **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
   people tap **I'm in** on the one they want. Coaches can change or remove any place.
-- **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
+- **Club events** (under Team; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link. Members say they're going and bring one guest. Fundraisers and
   volunteering events can also have shifts to take. A trip can have a last day, and an event with "ski" in its name
   shows this week's ski class from Train at home.
@@ -184,7 +184,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
 
-**Questions and concerns** (off until an admin turns it on). Members write to the board from the account menu, with or without their name. Admins read the
+**Questions and concerns** (off until an admin turns it on). Members write to the board from Team, with or without their name. Admins read the
 messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
 discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
 

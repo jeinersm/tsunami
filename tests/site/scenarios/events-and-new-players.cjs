@@ -226,6 +226,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
     browser,
     base,
     fixtures({
+      asRows: true,
       prices: { "p-open": { via: "stripe", amount: 1500, problem: coc } },
       tables: {
         profiles: [{
@@ -254,9 +255,10 @@ async function testEventsAndNewPlayers({ browser, base }) {
     "a new player sees every step on one card, the next one as the main button, and no rows repeating them",
   );
   const newCard = t.p.locator("#p-p-open");
+  await newCard.locator("> button").click();
   ok(
     await newCard.getByText(
-      "Finish setting up your account on your Account page first (the steps are listed at the top).",
+      "Finish setting up your account on your Account page first (the steps are on this page).",
     ).isVisible() &&
       !(await newCard.getByText(coc).count()) &&
       await newCard.getByRole("link", { name: "Open Account" }).isVisible(),

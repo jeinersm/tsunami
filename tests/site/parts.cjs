@@ -15,6 +15,8 @@ const SCENARIOS = {
   "events-and-new-players": 20,
   "training": 75,
   "club": 100,
+  "look-and-flow": 20,
+  navigation: 12,
   "members": 10,
   "payments": 30,
   "setup": 30,

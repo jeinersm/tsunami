@@ -56,12 +56,11 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await done(t);
 
   t = await page(browser, base, withOn(fixtures({ clubEvents: coming }), "club_events"), "#practices");
-  const next = t.p.getByRole("region", { name: "Club picnic" });
+  const next = t.p.locator("#next-club-event", { hasText: "Club picnic" });
   await next.waitFor();
   ok(
-    await next.getByText("3 going", { exact: true }).isVisible() &&
-      await next.getByText("Dolores Park", { exact: true }).isVisible() &&
-      await next.getByRole("link", { name: "View club events" }).getAttribute("href") === "#events" &&
+    /at Dolores Park\. 3 going\./.test(await flat(next)) &&
+      await next.getByRole("link", { name: "See it: Club picnic" }).getAttribute("href") === "#events" &&
       !(await t.p.getByText("Restricted roster entry +1").count()) &&
       !(await t.p.getByRole("heading", { name: /Past event|Canceled event|Later event/ }).count()),
     "next club event: Practices shows the first upcoming event and its count without roster names",
