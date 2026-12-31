@@ -54,7 +54,7 @@ select pg_temp.chk('board page: someone on the board changes their own card',
   pg_temp.card(:'MB_PRES') ->> 'pronouns' = 'they/them' and pg_temp.card(:'MB_PRES') -> 'email' = 'null'
     and pg_temp.card(:'MB_PRES') ->> 'photo_at' is not null and public.board_photo(:'MB_PRES') = :'MB_JPEG');
 select pg_temp.chk('board page: their data download has it',
-  public.my_data() -> 'board_page' ->> 'photo' = 'data:image/jpeg;base64,' || :'MB_JPEG');
+  public.my_data() ->> 'photo' = 'data:image/jpeg;base64,' || :'MB_JPEG');
 select pg_temp.fails('board page: but not another card',
   format('select public.save_board_card(%L, null, false, true)', :'MB_TREAS'), 'only change your own');
 select pg_temp.fails('board page: or another photo',
@@ -117,10 +117,12 @@ select pg_temp.as_user(:'MB_ADMIN');
 select public.admin_remove_board_member(:'MB_PRES');
 select pg_temp.chk('board page: taking someone off deletes their photo',
   public.board_photo(:'MB_PRES') is null
-    and not exists (select 1 from public.board_members where user_id = :'MB_PRES'));
+    and not exists (select 1 from public.board_members where user_id = :'MB_PRES')
+    and not exists (select 1 from public.profile_photos where user_id = :'MB_PRES'));
 update public.profiles set closed_at = now() where id = :'MB_TREAS';
 select pg_temp.chk('board page: so does closing an account',
-  not exists (select 1 from public.board_members where user_id = :'MB_TREAS'));
+  not exists (select 1 from public.board_members where user_id = :'MB_TREAS')
+    and not exists (select 1 from public.profile_photos where user_id = :'MB_TREAS'));
 select pg_temp.chk('board page: the activity log says who was added and removed',
   (select count(*) from public.activity_log where action = 'board_page' and actor = :'MB_ADMIN') = 3);
 select pg_temp.as_user('');

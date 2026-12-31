@@ -65,6 +65,7 @@ erDiagram
   public__practice_plans
   public__practice_plays
   public__practices
+  public__profile_photos
   public__profiles
   public__push_outbox
   public__push_subscriptions
@@ -208,6 +209,8 @@ erDiagram
   public__practices ||--o{ practice_scheduling__pool_closure_checklists : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
+  public__profiles |o--o{ public__profile_photos : "added_by"
+  public__profiles ||--o{ public__profile_photos : "user_id"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"
   public__tiers |o--o{ public__profiles : "tier_id"
   public__practices |o--o{ public__push_outbox : "practice_id"

@@ -194,8 +194,9 @@ Migration from TeamUp
   member's name, as on rosters, and role. The photo, pronouns and email show only if that person chose to, or an admin
   confirms that they agreed (`check_board_card`). Pronouns come from their details, so a change there shows at once. While
   the switch is off, only admins and the people on the page see it. Blocked players and signed-out visitors never do.
-  - The photo is in `board_members`, not in a storage bucket, so it has no web address. Taking someone off the page or
+  - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. Taking someone off the page or
     closing their account deletes it in the same step. The encrypted nightly backups keep a copy for up to 90 days.
+  - Someone on the board also sees and edits their own card on their Account page.
   - Players who have been to fewer than five practices also see the board's faces on Practices.
   - The page doesn't give anyone access: roles in the app are set under Members.
 - **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,

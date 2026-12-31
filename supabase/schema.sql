@@ -897,6 +897,7 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   delete from public.board_members b where b.user_id = p_user;
   if found then
+    delete from public.profile_photos f where f.user_id = p_user;
     perform public.log_action(auth.uid(), 'board_page', p_user, null,
       public.person_name(p_user) || ' removed from Meet the board');
   end if;
@@ -1644,13 +1645,15 @@ begin
     'new_here', been < 5,
     'members', coalesce((
       select jsonb_agg(jsonb_build_object('id', b.user_id, 'name', public.feedback_name(b.user_id), 'role', b.role,
-        'email', b.email, 'photo_at', b.photo_at,
+        'email', b.email, 'photo_at', f.photo_at,
         'pronouns', case when b.show_pronouns and coalesce(btrim(p.pronouns), '') not in ('', 'Prefer not to answer')
           then p.pronouns end)
         -- For the form: whoever can change the card also needs to know what is chosen.
         || case when admin or b.user_id = me then jsonb_build_object('show_pronouns', b.show_pronouns) else '{}' end
         order by b.place, b.added_at, b.user_id)
-      from public.board_members b join public.profiles p on p.id = b.user_id where p.closed_at is null), '[]'::jsonb));
+      from public.board_members b join public.profiles p on p.id = b.user_id
+        left join public.profile_photos f on f.user_id = b.user_id
+      where p.closed_at is null), '[]'::jsonb));
 end;
 $$;
 
@@ -1738,7 +1741,8 @@ CREATE FUNCTION public.board_photo(p_user uuid) RETURNS text
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select translate(encode(b.photo, 'base64'), E'\n', '') from public.board_members b
+  select translate(encode(f.photo, 'base64'), E'\n', '')
+  from public.board_members b join public.profile_photos f on f.user_id = b.user_id
   where auth.uid() is not null and b.user_id = p_user and public.can_see_board()
 $$;
 
@@ -10393,6 +10397,7 @@ CREATE FUNCTION public.forget_closed_board_member() RETURNS trigger
     AS $$
 begin
   delete from public.board_members where user_id = new.id;
+  delete from public.profile_photos where user_id = new.id;
   return new;
 end;
 $$;
@@ -11971,8 +11976,9 @@ begin
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
     'club_records', public.my_club_records(),
-    'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns,
-        'photo', 'data:image/jpeg;base64,' || translate(encode(b.photo, 'base64'), E'\n', ''))
+    'photo', (select 'data:image/jpeg;base64,' || translate(encode(f.photo, 'base64'), E'\n', '')
+      from public.profile_photos f where f.user_id = me),
+    'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns)
       from public.board_members b where b.user_id = me),
     'check_ins', coalesce((
       select jsonb_agg(jsonb_build_object('contacted_at', c.contacted_at, 'answer', c.answer,
@@ -15933,8 +15939,10 @@ begin
   if picture is not null and substring(picture from 1 for 3) is distinct from '\xffd8ff'::bytea then
     raise exception 'That photo couldn''t be read. Try another one.';
   end if;
-  update public.board_members b
-    set photo = picture, photo_at = case when picture is not null then clock_timestamp() end where b.user_id = p_user;
+  delete from public.profile_photos f where f.user_id = p_user;
+  if picture is not null then
+    insert into public.profile_photos (user_id, photo, added_by) values (p_user, picture, auth.uid());
+  end if;
 end;
 $$;
 
@@ -21259,12 +21267,8 @@ CREATE TABLE public.board_members (
     place integer NOT NULL,
     email text,
     show_pronouns boolean DEFAULT false NOT NULL,
-    photo bytea,
-    photo_at timestamp with time zone,
     added_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT board_members_email_check CHECK (((char_length(email) <= 200) AND (email ~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$'::text))),
-    CONSTRAINT board_members_photo_at_check CHECK (((photo IS NULL) = (photo_at IS NULL))),
-    CONSTRAINT board_members_photo_check CHECK (((octet_length(photo) <= 200000) AND (SUBSTRING(photo FROM 1 FOR 3) = '\xffd8ff'::bytea))),
     CONSTRAINT board_members_role_check CHECK (((char_length(btrim(role)) >= 1) AND (char_length(btrim(role)) <= 60)))
 );
 
@@ -21272,7 +21276,7 @@ CREATE TABLE public.board_members (
 -- Name: TABLE board_members; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.board_members IS 'The Meet the board page. Names and pronouns are read from profiles. Everything but the role is shown by choice.';
+COMMENT ON TABLE public.board_members IS 'The Meet the board page. Names, pronouns and photos come from the account. All but the role show by choice.';
 
 --
 -- Name: board_summary_notes; Type: TABLE; Schema: public; Owner: -
@@ -22730,6 +22734,24 @@ CREATE VIEW public.practice_signup_counts AS
   GROUP BY pr.id;
 
 --
+-- Name: profile_photos; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.profile_photos (
+    user_id uuid NOT NULL,
+    photo bytea NOT NULL,
+    photo_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    added_by uuid,
+    CONSTRAINT profile_photos_photo_check CHECK (((octet_length(photo) <= 200000) AND (SUBSTRING(photo FROM 1 FOR 3) = '\xffd8ff'::bytea)))
+);
+
+--
+-- Name: TABLE profile_photos; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.profile_photos IS 'A small square JPEG of a person, added by them, or by an admin once they agreed.';
+
+--
 -- Name: push_outbox; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -24166,6 +24188,13 @@ ALTER TABLE ONLY public.practices
     ADD CONSTRAINT practices_pkey PRIMARY KEY (id);
 
 --
+-- Name: profile_photos profile_photos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_pkey PRIMARY KEY (user_id);
+
+--
 -- Name: profiles profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25183,6 +25212,12 @@ CREATE INDEX practices_starts_idx ON public.practices USING btree (starts_at);
 --
 
 CREATE INDEX practices_updated_by_idx ON public.practices USING btree (updated_by);
+
+--
+-- Name: profile_photos_added_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX profile_photos_added_by_idx ON public.profile_photos USING btree (added_by);
 
 --
 -- Name: profiles_discount_code_id_idx; Type: INDEX; Schema: public; Owner: -
@@ -26888,6 +26923,20 @@ ALTER TABLE ONLY public.practices
     ADD CONSTRAINT practices_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: profile_photos profile_photos_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_added_by_fkey FOREIGN KEY (added_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: profile_photos profile_photos_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: profiles profiles_discount_code_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27853,6 +27902,12 @@ CREATE POLICY practices_read ON public.practices FOR SELECT TO authenticated USI
 --
 
 CREATE POLICY practices_update ON public.practices FOR UPDATE TO authenticated USING (( SELECT public.is_coach() AS is_coach)) WITH CHECK (( SELECT public.is_coach() AS is_coach));
+
+--
+-- Name: profile_photos; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.profile_photos ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: profiles; Type: ROW SECURITY; Schema: public; Owner: -
@@ -34314,6 +34369,12 @@ GRANT ALL ON TABLE public.practice_roster TO service_role;
 
 GRANT ALL ON TABLE public.practice_signup_counts TO authenticated;
 GRANT ALL ON TABLE public.practice_signup_counts TO service_role;
+
+--
+-- Name: TABLE profile_photos; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.profile_photos TO service_role;
 
 --
 -- Name: TABLE push_outbox; Type: ACL; Schema: public; Owner: -

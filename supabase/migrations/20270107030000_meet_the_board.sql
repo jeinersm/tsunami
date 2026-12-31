@@ -2,8 +2,22 @@
 -- email they have agreed to show. Off until an admin turns it on in Setup, Features. Until then only admins and the
 -- people on it can open it, so it can be filled in first.
 --
--- The photo is kept in the row, not in a storage bucket. No address opens it, only board_photo() gives it out, and it
--- goes with the row: when someone leaves the board or closes their account, their photo is deleted in the same step.
+-- The photo belongs to the person's account (profile_photos), not to a storage bucket: no address opens it, only
+-- board_photo() gives it out. When someone leaves the board or closes their account, it is deleted in the same step.
+create table public.profile_photos (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  photo bytea not null constraint profile_photos_photo_check
+    check (octet_length(photo) <= 200000 and substring(photo from 1 for 3) = '\xffd8ff'::bytea),
+  photo_at timestamptz not null default clock_timestamp(),
+  added_by uuid references public.profiles(id) on delete set null
+);
+comment on table public.profile_photos is
+  'A small square JPEG of a person, added by them, or by an admin once they agreed.';
+alter table public.profile_photos enable row level security;
+revoke all on public.profile_photos from public, anon, authenticated;
+grant all on public.profile_photos to service_role;
+create index profile_photos_added_by_idx on public.profile_photos (added_by);
+
 create table public.board_members (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   role text not null constraint board_members_role_check check (char_length(btrim(role)) between 1 and 60),
@@ -11,14 +25,10 @@ create table public.board_members (
   email text constraint board_members_email_check
     check (char_length(email) <= 200 and email ~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$'),
   show_pronouns boolean not null default false,
-  photo bytea constraint board_members_photo_check
-    check (octet_length(photo) <= 200000 and substring(photo from 1 for 3) = '\xffd8ff'::bytea),
-  photo_at timestamptz,
-  added_at timestamptz not null default now(),
-  constraint board_members_photo_at_check check ((photo is null) = (photo_at is null))
+  added_at timestamptz not null default now()
 );
 comment on table public.board_members is
-  'The Meet the board page. Names and pronouns are read from profiles. Everything but the role is shown by choice.';
+  'The Meet the board page. Names, pronouns and photos come from the account. All but the role show by choice.';
 alter table public.board_members enable row level security;
 revoke all on public.board_members from public, anon, authenticated;
 grant all on public.board_members to service_role;
@@ -57,20 +67,23 @@ begin
     'new_here', been < 5,
     'members', coalesce((
       select jsonb_agg(jsonb_build_object('id', b.user_id, 'name', public.feedback_name(b.user_id), 'role', b.role,
-        'email', b.email, 'photo_at', b.photo_at,
+        'email', b.email, 'photo_at', f.photo_at,
         'pronouns', case when b.show_pronouns and coalesce(btrim(p.pronouns), '') not in ('', 'Prefer not to answer')
           then p.pronouns end)
         -- For the form: whoever can change the card also needs to know what is chosen.
         || case when admin or b.user_id = me then jsonb_build_object('show_pronouns', b.show_pronouns) else '{}' end
         order by b.place, b.added_at, b.user_id)
-      from public.board_members b join public.profiles p on p.id = b.user_id where p.closed_at is null), '[]'::jsonb));
+      from public.board_members b join public.profiles p on p.id = b.user_id
+        left join public.profile_photos f on f.user_id = b.user_id
+      where p.closed_at is null), '[]'::jsonb));
 end;
 $$;
 
 -- One photo, as base64. The page asks for each one by itself, so a slow phone shows names first.
 create function public.board_photo(p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
-  select translate(encode(b.photo, 'base64'), E'\n', '') from public.board_members b
+  select translate(encode(f.photo, 'base64'), E'\n', '')
+  from public.board_members b join public.profile_photos f on f.user_id = b.user_id
   where auth.uid() is not null and b.user_id = p_user and public.can_see_board()
 $$;
 
@@ -101,6 +114,7 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   delete from public.board_members b where b.user_id = p_user;
   if found then
+    delete from public.profile_photos f where f.user_id = p_user;
     perform public.log_action(auth.uid(), 'board_page', p_user, null,
       public.person_name(p_user) || ' removed from Meet the board');
   end if;
@@ -164,8 +178,10 @@ begin
   if picture is not null and substring(picture from 1 for 3) is distinct from '\xffd8ff'::bytea then
     raise exception 'That photo couldn''t be read. Try another one.';
   end if;
-  update public.board_members b
-    set photo = picture, photo_at = case when picture is not null then clock_timestamp() end where b.user_id = p_user;
+  delete from public.profile_photos f where f.user_id = p_user;
+  if picture is not null then
+    insert into public.profile_photos (user_id, photo, added_by) values (p_user, picture, auth.uid());
+  end if;
 end;
 $$;
 
@@ -174,6 +190,7 @@ create function public.forget_closed_board_member() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.board_members where user_id = new.id;
+  delete from public.profile_photos where user_id = new.id;
   return new;
 end;
 $$;
@@ -189,7 +206,7 @@ grant execute on function public.board(), public.board_photo(uuid), public.admin
   public.admin_remove_board_member(uuid), public.admin_order_board(uuid[]),
   public.save_board_card(uuid, text, boolean, boolean), public.save_board_photo(uuid, text, boolean) to authenticated;
 
--- A person's download of their data has their card, photo included.
+-- A person's download of their data has their photo and their card.
 do $do$
 declare
   source text := pg_get_functiondef('public.my_data()'::regprocedure);
@@ -197,8 +214,9 @@ declare
 begin
   if strpos(source, part) = 0 then raise exception 'The club records in the data export were not found.'; end if;
   execute replace(source, part, part || $sql$
-    'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns,
-        'photo', 'data:image/jpeg;base64,' || translate(encode(b.photo, 'base64'), E'\n', ''))
+    'photo', (select 'data:image/jpeg;base64,' || translate(encode(f.photo, 'base64'), E'\n', '')
+      from public.profile_photos f where f.user_id = me),
+    'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns)
       from public.board_members b where b.user_id = me),$sql$);
 end;
 $do$;

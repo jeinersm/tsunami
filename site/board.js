@@ -1,7 +1,8 @@
 // @ts-check
 // Meet the board (#board): who is on the board, with the photo, pronouns and email each of them chose to show, and the
-// forms to change it. New players also see the board's faces on Practices (boardFaces). Signed-in players only; the
-// rules are in the database (20270107030000_meet_the_board.sql). Loaded when opened.
+// forms to change it. New players also see the board's faces on Practices (boardFaces), and a board member sees their
+// own card on Account (accountCard). Signed-in players only; the rules are in the database
+// (20270107030000_meet_the_board.sql). Loaded when opened.
 import { ask, featureOn, hue, initials, isAdmin, modal, S, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -46,7 +47,7 @@ function face(m) {
 
 /* ---------- the page ---------- */
 const firstName = (m) => m.name.split(" ")[0];
-function card(m, all, act) {
+function card(m, all, act, heading = "h2") {
   const [user, domain] = (m.email || "").split("@"), mine = m.id === S.session?.user.id;
   return h(
     "li",
@@ -55,7 +56,7 @@ function card(m, all, act) {
     h(
       "div",
       {},
-      h("h2", { text: m.name }),
+      h(heading, { text: m.name }),
       m.pronouns ? h("p", { class: "muted", text: m.pronouns }) : null,
       h("p", { text: m.role }),
       m.email ? h("a", { href: "mailto:" + m.email }, user + "@", h("wbr"), domain) : null,
@@ -104,6 +105,24 @@ export function boardPage(board, act) {
       : null,
   ];
 }
+
+// On the Account page of someone on the board, next to the name and pronouns their card uses.
+export const accountCard = (members, act) => () =>
+  h(
+    "section",
+    { class: "panel", id: "my-board-card" },
+    h("h2", { text: "Your board card" }),
+    explain(
+      "New players see this on Meet the board.",
+      "Your name comes from your details above, and so do your pronouns if you choose to show them.",
+    ),
+    h(
+      "ul",
+      { class: "board" },
+      members.filter((m) => m.id === S.session?.user.id).map((m) => card(m, members, act, "h3")),
+    ),
+    h("div", { class: "row" }, h("a", { class: "link", href: "#board", text: "See the whole board" })),
+  );
 
 /* ---------- new players: the board's faces on Practices ---------- */
 export const facesRow = (members) =>

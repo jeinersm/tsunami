@@ -129,6 +129,23 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   );
   await done(t);
 
+  // Their card is on their Account page too, and nobody else has one there.
+  t = await page(browser, base, fx(fixtures, { board: { new_here: false, members: own } }), "#account");
+  const mine = t.p.locator("#my-board-card");
+  await mine.getByText("Alex M.").waitFor();
+  await mine.getByRole("button", { name: "Edit my card" }).click();
+  await t.p.getByRole("dialog").getByLabel("Email (optional)").fill("secretary@club.example");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  ok(
+    await shows(mine.getByRole("link", { name: "secretary@club.example" })),
+    "board page: someone on the board edits their card on Account",
+  );
+  await done(t);
+  t = await page(browser, base, fx(fixtures), "#account");
+  await t.p.locator("#your-data").waitFor();
+  ok(!(await t.p.locator("#my-board-card").count()), "board page: other players have no card on Account");
+  await done(t);
+
   // 5. An admin adds someone, needs their yes, reorders and removes.
   t = await page(
     browser,

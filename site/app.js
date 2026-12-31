@@ -636,11 +636,15 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         if (!current()) return;
       } else {
         if (view === "account") {
-          const [accData, extras] = await Promise.all([
+          const [accData, extras, boardCard] = await Promise.all([
             (accountCode || loadAccount()).then(({ readAccount }) => readAccount(uid, current, accountQueries)),
             readExtras(),
+            rpc("board").then(async (board) =>
+              board?.members.some((m) => m.id === uid) &&
+              (await import("./board.js?v=__BUILD__")).accountCard(board.members, act)
+            ).catch(() => null),
           ]);
-          data = { ...accData, extras };
+          data = { ...accData, extras, boardCard };
         } else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
@@ -1032,6 +1036,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       season: S.season,
       checkIns: featureOn("attrition_radar"),
       extras: (S.extras || []).map((draw) => draw?.()),
+      boardCard: S.boardCard ? S.boardCard() : null,
       email: S.session.user.email,
       staffRole: isStaffRole(),
       staff: isStaff(),

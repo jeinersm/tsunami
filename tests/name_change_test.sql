@@ -232,6 +232,7 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
 
 \if :board_page
   select public.admin_save_board_role(:'QUILLON', 'Treasurer');
+  select public.save_board_photo(:'QUILLON', '/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==', true);
 \endif
 \if :calendar_link
   select public.make_my_calendar_link(false);
