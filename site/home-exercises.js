@@ -393,7 +393,7 @@ export const EXERCISES = {
     note: "If reaching overhead hurts, do shoulder blade push-ups in its place.",
     levels: {
       Easier: "Stand on it with one foot, so it pulls less.",
-      Standard: "Stand on it with both feet under your hips.",
+      Standard: "Stand on the band with both feet under your hips.",
       Harder: "Move your feet wider apart, and take 3 seconds to lower.",
     },
   },

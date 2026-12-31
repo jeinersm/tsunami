@@ -32,6 +32,7 @@ export const MUSIC = {
   counter: COUNTER,
   tea: TEA,
   eggs: TEA,
+  goalie: STAGE,
   cold: APRES,
   snap: STAGE,
   spin: TEA,

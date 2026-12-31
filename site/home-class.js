@@ -35,14 +35,24 @@ const CALM = [
   "Soft face. Soft hands.",
 ];
 
-/** @param {{ cls: import("./home-classes.js").Class, group: boolean, level: string,
- *   gear: string, onLevel: (level: string) => void,
+/** Without a level there are no buttons to change it, which suits stations that have only their own words.
+ * @param {{ cls: import("./home-classes.js").Timed, group?: boolean, level?: string,
+ *   gear?: string, onLevel?: (level: string) => void,
  *   onDone: (minutes: number) => void, onStop: (minutes: number) => void }} options */
-export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
+export function runClass({ cls, group = false, level = "", gear = "bands", onLevel, onDone, onStop }) {
   const beats = timeline(cls), total = beats.reduce((sum, b) => sum + b.seconds, 0);
   const cue = signals();
-  /** @param {string} id @param {number} block */
-  const exercise = (id, block) => inClass(id, gear, cls, cls.blocks[block]);
+  /** What a station shows. @param {string} id @param {number} block
+   * @returns {{ name: string, words: string, picture: (moving: boolean) => Element }} */
+  function exercise(id, block) {
+    if (cls.own?.[id]) return cls.own[id];
+    const x = inClass(id, gear, cls, cls.blocks[block]);
+    return {
+      name: x.name,
+      words: x.levels[level || "Standard"],
+      picture: (moving) => exerciseArt(x.art, x.name, { moving }),
+    };
+  }
   let at = 0, left = beats[0].seconds * 1000, endsAt = Date.now() + left, beeped = 0, halved = false;
   let ticked = Date.now(), ticking = setInterval(tick, 200);
 
@@ -78,7 +88,7 @@ export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
         onclick: () => {
           level = text;
           for (const b of versions.children) b.setAttribute("aria-pressed", String(b.textContent === level));
-          onLevel(level);
+          onLevel?.(level);
           picture();
         },
       })
@@ -114,7 +124,7 @@ export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
       face,
       says,
     ),
-    h("div", { class: "home-side" }, stage, versions),
+    h("div", { class: "home-side" }, stage, level ? versions : null),
     h(
       "div",
       { class: "home-acts" },
@@ -215,13 +225,11 @@ export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
     const { id, block } = beats[at], x = exercise(id, block), moving = !!ticking;
     fill(
       stage,
-      together()
-        ? [h("h3", { text: x.name }), exerciseArt(x.art, x.name, { moving }), h("p", { text: x.levels[level] })]
-        : h(
-          "ol",
-          { class: "home-stations" },
-          cls.blocks[block].stations.map((other, i) => station(exercise(other, block), i, moving)),
-        ),
+      together() ? [h("h3", { text: x.name }), x.picture(moving), h("p", { text: x.words })] : h(
+        "ol",
+        { class: "home-stations" },
+        cls.blocks[block].stations.map((other, i) => station(exercise(other, block), i, moving)),
+      ),
     );
   }
   /** One station, when people are spread across all of them. @param {ReturnType<typeof exercise>} x @param {number} i
@@ -231,8 +239,8 @@ export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
       "li",
       {},
       h("b", { text: i + 1 + ". " + x.name }),
-      exerciseArt(x.art, x.name, { moving }),
-      h("p", { text: x.levels[level] }),
+      x.picture(moving),
+      h("p", { text: x.words }),
     );
   function draw() {
     const beat = beats[at], block = cls.blocks[beat.block], spread = !together();

@@ -12,6 +12,11 @@
  * @typedef {{ id: string, name: string, ski?: boolean, easy?: boolean, stretch?: boolean, moves?: boolean,
  *   light: string, kind: string, about: string, polo?: string, run?: string,
  *   count?: { id: string, what: string }, blocks: Block[] }} Class */
+/** A station that isn't one of the exercises, for something else that runs on the same clock, such as a warm-up in the
+ * water. words says what to do. picture draws it, moving or still. seconds is for one that's longer or shorter than the rest.
+ * @typedef {{ name: string, words: string, seconds?: number, picture: (moving: boolean) => Element }} Own */
+/** What the clock needs. own has the stations of its own, by the id in its blocks.
+ * @typedef {Pick<Class, "name" | "light" | "blocks" | "count" | "stretch"> & { own?: Record<string, Own> }} Timed */
 
 const warm = (...stations) => ({ title: "Warm-up", stations, work: 40, rest: 10, rounds: 1, together: true });
 const cool = (...stations) => ({ title: "Cool-down", stations, work: 45, rest: 10, rounds: 1, together: true });
@@ -407,6 +412,43 @@ export const CLASSES = [
     ],
   },
   {
+    id: "goalie",
+    name: "Show Stopper",
+    count: { id: "cornerReach", what: "corner reaches" },
+    light: "red",
+    kind: "Goalie legs & reach",
+    about: "Strong legs, big pushes sideways and arms that stay up. You don't have to be a goalie.",
+    polo: "Sit high, push across the goal and get your hands there. That's a save, and it's also this class.",
+    blocks: [
+      warm("march", "lateralLunge", "wallSlide"),
+      {
+        title: "Places, please",
+        stations: ["wideHold", "seatedEgg"],
+        work: 30,
+        rest: 20,
+        rounds: 2,
+        say: "Knees wide, chest up, and hands where they can see them.",
+      },
+      {
+        title: "Blocking",
+        stations: ["cornerReach", "skater"],
+        work: 20,
+        rest: 25,
+        rounds: 3,
+        say: "Push off hard and hit your mark. Then get set before the next one.",
+      },
+      {
+        title: "Hold for applause",
+        stations: ["press", "sidePlank", "seatedEgg"],
+        work: 35,
+        rest: 20,
+        rounds: 2,
+        say: "Hips steady, shoulders strong. Let them clap.",
+      },
+      cool("standQuad", "frog", "latReach", "child"),
+    ],
+  },
+  {
     id: "cold",
     name: "Cold Shoulder",
     easy: true,
@@ -689,15 +731,16 @@ const READY = 10, WATER = 45;
 /** @typedef {{ kind: "ready" | "work" | "rest" | "water", seconds: number, block: number, station: number, round: number,
  *   id: string, half: boolean, count?: boolean }} Beat */
 /** A class as a list of beats, each some seconds long. A rest names the station that comes next.
- * @param {Class} c @returns {Beat[]} */
+ * @param {Timed} c @returns {Beat[]} */
 export function timeline(c) {
   /** @type {Beat[]} */
   const work = [];
   c.blocks.forEach((b, block) => {
     for (let round = 1; round <= b.rounds; round++) {
       b.stations.forEach((id, station) => {
-        const half = SIDES.has(id);
-        work.push({ kind: "work", seconds: half && b.each ? b.work * 2 : b.work, block, station, round, id, half });
+        const own = c.own?.[id], half = !own && SIDES.has(id);
+        const seconds = own?.seconds || (half && b.each ? b.work * 2 : b.work);
+        work.push({ kind: "work", seconds, block, station, round, id, half });
       });
     }
   });
@@ -713,7 +756,7 @@ export function timeline(c) {
     return [{ ...beat, count: false, kind, seconds: fresh && !water ? Math.max(20, seconds) : seconds }, beat];
   });
 }
-/** @param {Class} c */
+/** @param {Timed} c */
 export const classMinutes = (c) => Math.round(timeline(c).reduce((sum, b) => sum + b.seconds, 0) / 60);
 const DAY_MS = 864e5;
 /** @param {string} day @param {number} by */
@@ -746,13 +789,14 @@ export function skiPlan(now, trip, done) {
 }
 
 /** Today's class when there is no ski plan: a hard one, a different one each day, or an easy one the day after something
- * hard. @param {string} now @param {{ on: string, class?: string, day?: string }[]} log */
-export function classForToday(now, log) {
+ * hard. Goalies get theirs in place of the eggbeater one.
+ * @param {string} now @param {{ on: string, class?: string, day?: string }[]} log @param {boolean} [goalie] */
+export function classForToday(now, log, goalie = false) {
   const day = Date.parse(now) / DAY_MS;
   const tired = log.some((e) => {
     const hard = e.class ? !classById(e.class)?.easy : ["a", "b", "c"].includes(String(e.day));
     return hard && (e.on === now || e.on === shift(now, -1));
   });
-  const picks = tired ? ["cold", "loose", "tea", "hips"] : ["stage", "eggs", "dark", "counter"];
+  const picks = tired ? ["cold", "loose", "tea", "hips"] : ["stage", goalie ? "goalie" : "eggs", "dark", "counter"];
   return { id: picks[day % picks.length], tired };
 }

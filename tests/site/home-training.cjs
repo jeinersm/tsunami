@@ -124,6 +124,10 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     if (!pick([{ on: "2027-01-04", class: "dark" }]).easy || !pick([{ on: "2027-01-04", day: "a" }]).easy) {
       bad.push("today's class is too hard");
     }
+    const week = (goalie) => [5, 6, 7, 8].map((d) => c.classForToday("2027-01-0" + d, [], goalie).id).sort().join();
+    if (week(true) !== "counter,dark,goalie,stage" || week(false) !== "counter,dark,eggs,stage") {
+      bad.push("goalies don't get their own class: " + week(true));
+    }
     if (c.skiPlan("2027-01-01", "2027-06-01", 0).length !== 13) bad.push("ski plan too long");
     for (const [id, e] of Object.entries(x.EXERCISES)) {
       if (!used.has(id)) bad.push(id + " is in no session");
@@ -441,6 +445,23 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await t.p.evaluate(() => location.hash = "#at-home");
   await t.p.locator("#at-home").getByRole("button", { name: "Program", exact: true }).waitFor();
   ok(true, "at home: a link can open one workout, and the plain address opens the program");
+  // Body care links to the section for trans and nonbinary players, and the Goalie guide to the goalie class.
+  await t.p.evaluate(() => location.hash = "#at-home/trans");
+  const section = t.p.locator("#home-trans");
+  await section.getByText("Binding:").waitFor();
+  ok(
+    await section.locator("summary").evaluate((el) => {
+      const { top } = el.getBoundingClientRect();
+      return document.activeElement === el && top >= 0 && top < innerHeight / 2;
+    }),
+    "at home: a link opens the section for trans and nonbinary players, and goes to it",
+  );
+  await t.p.evaluate(() => location.hash = "#at-home/goalie");
+  await t.p.locator("#at-home").getByRole("heading", { name: "Show Stopper" }).waitFor();
+  ok(
+    await t.p.locator("#at-home summary", { hasText: "Corner reaches" }).isVisible(),
+    "at home: a link opens the goalie class",
+  );
   await done(t);
   // Someone with a practice today is told about it, also when Training is the first page they open.
   const booked = fixtures(), tonight = booked.tables.practices.find((p) => p.id === "p-open");
@@ -591,6 +612,55 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await t.p.keyboard.press("Escape");
   ok(!await room.count(), "at home: Escape leaves the class");
+
+  // Another page can run its own steps on the same clock, such as the Goalie guide's warm-up in the water.
+  await t.p.evaluate(async () => {
+    const { runClass } = await import("/home-class.js?v=__BUILD__");
+    const picture = (text) => (moving) => {
+      const p = document.createElement("p");
+      p.textContent = text + (moving ? " moving" : " still");
+      return p;
+    };
+    const root = runClass({
+      cls: {
+        name: "Pool warm-up",
+        light: "blue",
+        blocks: [{ title: "In the water", stations: ["legs", "squat"], work: 30, rest: 10, rounds: 1, together: true }],
+        own: { legs: { name: "Easy legs", words: "Nothing fancy yet.", seconds: 60, picture: picture("A goal") } },
+      },
+      onDone: (minutes) => {
+        document.body.dataset.warm = String(minutes);
+        root.remove();
+      },
+      onStop: () => root.remove(),
+    });
+    document.getElementById("at-home").append(root);
+  });
+  await room.waitFor();
+  const first = await room.innerText();
+  await t.p.clock.runFor(10_500);
+  ok(
+    /Welcome to Pool warm-up\. First up, easy legs\./.test(first) &&
+      /A goal moving\s+Nothing fancy yet\./.test(first) &&
+      !await room.getByRole("button", { name: "Harder" }).count() &&
+      await room.getByRole("timer").innerText() === "1:00",
+    "at home: a class can have stations with their own picture, words and time",
+  );
+  await tap(room, "Pause");
+  ok(await room.getByText("A goal still").isVisible(), "at home: Pause stops a station's own picture too");
+  await tap(room, "Skip");
+  await tap(room, "Skip");
+  ok(
+    await room.getByRole("heading", { name: "Squat", exact: true }).isVisible() &&
+      await room.getByRole("timer").innerText() === "30",
+    "at home: exercises and other stations can be in the same class",
+  );
+  await tap(room, "Skip");
+  ok(
+    !await room.count() && await t.p.evaluate(() => document.body.dataset.warm) === "2" &&
+      await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).log.length) === 2,
+    "at home: a class from another page ends there, and isn't logged",
+  );
   await done(t);
 
   // After a practice, the Practices page offers a short stretch for the pool deck, then a longer one for home.
