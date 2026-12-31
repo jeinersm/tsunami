@@ -77,7 +77,12 @@ export function pages() {
       "binding binder tucking hormones testosterone estrogen surgery top surgery transgender enby nb queer lgbtq",
       "For trans and nonbinary players",
     ),
-    page("New player guide", "What happens at a first practice", "#new-player", "beginner what to bring cost locker"),
+    page(
+      "New player guide",
+      "What to bring, what happens at a first practice, and the whistles",
+      "#new-player",
+      "beginner what to bring cost locker",
+    ),
     (on("board_page") || isAdmin()) &&
     page("Meet the board", "Who runs Tsunami", "#board", "president contact leaders"),
     on("superlatives") && page("Season superlatives", "Vote for the team's awards", "#superlatives", "awards vote"),

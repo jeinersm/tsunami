@@ -96,6 +96,14 @@ header.top.pride-accent{
 .section-top.section-top{overflow:hidden;padding:var(--sp-6) var(--sp-6) 0;border-radius:var(--r-3);background:var(--art-bg,var(--card));color:var(--art-ink,var(--text))}
 .section-top::after{content:"";display:block;aspect-ratio:720/110;margin:var(--sp-5) calc(-1*var(--sp-6)) 0;background:var(--art) center/100% 100% no-repeat}
 .section-top.section-top :is(.section-name,small){color:inherit}
+/* A low one: the bottom of the same drawing, for a card in a list and for Practices. */
+.section-top.low{padding-top:var(--sp-5)}
+.section-top.low::after{aspect-ratio:auto;height:28px;margin-top:var(--sp-4);background-size:100% 55px;background-position:bottom}
+.section-top.low:is(.guide-art,.board-art)::after{height:48px;margin-top:0}
+.section-top.low .page-title+p{margin-top:var(--sp-3)}
+div.section-top.practices{border:1px solid var(--line)}
+/* On a short phone, what someone owes and the first practice come before the title. */
+@media (max-height:700px){.section-top.low:has(~* .need.owed){display:none}}
 .section-top.practices{--art:url("sections/home-pool.svg")}
 .section-top.training{--art:url("sections/the-swell.svg");--art-bg:var(--swell);--art-ink:var(--deep)}
 .section-top.tournaments{--art:url("sections/high-tide.svg");--art-bg:var(--night);--art-ink:var(--white)}
@@ -103,8 +111,6 @@ header.top.pride-accent{
 .section-top.club{--art:url("sections/the-bridge.svg");--art-bg:var(--deep);--art-ink:var(--white)}
 .section-top.board-art{--art:url("sections/the-board.svg");--art-bg:var(--swell);--art-ink:var(--deep)}
 .section-top.guide-art{--art:url("sections/new-player.svg");--art-bg:var(--deep);--art-ink:var(--white)}
-.lane{display:flex;align-items:center}
-.lane::after{content:"";flex:1;height:6px;margin-inline-start:var(--sp-5);background:repeating-linear-gradient(90deg,var(--wave) 0 12px,transparent 12px 15px,var(--buoy) 15px 27px,transparent 27px 30px)}
 .brand small{display:block;font:500 var(--fs-2)/1.2 var(--body);color:var(--head-muted);margin-top:var(--sp-1)}
 /* On phones the header scrolls away so it cannot cover tap targets. relative, not static: z-index does nothing on a
    static header, and anything on the page that moves, fades or is positioned then covers the open menu. */

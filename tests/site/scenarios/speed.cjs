@@ -78,12 +78,13 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // Practices as rows, a new player's first screen, the Team section and the bar on every page add 3 KB more to both.
 // The loading screen's pool: a 1.7 KB picture, and its lines and styles. Booking 160 to 164 KB, Club tools 189 to 193 and
 // one more file.
+// Practices starts with its drawing (0.4 KB), as the other sections do: one more file for Booking.
 const BUDGETS = [
   {
     name: "Booking screen",
     hash: "#practices",
     ready: "#p-p-open",
-    files: 18,
+    files: 19,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
     kb: 164,
@@ -137,6 +138,8 @@ async function testSpeed({ browser, base }) {
         },
       );
       await t.p.locator(screen.ready).first().waitFor();
+      // The avatars (avatar.js) also load after the page shows, on every screen with people on it. They are left out below,
+      // or they would count only when the drawing is slower than they are.
       // The drawing at the top of the page is asked for just after the page shows. Always count it, not only when it's quick.
       await t.p.waitForFunction(() =>
         !document.querySelector(".section-top") ||
@@ -151,7 +154,7 @@ async function testSpeed({ browser, base }) {
       );
       const own = [
         ...new Set(files.map((f) => (f === "/" ? "/index.html" : f))),
-      ].filter((f) => fs.existsSync(path.join(SITE, f)));
+      ].filter((f) => f !== "/avatar.js" && fs.existsSync(path.join(SITE, f)));
       runs.push({
         ms: await t.p.evaluate(() => window.__shownAt),
         files: own,

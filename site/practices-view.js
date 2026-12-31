@@ -50,9 +50,10 @@ import {
   rowCard,
   shownHints,
 } from "./practice-card.js?v=__BUILD__";
+import { ifNew } from "./sign-in-view.js?v=__BUILD__";
 import { dismissClubAlert } from "./staff-view.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, getAppCtx, h, ms, pacificDate, rowLinks, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
+import { F, getAppCtx, h, ms, pacificDate, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -410,14 +411,13 @@ function nextClubEventRow(seasonal) {
 }
 
 const FIRST_FEW = 3;
-const welcome = () =>
+// Every section starts with its name over its drawing. Here it's a low one, so the first practice stays in view.
+const practicesTop = (fresh) =>
   h(
-    "section",
-    { class: "panel", id: "first-welcome" },
-    h("h2", { text: "Welcome to Tsunami" }),
-    h("p", {
-      text: "We're an LGBTQ+ water polo team, and we're glad you're here.",
-    }),
+    "div",
+    { class: "section-top practices low", id: fresh ? "first-welcome" : null },
+    h("h2", { class: "page-title" }, "Practices ", sectionName("practices")),
+    fresh ? h("p", { text: "Welcome to Tsunami. We're an LGBTQ+ water polo team, and we're glad you're here." }) : null,
   );
 
 export function practicesView() {
@@ -485,7 +485,8 @@ export function practicesView() {
     movedNotice(),
     bookingWarning,
     ...statusBanners(),
-    ...(fresh ? [welcome()] : [
+    practicesTop(fresh),
+    ...(fresh ? [] : [
       ...news,
       ...(S.lifecycle?.view() || []),
       ...confirmRows(),
@@ -526,7 +527,7 @@ export function practicesView() {
   if (fresh) {
     const few = S.allPractices ? list : list.slice(0, FIRST_FEW);
     out.push(
-      h("div", { class: "eyebrow lane" }, "Pick your first practice ", sectionName("practices")),
+      h("div", { class: "eyebrow", text: "Pick your first practice" }),
       ...few.map(row),
       list.length ? null : h("div", { class: "empty", text: "Nothing on the schedule yet. Check back soon." }),
       list.length > few.length
@@ -540,16 +541,7 @@ export function practicesView() {
           },
         })
         : null,
-      ...rowLinks("Before you come", [
-        { href: "#new-player", title: "What happens at a first practice", desc: "What to bring, and who to look for" },
-        featureOn("board_page") && {
-          href: "#board",
-          title: "Meet the board",
-          desc: "Say hi to them at practice",
-          more: S.boardFaces?.(),
-        },
-        { href: "#intro", title: "What else you can do here", desc: "Training, tournaments and socials" },
-      ]),
+      ...ifNew(S.boardFaces),
       needs,
       install,
       ...news,
@@ -571,7 +563,7 @@ export function practicesView() {
     if (rest.length || !next) {
       out.push(
         S.tab === "all"
-          ? h("div", { class: "eyebrow lane" }, "Upcoming practices ", sectionName("practices"))
+          ? h("div", { class: "eyebrow", text: "Upcoming practices" })
           : h("div", { class: "eyebrow", text: next ? "Also signed up for" : "You're signed up for" }),
       );
     }
@@ -588,7 +580,7 @@ export function practicesView() {
       ));
     }
     if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));
-    out.push(S.intro?.(S.boardFaces) || null);
+    out.push(...(S.intro?.(S.boardFaces) || []));
   }
   // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
   const late = past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
