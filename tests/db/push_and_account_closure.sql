@@ -52,7 +52,7 @@ select pg_temp.chk('...a change to just the note does not',
 select public.cancel_practice_db(:'PU_P', :'D');
 select pg_temp.chk('033: cancelling a practice alerts the people who were signed up',
   (select count(*) = 1 from public.push_outbox where user_id = :'PU' and kind = 'practice_cancelled'
-    and title like 'Cancelled: Push pool%'));
+    and title like 'Canceled: Push pool%'));
 select public.push_batch(10) as pu_batch \gset
 select pg_temp.chk('033: the sender gets each alert with the devices to send it to',
   jsonb_array_length(:'pu_batch'::jsonb) = 3

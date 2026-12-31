@@ -1,5 +1,4 @@
 -- The award jar's past years: kept by the nightly cleanup, and read by admins (20270105019000).
-\i supabase/migrations/20270105019000_award_jar_history.sql
 begin;
 \set AH_ADMIN f7500000-0000-0000-0000-000000000001
 \set AH_COACH f7500000-0000-0000-0000-000000000002

@@ -1,6 +1,5 @@
 -- Clearing test mode before Stripe goes live (20261221130000): test bookings and payments go; people and real records
 -- stay.
-\i supabase/migrations/20261221130000_clear_test_mode_data.sql
 begin;
 \set CT c1ea0000-0000-0000-0000-000000000001
 \set CC c1ea0000-0000-0000-0000-000000000002
@@ -158,7 +157,6 @@ rollback;
 
 -- A failed bank payment for a one-payment membership (Annual): ACH tells Stripe days later
 -- (checkout.session.async_payment_failed), after the player has left. They get an email and a notice on the site.
-\i supabase/migrations/20261222030000_annual_bank_failure_notice.sql
 begin;
 \set BF b4f00000-0000-0000-0000-000000000001
 \set BG b4f00000-0000-0000-0000-000000000002
@@ -230,7 +228,6 @@ rollback;
 
 -- ---- sending the email outbox (20261222040000_send_email_outbox.sql; the sender is tested in
 -- tests/functions/email_send_test.ts) ----
-\i supabase/migrations/20261222040000_send_email_outbox.sql
 begin;
 reset role;
 delete from public.email_outbox;

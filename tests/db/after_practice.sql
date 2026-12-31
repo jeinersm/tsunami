@@ -1,5 +1,4 @@
 -- Plans for after practice: who sees, posts and joins them (20270106013000).
-\i supabase/migrations/20270106013000_after_practice.sql
 begin;
 \set AP_ADMIN f7200000-0000-0000-0000-000000000001
 \set AP_COACH f7200000-0000-0000-0000-000000000002

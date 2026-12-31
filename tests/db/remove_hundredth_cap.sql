@@ -1,5 +1,4 @@
 -- Caps for 100 practices are gone (20270106030000), and what was added around them stays.
-\i supabase/migrations/20270106030000_remove_hundredth_cap.sql
 begin;
 select pg_temp.chk('caps for 100 practices: the switch is gone, and the ones added since stay',
   not public.feature_defaults() ? 'hundredth_cap'

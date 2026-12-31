@@ -1,5 +1,4 @@
 -- ---- One-tap answers to a check-in (20270106210000) ----
-\i supabase/migrations/20270106210000_check_in_answers.sql
 begin;
 \set CA_COACH 'd2000000-0000-0000-0000-000000000001'
 \set CA_A 'd2000000-0000-0000-0000-000000000002'
@@ -23,7 +22,7 @@ select pg_temp.as_user(:'CA_COACH');
 select public.staff_mark_contacted(:'CA_A', true);
 select pg_temp.as_user(:'CA_A');
 select pg_temp.chk('check-in answers: the player sees who wrote',
-  public.my_check_in() = '{"from": "Cody C.", "answer": null}');
+  public.my_check_in() = '{"from": "Cody C.", "answer": null, "socials": null}');
 select pg_temp.fails('check-in answers: only the three answers', 'select public.answer_check_in(''never'')',
   'Choose one of the answers');
 select public.answer_check_in('soon');

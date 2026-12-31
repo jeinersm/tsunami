@@ -1,5 +1,4 @@
 -- ---- What a brand-new account can book (20261229220000) ----
-\i supabase/migrations/20261229220000_new_account_booking.sql
 begin;
 \set NB_NEW 'f6000000-0000-0000-0000-000000000001'
 \set NB_OLD 'f6000000-0000-0000-0000-000000000002'

@@ -47,10 +47,10 @@ select pg_temp.chk('006 setup: FP is the only practice on its day, so the import
 
 select pg_temp.as_user(:'K');
 select pg_temp.fails('006: players cannot import TeamUp data',
-  'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'Coaches only');
+  'select public.coach_teamup_import(''customer_list'', ''[]''::jsonb)', 'permission denied');
 select pg_temp.as_user(:'D');
-select public.coach_teamup_import_begin('[{"kind":"customer_list","file":"customer-list.csv","row_count":1,'
-    '"chunk_count":1}]'::jsonb) as staged_run \gset
+select public.coach_teamup_import_begin('[{"kind":"customer_list","file":"customer-list.csv",'
+    '"columns":["Full Name","Email"],"row_count":1,"chunk_count":1}]'::jsonb) as staged_run \gset
 select pg_temp.chk('006: staged TeamUp customer row is not published before publication',
   (select count(*) = 0 from teamup.customers where email = 'staged-teamup@example.test'));
 select public.coach_teamup_import_chunk(:'staged_run', 'customer_list', 0,
@@ -62,7 +62,9 @@ select pg_temp.fails('006: replayed TeamUp chunk with different rows is refused'
   'has different rows');
 select pg_temp.chk('006: staged TeamUp replay leaves the live customer out',
   (select count(*) = 0 from teamup.customers where email = 'staged-teamup@example.test'));
+update teamup.import_worker_config set available = true, last_worker_run_at = clock_timestamp() where singleton;
 select public.coach_teamup_import_publish(:'staged_run') as staged_publish \gset
+select public.process_teamup_import_queue();
 select pg_temp.chk('006: staged TeamUp publish adds the customer in one transaction',
   (select count(*) = 1 from teamup.customers where email = 'staged-teamup@example.test'));
 select pg_temp.chk('006: replaying TeamUp publication is acknowledged',
@@ -74,7 +76,7 @@ select pg_temp.fails('006: players cannot read the TeamUp tables', 'select count
 select pg_temp.as_user(:'D');
 select pg_temp.fails('006: a file with the wrong columns is refused',
   'select public.coach_teamup_import(''memberships'', ''[{"Customer": "x", "Email": "x@y.z"}]''::jsonb, true)',
-    'no "Membership" column');
+    'no "Membership" column', 'service_role');
 
 -- Customer List (the master list, including people without an email)
 select public.coach_teamup_import('customer_list', jsonb_build_array(

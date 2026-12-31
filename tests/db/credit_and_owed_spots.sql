@@ -1,5 +1,4 @@
 -- ---- Account credit on spots staff settle, and spots that are still owed for (20270104040000) ----
-\i supabase/migrations/20270104040000_credit_and_owed_spots.sql
 begin;
 \set CO_ADMIN 'c0000000-0000-0000-0000-000000000001'
 \set CO_NOW 'c0000000-0000-0000-0000-000000000011'

@@ -1,32 +1,10 @@
 -- Architecture rules. These hold for every table
 -- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
 -- tests/functions/architecture_test.ts.
-\i supabase/migrations/20261222100000_least_privilege_grants.sql
-\i supabase/migrations/20261223080000_preferred_cap_numbers.sql
-\i supabase/migrations/20261223200000_data_retention.sql
-\i supabase/migrations/20261223230000_app_errors.sql
-\i supabase/migrations/20261224000000_checkout_attempts_row_security.sql
-\i supabase/migrations/20261224010000_app_alerts.sql
-\i supabase/migrations/20261224040000_free_plan_limits.sql
-\i supabase/migrations/20261224180000_adults_only.sql
-\i supabase/migrations/20261225040000_season.sql
-\i supabase/migrations/20261225160000_welcome_back.sql
-\i supabase/migrations/20261225210000_app_address.sql
-\i supabase/migrations/20261225220000_plays.sql
-\i supabase/migrations/20261226000000_skills_checklist.sql
-\i supabase/migrations/20261226010000_plays_formation_and_rename.sql
-\i supabase/migrations/20261226020000_season_rank_match.sql
-\i supabase/migrations/20261227000000_video_clips.sql
-\i supabase/migrations/20261227003000_coach_refund_reservations.sql
-\i supabase/migrations/20261227010000_team_news.sql
-\i supabase/migrations/20261227020000_tournament_calendar.sql
-\i supabase/migrations/20261227030000_split_cron_tokens.sql
-\i supabase/migrations/20261227040000_harden_app_errors_and_alerts.sql
-\i supabase/migrations/20261227050000_copy_polish.sql
-select pg_temp.chk('rule: signed-out visitors can run two database functions: the schedule, and reporting an app error',
+select pg_temp.chk('rule: signed-out visitors can run four functions: schedule, letter, coach marks, app errors',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
-  = array['public_schedule', 'report_app_error']);
+  = array['coach_read_marks', 'public_schedule', 'report_app_error', 'visitor_letter']);
 select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef
@@ -252,7 +230,8 @@ insert into public.activity_log (action, summary, at) values
 insert into public.payments (user_id, kind, amount_cents, description, created_at)
   values (:'RT_P', 'drop_in', 1500, 'Retention test', now() - interval '8 years');
 select pg_temp.chk('retention: it says how many of each it deleted',
-  public.prune_old_records() = '{"emails": 2, "phone_alerts": 2, "discount_code_tries": 1, "activity_log": 1}');
+  public.prune_old_records() = '{"emails": 2, "phone_alerts": 2, "discount_code_tries": 1, "activity_log": 1,
+    "member_feedback": 0, "after_practice": 0}');
 select pg_temp.chk('retention: emails go after 90 days, sent or not, and newer ones stay',
   (select array_agg(subject order by subject) from public.email_outbox) = array['kept', 'waiting']);
 select pg_temp.chk('retention: phone alerts go after 90 days, sent or not, and newer ones stay',
@@ -264,7 +243,8 @@ select pg_temp.chk('retention: the activity log goes after 2 years',
 select pg_temp.chk('retention: payments are never deleted, however old',
   (select count(*) = 1 from public.payments where user_id = :'RT_P'));
 select pg_temp.chk('retention: a second run finds nothing more',
-  public.prune_old_records() = '{"emails": 0, "phone_alerts": 0, "discount_code_tries": 0, "activity_log": 0}');
+  public.prune_old_records() = '{"emails": 0, "phone_alerts": 0, "discount_code_tries": 0, "activity_log": 0,
+    "member_feedback": 0, "after_practice": 0}');
 select pg_temp.chk('retention: nobody can call it but the scheduled job',
   not has_function_privilege('anon', 'public.prune_old_records()', 'execute')
   and not has_function_privilege('authenticated', 'public.prune_old_records()', 'execute')
@@ -464,7 +444,8 @@ create function pg_temp.went(p_user uuid, p_at timestamptz, p_title text default
     select id, p_user, 'field', 'confirmed', 'free', p_no_show from p $f$;
 select pg_temp.chk('season: nothing to say before the first practice',
   public.season_for(:'SE_P', '2026-03-01 12:00-08') =
-    '{"on": true, "milestone": null, "recap": null, "back": false, "match_on": true}');
+    '{"on": true, "milestone": null, "recap": null, "back": false, "match_on": true, "first": false,
+      "lifetime": null}');
 -- Four Tuesdays in a row in February, one at another pool; then what must not count.
 select pg_temp.went(:'SE_P', '2026-02-03 19:00-08'), pg_temp.went(:'SE_P', '2026-02-10 19:00-08'),
   pg_temp.went(:'SE_P', '2026-02-17 19:00-08'), pg_temp.went(:'SE_P', '2026-02-24 19:00-08', 'Balboa Pool');
@@ -474,7 +455,7 @@ select pg_temp.went(:'SE_P', '2026-03-03 19:00-08', 'MLK Pool', 'practice', true
 select pg_temp.chk('season: recap includes the ranked practice count, favourite pool and streak',
   public.season_for(:'SE_P', '2026-03-06 12:00-08') = '{"on": true, "milestone": null, "recap": {"season": 2026,
     "practices": 4, "pool": "MLK Pool", "pool_practices": 3, "streak": 4, "rank": 1, "match": null, "ready": false},
-    "back": false, "match_on": true}');
+    "back": false, "match_on": true, "first": false, "lifetime": null}');
 select pg_temp.chk('season: private rank uses dense_rank across active players',
   (public.season_for(:'SE_O', '2026-03-06 12:00-08') #>> '{recap,rank}')::int = 2);
 select pg_temp.went(:'SE_P', '2026-03-10 19:00-07', 'MLK Pool', 'olympic_club');

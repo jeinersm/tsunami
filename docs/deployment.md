@@ -10,7 +10,7 @@ Moved from README.md on Dec 22, 2026. The deployed state below is as of Dec 18; 
 |---|---|
 | Database | Supabase has applied the scheduling and TeamUp payment updates listed above, staff added by email (20261218022434, applied Dec 18), and the pack only while a bootcamp is scheduled (20261218023554, applied Dec 18). Practice limits (20261219011511), refunds owed (20261219011538), one membership Checkout with reserved pack refunds (20261219021304) and late refund failures (20261219024344) were applied on Dec 18, Pacific. The prior migration ledger covers 001–038 (038, faster TeamUp tab, applied Dec 16; 037, Olympic Club name, applied Dec 16; 036, TeamUp names, applied Dec 16; 035, no marketing question, applied Dec 16; 034, attendance by session, applied Dec 16; 033, TeamUp sessions in the Members counts, applied Dec 16; 032, TeamUp emails that aren't addresses, applied Dec 16; 031, TeamUp's new report layouts, applied Dec 16; 030, merging TeamUp records, applied Dec 16; 029, the public schedule, applied Dec 16; 028, the per-member lock, applied Dec 15 after the bug audit; PR #6's 023–026 and the held-spot fix 027 applied Dec 15 2026, with all ten Edge Functions redeployed and the site published from the same commit; every function and access rule on the project matches the tested build). The supported CLI repair recorded `005`–`016` and the previously applied `018` after their schema effects were checked; a dry run identified only `017_security.sql`, which was then applied to production using `db push --include-all`. Live checks confirm `is_coach()` requires JWT `aal2`; coach promotion requires confirmed email and preserves the last coach; payment and agreement records are protected from account deletion; practice/TeamUp deletion and cancellation guards are installed; and agreement URLs require HTTPS. Authenticated users still cannot update `profiles.code_of_conduct_at` (`has_column_privilege` is false). 24 practices, Tue Dec 15 2026 to Thu Mar 4 2027; Dec 24 and Dec 31 are canceled for the holidays. |
 | Settings | Drop-in $15, Olympic Club $20. Signups open 7 days ahead. Full refund until 2 hours before, none after. Unpaid holds last 35 minutes, waitlist claims 30 (15 in the last 3 hours, first to claim in the last 30 minutes). A member is promoted automatically more than 3 hours before. Quiet hours 8 PM to 9 AM. 28 field and 4 goalie spots. Plans: Monthly $60, Quarterly $165 and Annual $600 (one payment), each 8 practices a month, practices only; Complimentary, which only coaches assign (unlimited practices, Olympic Club and bootcamps). Agreements: code of conduct and USA Water Polo, version 1 each. |
-| Cron | `expire-holds` every minute; `practice-reminders` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `host-questions` daily at 18:11 UTC; `tournament-payments` daily at 17:07 UTC (9:07 AM PST); `app-health` every 5 minutes; `old-records-retention` daily at 11:47 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
+| Cron | `expire-holds` every minute; `practice-reminders` and `club-news` every 5 minutes; `push-alerts` and `email-send` every minute; `refund-retry` hourly at :41; `membership-reminders` daily at 17:17 UTC; `host-questions` daily at 18:11 UTC; `tournament-payments` daily at 17:07 UTC (9:07 AM PST); `app-health` every 5 minutes; `old-records-retention` daily at 11:47 UTC; `money-check` daily at 11:23 UTC (3:23 AM PST), through `pg_net`, with the project address and token in Vault (`project_url`, `money_check_token`). |
 | Edge Functions | All sixteen are deployed (two-step sign-in is checked in `_shared/claims.ts`). `stripe-webhook` (Stripe signs it) and `money-check`, `send-push`, `send-email` and `send-refunds` (the cron token or an admin) and `calendar` (the private key in its address) have Supabase's JWT check off; the other ten require a signed-in user. |
 | Secrets | `SITE_URL=https://app.tsunamipolo.org`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (test mode), `MONEY_CHECK_TOKEN` (the same value as Vault's `money_check_token`). Stripe sends payers back to the page they started from when that is the live site or a local copy (`http://localhost` or `http://127.0.0.1`, any port), and to `SITE_URL` otherwise (`_shared/return_url.ts`). |
 | Auth | Email and password on, Google off. Confirm email on, minimum password length 10, secure password change on (Dec 13). Authenticator-app two-step (TOTP) on, and a user with one is signed out if they do not enter the code within 15 minutes. Site URL is `https://app.tsunamipolo.org`; redirect URLs allow it and `http://localhost:8080` (plus `127.0.0.1:8080`) for local testing. Sign-up and password emails go through custom SMTP: the club's Gmail account (`smtp.gmail.com`, a Google app password), set Dec 2026; see step 4. |
@@ -107,6 +107,33 @@ with no differences. A failed run with no issue means it couldn't check: read it
 - **A scheduled job:** the expected list is in `scripts/restore_extras.sql`. A migration that adds or changes a job
   must change it there too.
 - **"Production runs Postgres ...":** Supabase upgraded the database. Raise the Postgres image in `drift.yml` to match.
+
+## Combining the migrations
+
+`scripts/combine_migrations.py` turns every migration into one file that builds the same database, so a new project and
+every test run load one file. It compares the two databases object by object, along with the rows the migrations add, and
+stops if anything differs. The combined file takes the version of the newest migration it replaces. A database that has
+them all therefore counts it as applied, and the deploy can never run it there.
+
+The one thing to change on a live database is Supabase's list of applied migrations, which still has the old versions.
+`scripts/combined_history.sql` (written by the script) shortens it. It touches nothing else, refuses a list that isn't
+exactly the one combined, and keeps the old list in `supabase_migrations.before_combining`. Until the list and `main`
+match, deploys stop before changing anything, in either order.
+
+1. Merge or hold every other pull request with a migration. On a branch from the newest `main`, run
+   `python3 scripts/combine_migrations.py --replace`, then the test suites, and open the pull request.
+2. Check that last night's backup and drift check passed, and that no Deploy to production run is going.
+3. Run `scripts/combined_history.sql` in staging's SQL editor. It ends with one row, the combined version.
+4. Run it in production's SQL editor. Then merge the pull request straight away. Its Deploy to production run should
+   list no migrations to apply and pass.
+5. Start **Database drift check** by hand, for staging and then for production. Each should find no differences. That
+   compares the real database with one built from the combined file.
+
+If step 3 or 4 stops with "Nothing was changed", a migration was deployed after the file was made: go back to step 1. To
+undo, run the lines at the end of `combined_history.sql` on both databases and revert the pull request.
+
+A backup made before step 4 still holds the full list. After restoring one, run `combined_history.sql` on the restored
+database before the next deploy.
 
 ## Alerts
 

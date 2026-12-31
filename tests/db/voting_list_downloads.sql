@@ -1,5 +1,4 @@
 -- Downloads of saved voting lists are in the activity log (20270105130000).
-\i supabase/migrations/20270105130000_log_voting_list_downloads.sql
 begin;
 \set VD_ADMIN c1d00000-0000-0000-0000-000000000001
 \set VD_COACH c1d00000-0000-0000-0000-000000000002

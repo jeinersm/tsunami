@@ -1,5 +1,4 @@
 -- ---- Asking the host a week later (20270106232000) ----
-\i supabase/migrations/20270106232000_host_question.sql
 begin;
 create function pg_temp.hq(n int) returns uuid language sql immutable as $$
   select ('d6000000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;

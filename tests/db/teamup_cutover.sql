@@ -1,5 +1,4 @@
 -- ---- the renewal handoff for the switch from TeamUp (20261222060000_renewal_handoff.sql) ----
-\i supabase/migrations/20261222060000_renewal_handoff.sql
 begin;
 reset role;
 \set RH_CONN e4a00000-0000-0000-0000-000000000001
@@ -70,7 +69,6 @@ select pg_temp.as_user(null);
 rollback;
 
 -- ---- one switch to pause bookings and payments, for the switch from TeamUp (20261222070000_bookings_pause.sql) ----
-\i supabase/migrations/20261222070000_bookings_pause.sql
 begin;
 reset role;
 insert into public.practices(title,starts_at,ends_at,opens_at,full_refund_by,cancel_by,field_cap,goalie_cap,fee_cents)

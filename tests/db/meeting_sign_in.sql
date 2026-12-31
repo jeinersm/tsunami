@@ -1,5 +1,4 @@
 -- The sign-in sheet for a meeting, made from its saved voting list (20270106170000).
-\i supabase/migrations/20270106170000_meeting_sign_in.sql
 begin;
 \set MS_ADMIN c2c00000-0000-0000-0000-000000000001
 \set MS_COACH c2c00000-0000-0000-0000-000000000002

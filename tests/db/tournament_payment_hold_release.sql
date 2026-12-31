@@ -1,4 +1,3 @@
-\i supabase/migrations/20270101010000_tournament_payment_hold_release.sql
 
 begin;
 select gen_random_uuid() as hold_coach, gen_random_uuid() as hold_player, gen_random_uuid() as hold_waiting,

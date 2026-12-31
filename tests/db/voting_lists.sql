@@ -6,7 +6,6 @@ insert into public.player_intros (user_id, experience, about)
   values (:'vl_export_user', 'new', 'Existing club record');
 select pg_temp.as_user(:'vl_export_user');
 select public.my_data() -> 'club_records' as vl_previous_records \gset
-\i supabase/migrations/20270104030000_voting_lists.sql
 select pg_temp.chk('voting lists: the migration preserves all existing personal club records',
   jsonb_array_length(:'vl_previous_records'::jsonb) > 0
   and (public.my_data() -> 'club_records') = :'vl_previous_records'::jsonb);

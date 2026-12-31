@@ -1,4 +1,3 @@
-\i supabase/migrations/20261230030000_tournament_team_cost.sql
 
 begin;
 select gen_random_uuid() as cost_coach, public.pacific_today() as cost_today \gset

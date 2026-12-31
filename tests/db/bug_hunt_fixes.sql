@@ -1,5 +1,4 @@
 -- ---- Fixes from the bug hunt of December 30, 2026 (20270104050000) ----
-\i supabase/migrations/20270104050000_bug_hunt_fixes.sql
 begin;
 \set BH_ADMIN 'c1000000-0000-0000-0000-000000000001'
 create function pg_temp.bh(n int) returns uuid language sql immutable as $$

@@ -1,5 +1,4 @@
 -- ---- A private calendar link that keeps up with bookings (20270106180000) ----
-\i supabase/migrations/20270106180000_calendar_link.sql
 begin;
 \set CL_A f7500000-0000-0000-0000-000000000001
 \set CL_B f7500000-0000-0000-0000-000000000002

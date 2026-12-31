@@ -314,6 +314,11 @@
       Object.assign(s, { status: "confirmed", paid_via: "membership" }, F.openSpot);
       return s;
     },
+    set_my_news: ({ p_topic, p_on }) => {
+      const me = F.tables.profiles.find((x) => x.id === F.signInAs);
+      me.news_about = (me.news_about || []).filter((x) => x !== p_topic).concat(p_on ? [p_topic] : []);
+      return null;
+    },
     set_my_practice_reminder: ({ p_hours }) => {
       F.tables.profiles.find((x) => x.id === F.signInAs).practice_reminder_hours = p_hours;
       return null;
@@ -1097,7 +1102,13 @@
     tournament_extras_feed: () => F.tournamentExtras || null,
     save_my_tournament_extras: (a) => {
       const { mine } = F.tournamentExtras[a.p_tournament];
-      Object.assign(mine, { division: a.p_division, ride: a.p_ride, housing: a.p_housing });
+      Object.assign(mine, {
+        division: a.p_division,
+        ride: a.p_ride,
+        housing: a.p_housing,
+        wtnb_game: a.p_wtnb_game,
+        team_housing: a.p_team_housing || null,
+      });
       return null;
     },
     coach_save_tournament_extras: () => null,

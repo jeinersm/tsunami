@@ -59,6 +59,8 @@ insert into public.practices (title, name, kind, starts_at, ends_at, opens_at, c
 values ('Pool', 'Open event', 'event', now() + interval '10 days', now() + interval '10 days 2 hours', now(),
   now() + interval '10 days', 0) returning id as fs_open \gset
 
+update public.settings set features = default;
+select set_config('tsunami.feature_switch', '', false);
 select pg_temp.chk('features: nothing is stored to begin with, and player tiers start off',
   (select features = '{}'::jsonb from public.settings) and not public.feature_enabled('tiers'));
 select pg_temp.fails('features: an unknown key is an error, not off', 'select public.feature_enabled(''teirs'')',

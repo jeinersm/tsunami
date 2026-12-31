@@ -169,7 +169,7 @@ export interface DbFunctions {
   coach_save_season_month: { p_month: string | null; p_plan: Json | null };
   coach_save_tournament: { p_name: string | null; p_starts_on: string | null; p_ends_on: string | null; p_id?: string | null; p_pool_name?: string | null; p_price_cents?: number | null; p_response_due_on?: string | null; p_payment_due_on?: string | null; p_is_big?: boolean | null; p_field_cap?: number | null; p_goalie_cap?: number | null; p_team_count?: number | null; p_refund_until?: string | null; p_individual_entry?: boolean | null; p_team_fee_cents?: number | null };
   coach_save_tournament_caps: { p_tournament: string | null; p_caps: Json | null };
-  coach_save_tournament_extras: { p_tournament: string | null; p_divisions: string[] | null; p_silver: boolean | null; p_shifts: number | null; p_travel: boolean | null; p_note: string | null };
+  coach_save_tournament_extras: { p_tournament: string | null; p_divisions: string[] | null; p_silver: boolean | null; p_shifts: number | null; p_travel: boolean | null; p_note: string | null; p_wtnb_game?: boolean | null; p_trip?: string | null };
   coach_save_video_clip: { p_kind: string | null; p_target: string | null; p_title: string | null; p_url: string | null };
   coach_save_voting_list: { p_meeting: string | null; p_held_on: string | null; p_note?: string | null };
   coach_season_plan: { p_year: number | null };
@@ -383,6 +383,9 @@ export interface DbFunctions {
   new_player_stage: { p_user: string | null };
   new_player_to_change: { p_user: string | null };
   new_to_practice: { p_user: string | null };
+  note_event_news: Record<string, never>;
+  note_practice_news: Record<string, never>;
+  note_tournament_news: Record<string, never>;
   on_auth_user_staff_invite: Record<string, never>;
   open_check_in: { p_user: string | null };
   opens_for: { p_user: string | null; p_practice: string | null };
@@ -433,6 +436,7 @@ export interface DbFunctions {
   public_schedule: { p_days?: number | null };
   push_batch: { p_limit?: number | null };
   push_done: { p_id: number | null; p_ok: boolean | null; p_error: string | null; p_gone_endpoints: string[] | null };
+  queue_club_news: Record<string, never>;
   queue_email: { p_user: string | null; p_kind: string | null; p_subject: string | null; p_body: string | null; p_practice?: string | null };
   queue_first_practice_messages: Record<string, never>;
   queue_host_questions: Record<string, never>;
@@ -494,7 +498,7 @@ export interface DbFunctions {
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
   save_my_cap_numbers: { p_numbers: string[] | null };
   save_my_drag_name: { p_name: string | null };
-  save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null };
+  save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null; p_wtnb_game?: boolean | null; p_team_housing?: string | null };
   save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   save_push_subscription: { p_endpoint: string | null; p_p256dh: string | null; p_auth: string | null };
   save_recurring_checkout: { p_user: string | null; p_attempt: string | null; p_session: string | null };
@@ -511,6 +515,7 @@ export interface DbFunctions {
   set_my_calendar_link_neutral: { p_on: boolean | null };
   set_my_discount_code: { p_code: string | null };
   set_my_member_status: { p_status: string | null };
+  set_my_news: { p_topic: string | null; p_on: boolean | null };
   set_my_no_check_ins: { p_no: boolean | null };
   set_my_practice_reminder: { p_hours: number | null };
   set_my_season_match: { p_on: boolean | null };
@@ -588,6 +593,7 @@ export interface DbFunctions {
   usawp_silver: { p_user: string | null };
   use_account_credit: { p_signup: string | null };
   user_for_stripe: { p_user: string | null; p_customer: string | null };
+  usual_practice: { p_practice: string | null };
   valid_video_clip_url: { p_url: string | null };
   visitor_letter: { p_id: string | null };
   volunteer_shifts_this_year: { p_user: string | null };
@@ -977,6 +983,9 @@ export interface DbFunctionReturns {
   new_player_stage: string | null;
   new_player_to_change: unknown;
   new_to_practice: boolean | null;
+  note_event_news: unknown;
+  note_practice_news: unknown;
+  note_tournament_news: unknown;
   on_auth_user_staff_invite: unknown;
   open_check_in: unknown;
   opens_for: string | null;
@@ -1027,6 +1036,7 @@ export interface DbFunctionReturns {
   public_schedule: { id: string | null; kind: string | null; name: string | null; title: string | null; address: string | null; starts_at: string | null; ends_at: string | null; opens_at: string | null; fee_cents: number | null; field_cap: number | null; goalie_cap: number | null; field_taken: number | null; goalie_taken: number | null; waiting: number | null; cancelled: boolean | null; types: string[] | null; cohort: string | null; cohort_limit: string | null }[];
   push_batch: Json;
   push_done: null;
+  queue_club_news: number | null;
   queue_email: null;
   queue_first_practice_messages: number | null;
   queue_host_questions: number | null;
@@ -1105,6 +1115,7 @@ export interface DbFunctionReturns {
   set_my_calendar_link_neutral: null;
   set_my_discount_code: Json;
   set_my_member_status: string | null;
+  set_my_news: null;
   set_my_no_check_ins: null;
   set_my_practice_reminder: null;
   set_my_season_match: null;
@@ -1182,6 +1193,7 @@ export interface DbFunctionReturns {
   usawp_silver: boolean | null;
   use_account_credit: Json;
   user_for_stripe: string | null;
+  usual_practice: boolean | null;
   valid_video_clip_url: boolean | null;
   visitor_letter: Json;
   volunteer_shifts_this_year: number | null;

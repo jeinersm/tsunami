@@ -1,5 +1,4 @@
 -- ---- A message the day before someone's first practice (20270106200000) ----
-\i supabase/migrations/20270106200000_first_practice_message.sql
 begin;
 create function pg_temp.fm(n int) returns uuid language sql immutable as $$
   select ('d1000000-0000-0000-0000-0000000001' || lpad(n::text, 2, '0'))::uuid $$;

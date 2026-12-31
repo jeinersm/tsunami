@@ -1,5 +1,4 @@
 -- ---- Suspensions (20261229230000) ----
-\i supabase/migrations/20261229230000_suspensions.sql
 begin;
 \set SU_P 'f7000000-0000-0000-0000-000000000001'
 \set SU_PAL 'f7000000-0000-0000-0000-000000000002'
