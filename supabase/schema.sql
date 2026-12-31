@@ -1608,7 +1608,21 @@ CREATE FUNCTION public.calendar_feed(p_token text) RETURNS jsonb
       order by p.starts_at, p.id)
     from public.signups s join public.practices p on p.id = s.practice_id
     where s.user_id = l.user_id and s.status = 'confirmed' and not p.cancelled
-      and p.starts_at > now() - interval '1 year'), '[]'::jsonb))
+      and p.starts_at > now() - interval '1 year'), '[]'::jsonb),
+    'tournaments', coalesce((
+    select jsonb_agg(jsonb_build_object('id', t.id, 'role', tp.role, 'name', t.name, 'pool_name', t.pool_name,
+        'starts_on', t.starts_on, 'ends_on', t.ends_on) order by t.starts_on, t.id)
+    from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
+    where tp.user_id = l.user_id and tp.status = 'spot'
+      and t.ends_on > public.pacific_today() - interval '1 year'), '[]'::jsonb),
+    'events', coalesce((
+    select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'place', e.place, 'starts_at', e.starts_at,
+        'ends_at', e.ends_at) order by e.starts_at, e.id)
+    from public.club_events e
+    where public.feature_enabled('club_events') and e.cancelled_at is null and e.starts_at > now() - interval '1 year'
+      and (exists (select 1 from public.event_rsvps r where r.event_id = e.id and r.user_id = l.user_id)
+        or exists (select 1 from public.event_shift_people w join public.event_shifts s on s.id = w.shift_id
+          where s.event_id = e.id and w.user_id = l.user_id))), '[]'::jsonb))
   from public.calendar_links l where l.token = p_token
 $$;
 
@@ -20255,7 +20269,7 @@ COMMENT ON TABLE public.calendar_links IS 'Each player''s private calendar link.
 -- Name: COLUMN calendar_links.neutral; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.calendar_links.neutral IS 'Whether entries are titled Pool and leave out the team''s name and the app''s address.';
+COMMENT ON COLUMN public.calendar_links.neutral IS 'Whether entries are titled Pool or Plans and leave out the team''s name and the app''s address.';
 
 --
 -- Name: carried_terms; Type: TABLE; Schema: public; Owner: -

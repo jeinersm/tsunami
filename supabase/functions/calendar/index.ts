@@ -1,6 +1,6 @@
 // GET /functions/v1/calendar/<key>.ics   (verify_jwt = false: a calendar app can't sign in, so the key is the check)
-// A player's booked practices, for the private link on their Account page (20270106180000_calendar_link.sql). Calendar
-// apps ask again on their own, so a changed or canceled practice follows. The key is never written to our logs.
+// A player's practices, tournaments and club events, for the private link on their Account page (20270106180000_calendar_link.sql). Calendar
+// apps ask again on their own, so changes and cancellations follow. The key is never written to our logs.
 import { calendarFile, type Feed } from "../_shared/calendar.ts";
 import { rpc, SITE_URL } from "../_shared/lib.ts";
 

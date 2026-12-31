@@ -19,7 +19,7 @@ export function calendarLinkPart(link, act) {
       h("p", {
         class: "sub",
         text:
-          "Add one private link, and your calendar keeps up with every practice you book, including new times and cancellations.",
+          "Add one private link, and your calendar keeps up with everything you sign up for, including new times and cancellations.",
       }),
       h(
         "div",
@@ -61,7 +61,7 @@ export function calendarLinkPart(link, act) {
     h("p", {
       class: "muted",
       text:
-        "For Google, open this page on a computer. The practices then show on your phone too. For Outlook, copy the link and choose Add calendar, then Subscribe from web.",
+        "For Google, open this page on a computer. Your bookings then show on your phone too. For Outlook, copy the link and choose Add calendar, then Subscribe from web.",
     }),
     h("p", {
       class: "muted",
@@ -80,17 +80,18 @@ export function calendarLinkPart(link, act) {
           e.target.blur();
           act(
             () => rpc("set_my_calendar_link_neutral", { p_on: on }),
-            on
-              ? 'Practices from your link will be called "Pool".'
-              : "Practices from your link will show the team's name.",
+            on ? "Your calendar link will leave out the team's name." : "Your calendar link will show the team's name.",
           );
         },
       }),
-      h("span", { text: 'Call every practice from this link "Pool", and leave out the team\'s name.' }),
+      h("span", {
+        text:
+          'Leave out the team\'s name. Practices and tournaments say "Pool". Club events say "Plans", with no address.',
+      }),
     ),
     h("p", {
       class: "muted",
-      text: "Anyone with this link can see when and where you play. If someone else gets it, replace it.",
+      text: "Anyone with this link can see where you'll be and when. If someone else gets it, replace it.",
     }),
     h(
       "div",
@@ -121,7 +122,7 @@ export function calendarLinkPart(link, act) {
           if (
             await ask(
               "Turn off your calendar link?",
-              "Your calendar stops getting your practices. Remove the old link from your calendar too.",
+              "Your calendar stops getting your bookings. Remove the old link from your calendar too.",
               "Turn off link",
               true,
             )

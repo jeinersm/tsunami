@@ -362,7 +362,7 @@ function spotPanel(p, b) {
           " · ",
           h("a", {
             href: "#account",
-            text: "All my practices",
+            text: "All my bookings",
             onclick: () => {
               S.goTo = "calendar-prefs";
             },

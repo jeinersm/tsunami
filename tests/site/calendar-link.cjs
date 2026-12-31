@@ -9,7 +9,7 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
     },
   };
   const t = await page(browser, base, fixtures(booked));
-  await t.p.locator("#p-p-open").getByRole("link", { name: "All my practices" }).click();
+  await t.p.locator("#p-p-open").getByRole("link", { name: "All my bookings" }).click();
   const panel = t.p.locator("#calendar-prefs"), part = t.p.locator("#calendar-link");
   await part.waitFor();
   await t.p.waitForFunction(() => {
@@ -41,12 +41,12 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
   await t.p.getByText("Link copied.").waitFor();
   ok(
     await t.p.evaluate(() => window.__copied) === "https://" + FN + key(1) + ".ics" &&
-      /Anyone with this link can see when and where you play/.test(await part.innerText()),
+      /Anyone with this link can see where you'll be and when/.test(await part.innerText()),
     "calendar link: it can be copied for other calendars, and says who can see it",
   );
 
   await part.locator("#cal_link_neutral").check();
-  await t.p.getByText('Practices from your link will be called "Pool".').waitFor();
+  await t.p.getByText("Your calendar link will leave out the team's name.").waitFor();
   await part.getByRole("button", { name: "Replace link" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
   ok(

@@ -62,6 +62,44 @@ update public.signups set status = 'cancelled', cancel_reason = 'self', cancelle
   where practice_id = :'cl_later';
 select pg_temp.chk('calendar link: a canceled spot leaves it', pg_temp.cl_titles(:'cl_first') = array['Last month']);
 
+-- Tournaments and club events.
+insert into public.tournaments (name, starts_on, ends_on, pool_name)
+  select n, public.pacific_today() + 20, public.pacific_today() + 21, 'Balboa Pool'
+  from unnest(array['On the roster', 'On its waitlist', 'Maybe']) n;
+insert into public.tournament_players (tournament_id, user_id, answer, role, status, said_in_at, spot_at)
+  select id, :'CL_A', case name when 'Maybe' then 'maybe' else 'in' end, case when name <> 'Maybe' then 'goalie' end,
+    case name when 'On the roster' then 'spot' when 'On its waitlist' then 'waitlist' end,
+    case when name <> 'Maybe' then now() end, case name when 'On the roster' then now() end
+  from public.tournaments where name in ('On the roster', 'On its waitlist', 'Maybe');
+select pg_temp.chk('calendar link: a tournament they are on the roster for, not its waitlist or a maybe',
+  (select jsonb_agg(x - 'id') = jsonb_build_array(jsonb_build_object('role', 'goalie', 'name', 'On the roster',
+      'pool_name', 'Balboa Pool', 'starts_on', public.pacific_today() + 20, 'ends_on', public.pacific_today() + 21))
+    from jsonb_array_elements(public.calendar_feed(:'cl_first') -> 'tournaments') x));
+update public.tournament_players set status = 'waitlist', spot_at = null where user_id = :'CL_A' and status = 'spot';
+select pg_temp.chk('calendar link: losing the roster spot takes the tournament out',
+  public.calendar_feed(:'cl_first') -> 'tournaments' = '[]');
+select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');
+select public.coach_set_features('{"club_events": true}');
+create function pg_temp.cl_events(p_token text) returns text[] language sql as $f$
+  select array(select x ->> 'title' from jsonb_array_elements(public.calendar_feed(p_token) -> 'events') x)
+$f$;
+insert into public.club_events (kind, title, starts_at, ends_at)
+  select 'social', t, now() + interval '6 days', now() + interval '6 days 3 hours'
+  from unnest(array['Going', 'Not answered']) t;
+insert into public.event_rsvps (event_id, user_id) select id, :'CL_A' from public.club_events where title = 'Going';
+select pg_temp.chk('calendar link: a club event they said yes to, and no other',
+  pg_temp.cl_events(:'cl_first') = array['Going']);
+insert into public.event_shifts (event_id, title, slots) select id, 'Grill', 2 from public.club_events
+  where title = 'Not answered';
+insert into public.event_shift_people (shift_id, user_id) select id, :'CL_A' from public.event_shifts
+  where title = 'Grill';
+select pg_temp.chk('calendar link: ...and one they took a shift at', cardinality(pg_temp.cl_events(:'cl_first')) = 2);
+update public.club_events set cancelled_at = now() where title = 'Going';
+select pg_temp.chk('calendar link: a canceled club event leaves it',
+  pg_temp.cl_events(:'cl_first') = array['Not answered']);
+select public.coach_set_features('{"club_events": false}');
+select pg_temp.chk('calendar link: with club events off, none are in it', pg_temp.cl_events(:'cl_first') = '{}');
+
 select pg_temp.as_user(:'CL_B');
 select public.make_my_calendar_link(false) ->> 'token' as cl_other \gset
 select pg_temp.as_user(:'CL_A');
