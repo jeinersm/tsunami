@@ -32,6 +32,7 @@ const imports = {
     "account-details.js",
     "account-membership.js",
     "booking.js",
+    "calendar-link.js",
     "history-view.js",
     "problems.js",
     "supabase-client.js",
@@ -129,6 +130,7 @@ const imports = {
   "pool-closure-dialog.js": ["supabase-client.js", "view-helpers.js"],
   "walk-in.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "booking.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "calendar-link.js": ["app-state.js", "booking.js", "supabase-client.js", "view-helpers.js"],
   "practice-card.js": ["app-state.js", "booking.js", "staff-view.js", "view-helpers.js"],
   "sign-in-view.js": [
     "app-state.js",

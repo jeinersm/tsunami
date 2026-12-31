@@ -583,6 +583,20 @@
       F.chatLink = p_url || null;
       return null;
     },
+    my_calendar_link: () => F.calendarLink || null,
+    make_my_calendar_link: ({ p_neutral }) => {
+      F.calendarLinks = (F.calendarLinks || 0) + 1;
+      F.calendarLink = { token: String(F.calendarLinks).repeat(64), neutral: p_neutral };
+      return F.calendarLink;
+    },
+    set_my_calendar_link_neutral: ({ p_on }) => {
+      F.calendarLink = { ...F.calendarLink, neutral: p_on };
+      return null;
+    },
+    remove_my_calendar_link: () => {
+      F.calendarLink = null;
+      return null;
+    },
     my_season: () => F.season || { on: true, milestone: null, recap: null },
     set_my_season_notes: ({ p_on }) => {
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };

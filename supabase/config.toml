@@ -59,3 +59,7 @@ verify_jwt = false
 # Admin with two-step sign-in. Checks Stripe before resolving expired bootcamp checkouts.
 [functions.reconcile-pack-checkout]
 verify_jwt = true
+
+# Read by calendar apps, which can't sign in. The private key in the address is the check.
+[functions.calendar]
+verify_jwt = false

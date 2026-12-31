@@ -58,9 +58,10 @@ const ADMINS_ONLY = [
 ];
 const SIGNED_IN = ["billing-portal", "cancel-signup", "close-account", "create-checkout", "sync-customer"];
 const SIGNED_BY_STRIPE = ["stripe-webhook"];
+const BY_PRIVATE_LINK = ["calendar"];
 
 Deno.test("every Edge Function is on one of the lists of who may call it", opts, () => {
-  assertEquals([...ADMINS_ONLY, ...SIGNED_IN, ...SIGNED_BY_STRIPE].sort(), live.names);
+  assertEquals([...ADMINS_ONLY, ...SIGNED_IN, ...SIGNED_BY_STRIPE, ...BY_PRIVATE_LINK].sort(), live.names);
 });
 
 Deno.test("nobody gets in without a sign-in the Auth server accepts", opts, async () => {
@@ -452,6 +453,41 @@ Deno.test("a live Stripe key is refused until live payments are deliberately all
   assertEquals(await load("", "", "none"), 503);
   Deno.env.set("STRIPE_SECRET_KEY", "sk_test_fake_key");
   Deno.env.delete("STRIPE_ALLOW_LIVE");
+});
+
+// ---- The private calendar link ----
+Deno.test("calendar: a private link follows its owner's bookings until it is replaced", opts, async () => {
+  const swimmer = await paid("Calla"), other = await paid("Otto");
+  const make = (id: string) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claim.sub', ${id}, true)`;
+      const [row] = await tx`select public.make_my_calendar_link(false) as link`;
+      return row.link.token as string;
+    });
+  const read = (path: string, method = "GET") =>
+    live.send("calendar", new Request(`http://supabase.test/functions/v1/calendar${path}`, { method }));
+
+  const key = await make(swimmer.id);
+  const first = await read(`/${key}.ics`);
+  const text = String(first.body.text);
+  assertEquals(first.status, 200);
+  assertStringIncludes(text, `UID:${swimmer.signup}@`);
+  assert(!text.includes(other.signup));
+
+  await sql`update public.practices set cancelled = true where id = ${swimmer.practice}`;
+  assert(!String((await read(`/${key}.ics`)).body.text).includes("BEGIN:VEVENT"));
+
+  const next = await make(swimmer.id);
+  assertEquals((await read(`/${key}.ics`)).status, 404);
+  assertEquals((await read(`/${next}.ics`)).status, 200);
+
+  // The check before each publish reads a 404 without a key as "not deployed".
+  assertEquals((await read("")).status, 400);
+  for (const wrong of ["/x.ics", `/${"0".repeat(64)}.ics`, `/${next}`, `/${next.toUpperCase()}Z.ics`]) {
+    assertEquals((await read(wrong)).status, 404, wrong);
+  }
+  assertEquals((await read(`/${next}.ics`, "HEAD")).status, 200);
+  assertEquals((await read(`/${next}.ics`, "POST")).status, 405);
 });
 
 Deno.test({

@@ -197,4 +197,6 @@ rollback;
 -- ---- The sign-in sheet for a meeting (20270106170000) ----
 \ir db/meeting_sign_in.sql
 
+\ir db/calendar_link.sql
+
 \echo ALL DB TESTS PASSED

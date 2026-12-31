@@ -40,6 +40,7 @@ export interface DbFunctions {
   booking_closes_at: { p_practice: string | null };
   bookings_paused_message: Record<string, never>;
   bootcamp_scheduled: Record<string, never>;
+  calendar_feed: { p_token: string | null };
   can_join_new_players: { p_user: string | null };
   can_see_health_notes: { p_user: string | null; p_practice?: string | null };
   can_use_award_jar: Record<string, never>;
@@ -276,6 +277,7 @@ export interface DbFunctions {
   forget_closed_after_practice: Record<string, never>;
   forget_closed_award_notes: Record<string, never>;
   forget_closed_booking_checkouts: Record<string, never>;
+  forget_closed_calendar_link: Record<string, never>;
   forget_closed_cap_numbers: Record<string, never>;
   forget_closed_check_ins: Record<string, never>;
   forget_closed_compliance: Record<string, never>;
@@ -326,6 +328,7 @@ export interface DbFunctions {
   log_stripe_dispute: { p_action: string | null; p_dispute_id: string | null; p_summary: string | null; p_details: Json | null };
   log_voting_settings: Record<string, never>;
   log_waitlist_settings: Record<string, never>;
+  make_my_calendar_link: { p_neutral: boolean | null };
   member_covers: { p_user: string | null; p_start: string | null };
   member_covers_at: { p_user: string | null; p_at: string | null };
   membership_activated: { p_user: string | null };
@@ -338,6 +341,7 @@ export interface DbFunctions {
   money_report: { p_from: string | null; p_to: string | null };
   my_account_closing: Record<string, never>;
   my_account_credit: Record<string, never>;
+  my_calendar_link: Record<string, never>;
   my_cancellation_quote: { p_signup: string | null };
   my_club_records: Record<string, never>;
   my_comeback_practice: Record<string, never>;
@@ -446,6 +450,7 @@ export interface DbFunctions {
   release_uncreated_pack_checkout: { p_purchase: string | null; p_reservation: string | null; p_actor: string | null; p_stripe_case: string | null };
   remove_after_practice: { p_plan: string | null };
   remove_award_note: { p_id: string | null };
+  remove_my_calendar_link: Record<string, never>;
   remove_my_pause: { p_pause: string | null };
   remove_push_subscription: { p_endpoint: string | null };
   rename_saved_copies: Record<string, never>;
@@ -483,6 +488,7 @@ export interface DbFunctions {
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
   set_my_abc_certificate: { p_expires: string | null };
+  set_my_calendar_link_neutral: { p_on: boolean | null };
   set_my_discount_code: { p_code: string | null };
   set_my_member_status: { p_status: string | null };
   set_my_no_check_ins: { p_no: boolean | null };
@@ -603,6 +609,7 @@ export interface DbFunctionReturns {
   booking_closes_at: string | null;
   bookings_paused_message: string | null;
   bootcamp_scheduled: boolean | null;
+  calendar_feed: Json;
   can_join_new_players: boolean | null;
   can_see_health_notes: boolean | null;
   can_use_award_jar: boolean | null;
@@ -839,6 +846,7 @@ export interface DbFunctionReturns {
   forget_closed_after_practice: unknown;
   forget_closed_award_notes: unknown;
   forget_closed_booking_checkouts: unknown;
+  forget_closed_calendar_link: unknown;
   forget_closed_cap_numbers: unknown;
   forget_closed_check_ins: unknown;
   forget_closed_compliance: unknown;
@@ -889,6 +897,7 @@ export interface DbFunctionReturns {
   log_stripe_dispute: boolean | null;
   log_voting_settings: unknown;
   log_waitlist_settings: unknown;
+  make_my_calendar_link: Json;
   member_covers: boolean | null;
   member_covers_at: boolean | null;
   membership_activated: number | null;
@@ -901,6 +910,7 @@ export interface DbFunctionReturns {
   money_report: { month: string | null; category: string | null; payments: number | null; gross_cents: number | null; refunds_cents: number | null; fees_cents: number | null; net_cents: number | null; fees_unknown: number | null }[];
   my_account_closing: Json;
   my_account_credit: Json;
+  my_calendar_link: Json;
   my_cancellation_quote: Json;
   my_club_records: Json;
   my_comeback_practice: string | null;
@@ -1009,6 +1019,7 @@ export interface DbFunctionReturns {
   release_uncreated_pack_checkout: boolean | null;
   remove_after_practice: null;
   remove_award_note: null;
+  remove_my_calendar_link: null;
   remove_my_pause: Json;
   remove_push_subscription: null;
   rename_saved_copies: unknown;
@@ -1046,6 +1057,7 @@ export interface DbFunctionReturns {
   set_actor: null;
   set_card_charge_ok: string | null;
   set_my_abc_certificate: null;
+  set_my_calendar_link_neutral: null;
   set_my_discount_code: Json;
   set_my_member_status: string | null;
   set_my_no_check_ins: null;
