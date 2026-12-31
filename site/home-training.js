@@ -1,8 +1,10 @@
 // @ts-check
 // Train at home (#at-home): a 12-week program with a guided workout, a log and every exercise drawn. Anyone can open
-// it, signed in or not. It makes no database calls, and sw.js keeps it for days with no signal.
+// it, signed in or not. sw.js keeps it for days with no signal. app.js reads the month's focus and what coaches have
+// read, and it works without them.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
+import { amount, forFocus } from "./home-focus.js?v=__BUILD__";
 import { DAYS, EXERCISES, GROUPS, PHASES, session, TESTS, WEEKS, weekSwim } from "./home-exercises.js?v=__BUILD__";
 import {
   addEntry,
@@ -65,8 +67,9 @@ const fold = (title, small, body, props = {}) =>
     h("div", { class: "fold-body" }, body),
   );
 
-/** @param {{ offline?: boolean, who?: string }} [options] who is the person signed in */
-export function homeTrainingView({ offline = false, who } = {}) {
+/** @param {{ offline?: boolean, who?: string, month?: { month: string, focus: string, skills: string[] } | null,
+ *   mark?: import("./coach-reads.js").Mark }} [options] who is the person signed in */
+export function homeTrainingView({ offline = false, who, month = null, mark = () => null } = {}) {
   const saved = read(who);
   /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any, cls: string,
    *   group: boolean, took: number }} */
@@ -104,6 +107,7 @@ export function homeTrainingView({ offline = false, who } = {}) {
     dayText,
     art: artId,
     swapped,
+    mark,
   });
 
   /** Draws, and moves focus to what the tap opened. @param {string} [focus] */
@@ -462,12 +466,14 @@ export function homeTrainingView({ offline = false, who } = {}) {
   }
   function weeks() {
     const now = nextUp(saved)?.week;
-    return PHASES.map((phase) =>
+    const everything = WEEKS.map((w, i) => [w, DAY_KEYS.map((day) => session(i + 1, day))]);
+    return PHASES.map((phase, i) =>
       h(
         "section",
         { class: "home-part" },
         h("h3", { text: phase.title }),
         h("p", { class: "muted", text: "Weeks " + phase.weeks.join(" to ") + ". " + phase.about }),
+        i ? null : mark("program:12-weeks", "The 12 weeks", everything),
         h(
           "div",
           {},
@@ -613,6 +619,35 @@ export function homeTrainingView({ offline = false, who } = {}) {
       { id: "home-trans" },
     );
 
+  /** Two exercises for what the team works on this month. */
+  function focusCard() {
+    const ids = month ? forFocus(month, saved) : [];
+    if (!month || !ids.length) return null;
+    return h(
+      "section",
+      { class: "home-part", id: "home-focus" },
+      h("h3", { text: "For this month's practices" }),
+      h("p", {
+        class: "muted",
+        text: "In " + F(month.month + "T12:00:00Z", { month: "long" }) + " the team is working on " +
+          (month.focus
+            ? "this: " + month.focus.replace(/[.!?]*$/, "") + ". These two help with it."
+            : "skills these two help with.") +
+          " Add them to any session, or do them by themselves.",
+      }),
+      h(
+        "div",
+        {},
+        ids.map((id) =>
+          fold(EXERCISES[id].name, [amount(id), EXERCISES[id].kit].filter(Boolean).join(" · "), [
+            exerciseArt(artId(id), EXERCISES[id].name),
+            words(id),
+          ])
+        ),
+      ),
+    );
+  }
+
   function program() {
     const up = nextUp(saved), plan = up && planFor(up.week, up.day, false), live = saved.live;
     const move = suggestLevel(saved), run = weeksInARow(saved);
@@ -671,6 +706,7 @@ export function homeTrainingView({ offline = false, who } = {}) {
           )
           : null,
       ),
+      focusCard(),
       h("div", {}, setup(), advice(), trans()),
       ...weeks(),
     ];
@@ -888,7 +924,12 @@ export function homeTrainingView({ offline = false, who } = {}) {
           "div",
           {},
           Object.entries(EXERCISES).filter(([, x]) => x.group === group).map(([id, x]) =>
-            fold(x.name, x.kit || "No equipment", [exerciseArt(id, x.name), howTo(x), versions(LEVELS, x.levels)])
+            fold(x.name, x.kit || "No equipment", [
+              exerciseArt(id, x.name),
+              howTo(x),
+              versions(LEVELS, x.levels),
+              mark("exercise:" + id, x.name, x),
+            ])
           ),
         ),
       )

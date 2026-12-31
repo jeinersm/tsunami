@@ -825,6 +825,13 @@
         const blank = { focus: "", skills: [], note: "", practices: 0, planned: 0, covered: {}, dates: [] };
         return { month, ...blank, ...F.season?.[month] };
       }),
+    // At-home exercises for the focus, and what coaches have read (20270106234000_coach_reads.sql).
+    month_focus: () => F.monthFocus || null,
+    coach_read_marks: () => ({ can_mark: !!F.canMark, reads: F.reads || {} }),
+    coach_set_read: ({ p_item, p_fingerprint }) => {
+      F.reads = { ...F.reads, [p_item]: p_fingerprint };
+      return null;
+    },
     coach_team_skills: () => F.teamSkills || [],
     coach_save_season_month: ({ p_month, p_plan }) => {
       F.season = { ...F.season, [p_month]: { ...F.season?.[p_month], ...p_plan } };

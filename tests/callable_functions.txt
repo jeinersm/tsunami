@@ -292,3 +292,7 @@ public.my_check_in() | authenticated | own
 public.answer_check_in(text) | authenticated | own
 public.staff_write_visitor_letter(uuid,text,text) | authenticated | coach,own
 public.visitor_letter(uuid) | anon | public
+# What a coach has read, by the item's id. The items are public, and it doesn't say who read them.
+public.coach_read_marks() | anon | coach
+public.coach_set_read(text,text,text) | authenticated | coach,own
+public.month_focus() | authenticated | own

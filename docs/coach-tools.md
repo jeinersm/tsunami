@@ -17,7 +17,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   events and how many practices have a plan. For a month, set what the team is working on, which players with a spot see on
   their practice, up to 6 skills, and a note only coaches see. Each skill shows how many practice plans it is in. When you
   plan a practice, that month's skills come first. The top of the page lists the skills most players aren't comfortable
-  with yet, from the checklists of players who came in the last 90 days.
+  with yet, from the checklists of players who came in the last 90 days. Each month also names two at-home exercises that
+  match its skills. Players see them in the at-home program that month.
+- **Mark as read by a coach** (Swim sets and drills, Train at home, and starter plans in a practice's Plan): press it once
+  you have read something and agree with it. Players then see "Read by a Tsunami coach". Undo takes it away.
 - **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
   Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
   saving is blocked if a lower limit would displace a booked or held spot.

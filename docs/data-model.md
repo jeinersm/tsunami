@@ -26,6 +26,7 @@ erDiagram
   public__club_compliance
   public__club_events
   public__coach_charge_attempts
+  public__coach_reads
   public__coach_refund_attempts
   public__comeback_practices
   public__credits

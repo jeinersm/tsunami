@@ -5220,6 +5220,18 @@ $$;
 COMMENT ON FUNCTION public.coach_publish_tournament_teams(p_tournament uuid, p_published boolean) IS 'Coach-only: publish or hide the roster. Publishing a one-team roster assigns its current players to Team A.';
 
 --
+-- Name: coach_read_marks(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_read_marks() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('can_mark', public.is_staff(),
+    'reads', (select coalesce(jsonb_object_agg(item, fingerprint), '{}'::jsonb) from public.coach_reads))
+$$;
+
+--
 -- Name: coach_refund_as_credit(uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7078,6 +7090,34 @@ begin
     || public.session_label(p_practice) || ': ' || coalesce(nullif(array_to_string(chosen, ', '), ''), 'none'));
 end;
 $$;
+
+--
+-- Name: coach_set_read(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_set_read(p_item text, p_title text, p_fingerprint text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare called text := left(btrim(coalesce(p_title, '')), 120);
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if p_item is null or p_item !~ '^(set|plan|exercise|class|program):[A-Za-z0-9-]{1,60}$' or called = ''
+    or p_fingerprint !~ '^[a-z0-9]{4,20}$' then
+    raise exception 'Couldn''t save that. Reload and try again.';
+  end if;
+  if p_fingerprint is null then
+    delete from public.coach_reads where item = p_item;
+    if not found then return; end if;
+  else
+    insert into public.coach_reads (item, fingerprint) values (p_item, p_fingerprint)
+      on conflict (item) do update set fingerprint = excluded.fingerprint, read_at = now();
+  end if;
+  perform public.log_action(auth.uid(), 'coach_read', null, null,
+    case when p_fingerprint is null then 'Took away "read by a coach" from ' else 'Marked as read by a coach: ' end
+      || called);
+end;
+$_$;
 
 --
 -- Name: coach_set_role(text, public.app_role); Type: FUNCTION; Schema: public; Owner: -
@@ -11328,6 +11368,23 @@ begin
     and (pr.starts_at at time zone 'America/Los_Angeles')::date between p_from and p_to
   group by 1
   order by 1, 2;
+end;
+$$;
+
+--
+-- Name: month_focus(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.month_focus() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare this_month date := date_trunc('month', now() at time zone 'America/Los_Angeles')::date;
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return jsonb_build_object('month', this_month,
+    'focus', coalesce((select focus from public.monthly_focus where month = this_month), ''),
+    'skills', coalesce((select to_jsonb(skills) from public.season_months where month = this_month), '[]'::jsonb));
 end;
 $$;
 
@@ -20493,6 +20550,24 @@ CREATE TABLE public.coach_charge_attempts (
 );
 
 --
+-- Name: coach_reads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.coach_reads (
+    item text NOT NULL,
+    fingerprint text NOT NULL,
+    read_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT coach_reads_fingerprint_check CHECK ((fingerprint ~ '^[a-z0-9]{4,20}$'::text)),
+    CONSTRAINT coach_reads_item_check CHECK ((item ~ '^(set|plan|exercise|class|program):[A-Za-z0-9-]{1,60}$'::text))
+);
+
+--
+-- Name: TABLE coach_reads; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.coach_reads IS 'Which sets, drills, rules, starter plans and at-home content a coach has read. Read through coach_reads and changed through coach_set_read. The activity log has who marked each one.';
+
+--
 -- Name: coach_refund_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22806,6 +22881,13 @@ ALTER TABLE ONLY public.coach_charge_attempts
 
 ALTER TABLE ONLY public.coach_charge_attempts
     ADD CONSTRAINT coach_charge_attempts_stripe_refund_id_key UNIQUE (stripe_refund_id);
+
+--
+-- Name: coach_reads coach_reads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.coach_reads
+    ADD CONSTRAINT coach_reads_pkey PRIMARY KEY (item);
 
 --
 -- Name: coach_refund_attempts coach_refund_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -26315,6 +26397,12 @@ ALTER TABLE public.club_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.coach_charge_attempts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: coach_reads; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.coach_reads ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: coach_refund_attempts; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -28352,6 +28440,15 @@ GRANT ALL ON FUNCTION public.coach_publish_tournament_teams(p_tournament uuid, p
 GRANT ALL ON FUNCTION public.coach_publish_tournament_teams(p_tournament uuid, p_published boolean) TO authenticated;
 
 --
+-- Name: FUNCTION coach_read_marks(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_read_marks() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_read_marks() TO service_role;
+GRANT ALL ON FUNCTION public.coach_read_marks() TO anon;
+GRANT ALL ON FUNCTION public.coach_read_marks() TO authenticated;
+
+--
 -- Name: FUNCTION coach_refund_as_credit(p_payment uuid, p_cents integer, p_note text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -28737,6 +28834,14 @@ GRANT ALL ON FUNCTION public.coach_set_positions(p_player uuid, p_set boolean, p
 REVOKE ALL ON FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_practice_types(p_practice uuid, p_types text[]) TO authenticated;
+
+--
+-- Name: FUNCTION coach_set_read(p_item text, p_title text, p_fingerprint text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_set_read(p_item text, p_title text, p_fingerprint text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_set_read(p_item text, p_title text, p_fingerprint text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_set_read(p_item text, p_title text, p_fingerprint text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_role(p_email text, p_role public.app_role); Type: ACL; Schema: public; Owner: -
@@ -30011,6 +30116,14 @@ GRANT ALL ON FUNCTION public.missing_agreement(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.money_report(p_from date, p_to date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.money_report(p_from date, p_to date) TO service_role;
+
+--
+-- Name: FUNCTION month_focus(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.month_focus() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.month_focus() TO service_role;
+GRANT ALL ON FUNCTION public.month_focus() TO authenticated;
 
 --
 -- Name: FUNCTION my_account_closing(); Type: ACL; Schema: public; Owner: -
@@ -32495,6 +32608,12 @@ GRANT ALL ON TABLE public.club_events TO service_role;
 --
 
 GRANT ALL ON TABLE public.coach_charge_attempts TO service_role;
+
+--
+-- Name: TABLE coach_reads; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.coach_reads TO service_role;
 
 --
 -- Name: TABLE coach_refund_attempts; Type: ACL; Schema: public; Owner: -

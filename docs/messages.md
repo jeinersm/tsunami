@@ -331,6 +331,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - … didn't go through; _(coach-practices.js)_
 - … failed; check Reports. _(coach-practices.js)_
 - … awaiting Stripe. _(coach-practices.js, pool-closure-dialog.js)_
+- Mark taken away. _(coach-reads.js)_
+- Players now see that a coach has read this. _(coach-reads.js)_
 - : everything matches. _(coach-reports.js)_
 - Checkout hold released. The player can try again. _(coach-reports.js)_
 - Marked. It won't be listed again. _(coach-reports.js)_
