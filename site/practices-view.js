@@ -388,7 +388,6 @@ export async function readClubEvents(settings) {
   };
 }
 
-// One line, so the practices stay near the top. Team has the rest.
 function nextClubEventRow(seasonal) {
   const event = S.nextClubEvent, start = ms(event?.starts_at);
   if (!event || !featureOn("club_events") || start <= S.now) return null;
@@ -477,11 +476,10 @@ export function practicesView() {
   const fresh = !isStaffRole() && !S.teamupLinked && !S.myHistory.length && !Object.keys(S.mine).length &&
     S.tab === "all" && !S.focus && (S.came === 0 || (!!S.me && !S.came && isFirstRun()));
   const needs = needsYou();
-  // One notice at a time, so the practices stay near the top. Team has them all. Announcements the PDC or an admin pinned
-  // always show, and so does an event in the next week, so socials aren't missed.
-  const news = S.news?.() || [], event = nextClubEventRow(seasonal), vote = S.superlatives?.() || null;
-  const thisWeek = event && ms(S.nextClubEvent.starts_at) < S.now + 7 * DAY;
-  const notice = thisWeek ? event : news.length ? null : vote || event;
+  // One notice, plus pinned news and an event this week.
+  const news = S.news?.() || [], event = nextClubEventRow(seasonal);
+  const soon = event && ms(S.nextClubEvent.starts_at) < S.now + 7 * DAY;
+  const notice = soon ? event : news.length ? null : S.superlatives?.() || event;
   const out = [
     lock,
     movedNotice(),
@@ -557,7 +555,7 @@ export function practicesView() {
       ...news,
       ...(S.lifecycle?.view() || []),
       ...seasonal,
-      nextClubEventRow(seasonal),
+      event,
     );
   } else {
     const rest = list.filter((p) => p !== next);
