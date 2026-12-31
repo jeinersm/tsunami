@@ -141,6 +141,46 @@
 \i supabase/migrations/20270102010000_access_log.sql
 \i supabase/migrations/20270102020000_steady_money_reports.sql
 \i supabase/migrations/20270102030000_practice_costs.sql
+\i supabase/migrations/20270103010000_new_player_waitlist.sql
+\i supabase/migrations/20270103020000_checkin_radar_year.sql
+\i supabase/migrations/20270104010000_cohort_days.sql
+\i supabase/migrations/20270104020000_free_practice_back.sql
+\i supabase/migrations/20270104030000_voting_lists.sql
+\i supabase/migrations/20270104040000_credit_and_owed_spots.sql
+\i supabase/migrations/20270104050000_bug_hunt_fixes.sql
+\i supabase/migrations/20270105010000_pronouns_on_rosters.sql
+\i supabase/migrations/20270105012000_member_feedback.sql
+\i supabase/migrations/20270105014000_season_superlatives.sql
+\i supabase/migrations/20270105016000_award_jar.sql
+\i supabase/migrations/20270105017000_second_bug_hunt_fixes.sql
+\i supabase/migrations/20270105018000_third_bug_hunt_fixes.sql
+\i supabase/migrations/20270105019000_award_jar_history.sql
+\i supabase/migrations/20270105110000_board_summary.sql
+\i supabase/migrations/20270105120000_paypal_outside_stripe.sql
+\i supabase/migrations/20270105130000_log_voting_list_downloads.sql
+\i supabase/migrations/20270105210000_reusable_plans.sql
+\i supabase/migrations/20270105220000_real_practice_times.sql
+\i supabase/migrations/20270105230000_season_plan.sql
+\i supabase/migrations/20270106011000_neighbor_note.sql
+\i supabase/migrations/20270106012000_hundredth_practice_cap.sql
+\i supabase/migrations/20270106013000_after_practice.sql
+\i supabase/migrations/20270106014000_team_chat_link.sql
+\i supabase/migrations/20270106015000_shared_practices.sql
+\i supabase/migrations/20270106021000_tournament_first_games.sql
+\i supabase/migrations/20270106022000_new_name.sql
+\i supabase/migrations/20270106023000_emergency_contact_note.sql
+\i supabase/migrations/20270106024000_fifth_bug_hunt_fixes.sql
+\i supabase/migrations/20270106030000_remove_hundredth_cap.sql
+\i supabase/migrations/20270106031000_hundred_poster.sql
+\i supabase/migrations/20270106170000_meeting_sign_in.sql
+\i supabase/migrations/20270106180000_calendar_link.sql
+\i supabase/migrations/20270106200000_first_practice_message.sql
+\i supabase/migrations/20270106210000_check_in_answers.sql
+\i supabase/migrations/20270106220000_visitor_letters.sql
+\i supabase/migrations/20270106230000_first_spot.sql
+\i supabase/migrations/20270106231000_injured_socials.sql
+\i supabase/migrations/20270106232000_host_question.sql
+\i supabase/migrations/20270106233000_visitor_thanks.sql
 \i supabase/migrations/20270107000000_missing_foreign_key_indexes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
@@ -187,6 +227,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
  ('c0000000-0000-0000-0000-00000000000c', 'carol@x.com', '{"full_name":"Carol Chu"}'),
  ('d0000000-0000-0000-0000-00000000000d', 'dave@x.com',  '{"full_name":"Dave Diaz"}'),
  ('e0000000-0000-0000-0000-00000000000e', 'erin@x.com',  '{"full_name":"Erin Estes"}');
+update public.profiles set new_player = false;   -- they have played, so a first spot's short form isn't for them
 update public.profiles set role = 'admin' where email = 'dave@x.com';   -- full powers (024: admin)
 update public.settings set drop_in_cents = 1500;
 insert into public.plans (id, name, amount_cents, interval, interval_count, practices_per_month)

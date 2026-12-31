@@ -1,7 +1,9 @@
 // What a brand-new account can book (20261229220000): what the player reads, the choice in Setup, and clearing someone on
 // the Members tab. The rule itself is tested in tests/db_test.sql.
 const { OTHER } = require("./fixtures.cjs");
+const { openRow } = require("./harness.cjs");
 const { ALEX } = require("./safety.cjs");
+const { openSetup } = require("./harness.cjs");
 
 async function testNewAccounts(
   { browser, base, page, done, ok, fixtures, coachFixtures },
@@ -24,6 +26,7 @@ async function testNewAccounts(
   await done(t);
 
   t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
   const panel = t.p.locator("#new-accounts");
   await panel.getByLabel("Any practice").waitFor();
   ok(
@@ -31,7 +34,7 @@ async function testNewAccounts(
     "setup: new accounts start with any practice",
   );
   await panel.getByLabel("Saturdays only, until cleared").check();
-  await panel.getByRole("button", { name: "Save what new accounts can book" })
+  await panel.getByRole("button", { name: "Save new account setting" })
     .click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   ok(
@@ -78,6 +81,7 @@ async function testNewAccounts(
   await waiting.getByText("Nobody is waiting. New accounts show here.")
     .waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByText("Not cleared: Saturdays only.").waitFor();
   await t.p.getByLabel("Cleared to book any practice").selectOption("No");
   await t.p.getByText("Saved.", { exact: true }).waitFor();

@@ -13,7 +13,7 @@ const SCENARIOS = {
   "coach-practices": 17,
   "check-in": 24,
   "events-and-new-players": 20,
-  "training": 60,
+  "training": 75,
   "club": 100,
   "members": 10,
   "payments": 30,
@@ -27,7 +27,7 @@ const SCENARIOS = {
   "closing-and-keyboard": 40,
   "new-versions": 20,
   "two-step-sign-in": 12,
-  "seasonal": 25,
+  "seasonal": 30,
   "types-and-reminders": 15,
   "speed": 1,
 };

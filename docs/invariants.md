@@ -48,7 +48,7 @@ if a named check no longer exists, so this page can't point at a test that was r
 
 | Promise | Proved by |
 |---|---|
-| Signed-out visitors can call two functions: one returns counts only, the other only adds an error report. | `tests/db_test.sql` › "rule: signed-out visitors can run two database functions" |
+| Signed-out visitors can call three functions: one returns counts only, one a visitor's letter to whoever has its link, and one only adds an error report. | `tests/db_test.sql` › "rule: signed-out visitors can run three functions" |
 | Coach and admin powers need two-step sign-in in that session. | `tests/db_test.sql` › "an admin without two-step reads no one" |
 | Every function players or visitors can call has been read and listed with the check it makes. | `tests/callable_functions_test.sql` › "callable_functions.txt" |
 | Players change bookings, payments and credit only through database functions. | `tests/db_test.sql` › "rule: the only write policies are a player"; `tests/functions/architecture_test.ts` › "rule: the site writes tables directly only for the staff settings it edits" |

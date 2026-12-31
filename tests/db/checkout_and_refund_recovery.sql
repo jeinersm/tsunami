@@ -491,10 +491,10 @@ insert into public.practices(title, starts_at, ends_at, opens_at, cancel_by)
 insert into public.signups(practice_id, user_id, role, status, paid_via, amount_cents, owed_since)
   values (:'co_practice', :'LF', 'field', 'confirmed', null, 1500, now()) returning id as co_signup \gset
 select pg_temp.as_user(:'LF');
-select pg_temp.chk('unpaid coach-added signup has no card refund quote',
-  public.my_cancellation_quote(:'co_signup') ->> 'pct' = '0'
+select pg_temp.chk('a spot still owed for has no refund, and says why it can''t be canceled',
+  public.my_cancellation_quote(:'co_signup') ->> 'pct' is null
   and public.my_cancellation_quote(:'co_signup') ->> 'amount_cents' = '0'
-  and public.my_cancellation_quote(:'co_signup') ->> 'text' like 'This spot has no card refund%');
+  and public.my_cancellation_quote(:'co_signup') ->> 'text' = 'You owe $15 for this spot, so you can''t cancel it.');
 select pg_temp.as_user(null);
 select pg_temp.fails('cancellation asks for a new quote if the signup changed',
   format('select public.cancel_signup_with_quote(%L,%L,%L)', :'co_signup', :'LF', '{"status":"pending"}'),
@@ -787,6 +787,9 @@ select public.reserve_booking_checkout('pack', :'bp_private',
 select pg_temp.chk('a pending unresolved request has the data necessary for a Stripe retry',
   (select params#>>'{payment_intent_data,receipt_email}'='booking-privacy@example.test'
    from public.booking_checkout_reservations where booking_id=:'bp_private'));
+select pg_temp.fails('an account with an unpaid pack cannot close yet',
+  'select public.close_account(''1bf00000-0000-0000-0000-000000000001'')', 'haven''t finished paying', 'service_role');
+update public.pack_purchases set status = 'cancelled' where id = :'bp_private';
 select public.close_account('1bf00000-0000-0000-0000-000000000001');
 select pg_temp.chk('closing the account removes its pending Checkout request and blocks stale recreation',
   not exists (select 1 from public.booking_checkout_reservations where booking_id=:'bp_private')

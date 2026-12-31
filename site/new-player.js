@@ -106,7 +106,7 @@ const GLOSSARY = [
   ],
   [
     "Press vs. Drop / Zone",
-    "Press means guarding tightly 1-on-1; drop (or zone) means sagging off a perimeter player to help double-team hole set.",
+    "Press means guarding your player closely, 1-on-1. Drop (or zone) means backing off a perimeter player to help double-team hole set.",
   ],
   ["Counter", "Fast break swimming the other way right after a turnover or save."],
   [
@@ -127,7 +127,7 @@ const GLOSSARY = [
   ],
   [
     "Dry pass vs. Wet pass",
-    "A dry pass lands directly in your hand in the air; a wet pass lands on the water just in front of you to pick up.",
+    "A dry pass goes straight to your hand in the air. A wet pass lands on the water in front of you, and you pick it up.",
   ],
   [
     "Strong side / Weak side",
@@ -145,10 +145,10 @@ const GLOSSARY = [
 ];
 
 const WHISTLES = [
-  ["1 short whistle", "Ordinary foul — player who was fouled gets a quick free pass."],
+  ["1 short whistle", "Ordinary foul. The player who was fouled gets a quick free pass."],
   [
     "2 short + 1 long whistle (cap # signal)",
-    "Exclusion (kickout) — defender swims to the re-entry corner for 20 seconds (6-on-5). " +
+    "Exclusion (kickout). The defender swims to the re-entry corner for 20 seconds (6-on-5). " +
     "Three personal fouls (exclusions or penalties) and you're out for the game.",
   ],
   [
@@ -157,7 +157,7 @@ const WHISTLES = [
   ],
   ["1 long whistle + 5 fingers", "5 m penalty throw (also counts as a personal foul)."],
   ["1 long whistle + point to center", "Goal scored (or end of a quarter)."],
-  ["Hands in a 'T'", "Timeout — clock stops for 1 minute."],
+  ["Hands in a 'T'", "Timeout. The clock stops for 1 minute."],
   ["Ball under", "Turnover if you push or hold the ball underwater while a defender is guarding you."],
   ["Offensive foul", "Turnover for pushing off a defender with your free arm or swimming over them."],
 ];

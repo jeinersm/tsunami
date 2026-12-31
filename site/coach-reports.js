@@ -22,11 +22,14 @@ const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
+  ["board", "Board summary", "One month of attendance, money and new players, to share with the board"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
+  ["feedback", "Questions and concerns", "Messages that members sent to the board"],
   ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
   ["activity", "Activity", "Who changed, opened or downloaded what"],
 ];
+const SWITCHED = { volunteers: "volunteer_ledger", feedback: "member_feedback" };
 const dollars = (c) => (c / 100).toFixed(2);
 
 function monthMoneyStatus(checks, problems, now, failedAt) {
@@ -61,7 +64,7 @@ function monthMoneyStatus(checks, problems, now, failedAt) {
 }
 
 export function createCoachReports(
-  { act, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent, featureOn },
+  { act, ask, modal, render, refresh, toast, stripeMode, kindName, invalidate, isCurrent, featureOn },
 ) {
   let selectedView = "problems",
     period = "this_year",
@@ -69,14 +72,18 @@ export function createCoachReports(
     subjectName = "",
     sensitive = false,
     treasurer,
+    board,
+    boardMonth = null,
     radar,
     volunteers,
+    feedback,
     offStripe,
     failedMoneyCheckAt = 0;
 
   function reset() {
     selectedView = "problems";
     period = "this_year";
+    boardMonth = null;
     subject = null;
     subjectName = "";
     sensitive = false;
@@ -126,9 +133,18 @@ export function createCoachReports(
       volunteers ||= await import("./volunteers.js?v=__BUILD__");
       return volunteers.readRecord(...moneyRange(now));
     }
+    if (view === "feedback") {
+      feedback ||= await import("./feedback.js?v=__BUILD__");
+      return { rows: await feedback.readFeedback() };
+    }
     if (view === "treasurer") {
       treasurer ||= await import("./treasurer-reports.js?v=__BUILD__");
       return treasurer.readTreasurer(...moneyRange(now));
+    }
+    if (view === "board") {
+      board ||= await import("./board-summary.js?v=__BUILD__");
+      const today = isoDay(now), month = boardMonth || board.monthBack(today, 1);
+      return { today, month, summary: await board.readBoardSummary(month) };
     }
     if (view === "attendance") {
       radar ||= await import("./checkin-radar.js?v=__BUILD__").catch(() => null);
@@ -158,13 +174,21 @@ export function createCoachReports(
       });
       return { rows, more: rows.length === 100 };
     }
-    const [problems, checks, packHolds, appErrors] = await Promise.all([
+    const [problems, checks, packHolds, appErrors, messages] = await Promise.all([
       rpc("coach_problems"),
       rpc("coach_money_checks", { p_limit: 100 }).catch(() => null),
       rpc("coach_pack_checkout_holds").catch(() => null),
       rpc("coach_app_errors"),
+      featureOn("member_feedback") ? rpc("admin_feedback").catch(() => null) : null,
     ]);
-    return { problems: problems || [], checks, checkAsOf: now, packHolds, appErrors: appErrors || [] };
+    return {
+      problems: problems || [],
+      checks,
+      checkAsOf: now,
+      packHolds,
+      appErrors: appErrors || [],
+      unread: (messages || []).filter((f) => !f.done_on).length,
+    };
   }
   function view(report) {
     const list = h(
@@ -173,7 +197,7 @@ export function createCoachReports(
       dropList(
         "Report: " + REPORTS.find(([k]) => k === selectedView)[1],
         false,
-        REPORTS.filter(([k]) => k !== "volunteers" || featureOn("volunteer_ledger")).map(([k, t, about]) =>
+        REPORTS.filter(([k]) => !SWITCHED[k] || featureOn(SWITCHED[k])).map(([k, t, about]) =>
           h(
             "button",
             {
@@ -258,7 +282,10 @@ export function createCoachReports(
         "section",
         { class: "panel" },
         h("h2", { text: "Pauses" }),
-        explain("Paused now or soon, or ended in the last 60 days.", "Change a pause from the member's details."),
+        explain(
+          "Current and upcoming pauses, and any from the last 60 days.",
+          "To change a pause, open the member on the Members page.",
+        ),
         r.pauses.length
           ? h(
             "div",
@@ -281,8 +308,8 @@ export function createCoachReports(
       { class: "panel", id: "app-errors" },
       h("h2", { text: "App errors & bug reports" }),
       explain(
-        "Errors on people's phones, and problems they reported.",
-        'Reports from "Report a problem" appear here too. Reports are anonymous unless the player includes their name, and are kept for 90 days.',
+        "App errors on players' phones, and problems players reported.",
+        `Players send these with "Report a problem". You won't see a name unless the player typed one. Errors and reports are deleted after 90 days.`,
       ),
       errors.length
         ? h(
@@ -323,15 +350,30 @@ export function createCoachReports(
         : h("div", { class: "empty", text: "No errors or reports." }),
     );
   }
-  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors }) {
+  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors, unread }) {
     return [
+      unread
+        ? h(
+          "div",
+          { class: "banner info", id: "feedback-waiting" },
+          h("span", { text: plural(unread, "message") + " from members for the board" }),
+          h("button", {
+            class: "btn sm",
+            text: "Read",
+            onclick: () => {
+              selectedView = "feedback";
+              reload();
+            },
+          }),
+        )
+        : null,
       h(
         "section",
         { class: "panel" },
         h("h2", { text: "Problems" }),
         explain(
-          "Things a coach should look at.",
-          "Payments that don't match Stripe, refunds that failed, and background jobs that stopped.",
+          "Problems that need a coach or an admin to fix.",
+          "These include payments that don't match Stripe, refunds that failed, and automatic jobs that stopped running.",
         ),
         ps.length
           ? h(
@@ -378,8 +420,8 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "Money check" }),
         explain(
-          "A nightly check of our payments against Stripe.",
-          "Every night the app compares the last 3 days of Stripe charges and refunds with the payments it recorded, and saves Stripe's fees for the treasurer.",
+          "Checks every night that the payments in the app match Stripe.",
+          "Each check covers the last 3 days of charges and refunds. It also saves Stripe's fees for the treasurer.",
         ),
         h("p", { text: monthMoneyStatus(checks, ps, checkAsOf, failedMoneyCheckAt) }),
         checks?.length
@@ -475,7 +517,7 @@ export function createCoachReports(
       h("h3", { text: "Review bootcamp checkout" }),
       h("p", {
         text:
-          "Check Stripe for this purchase. If the checkout expired unpaid or can still be expired, the check releases the hold and returns reserved credit.",
+          "Check Stripe for this purchase. If the player never paid, this ends the checkout, releases the hold and gives back any credit set aside for it.",
       }),
       h("p", {}, "Purchase ID ", h("code", { text: hold.id })),
       hold.reservation_id
@@ -502,7 +544,7 @@ export function createCoachReports(
           {},
           h("p", {
             text:
-              "If Stripe support confirms that no session was created for this checkout reference, record their case ID to release the hold. An empty search is insufficient.",
+              "Use this only after Stripe support tells you they have no checkout with this reference. Finding nothing in your own search isn't enough. Enter their case ID to release the hold.",
           }),
           h("label", { class: "f" }, "Stripe support case ID", caseInput),
           h("div", { class: "row end" }, release),
@@ -764,13 +806,13 @@ export function createCoachReports(
     const wk = (d) =>
       new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     return [
-      radar?.radarPanel(report.quiet) || null,
+      radar?.radarPanel(report.quiet, act, ask) || null,
       h(
         "section",
         { class: "panel" },
         h("h2", { text: "Attendance" }),
         explain(
-          "Players who came each week, over the last 26 weeks.",
+          "How many players came each week for the last 26 weeks.",
           "Goalies and field players are counted together. Sessions before the switch come from TeamUp's history.",
         ),
         h(
@@ -845,8 +887,8 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "By time slot" }),
         explain(
-          "How full each weekly session ran, over 90 days.",
-          "For each session: how many come, how full it runs, and how many were left on the waitlist. Use it to plan pool time. Sessions before the switch come from TeamUp's history.",
+          "How full each weekly session was over the last 90 days.",
+          "For each session you see how many people come, how full it gets, and how many never got off the waitlist. Sessions before the switch come from TeamUp's history.",
         ),
         report.slots.length
           ? h(
@@ -1017,8 +1059,8 @@ export function createCoachReports(
         { class: "panel" },
         h("h2", { text: "What coaches changed" }),
         explain(
-          "What coaches and admins changed, opened or downloaded, newest first.",
-          "Practices, players, refunds, credits, settings and TeamUp imports. It also lists who opened the Money or Treasurer report, and who downloaded members' details or copied their emails. Players' own signups and cancels are not listed here. Lines are kept for two years.",
+          "What coaches and admins changed, opened or downloaded.",
+          "This covers changes to practices, players, refunds, credits and settings, and TeamUp imports. It also shows who opened the Money or Treasurer report, and who downloaded members' details or copied their emails. Players' own signups and cancellations aren't here. Entries are deleted after two years.",
         ),
         h(
           "div",
@@ -1117,6 +1159,11 @@ export function createCoachReports(
         period = next;
         reload();
       }, act),
+    board: (report) =>
+      board.boardSummaryView(report.summary, report.month, report.today, (next) => {
+        boardMonth = next;
+        reload();
+      }, act),
     problems: problemsReport,
     money: moneyReport,
     attendance: attendanceView,
@@ -1126,6 +1173,7 @@ export function createCoachReports(
         period = next;
         reload();
       }),
+    feedback: (report) => feedback.feedbackReport(report.rows || [], act),
     activity: activityReport,
   };
   return {
@@ -1135,6 +1183,6 @@ export function createCoachReports(
     showActivity,
     showProblems,
     reset,
-    requestKey: () => [selectedView, period, subject],
+    requestKey: () => [selectedView, period, subject, boardMonth],
   };
 }

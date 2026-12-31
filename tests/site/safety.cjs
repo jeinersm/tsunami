@@ -1,4 +1,5 @@
 const { OTHER } = require("./fixtures.cjs");
+const { openRow, openSetup } = require("./harness.cjs");
 
 // Safety and money (Wave 6, PR 18): the Safety and conduct page, the financial aid note, the new-player drop-in limit
 // and the reasons for aid.
@@ -37,8 +38,17 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
       [form, "noopener"],
       ["https://uscenterforsafesport.org/report-a-concern/", "noopener"],
       ["https://usawaterpolo.org/safesport", "noopener"],
+      ["https://www.sf.gov/information--tgnci-emergency-helplines", "noopener"],
     ]),
     "safety: the menu opens the page, with the club's form, the Center for SafeSport and USA Water Polo",
+  );
+  const safetyText = await t.p.locator("main").innerText();
+  ok(
+    /Outing someone or sharing their HIV status/.test(safetyText) &&
+      /Misgendering someone on purpose/.test(safetyText) &&
+      (await t.p.locator("#support-lines a[href^='tel:']").evaluateAll((all) => all.map((a) => a.getAttribute("href"))))
+          .join() === "tel:+18775658860,tel:+18888434564,tel:+18664887386",
+    "safety: outing and deliberate misgendering can be reported, and the three LGBTQ-friendly hotlines can be called",
   );
   await done(t);
 
@@ -97,6 +107,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await done(t);
 
   t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
   const setup = t.p.locator("#safety-setup");
   await setup.getByLabel("Link to the club's incident report form").fill("http://forms.example.com");
   await setup.getByRole("button", { name: "Save safety settings" }).click();
@@ -104,7 +115,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await setup.getByLabel("Link to the club's incident report form").fill(form);
   await setup.getByLabel("Email for financial aid requests").fill("aid@example.com");
   await setup.getByLabel("Drop-in practices a new player can book before a membership").fill("4");
-  await setup.getByLabel("A first practice from this day on makes someone a new player").fill("2027-02-01");
+  await setup.getByLabel("Someone is a new player if their first practice is on or after").fill("2027-02-01");
   await setup.getByRole("button", { name: "Save safety settings" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const saved = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
@@ -125,11 +136,14 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
     "#coach/members",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByText("New player: 3 of 3 drop-in practices used.").waitFor();
+  await openRow(t.p, "Membership");
   await t.p.locator("#comp_reason").selectOption("scholarship");
   await t.p.getByRole("button", { name: "Give Complimentary" }).click();
   await t.p.getByText("Complimentary given.").waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Sign-up access");
   await t.p.getByLabel("Counts as a new player").selectOption("No");
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const log = await t.p.evaluate(() => window.__FIXTURES.log);

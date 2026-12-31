@@ -45,7 +45,12 @@ const FIXED = [
   "font:700 30px var(--body)",
   "font-size:25px",
   "font-size:22px",
+  "border-radius:50%/60% 60% 40% 40%", // an egg, thrown in Hunky Jesus week
   "font:800 min(38vw,220px)/1 var(--body)", // the deck timer, read from the water
+  "font:800 min(34vw,20vh)/1 var(--body)", // the clock in a class, read from across the room
+  "font:800 min(22vw,38vh)/1 var(--body)", // the same on a laptop or a phone held sideways
+  "font:800 min(24vw,15vh)/1 var(--body)", // smaller when every station shows under it
+  "font:800 min(28vw,120px)/1 var(--body)", // the clock in a guided workout, read from the floor
 ];
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -104,7 +109,10 @@ function paletteChecks(site) {
     check(weak(SHAPES, shapeMin), `colours: buttons, bars and focus rings stand out ${shapeMin}:1 in ${mode} mode`);
   }
   const rules = css.slice(rest);
-  const seasonal = fs.readFileSync(path.join(site, "seasonal.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const seasonal = ["seasonal.css", "home-training.css"].map((f) => fs.readFileSync(path.join(site, f), "utf8")).join(
+    "",
+  )
+    .replace(/\/\*[\s\S]*?\*\//g, "");
   check(
     [...(rules + seasonal).matchAll(
       /(?:^|[;{\s])((?:font-size|font|border-radius|(?:row-|column-)?gap|(?:padding|margin)(?:-[a-z]+)?):[^;}]+)/g,
@@ -180,3 +188,10 @@ function paletteChecks(site) {
   return out;
 }
 module.exports = { paletteChecks };
+
+// Run by itself, as scripts/preflight.sh does, it lists what is wrong.
+if (require.main === module) {
+  const wrong = paletteChecks(require("node:path").join(__dirname, "../../site")).filter(([good]) => !good);
+  for (const [, label] of wrong) console.log("FAIL  " + label);
+  process.exitCode = wrong.length ? 1 : 0;
+}

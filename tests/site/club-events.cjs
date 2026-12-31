@@ -81,6 +81,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   const fx = withOn(
     fixtures({
       clubEvents: [event("e-1", "Pride Picnic", 72, {
+        kind: "fundraiser",
         shifts: [shift("s-1", "Setup"), shift("s-2", "Cleanup", { taken: 2 })],
       })],
     }),
@@ -125,7 +126,11 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.getByLabel("Date").fill("2027-12-11");
   await t.p.getByLabel("Start").fill("21:00");
   await t.p.getByLabel("End").fill("00:30");
-  await t.p.getByRole("button", { name: "Add shift" }).click();
+  const addShift = t.p.getByRole("button", { name: "Add shift" });
+  const social = await addShift.isVisible();
+  await t.p.getByLabel("What kind").selectOption({ label: "Fundraiser" });
+  ok(!social && await addShift.isVisible(), "club events: only fundraisers and volunteering have shifts");
+  await addShift.click();
   await t.p.getByLabel("Shift", { exact: true }).fill("Bar");
   await t.p.getByLabel("People needed").fill("3");
   await t.p.getByRole("button", { name: "Save event" }).click();
@@ -140,13 +145,43 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.getByRole("button", { name: "Record shift: Blair Baker" }).click();
   await t.p.getByRole("button", { name: "Remove from record: Blair Baker" }).waitFor();
   ok(true, "club events: a coach records who worked a shift");
-  await t.p.getByRole("button", { name: "Cancel Pride Picnic" }).click();
+  await t.p.getByRole("button", { name: "Cancel event: Pride Picnic" }).click();
   await t.p.getByText("4 people are going.").waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel event" }).click();
   await t.p.locator("#event-e-1").getByText("Canceled", { exact: true }).waitFor();
   ok(
     !(await t.p.locator("#event-e-1").getByRole("button", { name: "I'm going" }).count()),
     "club events: a cancelled one stays, marked, and takes no answers",
+  );
+  await done(t);
+
+  // A trip lasts several days, and a ski trip shows the class everyone does this week.
+  const trip = event("e-9", "Ski trip", 0, {
+    starts_at: "2027-03-11T23:00:00Z",
+    ends_at: "2027-03-14T23:00:00Z",
+    count: 6,
+    my_guests: 0,
+  });
+  const inJanuary = (p) => p.clock.setFixedTime(new Date("2027-01-20T20:00:00Z"));
+  t = await page(browser, base, withOn(coachFixtures({ clubEvents: [trip] }), "club_events"), "#events", "", inJanuary);
+  const ski = t.p.locator("#event-e-9");
+  await ski.getByText("Train for it together").waitFor();
+  ok(
+    await ski.getByText("Thursday, March 11 at 3:00 PM to Sunday, March 14 at 4:00 PM").isVisible() &&
+      await ski.getByText("This week it's First Chair, 25 minutes at home.").isVisible() &&
+      await ski.getByRole("link", { name: "Open First Chair" }).getAttribute("href") === "#at-home/chair",
+    "club events: a ski trip shows its first and last day and this week's ski class",
+  );
+  await ski.getByRole("button", { name: "Edit Ski trip" }).click();
+  const lastDay = t.p.getByLabel("Last day (optional, for a trip)");
+  ok(await lastDay.inputValue() === "2027-03-14", "club events: a trip's form shows its last day");
+  await lastDay.fill("2027-03-15");
+  await t.p.getByRole("button", { name: "Save event" }).click();
+  await t.p.getByText("Event saved.").waitFor();
+  const longer = t.calls.find((c) => c.name === "coach_save_club_event").values;
+  ok(
+    longer.p_starts === "2027-03-11T23:00:00.000Z" && longer.p_ends === "2027-03-15T23:00:00.000Z",
+    "club events: a coach changes the last day of a trip",
   );
   await done(t);
 
@@ -209,6 +244,11 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await outside.getByLabel("What for").selectOption("expense");
   await outside.getByRole("button", { name: "Save entry" }).click();
   await outside.getByText("$120.50 in, $40.25 out.").waitFor();
+  await outside.getByLabel("Amount ($)").fill("30");
+  await outside.getByLabel("Paid by").selectOption({ label: "PayPal" });
+  await outside.getByLabel("What for").selectOption("swag");
+  await outside.getByRole("button", { name: "Save entry" }).click();
+  await outside.getByText("$150.50 in, $40.25 out.").waitFor();
   const [file] = await Promise.all([
     t.p.waitForEvent("download"),
     t.p.getByRole("button", { name: "Monthly totals (CSV)" }).click(),
@@ -216,7 +256,8 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   const csv = fs.readFileSync(await file.path(), "utf8");
   ok(
     csv.includes("2027-01,Outside Stripe: Fundraising (Zeffy),1,120.50,,,120.50") &&
-      /Outside Stripe: Expense \(Cash\),1,-40\.25,,,-40\.25/.test(csv),
+      /Outside Stripe: Expense \(Cash\),1,-40\.25,,,-40\.25/.test(csv) &&
+      csv.includes(",Outside Stripe: Swag (PayPal),1,30.00,,,30.00"),
     "outside payments: entries are saved and join the monthly file",
   );
   await report(/^Volunteers/);

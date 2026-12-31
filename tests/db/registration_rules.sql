@@ -50,7 +50,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
  (:'U1', 'pat@x.com', '{"full_name":"Pat Payer"}'), (:'U2', 'mo@x.com', '{"full_name":"Mo Member"}'),
  (:'U3', 'cy@x.com', '{"full_name":"Cy Comp"}'), (:'U4', 'cri@x.com', '{"full_name":"Cri Credits"}'),
  (:'U5', 'ann@x.com', '{"full_name":"Ann Annual"}');
-update public.profiles set code_of_conduct_at = now() where id in (:'U1', :'U2', :'U3', :'U4', :'U5');
+update public.profiles set code_of_conduct_at = now(), new_player = false
+  where id in (:'U1', :'U2', :'U3', :'U4', :'U5');
 insert into public.agreement_acceptances (user_id, agreement_id)
   select id, :'waiver1' from public.profiles where id in (:'U1', :'U2', :'U3', :'U4', :'U5') on conflict do nothing;
 insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end)

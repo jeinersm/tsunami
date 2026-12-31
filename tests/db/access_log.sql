@@ -44,7 +44,7 @@ set local role authenticated;
 select pg_temp.fails('access levels: a coach cannot open the Treasurer report',
   $$select public.admin_treasurer_summary('2026-01-01', '2026-12-31')$$, 'Admins only');
 select pg_temp.fails('access levels: ...or the Money report',
-  $$select * from public.coach_money_report('2026-01-01', '2026-12-31')$$, 'Coaches only');
+  $$select * from public.coach_money_report('2026-01-01', '2026-12-31')$$, 'Admins only');
 select pg_temp.fails('access levels: ...or every payment',
   $$select * from public.coach_money_lines('2026-01-01', '2026-12-31')$$, 'Coaches only');
 select pg_temp.fails('access levels: ...or refund as account credit',
@@ -89,7 +89,7 @@ select pg_temp.chk('access log: each download is logged in plain words',
 select pg_temp.as_user(:'al_player');
 set local role authenticated;
 select pg_temp.fails('access log: players cannot write to it',
-  $$select public.staff_log_export('roster_emails', gen_random_uuid())$$, 'Coaches only');
+  $$select public.staff_log_export('roster_emails', gen_random_uuid())$$, 'Coaches and admins only');
 reset role;
 
 -- The short list

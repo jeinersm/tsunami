@@ -34,10 +34,12 @@ select pg_temp.chk('close_account: every non-structural profiles column is expli
     where c.table_schema = 'public'
       and c.table_name = 'profiles'
       and c.column_name not in ('id', 'role', 'created_at', 'closed_at', 'stripe_customer_id',
-                                'code_of_conduct_at', 'profile_confirmed_at',
+                                'code_of_conduct_at', 'profile_confirmed_at', 'first_spot_at',
                                 -- Admins' yes or no on what a new account may book; forget_closed_events() clears the
                                 -- certificate, in an update of its own.
-                                'new_player', 'cleared', 'abc_cert_expires')
+                                'new_player', 'cleared', 'abc_cert_expires',
+                                -- Turned off by hide_emptied_pronouns() when the pronouns are wiped.
+                                'pronouns_shown')
       and position(c.column_name in pg_get_functiondef('public.close_account(uuid)'::regprocedure)) = 0
       and not exists (
         select 1 from pg_trigger t

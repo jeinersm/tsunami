@@ -163,8 +163,8 @@ select pg_temp.as_user(:'LC_A');
 select pg_temp.fails('own pause: refused while switched off', 'select pg_temp.lc_pause(3, 14)', 'pauses are off');
 select pg_temp.fails('own pause: players cannot change the limits', 'select public.coach_set_pause_limits(1, 5, 1)',
   'Admins only');
-select pg_temp.chk('coming back and introductions: nothing to show while switched off',
-  public.my_welcome_back() is null and public.my_intro() is null and public.tournament_extras_feed() is null);
+select pg_temp.chk('coming back and tournament extras: nothing to show while switched off',
+  public.my_welcome_back() is null and public.tournament_extras_feed() is null);
 select pg_temp.as_user(:'LC_ADMIN');
 select public.coach_set_features('{"self_service_pause": true, "alumni_mode": true, "waitlist_intake": true,
   "tournaments_igla": true}');
@@ -215,16 +215,6 @@ select pg_temp.chk('coming back: nobody with a recent or upcoming practice sees 
 select pg_temp.as_user(:'LC_B');
 select pg_temp.chk('coming back: one list after 90 days away',
   public.my_welcome_back() @> '{"status": "active", "steps": {"membership": false}}');
-select public.save_my_intro('swimmer', true, '  Hi! ');
-select pg_temp.chk('introductions: someone who has played isn''t asked, and sees what they sent',
-  public.my_intro() @> '{"show": false, "intro": {"about": "Hi!", "swim_member": true}}');
-select pg_temp.fails('introductions: experience comes from the list',
-  'select public.save_my_intro(''pro'', true, '''')', 'Choose your experience');
-select pg_temp.fails('introductions: players cannot read them', 'select public.coach_intros()', 'Admins only');
-select pg_temp.as_user(:'LC_ADMIN');
-select public.coach_welcome_intro(:'LC_B', true);
-select pg_temp.chk('introductions: an admin reads one and marks it welcomed',
-  public.coach_intros() @> '[{"name": "Blair Baker", "experience": "swimmer", "welcomed": true, "came": true}]');
 
 reset role;
 insert into public.tournaments (id, name, starts_on, ends_on, field_cap, goalie_cap, announced_at)
@@ -254,9 +244,9 @@ select public.save_my_tournament_extras(:'LC_T', 'wtnb', 'need', 'offer');
 select pg_temp.chk('tournament extras: a player sees their own, with the Silver and volunteer checks',
   public.tournament_extras_feed() -> :'LC_T' @> '{"note": "Bring ID.", "players": null, "mine": {"division": "wtnb",
     "ride": "need", "housing": "offer", "registered": true, "silver": false, "shifts": 1}}');
-select pg_temp.chk('introductions and tournament choices are in the player''s own data',
+select pg_temp.chk('tournament choices are in the player''s own data',
   (select count(*) from jsonb_array_elements(public.my_data() -> 'club_records') r
-   where r ->> 'record' in ('New player introduction', 'Tournament choices')) = 2);
+   where r ->> 'record' = 'Tournament choices') = 1);
 select pg_temp.as_user(:'LC_ADMIN');
 select pg_temp.chk('tournament extras: coaches see everyone who might come',
   jsonb_array_length(public.tournament_extras_feed() -> :'LC_T' -> 'players') = 2);

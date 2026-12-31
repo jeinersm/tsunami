@@ -61,8 +61,7 @@ export function createSetupClub({ act, modal, pname }) {
           usaw
             ? h("small", {
               class: "muted",
-              text:
-                "With statements for players on a trial, players first say whether they have a membership or a trial.",
+              text: "If you fill this in, players first choose whether they have a membership or a trial.",
             })
             : null,
         ];
@@ -89,7 +88,7 @@ export function createSetupClub({ act, modal, pname }) {
         h("p", {
           class: "muted",
           text: fix
-            ? "For typos and small fixes. Nobody is asked to agree again."
+            ? "For typos and small fixes. Players won't be asked to agree again."
             : !requiredAgreement({ kind })
             ? "Optional: players see it on their Account page and can sign up without agreeing."
             : "Players are asked to agree to the new version before their next signup.",
@@ -162,7 +161,7 @@ export function createSetupClub({ act, modal, pname }) {
                   ? "Published. Players see it on their Account page."
                   : v.askAgain
                   ? "Published. Players are asked to agree next time."
-                  : "Published. Earlier agreements still count; new players agree to this version.",
+                  : "Published. Earlier agreements still count. New players agree to this version.",
               );
             },
           }),
@@ -339,8 +338,8 @@ export function createSetupClub({ act, modal, pname }) {
         )
         : null,
       explain(
-        "Admins have full access; coaches manage rosters and check-in.",
-        "Coaches see rosters (with phone, emergency contact and medical notes), mark no-shows and see attendance; they can't see payments or change practices. To change someone's access, open them on the Members page. To add someone before they have an account, add them by email.",
+        "Admins can do everything. Coaches manage rosters and check-in.",
+        "Coaches see rosters with phone, emergency contact and medical notes. They can mark no-shows and see attendance, but they can't see payments or change practices. To change someone's access, open them on the Members page. You can add staff by email before they have an account.",
       ),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
     );

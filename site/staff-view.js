@@ -18,6 +18,7 @@ import {
   initials,
   isAdmin,
   isCoachOnly,
+  isEvent,
   isOwed,
   isPast,
   isStaff,
@@ -153,7 +154,7 @@ function twoStepPanel() {
   const verified = ((S.mfa.factors && S.mfa.factors.totp) || []).filter((f) => f.status === "verified");
   const help = explain(
     "Lost your phone? You can set this up again.",
-    "Whoever manages the club's Supabase project can remove your two-step sign-in (Authentication, Users, your account), then you set it up again here.",
+    "Ask whoever manages the club's Supabase project to remove your two-step sign-in (Authentication, Users, your account). Then set it up again here.",
   );
   if (S.mfa.err) {
     return h(
@@ -242,6 +243,21 @@ const planButton = (p) =>
       ),
   });
 
+const letterButton = (p) =>
+  p.start > S.now && !p.cancelled && !isEvent(p)
+    ? h("button", {
+      class: "btn sm",
+      text: "Visitor letter",
+      onclick: () => walkIn((m) => m.visitorLetterForm(p, act)),
+    })
+    : isPast(p) && S.now - p.end < 30 * 864e5 && !p.cancelled && !isEvent(p)
+    ? h("button", {
+      class: "btn sm",
+      text: "Thank visitors",
+      onclick: () => walkIn((m) => m.thankVisitorsForm(p, act)),
+    })
+    : null;
+
 export function manageBlock(p) {
   const rows = S.coachSignups.filter((s) => s.practice_id === p.id).sort((
     a,
@@ -267,6 +283,7 @@ export function manageBlock(p) {
         !isPast(p) && !p.cancelled
           ? h("button", { class: "btn sm", text: "Invite", onclick: () => walkIn((m) => m.inviteForm(p, act)) })
           : null,
+        letterButton(p),
         p.start <= S.now && !p.cancelled
           ? h("button", {
             class: "btn sm",
@@ -378,7 +395,7 @@ export function manageBlock(p) {
               pr.emergency_name
                 ? "Emergency: " + pr.emergency_name +
                   (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") +
-                  (pr.emergency_phone ? " " + pr.emergency_phone : "")
+                  (pr.emergency_phone ? " " + pr.emergency_phone : "") + beforeCall(rosterBySignup[s.id])
                 : "",
               pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "",
               ns ? ns + " no-show" + (ns > 1 ? "s" : "") : "",
@@ -430,6 +447,8 @@ export function manageBlock(p) {
   );
 }
 // 027: allergies and the staff-only note (with TeamUp's notes), under the medical note on every roster.
+// Said with the emergency contact's number wherever it shows.
+const beforeCall = (row) => row?.emergency_note ? ". Before you call: " + row.emergency_note : "";
 function notesBits(s) {
   return [
     s.allergies ? h("small", { class: "medical", text: "Allergies: " + s.allergies }) : null,
@@ -538,6 +557,7 @@ export function staffBlock(p) {
       h("span", { class: "eyebrow", text: "Roster and attendance" }),
       h("small", { class: "muted", text: plural(going.length, "player") }),
       planButton(p),
+      letterButton(p),
       !p.cancelled && !isPast(p) && p.kind !== "event" && isStaff()
         ? h("button", { class: "btn sm", text: "Pool closure", onclick: () => cancelPractice(p, true) })
         : null,
@@ -593,7 +613,7 @@ export function staffBlock(p) {
               s.emergency_name
                 ? "Emergency: " + s.emergency_name +
                   (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") +
-                  (s.emergency_phone ? " " + s.emergency_phone : "")
+                  (s.emergency_phone ? " " + s.emergency_phone : "") + beforeCall(s)
                 : "",
               s.no_shows ? plural(s.no_shows, "no-show") : "",
             ].filter(Boolean).join(" · "),
@@ -644,6 +664,7 @@ function addedMessage(r) {
     membership: who + ". Covered by their membership" + (r.plan ? " (" + r.plan + ")" : "") + ".",
     comp: who + " (Complimentary).",
     credit: who + ". Used one of their credits.",
+    credit_account: who + ". Paid from their account credit.",
     free: who + ". No charge.",
     manual: who + ", marked paid.",
     owe: who + ". They owe " + money(r.amount) +
@@ -743,10 +764,8 @@ const COACH_GROUPS = [
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 export let scheduling,
   coachPayments,
-  coachReports,
   coachMembers,
   coachCheckin,
-  coachSetup,
   coachData,
   coachLoad = null;
 export const coachLoaded = () => !!coachData;
@@ -754,18 +773,15 @@ export function loadCoach() {
   return coachLoad ??= Promise.all([
     import("./coach-members.js?v=__BUILD__"),
     import("./coach-payments.js?v=__BUILD__"),
-    import("./coach-reports.js?v=__BUILD__"),
     import("./coach-checkin.js?v=__BUILD__"),
-    import("./coach-setup.js?v=__BUILD__"),
     import("./coach-practices.js?v=__BUILD__"),
     import("./practice-scheduling.js?v=__BUILD__"),
-  ]).then(([members, payments, reports, checkin, setup, practices, sched]) => {
-    createCoachTools({ members, payments, reports, checkin, setup, scheduling: sched });
+  ]).then(([members, payments, checkin, practices, sched]) => {
+    createCoachTools({ members, payments, checkin, scheduling: sched });
     coachData = {
       readCoachMembers: members.readCoachMembers,
       readCoachPayments: payments.readCoachPayments,
-      readCoachSetup: setup.readCoachSetup,
-      later: setup.later,
+      later: members.later,
       loadCoachPractices: practices.loadCoachPractices,
       renderCoachPractices: practices.renderCoachPractices,
     };
@@ -782,6 +798,42 @@ export function loadUsawp() {
     return mod;
   }).catch((e) => {
     usawpLoad = null;
+    throw e;
+  });
+}
+// Reports open for admins on their own tab, and for other coaches as their first screen (app.js loads it early for both).
+export let coachReports = null, reportsLoad = null;
+export function loadReports() {
+  return reportsLoad ??= import("./coach-reports.js?v=__BUILD__").then((mod) => {
+    coachReports = mod.createCoachReports({
+      act,
+      ask,
+      modal,
+      render,
+      refresh,
+      toast,
+      stripeMode: cfg.stripeMode,
+      kindName: (kind) => KIND[kind] || kind,
+      featureOn,
+      invalidate: () => {
+        S.rep = null;
+      },
+      isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
+    });
+    return mod;
+  }).catch((e) => {
+    reportsLoad = null;
+    throw e;
+  });
+}
+// Setup is mostly used once a season, so its code waits for the tab too.
+export let coachSetup = null, setupLoad = null;
+export function loadSetup() {
+  return setupLoad ??= import("./coach-setup.js?v=__BUILD__").then((mod) => {
+    coachSetup = mod.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
+    return mod;
+  }).catch((e) => {
+    setupLoad = null;
     throw e;
   });
 }
@@ -903,21 +955,6 @@ function createCoachTools(mods) {
     },
   });
 
-  coachReports = mods.reports.createCoachReports({
-    act,
-    modal,
-    render,
-    refresh,
-    toast,
-    stripeMode: cfg.stripeMode,
-    kindName: (kind) => KIND[kind] || kind,
-    featureOn,
-    invalidate: () => {
-      S.rep = null;
-    },
-    isCurrent: (report) => isAdmin() && screenKey() === "coach/reports" && S.rep === report,
-  });
-
   coachMembers = mods.members.createCoachMembers({
     act,
     ask,
@@ -938,7 +975,8 @@ function createCoachTools(mods) {
       refresh();
     },
     openPackRefund: coachPayments.packRefundDialog,
-    openActivity: coachReports.showActivity,
+    // The link then opens Reports, which waits for the same code. If it can't load, that screen says so.
+    openActivity: (id, name) => loadReports().then(() => coachReports.showActivity(id, name), () => {}),
   });
 
   coachCheckin = mods.checkin.createCoachCheckin({
@@ -978,8 +1016,6 @@ function createCoachTools(mods) {
     teamChip,
     birthdayText,
   });
-
-  coachSetup = mods.setup.createCoachSetup({ act, ask, modal, pname, featureOn, now: () => S.now });
 }
 
 export function coachNav() {
@@ -1023,8 +1059,9 @@ export function coachView() {
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
       h("p", {
         class: "muted",
-        text: "Rosters, with no-show marking, are under each practice (Roster and attendance).",
+        text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
       }),
+      h("a", { class: "btn", href: "#season-plan", text: "Season plan" }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
   }
@@ -1033,7 +1070,9 @@ export function coachView() {
       isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
         ? coachData.later((m) => m.accountsToClear(act))
         : null,
-      isAdmin() && featureOn("waitlist_intake") ? coachData.later((m) => m.introsPanel(act)) : null,
+      isAdmin() && featureOn("waitlist_intake")
+        ? coachData.later((m) => m.newPlayersPanel(act), "coach-new-players")
+        : null,
       ...coachMembers.view({
         members: S.members,
         days: S.membersDays,
@@ -1051,7 +1090,7 @@ export function coachView() {
       now: S.now,
     })
     : S.coachTab === "reports"
-    ? coachReports.view(S.rep)
+    ? (coachReports ? coachReports.view(S.rep) : [loading("Loading…")])
     : S.coachTab === "teamup"
     ? (coachTeamUp ? coachTeamUp.view(S.tu) : [loading("Loading…")])
     : S.coachTab === "usawp"
@@ -1059,15 +1098,15 @@ export function coachView() {
     : S.coachTab === "club"
     ? (coachClub ? coachClub.view(S.club) : [loading("Loading…")])
     : S.coachTab === "setup"
-    ? setupTab()
+    ? (coachSetup ? setupTab() : [loading("Loading…")])
     : practicesTab();
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports"
     ? h(
       "div",
       { class: "banner bad", role: "status" },
-      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " a look. " }),
-      h("a", { href: "#coach/reports", text: "Open Reports", onclick: coachReports.showProblems }),
+      h("span", { text: plural(bad, "problem") + " " + (bad === 1 ? "needs" : "need") + " review. " }),
+      h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
   return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(
@@ -1082,8 +1121,6 @@ function practicesTab() {
     stripeUrl,
     practiceForm,
     practiceScheduleDialog,
-    modal,
-    toast,
     openRoster: (id) => {
       S.open[id] = true;
       S.manage[id] = true;

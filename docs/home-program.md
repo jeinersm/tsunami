@@ -1,0 +1,96 @@
+# The at-home program
+
+Train at home (`#at-home`) is a 12-week strength program for people who play water polo. This page says how it was put
+together, for the coach who reviews it and for anyone who changes it.
+
+## Shape
+
+- Three sessions a week: legs & hips, shoulders & core, whole body. One swim a week is extra.
+- Three blocks of four weeks. Weeks 1 to 4 teach the exercises, 5 to 8 build strength, 9 to 12 add speed and jumps. The
+  number of sets goes up within a block and drops in weeks 4, 8 and 12.
+- Every exercise has an easier, a standard and a harder version, like the drill bank. Nothing is set by gender, age or
+  weight, and the four tests compare a person only with themselves.
+- Goalies get corner reaches and wall blocks where field players fake and pass. Someone with no band or ball gets
+  exercises without one.
+
+## Why these exercises
+
+Read as search summaries of the papers, not the full papers, in December 2026:
+
+- **Shoulders.** Reviews of water polo put shoulder injuries at 24% to 51% of players. A warm-up with rotation, shoulder
+  blade and upper-back work, three times a week, lowered shoulder problems in elite handball players (Andersson and
+  others, Br J Sports Med 2017, 660 players). That is why every session has band or shoulder blade work.
+- **Groin.** One inner thigh exercise with three levels, three times a week before the season, went with a 41% lower risk
+  of groin problems in soccer players (Harøy and others, Br J Sports Med 2019). Water polo players report a lot of hip
+  and groin pain, and heavy eggbeater is a likely reason. That is why the inner thigh lift is here, starting small.
+- **Strength at home.** The American College of Sports Medicine's 2026 position stand says bands, body weight and home
+  sessions work, and that training each major muscle group twice a week matters more than a complicated plan.
+
+- **Trans and nonbinary players.** A closed section covers binding, tucking, hormones and surgery, and opening it is
+  not recorded. University binding guides say not to exercise in a binder or say to use a sports bra. Top surgery
+  handouts (Kaiser Permanente, University of Washington) hold off lifting overhead for 2 to 4 weeks and swimming until
+  the incisions heal, often 4 to 6 weeks. A review of 15 studies found strength goes up or stays the same on
+  masculinizing hormones and goes down or stays the same on feminizing ones, mostly in the first year. The advice on
+  tucking and on adding weight slowly on testosterone is judgment: there is little research. Trans and nonbinary
+  teammates and a clinician should read this section.
+
+The strength studies are about handball, soccer and general adults. None tested this program. The sets, reps and order are
+judgment, and a coach or physical therapist should read them.
+
+## Classes
+
+The Classes tab has twelve classes that run by themselves on a clock, like a class at a studio: six for any time of year
+and six for a ski trip. What they borrow is the shape (stations, work and rest by the clock, blocks that swap between fast and
+floor work, colored light, one screen for a group), not any studio's workouts or names.
+
+- A class is a list of blocks in `site/home-classes.js`. Each block has its stations, work and rest seconds, and rounds.
+  `site/home-class.js` runs it. An exercise done on one side says "Switch sides" halfway, and the rest get a few words on the screen. `site/home-studio.js` is the tab itself and `site/home-posters.js` has the posters and the trail map.
+- `count` names the exercise people count in its last round. That number goes in their log, and the class page shows their
+  best. With friends there's no count, because everyone ends on a different exercise.
+- Music plays in someone's own Spotify or Apple Music. Each class has a playlist for both in `site/home-music.js`, and the
+  class adds only beeps, so nothing talks over a song or stops it. Playing Spotify inside the app was ruled out in December
+  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. Until
+  the team has its own playlists, the links open public ones made by other people, which can change or disappear.
+- Today's class comes from the ski plan when there is one. Otherwise it's a different hard class each day, or an easy one
+  the day after a hard session.
+- With friends, each person starts at a different station and everyone moves one on. The warm-up and cool-down are done
+  together.
+- The jumps with the most force, squat jumps and fast push-ups, are left out because they need a full minute of rest.
+- Classes marked `easy` have no running or jumping. The test checks it.
+
+**Skiing.** The ski classes train slow and held leg strength, hamstrings, core, one-leg balance and soft sideways landings.
+Read as search summaries in December 2026: a program of core and knee control exercises at Swedish ski high schools went
+with fewer ACL injuries (3.9% of skiers, against 8.1% before; Westin and others, Front Sports Act Living 2020). Those were
+young racers, compared with earlier seasons. A 2013 review in Sports Medicine found no training advice tested on people who
+ski for fun. So the app says the classes get legs ready, and doesn't say they prevent injuries.
+
+Everyone gets a countdown to the team's trip, March 11 to 14, 2027 (`TEAM_TRIP` in `site/home-classes.js`). Someone can pick
+their own dates or say they aren't going. Until the ski plans start, everyone going does the same class each week, and it
+gets harder toward the trip (`teamClass` in `site/home-today.js`). A club event with "ski" in its name shows that class
+too, so people can train together.
+
+The ski plan counts back from the first day of skiing: a class every other day for up to four weeks, the class with no
+jumping three days before, and a stretch the day before. That spacing is judgment. The coach or physical therapist who
+reads the program should read the classes too.
+
+## What to do today
+
+The card at the top of Training gives one answer (`pickToday` in `site/home-today.js`), and the Classes tab gives the same one
+from what it knows. The first of these that fits wins: a practice they booked for today, a stretch if they already trained
+today, the ski trip or their ski plan, an easier class the day after something hard, the next workout if they did one of the 12
+weeks in the last 21 days, this week's ski class, and then today's class. Someone who has logged nothing gets Tea Dance,
+which has no jumping. The order is judgment too.
+
+Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class) or `#at-home/2-b` (week 2, second session).
+
+After week 12 someone can start again. Sessions they did before keep counting for badges, and the new ones carry a round
+number in the log.
+
+## Changing it
+
+- Exercises, weeks and tests are in `site/home-exercises.js`. The drawings are in `site/exercise-art.js`: a pose says
+  where the hips, chest, hands and feet are, and the code works out the knees and elbows.
+- `tests/site/home-training.cjs` fails if an exercise has no drawing, isn't used, or needs a clock it doesn't have.
+- The log, badges and jokes are in `site/home-log.js`. It is saved in the browser under `tsunami.home_program`.
+  Signing out puts it away under that person's id, because it has no other copy, and signing in again brings it back.
+  Closing the account erases it.

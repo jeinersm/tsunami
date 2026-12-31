@@ -1,5 +1,5 @@
 // @ts-check
-// Swim sets and dryland: pool-deck cards readable at arm's length and cached offline.
+// Swim sets, swims to do alone, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
@@ -30,7 +30,8 @@ export function forCourse(line, key) {
     .replace(/(^|[^:\d])(25|50|100|200|300)\b/g, (_, before, n) => before + n * course.length / 25);
 }
 
-// Practice plans keep these ids (practice_plans.sets), so don't change one. "drills" names each line of a drill bank card.
+// Practice plans keep these ids (practice_plans.sets), so don't change one. A drill's "levels" are the
+// same drill made easier or harder, all shown on its card.
 const GROUPS = [
   {
     id: "rec",
@@ -177,8 +178,94 @@ const GROUPS = [
     ],
   },
   {
+    id: "solo",
+    label: "Swim on your own",
+    hint: "Lap pool swims with no ball or partner. Swim only when a lifeguard is on duty.",
+    sets: [
+      {
+        id: "solo-easy",
+        title: "Easy laps & legs",
+        time: "25 min · 800 yd / m",
+        steps: [
+          "200 easy, any stroke",
+          "4 × 50 on 1:20: breaststroke kick on your back, hands resting on your belly",
+          "8 × 25 on :45: head-up freestyle for the first half, easy freestyle for the second",
+          "4 × :30 eggbeater / :30 rest. In a shallow lane, swap in 4 × 25 breaststroke kick.",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-turns",
+        title: "Hip turns & head-up",
+        time: "25 min · 900 yd / m",
+        steps: [
+          "200 easy, alternating a length of freestyle and a length of backstroke",
+          "4 × 50 on 1:15: start each length on your back, then turn to your stomach after 6 strokes",
+          "8 × 25 on :45: stop at mid-pool, eggbeater for 3 seconds, then sprint to the wall",
+          "4 × 50 on 1:15: easy down, fast back",
+          "100 easy",
+        ],
+      },
+      {
+        id: "solo-steady",
+        title: "Steady 100s",
+        time: "35 min · 1200 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 25 on :45: start easy and finish fast",
+          "6 × 100 on 2:20: the same steady speed for all six",
+          "4 × :40 eggbeater / :20 rest, hands at the surface",
+          "4 × 25 on :50: breaststroke kick with your head up",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-sprint",
+        title: "Sprint & recover",
+        time: "30 min · 1000 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:15: get faster from the first to the fourth",
+          "12 × 25 on :50: odd ones are head-up sprints, even ones are easy backstroke",
+          "4 × :20 eggbeater with your hands out of the water / :40 rest",
+          "2 × 100 on 2:20: steady",
+          "100 easy",
+        ],
+      },
+      {
+        id: "solo-counter",
+        title: "Counterattack 50s",
+        time: "35 min · 1200 yd / m",
+        steps: [
+          "300 easy",
+          "4 × 25 on :45: start easy and finish fast",
+          "2 rounds of 4 × 50 on 1:15: six all-out strokes, then hold a hard pace. Rest 1 minute between rounds.",
+          "8 × 25 on :50: start from eggbeater without the wall, sprint to half, then easy",
+          "5 × :30 eggbeater with 3 jumps / :30 rest",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-game",
+        title: "Game pace",
+        time: "40 min · 1300 yd / m",
+        steps: [
+          "300 easy",
+          "4 rounds, with 1 minute of rest between rounds:",
+          "↳ 1 × 50 on 1:05 hard",
+          "↳ 2 × 25 on :35 head-up sprints",
+          "↳ :30 eggbeater with your hands up",
+          "6 × 50 on 1:15: steady, breathing to both sides",
+          "4 × 25 on :50: breaststroke kick on your back",
+          "200 easy",
+        ],
+      },
+    ],
+  },
+  {
     id: "dryland",
     label: "Dryland",
+    hint: "Short sessions for the pool deck or your living room.",
     sets: [
       {
         id: "dry-amrap",
@@ -213,54 +300,352 @@ const GROUPS = [
           "6 standing upper-back rotations each way. Cross your arms and turn your ribs while keeping hips forward.",
         ],
       },
+      {
+        id: "dry-shoulder-care",
+        title: "Shoulder care",
+        time: "10 min · band or water bottle",
+        steps: [
+          "2 × 15 band pull-aparts. Without a band, pull hard on both ends of a towel.",
+          "2 × 12 shoulder rotations per arm: elbow bent at your side, turn your forearm out, 3 seconds back",
+          "2 × 10 shoulder blade push-ups on your hands and knees, with straight elbows",
+          "2 × 6 of each: lie face down and lift your arms into a Y, a T and a W",
+          "6 open books each side, then a cross-body stretch for 30 seconds each arm",
+          "Do it two or three times a week, on days you haven't thrown hard.",
+        ],
+      },
+      {
+        id: "dry-egg-legs",
+        title: "Eggbeater legs from a chair",
+        time: "15 min · chair",
+        steps: [
+          "3 × 40 seconds seated eggbeater / 20 seconds rest: front edge of the chair, feet off the floor",
+          "3 × 30 seconds wide squat hold with your hands up",
+          "3 × 8 side lunges per leg",
+          "2 × 6 inner thigh lifts per side, top knee on the chair. Easier: squeeze a ball between your knees.",
+          "2 × 12 glute bridges, then 6 hip switches each way",
+        ],
+      },
+      {
+        id: "dry-core",
+        title: "Core for throwing",
+        time: "10 min · bodyweight",
+        steps: [
+          "3 rounds, with 45 seconds of rest between rounds:",
+          "↳ 8 dead bugs per side",
+          "↳ 20 seconds side plank per side",
+          "↳ 8 bear shoulder taps per side, knees an inch off the floor",
+          "↳ 20 seconds hollow hold, or with your knees bent",
+          "↳ 10 slow turns per side with a backpack at your chest",
+        ],
+      },
+      {
+        id: "dry-quiet",
+        title: "Small apartment session (no jumping)",
+        time: "20 min · backpack and chair",
+        steps: [
+          "3 rounds, with 1 minute of rest between rounds. Nothing here will bother the neighbors.",
+          "↳ 10 slow squats, 3 seconds down",
+          "↳ 8 push-ups, on the floor or a counter",
+          "↳ 10 one-arm rows per side with a loaded backpack",
+          "↳ 8 split squats per leg",
+          "↳ 6 hamstring walkouts",
+          "↳ 20 seconds side plank per side",
+        ],
+      },
+      {
+        id: "dry-ball-wall",
+        title: "Ball and a wall",
+        time: "15 min · ball and an outside wall",
+        steps: [
+          "Stand or kneel 8 to 10 feet from a solid wall. Throw at half speed and stop if your shoulder aches.",
+          "20 two-handed catches, one-handed throws, to warm up",
+          "2 × 20 one-handed passes with your stronger hand",
+          "2 × 20 one-handed passes with your other hand, a step closer",
+          "2 × 10 catch, fake twice, then pass",
+          "20 quick passes: get rid of the ball within a second",
+        ],
+      },
+      {
+        id: "dry-ball-inside",
+        title: "Ball work indoors",
+        time: "10 min · ball",
+        steps: [
+          "1 minute per hand: ball in one hand, palm down, let go and catch it before it drops",
+          "2 × 20 lying throws per hand: on your back, flick the ball straight up so it spins backward",
+          "2 × 10 fakes per hand, kneeling tall with your elbow high",
+          "1 minute per hand: pick the ball up off the floor by rolling your hand under it, and lift it into a throw",
+        ],
+      },
+      {
+        id: "dry-intervals",
+        title: "Counterattack intervals",
+        time: "12 min · bodyweight",
+        steps: [
+          "2 minutes of easy marching or jogging in place to warm up",
+          "8 rounds: 20 seconds hard, 40 seconds easy. Set the deck timer to 1:00 and Repeat.",
+          "Rounds 1 and 5: high knees. Rounds 2 and 6: mountain climbers.",
+          "Rounds 3 and 7: from face down, get up and take 3 quick steps. Rounds 4 and 8: fast squats.",
+          "2 minutes of easy walking to finish",
+        ],
+      },
+      {
+        id: "dry-goalie",
+        title: "Goalie legs & hands at home",
+        time: "15 min · ball and a wall",
+        steps: [
+          "3 × 30 seconds wide squat hold, hands sculling in front of you",
+          "3 × 5 side lunges per leg, reaching both hands to that corner",
+          "3 × 5 squat jumps with both hands to the crossbar, landing back in your ready position",
+          "2 × 20 two-handed blocks: throw the ball at a wall from 6 feet and stop the rebound with both palms",
+          "2 × 10 one-handed catches per hand from the same spot",
+          "8 hip switches each way",
+        ],
+      },
+      {
+        id: "dry-stretch",
+        title: "Day-after stretch",
+        time: "10 min · floor and a doorway",
+        steps: [
+          "6 open books each side",
+          "45 seconds per side: kneeling hip stretch",
+          "8 inner thigh rock-backs per side",
+          "30 seconds per side: doorway chest stretch",
+          "30 seconds per side: cross-body shoulder stretch",
+          "1 minute child's pose, walking your hands to each side",
+        ],
+      },
     ],
   },
   {
     id: "drills",
     label: "Drill bank",
+    hint: "Each drill has three versions, so newer and stronger players can do it side by side.",
     sets: [
       {
-        drills: ["drill-3s", "drill-monkey", "drill-triangle", "drill-2-line", "drill-post-to-post"],
-        title: "Passing & shooting warm-up drills",
-        time: "Practice drill bank",
+        id: "drill-3s",
+        title: "3s passing",
+        time: "Passing",
         steps: [
-          "3s passing: 3 players in a line, 4–5 m apart. Pass through the middle; catch dry with hips up and elbow high.",
-          "Monkey in the middle: 2 passers 5 m apart and 1 defender between them. Show one lane, pass through the other. Rotate on a steal.",
-          "UCLA triangle: 3 players in a 4–5 m triangle, 1 ball. Pass around the triangle, then reverse on a call. Get your hips up before the catch.",
-          "2-line shots with blockers: put one line at each flat with a blocker between the shooter and goalie. Alternate sides. Call who takes each corner.",
-          "Post-to-post at 5 m: one feeder and two shooters across the face of goal. Skip the pass across the cage for a one-touch finish.",
+          "Three players in a row, 4–5 m apart, with one ball. Every pass goes through the middle player.",
+          "Change who is in the middle every minute.",
+        ],
+        levels: {
+          Easier: "Move in to 3 m. Let the pass land on the water in front of you, then pick it up and throw.",
+          Standard: "Catch dry with your hips up and your elbow high.",
+          Harder:
+            "The middle player has 2 seconds to catch, turn and pass. If you have a fourth player, have them guard the middle.",
+        },
+      },
+      {
+        id: "drill-monkey",
+        title: "Monkey in the middle",
+        time: "Passing",
+        steps: [
+          "Two passers 5 m apart, with one ball and one defender between them.",
+          "After a steal, the player who threw the ball goes in the middle.",
+        ],
+        levels: {
+          Easier: "The defender stays halfway between the passers. Take as long as you need to throw.",
+          Standard: "The defender can press whoever has the ball. Show one lane, then pass through the other.",
+          Harder: "You have 3 seconds to throw. A pass that lands on the water counts as a steal.",
+        },
+      },
+      {
+        id: "drill-triangle",
+        title: "UCLA triangle",
+        time: "Passing",
+        steps: [
+          "Three players in a triangle, 4–5 m apart, with one ball. Pass it around the triangle.",
+        ],
+        levels: {
+          Easier: "Move in to 3 m and pass one way only. Let the ball land on the water, then pick it up and throw.",
+          Standard: "Reverse direction when the coach calls it. Get your hips up before you catch.",
+          Harder:
+            "Fake before every pass. After you throw, swim three strokes out and back before the ball reaches you again.",
+        },
+      },
+      {
+        id: "drill-2-line",
+        title: "2-line shots with blockers",
+        time: "Shooting",
+        steps: [
+          "Put one line at each flat, with a blocker between the shooter and the goalie. Alternate sides.",
+          "The blocker and goalie call which corner each one takes.",
+        ],
+        levels: {
+          Easier: "The blocker holds one arm up and keeps it still. Set your legs, then shoot around the arm.",
+          Standard: "The blocker moves to cover their corner. Shoot for whichever corner is open.",
+          Harder:
+            "Shoot off a pass from the other line, within 2 seconds of catching it. The blocker comes out to arm's length as the pass arrives.",
+        },
+      },
+      {
+        id: "drill-post-to-post",
+        title: "Post-to-post at 5 m",
+        time: "Shooting",
+        steps: [
+          "Two shooters set up 5 m out, one in front of each post.",
+          "One feeder passes across the face of the goal.",
+        ],
+        levels: {
+          Easier: "Play without a goalie. Catch the pass, set your legs, then shoot.",
+          Standard: "Play with a goalie. Shoot in one touch, before the goalie gets across.",
+          Harder:
+            "Add a defender between the two shooters. The feeder passes to whoever is open, and they shoot in one touch.",
+        },
+      },
+      {
+        id: "drill-counter",
+        title: "Counter with a chaser",
+        time: "Transition",
+        steps: [
+          "Start at mid-pool and attack the goal.",
+          "Begin with one attacker, then add players until you have the numbers for your version.",
+        ],
+        levels: {
+          Easier: "Play 2-on-1 with no chaser. Swim with the ball until the defender comes to you, then pass.",
+          Standard:
+            "Play 3-on-2, with a chaser who starts one stroke behind. The wings stay wide until a defender commits.",
+          Harder: "Play 3-on-2 with two chasers. Shoot within 10 seconds.",
+        },
+      },
+      {
+        id: "drill-whistle",
+        title: "Follow the whistle",
+        time: "Transition",
+        steps: [
+          "Line up across the pool.",
+          "One whistle means sprint, two means hip-pivot, and three means drop back toward the ball.",
+        ],
+        levels: {
+          Easier: "Swim at your own pace. On two whistles, stop and eggbeater while you turn around.",
+          Standard: "Sprint and pivot at full speed. Keep your head up the whole way.",
+          Harder: "Swim with a ball. Keep it with you through the hip-pivots, and leave it when you hear three.",
+        },
+      },
+    ],
+  },
+  {
+    id: "scrimmage",
+    label: "Scrimmage rules",
+    hint: "Pick one rule and tell both teams before the first sprint.",
+    sets: [
+      {
+        id: "scrim-first-goal",
+        title: "Your first goal counts double",
+        time: "Works on spreading the shots around",
+        steps: [
+          "Each player's first goal of the scrimmage is worth 2. After that, their goals are worth 1.",
+          "Good for a mixed group: teams look for the players who haven't scored yet.",
         ],
       },
       {
-        drills: ["drill-counter", "drill-whistle"],
-        title: "Transition & game-IQ drills",
-        time: "Practice drill bank",
+        id: "scrim-everyone",
+        title: "Everyone touches it first",
+        time: "Works on passing and getting open",
         steps: [
-          "Counter with a chaser: start at mid-pool with one attacker and add players until you have 3v2. Release the chaser a stroke behind. Keep the wings wide until a defender commits.",
-          "Follow the whistle: line up across the pool. One whistle means sprint; two means hip-pivot; three means drop toward the ball. Keep your head up to see the next cue.",
+          "Every field player on the team has to touch the ball before anyone shoots.",
+          "If the other team wins the ball, the count starts over.",
+          "A shot before that is a turnover.",
+        ],
+      },
+      {
+        id: "scrim-names",
+        title: "Say the name, then pass",
+        time: "Works on talking",
+        steps: [
+          "Say the name of the player you're passing to before you let go of the ball.",
+          "A pass without a name is a turnover.",
+          "Do a round of names before you start if there are new players.",
+        ],
+      },
+      {
+        id: "scrim-skip",
+        title: "Skip pass goals count double",
+        time: "Works on moving the goalie",
+        steps: [
+          "A goal is worth 2 if the last pass before the shot skipped at least one teammate on the perimeter.",
+          "Other goals are worth 1.",
+        ],
+      },
+      {
+        id: "scrim-set",
+        title: "No shot until set touches it",
+        time: "Works on entry passes and holding position",
+        steps: [
+          "The ball has to reach set before anyone can shoot.",
+          "Once set has touched it, anyone can shoot for the rest of that possession.",
+          "On a counterattack the rule is off. If you're ahead of the defense, shoot.",
+        ],
+      },
+      {
+        id: "scrim-no-swimming",
+        title: "No swimming with the ball",
+        time: "Works on driving without the ball",
+        steps: [
+          "Past half, you can't swim with the ball. Pass it or shoot it.",
+          "Move by driving, then get the ball back.",
+          "Swimming with it past half is a turnover.",
+        ],
+      },
+      {
+        id: "scrim-counter",
+        title: "Counterattack goals count double",
+        time: "Works on the first strokes after a turnover",
+        steps: [
+          "A goal within 10 seconds of winning the ball is worth 2.",
+          "A coach counts the 10 seconds out loud.",
+          "Other goals are worth 1.",
+        ],
+      },
+      {
+        id: "scrim-20-seconds",
+        title: "20 seconds to shoot",
+        time: "Works on deciding quickly",
+        steps: [
+          "Each possession is 20 seconds. Set the deck timer to 20 s and restart it when the ball changes hands.",
+          "No shot in 20 seconds is a turnover.",
+          "For newer players, start at 30 and work down.",
+        ],
+      },
+      {
+        id: "scrim-press",
+        title: "Press the whole time",
+        time: "Works on defending one-on-one",
+        steps: [
+          "Every defender stays within arm's reach of their player. Nobody drops back to help on set.",
+          "The first time someone drops, remind them. After that, the other team gets a point.",
+          "Switch who guards set every few minutes.",
+        ],
+      },
+      {
+        id: "scrim-6-on-5",
+        title: "Every third possession is 6-on-5",
+        time: "Works on 6-on-5, both ways",
+        steps: [
+          "Every third time a team has the ball, one defender waits in the corner for 20 seconds, then comes back in.",
+          "Count each team's possessions out loud so both sides know when it's coming.",
+          "With fewer players, take one defender out the same way.",
         ],
       },
     ],
   },
 ];
 
-// Everything a coach can put in a plan: each set, and each drill by itself.
-export const PLAN_ITEMS = GROUPS.flatMap((g) =>
-  g.sets.flatMap((s) =>
-    s.drills
-      ? s.steps.map((line, i) => {
-        const [, title, text] = line.match(/^([^:]+): (.*)$/);
-        return {
-          id: s.drills[i],
-          group: g.label,
-          title,
-          time: "Drill",
-          steps: [text[0].toUpperCase() + text.slice(1)],
-        };
-      })
-      : [{ ...s, group: g.label, swim: / yd \/ m/.test(s.time) }]
-  )
+const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
+
+// Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
+// The swims to do alone aren't for a practice.
+export const PLAN_ITEMS = GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
+  g.sets.map((s) => ({
+    ...s,
+    title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
+    group: g.label,
+    swim: swims(g),
+  }))
 );
+
+export const SOLO_SWIMS = (GROUPS.find((g) => g.id === "solo")?.sets || []).map((s) => ({ ...s, swim: true }));
 
 function readBig() {
   try {
@@ -291,9 +676,7 @@ function saveCourse(key) {
   } catch (_) { /* ignore when storage is disabled */ }
 }
 
-const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
-
-export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line)) =>
+export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line), minutes = 0) =>
   h(
     "article",
     { class: "set-card" },
@@ -301,9 +684,16 @@ export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse
       "div",
       { class: "row sets-head" },
       h("h3", { text: s.title }),
-      h("span", { class: "muted", text: swim(s.time) }),
+      h("span", { class: "muted", text: minutes ? minutes + " min" : swim(s.time) }),
     ),
     h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
+    s.levels
+      ? h(
+        "dl",
+        { class: "set-levels" },
+        Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
+      )
+      : null,
   );
 
 export function swimSetsView({ offline = false } = {}) {
@@ -396,6 +786,16 @@ export function swimSetsView({ offline = false } = {}) {
             text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
           }),
         )
+        : active.hint
+        ? h("p", { class: "muted", text: active.hint })
+        : null,
+      active.id === "solo" ? h("p", { class: "muted", text: active.hint }) : null,
+      !offline && (active.id === "dryland" || active.id === "solo")
+        ? h("a", {
+          class: "btn",
+          href: "#at-home",
+          text: "Open the 12-week program",
+        })
         : null,
       ...active.sets.map((s) => setCard(s, swim)),
     );
