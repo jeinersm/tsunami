@@ -358,6 +358,10 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   // The card at the top of Training. With nothing booked it's something to do at home, and the link opens it.
   const onThe = (day) => (p) => p.clock.install({ time: new Date(day + "T20:00:00Z") });
   t = await page(browser, base, {}, "#training", "", onThe("2027-01-20"));
+  await t.p.locator("#training-today").getByRole("link", { name: "Open the new player guide" }).waitFor();
+  ok(true, "training: someone who hasn't been to a practice sees the new player guide first");
+  await done(t);
+  t = await page(browser, base, fixtures(), "#training", "", onThe("2027-01-20"));
   const card = t.p.locator("#training-today");
   await card.getByRole("heading", { name: "First Chair" }).waitFor();
   ok(

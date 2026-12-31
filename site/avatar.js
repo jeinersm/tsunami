@@ -3,9 +3,9 @@
 // photo. A look is six letters and digits, one for each part below. Someone who hasn't picked one gets theirs from
 // their account ID, which is random, so it says nothing about them and stays the same everywhere. Swimmers get a playful
 // skin color; real skin tones are only ever chosen. No hair or other features that read as a gender.
-import { sessionRevision } from "./app-state.js?v=__BUILD__";
+import { S, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, pacificDate } from "./view-helpers.js?v=__BUILD__";
 
 const KINDS = [
   ...["swimmer", "octopus", "sea lion", "puffer", "axolotl", "crab"],
@@ -53,17 +53,52 @@ const thick = (d, color, width) =>
 
 const shape = (d, fill, rest = "") => `<path d="${d}" fill="${fill}" ${rest}/>`;
 const dots = (list, r = 1.3) => list.map(([x, y]) => e(x, y, r, r * .7, "#2224")).join("");
+/* ---------- dressing up ---------- */
+// Beside a name, avatars wear ski goggles the week of the team's ski trip, a rainbow cap in June, and a party hat in
+// that player's birthday week, unless they turned it off (player_pictures says whose week it is). The picture they
+// pick on Account is as it was.
+const SKI = ["2027-03-05", "2027-03-14"]; // the trip (TEAM_TRIP in home-classes.js) and the six days before it
+const SOLEMN = /^(11-(1[4-9]|20|2[5-9]|30)|12-01)$/; // the weeks of Remembrance and World AIDS Day (seasonal.js)
+/** @type {{ goggles?: boolean, pride?: boolean, hat?: boolean, afloat?: boolean }} */
+let wearing = {};
+/** @param {string} id */
+function outfit(id) {
+  const day = pacificDate(S.now);
+  return {
+    goggles: day >= SKI[0] && day <= SKI[1],
+    pride: day.slice(5, 7) === "06",
+    hat: !!pictureOf(id)?.hat && !SOLEMN.test(day.slice(5)),
+  };
+}
+const lens = (x, y, w) =>
+  `<rect x="${x - w}" y="${y - 3.9}" width="${
+    2 * w
+  }" height="7.8" rx="3.6" fill="#f28a37" stroke="${INK}" stroke-width=".9"/>` +
+  thick(`M${x - w + 2.6} ${y + 1.2}l2.6-3.4`, "#ffe3a8", 1.5);
+const strap = (from, to, y) => thick(`M${from} ${y}H${to}`, "#d62839", 2.2);
+// A cone on top of the cap, its tip kept inside the picture.
+function partyHat(x, top) {
+  if (!wearing.hat) return "";
+  const tip = Math.max(2, top - 9), foot = tip + 11;
+  return shape(`M${x} ${tip}L${x + 5} ${foot}q-5 2-10 0z`, "#8d61bd", EDGE) +
+    thick(`M${x - 1.8} ${tip + 4.6}l3.8 1.4M${x - 3.2} ${tip + 7.8}l7 2.2`, "#f0cb4b", 1.2) +
+    e(x, tip, 1.8, 1.8, "#f0cb4b");
+}
+
 // One eye, or a pair with a bridge between goggles.
 function eye(face, x, y, winks = false) {
+  if (wearing.goggles) return strap(x - 9, x, y) + lens(x, y, 4.6);
   if (face === "happy" || (face === "wink" && winks)) return line(`M${x - 1.5} ${y + .5}q1.5-1.8 3 0`);
   if (face !== "goggles") return e(x, y, .95, 1.15, INK);
   return e(x, y, 2.9, 2.3, "#bfe3f5", `stroke="${INK}" stroke-width=".8"`) + e(x, y, .8, 1, INK);
 }
 const eyes = (face, x1, x2, y) =>
-  (face === "goggles"
-    ? line(`M${x1 + 2.9} ${y}H${x2 - 2.9}M${x1 - 5.5} ${y - .7}l2.7 .5M${x2 + 5.5} ${y - .7}l-2.7 .5`)
-    : "") +
-  eye(face, x1, y) + eye(face, x2, y, true);
+  wearing.goggles
+    ? strap(x1 - 7, x2 + 7, y) + lens((x1 + x2) / 2, y, (x2 - x1) / 2 + 4)
+    : (face === "goggles"
+      ? line(`M${x1 + 2.9} ${y}H${x2 - 2.9}M${x1 - 5.5} ${y - .7}l2.7 .5M${x2 + 5.5} ${y - .7}l-2.7 .5`)
+      : "") +
+      eye(face, x1, y) + eye(face, x2, y, true);
 const MOUTHS = {
   smile: line("M20 30.2q4 4.2 8 0"),
   grin: shape("M19.8 29.8h8.4q-.6 4.6-4.2 4.6t-4.2-4.6z", "#7d2230") + shape("M20.2 29.8h7.6v1.2h-7.6z", "#fff"),
@@ -84,12 +119,14 @@ const edge = (cap) => cap === "#ffffff" ? 'stroke="#2223" stroke-width=".4"' : "
 const capFront = (cap, x, y, w, tall) => {
   const [left, right] = cap === "rainbow" ? [RAINBOW[0], RAINBOW[5]] : [cap, cap];
   return shape(`M${x - w} ${y}a${w} ${tall} 0 0 1 ${2 * w} 0q${-w}-3 ${-2 * w} 0z`, paint(cap), edge(cap)) +
-    e(x - w + .5, y + 1.5, 2.2, 3.5, left, edge(cap)) + e(x + w - .5, y + 1.5, 2.2, 3.5, right, edge(cap));
+    e(x - w + .5, y + 1.5, 2.2, 3.5, left, edge(cap)) + e(x + w - .5, y + 1.5, 2.2, 3.5, right, edge(cap)) +
+    partyHat(x, y - tall);
 };
 const capSide = (cap, x, y, w, tall, turn) =>
   `<g transform="rotate(${turn} ${x} ${y})">` +
   shape(`M${x - w} ${y + 1}a${w} ${tall} 0 0 1 ${2 * w}-1q${-w} 2 ${-2 * w} 1z`, paint(cap), edge(cap)) +
-  e(x - 1.5, y + 1.6, 2.6, 3.4, cap === "rainbow" ? RAINBOW[4] : cap, 'stroke="#0003" stroke-width=".5"') + `</g>`;
+  e(x - 1.5, y + 1.6, 2.6, 3.4, cap === "rainbow" ? RAINBOW[4] : cap, 'stroke="#0003" stroke-width=".5"') +
+  partyHat(x, y - tall) + `</g>`;
 
 const GILL = "#e2587c";
 const gill = (x, y, turn, long, flip = 1) =>
@@ -133,7 +170,7 @@ const DRAW = {
     capFront(cap, 24, 27.5, 10.5, 13.5) + eyes(face, 19.4, 28.6, 30),
   // Floating on its back.
   otter: (c, cap, face) =>
-    shape("M0 30q4-2.5 8 0t8 0 8 0 8 0 8 0 8 0v18H0z", "#6aaa92") +
+    (wearing.afloat ? "" : shape("M0 30q4-2.5 8 0t8 0 8 0 8 0 8 0 8 0v18H0z", "#6aaa92")) +
     shape("M14 32Q28 26 40 32q3 3 0 6-13 6-26 0z", c) + shape("M18 32.5q10-3.5 19 0 1 2-1 3-9 2-18 0z", "#fff9") +
     e(43, 30, 2.2, 4.2, c, 'transform="rotate(20 43 30)"') +
     e(39.5, 28.5, 2.2, 4, c, 'transform="rotate(5 39.5 28.5)"') + ball(29, 25, 5.5) +
@@ -235,29 +272,33 @@ const BEHIND = {
     shape("M43 11L30 6v6z", "#fff7a0aa") + thick("M5 13q2-2.5 4 0 2-2.5 4 0M3 21q1.5-2 3 0 1.5-2 3 0", "#7d8a99", .8),
 };
 
-/** The drawing as SVG text. @param {string} look */
-export function drawLook(look) {
-  const [kind, skin, water, cap, face, place] = PARTS.map((list, i) => list[parseInt(look[i], 36)] ?? list[0]);
+/** The drawing as SVG text. @param {string} look @param {typeof wearing} [clothes] */
+export function drawLook(look, clothes = {}) {
+  const [kind, skin, water, own, face, place] = PARTS.map((list, i) => list[parseInt(look[i], 36)] ?? list[0]);
+  const cap = clothes.pride ? "rainbow" : own;
+  wearing = clothes;
   const stripes = RAINBOW.map((c, i) =>
     `<stop offset="${i / 6}" stop-color="${c}"/><stop offset="${(i + 1) / 6}" stop-color="${c}"/>`
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">` +
     (cap === "rainbow" ? `<linearGradient id="r">${stripes.join("")}</linearGradient>` : "") +
-    shape("M0 0h48v48H0z", water) + (BEHIND[place] ? `<g opacity=".85">${BEHIND[place]()}</g>` : "") +
-    shape("M0 41q4-2.5 8 0t8 0 8 0 8 0 8 0 8 0v7H0z", "#6aaa92") + DRAW[kind](skin, cap, face) + `</svg>`;
+    (clothes.afloat ? "" : shape("M0 0h48v48H0z", water) +
+      (BEHIND[place] ? `<g opacity=".85">${BEHIND[place]()}</g>` : "") +
+      shape("M0 41q4-2.5 8 0t8 0 8 0 8 0 8 0 8 0v7H0z", "#6aaa92")) +
+    DRAW[kind](skin, cap, face) + `</svg>`;
 }
 
-/** @param {string} look @param {boolean} [tiny] Too small for a place behind them. */
-export const lookImage = (look, tiny = false) =>
+/** @param {string} look @param {boolean} [tiny] Too small for a place behind them. @param {typeof wearing} [clothes] */
+export const lookImage = (look, tiny = false, clothes) =>
   h("img", {
     alt: "",
-    src: "data:image/svg+xml," + encodeURIComponent(drawLook(tiny ? look.slice(0, 5) + "0" : look)),
+    src: "data:image/svg+xml," + encodeURIComponent(drawLook(tiny ? look.slice(0, 5) + "0" : look, clothes)),
   });
 
 /* ---------- the pictures on a page ---------- */
 // What each person picked, asked for once for everyone on the page and again after ten minutes. Until the answer comes,
 // and with no connection, they have the avatar from their account ID. Nothing is saved on the phone.
-/** @type {Map<string, { look?: string, thumb?: string }>} */
+/** @type {Map<string, { look?: string, thumb?: string, hat?: boolean }>} */
 let picked = new Map();
 let asked = new Map(), picturesFor = null, waiting = new Set();
 const KEEP_MS = 10 * 60_000;
@@ -273,8 +314,10 @@ export const pictureOf = (id) => {
   return picked.get(id) || null;
 };
 function put(box, id) {
-  const { look, thumb } = pictureOf(id) || {}, both = !!thumb && !/\b(face|badge|tiny)\b/.test(box.className);
-  const avatar = lookImage(look || lookFor(id), both || /badge|tiny/.test(box.className));
+  // In the pool on a practice card, only the swimmer: no water or place behind them, and no photo.
+  const afloat = /swimmer/.test(box.className);
+  const { look, thumb } = pictureOf(id) || {}, both = !!thumb && !/\b(face|badge|tiny|swimmer)\b/.test(box.className);
+  const avatar = lookImage(look || lookFor(id), both || /badge|tiny/.test(box.className), { ...outfit(id), afloat });
   // A photo comes first, with the avatar on its corner.
   box.classList.toggle("both", both);
   fill(box, both ? h("img", { alt: "", src: "data:image/jpeg;base64," + thumb }) : null, avatar);
@@ -286,7 +329,7 @@ async function ask() {
   if (revision !== sessionRevision) return;
   if (!rows) return ids.forEach((id) => asked.delete(id));
   for (const id of ids) picked.delete(id);
-  for (const row of rows) picked.set(row.user_id, { look: row.avatar, thumb: row.thumb });
+  for (const row of rows) picked.set(row.user_id, { look: row.avatar, thumb: row.thumb, hat: row.birthday_hat });
   for (const box of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-person]"))) {
     if (ids.includes(box.dataset.person)) put(box, box.dataset.person);
   }

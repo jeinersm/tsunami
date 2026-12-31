@@ -4,6 +4,8 @@ const { done, ok, page } = require("../harness.cjs");
 const { fixtures } = require("../fixtures.cjs");
 const { coachFixtures, members } = require("../staff-fixtures.cjs");
 
+const { PAGES } = require("./navigation.cjs");
+
 const EVERY = [
   "tiers",
   "club_notices",
@@ -238,6 +240,21 @@ async function testSearch({ browser, base }) {
     const { pages } = await import("./search-index.js?v=__BUILD__");
     return pages().filter((x) => x.at).map(({ title, sub, at }) => ({ title, sub, at }));
   });
+  // Every page in navigation.cjs can be found, by the name at the top of it. One practice's page, and hello, which opens
+  // from a link in an email, are left out.
+  const listed = await tabs[0].p.evaluate(async () => {
+    const { pages } = await import("./search-index.js?v=__BUILD__");
+    return pages().filter((x) => !x.at).map(({ title, href }) => ({ title, href }));
+  });
+  const unnamed = PAGES.filter(([hash]) => hash !== "hello" && !hash.includes("/")).filter(([hash, , , title]) => {
+    const name = title?.replace(/ (The \w+|High Tide)$/, "");
+    return !listed.some((x) => x.href === "#" + hash && (!name || x.title === name));
+  });
+  ok(
+    !unnamed.length,
+    "search: every page can be found by its own name" +
+      (unnamed.length ? ": not " + unnamed.map(([hash, , , title]) => title || hash).join("; ") : ""),
+  );
   const lost = [], left = [...parts];
   await Promise.all(tabs.map(async (tab) => {
     for (let next = left.shift(); next; next = left.shift()) {

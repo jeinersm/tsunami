@@ -1,7 +1,7 @@
 // @ts-check
 // Club tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
-import { findPeople } from "./coach-members.js?v=__BUILD__";
+import { findPeople } from "./coach-shared.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import {

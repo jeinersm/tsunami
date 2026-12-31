@@ -237,7 +237,7 @@
           field_waitlist: count("field", true),
           goalie_waitlist: count("goalie", true),
           ...counts,
-          preview: rows.filter((r) => r.status !== "waitlist").slice(0, 3).map(({ user_id, display_name }) => ({
+          preview: rows.filter((r) => r.status !== "waitlist").slice(0, 40).map(({ user_id, display_name }) => ({
             user_id,
             display_name,
           })),
@@ -245,6 +245,7 @@
           lead_name: null,
           deck_notes: null,
           focus: null,
+          hello: F.hellos?.[id] || null,
           ...F.deckInfo?.[id],
         };
       }),
@@ -461,6 +462,12 @@
       }
       return null;
     },
+    my_positions: () => F.positions ||= { set: false, hole_d: false, lefty: false, goal: false, welcome: false },
+    save_my_positions: (a) => {
+      F.positions = { set: a.p_set, hole_d: a.p_hole_d, lefty: a.p_lefty, goal: a.p_goal, welcome: a.p_welcome };
+      return null;
+    },
+    staff_team_hints: () => F.teamHints || { goal: [], welcome: [], met: [] },
     staff_checkin_code: () => F.checkinCode || "4821",
     staff_set_teams: (a) => {
       (F.log = F.log || []).push(["teams", a]);
@@ -893,6 +900,17 @@
     staff_write_visitor_letter: () => "11111111-2222-3333-4444-555555555555",
     visitor_letter: () => F.letter || null,
     staff_thank_visitors: () => "11111111-2222-3333-4444-555555555555",
+    set_my_birthday_hat: () => null,
+    tell_first_practice: ({ p_signup, p_on }) => {
+      Object.values(F.hellos).find((x) => x.signup === p_signup).told = p_on;
+      return null;
+    },
+    bless_newcomer: ({ p_signup }) => {
+      for (const x of Object.values(F.hellos).flatMap((x) => x.newcomers || [])) {
+        if (x.signup === p_signup) x.sent = true;
+      }
+      return null;
+    },
     answer_socials: (a) => {
       F.checkIn.socials = a.p_yes;
       return null;
@@ -1069,7 +1087,8 @@
       }];
       return null;
     },
-    player_pictures: ({ p_users }) => (F.pictures || []).filter((x) => p_users.includes(x.user_id)),
+    player_pictures: ({ p_users }) =>
+      (F.pictures || []).filter((x) => p_users.includes(x.user_id)).map((x) => ({ hat_off: null, ...x })),
     set_my_avatar: ({ p_avatar }) => {
       const id = session.user.id, mine = (F.pictures || []).find((x) => x.user_id === id);
       F.pictures = [...(F.pictures || []).filter((x) => x !== mine), { ...mine, user_id: id, avatar: p_avatar }];

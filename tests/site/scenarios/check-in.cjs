@@ -296,7 +296,7 @@ async function testCheckIn({ browser, base }) {
   await more.waitFor();
   ok(await noteBeforeNumber(more), "check-in: a player's details say what to know before calling, above the number");
   await t.p.locator(".mebtn").click();
-  await t.p.getByRole("link", { name: "Account and receipts" }).click();
+  await t.p.locator("#account-menu").getByRole("link", { name: "Account" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   ok(await savedSheets() === 0, "...and signing out deletes it, with its medical notes");
@@ -367,7 +367,7 @@ async function testCheckIn({ browser, base }) {
     "teams: drag-and-drop still works on the refreshed board and saves against the latest assignment",
   );
   ok(
-    await t.p.getByText("Goalies · Gale Rivera").isVisible(),
+    await t.p.getByRole("region", { name: "Goalies" }).getByText("Gale Rivera").isVisible(),
     "teams: goalies are listed apart, with no team",
   );
   await done(t);
@@ -587,6 +587,7 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, selfFx(), "#practices");
   const nowCard = t.p.locator("#p-p-now");
   await nowCard.getByText("Your team · Orange").waitFor();
+  await nowCard.getByText(/^The [A-Z]/).waitFor();
   ok(true, "player: their card shows their team colour");
   await nowCard.getByRole("button", { name: "I'm here" }).click();
   await t.p.locator("#sc_code").fill("4821");

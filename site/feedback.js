@@ -1,14 +1,13 @@
 // @ts-check
 // Questions, comments and concerns: the form members send (#feedback) and the list the board reads (Club tools,
 // Reports). Without a name, the database keeps nothing about who sent it. Turned off with the member_feedback switch.
-import { featureOn, S } from "./app-state.js?v=__BUILD__";
+import { backToTeam, featureOn, S } from "./app-state.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, fill, h, plural, reportDayText } from "./view-helpers.js?v=__BUILD__";
 
 export const TITLE = "Questions, comments and concerns";
 const KINDS = { question: "Question", comment: "Comment", concern: "Concern" };
-const back = () => h("a", { href: "#practices", class: "link", text: "← Practices" });
 
 /* ---------- the form ---------- */
 export const readReaders = () => rpc("feedback_readers");
@@ -119,7 +118,7 @@ function formPanel(readers, sent) {
 // Draws the page once. A background refresh then leaves it alone, so nobody loses what they were writing.
 export function showFeedback(app, above) {
   if (document.getElementById("feedback")) return false;
-  const page = (panel) => fill(app, ...above().flat().filter(Boolean), back(), title(), panel);
+  const page = (panel) => fill(app, ...above().flat().filter(Boolean), backToTeam(), title(), panel);
   const title = () => h("h1", { class: "page-title", text: TITLE });
   if (!featureOn("member_feedback")) {
     page(h("div", { class: "empty", id: "feedback", text: "This page is turned off." }));

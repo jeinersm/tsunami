@@ -249,24 +249,9 @@ function justInBlock(p, s) {
         : null,
     ),
     S.me?.practice_reminder_hours == null ? reminderPicker("remind_new") : null,
-    S.justIn.offerLink
-      ? h(
-        "p",
-        { class: "offer" },
-        "Want all your bookings in your calendar? ",
-        calendarLinkLink("Get your calendar link"),
-      )
-      : null,
+    S.justIn.offer?.(),
   );
 }
-const calendarLinkLink = (text) =>
-  h("a", {
-    href: "#account",
-    text,
-    onclick: () => {
-      S.goTo = "calendar-prefs";
-    },
-  });
 // James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
 // counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
 // says "so far". Events and bootcamps aren't scrimmages.
@@ -281,10 +266,10 @@ function gameOn(p, b) {
     b.total + " signed up so far.",
   );
 }
-// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. It is drawn from the
-// number alone, so it shows no one's name. It moves only when the count changes while the card is on screen.
+// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. The avatars of people
+// whose names you can see float in it. It moves only when the count changes while the card is on screen.
 const drawn = {}, RISE = 900;
-function pool(p, b) {
+function pool(p, b, going) {
   if (!isScrimmage(p)) return null;
   const at = Math.min(1, b.total / FULL), was = drawn[p.id];
   if (was?.at !== at) drawn[p.id] = { at, from: was?.at ?? at, since: performance.now() };
@@ -295,8 +280,10 @@ function pool(p, b) {
       class: "filling" + (at === 1 ? " full" : "") + (b.mine === "going" ? " in" : "") +
         (from !== at && gone < RISE ? " moving" : ""),
       "aria-hidden": "true",
+      style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms",
     },
-    h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
+    h("div", {}, going.filter((x) => x.user_id).map((x) => picture(x.user_id, x.display_name, "swimmer"))),
+    h("i", {}),
   );
 }
 // For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
@@ -353,7 +340,7 @@ function spotPanel(p, b) {
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
-    kids.push(gameOn(p, b));
+    kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
     kids.push(
       h(
@@ -383,7 +370,13 @@ function spotPanel(p, b) {
           " · ",
           h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
           " · ",
-          calendarLinkLink("All my bookings"),
+          h("a", {
+            href: "#account",
+            text: "All my bookings",
+            onclick: () => {
+              S.goTo = "calendar-prefs";
+            },
+          }),
           p.address ? " · " : null,
           p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),
@@ -471,7 +464,7 @@ function spotPanel(p, b) {
     // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
     // so say that here rather than naming one ("Accept the code of conduct" when their details are missing too).
     const pb = /Account page/.test(problemOf(p)) && setupTodo().length > 1
-      ? "Finish setting up your account on your Account page first (the steps are listed at the top)."
+      ? "Finish setting up your account on your Account page first (the steps are on this page)."
       : problemOf(p);
     kids.push(
       h(
@@ -711,6 +704,7 @@ const waitingFor = (what) =>
 
 export function card(p) {
   const b = build(p), [lab, tone] = openState(p, b), going = S.counts[p.id]?.preview || [];
+  const status = h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab });
   const kids = [
     h(
       "div",
@@ -725,7 +719,21 @@ export function card(p) {
         p.address ? h("div", { class: "a", text: p.address }) : null,
         S.counts[p.id]?.lead_name ? h("div", { class: "a", text: "Led by " + S.counts[p.id].lead_name }) : null,
       ),
-      h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab }),
+      S.openCards[p.id]
+        ? h(
+          "div",
+          { class: "head-end" },
+          status,
+          h("button", {
+            class: "btn sm ghost",
+            "data-k": "card:" + p.id,
+            "aria-expanded": "true",
+            "aria-label": "Close " + label(p) + " " + dt(p.start),
+            text: "⌃",
+            onclick: () => openCard(p, false),
+          }),
+        )
+        : status,
     ),
     tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), p.note) : null,
@@ -752,7 +760,7 @@ export function card(p) {
           if (S.open[p.id]) refresh({ updateRoster: true });
         },
       }),
-      pool(p, b),
+      pool(p, b, going),
     ),
   ];
   if (S.open[p.id]) {
@@ -845,6 +853,130 @@ export function card(p) {
   return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
 }
 
+const openCard = (p, open) => {
+  S.openCards[p.id] = open;
+  render();
+};
+// The practices after the next one, a row each, so several fit on a phone. The whole row is one button that opens the
+// full card in its place. What it says on the right is what they'd do there, or where they stand.
+export function rowCard(p) {
+  const b = /** @type {any} */ (build(p)), [state, tone] = openState(p, b), price = S.prices[p.id];
+  const goalies = !isEvent(p) && !isPast(p) && p.goalieCap > 0 && b.goalie.taken < Math.min(2, p.goalieCap);
+  const going = S.bookingErrors?.counts
+    ? null
+    : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
+  const can = !b.mine && !isPast(p) && !p.cancelled && !S.bookingErrors?.counts && S.now >= opensFor(p);
+  return h(
+    "article",
+    { class: "card short row-card" + (isPast(p) ? " past" : ""), id: "p-" + p.id },
+    h(
+      "button",
+      { type: "button", "data-k": "card:" + p.id, "aria-expanded": "false", onclick: () => openCard(p, true) },
+      dateBox(p),
+      h(
+        "span",
+        { class: "about" },
+        h("b", { text: label(p) }),
+        h("span", {
+          class: "t",
+          text: whenText(p) + (can && price?.via === "stripe" ? " · " + money(price.amount) : ""),
+        }),
+        p.types.length || p.cohort
+          ? h("small", { text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
+          : null,
+        going ? h("small", { text: going }) : null,
+      ),
+      can
+        ? h("span", { class: "btn sm", text: state === "Full" ? "Waitlist" : "Book" })
+        : h("span", { class: "chip " + tone, text: state }),
+    ),
+  );
+}
+
+// The next practice they booked: what they need to know on the way there. "See everything" opens the full card.
+export function nextCard(p) {
+  const b = /** @type {any} */ (build(p)),
+    s = b.me,
+    session = S.plays?.sessions?.[p.id];
+  const lead = S.counts[p.id]?.lead_name,
+    focus = session?.skills?.map((/** @type {any} */ x) => x.title).join(", ");
+  const spots = (/** @type {"field" | "goalie"} */ role) =>
+    h(
+      "span",
+      {},
+      (p.goalieCap ? roleName(role) + (role === "goalie" ? "s " : " ") : "Spots ") + b[role].taken + "/" + b[role].cap,
+      s.role === role ? h("span", { class: "sr", text: " (you)" }) : null,
+    );
+  return h(
+    "article",
+    { class: "card next-card", id: "p-" + p.id },
+    h(
+      "div",
+      { class: "head" },
+      dateBox(p),
+      h(
+        "div",
+        {},
+        h("h3", { text: label(p) }),
+        h("div", { class: "t", text: whenText(p) }),
+        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
+      ),
+      h("span", {
+        class: "chip good",
+        "data-k": "status:" + p.id,
+        text: "✓ You're in",
+      }),
+    ),
+    h(
+      "div",
+      { class: "next-facts" },
+      h("span", {
+        text: [
+          p.goalieCap ? "You're " + (s.role === "goalie" ? "a goalie" : "in the field") : null,
+          S.bookingErrors?.counts ? null : b.total + " going",
+          lead ? "Led by " + lead : null,
+        ].filter(Boolean).join(" · "),
+      }),
+      focus ? h("a", { href: "#plan/" + p.id, text: "The plan: " + focus }) : null,
+      p.note ? h("span", {}, h("b", { text: "Practice note: " }), p.note) : null,
+      S.now < p.fullRefundBy
+        ? h("small", {
+          class: "muted",
+          text: "Cancel for free until " + dt(p.fullRefundBy),
+        })
+        : null,
+    ),
+    h(
+      "div",
+      { class: "acts" },
+      p.address
+        ? h("a", {
+          class: "btn sm",
+          href: directionsUrl(p),
+          target: "_blank",
+          rel: "noopener",
+          text: "Directions",
+        })
+        : null,
+      h("button", {
+        class: "btn sm",
+        "data-k": "card:" + p.id,
+        "aria-expanded": "false",
+        "aria-label": "See everything about " + label(p) + " " + dt(p.start),
+        text: "See everything",
+        onclick: () => openCard(p, true),
+      }),
+    ),
+    S.afterPractice?.(p) || null,
+    S.bookingErrors?.counts ? null : h(
+      "div",
+      { class: "strip" },
+      spots("field"),
+      p.goalieCap ? spots("goalie") : null,
+    ),
+  );
+}
+
 // A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the
 // next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
 export const notOpenYet = (p) =>
@@ -923,6 +1055,17 @@ function canceledLines(p) {
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
 
+// The playful name beside the cap color, once its file is here.
+let campName = null;
+function campLine(p, team) {
+  const line = h("span", {}), write = () => line.textContent = campName(p, team) && "The " + campName(p, team);
+  if (campName) write();
+  else {import("./team-names.js?v=__BUILD__").then((m) => {
+      campName = m.campName;
+      write();
+    }).catch(() => {});}
+  return line;
+}
 // A player's own signup: their cap color, and checking themselves in with the pool code.
 function myCheckinLine(p, s) {
   const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
@@ -932,6 +1075,7 @@ function myCheckinLine(p, s) {
     "div",
     { class: "acts myci" },
     showTeam ? teamChip(s.team, "Your team · ") || h("span", { class: "chip", text: "Not assigned yet" }) : null,
+    showTeam && s.team ? campLine(p, s.team) : null,
     s.checked_in_at ? h("span", { class: "chip good", text: "Checked in " + tm(ms(s.checked_in_at)) }) : null,
     canSelf ? h("button", { class: "btn sm", text: "I'm here", onclick: () => selfCheckIn(p) }) : null,
   );

@@ -3,7 +3,7 @@
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.
 import { playView } from "./plays.js?v=__BUILD__";
-import { explain, h, loading } from "./view-helpers.js?v=__BUILD__";
+import { explain, h, loading, rowLinks } from "./view-helpers.js?v=__BUILD__";
 
 const COLORS = [
   "bg",
@@ -172,6 +172,13 @@ function parts() {
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: true }), h("span", { text: "I agree" })),
     ),
     part("A play", playView(EXAMPLE_PLAY)),
+    part(
+      "Rows that open a page",
+      ...rowLinks("In the water", [
+        { href: "#styleguide", title: "What it is", desc: "What you find there, in a few words" },
+        { href: "#styleguide", title: "Another page" },
+      ]),
+    ),
     part("Loading", loading("Loading practices…", false), loading("Loading members…")),
     part(
       "Numbers and lists",

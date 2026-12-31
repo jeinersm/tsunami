@@ -42,6 +42,7 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import {
   downloadCsv,
+  dropList,
   explain,
   getAppCtx,
   h,
@@ -763,30 +764,83 @@ const COACH_GROUPS = [
 // Club tools' code loads only for coaches and admins (when their role is known), or when someone opens Club tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 export let scheduling,
-  coachPayments,
-  coachMembers,
   coachCheckin,
   coachData,
   coachLoad = null;
 export const coachLoaded = () => !!coachData;
 export function loadCoach() {
   return coachLoad ??= Promise.all([
-    import("./coach-members.js?v=__BUILD__"),
-    import("./coach-payments.js?v=__BUILD__"),
+    import("./coach-shared.js?v=__BUILD__"),
     import("./coach-checkin.js?v=__BUILD__"),
     import("./coach-practices.js?v=__BUILD__"),
     import("./practice-scheduling.js?v=__BUILD__"),
-  ]).then(([members, payments, checkin, practices, sched]) => {
-    createCoachTools({ members, payments, checkin, scheduling: sched });
+  ]).then(([shared, checkin, practices, sched]) => {
+    createCoachTools({ checkin, scheduling: sched });
     coachData = {
-      readCoachMembers: members.readCoachMembers,
-      readCoachPayments: payments.readCoachPayments,
-      later: members.later,
+      later: shared.later,
       loadCoachPractices: practices.loadCoachPractices,
       renderCoachPractices: practices.renderCoachPractices,
     };
   }).catch((e) => {
     coachLoad = null;
+    throw e;
+  });
+}
+// Members and Payments wait for their tabs, which leaves less to load before check-in and the list of practices.
+export let coachMembers = null, membersLoad = null;
+export function loadMembers() {
+  return membersLoad ??= import("./coach-members.js?v=__BUILD__").then((mod) => {
+    coachMembers = mod.createCoachMembers({
+      act,
+      ask,
+      modal,
+      render,
+      toast,
+      copyEmails,
+      isAdmin,
+      tiersEnabled: () => featureOn("tiers"),
+      blockedSpots: () => S.settings?.suspension_spots || "ask",
+      invalidateMembers: () => {
+        S.members = null;
+      },
+      changeDays: (days) => {
+        S.membersDays = days;
+        S.members = null;
+        render();
+        refresh();
+      },
+      openPackRefund: (...args) =>
+        loadPayments().then(() => coachPayments.packRefundDialog(...args)).catch(() =>
+          toast("Couldn't open this. Check your connection and try again.", true)
+        ),
+      // The link then opens Reports, which waits for the same code. If it can't load, that screen says so.
+      openActivity: (id, name) => loadReports().then(() => coachReports.showActivity(id, name), () => {}),
+    });
+    return mod;
+  }).catch((e) => {
+    membersLoad = null;
+    throw e;
+  });
+}
+export let coachPayments = null, paymentsLoad = null;
+export function loadPayments() {
+  return paymentsLoad ??= import("./coach-payments.js?v=__BUILD__").then((mod) => {
+    coachPayments = mod.createCoachPayments({
+      act,
+      modal,
+      render,
+      toast,
+      owedButtons,
+      invalidatePayments: () => {
+        S.paymentsList = null;
+      },
+      invalidateMembers: () => {
+        S.members = null;
+      },
+    });
+    return mod;
+  }).catch((e) => {
+    paymentsLoad = null;
     throw e;
   });
 }
@@ -873,7 +927,7 @@ export function loadTeamUp() {
       readMembers: async () => {
         if (S.members !== null) return S.members;
         const revision = sessionRevision;
-        const members = await coachData.readCoachMembers(S.membersDays).catch(() => {
+        const members = await loadMembers().then((m) => m.readCoachMembers(S.membersDays)).catch(() => {
           toast("Couldn't load Club tools. Check your connection and try again.", true);
           return null;
         });
@@ -944,44 +998,6 @@ function createCoachTools(mods) {
       await refresh({ replace: true });
     },
   });
-  coachPayments = mods.payments.createCoachPayments({
-    act,
-    modal,
-    render,
-    toast,
-    owedButtons,
-    invalidatePayments: () => {
-      S.paymentsList = null;
-    },
-    invalidateMembers: () => {
-      S.members = null;
-    },
-  });
-
-  coachMembers = mods.members.createCoachMembers({
-    act,
-    ask,
-    modal,
-    render,
-    toast,
-    copyEmails,
-    isAdmin,
-    tiersEnabled: () => featureOn("tiers"),
-    blockedSpots: () => S.settings?.suspension_spots || "ask",
-    invalidateMembers: () => {
-      S.members = null;
-    },
-    changeDays: (days) => {
-      S.membersDays = days;
-      S.members = null;
-      render();
-      refresh();
-    },
-    openPackRefund: coachPayments.packRefundDialog,
-    // The link then opens Reports, which waits for the same code. If it can't load, that screen says so.
-    openActivity: (id, name) => loadReports().then(() => coachReports.showActivity(id, name), () => {}),
-  });
-
   coachCheckin = mods.checkin.createCoachCheckin({
     act,
     ask,
@@ -1020,8 +1036,28 @@ function createCoachTools(mods) {
   });
 }
 
+// The first screen shows every section. On the others it's one row that opens the same list, so their content starts
+// near the top.
 export function coachNav() {
   const clubOn = featureOn("voting_standing") || featureOn("compliance_tracker");
+  if (S.coachTab !== "practices") {
+    const all = COACH_GROUPS.flatMap(([, sections]) => sections).filter(([key]) => key !== "club" || clubOn);
+    return h(
+      "nav",
+      { class: "coach-pick", "aria-label": "Club tools" },
+      dropList(
+        "Club tools: " + COACH_GROUPS.flatMap(([, x]) => x).find(([key]) => key === S.coachTab)?.[1],
+        false,
+        all.map(([key, label]) =>
+          h("a", {
+            href: key === "practices" ? "#coach" : "#coach/" + key,
+            "aria-current": S.coachTab === key ? "page" : null,
+            text: label,
+          })
+        ),
+      ),
+    );
+  }
   return h(
     "nav",
     { class: "tabs coach-tabs", "aria-label": "Club tools" },
@@ -1071,7 +1107,7 @@ export function coachView() {
     ];
   }
   const body = S.coachTab === "members"
-    ? [
+    ? !coachMembers ? [loading("Loading…")] : [
       isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
         ? coachData.later((m) => m.accountsToClear(act))
         : null,
@@ -1086,7 +1122,7 @@ export function coachView() {
       }),
     ].filter(Boolean)
     : S.coachTab === "payments"
-    ? coachPayments.view({
+    ? !coachPayments ? [loading("Loading…")] : coachPayments.view({
       paymentsList: S.paymentsList,
       failedPayments: S.failedPayments,
       coachOwed: S.coachOwed,
@@ -1114,8 +1150,8 @@ export function coachView() {
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
-  const title = sectionTitle("Club tools", "club");
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), title, coachNav(), banner, ...body]
+  const title = S.coachTab === "practices" ? sectionTitle("Club tools", "club") : null;
+  return [title, coachNav(), banner, ...body]
     .filter(
       Boolean,
     );

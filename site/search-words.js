@@ -2,7 +2,7 @@
 // Searching by word, for every search box in the app. "6-on-5" and "6 on 5" are the same search, and so are "Días" and
 // "dias". A search also finds other words for the same thing (SAME below). When nothing matches, it finds words that are
 // spelled almost the same. For people's names it only does that last part (similarNote below, and findPeople
-// in coach-members.js).
+// in coach-shared.js).
 
 import { h } from "./view-helpers.js?v=__BUILD__";
 

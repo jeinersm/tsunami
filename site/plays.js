@@ -326,7 +326,7 @@ export function playsPage(act) {
     fill(
       host,
       link("#training", "← Training"),
-      h("h2", { class: "page-title", text: "Plays" }),
+      h("h2", { class: "page-title", text: "Plays & quizzes" }),
       list.length
         ? h("nav", { class: "play-list", "aria-label": "Plays" }, list.map((p) => playLink(p)))
         : h("div", { class: "empty", text: "No plays yet. Check back soon." }),

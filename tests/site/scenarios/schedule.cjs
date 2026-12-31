@@ -316,7 +316,7 @@ async function testSchedule({ browser, base }) {
       "#account",
     );
     const updates = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "updateUser").length);
-    await t.p.getByRole("heading", { name: "Sign-in" }).waitFor();
+    await t.p.getByRole("heading", { name: "Sign-in", exact: true }).waitFor();
     await t.p.getByLabel("New password", { exact: true }).fill(
       "Password1234",
     );

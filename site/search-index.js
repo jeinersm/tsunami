@@ -61,7 +61,8 @@ export function pages() {
     ),
     page("Training", "Plays, drills, swim sets and home workouts", "#training", "learn practice"),
     page("Tournaments", "See what's coming up and say you want to go", "#tournaments", "travel compete roster"),
-    page("Team news & socials", "Announcements, our website and Instagram", "#news", "social media announcement"),
+    page("Team", "Events, news, awards and the board", "#team", "the current club community social"),
+    page("Team news", "Announcements, our website and Instagram", "#news", "social media socials announcement"),
     page("Past team news", "Earlier announcements and newsletters", "#past-news", "archive newsletter"),
     on("club_events") && page("Club events", "Socials, trips and fundraisers", "#events", "party calendar"),
     page("Plays & quizzes", "Step through our plays and test yourself", "#plays", "playbook diagram quiz"),
@@ -82,7 +83,12 @@ export function pages() {
     on("superlatives") && page("Season superlatives", "Vote for the team's awards", "#superlatives", "awards vote"),
     on("award_jar") && page("Award jar", "Write down moments that deserve an award", "#award-jar", "awards"),
     on("member_feedback") &&
-    page("Questions and concerns", "Send the board a message", "#feedback", "contact help feedback complaint idea"),
+    page(
+      "Questions, comments and concerns",
+      "Send the board a message",
+      "#feedback",
+      "contact help feedback complaint idea",
+    ),
     on("incident_reporting") &&
     page(
       "Safety and conduct",
@@ -92,7 +98,7 @@ export function pages() {
     ),
     page("What you can do here", "A short tour of the app", "#intro", "help about tour"),
 
-    page("Account and receipts", "Your details, membership and payments", "#account", "profile settings"),
+    page("Account", "Your details, membership and receipts", "#account", "profile settings payments"),
     account("Your details", "name phone address birthday emergency contact medical allergies usa water polo number"),
     account("Your picture", "photo avatar face"),
     account("Pronouns on rosters", "they she he gender"),

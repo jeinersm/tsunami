@@ -1,6 +1,6 @@
 // @ts-check
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
-import { later } from "./coach-members.js?v=__BUILD__";
+import { later } from "./coach-shared.js?v=__BUILD__";
 import { createSetupClub } from "./coach-setup-club.js?v=__BUILD__";
 import { createSetupPlans } from "./coach-setup-plans.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";

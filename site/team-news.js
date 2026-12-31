@@ -1,6 +1,6 @@
 // @ts-check
-// Team news & club socials: expiring announcements plus SF Tsunami links.
-import { featureOn, isStaff, S, sectionTitle, sessionRevision } from "./app-state.js?v=__BUILD__";
+// Team news: expiring announcements plus SF Tsunami links.
+import { backToTeam, featureOn, isStaff, S, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h, isoDay, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -228,7 +228,7 @@ export function teamNewsView(act) {
     const socials = h(
       "div",
       { class: "panel" },
-      h("h3", { text: "Club socials" }),
+      h("h3", { text: "Find us online" }),
       h(
         "div",
         { class: "row" },
@@ -253,9 +253,17 @@ export function teamNewsView(act) {
 
   draw();
   load();
+  // One old picture, under the news. Without it the page is whole, so a failed answer shows nothing.
+  const back = h("div", { id: "look-back-here" });
+  if (S.session) {
+    import("./look-back.js?v=__BUILD__").then((m) => m.lookBack()).then((panel) => {
+      if (revision === sessionRevision) fill(back, panel);
+    }).catch(() => {});
+  }
   return [
-    h("a", { href: "#training", class: "link", text: "← Training" }),
-    sectionTitle("Team news & socials", "team"),
+    backToTeam(),
+    h("h2", { class: "page-title", text: "Team news" }),
     host,
+    back,
   ];
 }

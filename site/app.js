@@ -96,6 +96,8 @@ import {
   coachView,
   loadClub,
   loadCoach,
+  loadMembers,
+  loadPayments,
   loadReports,
   loadSetup,
   loadTeamUp,
@@ -355,7 +357,10 @@ function readIntro(season) {
     return null;
   }
   return Promise.race([
-    rpc("my_history").then((history) => introFor(history, finishIntro, render)).catch(() => null),
+    rpc("my_history").then((history) => {
+      S.came = history?.totals?.came ?? null;
+      return introFor(history, finishIntro, render);
+    }).catch(() => null),
     new Promise((done) => setTimeout(done, 1500, null)),
   ]);
 }
@@ -409,7 +414,14 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     priceable.length ? rpc("my_prices", { p_practices: priceable }).catch(() => null) : {},
     readManagedPractices(isStaff() ? managed.filter((id) => ids.includes(id)) : []),
     ids.length
-      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).catch(() => null)
+      ? allRows(() => sb.rpc("practice_card_summaries", { p_practices: ids }).order("practice_id")).then(
+        async (rows) => {
+          if (rows.some((c) => c.hello)) {
+            S.hellos ||= (await import("./blessing.js?v=__BUILD__").catch(() => null))?.hellos;
+          }
+          return rows;
+        },
+      ).catch(() => null)
       : [],
     featureOn("club_notices", settings)
       ? import("./team-news.js?v=__BUILD__").then((tn) => tn.readPinnedNews(render)).catch(() => null)
@@ -525,7 +537,7 @@ async function readCoachScreen(tab, background, current) {
       break;
     case "members": {
       const [members, tiers, settings] = await Promise.all([
-        coachData.readCoachMembers(S.membersDays),
+        loadMembers().then((m) => m.readCoachMembers(S.membersDays)),
         readTiers(),
         S.settings || readSettings(),
       ]);
@@ -533,7 +545,7 @@ async function readCoachScreen(tab, background, current) {
       break;
     }
     case "payments":
-      data = await coachData.readCoachPayments();
+      data = await (await loadPayments()).readCoachPayments();
       break;
     case "setup":
       data = await (await loadSetup()).readCoachSetup(current, setupQueries);
@@ -590,6 +602,11 @@ async function readSuperlativesScreen() {
   const [feature, settings] = await Promise.all([import("./superlatives.js?v=__BUILD__"), readSettings()]);
   superlativesPage = feature.superlativesPage;
   return { settings, superlativesFeed: await feature.readSuperlatives() };
+}
+async function readTeamScreen() {
+  const [page, settings] = await Promise.all([import("./team.js?v=__BUILD__"), readSettings()]);
+  pages.team = page;
+  return { settings, team: await page.readTeam(settings) };
 }
 async function readBoardScreen() {
   pages.board = await import("./board.js?v=__BUILD__");
@@ -741,6 +758,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "superlatives") data = await readSuperlativesScreen();
         else if (view === "award-jar") data = await readAwardJarScreen();
         else if (view === "board") data = await readBoardScreen();
+        else if (view === "team") data = await readTeamScreen();
         else if (view === "news" || view === "hello") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
@@ -828,14 +846,9 @@ function drawMe(updateInPlace = false) {
     h(
       "div",
       { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
-      // Not here: Practices, Training, Tournaments and Coach, which are in the bar on every page (primaryNav).
+      // Not here: what is in the bar on every page (primaryNav), or one tap away on Team.
+      link("#account", "Account"),
       link("#intro", "What you can do here"),
-      featureOn("board_page") || isAdmin() ? link("#board", "Meet the board") : null,
-      featureOn("club_events") ? link("#events", "Club events") : null,
-      featureOn("superlatives") ? link("#superlatives", "Season superlatives") : null,
-      featureOn("award_jar") ? link("#award-jar", "Award jar") : null,
-      link("#account", "Account and receipts"),
-      featureOn("member_feedback") ? link("#feedback", "Questions and concerns") : null,
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
       h("button", {
         type: "button",
@@ -854,20 +867,33 @@ function drawMe(updateInPlace = false) {
 // A page left open (a tab for days, or the app on a phone's home screen) keeps running the version it loaded. Every
 // few minutes, and on coming back to it, ask which version is published; if it's newer, offer a reload. The stamped
 // file addresses make that reload fetch the new files rather than cached ones.
+const TEAM_PAGES = new Set([
+  "team",
+  "events",
+  "news",
+  "past-news",
+  "superlatives",
+  "award-jar",
+  "board",
+  "feedback",
+  "safety",
+]);
+// The bar is on every page once someone is signed in. It marks the section a page belongs to, which is also where that
+// page's back link goes. Account and "What you can do here" open from the menu and belong to no section, so they have
+// neither. The browser test "navigation" goes through every page (docs/design-system.md, "Navigation").
 function primaryNav() {
   if (!S.session || S.me?.closed_at) return null;
   const items = [
-    ["#practices", "Practices", S.view === "practices"],
+    ["#practices", "Practices", ["practices", "checkin", "plan", "hello"].includes(S.view)],
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player", "news", "past-news"].includes(
-        S.view,
-      ),
+      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player"].includes(S.view),
     ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
+    ["#team", "Team", TEAM_PAGES.has(S.view)],
   ];
-  if (isStaffRole()) items.push(["#coach", "Club", ["coach", "checkin", "season-plan"].includes(S.view)]);
+  if (isStaffRole()) items.push(["#coach", "Club", ["coach", "season-plan"].includes(S.view)]);
   return h(
     "nav",
     { class: "primary-nav", "aria-label": "Primary" },
@@ -886,6 +912,7 @@ function primaryNav() {
     ),
   );
 }
+const top = () => [...clubAlertsBanner(), primaryNav()].filter(Boolean);
 let newVersionShown = false, versionCheckedAt = 0;
 async function checkVersion(minAgeMs) {
   if (!STAMPED || newVersionShown || Date.now() - versionCheckedAt < minAgeMs) return;
@@ -976,7 +1003,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       if (S.view === "training" && !$("#training-hub")) {
         fill(
           app,
-          ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView(featureOn("club_events"))].filter(Boolean),
+          ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView()].filter(Boolean),
         );
       }
       if (S.view === "training") tr.checkToday();
@@ -996,7 +1023,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "sets") {
     if ($("#swim-sets")) return;
     Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(([sets, mark]) => {
-      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...clubAlertsBanner(), ...sets.swimSetsView({ mark }));
+      if (S.view === "sets" && !$("#swim-sets")) fill(app, ...top(), ...sets.swimSetsView({ mark }));
     });
     return;
   }
@@ -1009,14 +1036,14 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       const who = S.session?.user.id;
       const [mark, month] = await Promise.all([readCoachMarks(), who ? monthFocus() : null]);
       if (S.view === "at-home" && who === S.session?.user.id && !drawn()) {
-        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who, open: link(), mark, month }));
+        fill(app, ...top(), ...home.homeTrainingView({ who, open: link(), mark, month }));
       }
     });
     return;
   }
   if (S.view === "new-player") {
     import("./new-player.js?v=__BUILD__").then((np) => {
-      if (S.view === "new-player" && !$("#new-player")) fill(app, ...clubAlertsBanner(), ...np.newPlayerView());
+      if (S.view === "new-player" && !$("#new-player")) fill(app, ...top(), ...np.newPlayerView());
     });
     return;
   }
@@ -1059,7 +1086,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
-    fill(app, loading("Loading…"));
+    fill(app, ...[S.me ? primaryNav() : null, loading("Loading…")].filter(Boolean));
     loadCoach().then(() => render(), () => {});
     return;
   }
@@ -1096,8 +1123,13 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       superlatives: "Loading superlatives…",
       "award-jar": "Loading the award jar…",
       board: "Loading the board…",
+      team: "Loading the team page…",
     };
-    const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
+    const back = S.me
+      ? primaryNav()
+      : ["practices", "team"].includes(S.view)
+      ? null
+      : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
     fill(
       app,
@@ -1188,6 +1220,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? awardJarPage(S.awardJar, act)
     : S.view === "board"
     ? pages.board.boardPage(S.board, act)
+    : S.view === "team"
+    ? pages.team.teamPage()
     : practicesView();
   // Flat, because the update in place below adds each piece by itself.
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].flat(Infinity).filter(Boolean);
@@ -1212,7 +1246,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     }
   } else if (S.view === "account" && S.goTo) {
     // From a step in the "needs you" area: straight to that section.
-    document.getElementById(S.goTo)?.scrollIntoView({ block: "start" });
+    const section = document.getElementById(S.goTo),
+      closed = section?.closest("details");
+    if (closed) closed.open = true;
+    section?.scrollIntoView({ block: "start" });
     S.goTo = null;
   } else if (S.view === "skills" && S.skillId && S.toTop) {
     document.getElementById("skill-" + S.skillId)?.scrollIntoView({ block: "start" });
@@ -1487,6 +1524,7 @@ function route() {
       "superlatives",
       "award-jar",
       "board",
+      "team",
       "intro",
       "search",
     ]
@@ -1602,6 +1640,10 @@ async function main() {
         readyScreen: null,
         err: null,
         me: null,
+        came: null,
+        openCards: {},
+        allPractices: false,
+        team: null,
         signUpSent: null,
         membership: null,
         aal: null,

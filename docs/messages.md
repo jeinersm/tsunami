@@ -28,6 +28,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter their role on the board. _(board.js)_
 - First name _(board.js, sign-in-view.js)_
 - Pick the player first. _(coach-checkin.js)_
+- … isn't checked in. Check your connection and try again.…: _(coach-checkin.js)_
 - Enter 0 to 90 days of notice. _(coach-club.js)_
 - Enter a quorum from 1% to 100%. _(coach-club.js)_
 - Choose a first day. _(coach-cohorts.js)_
@@ -126,9 +127,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Showing saved offline copy (auto-clears after practice). _(coach-checkin.js)_
 - Still owed _(coach-checkin.js)_
 - You can pick teams now. _(coach-checkin.js)_
-- check-in… waiting for a signal. This device keeps trying and sends _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
-- them… when you're back online. _(coach-checkin.js)_
 - This list was saved on …. The bylaws go by who can vote on the day of the meeting, so save the list again that day with the same name and date. Every mark is kept. _(coach-club.js)_
 - or …. _(coach-payments.js)_
 - Couldn't load _(coach-payments.js, practices-view.js)_
@@ -189,11 +188,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Too many reports today. Try again tomorrow. _(app-state.js)_
 - Couldn't check what you'd get back. Check your connection and try again. _(booking.js)_
 - Couldn't save offline on this device. _(coach-checkin.js)_
-- Couldn't save the teams. Check your connection and try again. _(coach-checkin.js)_
 - Offline emergency sheet cleared. _(coach-checkin.js)_
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - check-in… sent. _(coach-checkin.js)_
-- … isn't checked in. Check your connection and try again. _(coach-checkin.js)_
 - … still needs …. Check them in when you have a connection. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
@@ -241,6 +238,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't open this. Check your connection and try again. _(staff-view.js)_
 - No emails to copy yet. _(staff-view.js)_
 - s…. Paste them into Bcc. _(staff-view.js)_
+- Couldn't save the teams. Check your connection and try again. _(team-builder.js)_
 - Couldn't find that tournament on the calendar. Refresh in a minute if you just paid. _(tournaments.js)_
 - You're paid for …. _(tournaments.js)_
 - Your spot was gone by the time your payment arrived, so we're refunding you in full. _(tournaments.js)_
@@ -281,7 +279,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(after-practice.js, booking.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
-- Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- Your blessing is on its way. _(blessing.js)_
+- Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, my-picture.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
 - Saved.… is on the page. _(board.js)_
 - admin_remove_board_member… is off the page. _(board.js)_
 - admin_save_board_role… is on the page. _(board.js)_
@@ -402,6 +401,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
 - Answer sent. _(hello.js, new-players.js)_
+- You'll hear about tournaments and socials. You can change this on your Account page. _(just-booked.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -431,6 +431,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - s… queued and will go out within the hour. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
 - … failed; check Practices or Reports. _(pool-closure-dialog.js)_
+- Your positions are saved. _(positions.js)_
 - Cost removed. _(practice-costs.js)_
 - Cost saved. _(practice-costs.js)_
 - Plan cleared. _(practice-plan.js)_
@@ -535,10 +536,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Did … ask not to be contacted? _(checkin-radar.js)_
 - Don't contact them _(checkin-radar.js)_
 - They move to Asked not to be contacted. The PDC and admins can undo this. _(checkin-radar.js)_
-- Balance … teams? _(coach-checkin.js)_
-- Switch to … teams? _(coach-checkin.js)_
-- This replaces current assignments and includes everyone in Unassigned. _(coach-checkin.js)_
-- player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
 - Remove this voting list? _(coach-club.js)_
 - End membership _(coach-members.js)_
@@ -609,6 +606,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Take my name off _(superlatives.js)_
 - Take your name off? _(superlatives.js)_
 - The awards, votes and results are gone for everyone. _(superlatives.js)_
+- Make new teams _(team-builder.js)_
+- Make new teams? _(team-builder.js)_
+- Switch to … teams? _(team-builder.js)_
+- This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
+- player… from the removed teams to Unassigned? _(team-builder.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
@@ -635,6 +637,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No one right now. _(checkin-radar.js)_
 - Check-in is for the Player Development Committee (PDC) and admins. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
+- Couldn't open Teams. Check your connection and reload the page. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
 - Loading the roster… _(coach-checkin.js)_
 - That session isn't in the list anymore. Pick another one. _(coach-checkin.js)_
@@ -683,6 +686,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - That session isn't in the list anymore. _(practice-plan.js)_
 - This practice is over. _(practice-plan.js)_
 - No practices yet. Add one in Club tools. _(practices-view.js)_
+- Nothing on the schedule yet. Check back soon. _(practices-view.js)_
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_

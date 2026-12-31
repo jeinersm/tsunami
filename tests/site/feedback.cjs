@@ -13,9 +13,14 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
     await t.p.getByLabel("What is it?").focus();
     await t.p.keyboard.type("Con");
   };
-  let t = await page(browser, base, on(fixtures({ feedbackReaders })), "#practices");
-  await t.p.locator(".mebtn").click();
-  await t.p.getByRole("link", { name: "Questions and concerns" }).click();
+  let t = await page(
+    browser,
+    base,
+    on(fixtures({ feedbackReaders })),
+    "#practices",
+  );
+  await t.p.locator(".primary-nav").getByRole("link", { name: "Team" }).click();
+  await t.p.getByRole("link", { name: "Questions, comments and concerns" }).click();
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   await t.p.getByText("Choose question, comment or concern.").waitFor();
   await chooseConcern(t);

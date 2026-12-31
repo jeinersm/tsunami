@@ -116,6 +116,7 @@ export function photoPicker(m) {
 export async function readPicturePanel(uid) {
   const [rows] = await Promise.all([rpc("player_pictures", { p_users: [uid] }), styled()]);
   const mine = rows?.[0];
+  let hatOff = !!mine?.hat_off;
   forget(uid);
   return (me, act, onBoard) => {
     const name = ((me.first_name || "") + " " + (me.last_name || "")).trim() || "You";
@@ -142,6 +143,24 @@ export async function readPicturePanel(uid) {
             onclick: () => pictureForm(m, mine, onBoard, act),
           }),
         ),
+      ),
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          id: "birthday-hat",
+          checked: !hatOff,
+          onchange: (e) => {
+            const p_on = e.target.checked; // read now, before the page is drawn again
+            act(async () => {
+              await rpc("set_my_birthday_hat", { p_on });
+              hatOff = !p_on;
+              forget(uid);
+            }, "Saved.");
+          },
+        }),
+        "Put a party hat on my avatar the week of my birthday, for teammates to see",
       ),
     );
   };

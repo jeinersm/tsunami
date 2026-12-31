@@ -136,6 +136,11 @@ select public.coach_save_discount_code(null, 'NAMECODE', 10, :'today', null, nul
 select pg_temp.act_as(:'QUILLON');
 select public.claim_spot(p, 'field') from unnest(array[:'NEXT', :'CLOSED']::uuid[]) p;
 select public.set_my_skill_status(:'skill', 'working');
+-- Sending a blessing to Newt, whose first practice this is.
+insert into public.signups (practice_id, user_id, role, status) values (:'NEXT', :'NEWT', 'field', 'confirmed')
+  returning id as newts \gset
+insert into public.first_practice_news (signup_id) values (:'newts');
+select public.bless_newcomer(:'newts');
 select public.answer_club_event(:'picnic', true, 1);
 select public.take_event_shift(:'grill', true);
 -- Dropping out tells the coaches, by name.

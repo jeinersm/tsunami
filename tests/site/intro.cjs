@@ -25,17 +25,17 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   await card.waitFor();
   const hrefs = () => card.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   ok(
-    (await hrefs()).join() === "#practices,#training,#tournaments,#news,#new-player",
-    "intro: someone with two practices sees the four goals and the new player guide, and no switched-off events",
+    (await hrefs()).join() === "#practices,#training,#tournaments,#team,#new-player",
+    "intro: someone with two practices sees a card for each section and the new player guide",
   );
-  await card.getByRole("link", { name: /Come to practice/ }).click();
+  await card.getByRole("link", { name: /^Practices/ }).click();
   const tabs = t.p.getByRole("tablist", { name: "Which practices" });
   ok(
     await tabs.evaluate((el) => {
       const top = el.getBoundingClientRect().top;
       return top > 50 && top < innerHeight / 2;
     }),
-    "intro: Come to practice goes down to the list when it's on the same page",
+    "intro: Practices goes down to the list when it's on the same page",
   );
   await card.getByRole("button", { name: "Hide what you can do here" }).click();
   await card.waitFor({ state: "detached" });
@@ -62,22 +62,22 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   ok(!await t.p.locator("#intro").count(), "intro: the practices don't wait for a slow count");
   await done(t);
 
-  const fx = fixtures({ hist: came(0) });
+  const fx = fixtures({ hist: came(1) });
   fx.tables.settings[0].features = { club_events: true };
   t = await page(browser, base, fx);
-  await t.p.locator('#intro a[href="#events"]').waitFor();
+  await t.p.locator('#intro a[href="#team"]').waitFor();
   ok(
-    !await t.p.locator('#intro a[href="#news"]').count(),
-    "intro: Be part of the team opens club events when they're on",
+    /socials and trips/.test(await t.p.locator('#intro a[href="#team"]').innerText()),
+    "intro: Team mentions socials and trips when club events are on",
   );
   ok(
-    await t.p.locator('#intro a[href="#events"] .section-name').innerText() === "THE CURRENT" &&
+    await t.p.locator('#intro a[href="#team"] .section-name').innerText() === "THE CURRENT" &&
       await t.p.locator('#intro a[href="#training"] .section-name').innerText() === "THE SWELL",
     "names: each section's name is beside its plain words",
   );
   await done(t);
 
-  const all = fixtures({ hist: came(0) });
+  const all = fixtures({ hist: came(1) });
   all.tables.settings[0].features = { club_events: true, board_page: true };
   t = await page(browser, base, all, "#intro");
   await t.p.locator("#intro-page").waitFor();

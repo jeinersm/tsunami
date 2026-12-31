@@ -71,6 +71,8 @@ Practices
   most), between 9 AM and 9 PM Pacific, with everything in one. Players aren't told about a practice they can't join, or
   one where they have a spot, because that has its own message. Anyone who said they're interested in a tournament hears
   when its spots open, whatever they chose here.
+  - The first time someone books and has asked for no news, "You're in!" asks once whether they'd like news about
+    tournaments and socials (James, Dec 31). Yes turns on tournaments and club events. The phone remembers that it asked.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -166,7 +168,8 @@ Migration from TeamUp
   before this existed stay hidden, because they were written to disappear. The same page has the board's monthly
   newsletters, which name many teammates, so only players who have been to a practice see those. A newsletter never shows in Team news.
   Their pictures (`news_pictures`) follow the same rule. They are kept in the database, so no web address opens one, and
-  the PDC and admins can take one down (`coach_remove_news_picture`).
+  the PDC and admins can take one down (`coach_remove_news_picture`). Team news shows one of them as a look back
+  (`look-back.js`), which changes each week and comes from the same month of an earlier year when there is one.
 - **Searching** (James, Dec 31 2026): every search forgives a typo. Past practice plans, Past team news and Setup also find
   other words for the same thing: "man-up" finds 6-on-5 and "fee" finds price. The list of those words is at the top of
   `site/search-words.js`. A search for a person never uses that list. It shows similar names only when nobody matches
@@ -204,12 +207,13 @@ Migration from TeamUp
   comes with pull to refresh is dressed for the week. In June, a pool with 15 players has a narwhal in it, seen only by
   players with a spot. With Reduce Motion on, nothing is thrown.
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
-  birthday, a player sees icing on the header and a card on Practices. Only they see it, it never gives their age, and
+  birthday, a player sees icing on the header and a card on Practices. Only they see these, they never give their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
   Montreal keeps its own header that week, and the card still shows. In June the icing and the cake are rainbows.
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
-  the next.
+  the next. The card's picture (`site/milestone-art.js`) keeps everything from the milestones before it and adds one
+  thing, worn by the narwhal or in the scene behind it. Every 100 adds something gold. From 1,050 to 2,000 that is one more star each time.
 - **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
   300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
   latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
@@ -236,11 +240,23 @@ Migration from TeamUp
     drawn avatar. It connects by itself when someone joins and confirms the email the admin entered, and then uses that
     account's name. Only admins can see that email.
   - The page doesn't give anyone access: roles in the app are set under Members.
+- **The pool on a practice card** (James, Dec 31): the water rises with the count, and the avatars of the people going float
+  in it. It names nobody the roster wouldn't: with names hidden, the water has no avatars.
+- **The blessing** (James, Dec 31) is what a group of narwhals is called. The word is underlined wherever it shows, and
+  a tap explains it (`explained` in `site/blessing.js`).
+  - Someone with a spot at their first practice is asked whether the others going should know. Nobody is told unless they
+    say yes, and they can take it back (`tell_first_practice`). Then everyone else with a spot, who can see names, sees
+    their first name and can send their blessing once (`bless_newcomer`). The newcomer sees how many did and never who.
+    It isn't sent as a notification, and it's deleted a week after the practice.
 - **Pictures of players** (`player_pictures`, `set_my_avatar`, `save_photo`): everyone has a drawn avatar, a swimmer or a
   sea creature in a water polo cap. It comes from their account ID, which is random, until they shuffle or pick their own.
   A random swimmer never gets a real skin tone, and nothing is guessed from a name or profile.
   - A photo is optional and never replaces the avatar: both show wherever there's room, and the smallest circles show only
     the avatar.
+  - Avatars dress up beside a name (James, Dec 31): ski goggles the week of the team's ski trip, and a rainbow cap in June.
+    In a player's birthday week (James, Dec 31), everyone who can see their name sees a party hat on it. It gives no
+    date and no age. Players turn it off on Account, under Your picture (`set_my_birthday_hat`). No hats in the weeks of
+    Trans Day of Remembrance and World AIDS Day. The avatar they picked doesn't change.
   - Only people who can see someone's name on a roster or on Meet the board can see their picture. Signed-out visitors
     never do.
   - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. The browser
@@ -340,9 +356,23 @@ Migration from TeamUp
   Auto-balance mixes cohorts across two to four teams. With four teams, staff can instead keep A on the first
   pair and C on the second, with B filling gaps. Players without a cohort fill the smallest teams last.
   Practice cohorts are independent of billing. They matter for signups only on a cohort day (below).
-- Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row. Auto-balance spreads them
-  over the teams by swapping players of the same cohort, so team sizes and cohort mixes stay as they were. The mix of
-  who is here (or signed up, before the first check-in) shows at the top of check-in. Players don't see any of this.
+- Any coach can mark who plays set, who plays hole D and who is left-handed, in the same row, and players can say so
+  themselves on Account, Your positions (`save_my_positions`, James Dec 31). Whoever saved last wins. Players can also say
+  they're happy to play goal, or that they'll look after someone at their first practice. Players never see their cohort.
+- Auto-balance (`site/team-plan.js`) keeps sizes and cohorts even first. Then it spreads positions, puts someone at their
+  first practice on a team with a player who offered to look after them, and splits up people who shared a team in the 60
+  days before the practice (`staff_team_hints`).
+- Teams are made before practice (James, Dec 31). Adjust teams fits in latecomers and takes off people marked as not
+  coming. It shows who would move before saving, and someone who has a team changes color only when the teams would
+  otherwise be uneven. Once practice has started, anyone not checked in starts out marked as not coming.
+- Tap a name, then **Take off team**, to take one person off during practice (James, Dec 31). It isn't a no-show: those are
+  confirmed after practice. If the teams are then uneven, Adjust teams opens to show who could move. Checking in or being
+  given a team puts someone back in play.
+- The Teams page lists each team by first name, checks people in, and hides cohorts until **Show levels** is tapped. The
+  mix of who is here (or signed up, before the first check-in) shows at the top of check-in. **Big screen** shows the
+  teams in large type, with no cohorts or positions.
+- Each team has a playful name beside its cap color, always the same for one practice (`site/team-names.js`). There are none
+  in the weeks of Trans Day of Remembrance and World AIDS Day. There are no scores or win records (James, Dec 31).
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept

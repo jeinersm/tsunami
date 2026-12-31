@@ -1,65 +1,37 @@
 // @ts-check
 // Training hub (Wave 2 PR 4): single entry point for Plays, Skills, Swim sets, and New player guide.
 // Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
-import { checkToday, styled, todayCard } from "./today-card.js?v=__BUILD__";
+import { checkToday, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
 import { sectionTitle } from "./app-state.js?v=__BUILD__";
-import { h } from "./view-helpers.js?v=__BUILD__";
+import { h, rowLinks } from "./view-helpers.js?v=__BUILD__";
 export { checkToday, styled };
 
-const CARDS = [
-  {
-    href: "#plays",
-    title: "Plays & quizzes",
-    desc: "Step-through play diagrams and position quizzes (opens after your first practice).",
-  },
-  {
-    href: "#past-plans",
-    title: "Past practice plans",
-    desc: "Search what we worked on at earlier practices (opens after your first practice).",
-  },
-  {
-    href: "#skills",
-    title: "Skills checklist",
-    desc: "Track Recreational Fundamentals, Intermediate, Competitive, and Goalie skills.",
-  },
-  {
-    href: "#sets",
-    title: "Swim sets & dryland",
-    desc: "Pool sets, swims to do alone, workouts out of the water, drills, scrimmage rules, and a deck timer.",
-  },
-  {
-    href: "#at-home",
-    title: "Train at home",
-    desc:
-      "Home workouts with drawings, for bands, dumbbells or just your body: a 12-week program, classes and a ski series.",
-  },
-  {
-    href: "#new-player",
-    title: "New player guide",
-    desc: "Pool lines, position numbers, common terms, and ref signals.",
-  },
-  {
-    href: "#news",
-    title: "Team news & socials",
-    desc: "Club announcements and SF Tsunami links.",
-  },
-];
+// Someone who hasn't been to a practice yet sees the new player guide first (today-card.js), and which pages wait for one.
+const later = (/** @type {string} */ desc) => isNew() ? "Opens after your first practice" : desc;
 
-export function trainingView(events) {
+export function trainingView() {
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
     sectionTitle("Training", "training"),
-    h("p", { class: "sub", text: "Plays, skills, swim sets, home workouts, and club news." }),
     todayCard(),
     h(
-      "nav",
-      { class: "play-list", id: "training-hub", "aria-label": "Training" },
-      [
-        ...CARDS,
-        events && { href: "#events", title: "Club events", desc: "Socials, trips, and fundraisers." },
-      ].filter(Boolean).map((c) =>
-        h("a", { class: "play-link", href: c.href }, h("b", { text: c.title }), h("small", { text: c.desc }))
-      ),
+      "div",
+      { class: "row-groups", id: "training-hub" },
+      rowLinks("In the water", [
+        {
+          href: "#sets",
+          title: "Swim sets & dryland",
+          desc: "Sets, drills and a deck timer, for the team or on your own",
+        },
+        { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
+      ]),
+      rowLinks("At home", [
+        { href: "#at-home", title: "Train at home", desc: "Classes and a 12-week program, with drawings" },
+      ]),
+      rowLinks("Learn the game", [
+        { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
+        { href: "#skills", title: "Skills checklist", desc: "From the fundamentals to competitive and goalie skills" },
+        { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
+      ]),
     ),
     h(
       "details",

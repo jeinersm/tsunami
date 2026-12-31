@@ -43,6 +43,8 @@ erDiagram
   public__event_shifts
   public__feedback_openings
   public__feedback_passes
+  public__first_practice_blessings
+  public__first_practice_news
   public__invites
   public__member_feedback
   public__membership_checkout_attempts
@@ -172,6 +174,9 @@ erDiagram
   public__profiles ||--o{ public__event_shift_people : "user_id"
   public__club_events ||--o{ public__event_shifts : "event_id"
   public__profiles ||--o{ public__feedback_openings : "user_id"
+  public__profiles ||--o{ public__first_practice_blessings : "from_user"
+  public__first_practice_news ||--o{ public__first_practice_blessings : "signup_id"
+  public__signups ||--o{ public__first_practice_news : "signup_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"
