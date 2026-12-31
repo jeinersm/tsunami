@@ -122,7 +122,6 @@ export const FEATURE_DEFAULTS = Object.freeze({
   comeback_practice: false,
   superlatives: false,
   award_jar: false,
-  hundredth_cap: false,
   after_practice: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;

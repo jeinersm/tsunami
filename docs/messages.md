@@ -370,9 +370,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
-- Marked as given. _(hundredth.js)_
-- Marked as not given. _(hundredth.js)_
-- Saved. Only coaches can see your answer. _(hundredth.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -573,9 +570,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - The jar is empty. _(award-jar.js)_
+- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
-- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js, hundredth.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
@@ -608,7 +605,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
-- No one is close to 100 right now. _(hundredth.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_

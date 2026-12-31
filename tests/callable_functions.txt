@@ -277,10 +277,6 @@ public.vote_superlative(uuid,uuid) | authenticated | own
 public.add_award_note(text,text) | authenticated | own
 public.award_jar_feed() | authenticated | own
 public.remove_award_note(uuid) | authenticated | own
-public.my_hundredth_cap() | authenticated | own
-public.set_my_hundredth_cap(text) | authenticated | own
-public.staff_give_hundredth_cap(uuid,boolean) | authenticated | coach,own
-public.staff_hundredth_caps(uuid) | authenticated | coach
 public.after_practice_feed() | authenticated | coach,own
 public.join_after_practice(uuid,boolean) | authenticated | own
 public.remove_after_practice(uuid) | authenticated | coach,own

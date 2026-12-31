@@ -916,19 +916,6 @@
       };
       return null;
     },
-    my_hundredth_cap: () => F.hundredth || { open: false },
-    set_my_hundredth_cap: ({ p_answer }) => {
-      F.hundredth = { ...F.hundredth, ask: false, answer: p_answer };
-      return null;
-    },
-    staff_hundredth_caps: ({ p_practice }) =>
-      (F.caps || []).filter((r) => !p_practice || (!r.given_at && r.at === p_practice)).map(({ at: _, ...r }) => r),
-    staff_give_hundredth_cap: ({ p_user, p_given }) => {
-      F.caps = F.caps.map((r) =>
-        r.user_id === p_user ? { ...r, given_at: p_given ? new Date().toISOString() : null } : r
-      );
-      return null;
-    },
     after_practice_feed: () => F.after || {},
     save_after_practice: ({ p_practice, p_plan, p_place, p_details }) => {
       const list = F.after?.[p_practice] || [], words = { place: p_place, details: p_details };

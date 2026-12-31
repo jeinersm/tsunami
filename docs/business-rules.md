@@ -159,11 +159,6 @@ Migration from TeamUp
   person wrote.
   Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
   notes after January 31, and closing an account deletes the notes that person wrote.
-- **Caps for 100 practices** (`my_hundredth_cap`, `staff_hundredth_caps`; its switch, `hundredth_cap`, starts off): from
-  90 practices, counted as above, the app asks the player once whether they want their cap in front of everyone, quietly
-  or not at all. They can change it in Account until they have the cap. Only coaches and admins see the answer, and "No
-  cap" takes the player off their list. People who turn milestones off stay off both staff lists. Nobody is asked more
-  than 60 days after their 100th or while milestones are off.
 - **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
   confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
   tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters

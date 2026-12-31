@@ -368,7 +368,6 @@ export function practicesView() {
     rebookRow(),
     seasonRow(),
     S.superlatives?.() || null,
-    S.hundredth?.() || null,
     ...seasonal,
     nextClubEventCard(seasonal),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
