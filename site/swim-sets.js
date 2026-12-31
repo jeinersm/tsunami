@@ -632,6 +632,8 @@ const GROUPS = [
   },
 ];
 
+const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
+
 // Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
 // The swims to do alone aren't for a practice.
 export const PLAN_ITEMS = GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
@@ -639,7 +641,7 @@ export const PLAN_ITEMS = GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
     ...s,
     title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
     group: g.label,
-    swim: / yd \/ m/.test(s.time),
+    swim: swims(g),
   }))
 );
 
@@ -674,9 +676,7 @@ function saveCourse(key) {
   } catch (_) { /* ignore when storage is disabled */ }
 }
 
-const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
-
-export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line)) =>
+export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse()) : line), minutes = 0) =>
   h(
     "article",
     { class: "set-card" },
@@ -684,7 +684,7 @@ export const setCard = (s, swim = (line) => (s.swim ? forCourse(line, readCourse
       "div",
       { class: "row sets-head" },
       h("h3", { text: s.title }),
-      h("span", { class: "muted", text: swim(s.time) }),
+      h("span", { class: "muted", text: minutes ? minutes + " min" : swim(s.time) }),
     ),
     h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
     s.levels

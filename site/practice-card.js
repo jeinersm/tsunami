@@ -276,14 +276,15 @@ function pool(p, b) {
     h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
   );
 }
-// For players with a spot: what to know at this pool, and what the club is working on this month.
+// For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
 function deckNote(p) {
   const { deck_notes: notes, focus } = S.counts[p.id] || {};
-  if (!notes && !focus) return null;
+  if (!notes && !focus && !p.neighborNote) return null;
   return h(
     "div",
     { class: "msg info", "data-k": "deck:" + p.id },
     notes ? [h("b", { text: "At the pool" }), notes] : null,
+    p.neighborNote ? [h("b", { text: "Good neighbors" }), p.neighborNote] : null,
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
@@ -726,7 +727,7 @@ export function card(p) {
       ),
     );
   }
-  kids.push(spotPanel(p, b));
+  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
   if (isStaff() && checkinShown(p)) {
     kids.push(
       h(

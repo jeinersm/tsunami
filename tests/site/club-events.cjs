@@ -209,6 +209,11 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await outside.getByLabel("What for").selectOption("expense");
   await outside.getByRole("button", { name: "Save entry" }).click();
   await outside.getByText("$120.50 in, $40.25 out.").waitFor();
+  await outside.getByLabel("Amount ($)").fill("30");
+  await outside.getByLabel("Paid by").selectOption({ label: "PayPal" });
+  await outside.getByLabel("What for").selectOption("swag");
+  await outside.getByRole("button", { name: "Save entry" }).click();
+  await outside.getByText("$150.50 in, $40.25 out.").waitFor();
   const [file] = await Promise.all([
     t.p.waitForEvent("download"),
     t.p.getByRole("button", { name: "Monthly totals (CSV)" }).click(),
@@ -216,7 +221,8 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   const csv = fs.readFileSync(await file.path(), "utf8");
   ok(
     csv.includes("2027-01,Outside Stripe: Fundraising (Zeffy),1,120.50,,,120.50") &&
-      /Outside Stripe: Expense \(Cash\),1,-40\.25,,,-40\.25/.test(csv),
+      /Outside Stripe: Expense \(Cash\),1,-40\.25,,,-40\.25/.test(csv) &&
+      csv.includes(",Outside Stripe: Swag (PayPal),1,30.00,,,30.00"),
     "outside payments: entries are saved and join the monthly file",
   );
   await report(/^Volunteers/);

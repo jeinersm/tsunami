@@ -909,6 +909,7 @@ export function createCoachMembers({
             m.emergency_phone ? h("a", { href: "tel:" + m.emergency_phone, text: m.emergency_phone }) : null,
           ),
         ),
+        m.emergency_note ? line("Before you call them", m.emergency_note) : null,
         line("Medical notes", m.medical_notes),
       ),
       staffNoteBox(m),
@@ -934,6 +935,27 @@ export function createCoachMembers({
               )
               : null,
             isAdmin() && m.membership_plan ? memberPauseBox(m, () => close(), today) : null,
+            isAdmin() && m.membership_covers && m.membership_source === "once"
+              ? h("button", {
+                class: "btn sm ghost",
+                text: "End membership",
+                onclick: async () => {
+                  const sure = await ask(
+                    "End this membership?",
+                    (m.first_name + " " + m.last_name).trim() + "'s " + m.membership_plan +
+                      " membership will end today instead of " +
+                      shortDate(ms(m.membership_renews)) +
+                      ". This doesn't refund the payment; do that in Payments. They keep the spots they've booked.",
+                    "End membership",
+                    true,
+                  );
+                  if (!sure) return;
+                  close();
+                  invalidateMembers();
+                  act(() => rpc("coach_end_membership", { p_user: m.id }), "Membership ended.");
+                },
+              })
+              : null,
             h("h4", { text: "Complimentary" }),
             h("p", {
               class: "muted",
