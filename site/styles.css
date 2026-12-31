@@ -749,6 +749,12 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-others .ci-row{margin-top:var(--sp-4)}
 .ci-foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);background:var(--bg);padding:var(--sp-5) 0 calc(var(--sp-5) + env(safe-area-inset-bottom))}
 .ci-foot .btn{min-height:50px}
+.ci-foot.one{grid-template-columns:1fr}
+.ci-ns{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-4);border-top:1px solid var(--line);padding-top:var(--sp-5)}
+.ci-ns>:first-child{flex:1 1 96px;min-width:0}
+.ci-ns small{display:block}
+.ci-ns .seg{flex:0 0 auto;flex-wrap:nowrap}
+.ci-ns .seg button{padding-inline:var(--sp-4)}
 .ci-wait{grid-column:1/-1;margin:0;min-height:1.4em;font-size:var(--fs-1);font-weight:600;line-height:1.4;text-align:center}
 /* A refused check-in, over the page so that nothing moves. For its first moment a tap already on its way goes through. */
 .ci-refused{position:absolute;left:0;right:0;bottom:100%;z-index:1;display:grid;gap:var(--sp-3);animation:rise .2s ease-out,pass-through .7s}
@@ -761,12 +767,6 @@ main>.ci-wait{margin:calc(-1*var(--sp-4)) 0}
 .ci-head.team-summary{padding:var(--sp-5) var(--sp-5);gap:var(--sp-1);font-size:var(--fs-2)}
 .team-summary small{color:var(--panel-muted)}
 [data-theme="sun"] .card,[data-theme="sun"] .panel,[data-theme="sun"] .btn{border-width:2px}
-.ci-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4)}
-.ci-stats div{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-2)}
-.ci-stats b{font:800 var(--fs-6)/1 var(--display);font-variant-numeric:lining-nums}
-.ci-stats span{color:var(--muted);font-size:var(--fs-2)}
-.ci-ns{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);min-height:48px;align-items:center}
-.ci-ns input{margin-top:0}
 .myci{justify-content:flex-start;align-items:center}
 
 /* TeamUp possible duplicates: the two records side by side, stacked on phones */

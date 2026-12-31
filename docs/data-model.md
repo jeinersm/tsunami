@@ -16,6 +16,7 @@ erDiagram
   public__agreements
   public__app_errors
   public__app_health
+  public__attendance_checks
   public__award_notes
   public__board_invites
   public__board_members
@@ -136,6 +137,7 @@ erDiagram
   public__agreements ||--o{ public__agreement_acceptances : "agreement_id"
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
+  public__practices ||--o{ public__attendance_checks : "practice_id"
   public__profiles ||--o{ public__award_notes : "author"
   public__profiles |o--o{ public__board_invites : "added_by"
   public__profiles ||--o{ public__board_members : "user_id"

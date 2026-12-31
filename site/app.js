@@ -398,6 +398,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     afterPractice,
     boardFaces,
     intro,
+    toConfirm,
   ] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
@@ -439,6 +440,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       ? import("./board.js?v=__BUILD__").then((m) => m.boardFaces()).catch(() => null)
       : null,
     S.intro || readIntro(season),
+    isStaff() ? rpc("staff_attendance_to_confirm").catch(() => null) : null,
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -483,6 +485,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     afterPractice,
     boardFaces,
     intro,
+    toConfirm,
     mine,
     prices: prices || {},
     practicePayments,
@@ -972,9 +975,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   S.pending = false;
   const app = $("#app");
-  const teams = !S.ci?.wrap && S.ci?.mode === "teams";
-  const checkinList = S.ci?.wrap ? "#ci-wrap" : teams ? "#ci-teams" : "#ci_list";
-  const checkinRows = checkinList + (S.ci?.wrap ? " .ci-ns" : teams ? " [data-player]" : " .ci-row");
+  const asking = !!app.querySelector("#ci-wrap"), teams = !asking && S.ci?.mode === "teams";
+  const checkinList = asking ? "#ci-wrap" : teams ? "#ci-teams" : "#ci_list";
+  const checkinRows = checkinList + (asking ? " .ci-ns" : teams ? " [data-player]" : " .ci-row");
   const checkinInPlace = updateCheckin && S.view === "checkin" && S.readyScreen === screenKey() && isStaff() &&
     app.querySelector(checkinList);
   const inPlace = !!S.session && !S.me?.closed_at && !S.toTop &&
@@ -1519,7 +1522,7 @@ function route() {
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
-    S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
+    S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, rows: null, code: null };
   }
   S.planId = S.view === "plan" ? tab || null : null;
   S.pastPlanId = S.view === "past-plans" ? tab || null : null;
@@ -1658,6 +1661,7 @@ async function main() {
         club: null,
         nextClubEvent: null,
         intro: null,
+        toConfirm: null,
         splish: null,
         news: null,
         rep: null,

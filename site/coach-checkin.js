@@ -264,7 +264,10 @@ export function createCoachCheckin({
       const code = !c.code && now() >= checkinOpens(p) && now() <= p.end
         ? await rpc("staff_checkin_code", { p_practice: c.id }).catch(() => null)
         : c.code;
+      // Once it's over, whether someone still has to say who came.
+      const toConfirm = now() > p.end ? await rpc("staff_attendance_to_confirm").catch(() => null) : null;
       if (current()) {
+        if (toConfirm) c.unconfirmed = toConfirm.some((x) => x.practice_id === c.id);
         const applied = queue.applyTo(rows);
         saveCheckinList(p, applied, code);
         Object.assign(c, { rows: applied, code, offline: false, err: null });
@@ -507,19 +510,22 @@ export function createCoachCheckin({
     const here = going.filter((s) => s.checked_in_at),
       field = going.filter((s) => s.role !== "goalie"),
       goalies = going.filter((s) => s.role === "goalie");
-    const open = checkinOpen(p), started = now() >= p.start;
+    const open = checkinOpen(p);
     if (!hasTeams(p)) c.mode = "checkin";
     // The names come first here, so this is only how many have come. Teams shows who there is to work with.
     const waitlisted = others.filter((s) => s.status === "waitlist").length;
     const day = F(p.start, { weekday: "short", month: "short", day: "numeric" });
-    if (c.wrap) {
+    const missing = going.filter((s) => !s.checked_in_at);
+    // When practice ends, this turns into "Who was here?" until someone has answered it.
+    const over = now() > p.end && !p.cancelled && p.kind !== "event" && !c.offline && missing.length > 0;
+    if (over && (c.wrap ?? c.unconfirmed)) {
       const head = h(
         "section",
         { class: "ci-head" },
-        h("h2", { text: "End of practice" }),
+        h("h2", { text: "Who was here?" }),
         h("div", { class: "t", text: label(p) + " · " + day + " · " + range(p) }),
       );
-      return [back, head, ...wrapView(p, c, going, here), refusalsAlone(c)].filter(Boolean);
+      return [back, head, ...wrapView(p, c, going, missing), refusalsAlone(c)].filter(Boolean);
     }
     const head = h(
       "section",
@@ -742,7 +748,7 @@ export function createCoachCheckin({
     out.push(
       h(
         "div",
-        { class: "ci-foot" },
+        { class: "ci-foot" + (over ? "" : " one") },
         refusals(c),
         unsent,
         h("button", {
@@ -751,16 +757,16 @@ export function createCoachCheckin({
           text: "Add walk-in",
           onclick: () => walkInForm(p, c),
         }),
-        h("button", {
-          class: "btn dark",
-          disabled: !started,
-          title: started ? null : "After the start",
-          text: "End practice",
-          onclick: () => {
-            c.wrap = true;
-            renderAtTop();
-          },
-        }),
+        over
+          ? h("button", {
+            class: "btn dark",
+            text: "Who was here?",
+            onclick: () => {
+              c.wrap = true;
+              renderAtTop();
+            },
+          })
+          : null,
       ),
     );
     return out;
@@ -939,61 +945,65 @@ export function createCoachCheckin({
     }).catch(() => referees = null);
     return null;
   }
-  function wrapView(p, c, going, here) {
-    const missing = going.filter((s) => !s.checked_in_at),
-      walkIns = going.filter((s) => s.walk_in).length,
-      owed = going.filter((s) => s.owes_cents);
-    const keep = c.keep || (c.keep = {}); // unticked: they were there, they just weren't checked in
-    const ticked = missing.filter((s) => !keep[s.signup_id]);
+  // After practice: everyone who didn't check in was here or was a no-show. Nothing is chosen in advance, because a wrong
+  // no-show stays in that player's history.
+  function wrapView(p, c, going, missing) {
+    const owed = going.filter((s) => s.owes_cents);
+    const came = c.came || (c.came = {}); // signup id -> they were here
+    const answer = (s) => came[s.signup_id] ?? (s.no_show ? false : c.unconfirmed ? null : true);
+    const left = missing.filter((s) => answer(s) === null).length;
+    const noShows = missing.filter((s) => answer(s) === false);
     const save = () =>
       act(async () => {
-        for (const s of missing) {
-          const want = !keep[s.signup_id];
-          if (want !== !!s.no_show) await rpc("coach_set_no_show", { p_signup: s.signup_id, p_value: want });
-        }
-        c.wrap = false;
-      }, ticked.length ? "Marked " + plural(ticked.length, "no-show") + "." : "Saved. No no-shows.");
+        await rpc("staff_confirm_attendance", { p_practice: p.id, p_no_shows: noShows.map((s) => s.signup_id) });
+        Object.assign(c, { wrap: false, unconfirmed: false, came: null });
+      }, noShows.length ? "Saved with " + plural(noShows.length, "no-show") + "." : "Saved. Everyone was here.");
+    const choice = (s, value, text) =>
+      h("button", {
+        "data-k": "came:" + value + ":" + s.signup_id,
+        "aria-pressed": String(answer(s) === value),
+        text,
+        onclick: () => {
+          came[s.signup_id] = value;
+          renderRows();
+        },
+      });
     return [
-      h(
-        "div",
-        { class: "ci-stats" },
-        [[here.length, "checked in"], [missing.length, "didn't check in"], [
-          walkIns,
-          walkIns === 1 ? "walk-in" : "walk-ins",
-        ]].map(([v, t]) => h("div", {}, h("b", { text: String(v) }), h("span", { text: t }))),
-      ),
       h(
         "section",
         { class: "panel", id: "ci-wrap" },
-        h("h2", { text: "Didn't check in" }),
         h("p", {
           class: "sub",
-          text: missing.length
-            ? "Uncheck anyone who was there. The rest become no-shows."
-            : "Everyone on the list was checked in.",
+          text: missing.length === 1 ? "One person didn't check in." : missing.length + " people didn't check in.",
         }),
+        missing.length > 1
+          ? h("button", {
+            class: "btn",
+            text: "Everyone was here",
+            onclick: () => {
+              for (const s of missing) came[s.signup_id] = true;
+              renderRows();
+            },
+          })
+          : null,
         missing.map((s) =>
           h(
-            "label",
-            { class: "check ci-ns", "data-k": "ns-row:" + s.signup_id },
-            h("input", {
-              type: "checkbox",
-              "data-k": "ns:" + s.signup_id,
-              checked: !keep[s.signup_id],
-              onchange: (e) => {
-                keep[s.signup_id] = !e.target.checked;
-                renderRows();
-              },
-            }),
+            "div",
+            { class: "ci-ns", "data-k": "ns:" + s.signup_id },
             h(
-              "span",
+              "div",
               {},
               h("b", { text: fullName(s) }),
               h("small", {
                 class: "muted",
-                text: " " + roleName(s.role, p) + " · " + payChip(s)[0] +
-                  (s.no_shows ? " · " + plural(s.no_shows, "no-show") + " before" : ""),
+                text: roleName(s.role, p) + (s.no_shows ? " · " + plural(s.no_shows, "no-show") + " before" : ""),
               }),
+            ),
+            h(
+              "div",
+              { class: "seg", role: "group", "aria-label": fullName(s) },
+              choice(s, true, "Was here"),
+              choice(s, false, "No-show"),
             ),
           )
         ),
@@ -1021,7 +1031,8 @@ export function createCoachCheckin({
           h("button", {
             class: "btn primary",
             id: "ci-wrap-save",
-            text: ticked.length ? "Mark " + plural(ticked.length, "no-show") : "Done",
+            disabled: left > 0,
+            text: left ? left + " left to answer" : "Save",
             onclick: save,
           }),
         ),

@@ -341,9 +341,14 @@ Migration from TeamUp
 - Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
   end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
-  until the end. End practice ticks everyone who didn't check in as a no-show (untick anyone who came). Coaches can add
+  until the end. Once practice ends, someone confirms who came (below). Coaches can add
   walk-ins from when check-in opens, as owing only; admins can also mark them paid or free. Birthdays show on the
   roster within 7 days, without the year.
+- Confirming who came (20270107120000, James Dec 31): when practice ends, the Check-in screen asks "Who was here?" about
+  everyone with a spot who didn't check in, with nothing chosen in advance (`staff_confirm_attendance`). For a week, the
+  person who led the practice and the admins see a card on Practices until any staff member answers. Nothing marks a
+  no-show by itself: until someone answers, those players count as having come. Events aren't asked about. Being taken
+  off a team doesn't mark anyone as a no-show.
 - Teams (026) use the venue name saved in the practice title. CCSF has black, white, blue and green. MLK has
   blue, white, orange and brown. Jean E. Brink Pool in Pacifica has green, white and orange. Olympic Club and
   unrecognized pools have no team board. Changing the available colors clears previous assignments.

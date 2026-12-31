@@ -113,6 +113,22 @@ function rebook() {
   }
   return null;
 }
+// For the person who led a practice, and admins: someone who had a spot didn't check in, so were they there?
+const confirmRows = () =>
+  (S.toConfirm || []).filter((x) => x.remind && S.practices.some((p) => p.id === x.practice_id)).map((x) =>
+    h(
+      "div",
+      { class: "need again", "data-k": "confirm:" + x.practice_id },
+      h(
+        "div",
+        {},
+        h("b", { text: "Confirm who came on " + F(ms(x.starts_at), { weekday: "long" }) + "." }),
+        " ",
+        h("span", { text: (x.missing === 1 ? "1 person" : x.missing + " people") + " didn't check in." }),
+      ),
+      h("a", { class: "btn sm", href: "#checkin/" + x.practice_id, text: "Confirm" }),
+    )
+  );
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
@@ -444,6 +460,7 @@ export function practicesView() {
     ...(fresh ? [welcome()] : [
       ...(S.news?.() || []),
       ...(S.lifecycle?.view() || []),
+      ...confirmRows(),
       needs,
       rebookRow(),
       seasonRow(),

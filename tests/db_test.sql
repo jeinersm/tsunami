@@ -246,4 +246,7 @@ rollback;
 -- ---- Limits and conditions that no other test would notice losing (issue 326) ----
 \ir db/limits_and_conditions.sql
 
+-- ---- Who came, confirmed after practice (20270107120000) ----
+\ir db/confirm_attendance.sql
+
 \echo ALL DB TESTS PASSED
