@@ -170,7 +170,7 @@ rollback;
 \i supabase/migrations/20270106011000_neighbor_note.sql
 \ir db/neighbor_note.sql
 
-\ir db/hundredth_practice_cap.sql
+\i supabase/migrations/20270106012000_hundredth_practice_cap.sql
 
 \ir db/after_practice.sql
 
@@ -189,5 +189,9 @@ rollback;
 
 \i supabase/migrations/20270106024000_fifth_bug_hunt_fixes.sql
 \ir db/fifth_bug_hunt.sql
+
+\ir db/remove_hundredth_cap.sql
+
+\ir db/hundred_poster.sql
 
 \echo ALL DB TESTS PASSED

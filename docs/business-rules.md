@@ -145,6 +145,11 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
+- **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
+  300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
+  latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
+  "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
+  instead of naming a first practice.
 - **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
   and choose the awards and the last day; in January it is for the season that just ended. A
   vote that runs into February stays with that season, and once its results are shared, the next season can have one. Players who have been to a
@@ -158,13 +163,6 @@ Migration from TeamUp
   Neither sees who wrote a note or when. Players see and remove only their own. Past
   years' notes are kept, and admins can look back at them (James, Dec 30). Closing an account deletes the notes that
   person wrote.
-  Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
-  notes after January 31, and closing an account deletes the notes that person wrote.
-- **Caps for 100 practices** (`my_hundredth_cap`, `staff_hundredth_caps`; its switch, `hundredth_cap`, starts off): from
-  90 practices, counted as above, the app asks the player once whether they want their cap in front of everyone, quietly
-  or not at all. They can change it in Account until they have the cap. Only coaches and admins see the answer, and "No
-  cap" takes the player off their list. People who turn milestones off stay off both staff lists. Nobody is asked more
-  than 60 days after their 100th or while milestones are off.
 - **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
   confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
   tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
