@@ -107,6 +107,7 @@ sign-in, and `refunds.ts` sends refunds without sending one twice.
 |---|---|---|
 | Tests | Every pull request and merge | The four checks a merge needs |
 | Screens | Every pull request | Pictures of what changed, and layout checks |
+| Preview | Pull requests that change `site/` | Publishes that version of the site at its own address |
 | Browser on phone | Every pull request and merge | The browser tests as an iPhone and a Pixel, with accessibility checks |
 | Clock | Pull requests that touch the database or its tests, and weekly | The tests at awkward times |
 | Tested | Used by the ones below | Waits for the merge's tests |

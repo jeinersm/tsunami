@@ -86,6 +86,13 @@ The workflow sets the rest: `SITE_URL`, `MONEY_CHECK_TOKEN`, the Vault entries, 
 name, "TEST SF Tsunami", so that nobody takes staging's emails for the live app's. Phone alerts are off there until it
 has its own VAPID keys.
 
+## Previews of pull requests
+
+`.github/workflows/preview.yml` publishes a pull request's `site/` at `https://pr-NUMBER.sf-tsunami-signup.pages.dev`
+and links it in a comment. Each push updates it. A preview uses the live database, so what you change there is real, and
+anything that needs a migration or Edge Function from the same pull request won't work in it. Sign-up and password emails
+lead back to the live app. Pull requests from forks and from Dependabot don't get one.
+
 ## Keys and what uses them
 
 Every secret the app needs, by name. The values are never in this repo. To replace one, make the new one first, put it
@@ -98,7 +105,7 @@ everywhere the table says, check that it works, and only then turn the old one o
 | `SUPABASE_ACCESS_TOKEN` (in the `prod` environment) | Deploying Edge Functions to the live app | Deploys stop at "Deploy changed Edge Functions" | Supabase, Account, Access Tokens, limited to the live project. Lasts up to a year |
 | `SUPABASE_DB_URL` | Applying migrations, backups, the drift check, alerts | Deploys, site publishes and backups fail | Supabase, Connect, Session pooler. It changes when the database password does |
 | `BACKUP_PASSPHRASE` | Encrypting and opening backups | Backups fail. **Without it, old backups can't be opened** | Choose one, and keep the old one for as long as you keep backups made with it |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Publishing the site | The site stops updating. The one that is live stays up | Cloudflare, API Tokens |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Publishing the site, the test site and previews | The site stops updating. The one that is live stays up | Cloudflare, API Tokens |
 | `STAGING_ACCESS_TOKEN`, `STAGING_DB_PASSWORD` | Updating the test site | The Staging run fails, and deploys stop there | Supabase, for the staging project. See [Staging](#staging) |
 | `STAGING_MONEY_CHECK_TOKEN` | One of the Staging Canary's checks | That check is skipped or fails | Staging's Vault, `money_check_token` |
 
