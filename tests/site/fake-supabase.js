@@ -869,10 +869,10 @@
       F.superlatives = null;
       return null;
     },
-    award_jar_feed: () => F.awardJar || { reading: null, can_add: true, mine: [], seasons: null },
+    award_jar_feed: () => F.awardJar || { season: 2026, reading: null, can_add: true, mine: [], seasons: null },
     add_award_note: ({ p_note, p_title }) => {
       if (p_note === "Too much") return { error: { message: "You have 30 notes in the jar." } };
-      F.awardJar.mine.unshift({ id: "n-new", note: p_note, title: p_title || null });
+      F.awardJar.mine.unshift({ id: "n-new", season: 2026, note: p_note, title: p_title || null });
       return null;
     },
     remove_award_note: ({ p_id }) => {

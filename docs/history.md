@@ -53,6 +53,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270105012000_member_feedback.sql` | Questions, comments and concerns for the board (`member_feedback`), without a name unless the sender adds it. A concern can be kept from particular admins. Passes given when the form opens limit each account without recording who sent what. Deleted two years after it is marked done. Off until an admin turns it on. |
 | `20270105014000_season_superlatives.sql` | Season superlatives, behind a switch that starts off: the `superlative_*` tables, `superlatives_feed`, `set_superlatives_running`, `vote_superlative` and the `staff_*_superlatives` functions. |
 | `20270105016000_award_jar.sql` | The award jar, behind a switch that starts off: `award_notes`, `award_jar_feed`, `add_award_note` and `remove_award_note`. `prune_old_records` deletes a year's notes after January 31. |
+| `20270105019000_award_jar_history.sql` | The award jar keeps past years' notes: `prune_old_records` no longer deletes them, and `award_jar_feed` gives them to admins. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

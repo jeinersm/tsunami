@@ -152,4 +152,6 @@ rollback;
 \i supabase/migrations/20270105018000_third_bug_hunt_fixes.sql
 \ir db/third_bug_hunt.sql
 
+\ir db/award_jar_history.sql
+
 \echo ALL DB TESTS PASSED

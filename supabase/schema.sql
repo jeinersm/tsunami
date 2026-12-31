@@ -1310,13 +1310,16 @@ declare me uuid := auth.uid(); seasons integer[] := array(select public.award_ja
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   perform public.require_feature('award_jar', 'Award jar notes');
-  return jsonb_build_object('reading', seasons[1], 'can_add', public.can_use_award_jar(),
-    'mine', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title)
-        order by n.created_at desc, n.id) from public.award_notes n
+  return jsonb_build_object('can_add', public.can_use_award_jar(),
+    'season', extract(year from public.pacific_today())::integer,
+    'reading', (select min(y) from unnest(seasons) y cross join lateral public.award_jar_dates(y) d
+      where now() < d.ends),
+    'mine', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'season', n.season, 'note', n.note,
+        'title', n.title) order by n.created_at desc, n.id) from public.award_notes n
       where n.author = me), '[]'::jsonb),
     'seasons', (select jsonb_agg(jsonb_build_object('season', y, 'notes', coalesce((
         select jsonb_agg(jsonb_build_object('id', n.id, 'note', n.note, 'title', n.title) order by n.id)
-        from public.award_notes n where n.season = y), '[]'::jsonb)) order by y) from unnest(seasons) y));
+        from public.award_notes n where n.season = y), '[]'::jsonb)) order by y desc) from unnest(seasons) y));
 end;
 $$;
 
@@ -1328,10 +1331,14 @@ CREATE FUNCTION public.award_jar_seasons() RETURNS SETOF integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select y.season from (select extract(year from public.pacific_today())::integer - n as season, n
+  select y.season from (select extract(year from public.pacific_today())::integer - n as season
     from generate_series(0, 1) n) y
   cross join lateral public.award_jar_dates(y.season) d
-  where (y.n = 0 and public.is_admin()) or (public.is_staff() and now() >= d.opens and now() < d.ends)
+  where public.is_staff() and now() >= d.opens and now() < d.ends
+  union
+  select extract(year from public.pacific_today())::integer where public.is_admin()
+  union
+  select n.season from public.award_notes n where public.is_admin()
 $$;
 
 --
@@ -12577,8 +12584,6 @@ begin
     execute $q$ delete from cron.job_run_details where start_time < now() - interval '14 days' $q$;
     get diagnostics n = row_count; gone := gone || jsonb_build_object('job_runs', n);
   end if;
-  delete from public.award_notes n
-    where now() >= (select d.ends from public.award_jar_dates(n.season) d);
   return gone;
 end;
 $_$;

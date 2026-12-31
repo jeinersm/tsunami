@@ -1,6 +1,7 @@
 // The award jar: adding and removing notes, and coaches turning them into superlatives (20270105016000).
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const jar = (rest) => ({
+  season: 2026,
   reading: null,
   can_add: true,
   mine: [],
@@ -10,16 +11,19 @@ const jar = (rest) => ({
 const NOTES = [
   {
     id: "n-1",
+    season: 2026,
     note: "Six shots in one scrimmage, all off the same post",
     title: "The Brick",
   },
   {
     id: "n-2",
+    season: 2026,
     note: "Sang opera from the goal for a whole practice",
     title: "The Valkyrie Crier",
   },
   {
     id: "n-3",
+    season: 2026,
     note: "Brought donuts to every 7 AM practice in October",
     title: null,
   },
@@ -98,6 +102,37 @@ async function testAwardJar(
   );
   await done(t);
 
+  const past = (id, season, note) => ({ id, season, note, title: null });
+  t = await page(
+    browser,
+    base,
+    on(coachFixtures({
+      awardJar: jar({
+        season: 2028,
+        reading: 2028,
+        mine: [past("n-7", 2026, "Swam in a tutu")],
+        seasons: [
+          { season: 2028, notes: [] },
+          { season: 2027, notes: [past("n-8", 2027, "Refereed in heels")] },
+          { season: 2026, notes: [past("n-7", 2026, "Swam in a tutu")] },
+        ],
+      }),
+    })),
+    "#award-jar",
+  );
+  const years = t.p.locator("#jar-history");
+  await years.getByText("Players' notes from 2027").click();
+  ok(
+    await years.getByText("Refereed in heels").isVisible() && !(await years.getByText("Swam in a tutu").isVisible()),
+    "award jar: an admin opens a past year's notes",
+  );
+  await t.p.getByText("Your notes from 2026").click();
+  ok(
+    await t.p.locator("#my-jar-notes").getByText("Swam in a tutu").isVisible(),
+    "award jar: your own notes from past years are kept",
+  );
+  await done(t);
+
   const both = { award_jar: true, superlatives: true };
   const open = () =>
     jar({
@@ -106,7 +141,7 @@ async function testAwardJar(
         { season: 2026, notes: NOTES.map((n) => ({ ...n })) },
         {
           season: 2027,
-          notes: [{ id: "n-4", note: "Wore two caps", title: "Double Capped" }],
+          notes: [{ id: "n-4", season: 2026, note: "Wore two caps", title: "Double Capped" }],
         },
       ],
     });
