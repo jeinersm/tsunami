@@ -653,7 +653,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "new-player" || S.view === "visit"
+    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view === "body-care"
   ) {
     render();
     if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
@@ -851,7 +851,19 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player", "news", "past-news"].includes(
+      [
+        "training",
+        "plays",
+        "past-plans",
+        "skills",
+        "sets",
+        "at-home",
+        "goalie",
+        "body-care",
+        "new-player",
+        "news",
+        "past-news",
+      ].includes(
         S.view,
       ),
     ],
@@ -916,6 +928,8 @@ const PRIDE_SCREENS = new Set([
   "skills",
   "sets",
   "at-home",
+  "goalie",
+  "body-care",
   "new-player",
   "news",
   "tournaments",
@@ -1000,6 +1014,19 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       if (S.view === "at-home" && who === S.session?.user.id && !drawn()) {
         fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who, open: link(), mark, month }));
       }
+    });
+    return;
+  }
+  if (S.view === "goalie" || S.view === "body-care") {
+    const guide = S.view === "goalie" ? import("./goalie-guide.js?v=__BUILD__") : import("./body-care.js?v=__BUILD__");
+    Promise.all([guide, readCoachMarks()]).then(async ([page, mark]) => {
+      await page.styled();
+      const [view, open = ""] = location.hash.slice(1).split("/");
+      if (S.view !== view || $("#guide")?.dataset.open === view + "/" + open) return;
+      const moved = !!$("#guide");
+      fill(app, ...clubAlertsBanner(), primaryNav(), page.view({ open, mark }));
+      scrollTo(0, 0);
+      if (moved) app.querySelector("h2")?.focus({ preventScroll: true });
     });
     return;
   }
@@ -1461,6 +1488,8 @@ function route() {
       "new-player",
       "sets",
       "at-home",
+      "goalie",
+      "body-care",
       "news",
       "past-news",
       "tournaments",
