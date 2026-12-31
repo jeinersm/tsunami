@@ -20,6 +20,24 @@ const BANDS = {
 };
 const BALL = "#f2c230", BAND = "#c0362c", PACK = "#8a5200";
 
+/** The team in the drawings. Hair, build and suit are mixed on purpose, so nobody has to look one way to be in here.
+ * trunk, leg and arm are how thick each is, wide and hips are half the shoulders and hips from the front, waist is how
+ * far it curves in, and bust shows from the side.
+ * @typedef {{ hair: string, color: string, suit: string, trunk: number, leg: number, arm: number, wide: number,
+ *   hips: number, waist?: number, bust?: number, beard?: boolean }} Player */
+/** @type {Player[]} */
+const TEAM = [
+  { hair: "tail", color: "#6b3a1e", suit: "one", trunk: 14, leg: 11, arm: 7, wide: 8, hips: 8, waist: 3, bust: 5 },
+  { hair: "short", color: "#1f1a1a", suit: "brief", trunk: 15, leg: 11, arm: 8, wide: 11, hips: 6 },
+  { hair: "curls", color: "#4a2617", suit: "top", trunk: 16, leg: 13, arm: 8, wide: 9, hips: 9, waist: 3, bust: 6 },
+  { hair: "bob", color: "#c2417c", suit: "shorts", trunk: 15, leg: 11, arm: 7.5, wide: 9, hips: 7, waist: 1 },
+  { hair: "bun", color: "#d79a2b", suit: "one", trunk: 19, leg: 14, arm: 9, wide: 10, hips: 10, waist: 1, bust: 6 },
+  { hair: "none", color: "#6b3a1e", suit: "brief", trunk: 19, leg: 13, arm: 9.5, wide: 12, hips: 8, beard: true },
+  { hair: "braid", color: "#1f1a1a", suit: "top", trunk: 13, leg: 10, arm: 7, wide: 8, hips: 7, waist: 2, bust: 4 },
+  { hair: "long", color: "#a8431f", suit: "shorts", trunk: 15, leg: 12, arm: 8, wide: 10, hips: 7 },
+  { hair: "short", color: "#8f979b", suit: "one", trunk: 16, leg: 11.5, arm: 7.5, wide: 9, hips: 9, waist: 2, bust: 5 },
+];
+
 /** A point. @typedef {[number, number]} P */
 /** h hips, c chest, n and f the near and far hand, a and b the near and far foot. kn, kf, en and ef put a knee or elbow
  * somewhere exact. kb and eb say which way they bend. arch curves the back.
@@ -579,9 +597,9 @@ function reach(from, to, upper, lower, bend) {
   ];
 }
 
-/** Every point of a pose, with the knees and elbows filled in. @param {Pose} p @param {boolean} front */
-function joints(p, front) {
-  const s = front ? 11 : 0, hip = front ? 6 : 0;
+/** Every point of a pose, with the knees and elbows filled in. @param {Pose} p @param {boolean} front @param {Player} who */
+function joints(p, front, who) {
+  const s = front ? who.wide : 0, hip = front ? who.hips : 0;
   /** @type {P} */ const cn = [p.c[0] + s, p.c[1]];
   /** @type {P} */ const cf = [p.c[0] - s, p.c[1]];
   /** @type {P} */ const hn = [p.h[0] + hip, p.h[1]];
@@ -609,37 +627,164 @@ const line = (cls, ...points) =>
   svg("path", { class: cls, d: "M" + points.map((q) => q.map(round).join(" ")).join("L") });
 const round = (x) => Math.round(x * 10) / 10;
 
-/** The head in a sweatband, which sits above the middle so there is hair over it and a face under it.
- * @param {Joints} j @param {string} sweatband */
-function head(j, sweatband) {
-  const [x, y] = j.head, turn = Math.atan2(y - j.c[1], x - j.c[0]) * 180 / Math.PI + 90;
-  return svg(
-    "g",
-    { transform: `translate(${round(x)} ${round(y)}) rotate(${round(turn)})` },
-    svg("circle", { class: "ex-face", r: 10 }),
-    svg("path", { class: "ex-sweat", fill: sweatband, d: "M-9.6 -6.2Q0 -8.6 9.6 -6.2L10.9 -0.6Q0 -3 -10.9 -0.6Z" }),
-  );
+const HAIR = {
+  // From the side the hair covers the top and the back of the head. From the front, the top. From above, all of it.
+  side: "M10.3 -3A10.8 10.8 0 0 0 -10.8 0Q-10.6 7 -5 9Q-3 3 -3.5 -1Z",
+  front: "M-10.8 0A10.8 10.8 0 0 1 10.8 0Q0 -4 -10.8 0Z",
+  above: "M-10.8 0A10.8 10.8 0 1 1 10.8 0A10.8 10.8 0 1 1 -10.8 0Z",
+};
+const LOOSE = {
+  bob: { side: "M4 -10Q-15 -13 -14 9Q-9 13 -4 9L-2 -4Z", front: "M-12 11Q-17 -12 0 -12Q17 -12 12 11Q0 8 -12 11Z" },
+  long: { side: "M4 -10Q-15 -13 -14 14Q-11 20 -6 17L-2 -4Z", front: "M-12 18Q-17 -12 0 -12Q17 -12 12 18Q0 12 -12 18Z" },
+};
+
+/** The head: hair behind the face, a sweatband across it, and a tail or braid that hangs down.
+ * @param {Drawing} art @param {Joints} j @param {string} sweatband @param {Player} who */
+function head(art, j, sweatband, who) {
+  const [x, y] = j.head, tilt = Math.atan2(y - j.c[1], x - j.c[0]) + Math.PI / 2;
+  const view = !art.front ? "side" : art.above ? "above" : "front";
+  const hair = (d) => svg("path", { class: "ex-hair", fill: who.color, d });
+  const puff = (cx, cy, size) => svg("circle", { cx, cy, r: size, fill: who.color });
+  const face = svg("circle", { class: "ex-face", r: 10 });
+  const loose = LOOSE[who.hair] && hair(LOOSE[who.hair][view === "side" ? "side" : "front"]);
+  // Curls are a row of small puffs around the head, from the back of the neck to the forehead. When the player lies down
+  // they rest on the floor, not under it.
+  const curls = [];
+  if (who.hair === "curls") {
+    const [from, to] = view === "side" ? [140, 325] : view === "front" ? [165, 375] : [0, 330];
+    for (let deg = from; deg <= to; deg += (to - from) / 7) {
+      const turn = deg * Math.PI / 180 + tilt, cy = y + Math.sin(turn) * 10;
+      curls.push(puff(round(x + Math.cos(turn) * 10), round(art.above ? cy : Math.min(cy, FLOOR - 3)), 5));
+    }
+  }
+  return [
+    ...curls,
+    svg(
+      "g",
+      { transform: `translate(${round(x)} ${round(y)}) rotate(${round(tilt * 180 / Math.PI)})` },
+      who.hair === "bun" ? (view === "side" ? puff(-9, -9, 5.5) : puff(0, -13, 5.5)) : null,
+      view === "above" ? null : loose,
+      face,
+      who.beard && view !== "above"
+        ? hair(view === "side" ? "M10 2Q9 12 0 11.5Q-3 10 -3 3Q4 6 10 2Z" : "M-9.8 2Q-9 13 0 13Q9 13 9.8 2Q0 7 -9.8 2Z")
+        : null,
+      who.hair === "none" ? null : hair(HAIR[view]),
+      view === "above" ? loose : null,
+      svg("path", { class: "ex-sweat", fill: sweatband, d: "M-9.6 -6.2Q0 -8.6 9.6 -6.2L10.9 -0.6Q0 -3 -10.9 -0.6Z" }),
+    ),
+    who.hair === "tail" || who.hair === "braid" ? tail(art, j, tilt, who, view) : null,
+  ];
+}
+/** A ponytail or braid, from the back of the head toward the floor. From the front it falls past one shoulder.
+ * @param {Drawing} art @param {Joints} j @param {number} tilt @param {Player} who @param {string} view */
+function tail(art, j, tilt, who, view) {
+  const at = (
+    x,
+    y,
+  ) => [j.head[0] + x * Math.cos(tilt) - y * Math.sin(tilt), j.head[1] + x * Math.sin(tilt) + y * Math.cos(tilt)];
+  const long = who.hair === "braid" ? 24 : 17;
+  const start = view === "side" ? at(-10, -3) : view === "above" ? at(0, 0) : at(-9, 1);
+  const out = view === "side" ? at(-17, 1) : view === "above" ? at(1, 9) : at(-14, 7);
+  const end = art.above || view === "above" ? at(view === "side" ? -13 : 0, long) : [out[0], out[1] + long - 4];
+  const floor = art.above ? 160 : FLOOR - 2;
+  const [a, b, c] = [start, out, end].map(([x, y]) => `${round(x)} ${round(Math.min(floor, y))}`);
+  const d = `M${a}Q${b} ${c}`;
+  return svg("path", { class: "ex-tail " + who.hair, stroke: who.color, d });
 }
 
-/** @param {Drawing} art @param {Joints} j @param {string} sweatband */
-function body(art, j, sweatband) {
-  const mid = [(j.h[0] + j.c[0]) / 2, (j.h[1] + j.c[1]) / 2 + j.arch * 2];
-  const back = (d) => svg("path", { class: "ex-body", d });
-  const trunk = art.front ? back(`M${j.cn}L${j.hn}L${j.hf}L${j.cf}Z`) : back(`M${j.h}Q${mid.map(round)} ${j.c}`);
-  const hipsTo = [j.h[0] + (j.c[0] - j.h[0]) * 0.2, j.h[1] + (j.c[1] - j.h[1]) * 0.2];
+/** @param {P} a @param {P} b @param {number} t */
+const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+/** The trunk and the suit on it. @param {Drawing} art @param {Joints} j @param {Player} who */
+function trunk(art, j, who) {
+  const wide = who.trunk;
+  if (art.front) {
+    // The sides curve in at the waist. Up is a height on the trunk, 0 at the hips and 1 at the shoulders.
+    const mid = along(j.h, j.c, 0.45), pull = who.waist || 0;
+    const side = (a, b, t, way) => {
+      const m = along(a, b, 0.45), x = m[0] + pull * way * 2;
+      return [round((1 - t) * (1 - t) * a[0] + 2 * t * (1 - t) * x + t * t * b[0]), round(a[1] + (b[1] - a[1]) * t)];
+    };
+    const near = (t) => side(j.hn, j.cn, t, mid[0] < j.hn[0] ? -1 : 1);
+    const far = (t) => side(j.hf, j.cf, t, mid[0] < j.hf[0] ? -1 : 1);
+    const upTo = (top) => {
+      const steps = [0, 0.25, 0.5, 0.75, 1].map((t) => t * top);
+      return "M" + [...steps.map(near), ...[...steps].reverse().map(far)].join("L") + "Z";
+    };
+    const straps = () =>
+      svg("path", {
+        class: "ex-strap",
+        d: `M${near(0.75)}L${along(j.cn, j.c, 0.35)}V${j.c[1] - 7}M${far(0.75)}L${along(j.cf, j.c, 0.35)}V${
+          j.c[1] - 7
+        }`,
+      });
+    return [
+      svg("path", { class: "ex-body", "stroke-width": wide, d: upTo(1) }),
+      svg("path", { class: "ex-suit", "stroke-width": wide, d: who.suit === "one" ? upTo(0.55) : `M${j.hf}L${j.hn}` }),
+      who.suit === "top"
+        ? svg("path", {
+          class: "ex-suit ex-cut",
+          "stroke-width": 11,
+          d: `M${far(0.72)}h${-wide / 2}M${far(0.72)}L${near(0.72)}h${wide / 2}`,
+        })
+        : null,
+      who.suit === "one" || who.suit === "top" ? straps() : null,
+    ];
+  }
+  const mid = along(j.h, j.c, 0.5).map(round);
+  mid[1] = round(mid[1] + j.arch * 2);
+  const d = `M${j.h}Q${mid} ${j.c}`;
+  /** Part of the trunk in the suit's color, by how far up it is. */
+  const cloth = (from, to) =>
+    svg("path", {
+      class: from ? "ex-suit ex-cut" : "ex-suit",
+      "stroke-width": wide,
+      pathLength: 100,
+      "stroke-dasharray": from ? `0 ${from} ${to - from} 200` : `${to} 200`,
+      d,
+    });
+  const tall = Math.hypot(j.c[0] - j.h[0], j.c[1] - j.h[1]) || 1;
+  // The front of the body is on the right when the player stands, and turns with them.
+  const ahead = [-(j.c[1] - j.h[1]) / tall, (j.c[0] - j.h[0]) / tall], at = along(j.h, j.c, 0.8);
+  const covered = who.suit === "one" || who.suit === "top";
+  return [
+    svg("path", { class: "ex-body", "stroke-width": wide, d }),
+    who.bust
+      ? svg("circle", {
+        class: covered ? "ex-cloth" : "ex-face",
+        cx: round(at[0] + ahead[0] * (wide / 2 - 2)),
+        cy: round(at[1] + ahead[1] * (wide / 2 - 2)),
+        r: who.bust,
+      })
+      : null,
+    cloth(0, who.suit === "one" ? 72 : 20),
+    who.suit === "top" ? cloth(62, 92) : null,
+  ];
+}
+
+/** @param {Drawing} art @param {Joints} j @param {string} sweatband @param {Player} who */
+function body(art, j, sweatband, who) {
+  const limb = (cls, width, ...points) => {
+    const drawn = line(cls, ...points);
+    drawn.setAttribute("stroke-width", String(width));
+    return drawn;
+  };
+  const shorts = (hip, knee) => who.suit === "shorts" ? limb("ex-suit", who.leg + 2, hip, along(hip, knee, 0.4)) : null;
+  const over = art.front && who.suit === "one", farLeg = limb("ex-leg far", who.leg, j.hf, j.kf, j.b);
   // Each near limb has an edge the color of the water, so it shows where it crosses the body.
   return [
-    line("ex-arm far", j.cf, j.ef, j.f),
-    line("ex-leg far", j.hf, j.kf, j.b),
-    trunk,
-    art.front
-      ? svg("path", { class: "ex-suit", d: `M${j.hf}L${j.hn}` })
-      : svg("path", { class: "ex-suit", d: `M${j.h}L${hipsTo.map(round)}` }),
-    art.front ? null : line("ex-leg edge", j.kn, j.a),
-    line("ex-leg", j.hn, j.kn, j.a),
-    head(j, sweatband),
-    line("ex-arm edge", j.en, j.n),
-    line("ex-arm", j.cn, j.en, j.n),
+    limb("ex-arm far", who.arm, j.cf, j.ef, j.f),
+    // A one-piece is cut above both legs, so from the front both are drawn over it.
+    over ? null : farLeg,
+    shorts(j.hf, j.kf),
+    trunk(art, j, who),
+    over ? farLeg : null,
+    art.front ? null : limb("ex-leg edge", who.leg + 4, j.kn, j.a),
+    limb("ex-leg", who.leg, j.hn, j.kn, j.a),
+    shorts(j.hn, j.kn),
+    head(art, j, sweatband, who),
+    limb("ex-arm edge", who.arm + 4, j.en, j.n),
+    limb("ex-arm", who.arm, j.cn, j.en, j.n),
   ];
 }
 
@@ -713,14 +858,14 @@ function between(a, b, t) {
   return out;
 }
 /** A pose between two others, worked out from the hands and feet so the limbs keep their length.
- * @param {Drawing} art @param {Pose} a @param {Pose} b @param {number} t */
-function poseBetween(art, a, b, t) {
-  const from = joints(a, !!art.front), to = joints(b, !!art.front), at = between(from, to, t);
+ * @param {Drawing} art @param {Pose} a @param {Pose} b @param {number} t @param {Player} who */
+function poseBetween(art, a, b, t, who) {
+  const from = joints(a, !!art.front, who), to = joints(b, !!art.front, who), at = between(from, to, t);
   /** @type {any} */
   const mix = { h: at.h, c: at.c, n: at.n, f: at.f, a: at.a, b: at.b, head: at.head, ball: at.ball, arch: at.arch };
   // A joint that a pose puts somewhere exact is moved in a straight line.
   for (const k of ["kn", "kf", "en", "ef"]) if (a[k] || b[k]) mix[k] = at[k];
-  return joints({ ...mix, kb: a.kb, eb: a.eb }, !!art.front);
+  return joints({ ...mix, kb: a.kb, eb: a.eb }, !!art.front, who);
 }
 
 const MOVE_MS = 900, HOLD_MS = 450;
@@ -731,7 +876,9 @@ export function exerciseArt(id, name, { moving = false } = {}) {
   const art = ART[id];
   if (!art) return null;
   const sweatband = BANDS[EXERCISES[id.replace("NoBand", "")].group];
-  const all = art.poses.map((p) => joints(p, !!art.front));
+  // Each exercise always has the same player, and the next one in the list has another.
+  const who = TEAM[Object.keys(ART).indexOf(id) % TEAM.length];
+  const all = art.poses.map((p) => joints(p, !!art.front, who));
   const shown = art.still || art.poses.map((_, i) => i);
   let timer = 0;
   const frames = h("div", { class: "ex-frames" });
@@ -756,7 +903,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
           fill(
             canvas(),
             room(art),
-            body(art, all[i], sweatband),
+            body(art, all[i], sweatband, who),
             kit(art, all[i]),
             at ? arrow(all[shown[at - 1]], all[i], art.arrow) : null,
           ),
@@ -780,8 +927,8 @@ export function exerciseArt(id, name, { moving = false } = {}) {
       const past = Math.max(0, now - started), i = Math.floor(past / each) % loop.length;
       const t = Math.min(1, Math.max(0, (past % each) - hold) / (each - hold));
       const eased = hold ? t * t * (3 - 2 * t) : t;
-      const j = poseBetween(art, art.poses[loop[i]], art.poses[loop[(i + 1) % loop.length]], eased);
-      fill(stage, room(art), body(art, j, sweatband), kit(art, j));
+      const j = poseBetween(art, art.poses[loop[i]], art.poses[loop[(i + 1) % loop.length]], eased, who);
+      fill(stage, room(art), body(art, j, sweatband, who), kit(art, j));
       timer = requestAnimationFrame(tick);
     };
     timer = requestAnimationFrame(tick);

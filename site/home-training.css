@@ -17,14 +17,19 @@
 .ex-frames figcaption,.ex-view{font-size:var(--fs-2)}
 .ex-art{display:block;width:100%;height:auto;background:var(--water);border-radius:var(--r-1)}
 .one .ex-art{max-width:400px}
-:where(.ex-art path:not(.ex-sweat)){fill:none;stroke-linecap:round;stroke-linejoin:round}
-.ex-art .ex-body{stroke:var(--wave);stroke-width:15;fill:var(--wave)}
-.ex-leg{stroke:var(--wave);stroke-width:11}
-.ex-arm{stroke:var(--wave);stroke-width:8}
+:where(.ex-art path:not(.ex-sweat,.ex-hair)){fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ex-art .ex-body{stroke:var(--wave);fill:var(--wave)}
+.ex-leg{stroke:var(--wave)}
+.ex-arm{stroke:var(--wave)}
 .ex-art .far{stroke:var(--buoy)}
-.ex-leg.edge{stroke:var(--water);stroke-width:15}
-.ex-arm.edge{stroke:var(--water);stroke-width:12}
-.ex-suit{stroke:var(--text);stroke-width:15}
+.ex-leg.edge,.ex-arm.edge{stroke:var(--water)}
+.ex-suit,.ex-strap{stroke:var(--text)}
+.ex-suit[d$=Z]{fill:var(--text)}
+.ex-cloth{fill:var(--text)}
+.ex-art .ex-cut{stroke-linecap:butt}
+.ex-strap{stroke-width:3}
+.ex-tail{stroke-width:6}
+.ex-tail.braid{stroke-width:4.5}
 .ex-face{fill:var(--wave)}
 .ex-art .ex-sweat{stroke:var(--card);stroke-width:1.2}
 .ex-floor,.ex-prop{stroke:var(--water-ink);stroke-width:3}
