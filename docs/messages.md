@@ -666,6 +666,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Couldn't load this page. Check your connection and reload. _(hello.js, visitor-letter.js)_
+- No practices yet. They'll show up here after the first one. _(history-view.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - No past news yet. You can find announcements here after their last day. _(past-news.js)_

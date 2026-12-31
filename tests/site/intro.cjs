@@ -2,6 +2,21 @@
 const fs = require("fs"), path = require("path");
 const { SITE } = require("./harness.cjs");
 
+async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
+  for (const hash of ["#training", "#new-player", "#at-home", "#sets"]) {
+    const t = await page(browser, base, coachFixtures(), hash);
+    await t.p.locator(".mebtn .tag.coach").waitFor();
+    if (hash === "#training") {
+      await t.p.locator(".primary-nav a[href='#coach']").waitFor();
+      await t.p.locator(".mebtn").click();
+      await t.p.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
+      await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+    }
+    ok(true, "first page: " + hash + " shows who is signed in");
+    await done(t);
+  }
+}
+
 async function testIntro({ browser, base, page, done, ok, fixtures }) {
   const came = (n) => ({ sessions: [], payments: [], teamup_memberships: [], totals: { came: n } });
   const asks = (t) => t.calls.filter((c) => c.name === "my_history").length;
@@ -93,4 +108,4 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
     "names: every section has its drawing",
   );
 }
-module.exports = { testIntro };
+module.exports = { testFirstPage, testIntro };

@@ -10892,19 +10892,19 @@ CREATE FUNCTION public.guard_pack_credit() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare c public.credits;
 begin
   if new.credit_id is null or new.status not in ('pending', 'confirmed') then return new; end if;
   if tg_op = 'UPDATE' and old.credit_id = new.credit_id and old.status in ('pending', 'confirmed') then
     return new;
   end if;
 
-  select * into c from public.credits where id = new.credit_id for no key update;
-  if not found or public.credits_left(c.id) <= 0 or exists (select 1 from public.pack_purchases
-      where credit_id = c.id and status = 'paid' and refund_planned_at is not null) then
-    raise exception '%', case when c.source = 'pack'
-      then 'These bootcamp credits are no longer available. Please try booking again.'
-      else 'That credit was just used or taken back. Please try booking again.' end;
+  perform 1 from public.credits where id = new.credit_id and source = 'pack' for no key update;
+  if found and (
+    exists (select 1 from public.pack_purchases
+            where credit_id = new.credit_id and status = 'paid' and refund_planned_at is not null)
+    or coalesce(public.credits_left(new.credit_id), 0) <= 0
+  ) then
+    raise exception 'These bootcamp credits are no longer available. Please try booking again.';
   end if;
   return new;
 end;
@@ -14277,10 +14277,6 @@ begin
   loop
     perform pg_advisory_xact_lock(bucket);
   end loop;
-  -- And their credits, in one order, so nobody's last credit pays for this and for something they book right now.
-  perform 1 from public.credits where user_id in
-    (select user_id from public.signups where practice_id = p_practice and status = 'waitlist')
-    order by id for no key update;
   select * into st from public.settings;
   auto := pr.starts_at - now() > make_interval(hours => st.auto_promote_hours);
   first_come := public.first_to_claim(pr.starts_at);
@@ -19612,8 +19608,6 @@ CREATE FUNCTION public.use_account_credit(p_signup uuid) RETURNS jsonb
     AS $$
 declare s public.signups; take int; owed boolean;
 begin
-  -- The practice first, then the signup: the same order as signing up and paying, so they never wait on each other.
-  perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup for update;
   if not found then raise exception 'Signup not found.'; end if;
   owed := s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null;
@@ -19644,12 +19638,10 @@ begin
   update public.signups set amount_cents = amount_cents - take, credit_cents = credit_cents + take
     where id = s.id returning * into s;
   if s.amount_cents = 0 then
-    update public.signups set status = 'confirmed', paid_via = 'credit_account', hold_expires_at = null,
-        owed_since = null
+    update public.signups set status = 'confirmed', paid_via = 'credit_account', hold_expires_at = null, owed_since = null
       where id = s.id returning * into s;
   end if;
-  return jsonb_build_object('paid', s.amount_cents = 0, 'amount_cents', s.amount_cents, 'credit_cents', s.credit_cents,
-    'used', take);
+  return jsonb_build_object('paid', s.amount_cents = 0, 'amount_cents', s.amount_cents, 'credit_cents', s.credit_cents, 'used', take);
 end;
 $$;
 

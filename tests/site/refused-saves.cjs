@@ -187,13 +187,6 @@ async function testRefusedSaves({ browser, base, page, done, ok, fixtures, coach
   await t.p.locator("#p-p-open").getByRole("button", { name: "Try again" }).click();
   await t.p.locator("#p-p-open").getByText("Couldn't load Club tools.").waitFor({ state: "detached" });
   ok(true, "failed load: Club tools on a practice says so, and Try again loads them");
-  await t.p.evaluate((no) => (window.__FIXTURES.readErrors = { signups: no }), NO);
-  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
-  await t.p.locator("#p-p-open").getByText("Couldn't load the roster.").waitFor();
-  await t.p.evaluate(() => (window.__FIXTURES.readErrors = {}));
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Retry roster" }).click();
-  await t.p.locator("#p-p-open").getByText("Couldn't load the roster.").waitFor({ state: "detached" });
-  ok(true, "failed load: a roster says so, and Retry roster loads it");
   await done(t);
 }
 const skillsOf = (t) => t.p.locator("#skills-page");

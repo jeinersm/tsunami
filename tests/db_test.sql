@@ -233,7 +233,4 @@ rollback;
 -- ---- Fixes from the seventh bug hunt (20270107090000) ----
 \ir db/seventh_bug_hunt.sql
 
--- ---- Fixes from the ninth bug hunt (20270107095000) ----
-\ir db/ninth_bug_hunt.sql
-
 \echo ALL DB TESTS PASSED

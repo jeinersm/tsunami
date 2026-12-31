@@ -92,7 +92,12 @@ export function sessionsBlock(hist, st, redraw) {
           )
         ),
       )
-      : h("div", { class: "empty", text: "Nothing here yet. Try another filter." }),
+      : h("div", {
+        class: "empty",
+        text: hist.sessions?.length
+          ? "Nothing here yet. Try another filter."
+          : "No practices yet. They'll show up here after the first one.",
+      }),
     rows.length > st.shown
       ? h("button", {
         class: "link",
