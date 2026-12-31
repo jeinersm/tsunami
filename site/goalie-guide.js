@@ -50,10 +50,20 @@ function angle(down = false) {
   let middle = false;
   const cone = svg("path", { fill: "#c9362c", opacity: 0.22 }), cover = svg("path", { fill: "#6aaa92", opacity: 0.75 });
   const cap = svg("g", {}, capNode("G", { transform: "scale(.8)" }));
+  const attackers = svg("g", {});
   const keeper = svg(
     "g",
     {},
-    svg("rect", { x: -34, y: -7, width: 68, height: 14, rx: 7, fill: "#8fd0b8", stroke: "#1f2745", "stroke-width": 2 }),
+    svg("rect", {
+      x: -34,
+      y: -7,
+      width: 68,
+      height: 14,
+      rx: 7,
+      fill: "#8fd0b8",
+      stroke: "#1f2745",
+      "stroke-width": 2,
+    }),
     cap,
   );
   const shot = ballNode({ r: 19, className: "" }), says = h("p", { class: "guide-lead guide-says", role: "status" });
@@ -79,6 +89,7 @@ function angle(down = false) {
     label(300, "5 m"),
     cone,
     cover,
+    attackers,
     keeper,
     shot,
   );
@@ -138,7 +149,7 @@ function angle(down = false) {
     const others = spots.map(([x, y], i) =>
       svg("g", { transform: `translate(${x} ${y - 34}) scale(.7)` }, capNode(String(i + 1), {}, "6v5"))
     );
-    keeper.before(...others);
+    fill(attackers, ...others);
     let turn = 0, /** @type {number} */ frame = 0;
     const pass = () => {
       const from = ball, to = spots[order[turn = (turn + 1) % order.length]], start = performance.now();

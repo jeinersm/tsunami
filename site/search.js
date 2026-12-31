@@ -85,8 +85,10 @@ function goTo({ href, at, press = [], name }) {
     }
     if (!at) return stop();
     if (there?.isConnected) return;
+    // While the page is still loading, the results are still up, and have the same words.
     const heading = all(HEADINGS).find((el) =>
-      !el.closest(".page-title, .drop, [hidden]") && (words(el) === at || el.firstChild?.textContent === at)
+      !el.closest(".page-title, .drop, #search-list, [hidden]") &&
+      (words(el) === at || el.firstChild?.textContent === at)
     );
     if (!heading) return;
     // Some pages draw once more when the last of their data arrives, so it stays on this for a moment.

@@ -213,6 +213,22 @@ async function testSearch({ browser, base }) {
   );
   await done(t);
 
+  // On a slow connection the page opens a while after the tap, and still goes to what was found.
+  t = await page(browser, base, filled(fixtures()), "#search");
+  await t.p.locator("#search_box").waitFor();
+  await t.p.route(/new-player\.js/, async (r) => {
+    await new Promise((done) => setTimeout(done, 2500));
+    await r.continue();
+  });
+  await look(t, "shot clock");
+  await results(t).filter({ has: t.p.getByText("Shot clock", { exact: true }) }).first().click();
+  await t.p.locator("dt.found").waitFor();
+  ok(
+    await t.p.locator("dt.found").evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+    "search: a page that is slow to open still goes to what was found",
+  );
+  await done(t);
+
   // What is switched off isn't found.
   t = await page(browser, base, filled(fixtures(), []), "#search");
   await t.p.locator("#search_box").waitFor();
