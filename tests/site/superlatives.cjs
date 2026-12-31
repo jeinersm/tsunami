@@ -108,5 +108,16 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
   await t.p.getByText("Your name is off the list.").waitFor();
   ok(true, "superlatives: a winner can take their name off");
   await done(t);
+
+  // Staff see the setup beside shared results only once a new season is on.
+  for (const can_start of [false, true]) {
+    t = await page(browser, base, on(coachFixtures({ superlatives: { ...shared, can_start } })), "#superlatives");
+    await t.p.locator("#winners").waitFor();
+    ok(
+      await t.p.getByRole("heading", { name: "Start a vote" }).count() === (can_start ? 1 : 0),
+      "superlatives: a new vote can " + (can_start ? "start in the next season" : "not start in the same season"),
+    );
+    await done(t);
+  }
 }
 module.exports = { testSuperlatives };

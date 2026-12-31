@@ -187,4 +187,7 @@ rollback;
 \i supabase/migrations/20270106023000_emergency_contact_note.sql
 \ir db/emergency_note.sql
 
+\i supabase/migrations/20270106024000_fifth_bug_hunt_fixes.sql
+\ir db/fifth_bug_hunt.sql
+
 \echo ALL DB TESTS PASSED
