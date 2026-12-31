@@ -9,10 +9,9 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w, c, pics, m] = await Promise.all(
-      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters", "home-music"].map((f) =>
-        import(`/${f}.js?v=__BUILD__`)
-      ),
+    const [x, art, w, c, pics, m, d] = await Promise.all(
+      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters", "home-music", "home-today"]
+        .map((f) => import(`/${f}.js?v=__BUILD__`)),
     );
     const bad = [], used = new Set();
     for (let week = 1; week <= 12; week++) {
@@ -64,6 +63,29 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     if (trip(end, "") !== start || trip("2027-03-15", "") || trip("2027-01-01", "none")) bad.push("team ski trip");
     if (trip("2027-01-20", "2027-01-12") !== "2027-01-12") bad.push("their own ski trip");
     if (trip("2027-01-22", "2027-01-12") !== start) bad.push("the team trip after their own");
+    // Everyone's class each week gets harder, and stops when people's own plans start.
+    const together = ["2027-01-08", "2027-01-18", "2027-01-31", "2027-02-01", "2027-02-13", "2027-02-14"]
+      .map((on) => d.teamClass(on, start)?.id || "").join(" ");
+    if (together !== "bunny chair powder moguls diamond ") bad.push("the class everyone does: " + together);
+    // What the card on Training says, from the practice someone booked down to something for a first day.
+    const says = (now, log = [], pool = {}, trip = "none") => d.pickToday(now, { log, trip }, { pool, program: true });
+    const at = { id: "p", name: "Practice", start: Date.parse("2027-02-20T02:45:00Z"), place: "MLK" };
+    const hard = { on: "2027-02-18", class: "dark", title: "After Dark" };
+    const week1 = { on: "2027-02-10", week: 1, day: "a", title: "Legs & hips" };
+    const cases = [
+      ["practice", says("2027-02-19", [hard], { ahead: at, today: true }).title, "Practice at 6:45 PM"],
+      ["after practice", says("2027-02-19", [], { today: true }).cls, "apres"],
+      ["already trained", says("2027-02-18", [hard]).cls, "apres"],
+      ["the day after practice", says("2027-02-19", [], { yesterday: true }).cls, "cold"],
+      ["the ski plan", says("2027-02-20", [], {}, "").cls, "bunny"],
+      ["a rest day in the ski plan", says("2027-02-21", [], {}, "").cls, "apres"],
+      ["on the ski trip", says("2027-03-12", [], {}, "").cls, "apres"],
+      ["everyone's ski class", says("2027-01-20", [], {}, "").cls, "chair"],
+      ["the next workout", says("2027-02-19", [week1]).to, "#at-home/1-b"],
+      ["a program left long ago", says("2027-04-19", [week1]).cls === undefined, false],
+      ["a first day", says("2027-02-19").cls, "tea"],
+    ];
+    for (const [name, got, want] of cases) if (got !== want) bad.push("today, " + name + ": " + got);
     // With no trip, a hard class, and an easy one the day after a hard session.
     const pick = (log) => c.classById(c.classForToday("2027-01-05", log).id);
     if (pick([]).easy || pick([{ on: "2027-01-04", class: "tea" }]).easy) bad.push("today's class is too easy");
@@ -230,6 +252,40 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await done(t);
 
+  // The card at the top of Training. With nothing booked it's something to do at home, and the link opens it.
+  const onThe = (day) => (p) => p.clock.install({ time: new Date(day + "T20:00:00Z") });
+  t = await page(browser, base, {}, "#training", "", onThe("2027-01-20"));
+  const card = t.p.locator("#training-today");
+  await card.getByRole("heading", { name: "First Chair" }).waitFor();
+  await card.getByRole("link", { name: "Open First Chair" }).click();
+  await t.p.locator("#at-home").getByRole("heading", { name: "First Chair" }).waitFor();
+  ok(await t.p.locator("#at-home .home-music").isVisible(), "training: today's card opens the class it names");
+  await t.p.evaluate(() => location.hash = "#at-home/2-b");
+  await t.p.locator("#at-home").getByRole("heading", { name: "Week 2: Shoulders & core" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#at-home");
+  await t.p.locator("#at-home").getByRole("button", { name: "Program", exact: true }).waitFor();
+  ok(true, "at home: a link can open one workout, and the plain address opens the program");
+  await done(t);
+  // Someone with a practice today is told about it, also when Training is the first page they open.
+  const booked = fixtures(), tonight = booked.tables.practices.find((p) => p.id === "p-open");
+  Object.assign(tonight, { starts_at: "2027-01-21T02:45:00Z", ends_at: "2027-01-21T04:30:00Z" });
+  booked.tables.signups = [{
+    id: "s-today",
+    practice_id: "p-open",
+    user_id: booked.signInAs,
+    role: "field",
+    status: "confirmed",
+    created_at: "2027-01-10T00:00:00Z",
+  }];
+  t = await page(browser, base, booked, "#training", "", onThe("2027-01-20"));
+  const theirs = t.p.locator("#training-today");
+  await theirs.getByRole("heading", { name: "Practice at 6:45 PM" }).waitFor();
+  ok(
+    await theirs.getByRole("link", { name: "See your practice" }).getAttribute("href") === "#practice-p-open",
+    "training: today's card says when someone's practice is",
+  );
+  await done(t);
+
   // A class runs by itself: the clock moves on, the screen says what's next, and it goes in the log.
   t = await page(browser, base, {}, "#at-home", "", (p) => p.clock.install({ time: new Date("2027-01-01T20:00:00Z") }));
   const gym = t.p.locator("#at-home"), room = t.p.locator("#home-class");
@@ -238,7 +294,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await tap(gym, "Classes");
   ok(
     await gym.getByRole("heading", { name: "69 days until the ski trip" }).isVisible() &&
-      await gym.getByText("The team skis March 11 to 14. Your plan starts Sun, Feb 14.").isVisible() &&
+      await gym.getByText("Until your own plan starts Sun, Feb 14, everyone does the same class each week.")
+        .isVisible() &&
       !await gym.locator("#home-today").getByText("ski plan").count(),
     "at home: everyone gets a countdown to the team's ski trip",
   );
@@ -354,10 +411,12 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   const log = (id, on) => ({ id, on, title: "Tea Dance", minutes: 21, note: id });
   const onPhone = () => t.p.evaluate(() => localStorage.getItem("tsunami.home_program"));
   const me = await t.p.evaluate(() => window.__FIXTURES.session.user.id);
-  await t.p.evaluate(
-    (e) => localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e] })),
-    log("me", "2026-12-01"),
-  );
+  // One is already put away for them: they signed out before, and haven't opened the program since signing in.
+  await t.p.evaluate(([id, first, e]) => {
+    const live = { week: 1, day: "a", short: false, step: 2, started: 5, sets: {} };
+    localStorage.setItem("tsunami.home_program:" + id, JSON.stringify({ log: [first], numbers: { push0: "12" } }));
+    localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e], numbers: { plank0: "40" }, live }));
+  }, [me, log("first", "2026-11-01"), log("me", "2026-12-01")]);
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   ok(await onPhone() === null, "at home: signing out puts the log away");
@@ -365,11 +424,52 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e] })); // added while signed out
     const { read, putAway } = await import("/home-log.js?v=__BUILD__");
     const other = read("someone-else").log.map((x) => x.id).join();
-    return [other, read(id).log.map((x) => x.id).join(), putAway(id)];
+    const mine = read(id);
+    return [
+      other,
+      mine.log.map((x) => x.id).join(),
+      putAway(id),
+      JSON.stringify(mine.numbers) + mine.live?.step + mine.round,
+    ];
   }, [me, log("later", "2026-12-02")]);
   ok(
-    back[0] === "later" && back[1] === "me,later" && back[2] === null,
+    back[0] === "later" && back[1] === "first,me,later" && back[2] === null,
     "at home: signing in again brings the log back, and nobody else gets it",
+  );
+  ok(
+    /"push0":"12"/.test(back[3]) && /"plank0":"40"/.test(back[3]) && back[3].endsWith("}21"),
+    "at home: test numbers and a workout left halfway come back too",
+  );
+  await done(t);
+
+  // After all 12 weeks they can go again, with their log and badges kept.
+  t = await page(browser, base, {}, "#at-home", "", async (p) => {
+    await p.addInitScript(() => {
+      const log = [];
+      for (let week = 1; week <= 12; week++) {
+        for (const day of ["a", "b", "c"]) {
+          log.push({ id: week + day, on: "2026-12-01", title: "x", minutes: 30, week, day });
+        }
+      }
+      if (!localStorage.getItem("tsunami.home_program")) {
+        localStorage.setItem("tsunami.home_program", JSON.stringify({ log }));
+      }
+    });
+  });
+  const again = t.p.locator("#at-home");
+  await again.getByRole("heading", { name: "You finished all 12 weeks" }).waitFor();
+  await again.getByRole("button", { name: "Start the 12 weeks again" }).click();
+  await again.getByRole("heading", { name: "Next: week 1, Legs & hips" }).waitFor();
+  const round2 = await t.p.evaluate(async () => {
+    const { read, addEntry, badges, doneCount } = await import("/home-log.js?v=__BUILD__");
+    const saved = read(), got = (d) => badges(d).filter((b) => b.got).map((b) => b.id).join();
+    const before = got(saved);
+    addEntry(saved, { on: "2026-12-30", title: "x", minutes: 30, week: 1, day: "a" });
+    return [saved.log.length, doneCount(saved), /all/.test(before) && /base/.test(got(saved))].join();
+  });
+  ok(
+    await again.getByText("Round 2: 0 of 36 sessions done").isVisible() && round2 === "37,1,true",
+    "at home: someone who finished can start the 12 weeks again and keep their log and badges",
   );
   await done(t);
 

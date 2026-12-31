@@ -33,10 +33,10 @@ async function openHome() {
     app,
     offlineBanner(list && saved.at, again),
     h("button", { class: "btn ghost sm", text: "← Back to schedule", onclick: showSchedule }),
-    ...homeTrainingView({ offline: true }),
+    ...homeTrainingView({ offline: true, open: location.hash.split("/")[1] }),
   );
 }
 if (location.hash === "#sets") openSets();
-else if (location.hash === "#at-home") openHome();
+else if (location.hash.startsWith("#at-home")) openHome();
 else showSchedule();
 addEventListener("online", again);

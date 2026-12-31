@@ -65,11 +65,26 @@ young racers, compared with earlier seasons. A 2013 review in Sports Medicine fo
 ski for fun. So the app says the classes get legs ready, and doesn't say they prevent injuries.
 
 Everyone gets a countdown to the team's trip, March 11 to 14, 2027 (`TEAM_TRIP` in `site/home-classes.js`). Someone can pick
-their own dates or say they aren't going.
+their own dates or say they aren't going. Until the ski plans start, everyone going does the same class each week, and it
+gets harder toward the trip (`teamClass` in `site/home-today.js`). A club event with "ski" in its name shows that class
+too, so people can train together.
 
 The ski plan counts back from the first day of skiing: a class every other day for up to four weeks, the class with no
 jumping three days before, and a stretch the day before. That spacing is judgment. The coach or physical therapist who
 reads the program should read the classes too.
+
+## What to do today
+
+The card at the top of Training gives one answer (`pickToday` in `site/home-today.js`), and the Classes tab gives the same one
+from what it knows. The first of these that fits wins: a practice they booked for today, a stretch if they already trained
+today, the ski trip or their ski plan, an easier class the day after something hard, the next workout if they did one of the 12
+weeks in the last 21 days, this week's ski class, and then today's class. Someone who has logged nothing gets Tea Dance,
+which has no jumping. The order is judgment too.
+
+Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class) or `#at-home/2-b` (week 2, second session).
+
+After week 12 someone can start again. Sessions they did before keep counting for badges, and the new ones carry a round
+number in the log.
 
 ## Changing it
 

@@ -6,17 +6,16 @@ import { runClass } from "./home-class.js?v=__BUILD__";
 import {
   classById,
   CLASSES,
-  classForToday,
   classKit,
   classMinutes,
   nextTrip,
   PLAN_DAYS,
   SKI,
-  skiPlan,
   TEAM_TRIP,
 } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
+import { daysBetween, pickToday, planAhead, share, teamClass, todayPoster } from "./home-today.js?v=__BUILD__";
 import { MUSIC } from "./home-music.js?v=__BUILD__";
 import { poster, trailMap } from "./home-posters.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
@@ -26,12 +25,12 @@ const RUNS = { green: "Green run", blue: "Blue run", black: "Black run", lodge: 
 /** What the page lends to this tab.
  * @typedef {{ saved: import("./home-log.js").Saved, state: { cls: string, group: boolean }, keep: () => void,
  *   draw: (focus?: string) => void, show: (screen: string, more?: object) => void, host: Element,
- *   news: () => Element | null, safety: () => Element[], share: (button: HTMLElement, text: string) => void, fold: (title: string, small: string, body: any) => Element, howTo: (x: any, noBand?: string) => any,
+ *   news: () => Element | null, safety: () => Element[], fold: (title: string, small: string, body: any) => Element, howTo: (x: any, noBand?: string) => any,
  *   levelPicker: () => Element, dayText: (on: string) => string, art: (id: string) => string,
  *   swapped: (id: string) => string | undefined }} Page */
 /** @param {Page} page */
 export function studio(
-  { saved, state, keep, draw, show, host, news, safety, share, fold, howTo, levelPicker, dayText, art, swapped },
+  { saved, state, keep, draw, show, host, news, safety, fold, howTo, levelPicker, dayText, art, swapped },
 ) {
   const open = (c) => show("class", { cls: c.id });
   const tell = (id, level) => swapped(id) || EXERCISES[id].levels[level];
@@ -57,57 +56,19 @@ export function studio(
   const list = (all) => h("div", { class: "play-list" }, all.map((c) => card(c)));
 
   const now = today();
-  /** Days until the trip: 0 or less once it has started, and NaN with no trip. */
-  function daysToGo() {
-    const next = nextTrip(now, saved.trip);
-    return next ? Math.round((Date.parse(next.start) - Date.parse(now)) / 864e5) : NaN;
-  }
-  const skied = () => saved.log.filter((e) => e.class !== "apres" && classById(e.class || "")?.ski);
-  function plan() {
-    const next = nextTrip(now, saved.trip);
-    if (!next || !(daysToGo() > 0)) return [];
-    // A class done today counts for today, so the plan carries on from tomorrow or the day after.
-    const from = skied().some((e) => e.on === now)
-      ? new Date(Date.parse(now) + 2 * 864e5).toISOString().slice(0, 10)
-      : now;
-    return skiPlan(from, next.start, skied().length);
-  }
-
   /** The one to do today, big. */
   function todays() {
-    const did = saved.log.find((e) => e.class && e.on === now), days = daysToGo();
-    const planned = plan().find((p) => p.on === now);
-    const pick = classForToday(now, saved.log), resting = days > 0 && days <= PLAN_DAYS && !planned;
-    const c = /** @type {any} */ (classById(
-      did || days <= 0 || resting ? "apres" : planned ? planned.id : pick.id,
-    ));
-    const why = did?.class === "apres"
-      ? "Done for today. See you tomorrow."
-      : did
-      ? "You did " + did.title + " today. If you feel stiff, finish with this."
-      : planned
-      ? "From your ski plan."
-      : resting
-      ? "A rest day in your ski plan. Stretch if you feel like it."
-      : days <= 0
-      ? "Legs up. You skied today."
-      : pick.tired
-      ? "You worked hard yesterday, so here's an easier one."
-      : c.about;
-    return h(
-      "div",
-      { class: "home-poster", "data-light": c.light, id: "home-today" },
-      poster(c.id),
-      h("p", { text: did || resting ? "If you want more" : "Today's class" }),
-      h("h3", { text: c.name }),
-      h("p", { text: why }),
-      h("button", { class: "btn", text: "Open " + c.name, onclick: () => open(c) }),
+    const pick = pickToday(now, saved);
+    return todayPoster(
+      pick,
+      h("button", { class: "btn", text: pick.go, onclick: () => open(classById(pick.cls || "")) }),
     );
   }
 
   /** Counts back from the first day of the team's trip, or of their own. */
   function trip() {
-    const next = nextTrip(now, saved.trip), days = daysToGo(), ahead = plan(), away = days <= 0;
+    const next = nextTrip(now, saved.trip), days = next ? daysBetween(now, next.start) : NaN, away = days <= 0;
+    const ahead = planAhead(now, saved), team = next?.team ? teamClass(now, next.start) : null;
     const change = (to) => {
       saved.trip = to;
       keep();
@@ -127,7 +88,8 @@ export function studio(
       }),
       h("p", {
         text: days > PLAN_DAYS
-          ? dates + "Your plan starts " + dayText(ahead[0].on) + ". You can do any ski class before then too."
+          ? dates + (team ? "Until your own plan starts" : "Your plan starts") + " " + dayText(ahead[0].on) +
+            (team ? ", everyone does the same class each week." : ". You can do any ski class before then too.")
           : days > 0
           ? dates +
             (ahead.length > 1
@@ -153,10 +115,14 @@ export function studio(
         : nextTrip(now, "")
         ? h("button", { class: "btn sm", text: "Use the team trip, " + TEAM_TRIP.dates, onclick: () => change("") })
         : null,
-      ahead.length
+      team
+        ? h("div", { class: "play-list" }, card(team, "This week's class"))
+        : ahead.length
         ? h("div", { class: "play-list" }, ahead.slice(0, 3).map((p) => card(classById(p.id), dayText(p.on))))
         : null,
-      ahead.length > 3 ? h("p", { class: "muted", text: "Then " + (ahead.length - 3) + " more before you go." }) : null,
+      !team && ahead.length > 3
+        ? h("p", { class: "muted", text: "Then " + (ahead.length - 3) + " more before you go." })
+        : null,
     );
   }
 
@@ -252,8 +218,8 @@ export function studio(
             onclick: (e) =>
               share(
                 e.currentTarget,
-                "Do " + c.name + " with me? It's a " + classMinutes(c) +
-                  "-minute class in Tsunami's app, under Classes.",
+                "Do " + c.name + " with me? It's a " + classMinutes(c) + "-minute class in Tsunami's app.",
+                c.id,
               ),
           }),
         )

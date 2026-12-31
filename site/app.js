@@ -122,8 +122,12 @@ async function signOutHere(scope) {
   await account.alertsOff().catch(() => {}); // 033: a shared device stops getting this person's alerts
   try {
     // The at-home log has no other copy, so it's put away under their name until they sign in here again (home-log.js).
-    const log = localStorage.getItem("tsunami.home_program");
-    if (log && S.session && scope === "global") localStorage.setItem("tsunami.home_program:" + S.session.user.id, log);
+    // If one is there already, both are kept. "local" is someone closing their account, which clears it.
+    const log = localStorage.getItem("tsunami.home_program"), away = "tsunami.home_program:" + S.session?.user.id;
+    if (scope !== "global") localStorage.removeItem(away);
+    else if (log && S.session) {
+      localStorage.setItem(away, "[" + [localStorage.getItem(away), log].filter(Boolean).join() + "]");
+    }
     for (
       const k of [
         "tsunami.home_program",
@@ -787,13 +791,15 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "training") {
-    import("./training.js?v=__BUILD__").then((tr) => {
+    import("./training.js?v=__BUILD__").then(async (tr) => {
+      await tr.styled();
       if (S.view === "training" && !$("#training-hub")) {
         fill(
           app,
           ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView(featureOn("club_events"))].filter(Boolean),
         );
       }
+      if (S.view === "training") tr.checkToday();
     });
     return;
   }
@@ -806,9 +812,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "at-home") {
     import("./home-training.js?v=__BUILD__").then(async (home) => {
       await home.styled();
-      const who = S.session?.user.id;
-      if (S.view === "at-home" && (!$("#at-home") || home.putAway(who))) {
-        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who }));
+      const who = S.session?.user.id, open = location.hash.split("/")[1] || "";
+      if (S.view === "at-home" && ($("#at-home")?.dataset.open !== open || home.putAway(who))) {
+        fill(app, ...clubAlertsBanner(), ...home.homeTrainingView({ who, open }));
       }
     });
     return;

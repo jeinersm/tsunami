@@ -25,10 +25,12 @@ import {
   weeksInARow,
 } from "./home-log.js?v=__BUILD__";
 export { putAway } from "./home-log.js?v=__BUILD__";
+import { share, styled } from "./home-today.js?v=__BUILD__";
+export { styled };
 import { studio } from "./home-studio.js?v=__BUILD__";
 import { workout } from "./home-workout.js?v=__BUILD__";
 import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
-import { add, F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
+import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 
 const OTHER = [
   "Swim",
@@ -41,14 +43,6 @@ const OTHER = [
   "Something else",
 ];
 const dayText = (on) => F(on + "T12:00:00Z", { weekday: "short", month: "short", day: "numeric" });
-
-let styles;
-/** Its styles load with it, so the first screen stays small. */
-export const styled = () =>
-  styles ??= new Promise((done) => {
-    const link = h("link", { rel: "stylesheet", href: "home-training.css?v=__BUILD__", onload: done, onerror: done });
-    add(document.head, link);
-  });
 
 const versions = (names, levels) =>
   h("dl", { class: "set-levels" }, names.map((n) => h("div", {}, h("dt", { text: n }), h("dd", { text: levels[n] }))));
@@ -65,8 +59,9 @@ const fold = (title, small, body, props = {}) =>
     h("div", { class: "fold-body" }, body),
   );
 
-/** @param {{ offline?: boolean, who?: string }} [options] who is the person signed in */
-export function homeTrainingView({ offline = false, who } = {}) {
+/** @param {{ offline?: boolean, who?: string, open?: string }} [options] who is the person signed in. open is what a link
+ * asks for: "classes", a class, or a session such as "2-b" (week 2, the second session). */
+export function homeTrainingView({ offline = false, who, open = "" } = {}) {
   const saved = read(who);
   /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any, cls: string,
    *   group: boolean, took: number }} */
@@ -82,7 +77,11 @@ export function homeTrainingView({ offline = false, who } = {}) {
     group: false,
     took: 0,
   };
-  const host = h("section", { class: "panel sets-panel", id: "at-home" });
+  const [, week, day] = /^(\d+)-([abc])$/.exec(open) || [];
+  if (open === "classes") state.tab = open;
+  else if (classById(open)) Object.assign(state, { screen: "class", cls: open });
+  else if (WEEKS[Number(week) - 1]) Object.assign(state, { screen: "session", week: Number(week), day });
+  const host = h("section", { class: "panel sets-panel", id: "at-home", "data-open": open });
   const keep = () => save(saved);
   const planFor = (week, day, short) => session(week, day, { short, ball: saved.ball, goalie: saved.goalie });
   const artId = (id) => (!saved.band && ["rotation", "swimPull", "chop"].includes(id) ? id + "NoBand" : id);
@@ -97,7 +96,6 @@ export function homeTrainingView({ offline = false, who } = {}) {
     host,
     news: () => state.news ? newsCard() : null,
     safety: () => [advice(), trans()],
-    share,
     fold,
     howTo,
     levelPicker: () => levelPicker(),
@@ -375,25 +373,12 @@ export function homeTrainingView({ offline = false, who } = {}) {
       },
     });
   }
-  /** @param {HTMLElement} button @param {string} text */
-  async function share(button, text) {
-    const url = location.origin + "/#at-home";
-    try {
-      if (navigator.share) await navigator.share({ text, url });
-      else {
-        await navigator.clipboard.writeText(text + " " + url);
-        button.textContent = "Copied. Paste it to them.";
-      }
-    } catch (_) { /* they closed the share sheet */ }
-  }
   const badge = (b) => h("span", { class: "home-badge", "aria-hidden": "true", text: b.face });
   function newsCard() {
     const { text, won, stored, title, cls } = state.news;
     const invite = "I just did " + title +
-      (cls
-        ? ", a class in Tsunami's app. Do one with me? They're under Classes."
-        : " from Tsunami's at-home program. " +
-          "Do the next one with me?");
+      (cls ? ", a class in Tsunami's app. Do it with me?" : " from Tsunami's at-home program. " +
+        "Do the next one with me?");
     return h(
       "div",
       { class: "home-cheer", id: "home-cheer" },
@@ -420,7 +405,7 @@ export function homeTrainingView({ offline = false, who } = {}) {
       h(
         "div",
         { class: "row" },
-        h("button", { class: "btn", text: "Invite a teammate", onclick: (e) => share(e.currentTarget, invite) }),
+        h("button", { class: "btn", text: "Invite a teammate", onclick: (e) => share(e.currentTarget, invite, cls) }),
         offline ? null : h("a", { class: "btn", href: "#practices", text: "See the next practice" }),
       ),
     );
@@ -624,7 +609,8 @@ export function homeTrainingView({ offline = false, who } = {}) {
         lane(),
         h("p", {
           class: "muted",
-          text: doneCount(saved) + " of " + plural(TOTAL, "session") + " done" +
+          text: (saved.round > 1 ? "Round " + saved.round + ": " : "") + doneCount(saved) + " of " +
+            plural(TOTAL, "session") + " done" +
             (run > 1 ? " · " + run + " weeks in a row" : ""),
         }),
         h("h3", {
@@ -640,7 +626,7 @@ export function homeTrainingView({ offline = false, who } = {}) {
             ? "Week " + live.week + ": " + DAYS[live.day].title
             : plan
             ? "About " + plan.minutes + " minutes. " + plan.about
-            : "Test your numbers again in Progress, then start over with a harder version.",
+            : "Test your numbers again in Progress. Then start again with a harder version. You keep your log and badges.",
         }),
         live
           ? h("button", { class: "btn primary", text: "Carry on", onclick: () => show("workout") })
@@ -650,7 +636,15 @@ export function homeTrainingView({ offline = false, who } = {}) {
             text: "Open session",
             onclick: () => show("session", { ...up, short: false }),
           })
-          : null,
+          : h("button", {
+            class: "btn primary",
+            text: "Start the 12 weeks again",
+            onclick: () => {
+              saved.round++;
+              keep();
+              draw("#home-next h3");
+            },
+          }),
         move
           ? h(
             "div",
@@ -862,7 +856,7 @@ export function homeTrainingView({ offline = false, who } = {}) {
         id: erase ? "home-clear" : null,
         text,
         onclick: () => {
-          if (erase) Object.assign(saved, { log: [], numbers: {}, live: null });
+          if (erase) Object.assign(saved, { log: [], numbers: {}, live: null, round: 1 });
           state.clearing = false;
           keep();
           draw("h3");
