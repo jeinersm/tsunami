@@ -251,6 +251,37 @@ export const isSunTheme = (storage = globalThis.localStorage, root = globalThis.
 export const toggleSunTheme = (storage = globalThis.localStorage, root = globalThis.document?.documentElement) =>
   saveTheme(isSunTheme(storage, root) ? "auto" : "sun", storage, root);
 
+// A titled group of rows that each open a page: its name, one line about it, and sometimes where it stands (`note`) or
+// something under that line (`more`). A row
+// with `onclick` in place of `href` is a button.
+/** @typedef {{ href?: string, onclick?: () => void, title: string, desc?: string, note?: any, more?: any, key?: string }} RowLink */
+/** @param {string} title @param {(RowLink | false | null | undefined | "")[]} items */
+export function rowLinks(title, items) {
+  const rows = /** @type {RowLink[]} */ (items.filter(Boolean));
+  if (!rows.length) return [];
+  return [
+    h("h3", { class: "eyebrow", text: title }),
+    h(
+      "nav",
+      { class: "row-links", "aria-label": title },
+      rows.map(({ href, onclick, title: name, desc, note, more, key }) =>
+        h(
+          href ? "a" : "button",
+          {
+            href,
+            onclick,
+            type: href ? null : "button",
+            "data-k": key,
+            ...(href?.startsWith("https:") ? { target: "_blank", rel: "noopener noreferrer" } : {}),
+          },
+          h("span", {}, h("b", { text: name }), desc ? h("small", { text: desc }) : null, more),
+          note,
+        )
+      ),
+    ),
+  ];
+}
+
 // A button that opens a short list below it: Club tools' groups, and the reports. Choosing something closes it, and so
 // does a tap elsewhere or Escape (closeDrops).
 /** @param {string} name @param {boolean} current @param {unknown} items */

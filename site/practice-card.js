@@ -464,7 +464,7 @@ function spotPanel(p, b) {
     // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
     // so say that here rather than naming one ("Accept the code of conduct" when their details are missing too).
     const pb = /Account page/.test(problemOf(p)) && setupTodo().length > 1
-      ? "Finish setting up your account on your Account page first (the steps are listed at the top)."
+      ? "Finish setting up your account on your Account page first (the steps are on this page)."
       : problemOf(p);
     kids.push(
       h(
@@ -704,6 +704,7 @@ const waitingFor = (what) =>
 
 export function card(p) {
   const b = build(p), [lab, tone] = openState(p, b), going = S.counts[p.id]?.preview || [];
+  const status = h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab });
   const kids = [
     h(
       "div",
@@ -718,7 +719,21 @@ export function card(p) {
         p.address ? h("div", { class: "a", text: p.address }) : null,
         S.counts[p.id]?.lead_name ? h("div", { class: "a", text: "Led by " + S.counts[p.id].lead_name }) : null,
       ),
-      h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab }),
+      S.openCards[p.id]
+        ? h(
+          "div",
+          { class: "head-end" },
+          status,
+          h("button", {
+            class: "btn sm ghost",
+            "data-k": "card:" + p.id,
+            "aria-expanded": "true",
+            "aria-label": "Close " + label(p) + " " + dt(p.start),
+            text: "⌃",
+            onclick: () => openCard(p, false),
+          }),
+        )
+        : status,
     ),
     tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), p.note) : null,
@@ -836,6 +851,130 @@ export function card(p) {
     }
   }
   return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
+}
+
+const openCard = (p, open) => {
+  S.openCards[p.id] = open;
+  render();
+};
+// The practices after the next one, a row each, so several fit on a phone. The whole row is one button that opens the
+// full card in its place. What it says on the right is what they'd do there, or where they stand.
+export function rowCard(p) {
+  const b = /** @type {any} */ (build(p)), [state, tone] = openState(p, b), price = S.prices[p.id];
+  const goalies = !isEvent(p) && !isPast(p) && p.goalieCap > 0 && b.goalie.taken < Math.min(2, p.goalieCap);
+  const going = S.bookingErrors?.counts
+    ? null
+    : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
+  const can = !b.mine && !isPast(p) && !p.cancelled && !S.bookingErrors?.counts && S.now >= opensFor(p);
+  return h(
+    "article",
+    { class: "card short row-card" + (isPast(p) ? " past" : ""), id: "p-" + p.id },
+    h(
+      "button",
+      { type: "button", "data-k": "card:" + p.id, "aria-expanded": "false", onclick: () => openCard(p, true) },
+      dateBox(p),
+      h(
+        "span",
+        { class: "about" },
+        h("b", { text: label(p) }),
+        h("span", {
+          class: "t",
+          text: whenText(p) + (can && price?.via === "stripe" ? " · " + money(price.amount) : ""),
+        }),
+        p.types.length || p.cohort
+          ? h("small", { text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
+          : null,
+        going ? h("small", { text: going }) : null,
+      ),
+      can
+        ? h("span", { class: "btn sm", text: state === "Full" ? "Waitlist" : "Book" })
+        : h("span", { class: "chip " + tone, text: state }),
+    ),
+  );
+}
+
+// The next practice they booked: what they need to know on the way there. "See everything" opens the full card.
+export function nextCard(p) {
+  const b = /** @type {any} */ (build(p)),
+    s = b.me,
+    session = S.plays?.sessions?.[p.id];
+  const lead = S.counts[p.id]?.lead_name,
+    focus = session?.skills?.map((/** @type {any} */ x) => x.title).join(", ");
+  const spots = (/** @type {"field" | "goalie"} */ role) =>
+    h(
+      "span",
+      {},
+      (p.goalieCap ? roleName(role) + (role === "goalie" ? "s " : " ") : "Spots ") + b[role].taken + "/" + b[role].cap,
+      s.role === role ? h("span", { class: "sr", text: " (you)" }) : null,
+    );
+  return h(
+    "article",
+    { class: "card next-card", id: "p-" + p.id },
+    h(
+      "div",
+      { class: "head" },
+      dateBox(p),
+      h(
+        "div",
+        {},
+        h("h3", { text: label(p) }),
+        h("div", { class: "t", text: whenText(p) }),
+        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
+      ),
+      h("span", {
+        class: "chip good",
+        "data-k": "status:" + p.id,
+        text: "✓ You're in",
+      }),
+    ),
+    h(
+      "div",
+      { class: "next-facts" },
+      h("span", {
+        text: [
+          p.goalieCap ? "You're " + (s.role === "goalie" ? "a goalie" : "in the field") : null,
+          S.bookingErrors?.counts ? null : b.total + " going",
+          lead ? "Led by " + lead : null,
+        ].filter(Boolean).join(" · "),
+      }),
+      focus ? h("a", { href: "#plan/" + p.id, text: "The plan: " + focus }) : null,
+      p.note ? h("span", {}, h("b", { text: "Practice note: " }), p.note) : null,
+      S.now < p.fullRefundBy
+        ? h("small", {
+          class: "muted",
+          text: "Cancel for free until " + dt(p.fullRefundBy),
+        })
+        : null,
+    ),
+    h(
+      "div",
+      { class: "acts" },
+      p.address
+        ? h("a", {
+          class: "btn sm",
+          href: directionsUrl(p),
+          target: "_blank",
+          rel: "noopener",
+          text: "Directions",
+        })
+        : null,
+      h("button", {
+        class: "btn sm",
+        "data-k": "card:" + p.id,
+        "aria-expanded": "false",
+        "aria-label": "See everything about " + label(p) + " " + dt(p.start),
+        text: "See everything",
+        onclick: () => openCard(p, true),
+      }),
+    ),
+    S.afterPractice?.(p) || null,
+    S.bookingErrors?.counts ? null : h(
+      "div",
+      { class: "strip" },
+      spots("field"),
+      p.goalieCap ? spots("goalie") : null,
+    ),
+  );
 }
 
 // A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the

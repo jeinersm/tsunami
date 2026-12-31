@@ -808,7 +808,7 @@ export function tournamentsPage(tournaments, act) {
     ];
   };
   return [
-    h("a", { class: "link", href: "#practices", text: "← Practices" }),
+    S.me ? null : h("a", { class: "link", href: "#practices", text: "← Practices" }),
     sectionTitle("Tournaments", "tournaments"),
     S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
     S.me ? notificationHelpButton() : null,

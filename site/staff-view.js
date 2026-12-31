@@ -42,6 +42,7 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import {
   downloadCsv,
+  dropList,
   explain,
   getAppCtx,
   h,
@@ -1035,8 +1036,28 @@ function createCoachTools(mods) {
   });
 }
 
+// The first screen shows every section. On the others it's one row that opens the same list, so their content starts
+// near the top.
 export function coachNav() {
   const clubOn = featureOn("voting_standing") || featureOn("compliance_tracker");
+  if (S.coachTab !== "practices") {
+    const all = COACH_GROUPS.flatMap(([, sections]) => sections).filter(([key]) => key !== "club" || clubOn);
+    return h(
+      "nav",
+      { class: "coach-pick", "aria-label": "Club tools" },
+      dropList(
+        "Club tools: " + COACH_GROUPS.flatMap(([, x]) => x).find(([key]) => key === S.coachTab)?.[1],
+        false,
+        all.map(([key, label]) =>
+          h("a", {
+            href: key === "practices" ? "#coach" : "#coach/" + key,
+            "aria-current": S.coachTab === key ? "page" : null,
+            text: label,
+          })
+        ),
+      ),
+    );
+  }
   return h(
     "nav",
     { class: "tabs coach-tabs", "aria-label": "Club tools" },
@@ -1129,8 +1150,8 @@ export function coachView() {
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
-  const title = sectionTitle("Club tools", "club");
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), title, coachNav(), banner, ...body]
+  const title = S.coachTab === "practices" ? sectionTitle("Club tools", "club") : null;
+  return [title, coachNav(), banner, ...body]
     .filter(
       Boolean,
     );

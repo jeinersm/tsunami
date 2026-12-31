@@ -550,7 +550,7 @@ function setupSteps() {
 }
 export const setupTodo = () => setupSteps().filter((x) => !x.done);
 // Someone who finished setting up before a new version of an agreement came out has only that left: no checklist.
-function isFirstRun() {
+export function isFirstRun() {
   if (S.myHistory.length) return false;
   const confirmed = S.me.profile_confirmed_at;
   return !confirmed || missingAgreements().some((a) => ms(a.published_at) <= ms(confirmed));

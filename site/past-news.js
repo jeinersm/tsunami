@@ -2,7 +2,7 @@
 // Past team news (#past-news): announcements whose last day is over, for anyone who can see team news. Loaded when it
 // opens. The PDC and admins also see the hidden ones here, and can hide, show or remove each one. The database leaves the
 // hidden ones out for players, and newsletters out for anyone who hasn't been to a practice (past_team_news).
-import { ask, isStaff, S, sectionTitle } from "./app-state.js?v=__BUILD__";
+import { ask, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { CLOSE, findByWords, searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { newsLink } from "./team-news.js?v=__BUILD__";
@@ -30,7 +30,7 @@ export function pastNewsPage(act) {
   });
   const top = [
     h("a", { href: "#news", class: "link", text: "← Team news" }),
-    sectionTitle(TITLE, "team"),
+    h("h2", { class: "page-title", text: TITLE }),
   ];
   if (!posts.length) {
     return [

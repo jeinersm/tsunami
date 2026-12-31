@@ -509,21 +509,30 @@ export function createCoachCheckin({
       goalies = going.filter((s) => s.role === "goalie");
     const open = checkinOpen(p), started = now() >= p.start;
     if (!hasTeams(p)) c.mode = "checkin";
+    // The names come first here, so this is only how many have come. Teams shows who there is to work with.
+    const waitlisted = others.filter((s) => s.status === "waitlist").length;
+    const day = F(p.start, { weekday: "short", month: "short", day: "numeric" });
+    if (c.wrap) {
+      const head = h(
+        "section",
+        { class: "ci-head" },
+        h("h2", { text: "End of practice" }),
+        h("div", { class: "t", text: label(p) + " · " + day + " · " + range(p) }),
+      );
+      return [back, head, ...wrapView(p, c, going, here), refusalsAlone(c)].filter(Boolean);
+    }
     const head = h(
       "section",
-      { class: "ci-head" },
-      h("h2", { text: c.wrap ? "End of practice" : "Check-in" }),
-      h("div", {
-        class: "t",
-        text: label(p) + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
-      }),
-      c.wrap ? null : h(
+      { class: "ci-now" },
+      h("h2", { class: "sr", text: "Check-in" }),
+      h(
         "div",
         { class: "ci-count" },
         h("b", { text: String(here.length) }),
         h("span", { text: "of " + going.length + " here" }),
       ),
-      c.wrap ? null : h("div", {
+      h("small", { class: "ci-when", text: label(p) + " · " + day + ", " + tm(p.start) }),
+      h("div", {
         class: "ci-bar",
         role: "progressbar",
         "aria-label": "Checked in",
@@ -531,22 +540,20 @@ export function createCoachCheckin({
         "aria-valuemax": String(going.length),
         "aria-valuenow": String(here.length),
       }, h("span", { style: "width:" + (going.length ? Math.round(100 * here.length / going.length) : 0) + "%" })),
-      c.wrap ? null : h(
-        "div",
-        { class: "ci-sub" },
-        p.goalieCap > 0
-          ? [
-            h("span", { text: "Field " + field.filter((s) => s.checked_in_at).length + "/" + field.length }),
-            h("span", { text: "Goalies " + goalies.filter((s) => s.checked_in_at).length + "/" + goalies.length }),
-          ]
-          : null,
-        others.filter((s) => s.status === "waitlist").length
-          ? h("span", { text: others.filter((s) => s.status === "waitlist").length + " on the waitlist" })
-          : null,
-      ),
-      c.wrap || !hasTeams(p) ? null : rosterMix(going, here),
+      p.goalieCap > 0 || waitlisted
+        ? h(
+          "div",
+          { class: "ci-sub" },
+          p.goalieCap > 0
+            ? [
+              h("span", { text: "Field " + field.filter((s) => s.checked_in_at).length + "/" + field.length }),
+              h("span", { text: "Goalies " + goalies.filter((s) => s.checked_in_at).length + "/" + goalies.length }),
+            ]
+            : null,
+          waitlisted ? h("span", { text: waitlisted + " on the waitlist" }) : null,
+        )
+        : null,
     );
-    if (c.wrap) return [back, head, ...wrapView(p, c, going, here), refusalsAlone(c)].filter(Boolean);
     const compact = h(
       "section",
       { class: "ci-head team-summary" },
@@ -665,13 +672,13 @@ export function createCoachCheckin({
       h(
         "label",
         { class: "f" },
-        "Find a player",
+        h("span", { class: "sr", text: "Find a player" }),
         h("input", {
           type: "search",
           id: "ci_search",
           value: c.q || "",
           autocomplete: "off",
-          placeholder: "Name",
+          placeholder: "Find a player",
           oninput: (e) => {
             c.q = e.target.value;
             redrawList("ci_list", draw);

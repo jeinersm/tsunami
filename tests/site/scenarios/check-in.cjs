@@ -296,7 +296,7 @@ async function testCheckIn({ browser, base }) {
   await more.waitFor();
   ok(await noteBeforeNumber(more), "check-in: a player's details say what to know before calling, above the number");
   await t.p.locator(".mebtn").click();
-  await t.p.getByRole("link", { name: "Account and receipts" }).click();
+  await t.p.locator("#account-menu").getByRole("link", { name: "Account" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   ok(await savedSheets() === 0, "...and signing out deletes it, with its medical notes");

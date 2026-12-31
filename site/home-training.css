@@ -63,6 +63,7 @@
 .home-dots i{width:14px;height:14px;border-radius:var(--r-pill);border:2px solid var(--wave)}
 .home-dots .on{background:var(--wave)}
 .home-acts{position:sticky;bottom:0;display:grid;gap:var(--sp-4);padding:var(--sp-4) 0;background:var(--card);border-top:1px solid var(--line)}
+@media (max-width:560px){.home-acts{bottom:52px}.home-class .home-acts{bottom:0}}
 .home-now .ex-art{max-width:320px}
 .home-go{min-height:64px;font-size:var(--fs-4)}
 .home-tabs{flex-wrap:nowrap}

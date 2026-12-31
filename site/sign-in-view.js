@@ -5,6 +5,7 @@ import {
   busy,
   cfg,
   featureOn,
+  isStaffRole,
   modal,
   normPractice,
   passwordProblem,
@@ -28,10 +29,10 @@ const render = (...a) => getAppCtx().render(...a);
 const PITCH = "SF Tsunami is an LGBTQ+ water polo team in San Francisco, and allies are welcome. " + APP_NAME +
   " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
 const GOALS = [
-  ["Come to practice", "Pick a day, book your spot and pay online."],
-  ["Get better", "Learn our plays, find drills and swim sets, and work out at home."],
-  ["Travel and play", "See which tournaments are coming up and tell us you want to go."],
-  ["Be part of the team", "Hear about socials and team news."],
+  ["Practices", "Pick a day, book your spot and pay online."],
+  ["Training", "Learn our plays, find drills and swim sets, and work out at home."],
+  ["Tournaments", "See which tournaments are coming up and tell us you want to go."],
+  ["Team", "Hear about socials and team news, and meet the people who run the team."],
 ];
 const whatYouCanDo = () =>
   h(
@@ -49,7 +50,7 @@ const whatYouCanDo = () =>
     h("a", { class: "link", href: "#new-player", text: "What to expect at your first practice →" }),
   );
 
-// The same goals with links, signed in: a card above the practices for someone new, until they hide it or have been to
+// The same with links, signed in: a card above the practices for someone new, until they hide it or have been to
 // three practices, and a page in the account menu (#intro) for everyone. Here and not in a file of its own, so that a
 // new player's first screen doesn't wait for one more file.
 const NEW_UNTIL = 3;
@@ -62,21 +63,22 @@ const toPractices = (e) => {
   list.scrollIntoView({ block: "start" });
 };
 /** @typedef {[href: string, title: string, section: any, about: string, onclick?: (e: Event) => void]} Goal */
+// One card for each section, with the bar's names in the bar's order (primaryNav in app.js).
 /** @returns {Goal[]} */
 const goals = () => [
-  ["#practices", "Come to practice", "practices", "Book a spot, pay for it, and see who's going.", toPractices],
-  ["#training", "Get better", "training", "Learn our plays, find drills and swim sets, and work out at home."],
-  ["#tournaments", "Travel and play", "tournaments", "See which tournaments are coming up and tell us you want to go."],
-  featureOn("club_events")
-    ? ["#events", "Be part of the team", "team", "Find socials, trips and fundraisers, and tell us you're coming."]
-    : ["#news", "Be part of the team", "team", "Read team news and find us on social media."],
-];
-/** @type {Goal} */
-const GUIDE = [
-  "#new-player",
-  "New to water polo?",
-  null,
-  "Read what happens at a first practice, and learn the positions and whistles.",
+  ["#practices", "Practices", "practices", "Book a spot, pay for it, and see who's going.", toPractices],
+  ["#training", "Training", "training", "Learn our plays, find drills and swim sets, and work out at home."],
+  ["#tournaments", "Tournaments", "tournaments", "See which tournaments are coming up and tell us you want to go."],
+  [
+    "#team",
+    "Team",
+    "team",
+    (featureOn("club_events") ? "Say you're coming to socials and trips, read" : "Read") +
+    " team news, and find the people who run the team.",
+  ],
+  ...(isStaffRole()
+    ? [/** @type {Goal} */ (["#coach", "Club tools", "club", "Run practices, members, payments and settings."])]
+    : []),
 ];
 /** @param {Goal} goal @param {any} [more] @param {string} [art] its drawing (styles.css, .section-top) */
 const link = ([href, title, section, about, onclick], more, art) =>
@@ -88,22 +90,34 @@ const link = ([href, title, section, about, onclick], more, art) =>
     more,
   );
 /** @type {Goal} */
+const GUIDE = [
+  "#new-player",
+  "New player guide",
+  null,
+  "What happens at a first practice, the positions and the whistles.",
+];
+/** @type {Goal} */
 const BOARD = ["#board", "Meet the board", null, "These volunteers run Tsunami. Look for them at practice and say hi."];
-const links = (faces = null, art = false) =>
+const links = (faces = null, art = false) => [
   h(
     "nav",
     { class: "play-list", "aria-label": "What you can do here" },
     goals().map((g) => link(g, null, art && g[2])),
-    featureOn("board_page") ? link(BOARD, faces?.(), art && "board-art") : null,
+  ),
+  h("h3", { class: "eyebrow", text: "If you're new" }),
+  h(
+    "nav",
+    { class: "play-list", "aria-label": "If you're new" },
     link(GUIDE, null, art && "guide-art"),
-  );
+    featureOn("board_page") ? link(BOARD, faces?.(), art && "board-art") : null,
+  ),
+];
 
 export function introPage() {
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("h2", { class: "page-title", id: "intro-page", text: "What you can do here" }),
     h("p", { text: PITCH }),
-    links(null, true),
+    ...links(null, true),
     h("p", { class: "muted", text: "The app works in your browser. You don't have to download anything." }),
   ];
 }
@@ -122,7 +136,7 @@ export function introFor(history, done, render) {
       "section",
       { class: "panel", id: "intro", "aria-labelledby": "intro-title" },
       h("h2", { id: "intro-title", text: "What you can do here" }),
-      links(faces),
+      ...links(faces),
       h(
         "div",
         { class: "row between" },

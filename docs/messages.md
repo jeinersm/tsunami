@@ -686,6 +686,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - That session isn't in the list anymore. _(practice-plan.js)_
 - This practice is over. _(practice-plan.js)_
 - No practices yet. Add one in Club tools. _(practices-view.js)_
+- Nothing on the schedule yet. Check back soon. _(practices-view.js)_
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_

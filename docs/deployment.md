@@ -277,7 +277,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    password change and reset: it sends HaveIBeenPwned's range API the first 5 characters of the password's SHA-1 and
    nothing else, and allows the password if the list can't be reached. A request made straight to Supabase skips that
    check; the minimum length and the lowercase, uppercase and digit rule are still enforced by Supabase.
-4c. **Notifications.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Notifications**.
+4c. **Notifications.** Web Push is enabled on the signup site. Players opt in under **Account → Notifications**.
    On iPhone or iPad, open the app from the Home Screen before turning on notifications (iOS or iPadOS 16.4 or later).
    The public VAPID key is in `site/config.js`. The private key, public key and subject are in Supabase Edge Function
    secrets as `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_SUBJECT`. Keep the current pair for existing subscriptions.

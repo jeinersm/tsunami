@@ -161,7 +161,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   await done(t);
   t = await page(browser, base, fixtures({ signOutMissing: true }));
   await t.p.locator(".mebtn").click();
-  await t.p.getByRole("link", { name: "Account and receipts" }).click();
+  await t.p.locator("#account-menu").getByRole("link", { name: "Account" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   ok(
@@ -286,9 +286,10 @@ async function testClosingAndKeyboard({ browser, base }) {
   // 34b. Reloading the page (the phone discarding the app in the background, or Back from Stripe Checkout) comes
   //      back to the same place on the same screen, once the practices have loaded. Reads are slow, as on a phone, so
   //      the page is still short when the browser would put the scroll back on its own.
-  const slowFx = fixtures();
+  const slowFx = fixtures({ asRows: true });
   slowFx.slowReads = 800;
   t = await page(browser, base, slowFx, "#practices");
+  await t.p.setViewportSize({ width: 420, height: 420 });
   const later = t.p.locator("article.card").last();
   await later.waitFor();
   await later.evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -411,7 +412,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   const opening = practice("clock", 1, {
     opens_at: new Date(clock + 155000).toISOString(),
   });
-  const practiceUpdates = fixtures();
+  const practiceUpdates = fixtures({ asRows: true });
   practiceUpdates.tables.practices.unshift(opening);
   practiceUpdates.tables.practices.find((p) => p.id === "p-open").field_cap = 2;
   t = await page(
@@ -423,6 +424,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     (p) => p.clock.setFixedTime(new Date(clock)),
   );
   const changing = t.p.locator("#p-p-open");
+  await changing.locator("> button").click();
   const countdown = t.p.locator("#p-clock .chip");
   await t.p.getByText("Opens in 2m", { exact: true }).waitFor();
   const field = changing.getByRole("button", {
@@ -482,16 +484,11 @@ async function testClosingAndKeyboard({ browser, base }) {
 
   await t.p.clock.setFixedTime(new Date(clock + 156000));
   await refreshVisible(t.p);
-  const newlyOpen = t.p.locator("#p-clock").getByRole("button", {
-    name: /Reserve a field spot/,
-  });
+  const newlyOpen = t.p.locator("#p-clock").getByText("Book", { exact: true });
   await newlyOpen.waitFor();
   ok(
-    await newlyOpen.evaluate((el) =>
-      el.closest("article") === window.__practiceOpening &&
-      window.__practiceCountdown.textContent === "Open"
-    ),
-    "crossing signup time expands the same card and enables its booking action",
+    await newlyOpen.evaluate((el) => el.closest("article") === window.__practiceOpening),
+    "crossing signup time offers booking on the same row",
   );
   ok(
     await waitlist.evaluate((el) =>
@@ -591,8 +588,6 @@ async function testClosingAndKeyboard({ browser, base }) {
     opened && await on("edit-details"),
     "editing your details moves focus to them, and Cancel moves it back to the button",
   );
-  await t.p.getByRole("button", { name: "Membership", exact: true }).click();
-  ok(await on("membership"), "a jump button on the Account page moves focus to its section");
   await done(t);
 
   // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a
