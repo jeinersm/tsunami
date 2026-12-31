@@ -1,4 +1,4 @@
-// What the app is for (site/sign-in-view.js): the card for someone new, how it goes away, and the page in the account menu.
+// What the app is for (site/sign-in-view.js): the cards for someone new, when they go away, and the page in the account menu.
 const fs = require("fs"), path = require("path");
 const { SITE } = require("./harness.cjs");
 
@@ -19,29 +19,16 @@ async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
 
 async function testIntro({ browser, base, page, done, ok, fixtures }) {
   const came = (n) => ({ sessions: [], payments: [], teamup_memberships: [], totals: { came: n } });
-  const asks = (t) => t.calls.filter((c) => c.name === "my_history").length;
+  const isNew = (t) => t.p.getByRole("navigation", { name: "If you're new" }).count();
   let t = await page(browser, base, fixtures({ hist: came(2) }));
-  const card = t.p.locator("#intro");
+  const card = t.p.getByRole("navigation", { name: "If you're new" });
   await card.waitFor();
-  const hrefs = () => card.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   ok(
-    (await hrefs()).join() === "#practices,#training,#tournaments,#team,#new-player",
-    "intro: someone with two practices sees a card for each section and the new player guide",
+    (await card.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).join() ===
+        "#new-player" &&
+      await t.p.locator("#app").getByRole("link", { name: "What you can do here" }).getAttribute("href") === "#intro",
+    "intro: someone with two practices has the new player guide under the practices, and a link to the rest",
   );
-  await card.getByRole("link", { name: /^Practices/ }).click();
-  const tabs = t.p.getByRole("tablist", { name: "Which practices" });
-  ok(
-    await tabs.evaluate((el) => {
-      const top = el.getBoundingClientRect().top;
-      return top > 50 && top < innerHeight / 2;
-    }),
-    "intro: Practices goes down to the list when it's on the same page",
-  );
-  await card.getByRole("button", { name: "Hide what you can do here" }).click();
-  await card.waitFor({ state: "detached" });
-  await t.p.reload();
-  await t.p.locator("#p-p-open").waitFor();
-  ok(!await card.count() && asks(t) === 1, "intro: once hidden it stays hidden, with no more requests for it");
   await t.p.locator(".mebtn").click();
   await t.p.locator("#account-menu").getByRole("link", { name: "What you can do here" }).click();
   await t.p.locator("#intro-page").waitFor();
@@ -54,25 +41,25 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
 
   t = await page(browser, base, fixtures({ hist: came(3) }));
   await t.p.locator("#p-p-open").waitFor();
-  ok(!await t.p.locator("#intro").count(), "intro: gone after three practices");
+  ok(!await isNew(t), "intro: gone after three practices");
   await done(t);
 
   t = await page(browser, base, fixtures({ hist: came(0), holdRpc: "my_history" }));
   await t.p.locator("#p-p-open").waitFor();
-  ok(!await t.p.locator("#intro").count(), "intro: the practices don't wait for a slow count");
+  ok(!await isNew(t), "intro: the practices don't wait for a slow count");
   await done(t);
 
   const fx = fixtures({ hist: came(1) });
   fx.tables.settings[0].features = { club_events: true };
-  t = await page(browser, base, fx);
-  await t.p.locator('#intro a[href="#team"]').waitFor();
+  t = await page(browser, base, fx, "#intro");
+  await t.p.locator('#app .play-link[href="#team"]').waitFor();
   ok(
-    /socials and trips/.test(await t.p.locator('#intro a[href="#team"]').innerText()),
+    /socials and trips/.test(await t.p.locator('#app .play-link[href="#team"]').innerText()),
     "intro: Team mentions socials and trips when team events are on",
   );
   ok(
-    await t.p.locator('#intro a[href="#team"] .section-name').innerText() === "THE CURRENT" &&
-      await t.p.locator('#intro a[href="#training"] .section-name').innerText() === "THE SWELL",
+    await t.p.locator('#app .play-link[href="#team"] .section-name').innerText() === "THE CURRENT" &&
+      await t.p.locator('#app .play-link[href="#training"] .section-name').innerText() === "THE SWELL",
     "names: each section's name is beside its plain words",
   );
   await done(t);

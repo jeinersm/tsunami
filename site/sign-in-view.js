@@ -50,23 +50,16 @@ const whatYouCanDo = () =>
     h("a", { class: "link", href: "#new-player", text: "What to expect at your first practice →" }),
   );
 
-// The same with links, signed in: a card above the practices for someone new, until they hide it or have been to
-// three practices, and a page in the account menu (#intro) for everyone. Here and not in a file of its own, so that a
-// new player's first screen doesn't wait for one more file.
+// The same with links, signed in: a page in the account menu (#intro) for everyone. Someone new also has the "If you're
+// new" cards from it on Practices, until they have been to three. Here and not in a file of its own, so that a new
+// player's first screen doesn't wait for one more file.
 const NEW_UNTIL = 3;
 
-// On the Practices page already, so go down to the list.
-const toPractices = (e) => {
-  const list = document.querySelector('#app [role="tablist"][aria-label="Which practices"]');
-  if (S.view !== "practices" || !list) return;
-  e.preventDefault();
-  list.scrollIntoView({ block: "start" });
-};
-/** @typedef {[href: string, title: string, section: any, about: string, onclick?: (e: Event) => void]} Goal */
+/** @typedef {[href: string, title: string, section: any, about: string]} Goal */
 // One card for each section, with the bar's names in the bar's order (primaryNav in app.js).
 /** @returns {Goal[]} */
 const goals = () => [
-  ["#practices", "Practices", "practices", "Book a spot, pay for it, and see who's going.", toPractices],
+  ["#practices", "Practices", "practices", "Book a spot, pay for it, and see who's going."],
   ["#training", "Training", "training", "Learn our plays, find drills and swim sets, and work out at home."],
   ["#tournaments", "Tournaments", "tournaments", "See which tournaments are coming up and tell us you want to go."],
   [
@@ -81,10 +74,10 @@ const goals = () => [
     : []),
 ];
 /** @param {Goal} goal @param {any} [more] @param {string} [art] its drawing (styles.css, .section-top) */
-const link = ([href, title, section, about, onclick], more, art) =>
+const link = ([href, title, section, about], more, art) =>
   h(
     "a",
-    { class: "play-link" + (art ? " section-top " + art : ""), href, onclick },
+    { class: "play-link" + (art ? " section-top " + art : ""), href },
     h("b", {}, title, " ", section && sectionName(section)),
     h("small", { text: about }),
     more,
@@ -94,65 +87,46 @@ const GUIDE = [
   "#new-player",
   "New player guide",
   null,
-  "What happens at a first practice, the positions and the whistles.",
+  "What to bring, what happens at a first practice, and the whistles.",
 ];
 /** @type {Goal} */
 const BOARD = ["#board", "Meet the board", null, "These volunteers run Tsunami. Look for them at practice and say hi."];
-const links = (faces = null, art = false) => [
-  h(
-    "nav",
-    { class: "play-list", "aria-label": "What you can do here" },
-    goals().map((g) => link(g, null, art && g[2])),
-  ),
-  h("h3", { class: "eyebrow", text: "If you're new" }),
+// The same two cards on a new player's Practices page and on the page itself.
+export const ifNew = (faces = null, more = true) => [
+  h("div", { class: "eyebrow", text: "If you're new" }),
   h(
     "nav",
     { class: "play-list", "aria-label": "If you're new" },
-    link(GUIDE, null, art && "guide-art"),
-    featureOn("board_page") ? link(BOARD, faces?.(), art && "board-art") : null,
+    link(GUIDE, null, "guide-art low"),
+    featureOn("board_page") ? link(BOARD, faces?.(), "board-art low") : null,
   ),
+  more ? h("a", { class: "link", href: "#intro", text: "What you can do here →" }) : null,
 ];
 
 export function introPage() {
   return [
     h("h2", { class: "page-title", id: "intro-page", text: "What you can do here" }),
     h("p", { text: PITCH }),
-    ...links(null, true),
+    h(
+      "nav",
+      { class: "play-list", "aria-label": "What you can do here" },
+      goals().map((g) => link(g, null, g[2] + " low")),
+    ),
+    ...ifNew(null, false),
     h("p", { class: "muted", text: "The app works in your browser. You don't have to download anything." }),
   ];
 }
 
-// Returns what draws the card, or null for someone who doesn't need it. my_history counts TeamUp practices too. done()
-// keeps this phone from asking again.
-export function introFor(history, done, render) {
+// Returns what draws those cards under the practices, or null for someone who doesn't need them. my_history counts TeamUp
+// practices too. done() keeps this phone from asking again.
+export function introFor(history, done) {
   const came = history?.totals?.came;
   if (came == null) return null;
   if (came >= NEW_UNTIL) {
     done();
     return null;
   }
-  return (faces) =>
-    h(
-      "section",
-      { class: "panel", id: "intro", "aria-labelledby": "intro-title" },
-      h("h2", { id: "intro-title", text: "What you can do here" }),
-      ...links(faces),
-      h(
-        "div",
-        { class: "row between" },
-        h("small", { class: "muted", text: "You can find this again in the menu." }),
-        h("button", {
-          class: "btn sm",
-          text: "Hide",
-          "aria-label": "Hide what you can do here",
-          onclick: () => {
-            done();
-            S.intro = null;
-            render();
-          },
-        }),
-      ),
-    );
+  return ifNew;
 }
 
 /* ---------- sign in ---------- */

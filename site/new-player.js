@@ -1,401 +1,735 @@
 // @ts-check
-// New player path: 5 short cards readable in under 5 minutes before practice #1.
-// Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
-import { capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+// New player guide (#new-player): what to pack, how the first night goes, what to do in the scrimmage, the pool to tap,
+// a referee who shows the signals, word cards, and what people wonder. Works signed out and never asks the database.
 import { featureOn } from "./app-state.js?v=__BUILD__";
+import { big, choose, confetti, guide, p, quiz, readDone, saveDone, styled } from "./guide-parts.js?v=__BUILD__";
+import { referee, welcome } from "./guide-people.js?v=__BUILD__";
+import { signals } from "./home-workout.js?v=__BUILD__";
+import { lane } from "./narwhal-lane.js?v=__BUILD__";
+import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
+import { arrowNodes, ballNode, capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
+export { styled };
 
-const out = (href, text) => h("a", { href, target: "_blank", rel: "noopener", text });
-const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
-const boxPool = (ariaLabel, ...extras) => poolSvg({ ariaLabel, twoLabelY: 137 }, ...extras); // below the line: cap 5 sits above
-const placedCap = (spot, [x, y], formation) =>
-  capNode(spot, { transform: "translate(" + x + " " + y + ")" }, formation);
+const panel = (...kids) => h("section", { class: "panel" }, ...kids);
+const out = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer", text });
+const RED = "#c9362c", GOLD = "#f6c945";
 
-function boxDiagram() {
-  return boxPool(
-    "Pool lines showing the 6 meter line, 5 meter line, 2 meter line, and the 2 meter box",
-    svg("rect", {
-      x: 83,
-      y: 61,
-      width: 553,
-      height: 56,
-      fill: "#c9362c",
-      "fill-opacity": "0.18",
-      stroke: "#c9362c",
-      "stroke-width": 3,
-      "stroke-dasharray": "8 6",
-    }),
-    svg("text", { x: 360, y: 87, class: "small", fill: "#c9362c" }, "2m box"),
-    placedCap("1", [45, 89]),
-    placedCap("5", [675, 89]),
-    placedCap("G", [360, 61]),
+/* ---------- what to bring ---------- */
+const PACKED = "tsunami.packed";
+const BAG = [
+  {
+    id: "usawp",
+    name: "A USA Water Polo membership, or its free 14-day trial",
+    line: "You need one before you get in the water. Sign up for the trial at least two days before you come.",
+  },
+  { id: "suit", name: "A snug swimsuit", line: "Loose ones get grabbed." },
+  { id: "goggles", name: "Goggles", line: "They're for the warm-up. You take them off to play." },
+  { id: "towel", name: "A towel", line: "Everyone forgets it once." },
+  { id: "water", name: "A bottle of water", line: "You'll be surrounded by water you can't drink." },
+  { id: "snack", name: "Something to eat afterward", line: "You'll be hungrier than you expect." },
+];
+function packing() {
+  const host = h("div", { class: "guide-page" });
+  const far = h("div", { class: "guide-page", role: "status" });
+  function draw() {
+    const count = readDone(PACKED).filter((id) => BAG.some((x) => x.id === id)).length;
+    fill(
+      far,
+      lane(count, BAG.length, `${count} of ${BAG.length} packed`),
+      count === BAG.length
+        ? h(
+          "div",
+          { class: "home-cheer" },
+          confetti(),
+          h("h3", { text: "You're packed." }),
+          p("The narwhal has never packed a towel in its life and is very impressed."),
+        )
+        : p(`${count} of ${BAG.length} packed. This device remembers what you've checked.`, "muted"),
+    );
+  }
+  draw();
+  return fill(
+    host,
+    far,
+    panel(
+      BAG.map(({ id, name, line }) =>
+        h(
+          "label",
+          { class: "check" },
+          h("input", {
+            type: "checkbox",
+            checked: readDone(PACKED).includes(id),
+            onchange: (e) => {
+              saveDone(PACKED, id, e.target.checked);
+              draw();
+            },
+          }),
+          h("span", {}, h("b", { text: name }), h("br"), line),
+        )
+      ),
+    ),
+    panel(
+      big("What we bring"),
+      p("Caps and balls. You don't need to buy anything special."),
+    ),
+    panel(
+      big("What it costs"),
+      p("It's $15 to drop in at a regular indoor practice, at MLK Jr. Pool or CCSF. You sign up and pay in this app."),
+      h("a", { class: "link", href: "#practices", text: "See practices" }),
+    ),
+    panel(
+      big("If you've never played before"),
+      h(
+        "p",
+        {},
+        "Start with ",
+        out(
+          "https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563",
+          "CCSF's Beginning Water Polo class",
+        ),
+        ". To build swim fitness, try ",
+        out("https://www.sftsunami.org/swim", "Tsunami Swim"),
+        ", if you can already swim 200 yards in under 5 minutes.",
+      ),
+    ),
   );
 }
 
+/* ---------- how the night goes ---------- */
+const NIGHT = [
+  [
+    "6:45 PM",
+    "Meet in the lobby",
+    "Find the person leading practice and say it's your first time. That's the hardest part, and it's over.",
+  ],
+  ["Next", "Change", "Use the locker room you're comfortable in. Please don't change on the pool deck."],
+  [
+    "On deck",
+    "Say hello",
+    "You get a cap, and we share names and pronouns before we get in. Sharing yours is up to you.",
+  ],
+  [
+    "In the water",
+    "Warm up",
+    "A short swim, then eggbeater and passing in pairs. Tell your partner you're new. They were too.",
+  ],
+  [
+    "The fun part",
+    "Scrimmage",
+    "Ask to start on the wing. You'll swim a lot and touch the ball a little, like everyone does on their first night. " +
+    "Hold the ball with one hand. Only goalies get to use two.",
+  ],
+  ["8:30 PM", "Climb out", "Stay and say hi. If people are going for food, go with them."],
+];
+const night = () => [
+  p("You don't need to know any plays. You need to know where the lobby is.", "guide-lead"),
+  h(
+    "ol",
+    { class: "guide-night" },
+    NIGHT.map(([when, what, words]) => h("li", {}, h("small", { text: when }), h("h3", { text: what }), p(words))),
+  ),
+  p("These times are for a Tuesday or Thursday at MLK Jr. Pool. Every practice in the app lists its own.", "muted"),
+  featureOn("board_page")
+    ? h(
+      "p",
+      {},
+      "To put faces to names before you come, ",
+      h("a", { href: "#board", text: "meet the board" }),
+      ", the volunteers who run Tsunami.",
+    )
+    : null,
+  p("After your first practice, Plays & quizzes opens in Training."),
+  h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
+];
+
+/* ---------- lost in the scrimmage ---------- */
+/** Someone in a small picture of the pool: you in gold, your team in white and theirs in navy.
+ * @param {"you" | "us" | "them"} who @param {number[]} at */
+const someone = (who, [x, y]) =>
+  svg(
+    "g",
+    { transform: `translate(${x} ${y})` },
+    who === "them" ? svg("rect", { x: -26, y: -26, width: 52, height: 52, rx: 9, fill: "#2c3870" }) : svg("circle", {
+      r: who === "you" ? 38 : 27,
+      fill: who === "you" ? GOLD : "#ffffff",
+      stroke: "#111111",
+      "stroke-width": 4,
+    }),
+    who === "you" ? svg("text", { class: "small", fill: "#111111" }, "You") : null,
+  );
+/** @type {{ title: string, say: string, goal: string, alt: string, people: ["you" | "us" | "them", number[]][],
+ *   ball: number[], line: number[][] }[]} */
+const LOST = [
+  {
+    title: "They have the ball",
+    say: "Find the player on the other team nearest you. Stay between them and your goal.",
+    goal: "Your goal",
+    alt: "You swim to a spot between the nearest player on the other team and your goal",
+    people: [["them", [180, 250]], ["them", [430, 330]], ["us", [420, 250]], ["you", [235, 160]]],
+    ball: [468, 318],
+    line: [[420, 130], [290, 150]],
+  },
+  {
+    title: "Your team has the ball",
+    say: "Swim to open water, turn to face the ball and put a hand up.",
+    goal: "Their goal",
+    alt: "You swim away from a defender to open water on the side",
+    people: [["us", [400, 320]], ["them", [400, 235]], ["them", [260, 190]], ["you", [95, 230]]],
+    ball: [440, 306],
+    line: [[225, 240], [150, 234]],
+  },
+  {
+    title: "You have the ball",
+    say: "Pass it to whoever is yelling. They're yelling because they're open.",
+    goal: "Their goal",
+    alt: "You pass across the pool to a teammate with nobody near them",
+    people: [["you", [170, 260]], ["them", [215, 175]], ["us", [560, 200]], ["them", [420, 130]]],
+    ball: [215, 285],
+    line: [[240, 280], [515, 214]],
+  },
+];
+const LOST_CALLS = [
+  {
+    q: "The other team steals the ball and everyone starts swimming at your goal.",
+    answers: ["Swim back with them", "Wait here for the ball to come back", "Tread water and admire the view"],
+    right: 0,
+    why: "Getting back is the most useful thing anyone new can do. It takes no skill at all, only regret.",
+  },
+  {
+    q: "You catch the ball and a defender swims right at you.",
+    answers: ["Hold it over your head and hope", "Pass it to someone open", "Give it to them, to be polite"],
+    right: 1,
+    why: "A quick, easy pass is a good play every single time. Nobody has ever been mad about one.",
+  },
+  {
+    q: "Someone yells a word you don't know.",
+    answers: ["Yell it back", "Ask them what it means at the next stop", "Get out and look it up"],
+    right: 1,
+    why: "Ask. People here love explaining water polo, and you may have to stop them.",
+  },
+  {
+    q: "You're out of breath and the game is still going.",
+    answers: ["Say nothing and sink", "Tell someone you need a sub", "Move to another city"],
+    right: 1,
+    why: "Everyone comes out for a rest. Put a hand up, say you need a sub, and hang on to the wall.",
+  },
+];
+const lost = () => [
+  p("Three things that always help, whatever is going on around you.", "guide-lead"),
+  LOST.map(({ title, say, goal, alt, people, ball, line }) =>
+    panel(
+      big(title),
+      poolSvg(
+        { ariaLabel: alt },
+        svg("text", { x: 360, y: 42, class: "small", fill: "#111111" }, goal),
+        arrowNodes(line, "G"),
+        people.map(([who, at]) => someone(who, at)),
+        svg("g", { transform: `translate(${ball.join(" ")})` }, ballNode({ className: "", r: 15 })),
+      ),
+      p(say, "guide-lead"),
+    )
+  ),
+  quiz(
+    LOST_CALLS,
+    (right) =>
+      right === LOST_CALLS.length
+        ? "You'll be fine. You may even be good."
+        : "Close enough. The water sorts out the rest.",
+  ),
+];
+
+/* ---------- the pool ---------- */
+/** @type {Record<string, { name: string, says: string }>} */
+const LINES = {
+  "2m": {
+    name: "The 2 m box",
+    says:
+      "Stay behind the ball in here. If you go in ahead of it, the other team gets the ball. The box reaches 2 m past " +
+      "each post, so wings 1 and 5 can swim in close to the end line while they stay wide of it.",
+  },
+  "5m": { name: "The 5 m line", says: "Penalty shots are taken from here." },
+  "6m": {
+    name: "The 6 m line",
+    says:
+      "Fouled outside this line, you can shoot right away, in one motion. It's also as far out as a goalie can use " +
+      "two hands.",
+  },
+};
+const GOALIE =
+  "They block shots and tell everyone what's coming. They're the only player who can use two hands, and only " +
+  "within 6 m of their own goal.";
+/** @type {Record<string, { label: string, note: string, spots: [string, [number, number], string, string][] }>} */
 const FORMATIONS = {
   "6v6": {
     label: "6-on-6",
-    note: "Standard US 6-on-6 numbering: 1–5 arc around the perimeter left to right, and 6 is hole set.",
+    note: "The usual setup. 1 to 5 go around the outside from left to right, and 6 is in front of the goal.",
     spots: [
-      ["1", [110, 105], "Left wing"],
-      ["2", [185, 250], "Left flat"],
-      ["3", [360, 300], "Point"],
-      ["4", [535, 250], "Right flat"],
-      ["5", [610, 105], "Right wing"],
-      ["6", [360, 165], "Hole set"],
-      ["G", [360, 61], "Goalie"],
+      [
+        "1",
+        [110, 105],
+        "Left wing",
+        "A good first position. Stay wide, so there's room in the middle, and swim back as soon as you lose the ball.",
+      ],
+      [
+        "2",
+        [185, 250],
+        "Left flat",
+        "You pass a lot, swim at the goal to get open, and shoot when nobody comes out to you.",
+      ],
+      [
+        "3",
+        [360, 300],
+        "Point",
+        "You see the whole pool, so you move the ball from side to side. You're also the first one back.",
+      ],
+      [
+        "4",
+        [535, 250],
+        "Right flat",
+        "The same job as 2, on the other side. Left-handed players like it here, because their throwing arm is nearer the " +
+        "middle.",
+      ],
+      [
+        "5",
+        [610, 105],
+        "Right wing",
+        "The same job as 1, on the other side. It's another good place to start, above all if you're left-handed.",
+      ],
+      [
+        "6",
+        [360, 165],
+        "Hole set",
+        "You sit in front of the goal with your back to it and hold off a defender until the ball comes. There's a lot of " +
+        "wrestling. Some people find they love it.",
+      ],
+      ["G", [360, 61], "Goalie", GOALIE],
     ],
   },
   "6v5": {
     label: "6-on-5 (4-2)",
-    note: "Standard US 6-on-5 numbering counts left-to-right on the 2 m line (1, 2, 3, 6) with 4 and 5 up top.",
+    note: "When the other team has someone sent out. The numbers count along the 2 m line, with 4 and 5 up top.",
     spots: [
-      ["1", [115, 100], "Left wing"],
-      ["2", [225, 125], "Left post"],
-      ["3", [495, 125], "Right post"],
-      ["6", [605, 100], "Right wing"],
-      ["4", [245, 265], "Top left"],
-      ["5", [475, 265], "Top right"],
-      ["G", [360, 61], "Goalie"],
+      [
+        "1",
+        [115, 100],
+        "Left wing",
+        "Wide and close to the goal. Pass across it, or shoot when the goalie leaves your side open.",
+      ],
+      ["2", [225, 125], "Left post", "In front of the post with a hand up, ready to tip in a quick pass."],
+      ["3", [495, 125], "Right post", "The same job as 2, at the other post."],
+      ["6", [605, 100], "Right wing", "The same job as 1, on the other side."],
+      [
+        "4",
+        [245, 265],
+        "Top left",
+        "Pass until a defender is late, then shoot. If the other team gets the ball, you're first back.",
+      ],
+      ["5", [475, 265], "Top right", "The same job as 4, on the other side."],
+      ["G", [360, 61], "Goalie", GOALIE],
     ],
   },
 };
+function pool() {
+  let mode = "6v6", on = "1";
+  const host = h("section", { class: "panel", id: "guide-pool" });
+  /** @param {string} [focus] */
+  function draw(focus) {
+    const f = FORMATIONS[mode], spot = f.spots.find(([s]) => s === on), line = LINES[on];
+    const pick = (key) => () => {
+      on = key;
+      draw(`[data-k="spot${key}"]`);
+    };
+    // The see-through shapes on top are a shortcut for a finger: the buttons under the picture do the same.
+    const tap = (key, tag, attrs) => {
+      const el = svg(tag, { class: "guide-spot", fill: "#ffffff", "fill-opacity": 0.001, ...attrs });
+      el.addEventListener("click", pick(key));
+      return el;
+    };
+    fill(
+      host,
+      choose("Formation", Object.entries(FORMATIONS).map(([key, x]) => [key, x.label]), mode, (key) => {
+        mode = key;
+        draw(`[data-k="Formation${key}"]`);
+      }),
+      poolSvg(
+        { ariaLabel: `Half the pool with the ${f.label} positions and the 2 m, 5 m and 6 m lines`, twoLabelY: 137 },
+        svg("rect", {
+          "data-k": "box",
+          x: 83,
+          y: 61,
+          width: 553,
+          height: 56,
+          fill: RED,
+          "fill-opacity": on === "2m" ? 0.45 : 0.14,
+          stroke: RED,
+          "stroke-width": 3,
+          "stroke-dasharray": "8 6",
+        }),
+        on === "5m" || on === "6m"
+          ? svg("path", { d: `M0 ${on === "5m" ? 342 : 391}H690`, stroke: RED, "stroke-width": 7 })
+          : null,
+        spot ? svg("circle", { cx: spot[1][0], cy: spot[1][1], r: 42, fill: GOLD }) : null,
+        f.spots.map(([s, at]) => capNode(s, { transform: `translate(${at.join(" ")})` }, mode)),
+        tap("2m", "rect", { x: 83, y: 61, width: 553, height: 56 }),
+        tap("5m", "rect", { x: 0, y: 324, width: 720, height: 40 }),
+        tap("6m", "rect", { x: 0, y: 368, width: 720, height: 44 }),
+        f.spots.map(([s, [cx, cy]]) => tap(s, "circle", { cx, cy, r: 44 })),
+      ),
+      h(
+        "div",
+        { class: "guide-says", role: "status" },
+        big(spot ? (on === "G" ? spot[2] : `${on}, ${spot[2].toLowerCase()}`) : line.name),
+        p(spot ? spot[3] : line.says),
+      ),
+      h(
+        "div",
+        { class: "choices", role: "group", "aria-label": "A position or a line" },
+        [...f.spots.map(([s]) => [s, s === "G" ? "Goalie" : s]), ["2m", "2 m"], ["5m", "5 m"], ["6m", "6 m"]].map((
+          [key, text],
+        ) =>
+          h("button", {
+            class: "btn sm",
+            text,
+            "aria-pressed": String(key === on),
+            "data-k": "spot" + key,
+            onclick: pick(key),
+          })
+        ),
+      ),
+      p(f.note + " " + capKey(f.spots.map(([s]) => s), mode) + ".", "muted"),
+    );
+    if (focus) /** @type {HTMLElement | null} */ (host.querySelector(focus))?.focus({ preventScroll: true });
+  }
+  draw();
+  return host;
+}
 
-function formationCard(mode, onMode) {
-  const f = FORMATIONS[mode];
-  return h(
-    "div",
-    { class: "np-body" },
+/* ---------- the whistle ---------- */
+function whistles() {
+  let at = 0, playing = false;
+  const person = referee(SIGNALS[0].key), host = h("div", { class: "guide-page" });
+  person.root.setAttribute("role", "img");
+  const name = (words) => person.root.setAttribute("aria-label", words);
+  const turn = (i) => {
+    at = i;
+    person.show(SIGNALS[i].key);
+    sound.textContent = "";
+    name("A referee. " + (playing ? SIGNALS[i].ask.q : SIGNALS[i].hear));
+  };
+  // Two tones close together flutter like the pea in a whistle. The words are for a phone on silent, and for anyone who
+  // can't hear it.
+  const sound = h("b", { role: "status" });
+  const blow = () => {
+    const cue = signals(), { blow: whistle } = SIGNALS[at];
+    cue.open();
+    let wait = 150; // the sound needs a moment to start
+    for (const long of whistle) {
+      setTimeout(() => {
+        for (const hertz of [2650, 2694]) cue.beep(hertz, long);
+      }, wait);
+      wait += long * 700 + 120;
+    }
+    setTimeout(() => cue.close(), wait + 900);
+    sound.textContent = whistle.map((long) => long > 0.6 ? "Tweeeeeet!" : "Tweet!").join(" ");
+  };
+  const below = h("div", { class: "guide-page" });
+  const answers = (i) => {
+    const { name, ask } = SIGNALS[i], list = [...ask.wrong], right = i % 3;
+    list.splice(right, 0, name);
+    return { q: ask.q, answers: list, right, why: ask.why };
+  };
+  function draw(focus = false) {
+    const s = SIGNALS[at];
+    fill(
+      below,
+      playing
+        ? quiz(
+          SIGNALS.map((_, i) => answers(i)),
+          (right) =>
+            right === SIGNALS.length
+              ? "Perfect. Somebody get this person a whistle."
+              : right > 3
+              ? "You'd survive as a referee, for about a quarter."
+              : "The referee forgives you. Have another look, then try again.",
+          undefined,
+          turn,
+        )
+        : [
+          h(
+            "div",
+            { class: "choices", role: "group", "aria-label": "Signal" },
+            SIGNALS.map((x, i) =>
+              h("button", {
+                class: "btn sm",
+                text: x.name,
+                "aria-pressed": String(i === at),
+                "data-k": "signal" + i,
+                onclick: () => {
+                  turn(i);
+                  draw(true);
+                },
+              })
+            ),
+          ),
+          h(
+            "div",
+            { class: "panel", role: "status" },
+            big(s.name),
+            h("div", {}, p(s.hear + ".", "muted")),
+            h("div", {}, p(s.means)),
+            h("div", {}, h("b", { text: "What you do" }), p(s.you)),
+          ),
+        ],
+    );
+    if (focus) {
+      const to = below.querySelector(playing ? "h3" : `[data-k=signal${at}]`);
+      /** @type {HTMLElement} */ (to).focus({ preventScroll: true });
+    }
+  }
+  const ways = h("div", {});
+  function start(play, focus = false) {
+    playing = play;
+    fill(
+      ways,
+      choose("Learn or play", [[false, "Learn them"], [true, "Guess the call"]], playing, (to) => start(to, true)),
+    );
+    turn(0);
+    draw();
+    if (focus) /** @type {HTMLElement} */ (ways.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
+  }
+  start(false);
+  return fill(
+    host,
+    ways,
+    person.root,
     h(
       "div",
-      { class: "row np-toggle", role: "group", "aria-label": "Formation numbering" },
-      h("button", {
-        class: "btn sm",
-        text: "6-on-6",
-        "aria-pressed": String(mode === "6v6"),
-        onclick: () => onMode("6v6"),
-      }),
-      h("button", {
-        class: "btn sm",
-        text: "6-on-5 (4-2)",
-        "aria-pressed": String(mode === "6v5"),
-        onclick: () => onMode("6v5"),
-      }),
+      { class: "row guide-blow" },
+      h("button", { class: "btn", text: "Hear the whistle", onclick: blow }),
+      sound,
     ),
-    poolBase(
-      f.label + " standard US position numbers",
-      ...f.spots.map(([spot, pt]) => placedCap(spot, pt, mode)),
+    below,
+    panel(
+      big("Two more calls"),
+      h(
+        "dl",
+        { class: "np-dl" },
+        MORE_CALLS.map(([term, words]) => [h("dt", { text: term }), h("dd", { text: words })]),
+      ),
     ),
-    h("p", { class: "muted pool-key", text: capKey(f.spots.map(([spot]) => spot), mode) }),
-    h("p", { class: "muted", text: f.note }),
     h(
-      "ul",
-      { class: "plain np-list" },
-      f.spots.filter(([s]) => s !== "G").map(([spot, , name]) => h("li", {}, h("b", { text: spot + " — " }), name)),
+      "p",
+      { class: "muted" },
+      "For every signal there is, see the ",
+      out(
+        "https://assets.nfhs.org/storyblok/f/1022696/x/82e4847e4e/2026-28-nfhs-water-polo-official-signals.pdf",
+        "official chart of hand signals",
+      ),
+      " or watch the ",
+      out("https://www.youtube.com/watch?v=uVnRwsBAwTo", "CWPA referee education video"),
+      ".",
     ),
   );
 }
 
-export const GLOSSARY = [
-  [
-    "Hole set (Set)",
-    "The center forward posted right in front of the goal (spot 6 in 6-on-6), holding position with their back to the cage.",
-  ],
-  ["Hole D", "The defender guarding hole set, working to deny entry passes or steal the ball."],
-  [
-    "6-on-5 (Man-up)",
-    "A power play after a defender is excluded. Count down the 20-second exclusion and watch for re-entry after a turnover.",
-  ],
-  [
-    "Press vs. Drop / Zone",
-    "Press means guarding your player closely, 1-on-1. Drop (or zone) means backing off a perimeter player to help double-team hole set.",
-  ],
-  ["Counter", "Fast break swimming the other way right after a turnover or save."],
-  [
-    "Ordinary foul vs. Exclusion",
-    "An ordinary foul stops play briefly for a quick free pass. An exclusion (kickout) sends the defender to the re-entry corner for up to 20 seconds of play.",
-  ],
-  [
-    "Shot clock",
-    "USA Water Polo gives you 30 seconds on a new possession. Events can reset it to 20 after a corner throw or a rebound your team recovers. A defensive exclusion gives you at least 20. Shoot before the horn.",
-  ],
-  [
-    "Taking a free throw",
-    "Restart promptly. Pass, dribble, pop the ball up, or drop it onto the water from a raised hand. Sliding it hand to hand on the surface doesn't count. Put it in play before you fake a shot.",
-  ],
-  [
-    "Ball off the end line",
-    "The end line is the lane line beside the goal. A ball that bounces off it back into the pool is live, so keep playing.",
-  ],
-  [
-    "Dry pass vs. Wet pass",
-    "A dry pass goes straight to your hand in the air. A wet pass lands on the water in front of you, and you pick it up.",
-  ],
-  [
-    "Strong side / Weak side",
-    "Relative to the ball (or right-handed shooters). Calling 'weak!' points out the open side away from the ball and goalie.",
-  ],
-  ["Inside water", "Beating your defender so your body is closer to the goal than theirs."],
-  [
-    "Ball-side defense & hips up",
-    "Staying between the ball and your player with hips near the surface so you can pivot without getting turned.",
-  ],
-  [
-    "V-out & Pick (Screen)",
-    "A short drive to commit a defender before popping back out for space (V-out), or using your hips to screen a teammate's defender (pick).",
-  ],
-];
-
-export const WHISTLES = [
-  ["1 short whistle", "Ordinary foul. The player who was fouled gets a quick free pass."],
-  [
-    "2 short + 1 long whistle (cap # signal)",
-    "Exclusion (kickout). The defender swims to the re-entry corner for 20 seconds (6-on-5). " +
-    "Three personal fouls (exclusions or penalties) and you're out for the game.",
-  ],
-  [
-    "Exclusion + one-hand roll",
-    "Minor misconduct, such as taunting or shoving. A second one puts you out for the game.",
-  ],
-  ["1 long whistle + 5 fingers", "5 m penalty throw (also counts as a personal foul)."],
-  ["1 long whistle + point to center", "Goal scored (or end of a quarter)."],
-  ["Hands in a 'T'", "Timeout. The clock stops for 1 minute."],
-  ["Ball under", "Turnover if you push or hold the ball underwater while a defender is guarding you."],
-  ["Offensive foul", "Turnover for pushing off a defender with your free arm or swimming over them."],
-];
-
-export const CARDS = [
-  { short: "1. Practice", title: "What to expect at practice #1" },
-  { short: "2. 2 m box", title: "Pool lines & the 2 m box" },
-  { short: "3. Positions", title: "US position numbers" },
-  { short: "4. Glossary", title: "Glossary" },
-  { short: "5. Whistles", title: "Whistles & hand signals" },
-];
-
-export function newPlayerView() {
-  const state = { index: 0, formation: "6v6" };
-  let startX = null, startY = null;
-  const host = h("section", { class: "panel np-card", id: "new-player" });
-
-  function go(next) {
-    state.index = Math.max(0, Math.min(CARDS.length - 1, next));
-    draw();
-  }
-
-  host.addEventListener("touchstart", (e) => {
-    startX = e.touches[0]?.clientX ?? null;
-    startY = e.touches[0]?.clientY ?? null;
-  }, { passive: true });
-  host.addEventListener("touchend", (e) => {
-    if (startX === null || startY === null) return;
-    const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
-    const dy = (e.changedTouches[0]?.clientY ?? startY) - startY;
-    startX = startY = null;
-    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(state.index + (dx < 0 ? 1 : -1));
-  }, { passive: true });
-
-  function cardContent() {
-    if (state.index === 0) {
-      return h(
-        "div",
-        { class: "np-body" },
-        h("p", { text: "Welcome to SF Tsunami! You don't need to know any plays before jumping in." }),
+/* ---------- words ---------- */
+function words() {
+  /** @type {number[]} */ let left = GLOSSARY.map((_, i) => i);
+  let open = false;
+  const host = h("section", { class: "guide-page", id: "guide-words", "aria-label": "Word cards" });
+  function draw(focus = "") {
+    const card = GLOSSARY[left[0]];
+    if (!card) {
+      fill(
+        host,
         h(
-          "ul",
-          { class: "plain np-list" },
-          h(
-            "li",
-            {},
-            h("b", { text: "Getting there: " }),
-            "be in the lobby at 6:45 PM. Find the person leading practice and tell them it's your first time.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Cost: " }),
-            "$15 to drop in at a regular indoor practice, at MLK Jr. Pool or CCSF.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "USA Water Polo: " }),
-            "you need a membership or its free 14-day trial before you get in the water. Sign up for the trial at " +
-              "least two days before your first practice.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Changing: " }),
-            "use the locker room you're comfortable in. Please don't change on the pool deck.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Introductions: " }),
-            "we share names and pronouns before we get in. Sharing yours is up to you.",
-          ),
-          featureOn("board_page")
-            ? h(
-              "li",
-              {},
-              h("b", { text: "Who to look for: " }),
-              h("a", { href: "#board", text: "meet the board" }),
-              ", the volunteers who run Tsunami.",
-            )
-            : null,
-          h(
-            "li",
-            {},
-            h("b", { text: "What to bring: " }),
-            "a snug swimsuit, goggles, towel, and water. The club provides caps and balls.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Typical flow: " }),
-            "short swim warm-up, eggbeater & passing drills, then a balanced scrimmage.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "One hand on the ball: " }),
-            "field players use only one hand at a time (goalies can use two).",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Plays unlock after #1: " }),
-            "after your first practice, you can open Plays & quizzes in Training.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Never played before: " }),
-            "start with ",
-            out(
-              "https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563",
-              "CCSF's Beginning Water Polo class",
-            ),
-            ". To build swim fitness, try ",
-            out("https://www.sftsunami.org/swim", "Tsunami Swim"),
-            ", if you can already swim 200 yards in under 5 minutes.",
-          ),
+          "div",
+          { class: "home-cheer" },
+          confetti(),
+          h("h3", { text: "You speak water polo.", tabindex: -1 }),
+          p("Use it at dinner. Nobody will know what you mean, and that's half the fun."),
         ),
+        h("button", {
+          class: "btn",
+          text: "Start over",
+          onclick: () => {
+            left = GLOSSARY.map((_, i) => i);
+            open = false;
+            draw(".guide-card");
+          },
+        }),
       );
-    }
-    if (state.index === 1) {
-      return h(
-        "div",
-        { class: "np-body" },
-        boxDiagram(),
+    } else {
+      const next = (/** @type {number[]} */ rest) => () => {
+        left = rest;
+        open = false;
+        draw(rest.length ? ".guide-card" : "h3");
+      };
+      const [now, ...rest] = left;
+      fill(
+        host,
         h(
-          "ul",
-          { class: "plain np-list" },
-          h(
-            "li",
-            {},
-            h("b", { text: "6 m line: " }),
-            "after an ordinary foul outside 6 m, you can shoot directly in one continuous motion.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "5 m line: " }),
-            "penalty throws are taken from 5 m.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "2 m box (shaded): " }),
-            "it reaches 2 m past each post. Stay behind the line of the ball if you enter it without the ball, like a post player coming in for a tip-in.",
-          ),
-          h(
-            "li",
-            {},
-            h("b", { text: "Wings inside 2 m: " }),
-            "wings 1 and 5 show how you can swim inside 2 m while staying wide of the box.",
-          ),
+          "button",
+          {
+            class: "guide-card" + (open ? " open" : ""),
+            "aria-expanded": String(open),
+            onclick: () => {
+              open = !open;
+              draw(".guide-card");
+            },
+          },
+          h("b", { text: card[0] }),
+          open ? h("span", { text: card[1] }) : h("small", { text: "Tap to see what it means" }),
         ),
+        h(
+          "div",
+          { class: "guide-two guide-pair" },
+          h("button", { class: "btn", text: "Show me again", onclick: next([...rest, now]) }),
+          h("button", { class: "btn primary", text: "Got it", onclick: next(rest) }),
+        ),
+        p(left.length === 1 ? "Last card" : left.length + " cards left", "muted"),
       );
     }
-    if (state.index === 2) {
-      return formationCard(state.formation, (m) => {
-        state.formation = m;
-        draw();
-      });
-    }
-    if (state.index === 3) {
-      return h(
-        "dl",
-        { class: "np-dl" },
-        ...GLOSSARY.flatMap(([term, def]) => [h("dt", { text: term }), h("dd", { text: def })]),
-      );
-    }
-    return h(
-      "div",
-      { class: "np-body" },
-      h(
-        "dl",
-        { class: "np-dl" },
-        ...WHISTLES.flatMap(([term, def]) => [h("dt", { text: term }), h("dd", { text: def })]),
-      ),
-      h(
-        "p",
-        { class: "muted" },
-        "Want to see referee hand signals in motion? ",
-        h("a", {
-          href: "https://assets.nfhs.org/storyblok/f/1022696/x/82e4847e4e/2026-28-nfhs-water-polo-official-signals.pdf",
-          target: "_blank",
-          rel: "noopener noreferrer",
-          text: "Official water polo hand signals chart",
-        }),
-        " or ",
-        h("a", {
-          href: "https://www.youtube.com/watch?v=uVnRwsBAwTo",
-          target: "_blank",
-          rel: "noopener noreferrer",
-          text: "CWPA referee education video",
-        }),
-        " (opens in a new tab; requires a connection).",
-      ),
-    );
+    if (focus) /** @type {HTMLElement | null} */ (host.querySelector(focus))?.focus({ preventScroll: true });
   }
-
-  function draw() {
-    const card = CARDS[state.index];
-    fill(
-      host,
-      h(
-        "nav",
-        { class: "np-steps", "aria-label": "New player guide cards" },
-        CARDS.map((c, i) =>
-          h("button", {
-            class: "btn sm",
-            text: c.short,
-            "aria-current": i === state.index ? "step" : null,
-            "aria-pressed": String(i === state.index),
-            onclick: () => go(i),
-          })
-        ),
-      ),
-      h("p", { class: "eyebrow", text: "Card " + (state.index + 1) + " of " + CARDS.length }),
-      h("h2", { text: card.title }),
-      cardContent(),
-      h(
-        "div",
-        { class: "row np-nav" },
-        h("button", { class: "btn", text: "Back", disabled: state.index === 0, onclick: () => go(state.index - 1) }),
-        state.index < CARDS.length - 1
-          ? h("button", { class: "btn primary", text: "Next", onclick: () => go(state.index + 1) })
-          : h("a", { class: "btn primary", href: "#practices", text: "Back to practices" }),
-      ),
-    );
-  }
-
   draw();
   return [
-    h("a", { href: "#training", class: "link", text: "← Training" }),
-    h("h2", { class: "page-title", text: "New player guide" }),
     host,
+    panel(
+      h(
+        "details",
+        { class: "fold" },
+        h("summary", { text: "All the words in a list" }),
+        h(
+          "dl",
+          { class: "np-dl" },
+          GLOSSARY.map(([term, means]) => [h("dt", { text: term }), h("dd", { text: means })]),
+        ),
+      ),
+    ),
   ];
 }
+
+/* ---------- what people wonder ---------- */
+/** @type {[string, string, (string[] | null)?][]} */
+const WONDER = [
+  ["Do I have to be LGBTQ+?", "Tsunami is an LGBTQ+ team first, and allies are welcome."],
+  ["Which locker room do I use?", "The one you're comfortable in."],
+  [
+    "What name will people call me?",
+    "The one you go by. Put it in your account, with your pronouns if you'd like teammates to see them.",
+    ["#account", "Open your account"],
+  ],
+  ["What if I get tired?", "Hold the wall or sit one out whenever you like. Everyone does."],
+  [
+    "What if I'm the worst one there?",
+    "Somebody has to be, and next month it'll be somebody else. We were all new once.",
+  ],
+  [
+    "What if I foul someone?",
+    "You will, probably in the first minute. The whistle blows, they pass the ball, and everyone swims on.",
+  ],
+  ["Will anyone talk to me?", "Yes. Good luck getting us to stop."],
+];
+const wonder = () => [
+  panel(
+    WONDER.map(([ask, answer, to], i) =>
+      h(
+        "details",
+        { class: "fold", open: !i },
+        h("summary", { text: ask }),
+        h("div", { class: "fold-body" }, p(answer), to ? h("a", { class: "link", href: to[0], text: to[1] }) : null),
+      )
+    ),
+  ),
+  featureOn("incident_reporting")
+    ? h(
+      "p",
+      {},
+      "If something happens that isn't okay, ",
+      h("a", { href: "#safety", text: "Safety and conduct" }),
+      " says who to tell.",
+    )
+    : null,
+  h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
+];
+
+/* ---------- the guide ---------- */
+const cover = () => [
+  h("h2", { class: "page-title", text: "New player guide" }),
+  p("Everyone on this team had a first practice. You don't have to be good yet.", "guide-lead"),
+  welcome().root,
+  h(
+    "section",
+    { class: "home-cheer guide-one" },
+    h("small", { text: "If you only read one thing" }),
+    h("h3", { text: "Be in the lobby at 6:45 PM and say it's your first time." }),
+    p("Someone will take it from there."),
+  ),
+];
+
+/** @type {import("./guide-parts.js").Chapter[]} */
+const CHAPTERS = [
+  {
+    id: "bring",
+    title: "What to bring",
+    line: "A list to check off, what it costs, and where to start",
+    words: BAG.map(({ name, line }) => [name, line]),
+    draw: () => [packing()],
+  },
+  {
+    id: "night",
+    title: "How the night goes",
+    line: "From the lobby to the end of practice",
+    words: NIGHT,
+    draw: night,
+  },
+  {
+    id: "lost",
+    title: "When you're lost in the scrimmage",
+    line: "Three things that always help",
+    words: [LOST.map(({ title, say }) => [title, say]), LOST_CALLS],
+    draw: lost,
+  },
+  {
+    id: "pool",
+    title: "The pool",
+    line: "Tap a position or a line to see what it's for",
+    words: [LINES, FORMATIONS],
+    draw: () => [pool()],
+  },
+  {
+    id: "whistles",
+    title: "Whistles",
+    line: "Watch the referee and guess the call",
+    words: [SIGNALS, MORE_CALLS],
+    draw: () => [whistles()],
+  },
+  {
+    id: "words",
+    title: "Words you'll hear",
+    line: "Eighteen cards to flip",
+    words: GLOSSARY,
+    draw: words,
+  },
+  {
+    id: "wonder",
+    title: "Things people wonder",
+    line: "Locker rooms, getting tired, and who's welcome",
+    words: WONDER,
+    draw: wonder,
+  },
+];
+
+/** @param {{ open: string, mark?: import("./coach-reads.js").Mark, act?: any }} options */
+export const view = ({ open, mark }) =>
+  guide({
+    id: "new-player",
+    name: "New player guide",
+    cover,
+    chapters: CHAPTERS,
+    open,
+    mark,
+    more: [{ title: "Game lessons", line: "Next: watch a play move and make the call", href: "#lessons" }],
+  });
