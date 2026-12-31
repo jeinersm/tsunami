@@ -74,7 +74,7 @@ const imports = {
   ],
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
-  "coach-club.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
+  "coach-club.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-radar.js": ["supabase-client.js", "view-helpers.js"],
   "coach-features.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-cohorts.js": ["problems.js", "supabase-client.js", "view-helpers.js"],

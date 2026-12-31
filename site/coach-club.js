@@ -2,6 +2,7 @@
 // Coach tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
 // club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
 // (20261229020000_club_records.sql, 20270104030000_voting_lists.sql, 20270106170000_meeting_sign_in.sql).
+import { copyText } from "./app-state.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, F, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
@@ -42,8 +43,8 @@ const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 export function createCoachClub({ act, ask, modal, render }) {
   let show = "can";
   // The sheet that is open: the id of its saved list, whether it is on votes or on who came, whether it shows the
-  // marked names, and the search.
-  let sheet = null, votes = false, marked = false, find = "";
+  // marked names, and the search. record: the page for the minutes is open in its place.
+  let sheet = null, votes = false, marked = false, find = "", record = false;
 
   function register({ members, as_of }) {
     downloadCsv(
@@ -269,6 +270,7 @@ export function createCoachClub({ act, ask, modal, render }) {
                 "aria-label": "Sign-in and votes for " + title,
                 onclick: () => {
                   sheet = l.id;
+                  record = false;
                   votes = today > l.held_on;
                   marked = false;
                   find = "";
@@ -395,6 +397,15 @@ export function createCoachClub({ act, ask, modal, render }) {
             document.getElementById("voting")?.scrollIntoView();
           },
         }),
+        early ? null : h("button", {
+          class: "btn sm",
+          text: "Meeting record",
+          onclick: () => {
+            record = true;
+            render();
+            scrollTo(0, 0);
+          },
+        }),
       ),
       h("h2", { text: title }),
       explain(
@@ -476,6 +487,102 @@ export function createCoachClub({ act, ask, modal, render }) {
       ),
       names,
     );
+  }
+
+  // One page for the minutes, to print or paste: the date, who could vote, turnout, votes and quorum. It has no names
+  // (the download of the list does), and no results, because the app never learns them.
+  /** @returns {[string, [string, string][]][]} */
+  function recordParts(l) {
+    const here = l.members.filter((m) => m.attendance), voters = here.filter((m) => m.can_vote);
+    const proxies = voters.filter((m) => m.attendance === "proxy").length, others = here.length - voters.length;
+    const share = (n) => n + " of " + l.voters + (l.voters ? " (" + Math.round(n / l.voters * 100) + "%)" : "");
+    const quorum = (n) => l.voters && n >= l.quorum ? "Yes" : "No";
+    const last = l.members.map((m) => m.voted_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+    return [
+      ["Who could vote", [
+        ["Voting members", String(l.voters)],
+        ["Needed for a quorum", l.quorum + " (" + l.quorum_pct + "%)"],
+      ]],
+      ["The meeting", [
+        ["Voters in person", String(voters.length - proxies)],
+        ["Voters by proxy", String(proxies)],
+        ["Total toward the quorum", share(voters.length)],
+        ["The meeting had a quorum", quorum(voters.length)],
+        ...(others ? /** @type {[string, string][]} */ ([["People there who can't vote", String(others)]]) : []),
+      ]],
+      ["The online vote", [
+        ["Members who voted", share(l.voted)],
+        ["The vote had a quorum", quorum(l.voted)],
+        ...(last ? /** @type {[string, string][]} */ ([["Last vote marked", shortDate(last)]]) : []),
+      ]],
+    ];
+  }
+
+  function meetingRecord(l, today) {
+    const title = "SF Tsunami, " + l.meeting + ", " + day(l.held_on), parts = recordParts(l);
+    const notes = [
+      rulesText(l),
+      "The list of voting members was saved on " + shortDate(l.saved_at) +
+      (l.saved_early ? ", before the day of the meeting." : "."),
+      l.note && "Note: " + l.note,
+      "These are the figures on " + day(today) + ".",
+    ].filter(Boolean);
+    const asText = () =>
+      [title, ...parts.flatMap(([name, rows]) => ["", name, ...rows.map((x) => x.join(": "))]), "", ...notes].join(
+        "\n",
+      );
+    return [
+      h(
+        "section",
+        { class: "panel" },
+        h(
+          "div",
+          { class: "row" },
+          h("button", {
+            class: "btn sm ghost",
+            text: "← Sign-in and votes",
+            onclick: () => {
+              record = false;
+              render();
+              scrollTo(0, 0);
+            },
+          }),
+        ),
+        h("h2", { text: "Meeting record" }),
+        h("p", { class: "sub", text: "Turnout, votes and quorum on one page for the minutes." }),
+        h("p", {
+          class: "muted",
+          text:
+            "Wait until voting closes and every vote is marked. Then add the results to the minutes yourself, because the app doesn't have them.",
+        }),
+      ),
+      h(
+        "section",
+        { class: "panel print-page", id: "meeting-record" },
+        h("h2", { text: title }),
+        parts.map(([name, rows]) => [
+          h("h3", { text: name }),
+          h(
+            "div",
+            { class: "kvs" },
+            rows.map(([label, value]) =>
+              h("div", { class: "kv" }, h("span", { text: label }), h("b", { text: value }))
+            ),
+          ),
+        ]),
+        notes.map((text) => h("p", { class: "muted", text })),
+        h(
+          "div",
+          { class: "row end no-print" },
+          h("button", {
+            class: "btn",
+            text: "Copy as text",
+            onclick: () => copyText(asText(), "Copied. Paste it into the minutes."),
+          }),
+          h("button", { class: "btn primary", text: "Print or save as PDF", onclick: () => window.print() }),
+        ),
+      ),
+    ];
   }
 
   function votingPanel(v, lists) {
@@ -701,7 +808,7 @@ export function createCoachClub({ act, ask, modal, render }) {
         return [h("div", { class: "empty", text: "Club records are off. Turn them on in Setup, under Features." })];
       }
       const open = sheet && lists.find((l) => l.id === sheet);
-      if (open) return [meetingSheet(open, voting.as_of)];
+      if (open) return record ? meetingRecord(open, voting.as_of) : [meetingSheet(open, voting.as_of)];
       return [
         deadlines ? deadlinesPanel(deadlines, staff) : null,
         voting ? votingPanel(voting, lists) : null,

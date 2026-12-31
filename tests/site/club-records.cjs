@@ -168,6 +168,7 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
     /This list was saved on .* save the list again that day/.test(await door.innerText()) &&
       await door.getByText("Sign-in opens on the day of the meeting.").isVisible() &&
       !(await door.getByRole("button", { name: /^Sign in:/ }).count()) &&
+      !(await door.getByRole("button", { name: "Meeting record" }).count()) &&
       await door.getByRole("button", { name: "By proxy: Alex Park" }).isVisible() && !(await deadlines.isVisible()),
     "meeting sheet: before the day, only proxies can be added, and it says to save the list again",
   );
@@ -231,6 +232,32 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
     /1 of 2 voters voted/.test(await door.innerText()),
     "meeting votes: votes count toward their own quorum, and one can be unmarked",
   );
+  // The page for the minutes.
+  await tap("Meeting record");
+  const record = t.p.locator("#meeting-record"), minutes = (await record.innerText()).replace(/\s+/g, " ");
+  ok(
+    /SF Tsunami, Annual meeting, Feb 28, 2027/.test(minutes) && /Voters in person 2 Voters by proxy 0/.test(minutes) &&
+      /Total toward the quorum 2 of 2 \(100%\) The meeting had a quorum Yes/.test(minutes) &&
+      /Members who voted 1 of 2 \(50%\) The vote had a quorum No Last vote marked Feb 28/.test(minutes) &&
+      !/Alex|Blair/.test(minutes),
+    "meeting record: turnout, votes and quorum, with no names: " + minutes,
+  );
+  await record.getByRole("button", { name: "Copy as text" }).click();
+  await t.p.getByText("Copied. Paste it into the minutes.").waitFor();
+  ok(
+    /\nThe online vote\nMembers who voted: 1 of 2 \(50%\)\nThe vote had a quorum: No\n/.test(
+      await t.p.evaluate(() => navigator.clipboard.readText()),
+    ),
+    "meeting record: copies as text for the minutes",
+  );
+  await t.p.emulateMedia({ media: "print" });
+  ok(
+    await record.isVisible() && !(await t.p.getByRole("heading", { name: "Meeting record" }).isVisible()) &&
+      !(await record.getByRole("button", { name: "Copy as text" }).isVisible()),
+    "meeting record: prints the page alone",
+  );
+  await t.p.emulateMedia({ media: null });
+  await t.p.getByRole("button", { name: "← Sign-in and votes" }).click();
   await tap("← Club records");
   const [signedFile] = await Promise.all([
     t.p.waitForEvent("download"),
