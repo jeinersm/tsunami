@@ -50,7 +50,6 @@ import {
   rowCard,
   shownHints,
 } from "./practice-card.js?v=__BUILD__";
-import { ifNew } from "./sign-in-view.js?v=__BUILD__";
 import { dismissClubAlert } from "./staff-view.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { F, getAppCtx, h, ms, pacificDate, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
@@ -420,7 +419,9 @@ const practicesTop = (fresh) =>
     fresh ? h("p", { text: "Welcome to Tsunami. We're an LGBTQ+ water polo team, and we're glad you're here." }) : null,
   );
 
-export function practicesView() {
+// ifNew draws the "If you're new" cards (sign-in-view.js). It comes from app.js, because that file loads this one.
+/** @param {(faces?: any) => any[]} ifNew */
+export function practicesView(ifNew) {
   shownHints.clear();
   // Players see a canceled practice only if they had a spot in it: until it would have ended, or their refund arrives.
   const practices = isStaff() ? S.practices : S.practices.filter((p) => {
