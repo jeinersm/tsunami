@@ -86,6 +86,7 @@ export const S = {
   profiles: {},
   nextClubEvent: null,
   intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
+  toConfirm: null, // practices where someone who didn't check in may have come (staff_attendance_to_confirm)
   splish: null, // the team event with "Splish" in its name
   seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)
