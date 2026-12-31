@@ -184,6 +184,11 @@ Migration from TeamUp
   on saved voting lists (who could vote and the counts stay) and for Stripe's later receipts and invoices
   (`sync-customer`). The TeamUp and USA Water Polo imports keep what those
   services have, and emails already sent stay as they were.
+- **Calendar link** (`calendar_links`): one private address per player that a calendar app adds once and then checks by
+  itself. It lists the practices, sessions, events and bootcamps they have a spot in, the tournaments whose roster they
+  are on (all day), and the club events they said yes to or took a shift at, up to a year back. What is canceled leaves
+  it, and waitlists and unpaid practice spots aren't in it. The player can replace the link, turn it off, or have it
+  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
@@ -272,6 +277,12 @@ Migration from TeamUp
   `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps who
   could vote, the counts and the rules of that day, without addresses. A new name replaces the old one there, and a
   closed account's name becomes "Closed account". The vote itself happens outside the app.
+- Meeting sheet (20270106170000): on a saved voting list, an admin marks who came and whose vote is in. The club has no
+  in-person voting. Members vote online outside the app, and voting stays open for a while after the meeting (James, Dec
+  30). So there are two counts against the same quorum: voters at the meeting or by proxy (bylaws 3.6), and votes in (as
+  Corporations Code 5513 counts ballots). Sign-in opens on the day of the meeting, Pacific time; proxies and votes can be
+  marked at any time. Who can vote is settled on that day (bylaws 3.8), so a list saved again with the same name and date
+  keeps the marks, except a proxy or vote from someone who can no longer vote. How anyone voted is never recorded.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact

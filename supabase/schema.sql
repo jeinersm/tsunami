@@ -1594,6 +1594,39 @@ CREATE FUNCTION public.bootcamp_scheduled() RETURNS boolean
 $$;
 
 --
+-- Name: calendar_feed(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.calendar_feed(p_token text) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('neutral', l.neutral, 'practices', coalesce((
+    select jsonb_agg(jsonb_build_object('signup_id', s.id, 'practice_id', p.id, 'role', s.role, 'kind', p.kind,
+        'name', p.name, 'title', p.title, 'address', p.address, 'starts_at', p.starts_at, 'ends_at', p.ends_at,
+        'has_goalies', p.goalie_cap <> 0, 'changed_at', coalesce(p.updated_at, p.created_at))
+      order by p.starts_at, p.id)
+    from public.signups s join public.practices p on p.id = s.practice_id
+    where s.user_id = l.user_id and s.status = 'confirmed' and not p.cancelled
+      and p.starts_at > now() - interval '1 year'), '[]'::jsonb),
+    'tournaments', coalesce((
+    select jsonb_agg(jsonb_build_object('id', t.id, 'role', tp.role, 'name', t.name, 'pool_name', t.pool_name,
+        'starts_on', t.starts_on, 'ends_on', t.ends_on) order by t.starts_on, t.id)
+    from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
+    where tp.user_id = l.user_id and tp.status = 'spot'
+      and t.ends_on > public.pacific_today() - interval '1 year'), '[]'::jsonb),
+    'events', coalesce((
+    select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'place', e.place, 'starts_at', e.starts_at,
+        'ends_at', e.ends_at) order by e.starts_at, e.id)
+    from public.club_events e
+    where public.feature_enabled('club_events') and e.cancelled_at is null and e.starts_at > now() - interval '1 year'
+      and (exists (select 1 from public.event_rsvps r where r.event_id = e.id and r.user_id = l.user_id)
+        or exists (select 1 from public.event_shift_people w join public.event_shifts s on s.id = w.shift_id
+          where s.event_id = e.id and w.user_id = l.user_id))), '[]'::jsonb))
+  from public.calendar_links l where l.token = p_token
+$$;
+
+--
 -- Name: can_join_new_players(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4394,6 +4427,27 @@ $$;
 COMMENT ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean) IS 'Admin-only: record that a player paid for a tournament outside the app, or undo it. No card is charged.';
 
 --
+-- Name: coach_mark_voted(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_mark_voted(p_member uuid, p_voted boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare who public.voting_list_members;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('voting_standing', 'Voting members');
+  select * into who from public.voting_list_members where id = p_member for update;
+  if not found then raise exception 'That voting list was removed. Reload the page.'; end if;
+  if p_voted and not who.can_vote then raise exception '% can''t vote at this meeting.', who.name; end if;
+  update public.voting_list_members set voted_at = case when p_voted then coalesce(voted_at, now()) end
+    where id = who.id;
+  return public.voting_list_counts(who.list_id);
+end;
+$$;
+
+--
 -- Name: coach_member_credits(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6518,7 +6572,7 @@ CREATE FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_
     AS $$
 declare
   v jsonb := public.coach_voting_members(); saved uuid; meeting_name text := btrim(coalesce(p_meeting, ''));
-  meeting_note text := btrim(coalesce(p_note, ''));
+  meeting_note text := btrim(coalesce(p_note, '')); previous uuid;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if meeting_name = '' then raise exception 'Enter the name of the meeting.'; end if;
@@ -6528,15 +6582,23 @@ begin
   if p_held_on < (v ->> 'as_of')::date then
     raise exception 'The meeting can''t be in the past. The list shows who can vote today.';
   end if;
+  select l.id into previous from public.voting_lists l
+    where l.held_on = p_held_on and lower(l.meeting) = lower(meeting_name) order by l.saved_at desc limit 1;
   insert into public.voting_lists (meeting, held_on, note, voters, quorum, quorum_pct, rules, saved_by)
     values (meeting_name, p_held_on, meeting_note, (v ->> 'voters')::int, (v ->> 'quorum')::int,
       (v ->> 'quorum_pct')::int, v -> 'rules', auth.uid())
     returning id into saved;
-  insert into public.voting_list_members (list_id, user_id, place, name, membership, paused, can_vote, missing)
+  insert into public.voting_list_members (list_id, user_id, place, name, membership, paused, can_vote, missing,
+      attendance, signed_in_at, voted_at)
     select saved, (m.value ->> 'id')::uuid, m.ordinality, m.value ->> 'name', m.value ->> 'membership',
       (m.value ->> 'paused')::boolean, (m.value ->> 'can_vote')::boolean,
-      array(select jsonb_array_elements_text(m.value -> 'missing'))
-    from jsonb_array_elements(v -> 'members') with ordinality m;
+      array(select jsonb_array_elements_text(m.value -> 'missing')),
+      case when keep.at_meeting then was.attendance end, case when keep.at_meeting then was.signed_in_at end,
+      case when keep.can_vote then was.voted_at end
+    from jsonb_array_elements(v -> 'members') with ordinality m
+    left join public.voting_list_members was on was.list_id = previous and was.user_id = (m.value ->> 'id')::uuid
+    cross join lateral (select (m.value ->> 'can_vote')::boolean as can_vote,
+      (m.value ->> 'can_vote')::boolean or was.attendance = 'in_person' as at_meeting) keep;
   perform public.log_action(auth.uid(), 'voting_list', null, null,
     'Saved the voting list for ' || meeting_name || ' (' || (v ->> 'voters') || ' can vote)');
   return saved;
@@ -7250,6 +7312,41 @@ $_$;
 --
 
 COMMENT ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) IS 'Coach-only: sort players with a spot into teams. Players see teams once they are published.';
+
+--
+-- Name: coach_sign_in_voter(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_sign_in_voter(p_member uuid, p_how text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare who public.voting_list_members; meeting_day date;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('voting_standing', 'Voting members');
+  if p_how is not null and p_how not in ('in_person', 'proxy') then
+    raise exception 'Choose in person or by proxy.';
+  end if;
+  select * into who from public.voting_list_members where id = p_member for update;
+  if not found then raise exception 'That voting list was removed. Reload the page.'; end if;
+  select held_on into meeting_day from public.voting_lists where id = who.list_id;
+  if p_how = 'in_person' and (now() at time zone 'America/Los_Angeles')::date < meeting_day then
+    raise exception 'People can sign in on the day of the meeting, %.', to_char(meeting_day, 'FMMonth FMDD');
+  end if;
+  if p_how = 'proxy' and not who.can_vote then
+    raise exception '% can''t vote at this meeting, so a proxy doesn''t count.', who.name;
+  end if;
+  if p_how = 'proxy' and who.attendance = 'in_person' then
+    raise exception '% already signed in. Undo that first.', who.name;
+  end if;
+  if who.attendance is distinct from p_how then
+    update public.voting_list_members
+      set attendance = p_how, signed_in_at = case when p_how is not null then now() end where id = who.id;
+  end if;
+  return public.voting_list_counts(who.list_id);
+end;
+$$;
 
 --
 -- Name: coach_spots_held(uuid, date); Type: FUNCTION; Schema: public; Owner: -
@@ -8593,12 +8690,15 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   perform public.require_feature('voting_standing', 'Voting members');
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', l.id, 'meeting', l.meeting, 'held_on', l.held_on, 'note', l.note,
-      'voters', l.voters, 'quorum', l.quorum, 'quorum_pct', l.quorum_pct, 'rules', l.rules, 'saved_at', l.saved_at,
+    select jsonb_agg(public.voting_list_counts(l.id) || jsonb_build_object('id', l.id,
+      'meeting', l.meeting, 'held_on', l.held_on, 'note', l.note,
+      'voters', l.voters, 'quorum_pct', l.quorum_pct, 'rules', l.rules, 'saved_at', l.saved_at,
       'saved_by', coalesce(public.person_name(l.saved_by), ''),
+      'saved_early', (l.saved_at at time zone 'America/Los_Angeles')::date < l.held_on,
       'notice_by', l.held_on - (l.rules ->> 'notice_days')::int,
-      'members', coalesce((select jsonb_agg(jsonb_build_object('name', v.name, 'membership', v.membership,
-          'paused', v.paused, 'can_vote', v.can_vote, 'missing', to_jsonb(v.missing)) order by v.place)
+      'members', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'name', v.name, 'membership', v.membership,
+          'paused', v.paused, 'can_vote', v.can_vote, 'missing', to_jsonb(v.missing), 'attendance', v.attendance,
+          'signed_in_at', v.signed_in_at, 'voted_at', v.voted_at) order by v.place)
         from public.voting_list_members v where v.list_id = l.id), '[]'::jsonb))
       order by l.held_on desc, l.saved_at desc)
     from public.voting_lists l), '[]'::jsonb);
@@ -9975,6 +10075,20 @@ end;
 $$;
 
 --
+-- Name: forget_closed_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_calendar_link() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.calendar_links where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_cap_numbers(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10954,6 +11068,23 @@ end;
 $$;
 
 --
+-- Name: make_my_calendar_link(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.make_my_calendar_link(p_neutral boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare key text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  insert into public.calendar_links (user_id, token, neutral) values (auth.uid(), key, coalesce(p_neutral, false))
+    on conflict (user_id) do update set token = excluded.token, neutral = excluded.neutral, created_at = now();
+  return public.my_calendar_link();
+end;
+$$;
+
+--
 -- Name: member_covers(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11243,6 +11374,18 @@ end;
 $$;
 
 --
+-- Name: my_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_calendar_link() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('token', l.token, 'neutral', l.neutral)
+  from public.calendar_links l where l.user_id = auth.uid()
+$$;
+
+--
 -- Name: my_cancellation_quote(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11290,7 +11433,8 @@ CREATE FUNCTION public.my_club_records() RETURNS jsonb
     union all
     select 'Voting list' as title, l.held_on::timestamptz as at, jsonb_build_object(
       'record', 'Voting list', 'meeting', l.meeting, 'held_on', l.held_on,
-      'can_vote', v.can_vote, 'missing', to_jsonb(v.missing)) as record
+      'can_vote', v.can_vote, 'missing', to_jsonb(v.missing), 'attendance', v.attendance, 'signed_in_at', v.signed_in_at,
+      'voted_at', v.voted_at) as record
     from public.voting_list_members v join public.voting_lists l on l.id = v.list_id where v.user_id = auth.uid()
     union all
     select i.title, i.due_on::timestamptz as at,
@@ -11432,6 +11576,8 @@ begin
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
     'club_records', public.my_club_records(),
+    'calendar_link', (select jsonb_build_object('made_at', l.created_at, 'titled_pool', l.neutral)
+      from public.calendar_links l where l.user_id = me),
     'usa_water_polo', jsonb_build_object(
       'status', (select p.usaw_status from public.profiles p where p.id = me),
       'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = me),
@@ -14363,6 +14509,17 @@ end;
 $$;
 
 --
+-- Name: remove_my_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_my_calendar_link() RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  delete from public.calendar_links where user_id = auth.uid()
+$$;
+
+--
 -- Name: remove_my_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15602,6 +15759,17 @@ begin
   update public.profiles set abc_cert_expires = p_expires where id = auth.uid() and closed_at is null;
   if not found then raise exception 'Sign in to save this.'; end if;
 end;
+$$;
+
+--
+-- Name: set_my_calendar_link_neutral(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_calendar_link_neutral(p_on boolean) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.calendar_links set neutral = coalesce(p_on, false) where user_id = auth.uid()
 $$;
 
 --
@@ -18090,6 +18258,21 @@ end;
 $$;
 
 --
+-- Name: voting_list_counts(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.voting_list_counts(p_list uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('quorum', l.quorum,
+    'here', (select count(*) from public.voting_list_members v
+      where v.list_id = l.id and v.can_vote and v.attendance is not null),
+    'voted', (select count(*) from public.voting_list_members v where v.list_id = l.id and v.voted_at is not null))
+  from public.voting_lists l where l.id = p_list;
+$$;
+
+--
 -- Name: withdraw_new_player_invite(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -20065,6 +20248,30 @@ CREATE TABLE public.booking_checkout_reservations (
 );
 
 --
+-- Name: calendar_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_links (
+    user_id uuid NOT NULL,
+    token text NOT NULL,
+    neutral boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT calendar_links_token_check CHECK ((token ~ '^[0-9a-f]{64}$'::text))
+);
+
+--
+-- Name: TABLE calendar_links; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.calendar_links IS 'Each player''s private calendar link. Read it only through my_calendar_link() and, for the link, calendar_feed().';
+
+--
+-- Name: COLUMN calendar_links.neutral; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.calendar_links.neutral IS 'Whether entries are titled Pool or Plans and leave out the team''s name and the app''s address.';
+
+--
 -- Name: carried_terms; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -21955,7 +22162,13 @@ CREATE TABLE public.voting_list_members (
     membership text NOT NULL,
     paused boolean NOT NULL,
     can_vote boolean NOT NULL,
-    missing text[] DEFAULT '{}'::text[] NOT NULL
+    missing text[] DEFAULT '{}'::text[] NOT NULL,
+    attendance text,
+    signed_in_at timestamp with time zone,
+    voted_at timestamp with time zone,
+    CONSTRAINT voting_list_members_attendance_check CHECK ((attendance = ANY (ARRAY['in_person'::text, 'proxy'::text]))),
+    CONSTRAINT voting_list_members_signed_in_check CHECK (((attendance IS NULL) = (signed_in_at IS NULL))),
+    CONSTRAINT voting_list_members_voter_check CHECK ((can_vote OR ((attendance IS DISTINCT FROM 'proxy'::text) AND (voted_at IS NULL))))
 );
 
 --
@@ -21963,6 +22176,18 @@ CREATE TABLE public.voting_list_members (
 --
 
 COMMENT ON TABLE public.voting_list_members IS 'One row for each member on a saved voting list. A closed account loses its name here, and the counts stay.';
+
+--
+-- Name: COLUMN voting_list_members.attendance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.voting_list_members.attendance IS 'How this person was at the meeting: in_person or proxy. Empty until an admin signs them in.';
+
+--
+-- Name: COLUMN voting_list_members.voted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.voting_list_members.voted_at IS 'When an admin marked this person''s vote as in. Never how they voted.';
 
 --
 -- Name: voting_lists; Type: TABLE; Schema: public; Owner: -
@@ -22411,6 +22636,20 @@ ALTER TABLE ONLY public.board_summary_notes
 
 ALTER TABLE ONLY public.booking_checkout_reservations
     ADD CONSTRAINT booking_checkout_reservations_pkey PRIMARY KEY (kind, booking_id);
+
+--
+-- Name: calendar_links calendar_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: calendar_links calendar_links_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_token_key UNIQUE (token);
 
 --
 -- Name: carried_terms carried_terms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -24221,6 +24460,12 @@ CREATE TRIGGER forget_closed_after_practice AFTER UPDATE OF closed_at ON public.
 CREATE TRIGGER forget_closed_award_notes AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_award_notes();
 
 --
+-- Name: profiles forget_closed_calendar_link; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_calendar_link AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_calendar_link();
+
+--
 -- Name: profiles forget_closed_check_ins; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -24860,6 +25105,13 @@ ALTER TABLE ONLY public.board_summary_notes
 
 ALTER TABLE ONLY public.booking_checkout_reservations
     ADD CONSTRAINT booking_checkout_reservations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: calendar_links calendar_links_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: carried_terms carried_terms_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -25897,6 +26149,12 @@ ALTER TABLE public.board_summary_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.booking_checkout_reservations ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: calendar_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.calendar_links ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: carried_terms; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -26923,6 +27181,13 @@ REVOKE ALL ON FUNCTION public.bootcamp_scheduled() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.bootcamp_scheduled() TO service_role;
 
 --
+-- Name: FUNCTION calendar_feed(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.calendar_feed(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.calendar_feed(p_token text) TO service_role;
+
+--
 -- Name: FUNCTION can_join_new_players(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27776,6 +28041,14 @@ GRANT ALL ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_use
 GRANT ALL ON FUNCTION public.coach_mark_tournament_paid(p_tournament uuid, p_user uuid, p_paid boolean) TO authenticated;
 
 --
+-- Name: FUNCTION coach_mark_voted(p_member uuid, p_voted boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_mark_voted(p_member uuid, p_voted boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_mark_voted(p_member uuid, p_voted boolean) TO service_role;
+GRANT ALL ON FUNCTION public.coach_mark_voted(p_member uuid, p_voted boolean) TO authenticated;
+
+--
 -- Name: FUNCTION coach_member_credits(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -28401,6 +28674,14 @@ GRANT ALL ON FUNCTION public.coach_set_tournament_share(p_tournament uuid, p_sha
 REVOKE ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) TO service_role;
 GRANT ALL ON FUNCTION public.coach_set_tournament_teams(p_tournament uuid, p_teams jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION coach_sign_in_voter(p_member uuid, p_how text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_sign_in_voter(p_member uuid, p_how text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_sign_in_voter(p_member uuid, p_how text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_sign_in_voter(p_member uuid, p_how text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_spots_held(p_user uuid, p_until date); Type: ACL; Schema: public; Owner: -
@@ -29132,6 +29413,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_booking_checkouts() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_booking_checkouts() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_calendar_link() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_cap_numbers(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29536,6 +29824,14 @@ REVOKE ALL ON FUNCTION public.log_waitlist_settings() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_waitlist_settings() TO service_role;
 
 --
+-- Name: FUNCTION make_my_calendar_link(p_neutral boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) TO service_role;
+GRANT ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) TO authenticated;
+
+--
 -- Name: FUNCTION member_covers(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29620,6 +29916,14 @@ GRANT ALL ON FUNCTION public.my_account_closing() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_account_credit() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_account_credit() TO service_role;
 GRANT ALL ON FUNCTION public.my_account_credit() TO authenticated;
+
+--
+-- Name: FUNCTION my_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_calendar_link() TO service_role;
+GRANT ALL ON FUNCTION public.my_calendar_link() TO authenticated;
 
 --
 -- Name: FUNCTION my_cancellation_quote(p_signup uuid); Type: ACL; Schema: public; Owner: -
@@ -30585,6 +30889,14 @@ GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO service_role;
 GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO authenticated;
 
 --
+-- Name: FUNCTION remove_my_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.remove_my_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_my_calendar_link() TO service_role;
+GRANT ALL ON FUNCTION public.remove_my_calendar_link() TO authenticated;
+
+--
 -- Name: FUNCTION remove_my_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30874,6 +31186,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_calendar_link_neutral(p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_discount_code(p_code text); Type: ACL; Schema: public; Owner: -
@@ -31584,6 +31904,13 @@ GRANT ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) TO se
 GRANT ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) TO authenticated;
 
 --
+-- Name: FUNCTION voting_list_counts(p_list uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.voting_list_counts(p_list uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.voting_list_counts(p_list uuid) TO service_role;
+
+--
 -- Name: FUNCTION withdraw_new_player_invite(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31985,6 +32312,12 @@ GRANT ALL ON TABLE public.board_summary_notes TO service_role;
 --
 
 GRANT ALL ON TABLE public.booking_checkout_reservations TO service_role;
+
+--
+-- Name: TABLE calendar_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.calendar_links TO service_role;
 
 --
 -- Name: TABLE carried_terms; Type: ACL; Schema: public; Owner: -
