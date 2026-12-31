@@ -176,9 +176,14 @@ async function testSearch({ browser, base }) {
     await look(t, typed);
     await results(t).filter({ has: t.p.getByText(title, { exact: true }) }).first().click();
     await arrived(t).waitFor();
+    // The page opens, then scrolls to what was found.
+    const inView = await t.p.waitForFunction(
+      (el) => el.getBoundingClientRect().top < innerHeight && !!el.offsetParent,
+      await arrived(t).elementHandle(),
+      { timeout: 5000 },
+    ).then(() => true, () => false);
     ok(
-      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) &&
-        await arrived(t).evaluate((el) => el.getBoundingClientRect().top < innerHeight && !!el.offsetParent),
+      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) && inView,
       "search: “" + typed + "” opens " + page + " at " + title,
     );
     await t.p.goBack();
