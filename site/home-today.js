@@ -93,7 +93,7 @@ export function pickToday(now, saved, { pool = {}, program = false } = {}) {
   if (planned) return cls(planned.id, "From your ski plan.");
   if (days <= PLAN_DAYS) return cls("apres", "A rest day in your ski plan. Stretch if you feel like it.", more);
 
-  const pick = classForToday(now, saved.log);
+  const pick = classForToday(now, saved.log, saved.goalie);
   if (pick.tired) return cls(pick.id, "You worked hard yesterday, so here's an easier one.");
   // The day after practice: exercises for the shoulders one time, and a stretch for them the next.
   if (pool.yesterday) {

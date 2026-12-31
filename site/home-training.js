@@ -74,7 +74,8 @@ const fold = (title, small, body, props = {}) =>
 
 /** @param {{ offline?: boolean, who?: string, open?: string, mark?: import("./coach-reads.js").Mark,
  *   month?: { month: string, focus: string, skills: string[] } | null }} [options] who is the person signed in. open is
- * what a link asks for: "classes", a class, or a session such as "2-b" (week 2, the second session). */
+ * what a link asks for: "classes", a class, a session such as "2-b" (week 2, the second session), or "trans" for the
+ * section for trans and nonbinary players. */
 export function homeTrainingView({ offline = false, who, open = "", month = null, mark = () => null } = {}) {
   const saved = read(who);
   /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any, cls: string,
@@ -1023,7 +1024,17 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     ];
   }
 
+  /** A link to the section for trans and nonbinary players opens it, once it's on the page. */
+  function openTrans() {
+    const section = /** @type {HTMLDetailsElement | null} */ (host.querySelector("#home-trans"));
+    if (!section) return;
+    section.open = true;
+    section.scrollIntoView({ block: "start" });
+    section.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
   draw();
+  if (open === "trans") queueMicrotask(openTrans);
   return [
     offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Train at home" }),

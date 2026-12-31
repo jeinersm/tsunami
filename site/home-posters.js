@@ -234,6 +234,17 @@ const SCENES = {
       PRIDE.map((c, i) => box(c, -6, -58 + i * 8.4, 12, 8.6)),
     ),
   ],
+  // The ball never gets past the horn.
+  goalie: () => [
+    path(GOLD, "M126 0H194L286 150H34Z", { opacity: 0.3 }),
+    [84, 110, 136, 162, 188, 214, 240].map((x) => line("#ffffff", 1.5, `M${x} 26V124`, { opacity: 0.45 })),
+    [44, 62, 80, 98, 116].map((y) => line("#ffffff", 1.5, `M58 ${y}H262`, { opacity: 0.45 })),
+    line("#ffffff", 8, "M58 130V24M262 130V24"),
+    PRIDE.map((c, i) => box(c, 54 + i * 35.4, 16, 35.4, 9)),
+    at(142, 132, 0, 0.74, narwhal()),
+    ball(236, 58),
+    path("#5bcefa", WATER),
+  ],
   cold: (clip = "home-pop" + ++pops) => [
     [[40, 34], [92, 104], [246, 30], [286, 98], [62, 72], [264, 66]].map(([x, y]) =>
       line(

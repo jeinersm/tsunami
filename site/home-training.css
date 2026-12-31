@@ -85,6 +85,8 @@
 .home-stage h3{font:700 var(--fs-5)/1.1 var(--body)}
 .home-stage .ex{width:100%;justify-items:center}
 .home-stage>.ex .ex-art{max-width:min(100%,34vh)}
+.home-stage>svg{width:100%;height:auto;max-height:46vh}
+#home-trans{scroll-margin-top:100px}
 .home-stations .ex-art{max-width:min(100%,45vh)}
 .home-stations .ex{justify-items:center}
 /* two lines are kept for the words, so nothing below moves when the class goes on by itself */

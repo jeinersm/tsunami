@@ -68,7 +68,7 @@ judgment, and a coach or physical therapist should read them.
 
 ## Classes
 
-The Classes tab has twenty-one classes that run by themselves on a clock, like a class at a studio: six for any time of
+The Classes tab has twenty-two classes that run by themselves on a clock, like a class at a studio: seven for any time of
 year, six for a ski trip and nine for stretching and mobility. What they borrow is the shape (stations, work and rest by the clock, blocks that swap between fast and
 floor work, colored light, one screen for a group), not any studio's workouts or names.
 
@@ -78,7 +78,7 @@ floor work, colored light, one screen for a group), not any studio's workouts or
   best. With friends there's no count, because everyone ends on a different exercise.
 - Music plays in someone's own Spotify or Apple Music. Each class has a playlist for both in `site/home-music.js`, and the
   class adds only beeps, so nothing talks over a song or stops it. The stretches have a slow playlist, Tsunami Low Tide. Playing Spotify inside the app was ruled out in December
-  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. The seven
+  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. The eight
   playlists are Tsunami's own, the same in both apps, and sit in the app owner's accounts. Leave out everything after the
   question mark in an Apple Music address, because it invites people to edit the playlist.
 - Today's class comes from the ski plan when there is one. Otherwise it's a different hard class each day, or an easy one
@@ -87,6 +87,17 @@ floor work, colored light, one screen for a group), not any studio's workouts or
   together.
 - The jumps with the most force, squat jumps and fast push-ups, are left out because they need a full minute of rest.
 - Classes marked `easy` have no running or jumping. The test checks it.
+- Another page can run its own steps on this clock, so people learn one timer. Give `runClass` a class with `own`: each
+  station's `name`, `words`, `picture(moving)` and, if it differs from the rest, `seconds`. Leave out `level` and the buttons
+  for easier and harder versions go away. Nothing is logged unless that page does it.
+
+**Goalies.** Show Stopper is for goalies and open to everyone: a wide squat and seated eggbeater, short pushes to each
+side with more rest than work, then overhead strength, core and eggbeater again on tired legs. A paper on goalies calls
+eggbeater their most important skill (Nekooei and Majlesi, 2013), and a Great Britain goalie on swimming.org ties a
+flexible upper body to a wider eggbeater and higher jumps. Both were read as search summaries in December 2026. We found no
+study of a dryland program for goalies, so the choice and order are judgment. Wall blocks are left out because they need a
+ball and an outside wall. Someone who picks Goalie in the 12 weeks gets this class on the days when others get Eggs
+Benefit. A goalie should read it too.
 
 **Skiing.** The ski classes train slow and held leg strength, hamstrings, core, one-leg balance and soft sideways landings.
 Read as search summaries in December 2026: a program of core and knee control exercises at Swedish ski high schools went
@@ -147,7 +158,8 @@ which has no jumping. The order is judgment too.
 The card on Training starts with "Train at home:", because people there haven't opened Train at home yet and a name like
 Bunny Slope doesn't say what it is (a tester's feedback, December 30, 2026). The Classes tab leaves that out.
 
-Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class) or `#at-home/2-b` (week 2, second session).
+Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class), `#at-home/2-b` (week 2, second session) or
+`#at-home/trans` (the section for trans and nonbinary players, already open).
 
 After week 12 someone can start again. Sessions they did before keep counting for badges, and the new ones carry a round
 number in the log.
