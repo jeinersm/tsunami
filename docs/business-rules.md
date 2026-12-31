@@ -361,6 +361,9 @@ Migration from TeamUp
 - Teams are made before practice (James, Dec 31). Adjust teams fits in latecomers and takes off people marked as not
   coming. It shows who would move before saving, and someone who has a team changes color only when the teams would
   otherwise be uneven. Once practice has started, anyone not checked in starts out marked as not coming.
+- Tap a name, then **Take off team**, to take one person off during practice (James, Dec 31). It isn't a no-show: those are
+  confirmed after practice. If the teams are then uneven, Adjust teams opens to show who could move. Checking in or being
+  given a team puts someone back in play.
 - The Teams page lists each team by first name, checks people in, and hides cohorts until **Show levels** is tapped. The
   mix of who is here (or signed up, before the first check-in) shows at the top of check-in. **Big screen** shows the
   teams in large type, with no cohorts or positions.

@@ -62,6 +62,8 @@ export function createTeamBuilder({
       if (Object.keys(changes).length) {
         await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
         for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
+        // Giving someone a team, or undoing, puts them back in play.
+        for (const [id, team] of Object.entries(changes)) if (team && c.out) delete c.out[id];
         tapBuzz();
       }
       c.undo = undo ? null : previous;
@@ -76,6 +78,11 @@ export function createTeamBuilder({
       renderRows();
     }
   }
+
+  // Who has been taken off for this practice, with whether they were checked in at the time: checking in afterwards puts
+  // them back in play. Only this page knows, so it isn't a no-show.
+  const place = (s) => s.checked_in_at ? "here" : "away";
+  const isOut = (c, s) => !s.team && c.out?.[s.signup_id] === place(s);
 
   // While a pointer is captured, keep the board and its handlers intact.
   function teamDragHandlers(c, move) {
@@ -153,9 +160,12 @@ export function createTeamBuilder({
     const pending = field.filter((s) => !s.team);
     const { data: hints } = hintsFor(c, p, going);
     const made = field.some((s) => s.team), open = walkIn(p);
-    // Someone marked as not coming stays off the teams until they check in.
+    // Someone taken off stays off the teams until they check in or are given one again.
     const out = c.out ||= {};
-    const playing = (s) => s.checked_in_at || (!s.no_show && !out[s.signup_id]);
+    const playing = (s) => !isOut(c, s) && (s.checked_in_at || !s.no_show);
+    // Who Adjust teams leaves out to begin with. Once practice has started, that's anyone who hasn't checked in.
+    const lateStart = !c.offline && now() >= p.start && field.some((s) => s.checked_in_at);
+    const away = (s) => !playing(s) || (lateStart && !s.checked_in_at && out[s.signup_id] !== "coming");
     const snapshot = (rows) => Object.fromEntries(rows.map((s) => [s.signup_id, s.team || null]));
     const undo = c.undo;
     function move(id, key) {
@@ -200,11 +210,8 @@ export function createTeamBuilder({
     async function adjust() {
       if (isBusy()) return;
       await soon(c.hints.ready);
-      const missing = c.offline ? [] : field.filter((s) => !s.checked_in_at);
-      const started = now() >= p.start, anyHere = field.some((s) => s.checked_in_at);
-      const gone = Object.fromEntries(
-        missing.filter((s) => s.no_show || (out[s.signup_id] ?? (started && anyHere))).map((s) => [s.signup_id, true]),
-      );
+      const missing = c.offline ? [] : field.filter((s) => !s.checked_in_at || isOut(c, s));
+      const gone = Object.fromEntries(field.filter(away).map((s) => [s.signup_id, true]));
       const list = h("ul", { class: "team-moves" }), say = h("p", { role: "status" });
       let changes = {};
       const save = h("button", {
@@ -212,7 +219,7 @@ export function createTeamBuilder({
         text: "Save changes",
         onclick: () => {
           close();
-          for (const s of missing) out[s.signup_id] = !!gone[s.signup_id];
+          for (const s of missing) out[s.signup_id] = gone[s.signup_id] ? place(s) : "coming";
           saveTeams(
             p,
             c,
@@ -258,7 +265,7 @@ export function createTeamBuilder({
           ? h(
             "fieldset",
             { class: "team-missing" },
-            h("legend", { text: "Not checked in. Check anyone who isn't coming." }),
+            h("legend", { text: "Check anyone who isn't playing." }),
             missing.map((s) =>
               h(
                 "label",
@@ -286,6 +293,16 @@ export function createTeamBuilder({
           save,
         ),
       ]);
+    }
+    // One person off, at once. If that leaves the teams uneven, Adjust teams opens to show who could move.
+    async function takeOff(s) {
+      if (isBusy() || locked) return;
+      out[s.signup_id] = place(s);
+      await saveTeams(p, c, { [s.signup_id]: null }, snapshot([s]), c.count, c.pairs);
+      if (s.team || !isCurrent(c)) return;
+      await soon(c.hints.ready);
+      const plan = adjustedTeams(field.filter((x) => !away(x)), colors, c.hints.data);
+      if (isCurrent(c) && field.some((x) => x.team && plan[x.signup_id] && plan[x.signup_id] !== x.team)) adjust();
     }
     function undoMove() {
       if (isBusy()) return;
@@ -503,6 +520,15 @@ export function createTeamBuilder({
             role: "status",
             text: selected ? "Move " + fullName(selected) + " · Tap a team" : "Drag a name or tap a name, then a team.",
           }),
+          selected?.team
+            ? h("button", {
+              class: "btn sm",
+              "data-k": "team-off",
+              disabled: locked,
+              text: "Take off team",
+              onclick: () => takeOff(selected),
+            })
+            : null,
           h("button", {
             class: "link",
             "data-k": "team-undo",
@@ -553,7 +579,7 @@ export function createTeamBuilder({
   let big = null;
   function drawBig() {
     const { p, c, root } = big,
-      going = (c.rows || []).filter((s) => s.status === "confirmed" && (s.checked_in_at || !c.out?.[s.signup_id]));
+      going = (c.rows || []).filter((s) => s.status === "confirmed" && !isOut(c, s));
     const names = (rows) => {
       const short = (s) => (s.first_name || "") + (s.last_name ? " " + s.last_name[0] + "." : "");
       return rows.sort((a, b) => fullName(a).localeCompare(fullName(b))).map((s) =>

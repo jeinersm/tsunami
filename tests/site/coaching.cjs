@@ -314,6 +314,37 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
     "teams: check someone in on the Teams page, and a latecomer joins without moving anyone",
   );
 
+  // Take one person off without marking a no-show. The teams are 5 and 5, so nothing else happens until a second goes.
+  const noShows = () => t.p.evaluate(() => (window.__FIXTURES.log || []).filter(([k]) => k === "no_show").length);
+  const whites = async () => Object.entries(await teams()).filter(([, k]) => k === "white").map(([id]) => id);
+  const takeOff = async (id) => {
+    await t.p.locator(`[data-player="${id}"]`).click();
+    await t.p.getByRole("button", { name: "Take off team" }).click();
+    await t.p.waitForFunction(
+      (id) => window.__FIXTURES.staffRoster.find((r) => r.signup_id === id).team === null,
+      id,
+    );
+  };
+  const start = await teams(), [one, two] = await whites();
+  await takeOff(one);
+  await t.p.waitForFunction(() => !document.querySelector(".team-board.choosing"));
+  ok(!(await dialog.count()) && !(await noShows()), "teams: taking one person off doesn't make them a no-show");
+  await takeOff(two);
+  await dialog.getByText("1 player would change color.").waitFor();
+  ok(
+    await dialog.getByRole("checkbox", { checked: true }).count() === 4,
+    "teams: when that leaves the teams uneven, Adjust teams opens with whoever is off already checked",
+  );
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const evened = await teams();
+  ok(
+    count(evened, "blue") === 4 && count(evened, "white") === 4 && evened[one] === null && evened[two] === null,
+    "teams: and evens them out",
+  );
+  await t.p.evaluate((map) => window.__FIXTURES.staffRoster.forEach((r) => r.team = map[r.signup_id]), start);
+  await t.p.evaluate(() => dispatchEvent(new Event("online")));
+  await t.p.waitForFunction(() => document.querySelectorAll(".team-grid [data-player]").length === 10);
   // The big screen: names in alphabetical order, with no levels or positions.
   await t.p.getByRole("button", { name: "Big screen" }).click();
   const big = t.p.locator(".team-big");
