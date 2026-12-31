@@ -223,7 +223,8 @@ const longExplanations = (page) =>
     for (const panel of document.querySelectorAll("#app .panel:not(#welcome)")) {
       for (const el of panel.children) {
         if (el.matches("p:not(.banner, .ask, [aria-live])")) {
-          const lines = Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+          const css = getComputedStyle(el), padding = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+          const lines = Math.round((el.getBoundingClientRect().height - padding) / parseFloat(css.lineHeight));
           if (lines > 2) found.push(`${lines} lines: "${el.textContent.slice(0, 70)}"`);
         } else if (!el.matches("h2, h3, .more-info, .row:has(h2)")) break;
       }

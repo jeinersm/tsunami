@@ -74,16 +74,15 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
   await done(t);
 
   // Right after booking, "You're in!" points to the link, and only for someone who has none.
-  const book = async (calendarLink) => {
-    const b = await page(
-      browser,
-      base,
-      fixtures({
-        calendarLink,
-        prices: { "p-free": { via: "free", amount: 0 } },
-        claims: { field: signup("s-free", null, { status: "confirmed", paid_via: "free", hold_expires_at: null }) },
-      }),
-    );
+  const book = async (calendarLink, news_about = ["tournaments"], reopened = null) => {
+    const f = fixtures({
+      calendarLink,
+      prices: { "p-free": { via: "free", amount: 0 } },
+      claims: { field: signup("s-free", null, { status: "confirmed", paid_via: "free", hold_expires_at: null }) },
+    });
+    f.tables.profiles[0].news_about = news_about;
+    const b = reopened || await page(browser, base, f);
+    if (reopened) await b.p.reload();
     await b.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
     const card = b.p.locator("#p-p-free .just-in");
     await card.waitFor();
@@ -106,6 +105,33 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
   await having.b.p.waitForTimeout(300);
   ok(!(await having.offer.count()), "calendar link: someone who already has one isn't pointed to it");
   await done(having.b);
+
+  // Someone who has asked for no news gets one question instead, and only the first time they book.
+  const QUESTION = "Want to hear about tournaments and socials?";
+  const fresh = await book(null, []), card = fresh.b.p.locator("#p-p-free .just-in");
+  const question = card.getByRole("group", { name: QUESTION });
+  await question.waitFor();
+  ok(!await fresh.offer.count(), "news after booking: one question at a time");
+  await question.getByRole("button", { name: "Yes, tell me" }).click();
+  await fresh.b.p.getByText("You'll hear about tournaments and socials.").waitFor();
+  await question.waitFor({ state: "detached" });
+  ok(
+    fresh.b.calls.filter((c) => c.name === "set_my_news").map((c) => c.values.p_topic + c.values.p_on).join() ===
+      "tournamentstrue,eventstrue",
+    "news after booking: Yes turns on tournaments and club events, and the question goes away",
+  );
+  await done(fresh.b);
+  const declined = await book(null, []);
+  await declined.b.p.getByRole("button", { name: "No thanks" }).click();
+  await declined.b.p.getByRole("group", { name: QUESTION }).waitFor({ state: "detached" });
+  const again = await book(null, [], declined.b);
+  await again.offer.waitFor();
+  ok(
+    !await again.b.p.getByRole("group", { name: QUESTION }).count() &&
+      !again.b.calls.some((c) => c.name === "set_my_news"),
+    "news after booking: No thanks changes nothing, and the next booking doesn't ask again",
+  );
+  await done(again.b);
 }
 
 module.exports = { testCalendarLink };

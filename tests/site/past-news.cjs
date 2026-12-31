@@ -73,12 +73,13 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
       !await letter.getByRole("button").count() && !/![12]/.test(await letter.innerText()),
     "past news: a newsletter shows its picture when it opens, and nothing for one that was removed",
   );
+  const askedFor = () => t.calls.filter((c) => c.name === "news_picture").length, once = askedFor();
   await search.fill("sun cream deck");
   await search.fill("sun cream");
   await list.getByText("June 2026 newsletter").click();
   await picture.waitFor();
   ok(
-    t.calls.filter((c) => c.name === "news_picture").length === 1,
+    askedFor() === once,
     "past news: a picture is only asked for once",
   );
   await done(t);
@@ -124,6 +125,45 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
     t.calls.find((c) => c.name === "coach_post_team_news").values.p_keep_after === false,
     "past news: whoever posts an announcement can keep it out",
   );
+  await done(t);
+
+  // A look back: one newsletter picture on Team news, from the same month of an earlier year when there is one.
+  const issue = (id, posted_on, rest) =>
+    post(id, posted_on, id, "Hello", {
+      newsletter: true,
+      pictures: [{ id: id + "-p", place: 1, about: "Picture of " + id, width: 8, height: 6 }],
+      ...rest,
+    });
+  const now = new Date(),
+    day = (monthsAgo) => {
+      const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - monthsAgo, 1));
+      return d.toISOString().slice(0, 10);
+    };
+  const named = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  const opened = async (pastNews) => {
+    const t = await page(browser, base, fixtures({ pastNews }), "#news");
+    return Object.assign(t, { back: t.p.locator("#look-back") });
+  };
+  t = await opened([issue("other", day(3)), issue("same", day(12)), issue("current", day(0))]);
+  await t.back.waitFor();
+  ok(
+    await t.back.locator("h2").innerText() === "Last " + named(day(12)) &&
+      await t.back.getByRole("img", { name: "Picture of same" }).count() === 1,
+    "look back: the picture is from the same month last year",
+  );
+  await t.back.getByRole("link", { name: "See the " + named(day(12)) + " newsletter" }).click();
+  await t.p.locator("#past-news-list").waitFor();
+  await done(t);
+  t = await opened([issue("other", day(3)), issue("kept-out", day(12), { hidden: true })]);
+  await t.back.waitFor();
+  ok(
+    await t.back.getByRole("img", { name: "Picture of other" }).count() === 1,
+    "look back: with none from this month, one from another",
+  );
+  await done(t);
+  t = await opened(pastNews().filter((n) => !n.newsletter));
+  await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "past_team_news"));
+  ok(!await t.back.count(), "look back: nothing without a newsletter to show");
   await done(t);
 }
 module.exports = { testPastNews };

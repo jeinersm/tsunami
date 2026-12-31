@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { done, ok, page, SITE } = require("../harness.cjs");
-const { fixtures, signup } = require("../fixtures.cjs");
+const { fixtures, ME, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
@@ -565,5 +565,38 @@ async function testSeasonal({ browser, base }) {
   const names = await t.p.locator("#p-p-open .roster .who").allInnerTexts();
   ok(names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.", "drag names: next to the real name: " + names.join("|"));
   await done(t);
+
+  // Avatars dress up too: the ski trip's week, June, and a player's own birthday week, which only they see.
+  const tripEnds =
+    fs.readFileSync(path.join(SITE, "home-classes.js"), "utf8").match(/TEAM_TRIP = .*end: "([\d-]+)"/)[1];
+  ok(
+    fs.readFileSync(path.join(SITE, "avatar.js"), "utf8").includes(`"${tripEnds}"];`),
+    "avatars: the ski goggles come off after the trip in home-classes.js",
+  );
+  for (
+    const [iso, born, goggles, rainbow, hats] of [
+      ["2027-03-10T18:00:00Z", null, true, false, 0],
+      ["2027-03-16T18:00:00Z", null, false, false, 0],
+      ["2027-06-10T18:00:00Z", null, false, true, 0],
+      ["2027-09-10T18:00:00Z", "1990-09-12", false, false, 1],
+      ["2027-11-19T18:00:00Z", "1990-11-20", false, false, 0],
+    ]
+  ) {
+    t = await at(iso, {
+      tables: { practice_roster: [roster2("u-a", "Alex P.", null), roster2(ME, "Jamie R.", null)] },
+      pictures: [{ user_id: "u-a", avatar: "102341" }, { user_id: ME, avatar: "102341" }],
+    }, { birthday: born });
+    await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+    const drawn = t.p.locator("#p-p-open .roster .av img");
+    await drawn.nth(1).waitFor();
+    await t.p.waitForTimeout(200);
+    const all = await drawn.evaluateAll((list) => list.map((i) => decodeURIComponent(i.src)));
+    ok(
+      all.length === 2 && all.every((x) => x.includes('rx="3.6"') === goggles && x.includes("url(#r)") === rainbow) &&
+        all.filter((x) => x.includes("#8d61bd") && !x.includes("url(#r)")).length === hats,
+      "avatars: dressed for " + iso.slice(0, 10) + (hats ? ", with a party hat only on your own" : ""),
+    );
+    await done(t);
+  }
 }
 module.exports = { testSeasonal, openAt, show, trip, roster };
