@@ -271,6 +271,46 @@ async function testEventsAndNewPlayers({ browser, base }) {
   });
   ok(true, "a step opens the Account page at its own section, below the header");
   await done(t);
+  // A new player holds a first spot with a few details (20270106230000), and the checklist says what is left.
+  const hold = "Add your name, phone number and an emergency contact to hold your first spot.";
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      prices: { "p-open": { via: "stripe", amount: 1500, problem: hold } },
+      tables: {
+        profiles: [{
+          ...fixtures().tables.profiles.find((x) => x.id === ME),
+          profile_confirmed_at: null,
+          emergency_name: null,
+          emergency_phone: null,
+        }],
+      },
+    }),
+  );
+  const spot = t.p.locator("#p-p-open");
+  await spot.getByText(hold).waitFor();
+  await spot.getByRole("button", { name: "Hold your first spot" }).click();
+  const short = t.p.getByRole("dialog");
+  await short.getByLabel("Emergency contact", { exact: true }).fill("Sam");
+  await short.getByRole("button", { name: "Hold my spot" }).click();
+  await t.p.getByText("Please fill in: emergency contact phone number.").first().waitFor();
+  ok(
+    await short.getByLabel("Emergency contact", { exact: true }).inputValue() === "Sam" &&
+      !t.calls.some((c) => c.name === "claim_spot"),
+    "first spot: something missing keeps the form open and books nothing",
+  );
+  await t.p.locator("#app:not(.busy)").waitFor();
+  await short.getByLabel("Emergency contact phone").fill("415 555 0102");
+  await short.getByRole("button", { name: "Hold my spot" }).click();
+  await t.p.waitForFunction(() => location.href.includes("checkout") || !document.querySelector("dialog[open]"));
+  const saved = t.calls.findLast((c) => c.name === "save_first_spot").values.p;
+  ok(
+    Object.keys(saved).sort().join() === "emergency_name,emergency_phone,first_name,last_name,phone" &&
+      t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-open" && c.values.p_role === "field"),
+    "first spot: those five details are saved, then the spot is claimed",
+  );
+  await done(t);
   // With only the code of conduct left, the card names it.
   t = await page(
     browser,

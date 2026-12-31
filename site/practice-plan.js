@@ -3,12 +3,13 @@
 // and the dialog where the coach puts it together. Loaded when either opens. The database keeps the plan
 // (coach_save_plan) and says who sees what (my_plays); the sets and drills themselves are in swim-sets.js.
 import { ask, featureOn, isPast, isStaff, label, modal, S, typeNames } from "./app-state.js?v=__BUILD__";
+import { readMarks } from "./coach-reads.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { STATUSES } from "./skills.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
-import { F, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
+import { F, fill, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
 
 const day = (p) => F(p.start, { weekday: "long", month: "short", day: "numeric" });
 const playsOf = (data, p) => (data.plans[p.id] || []).map((id) => data.plays.find((x) => x.id === id)).filter(Boolean);
@@ -44,15 +45,18 @@ const total = (minutes) => Object.values(minutes || {}).reduce((sum, n) => sum +
 /* ---------- the page ---------- */
 let clock = null; // the open deck timer, kept while the page redraws around it
 let info = null; // who leads it, the pool's notes and the month's focus
+let mark = null; // which sets and drills a coach has read
 let times = null; // what a coach reads to mark how long each part took
 export async function readPlan(practice, settings, summaries) {
-  const [plays, planPractice, saved, rows, marked] = await Promise.all([
+  const [plays, planPractice, saved, rows, marked, reads] = await Promise.all([
     rpc("my_plays"),
     practice,
     settings,
     summaries,
     isStaff() ? rpc("coach_plan_times", { p_practice: S.planId }).catch(() => null) : null,
+    readMarks(null),
   ]);
+  mark = reads;
   info = rows?.[0];
   times = marked;
   return { plays, planPractice, settings: saved };
@@ -105,7 +109,7 @@ export function planPage(act) {
         "section",
         { class: "panel sets-panel", id: "plan-sets" },
         h("h2", { text: "Sets and drills" }),
-        items.map((s) => setCard(s, undefined, minutes[s.id])),
+        items.map((s) => setCard(s, undefined, minutes[s.id], mark, false)),
       )
       : null,
     plays.length
@@ -321,31 +325,42 @@ export function picker(name, list, chosen, opts = {}) {
   };
 }
 
+const starterId = (x) => "plan:" + x.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 // The starter plans and the plans of other practices, with a button that copies the chosen one into the dialog.
-function copyFrom(others, use) {
+function copyFrom(others, use, mark) {
   const groups = {
-    "Starter plans": STARTERS.map((x) => ({ ...x, text: x.name })),
+    "Starter plans": STARTERS.map((x) => ({ ...x, text: x.name, starter: true })),
     "Other practices": others.map((x) => ({
       ...x,
       text: F(ms(x.starts_at), { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + ", " + label(x),
     })),
   };
   const plans = Object.values(groups).flat();
+  const read = h("div");
+  const chosen = () => plans[Number(select.value)];
+  const showRead = () => {
+    const x = chosen();
+    fill(read, x.starter ? mark(starterId(x), x.name, [x.skills, x.sets, x.plays, x.minutes, x.note]) : null);
+  };
   const select = h(
     "select",
-    {},
+    { onchange: () => showRead() },
     Object.entries(groups).map(([name, list]) =>
       list.length
         ? h("optgroup", { label: name }, list.map((x) => h("option", { value: plans.indexOf(x), text: x.text })))
         : null
     ),
   );
-  return h(
-    "div",
-    { class: "plan-copy" },
-    h("label", { class: "f" }, "Start from another plan", select),
-    h("button", { class: "btn", type: "button", text: "Copy plan", onclick: () => use(plans[Number(select.value)]) }),
-  );
+  showRead();
+  return [
+    h(
+      "div",
+      { class: "plan-copy" },
+      h("label", { class: "f" }, "Start from another plan", select),
+      h("button", { class: "btn", type: "button", text: "Copy plan", onclick: () => use(chosen()) }),
+    ),
+    read,
+  ];
 }
 
 export const TIER_NAMES = {
@@ -356,11 +371,12 @@ export const TIER_NAMES = {
 };
 export async function choosePlan(p, act) {
   const [year, month] = pacificDate(p.start).split("-").map(Number);
-  const [data, checklist, others, season] = await Promise.all([
+  const [data, checklist, others, season, reads] = await Promise.all([
     rpc("my_plays"),
     rpc("my_skills"),
     rpc("coach_other_plans", { p_practice: p.id }).catch(() => []),
     p.kind === "practice" ? rpc("coach_season_plan", { p_year: year }).catch(() => null) : null,
+    readMarks(act),
   ]);
   const session = data.sessions?.[p.id];
   const minutes = session?.minutes || {}, length = Math.round((p.end - p.start) / 6e4);
@@ -436,7 +452,7 @@ export async function choosePlan(p, act) {
       plan.timed ? "The minutes are how long each part took last time." : "",
       skipped.length ? "Skipped last time: " + skipped.join(", ") + "." : "",
     ].filter(Boolean).join(" ");
-  });
+  }, reads);
   const close = modal([
     h("h3", { text: "Plan" }),
     h("p", { class: "muted", text: label(p) + ", " + day(p) }),

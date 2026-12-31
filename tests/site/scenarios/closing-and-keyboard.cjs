@@ -88,8 +88,14 @@ async function testClosingAndKeyboard({ browser, base }) {
     "...and the button stays off until they type CLOSE",
   );
   await t.p.locator("#close_confirm").fill("close");
+  // Workouts from Train at home, put away the last time they signed out on this device.
+  await t.p.evaluate((me) => localStorage.setItem("tsunami.home_program:" + me, '{"log":[]}'), ME);
   await closeBtn.click();
   await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
+  ok(
+    await t.p.evaluate(() => Object.keys(localStorage).every((k) => !k.startsWith("tsunami.home_program"))),
+    "closing an account clears its at-home workouts from the device",
+  );
   const goodbye = t.p.locator("#closed-goodbye");
   ok(
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&

@@ -73,6 +73,17 @@ Practices
 - Visitor letters (built in 20270106220000): staff make a link for one upcoming practice that everyone can book. Anyone
   with the link sees the time, pool, price and who will meet them, until a day after practice. Letters are deleted 30 days
   after the practice, or when the writer closes their account.
+- Thanking visitors (built in 20270106233000): in the 30 days after a practice, staff can turn its letters into a
+  thank-you, with a note and an invitation to one upcoming tournament. The same link shows it until those 30 days are up.
+- First spot (built in 20270106230000; James, Dec 30): someone who hasn't been to a practice yet can hold one spot with
+  their name, phone number and emergency contact. Before they get in the water they need both agreements, their confirmed
+  details and a USA Water Polo membership that covers the day (a trial counts). Until then nobody can check them in or add
+  them as a walk-in, coaches and admins included. A second booking needs everything first. Nothing changes for players who
+  have been before. The app can't look up a membership, so it goes by the number and date the player gives.
+- Asking the host (built in 20270106232000): a week after a new player's first practice, if they haven't been back, their
+  host gets an email and answers on Practices. Admins see the answer in the new player waitlist.
+- Injured players (built in 20270106231000): someone who answers a check-in with "injured" is asked whether they'd like to
+  come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
 - Coaches can add or charge someone after a practice has happened.
 
@@ -87,7 +98,7 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 - Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
 
 Agreements and profile
-- Required before booking: the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
+- Required before booking (a first spot is the exception, see Practices): the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
   optional. COVID and vaccine waivers retired.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
   Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
@@ -127,7 +138,13 @@ Migration from TeamUp
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
-  for a skill at least 5 of them have rated.
+  for a skill at least 5 of them have rated. `month_focus` gives anyone signed in this month's focus and skills, without
+  the note, for the two matching exercises in the at-home program.
+- **Read by a coach** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
+  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Read by a Tsunami coach".
+  The database keeps a fingerprint of the text (`site/coach-reads.js`), so the mark goes away when the text changes. Plans
+  a coach wrote have no mark, and neither does the section for trans and nonbinary players, which a clinician and
+  teammates should read.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.

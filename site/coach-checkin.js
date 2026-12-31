@@ -88,6 +88,7 @@ export function createCoachCheckin({
         checked_in_at: s.checked_in_at || null,
         no_show: !!s.no_show,
         first_practice: !!s.first_practice,
+        ...(s.still_needs?.length ? { still_needs: s.still_needs } : {}),
       }));
       localStorage.setItem(
         CHECKIN_LIST + p.id,
@@ -303,8 +304,30 @@ export function createCoachCheckin({
     },
     caughtUp: (n) => toast(plural(n, "check-in") + " sent."),
   });
+  // A new player who still has something to finish (20270106230000_first_spot.sql). They may have finished since this
+  // list loaded, so ask the database first and never queue the tap: a queued one would show them as checked in.
+  async function checkInUnready(s) {
+    if (screen?.offline) {
+      return toast(fullName(s) + " still needs " + needsText(s) + ". Check them in when you have a connection.", true);
+    }
+    const me = currentUser();
+    try {
+      const at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: true });
+      if (me !== currentUser()) return;
+      Object.assign(s, { checked_in_at: at, no_show: false, still_needs: [] });
+      tapBuzz();
+      renderRows();
+    } catch (e) {
+      if (me !== currentUser()) return;
+      toast(
+        noAnswer(e.message) ? fullName(s) + " isn't checked in. Check your connection and try again." : e.message,
+        true,
+      );
+    }
+  }
   function ciToggle(s) {
     const here = !s.checked_in_at;
+    if (here && s.still_needs?.length) return checkInUnready(s);
     was.set(s.signup_id, s.checked_in_at);
     s.checked_in_at = here ? new Date().toISOString() : null;
     if (here) tapBuzz();
@@ -830,6 +853,14 @@ export function createCoachCheckin({
     );
     return out;
   }
+  const NEEDS = {
+    age: "to be 18 or older",
+    code_of_conduct: "the code of conduct",
+    usa_water_polo: "the USA Water Polo agreement",
+    membership: "a USA Water Polo membership or trial",
+    details: "their details",
+  };
+  const needsText = (s) => new Intl.ListFormat("en-US").format(s.still_needs.map((x) => NEEDS[x] || x));
   function ciRow(s, p, c, open) {
     const nm = fullName(s), more = !!c.open[s.signup_id], bday = birthdayText(s, p);
     const chips = [
@@ -837,6 +868,7 @@ export function createCoachCheckin({
       c.offline ? null : h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
       teamChip(s.team),
       s.first_practice ? h("span", { class: "chip good", text: "First practice" }) : null,
+      s.still_needs?.length && !s.checked_in_at ? h("span", { class: "chip bad", text: "Not ready to swim" }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
       s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
@@ -889,6 +921,12 @@ export function createCoachCheckin({
         h("div", { class: "ci-chips" }, chips),
       ),
       btn,
+      s.still_needs?.length && !s.checked_in_at
+        ? h("p", {
+          class: "ci-needs",
+          text: "Before they get in the water: " + needsText(s) + ". They can finish on their Account page.",
+        })
+        : null,
       more
         ? c.offline
           ? h(

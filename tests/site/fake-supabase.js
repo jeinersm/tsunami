@@ -266,7 +266,9 @@
     },
     my_profile: () => {
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      return me ? { member_status: "active", legal_name: null, emergency_note: null, ...me } : null;
+      return me
+        ? { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me }
+        : null;
     },
     confirm_my_profile: (a) => {
       const missing = [];
@@ -279,7 +281,7 @@
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -294,7 +296,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
@@ -433,6 +435,9 @@
     staff_check_in: (a) => {
       (F.log = F.log || []).push(["check_in", a]);
       const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
+      if (a.p_here && r?.still_needs?.length && !F.finished) {
+        return { error: { message: "Nia New can't get in the water yet. Still needed: their details." } };
+      }
       const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null;
       if (r) r.checked_in_at = t;
       return t;
@@ -842,6 +847,13 @@
         const blank = { focus: "", skills: [], note: "", practices: 0, planned: 0, covered: {}, dates: [] };
         return { month, ...blank, ...F.season?.[month] };
       }),
+    // At-home exercises for the focus, and what coaches have read (20270106234000_coach_reads.sql).
+    month_focus: () => F.monthFocus || null,
+    coach_read_marks: () => ({ can_mark: !!F.canMark, reads: F.reads || {} }),
+    coach_set_read: ({ p_item, p_fingerprint }) => {
+      F.reads = { ...F.reads, [p_item]: p_fingerprint };
+      return null;
+    },
     coach_team_skills: () => F.teamSkills || [],
     coach_save_season_month: ({ p_month, p_plan }) => {
       F.season = { ...F.season, [p_month]: { ...F.season?.[p_month], ...p_plan } };
@@ -868,6 +880,21 @@
     // Letters for visiting players (20270106220000_visitor_letters.sql).
     staff_write_visitor_letter: () => "11111111-2222-3333-4444-555555555555",
     visitor_letter: () => F.letter || null,
+    staff_thank_visitors: () => "11111111-2222-3333-4444-555555555555",
+    answer_socials: (a) => {
+      F.checkIn.socials = a.p_yes;
+      return null;
+    },
+    // A week after a new player's first practice (20270106232000_host_question.sql).
+    my_host_questions: () => F.hostQuestions || [],
+    answer_host_question: () => null,
+    // A first spot (20270106230000_first_spot.sql): with the details saved, the practice can be booked.
+    save_first_spot: (a) => {
+      if (!a.p.emergency_phone) return { error: { message: "Please fill in: emergency contact phone number." } };
+      Object.assign(F.tables.profiles.find((x) => x.id === F.signInAs), a.p, { first_spot_at: "2026-12-20T00:00:00Z" });
+      for (const price of Object.values(F.prices || {})) price.problem = null;
+      return null;
+    },
     staff_set_no_check_ins: (a) => {
       F.radar.find((r) => r.user_id === a.p_user).no_contact = a.p_no;
       return null;
