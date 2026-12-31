@@ -56,7 +56,7 @@ HISTORY = """\
 -- Shortens this database's list of applied migrations to match the combined file. It touches only that list: no table,
 -- function or row of the app changes. Written by scripts/combine_migrations.py.
 -- It stops without changing anything unless the list is exactly the {count} migrations that were combined.
--- The full list is kept in supabase_migrations.before_combining, and the last lines here say how to put it back.
+-- The full list is kept in supabase_migrations.before_combining_{last}, and the last lines here say how to put it back.
 begin;
 set local lock_timeout = '10s';
 lock table supabase_migrations.schema_migrations in access exclusive mode;
@@ -73,7 +73,7 @@ begin
       (select coalesce(string_agg(v, ', '), 'none') from unnest(combined) v where v <> all (coalesce(applied, '{{}}')));
   end if;
 end $$;
-create table supabase_migrations.before_combining as select * from supabase_migrations.schema_migrations;
+create table supabase_migrations.before_combining_{last} as select * from supabase_migrations.schema_migrations;
 delete from supabase_migrations.schema_migrations where version <> '{last}';
 update supabase_migrations.schema_migrations set name = 'combined', statements = null where version = '{last}';
 commit;
@@ -82,8 +82,8 @@ select version, name from supabase_migrations.schema_migrations;   -- one row: {
 -- To undo it, before anything newer is deployed:
 --   begin;
 --   delete from supabase_migrations.schema_migrations;
---   insert into supabase_migrations.schema_migrations select * from supabase_migrations.before_combining;
---   drop table supabase_migrations.before_combining;
+--   insert into supabase_migrations.schema_migrations select * from supabase_migrations.before_combining_{last};
+--   drop table supabase_migrations.before_combining_{last};
 --   commit;
 """
 
