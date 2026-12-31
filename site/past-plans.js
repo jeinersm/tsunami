@@ -178,7 +178,7 @@ function planView(p) {
               class: "link",
               href: "#skills/" + s.id,
               text: "Open in your skills checklist",
-              "aria-label": "Open " + s.title + " in your skills checklist",
+              "aria-label": "Open in your skills checklist: " + s.title,
             }),
           )
         ),

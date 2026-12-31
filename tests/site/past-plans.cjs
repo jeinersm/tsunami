@@ -98,7 +98,7 @@ async function testPastPlans({ browser, base, page, done, ok, fixtures, practice
   await t.p.getByRole("link", { name: "6 on 5: 6 in" }).click();
   await t.p.locator(".play h2", { hasText: "6 on 5: 6 in" }).waitFor();
   await t.p.goBack();
-  await t.p.getByRole("link", { name: "Open 6-on-5 plays in your skills checklist" }).click();
+  await t.p.getByRole("link", { name: "Open in your skills checklist: 6-on-5 plays" }).click();
   await t.p.locator("#skill-comp-6on5").waitFor();
   ok(
     await t.p.getByRole("button", { name: "Competitive" }).getAttribute("aria-pressed") === "true",
