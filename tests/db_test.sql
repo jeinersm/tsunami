@@ -213,6 +213,7 @@ rollback;
 
 -- ---- The payment agreement (20270107010000) ----
 \ir db/payment_agreement.sql
+
 -- ---- Meet the board (20270107030000) ----
 \ir db/meet_the_board.sql
 \ir db/player_pictures.sql
@@ -226,5 +227,7 @@ rollback;
 
 -- ---- Searches for a player that forgive a typo (20270107070000) ----
 \ir db/forgiving_name_search.sql
+-- ---- Who can read memberships, account credit and emails ----
+\ir db/private_money_and_email.sql
 
 \echo ALL DB TESTS PASSED
