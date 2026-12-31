@@ -1594,6 +1594,39 @@ CREATE FUNCTION public.bootcamp_scheduled() RETURNS boolean
 $$;
 
 --
+-- Name: calendar_feed(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.calendar_feed(p_token text) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('neutral', l.neutral, 'practices', coalesce((
+    select jsonb_agg(jsonb_build_object('signup_id', s.id, 'practice_id', p.id, 'role', s.role, 'kind', p.kind,
+        'name', p.name, 'title', p.title, 'address', p.address, 'starts_at', p.starts_at, 'ends_at', p.ends_at,
+        'has_goalies', p.goalie_cap <> 0, 'changed_at', coalesce(p.updated_at, p.created_at))
+      order by p.starts_at, p.id)
+    from public.signups s join public.practices p on p.id = s.practice_id
+    where s.user_id = l.user_id and s.status = 'confirmed' and not p.cancelled
+      and p.starts_at > now() - interval '1 year'), '[]'::jsonb),
+    'tournaments', coalesce((
+    select jsonb_agg(jsonb_build_object('id', t.id, 'role', tp.role, 'name', t.name, 'pool_name', t.pool_name,
+        'starts_on', t.starts_on, 'ends_on', t.ends_on) order by t.starts_on, t.id)
+    from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
+    where tp.user_id = l.user_id and tp.status = 'spot'
+      and t.ends_on > public.pacific_today() - interval '1 year'), '[]'::jsonb),
+    'events', coalesce((
+    select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'place', e.place, 'starts_at', e.starts_at,
+        'ends_at', e.ends_at) order by e.starts_at, e.id)
+    from public.club_events e
+    where public.feature_enabled('club_events') and e.cancelled_at is null and e.starts_at > now() - interval '1 year'
+      and (exists (select 1 from public.event_rsvps r where r.event_id = e.id and r.user_id = l.user_id)
+        or exists (select 1 from public.event_shift_people w join public.event_shifts s on s.id = w.shift_id
+          where s.event_id = e.id and w.user_id = l.user_id))), '[]'::jsonb))
+  from public.calendar_links l where l.token = p_token
+$$;
+
+--
 -- Name: can_join_new_players(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10042,6 +10075,20 @@ end;
 $$;
 
 --
+-- Name: forget_closed_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_calendar_link() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.calendar_links where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_cap_numbers(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11021,6 +11068,23 @@ end;
 $$;
 
 --
+-- Name: make_my_calendar_link(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.make_my_calendar_link(p_neutral boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare key text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  insert into public.calendar_links (user_id, token, neutral) values (auth.uid(), key, coalesce(p_neutral, false))
+    on conflict (user_id) do update set token = excluded.token, neutral = excluded.neutral, created_at = now();
+  return public.my_calendar_link();
+end;
+$$;
+
+--
 -- Name: member_covers(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11310,6 +11374,18 @@ end;
 $$;
 
 --
+-- Name: my_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_calendar_link() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('token', l.token, 'neutral', l.neutral)
+  from public.calendar_links l where l.user_id = auth.uid()
+$$;
+
+--
 -- Name: my_cancellation_quote(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11500,6 +11576,8 @@ begin
       from public.tournament_players tp join public.tournaments t on t.id = tp.tournament_id
       where tp.user_id = me), '[]'::jsonb),
     'club_records', public.my_club_records(),
+    'calendar_link', (select jsonb_build_object('made_at', l.created_at, 'titled_pool', l.neutral)
+      from public.calendar_links l where l.user_id = me),
     'usa_water_polo', jsonb_build_object(
       'status', (select p.usaw_status from public.profiles p where p.id = me),
       'status_as_of', (select p.usaw_status_as_of from public.profiles p where p.id = me),
@@ -14431,6 +14509,17 @@ end;
 $$;
 
 --
+-- Name: remove_my_calendar_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.remove_my_calendar_link() RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  delete from public.calendar_links where user_id = auth.uid()
+$$;
+
+--
 -- Name: remove_my_pause(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15670,6 +15759,17 @@ begin
   update public.profiles set abc_cert_expires = p_expires where id = auth.uid() and closed_at is null;
   if not found then raise exception 'Sign in to save this.'; end if;
 end;
+$$;
+
+--
+-- Name: set_my_calendar_link_neutral(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_my_calendar_link_neutral(p_on boolean) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.calendar_links set neutral = coalesce(p_on, false) where user_id = auth.uid()
 $$;
 
 --
@@ -20148,6 +20248,30 @@ CREATE TABLE public.booking_checkout_reservations (
 );
 
 --
+-- Name: calendar_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_links (
+    user_id uuid NOT NULL,
+    token text NOT NULL,
+    neutral boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT calendar_links_token_check CHECK ((token ~ '^[0-9a-f]{64}$'::text))
+);
+
+--
+-- Name: TABLE calendar_links; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.calendar_links IS 'Each player''s private calendar link. Read it only through my_calendar_link() and, for the link, calendar_feed().';
+
+--
+-- Name: COLUMN calendar_links.neutral; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.calendar_links.neutral IS 'Whether entries are titled Pool or Plans and leave out the team''s name and the app''s address.';
+
+--
 -- Name: carried_terms; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22514,6 +22638,20 @@ ALTER TABLE ONLY public.booking_checkout_reservations
     ADD CONSTRAINT booking_checkout_reservations_pkey PRIMARY KEY (kind, booking_id);
 
 --
+-- Name: calendar_links calendar_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: calendar_links calendar_links_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_token_key UNIQUE (token);
+
+--
 -- Name: carried_terms carried_terms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24322,6 +24460,12 @@ CREATE TRIGGER forget_closed_after_practice AFTER UPDATE OF closed_at ON public.
 CREATE TRIGGER forget_closed_award_notes AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_award_notes();
 
 --
+-- Name: profiles forget_closed_calendar_link; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER forget_closed_calendar_link AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_calendar_link();
+
+--
 -- Name: profiles forget_closed_check_ins; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -24961,6 +25105,13 @@ ALTER TABLE ONLY public.board_summary_notes
 
 ALTER TABLE ONLY public.booking_checkout_reservations
     ADD CONSTRAINT booking_checkout_reservations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: calendar_links calendar_links_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_links
+    ADD CONSTRAINT calendar_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: carried_terms carried_terms_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -25998,6 +26149,12 @@ ALTER TABLE public.board_summary_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.booking_checkout_reservations ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: calendar_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.calendar_links ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: carried_terms; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -27022,6 +27179,13 @@ GRANT ALL ON FUNCTION public.bookings_paused_message() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.bootcamp_scheduled() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.bootcamp_scheduled() TO service_role;
+
+--
+-- Name: FUNCTION calendar_feed(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.calendar_feed(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.calendar_feed(p_token text) TO service_role;
 
 --
 -- Name: FUNCTION can_join_new_players(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -29249,6 +29413,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_booking_checkouts() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_booking_checkouts() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_calendar_link() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_cap_numbers(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29653,6 +29824,14 @@ REVOKE ALL ON FUNCTION public.log_waitlist_settings() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_waitlist_settings() TO service_role;
 
 --
+-- Name: FUNCTION make_my_calendar_link(p_neutral boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) TO service_role;
+GRANT ALL ON FUNCTION public.make_my_calendar_link(p_neutral boolean) TO authenticated;
+
+--
 -- Name: FUNCTION member_covers(p_user uuid, p_start timestamp with time zone); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29737,6 +29916,14 @@ GRANT ALL ON FUNCTION public.my_account_closing() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_account_credit() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_account_credit() TO service_role;
 GRANT ALL ON FUNCTION public.my_account_credit() TO authenticated;
+
+--
+-- Name: FUNCTION my_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_calendar_link() TO service_role;
+GRANT ALL ON FUNCTION public.my_calendar_link() TO authenticated;
 
 --
 -- Name: FUNCTION my_cancellation_quote(p_signup uuid); Type: ACL; Schema: public; Owner: -
@@ -30702,6 +30889,14 @@ GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO service_role;
 GRANT ALL ON FUNCTION public.remove_award_note(p_id uuid) TO authenticated;
 
 --
+-- Name: FUNCTION remove_my_calendar_link(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.remove_my_calendar_link() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_my_calendar_link() TO service_role;
+GRANT ALL ON FUNCTION public.remove_my_calendar_link() TO authenticated;
+
+--
 -- Name: FUNCTION remove_my_pause(p_pause uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30991,6 +31186,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) TO service_role;
 GRANT ALL ON FUNCTION public.set_my_abc_certificate(p_expires date) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_calendar_link_neutral(p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.set_my_calendar_link_neutral(p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_my_discount_code(p_code text); Type: ACL; Schema: public; Owner: -
@@ -32109,6 +32312,12 @@ GRANT ALL ON TABLE public.board_summary_notes TO service_role;
 --
 
 GRANT ALL ON TABLE public.booking_checkout_reservations TO service_role;
+
+--
+-- Name: TABLE calendar_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.calendar_links TO service_role;
 
 --
 -- Name: TABLE carried_terms; Type: ACL; Schema: public; Owner: -

@@ -288,3 +288,7 @@ public.save_after_practice(uuid,uuid,text,text) | authenticated | coach,own
 public.my_team_chat_link() | authenticated | own
 public.coach_team_chat_link() | authenticated | admin
 public.coach_set_team_chat_link(text) | authenticated | admin,own
+public.make_my_calendar_link(boolean) | authenticated | own
+public.my_calendar_link() | authenticated | own
+public.remove_my_calendar_link() | authenticated | own
+public.set_my_calendar_link_neutral(boolean) | authenticated | own

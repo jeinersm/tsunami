@@ -283,6 +283,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in (Complimentary). _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
+- You have a new link. Add it to your calendar. _(calendar-link.js)_
+- Your calendar link is off. _(calendar-link.js)_
+- Your calendar link will leave out the team's name. _(calendar-link.js)_
+- Your calendar link will show the team's name. _(calendar-link.js)_
+- Your link is ready. Now add it to your calendar. _(calendar-link.js)_
 - staff_mark_contacted… is marked as contacted.… is marked as not contacted. _(checkin-radar.js)_
 - staff_set_no_check_ins… won't be suggested again.… is back on the list. _(checkin-radar.js)_
 - Positions saved. _(coach-checkin.js)_
@@ -486,6 +491,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Give up this spot? _(booking.js)_
 - Leave the waitlist? _(booking.js, new-players.js, tournaments.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
+- Replace link _(calendar-link.js)_
+- Replace your calendar link? _(calendar-link.js)_
+- The old link stops working. Remove it from your calendar and add the new one. _(calendar-link.js)_
+- Turn off link _(calendar-link.js)_
+- Turn off your calendar link? _(calendar-link.js)_
+- Your calendar stops getting your bookings. Remove the old link from your calendar too. _(calendar-link.js)_
 - Coaches will see them under Asked not to be contacted. Any coach can undo this. _(checkin-radar.js)_
 - Did … ask not to be contacted? _(checkin-radar.js)_
 - Don't contact them _(checkin-radar.js)_

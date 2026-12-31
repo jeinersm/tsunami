@@ -1,0 +1,77 @@
+// The private calendar link on the Account page, which a calendar app adds once and then follows.
+const FN = "test.supabase.test/functions/v1/calendar/";
+const key = (n) => String(n).repeat(64);
+
+async function testCalendarLink({ browser, base, page, fixtures, signup, ok, done }) {
+  const booked = {
+    tables: {
+      signups: [signup("s-paid", "p-open", { status: "confirmed", paid_via: "stripe", hold_expires_at: null })],
+    },
+  };
+  const t = await page(browser, base, fixtures(booked));
+  await t.p.locator("#p-p-open").getByRole("link", { name: "All my bookings" }).click();
+  const panel = t.p.locator("#calendar-prefs"), part = t.p.locator("#calendar-link");
+  await part.waitFor();
+  await t.p.waitForFunction(() => {
+    const top = document.getElementById("calendar-prefs").getBoundingClientRect().top;
+    return top >= 0 && top < innerHeight / 2;
+  });
+  ok(
+    !(await part.getByRole("link").count()),
+    "calendar link: a booked practice leads to it on Account, and there is no link until the player asks",
+  );
+
+  await part.getByRole("button", { name: "Get my calendar link" }).click();
+  await t.p.getByText("Your link is ready.").waitFor();
+  const google = new URL(await part.getByRole("link", { name: "Add to Google Calendar" }).getAttribute("href"));
+  ok(
+    await part.getByRole("link", { name: "Add to Apple Calendar" }).getAttribute("href") ===
+        "webcal://" + FN + key(1) + ".ics" &&
+      google.host === "calendar.google.com" &&
+      google.searchParams.get("cid") === "webcal://" + FN + key(1) + ".ics",
+    "calendar link: Apple and Google both get it as a subscription, not a file to download once",
+  );
+  await t.p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => void (window.__copied = text) },
+    });
+  });
+  await part.getByRole("button", { name: "Copy link" }).click();
+  await t.p.getByText("Link copied.").waitFor();
+  ok(
+    await t.p.evaluate(() => window.__copied) === "https://" + FN + key(1) + ".ics" &&
+      /Anyone with this link can see where you'll be and when/.test(await part.innerText()),
+    "calendar link: it can be copied for other calendars, and says who can see it",
+  );
+
+  await part.locator("#cal_link_neutral").check();
+  await t.p.getByText("Your calendar link will leave out the team's name.").waitFor();
+  await part.getByRole("button", { name: "Replace link" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
+  ok(
+    await t.p.evaluate(() => window.__FIXTURES.calendarLink.token) === key(1),
+    "calendar link: Keep leaves the link as it was",
+  );
+  await part.getByRole("button", { name: "Replace link" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Replace link" }).click();
+  await t.p.getByText("You have a new link.").waitFor();
+  ok(
+    (await part.getByRole("link", { name: "Add to Apple Calendar" }).getAttribute("href")).includes(key(2)) &&
+      await part.locator("#cal_link_neutral").isChecked(),
+    "calendar link: replacing it gives a new one and keeps the Pool title",
+  );
+  await part.getByRole("button", { name: "Turn off link" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Turn off link" }).click();
+  await part.getByRole("button", { name: "Get my calendar link" }).waitFor();
+  await panel.locator("#cal_neutral").check();
+  await part.getByRole("button", { name: "Get my calendar link" }).click();
+  await part.locator("#cal_link_neutral").waitFor();
+  ok(
+    await part.locator("#cal_link_neutral").isChecked(),
+    'calendar link: it can be turned off, and a new one starts as "Pool" for someone who chose that on this device',
+  );
+  await done(t);
+}
+
+module.exports = { testCalendarLink };

@@ -3,8 +3,10 @@
 const fs = require("fs");
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, HOUR, pacificIso, signup } = require("../fixtures.cjs");
+const { testCalendarLink } = require("../calendar-link.cjs");
 
 async function testWaitlistAndCancel({ browser, base }) {
+  await testCalendarLink({ browser, base, page, fixtures, signup, ok, done });
   let t;
   // 5. Full list: joining the waitlist; database errors are shown as written.
   t = await page(
