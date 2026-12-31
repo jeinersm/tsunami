@@ -62,7 +62,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   - **Dropping out**: for a set price, through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's Club tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
-  swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Players see a line about it on the practice's card
+  swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Bend and Snap before you get in and
+  Wring Out after are in the list too, and players can open them on a phone and follow along. Players see a line about it on the practice's card
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.
@@ -70,7 +71,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   by word, by skill, play or drill, and by month. Keep names out of the note for players, because it stays there.
 - **How long it took**, on the plan page once practice has started: tap 5 minutes more or less for each part, or mark it
   skipped, then save. The next time you copy that plan, it starts with those times and names what was skipped.
-- **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
+- **Scrimmage rules** (Training, Swim sets & drills, Scrimmages): ten rules that make a scrimmage practice one thing, such as skip
   pass goals counting double. Anyone can read them, with no connection too, and a coach can put one in a plan.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
@@ -81,13 +82,14 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   even if the app is closed, and sends them when the connection is back. Signing out drops any that haven't gone.
   A check-in list opened earlier, and an emergency sheet saved with **Save offline (2h)**, still open with no signal,
   from Practices or from the page the app shows when it can't load. There they can be read, but nobody can be checked in.
-- **Deck timer** (Training, Swim sets & dryland): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
+- **Deck timer** (Training, Swim sets & drills): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
   and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
   sets above it switch between 25 yd, 25 m and 30 m pools.
-- **Drill bank** (Training, Swim sets & dryland): seven drills. Each card has an easier, a standard and a harder version
+- **Drills** (Training, Swim sets & drills): seven drills. Each card has an easier, a standard and a harder version
   of the same drill, so a mixed group can do it together. A drill added to a plan shows all three versions to players.
 - **Train at home** (Training, Train at home): a 12-week strength program anyone can follow, with a drawing of every
-  exercise, a guided workout that counts sets and times rests, a log, and badges. Players set whether they play goalie
+  exercise, a guided workout that counts sets and times rests, timed classes, a log, and badges. Nine of the classes are
+  for stretching and mobility, and the Practices page suggests one after each practice. Players set whether they play goalie
   and what equipment they have. The log stays on the player's own device, so coaches can't see it. How it was put
   together is in [home-program.md](home-program.md).
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
@@ -139,7 +141,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.
 - **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
   people tap **I'm in** on the one they want. Coaches can change or remove any place.
-- **Club events** (under Team; off until an admin turns them on): coaches add socials, fundraisers,
+- **Team events** (under Team; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link. Members say they're going and bring one guest. Fundraisers and
   volunteering events can also have shifts to take. A trip can have a last day, and an event with "ski" in its name
   shows this week's ski class from Train at home.

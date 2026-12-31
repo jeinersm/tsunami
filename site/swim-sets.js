@@ -1,5 +1,5 @@
 // @ts-check
-// Swim sets, swims to do alone, dryland and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
+// Swim sets, swims to do alone, drills and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
@@ -32,7 +32,7 @@ export function forCourse(line, key) {
 
 // Practice plans keep these ids (practice_plans.sets), so don't change one. A drill's "levels" are the
 // same drill made easier or harder, all shown on its card.
-const GROUPS = [
+export const GROUPS = [
   {
     id: "rec",
     label: "Recreational Fundamentals",
@@ -263,9 +263,10 @@ const GROUPS = [
     ],
   },
   {
+    // Only for plans that already have one. Train at home has these exercises with drawings and a timer, and new plans
+    // take its warm-up and stretch (ON_DECK).
     id: "dryland",
     label: "Dryland",
-    hint: "Short sessions for the pool deck or your living room.",
     sets: [
       {
         id: "dry-amrap",
@@ -418,7 +419,7 @@ const GROUPS = [
   },
   {
     id: "drills",
-    label: "Drill bank",
+    label: "Drills",
     hint: "Each drill has three versions, so newer and stronger players can do it side by side.",
     sets: [
       {
@@ -527,7 +528,7 @@ const GROUPS = [
   },
   {
     id: "scrimmage",
-    label: "Scrimmage rules",
+    label: "Scrimmages",
     hint: "Pick one rule and tell both teams before the first sprint.",
     sets: [
       {
@@ -634,16 +635,40 @@ const GROUPS = [
 
 const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
 
-// Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
-// The swims to do alone aren't for a practice.
-export const PLAN_ITEMS = GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
-  g.sets.map((s) => ({
-    ...s,
-    title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
-    group: g.label,
-    swim: swims(g),
-  }))
-);
+// The warm-up and the stretch in Train at home (home-classes.js) that are made for the pool deck, for a plan. The names
+// and times are the ones there, and a test checks that they still match.
+const ON_DECK = [
+  {
+    id: "snap",
+    title: "Bend and Snap",
+    time: "6 min · before you get in",
+    kind: "warm-up",
+    steps: ["A warm-up you do standing up.", "Open it on a phone and follow along together."],
+  },
+  {
+    id: "wring",
+    title: "Wring Out",
+    time: "8 min · after you get out",
+    kind: "stretch",
+    steps: ["Stretches that don't need a mat.", "Open it on a phone and follow along together."],
+  },
+].map((x) => ({ ...x, group: "On the pool deck", href: "#at-home/" + x.id, swim: false }));
+
+// Everything a coach can put in a plan: the warm-up and stretch, each set, each drill and each scrimmage rule. The swims
+// to do alone aren't for a practice. A set marked old is offered only for a plan that has it.
+/** @type {any[]} */
+export const PLAN_ITEMS = [
+  ...ON_DECK,
+  ...GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
+    g.sets.map((s) => ({
+      ...s,
+      title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
+      group: g.label,
+      swim: swims(g),
+      old: g.id === "dryland",
+    }))
+  ),
+];
 
 export const SOLO_SWIMS = (GROUPS.find((g) => g.id === "solo")?.sets || []).map((s) => ({ ...s, swim: true }));
 
@@ -704,24 +729,61 @@ export const setCard = (
         Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
       )
       : null,
-    mark("set:" + s.id, s.title, setText(s), { button }),
+    s.href
+      ? h("a", { class: "btn sm", href: s.href, text: "Open " + s.title })
+      : mark("set:" + s.id, s.title, setText(s), { button }),
   );
 
-/** @param {{ offline?: boolean, mark?: import("./coach-reads.js").Mark }} [options] */
-export function swimSetsView({ offline = false, mark } = {}) {
-  const state = { group: "rec", big: readBig(), course: readCourse(), timer: null };
-  const host = h("section", { class: "panel sets-panel", id: "swim-sets" });
+// The grey bar: each part, and the groups in it.
+/** @type {[string, string[]][]} */
+const PARTS = [
+  ["Swim sets", ["rec", "int", "comp", "goalie", "solo"]],
+  ["Drills", ["drills"]],
+  ["Scrimmages", ["scrimmage"]],
+];
+
+/** @param {{ offline?: boolean, open?: string, mark?: import("./coach-reads.js").Mark }} [options] open is the group a link
+ * asked for, such as #sets/goalie */
+export function swimSetsView({ offline = false, open = "", mark } = {}) {
+  const linked = PARTS.some(([, ids]) => ids.includes(open));
+  const state = { group: linked ? open : "rec", big: readBig(), course: readCourse(), timer: null };
+  const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
+  const pick = (/** @type {string} */ id) => () => {
+    state.group = id;
+    draw();
+  };
 
   function draw() {
     host.classList.toggle("deck-big", state.big);
     const active = GROUPS.find((g) => g.id === state.group) || GROUPS[0];
+    const part = PARTS.find(([, ids]) => ids.includes(active.id)) || PARTS[0];
     const swim = (line) => (swims(active) ? forCourse(line, state.course) : line);
     fill(
       host,
       h(
         "div",
-        { class: "row sets-top" },
-        h("span", { class: "chip", text: offline ? "Offline ready" : "Works offline" }),
+        { class: "seg three", role: "group", "aria-label": "Show" },
+        PARTS.map(([text, ids]) =>
+          h("button", { text, "aria-pressed": String(part[1] === ids), onclick: pick(ids[0]) })
+        ),
+      ),
+      part[1].length > 1
+        ? h(
+          "div",
+          { class: "filters", role: "group", "aria-label": "Set level" },
+          part[1].map((id) =>
+            h("button", {
+              class: "fchip",
+              text: GROUPS.find((g) => g.id === id)?.label,
+              "aria-pressed": String(id === active.id),
+              onclick: pick(id),
+            })
+          ),
+        )
+        : null,
+      h(
+        "div",
+        { class: "row" },
         h("button", {
           class: "btn sm",
           text: "Deck timer",
@@ -759,21 +821,6 @@ export function swimSetsView({ offline = false, mark } = {}) {
         }),
       ),
       state.timer,
-      h(
-        "div",
-        { class: "sets-tabs", role: "group", "aria-label": "Set level" },
-        GROUPS.map((g) =>
-          h("button", {
-            class: "btn sm",
-            text: g.label,
-            "aria-pressed": String(g.id === active.id),
-            onclick: () => {
-              state.group = g.id;
-              draw();
-            },
-          })
-        ),
-      ),
       swims(active)
         ? h(
           "div",
@@ -802,11 +849,11 @@ export function swimSetsView({ offline = false, mark } = {}) {
         ? h("p", { class: "muted", text: active.hint })
         : null,
       active.id === "solo" ? h("p", { class: "muted", text: active.hint }) : null,
-      !offline && (active.id === "dryland" || active.id === "solo")
+      !offline && active.id === "solo"
         ? h("a", {
           class: "btn",
           href: "#at-home",
-          text: "Open the 12-week home program",
+          text: "Open Train at home",
         })
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),
@@ -816,7 +863,8 @@ export function swimSetsView({ offline = false, mark } = {}) {
   draw();
   return [
     offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
-    h("h2", { class: "page-title", text: "Swim sets & dryland" }),
+    h("h2", { class: "page-title", text: "Swim sets & drills" }),
+    h("p", { class: "sub", text: "For practice or on your own. This page opens without a signal too." }),
     host,
   ];
 }

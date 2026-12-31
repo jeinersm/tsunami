@@ -234,6 +234,17 @@ const SCENES = {
       PRIDE.map((c, i) => box(c, -6, -58 + i * 8.4, 12, 8.6)),
     ),
   ],
+  // The ball never gets past the horn.
+  goalie: () => [
+    path(GOLD, "M126 0H194L286 150H34Z", { opacity: 0.3 }),
+    [84, 110, 136, 162, 188, 214, 240].map((x) => line("#ffffff", 1.5, `M${x} 26V124`, { opacity: 0.45 })),
+    [44, 62, 80, 98, 116].map((y) => line("#ffffff", 1.5, `M58 ${y}H262`, { opacity: 0.45 })),
+    line("#ffffff", 8, "M58 130V24M262 130V24"),
+    PRIDE.map((c, i) => box(c, 54 + i * 35.4, 16, 35.4, 9)),
+    at(142, 132, 0, 0.74, narwhal()),
+    ball(236, 58),
+    path("#5bcefa", WATER),
+  ],
   cold: (clip = "home-pop" + ++pops) => [
     [[40, 34], [92, 104], [246, 30], [286, 98], [62, 72], [264, 66]].map(([x, y]) =>
       line(
@@ -252,6 +263,177 @@ const SCENES = {
       svg("clipPath", { id: clip }, svg("rect", { x: -34, y: -62, width: 68, height: 116, rx: 34 })),
       svg("g", { "clip-path": `url(#${clip})` }, PRIDE.map((c, i) => box(c, -34, -62 + i * 19.4, 68, 20))),
       line("#ffffff", 6, "M-18 -28V12", { opacity: 0.6 }),
+    ),
+  ],
+  // Reaching for a pen it dropped on purpose.
+  snap: () => [
+    dot("#f5a9b8", 150, 84, 74),
+    svg("ellipse", { cx: 160, cy: 139, rx: 120, ry: 8, fill: INK, opacity: 0.2 }),
+    PRIDE.map((c, i) =>
+      line(c, 5, `M${30 + i * 5} ${84 + i * 2}A${108 - i * 5} ${76 - i * 5} 0 0 1 ${132 - i} ${8 + i * 5}`)
+    ),
+    at(150, 108, 34, 0.7, narwhal()),
+    at(
+      276,
+      124,
+      -24,
+      1,
+      line("#f5a9b8", 7, "M-24 0H18"),
+      path(GOLD, "M20 -4L31 0L20 4Z"),
+      [[-31, 0, 9], [-27, -8, 6], [-27, 8, 6], [-37, -5, 5], [-37, 5, 5]].map(([x, y, r]) => dot("#ffffff", x, y, r)),
+    ),
+    [-46, 0, 46].map((turn) => at(276, 74, turn, 1, line("#ffffff", 5, "M0 -10V-26"))),
+  ],
+  // A washing machine, on the setting for sea mammals.
+  spin: () => [
+    Array.from({ length: 5 }, (_, i) => box("#ffffff", i * 70 - 14, 0, 3, 122, 0)).map((
+      b,
+    ) => (b.setAttribute("opacity", "0.16"), b)),
+    box(INK, 0, 136, 320, 14),
+    box("#ffffff", 84, 6, 152, 134, 10),
+    box("#d5e3ee", 84, 6, 152, 22, 10),
+    PRIDE.map((c, i) => dot(c, 98 + i * 11, 17, 4)),
+    dot("#8f979b", 216, 17, 7),
+    dot("#8f979b", 160, 84, 51),
+    dot("#1b3f86", 160, 84, 43),
+    path("#5bcefa", "M118 92Q132 80 146 92T174 92T202 90A43 43 0 0 1 118 92Z"),
+    at(162, 100, -28, 0.27, narwhal()),
+    [[134, 58, 24, 1], [184, 106, -60, 4]].map(([x, y, turn, c]) =>
+      at(x, y, turn, 1, path(PRIDE[c], "M-5 -10H6V4L17 9Q21 13 16 17H4Q-5 14 -5 4Z"), box("#ffffff", -6, -13, 13, 5, 2))
+    ),
+    [[138, 98, 4], [150, 110, 3], [188, 78, 4], [178, 60, 3]].map(([x, y, r]) =>
+      svg("circle", { cx: x, cy: y, r, fill: "none", stroke: "#ffffff", "stroke-width": 2 })
+    ),
+    line("#ffffff", 4, "M128 62Q138 48 154 46", { opacity: 0.8 }),
+    [[40, 116, 14], [58, 104, 10], [30, 96, 8], [276, 118, 13], [292, 102, 9], [268, 98, 7]].map(([x, y, r]) =>
+      svg("circle", { cx: x, cy: y, r, fill: "#ffffff", opacity: 0.55 })
+    ),
+  ],
+  cannon: () => [
+    [[196, 62, 30], [226, 44, 24], [250, 70, 20], [216, 80, 18]].map(([x, y, r]) => dot("#ffffff", x, y, r)).map((
+      c,
+    ) => (c.setAttribute("opacity", "0.5"), c)),
+    line("#ffffff", 4, "M214 66Q244 30 276 26", { "stroke-dasharray": "2 10" }),
+    ball(290, 34),
+    box(INK, 0, 138, 320, 12),
+    at(
+      150,
+      96,
+      -30,
+      1,
+      path(INK, "M-50 -24Q-66 0 -50 24L64 18V-18Z"),
+      PRIDE.map((c, i) => box(c, -34 + i * 14, -22 + i * 0.7, 14.4, 44 - i * 1.4)),
+      box(GOLD, 56, -23, 12, 46, 4),
+      line(GOLD, 4, "M-60 0Q-74 -4 -76 -18"),
+      dot("#ffffff", -76, -20, 4),
+    ),
+    dot("#6b3a1e", 138, 112, 27),
+    dot(GOLD, 138, 112, 20),
+    dot("#6b3a1e", 138, 112, 7),
+    [0, 45, 90, 135].map((turn) => at(138, 112, turn, 1, line("#6b3a1e", 4, "M0 -22V22"))),
+    at(60, 138, 0, 0.42, narwhal()),
+  ],
+  // A towel in the pride colors, twisted until it drips.
+  wring: () => [
+    Array.from(
+      { length: 4 },
+      (_, r) => Array.from({ length: 9 }, (_, c) => box("#ffffff", c * 38 - (r % 2) * 19, 108 + r * 13, 35, 10, 2)),
+    ).flat().map((tile) => (tile.setAttribute("opacity", "0.16"), tile)),
+    path("#2f7fb8", "M96 136Q160 122 226 136Q160 150 96 136Z", { opacity: 0.75 }),
+    path("#ffffff", "M22 30Q14 52 24 78L58 66Q66 54 58 42Z"),
+    path("#ffffff", "M292 30Q300 52 290 78L254 67Q246 54 254 41Z"),
+    Array.from(
+      { length: 12 },
+      (_, i) =>
+        path(
+          PRIDE[i % 6],
+          `M${54 + i * 17} ${40 + (i % 2)}Q${66 + i * 17} 36 ${74 + i * 17} 42L${64 + i * 17} 68Q${52 + i * 17} 72 ${
+            46 + i * 17
+          } 66Z`,
+        ),
+    ),
+    [[112, 84, 1], [160, 80, 1.3], [160, 108, 0.9], [206, 86, 1], [136, 104, 0.7], [186, 106, 0.7]].map(([x, y, s]) =>
+      at(x, y, 0, s, path("#5bcefa", "M0 -11Q9 2 6 7Q0 14 -6 7Q-9 2 0 -11Z"))
+    ),
+  ],
+  // The narwhal, a good deal longer than usual.
+  loose: () => [
+    PRIDE.map((c, i) => box(c, 14, 112 + i * 4, 292, 4.4)),
+    svg("g", { transform: "translate(158 116) scale(1.14 0.66)" }, narwhal()),
+    [[40, 26], [286, 24], [250, 44]].map(([x, y]) =>
+      line("#ffffff", 4, `M${x - 12} ${y}Q${x - 6} ${y - 8} ${x} ${y}T${x + 12} ${y}`, { opacity: 0.6 })
+    ),
+  ],
+  season: () => [
+    dot(GOLD, 248, 58, 30),
+    Array.from({ length: 10 }, (_, i) => at(248, 58, i * 36, 1, line(GOLD, 5, "M0 -38V-48"))),
+    path("#2f7fb8", "M0 104Q40 94 80 104T160 104T240 104T320 104V150H0Z"),
+    path("#f7dc93", "M0 128Q120 112 320 130V150H0Z"),
+    // Packed for its holidays.
+    line("#6b3a1e", 7, "M84 46V32Q84 26 90 26H122Q128 26 128 32V46"),
+    box("#c0362c", 42, 44, 128, 86, 12),
+    PRIDE.map((c, i) => box(c, 66 + i * 4, 44, 4.2, 86)),
+    PRIDE.map((c, i) => box(c, 122 + i * 4, 44, 4.2, 86)),
+    dot("#ffffff", 106, 88, 14),
+    at(106, 94, 0, 0.1, narwhal()),
+  ],
+  hips: () => [
+    [[34, 34], [288, 30], [272, 108], [44, 104]].map(([x, y]) =>
+      path(
+        "#ffffff",
+        `M${x} ${y - 9}L${x + 3} ${y - 3}L${x + 9} ${y}L${x + 3} ${y + 3}L${x} ${y + 9}L${x - 3} ${y + 3}L${
+          x - 9
+        } ${y}L${x - 3} ${y - 3}Z`,
+      )
+    ),
+    svg("ellipse", { cx: 160, cy: 136, rx: 96, ry: 9, fill: INK, opacity: 0.2 }),
+    // Three hula hoops, behind and then in front.
+    [0, 1, 2].map((i) =>
+      line(PRIDE[i * 2], 7, `M${66 - i * 8} ${66 + i * 20}A${94 + i * 8} 20 0 0 1 ${254 + i * 8} ${66 + i * 20}`)
+    ),
+    at(160, 130, -5, 0.84, narwhal()),
+    [0, 1, 2].map((i) =>
+      line(PRIDE[i * 2 + 1], 7, `M${66 - i * 8} ${66 + i * 20}A${94 + i * 8} 20 0 0 0 ${254 + i * 8} ${66 + i * 20}`)
+    ),
+  ],
+  // All the way down, and in no hurry.
+  deep: () => [
+    [["#5bcefa", 0], ["#3f9fd6", 34], ["#2f7fb8", 66], ["#235f98", 100]].map(([c, y]) => box(c, 0, Number(y), 320, 60)),
+    [[40, 26], [150, 34], [250, 22]].map(([x, w]) =>
+      path("#ffffff", `M${x} 0H${x + w}L${x + w - 26} 132H${x - 54}Z`, { opacity: 0.14 })
+    ),
+    Array.from({ length: 16 }, (_, i) => box(PRIDE[i % 6], i * 20 + 2, 8, 16, 8, 4)),
+    box("#173f68", 0, 132, 320, 18),
+    svg("ellipse", { cx: 156, cy: 134, rx: 92, ry: 7, fill: INK, opacity: 0.25 }),
+    at(156, 132, 0, 0.74, narwhal()),
+    [[222, 60, 6], [232, 44, 4], [218, 34, 5], [230, 22, 3], [60, 100, 4], [66, 84, 3]].map(([x, y, r]) =>
+      svg("circle", { cx: x, cy: y, r, fill: "none", stroke: "#ffffff", "stroke-width": 2.5 })
+    ),
+    [[290, 1], [272, 0.7]].map(([x, s]) =>
+      at(x, 134, 0, s, line("#5aae6e", 6, "M0 0Q-10 -14 0 -28T0 -56"), line("#5aae6e", 6, "M12 0Q4 -10 12 -20T12 -40"))
+    ),
+  ],
+  lights: () => [
+    path(GOLD, "M66 12A30 30 0 1 0 92 58A24 24 0 0 1 66 12Z"),
+    [[22, 24], [112, 34], [150, 14], [196, 40], [300, 24], [20, 92], [286, 60]].map(([x, y], i) =>
+      dot("#ffffff", x, y, i % 2 ? 2 : 3)
+    ),
+    box("#6b3a1e", 290, 56, 12, 86, 5),
+    box("#ffffff", 24, 112, 270, 20, 8),
+    box("#ffffff", 214, 94, 72, 24, 12),
+    at(152, 122, 0, 0.7, narwhal()),
+    // Under a pride blanket.
+    PRIDE.map((c, i) =>
+      path(
+        c,
+        `M${76 + i * 1.5} ${98 + i * 6}Q${150} ${84 + i * 6} ${196 - i} ${92 + i * 6}L${198 - i} ${99 + i * 6}Q${150} ${
+          91 + i * 6
+        } ${76 + i * 1.5} ${105 + i * 6}Z`,
+      )
+    ),
+    box("#6b3a1e", 24, 130, 278, 10, 4),
+    [[232, 62, 15], [250, 44, 11], [264, 30, 8]].map(([x, y, s]) =>
+      line("#ffffff", 3.5, `M${x} ${y - s}H${x + s}L${x} ${y}H${x + s}`)
     ),
   ],
 };

@@ -122,7 +122,7 @@ export function coachExtras(tournament, x) {
   const line = (title, names) => names ? h("p", {}, h("b", { text: title + ": " }), names) : null;
   return h(
     "details",
-    { "data-k": "player-details:" + tournament.id },
+    { class: "fold", "data-k": "player-details:" + tournament.id },
     h("summary", { text: "Player details" }),
     h(
       "div",

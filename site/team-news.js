@@ -39,20 +39,15 @@ export async function readPinnedNews(render) {
     pinned.filter((n) => !hidden.has(n.id)).map((n) =>
       h(
         "div",
-        { class: "banner info", "data-k": "news:" + n.id },
-        h("b", { text: n.title }),
-        h("span", { text: n.body }),
-        h(
-          "div",
-          { class: "row" },
-          newsLink(n),
-          h("button", {
-            class: "btn sm ghost",
-            text: "Hide",
-            "aria-label": "Hide " + n.title,
-            onclick: () => hide(n.id),
-          }),
-        ),
+        { class: "need again", "data-k": "news:" + n.id },
+        h("div", {}, h("b", { text: n.title }), " ", h("span", { text: n.body })),
+        h("button", {
+          class: "btn sm ghost",
+          text: "Hide",
+          "aria-label": "Hide " + n.title,
+          onclick: () => hide(n.id),
+        }),
+        n.link_url ? h("div", { class: "row" }, newsLink(n)) : null,
       )
     );
 }

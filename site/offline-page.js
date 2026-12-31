@@ -13,7 +13,7 @@ const showSchedule = () =>
     app,
     offlineBanner(list && saved.at, again),
     ...savedDeckPanels(),
-    h("button", { class: "btn", text: "Open swim sets & dryland", onclick: openSets }),
+    h("button", { class: "btn", text: "Open swim sets & drills", onclick: openSets }),
     h("button", { class: "btn", text: "Open Train at home", onclick: openHome }),
     list,
   );

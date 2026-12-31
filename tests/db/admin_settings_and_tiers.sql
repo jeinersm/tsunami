@@ -173,6 +173,8 @@ select id as h_r1 from public.claim_spot(:'R1', 'field') \gset
 select public.cancel_signup_db(:'h_r1', :'H') as r \gset
 select pg_temp.chk('a member cancelling 10 hours before gets the practice back',
   (select public.membership_used(:'H', now() + interval '10 hours')) = :h_used and (:'r'::jsonb ->> 'pct')::int = 100);
+-- Counted again: on the last day of a month, this practice and the one 10 hours away can be in different months.
+select public.membership_used(:'H', now() + interval '2 hours') as h_used \gset
 select id as h_r3 from public.claim_spot(:'R3', 'field') \gset
 select public.cancel_signup_db(:'h_r3', :'H');
 select pg_temp.chk('a member cancelling 2 hours before uses the practice',

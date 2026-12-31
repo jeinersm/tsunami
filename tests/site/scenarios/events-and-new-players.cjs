@@ -8,7 +8,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
   let t;
   // 11. Add an event: name, its own price, invite only, no refunds, over two days.
   t = await page(browser, base, coachFixtures(), "#coach");
-  await t.p.getByRole("button", { name: "Add event or tournament" }).click();
+  await t.p.getByRole("button", { name: "Add paid event" }).click();
   await t.p.locator("#p_name").fill("Mavericks Cup");
   await t.p.locator("#p_title").fill("Mavericks Aquatic Center");
   const evDay = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),

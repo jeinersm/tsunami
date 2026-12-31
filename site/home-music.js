@@ -17,6 +17,8 @@ const STAGE = playlist("Tsunami Main Stage", "0ms4Y0UCvZCltmSkEALUdL", "pl.u-BNR
 const COUNTER = playlist("Tsunami Counterattack", "2ZNIYkaNB7gmEygrCVMLqx", "pl.u-6mvAWfbjDlb");
 const TEA = playlist("Tsunami Tea Dance", "4FHFgiQiKOTp8oonblDh9F", "pl.u-le6xAh43Dg4");
 const APRES = playlist("Tsunami Après", "7dsPKdWZrwTMSvdd3jFpv9", "pl.u-BNRkXtgPN3g");
+const LOW = playlist("Tsunami Low Tide", "0Kpuh4TnMbMGI2VlvWOYKZ", "pl.u-PDpYVud2EPd");
+const COLD = playlist("Tsunami Cold Shoulder", "7nZoBb7FHCptwxA3SCuZ0m", "pl.u-6mvE8CbjDlb");
 
 /** @type {Record<string, { app: string, name: string, url: string }[]>} by class */
 export const MUSIC = {
@@ -31,5 +33,15 @@ export const MUSIC = {
   counter: COUNTER,
   tea: TEA,
   eggs: TEA,
-  cold: APRES,
+  goalie: STAGE,
+  cold: COLD,
+  snap: STAGE,
+  spin: TEA,
+  cannon: COUNTER,
+  wring: LOW,
+  loose: LOW,
+  season: LOW,
+  hips: LOW,
+  deep: LOW,
+  lights: LOW,
 };

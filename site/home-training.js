@@ -49,7 +49,21 @@ const dayText = (on) => F(on + "T12:00:00Z", { weekday: "short", month: "short",
 
 const versions = (names, levels) =>
   h("dl", { class: "set-levels" }, names.map((n) => h("div", {}, h("dt", { text: n }), h("dd", { text: levels[n] }))));
-const howTo = (x) => h("ul", { class: "set-steps" }, x.how.map((line) => h("li", { text: line })));
+/** The steps, for someone who has never done it. @param {import("./home-exercises.js").Exercise} x */
+const howTo = (x) =>
+  h(
+    "div",
+    { class: "home-how" },
+    h("ol", { class: "set-steps" }, x.how.map((line) => h("li", { text: line }))),
+    h(
+      "dl",
+      { class: "set-levels" },
+      [["Where you'll feel it", x.feel], ["Common mistake", x.avoid]].map(([dt, dd]) =>
+        h("div", {}, h("dt", { text: dt }), h("dd", { text: dd }))
+      ),
+    ),
+    x.note ? h("p", { text: x.note }) : null,
+  );
 const fold = (title, small, body, props = {}) =>
   h(
     "details",
@@ -60,7 +74,8 @@ const fold = (title, small, body, props = {}) =>
 
 /** @param {{ offline?: boolean, who?: string, open?: string, mark?: import("./coach-reads.js").Mark,
  *   month?: { month: string, focus: string, skills: string[] } | null }} [options] who is the person signed in. open is
- * what a link asks for: "classes", a class, or a session such as "2-b" (week 2, the second session). */
+ * what a link asks for: "classes", a class, a session such as "2-b" (week 2, the second session), or "trans" for the
+ * section for trans and nonbinary players. */
 export function homeTrainingView({ offline = false, who, open = "", month = null, mark = () => null } = {}) {
   const saved = read(who);
   /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any, cls: string,
@@ -94,7 +109,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     show,
     host,
     news: () => state.news ? newsCard() : null,
-    safety: () => [advice(), trans()],
+    safety: () => [basics(), advice(), trans()],
     fold,
     howTo,
     pickers,
@@ -157,23 +172,24 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         text: "Sets which version of each exercise you see. Mix them as you like. The drawings show the standard one.",
       }),
     );
-  /** What to choose before a session or a class. @param {{ kit?: string }[]} exercises */
-  function pickers(exercises) {
+  /** What to choose before a session or a class. @param {{ kit?: string }[]} exercises
+   * @param {boolean} [stretch] stretches are the same whatever someone has */
+  function pickers(exercises, stretch = false) {
     const kit = kitList(exercises);
     return [
-      gear(),
+      stretch ? null : gear(),
       kit.length ? h("p", {}, h("b", { text: "What helps: " }), kit.join(", ") + ".") : null,
       levelPicker(),
     ];
   }
-  /** The words for one exercise, in the version chosen. */
-  function words(id) {
+  /** The words for one exercise, in the version chosen. @param {string} id @param {boolean} [open] */
+  function words(id, open = false) {
     const x = exercise(id);
     return [
       h("p", { text: x.levels[saved.level] }),
       h(
         "details",
-        {},
+        { open },
         h("summary", { text: "How to do it", "aria-label": "How to do it: " + x.name }),
         howTo(x),
         versions(LEVELS.filter((n) => n !== saved.level), x.levels),
@@ -265,7 +281,8 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       plan: planFor(live.week, live.day, live.short),
       live,
       gear: saved.gear,
-      words,
+      // The steps start open in someone's first three workouts.
+      words: (id) => words(id, saved.log.length < 3),
       last: (id) => lastTime(saved, id),
       onChange: keep,
       onDone: () => show("finish", { cls: "" }),
@@ -375,7 +392,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       news: {
         text: top && entry.count > top
           ? "New best: " + entry.count + " " + cls?.count?.what + ". You just beat yourself."
-          : cheer(saved, entry.week, cls?.ski),
+          : cheer(saved, entry.week, cls),
         won: badges(saved).filter((b) => b.got && !had.has(b.id)),
         stored,
         title: entry.title,
@@ -527,6 +544,43 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     ], { id: "home-setup" });
   }
 
+  const basics = () =>
+    fold(
+      "New to working out?",
+      "What reps, sets and planks are, and how to pick a band or weight",
+      h(
+        "dl",
+        { class: "set-levels" },
+        [
+          ["Rep", "One time through a movement, such as going down into a squat and standing back up."],
+          [
+            "Set",
+            "A group of reps you do without stopping. 3\u00a0×\u00a010 means 3 sets of 10 reps, with a rest after each set. The " +
+            "guided workout counts the sets and times the rests for you.",
+          ],
+          ["Each side", "Do them all on one side, then do the same number on the other side."],
+          ["Plank", "Holding the top or bottom of a push-up, with your body in a straight line from head to heels."],
+          ["Hinge", "Bending at your hips with a flat back, as if you're closing a car door with your butt."],
+          ["Squeeze your stomach", "Tighten it as if someone's about to splash you with cold water. Keep breathing."],
+          [
+            "Resistance band",
+            "A long stretchy strap, sold at sporting goods stores and online. Light, medium and heavy ones often come as a " +
+            "set. Start with the light one. When a set feels easy, use the next one.",
+          ],
+          [
+            "How heavy",
+            "Pick a weight or band that makes the last 2 reps hard while you still move well. If you can't finish the set, " +
+            "go lighter.",
+          ],
+          [
+            "Easier, Standard and Harder",
+            "The drawings show Standard. Start with Easier if you haven't worked out in a while, and move up whenever you " +
+            "like.",
+          ],
+        ].map(([dt, dd]) => h("div", {}, h("dt", { text: dt }), h("dd", { text: dd }))),
+      ),
+    );
+
   const advice = () =>
     fold(
       "Before you start",
@@ -570,7 +624,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           [
             [
               "Binding",
-              "Change out of your binder for these workouts. A sports bra or a looser top lets you take a full " +
+              "Change out of your binder for these workouts, the stretches too. A sports bra or a looser top lets you take a full " +
               "breath. Take a binder off right away if your ribs or chest hurt or you're short of breath.",
             ],
             [
@@ -590,7 +644,8 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
             ],
             [
               "After top surgery",
-              "Wait for your surgeon's OK before you lift, push, pull or reach overhead. Many people " +
+              "Wait for your surgeon's OK before you lift, push, pull or reach overhead, and before any stretch that opens your " +
+              "chest, such as the doorway stretch or lying over a rolled towel. Many people " +
               "wait four to six weeks, and some longer. Stay out of the pool until your incisions have fully healed. Then " +
               "start at week 1 with the easier versions.",
             ],
@@ -706,7 +761,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       ),
       h("section", { class: "home-part" }, h("h3", { text: "What do you have?" }), gear()),
       focusCard(),
-      h("div", {}, setup(), advice(), trans()),
+      h("div", {}, setup(), basics(), advice(), trans()),
       ...weeks(),
     ];
   }
@@ -969,11 +1024,21 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     ];
   }
 
+  /** A link to the section for trans and nonbinary players opens it, once it's on the page. */
+  function openTrans() {
+    const section = /** @type {HTMLDetailsElement | null} */ (host.querySelector("#home-trans"));
+    if (!section) return;
+    section.open = true;
+    section.scrollIntoView({ block: "start" });
+    section.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
   draw();
+  if (open === "trans") queueMicrotask(openTrans);
   return [
     offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Train at home" }),
-    h("p", { class: "sub", text: "A 12-week strength program for water polo, and timed classes for any day." }),
+    h("p", { class: "sub", text: "A 12-week program, timed classes, stretching and mobility for water polo." }),
     host,
   ];
 }

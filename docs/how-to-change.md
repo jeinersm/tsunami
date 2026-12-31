@@ -126,7 +126,9 @@ someone opens it, so the first screen stays fast.
 5. Build elements with `h("div", { class: "card" }, ...)`. Never put text into the page as HTML: `h` keeps a name someone
    typed from running as code.
 6. Follow [design-system.md](design-system.md). The app at `#styleguide` shows every part you can use.
-7. Add a test: a function in `tests/site/`, called from the file for that area in `tests/site/scenarios/`.
+7. If it is a page, or a part of one, that someone would look for, add it to `site/search-index.js` with the words they
+   might type.
+8. Add a test: a function in `tests/site/`, called from the file for that area in `tests/site/scenarios/`.
 
 **There is a size limit.** The booking screen and Club tools each have a limit on files, kilobytes and time, in `BUDGETS`
 in `tests/site/scenarios/speed.cjs`. Club tools is close to its limit. If you go over, load the new part later instead of

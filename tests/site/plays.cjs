@@ -275,7 +275,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await done(t);
 
-  // D6: Swim sets & dryland — Recreational Fundamentals, Intermediate, Competitive, Dryland, Drill bank + Arm's-length mode.
+  // D6: Swim sets & drills: swim sets by level, drills, scrimmage rules and arm's-length mode.
   t = await page(browser, base, {}, "#sets");
   const sets = t.p.locator("#swim-sets");
   await sets.waitFor();
@@ -291,17 +291,32 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await sets.getByRole("button", { name: "Competitive" }).click();
   ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
-  await sets.getByRole("button", { name: "Dryland" }).click();
   ok(
-    /12-minute pool-deck AMRAP/.test(await sets.innerText()) &&
-      /Hip mobility & upper-back rotation/.test(await sets.innerText()),
-    "swim-sets: shows Dryland circuits and mobility",
+    (await sets.getByRole("group", { name: "Show" }).getByRole("button").allInnerTexts()).join() ===
+        "Swim sets,Drills,Scrimmages" && !await sets.getByRole("button", { name: "Dryland" }).count(),
+    "swim-sets: three parts, and workouts on land are only in Train at home",
+  );
+  await sets.getByRole("button", { name: "Swim on your own" }).click();
+  ok(
+    await sets.getByRole("link", { name: "Open Train at home" }).getAttribute("href") === "#at-home",
+    "swim-sets: swimming on your own links to Train at home",
   );
   await sets.getByRole("button", { name: "Large text" }).click();
   ok(
     await sets.evaluate((el) => el.classList.contains("deck-big")),
     "swim-sets: Large text toggles larger high-contrast deck mode",
   );
+  await done(t);
+
+  // A link can open one part, and the page follows when the address changes.
+  t = await page(browser, base, {}, "#sets/goalie");
+  const linked = t.p.locator("#swim-sets");
+  await linked.getByRole("heading", { name: "Goalie legs & corner lunges" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#sets/drills");
+  await linked.getByRole("heading", { name: "Monkey in the middle" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#sets/dryland");
+  await linked.getByRole("heading", { name: "Pool warm-up & hip pivots" }).waitFor();
+  ok(true, "swim-sets: a link opens one part, and one that isn't there opens the first");
   await done(t);
 
   // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
@@ -320,7 +335,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await off.getByRole("button", { name: "← Back to schedule" }).click();
   ok(
-    await off.getByRole("button", { name: "Open swim sets & dryland" }).isVisible(),
+    await off.getByRole("button", { name: "Open swim sets & drills" }).isVisible(),
     "swim-sets: offline back button returns to the saved schedule view",
   );
   await off.close();
@@ -631,7 +646,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     await hub.getByRole("link", { name: /Plays & quizzes/ }).isVisible() &&
       await hub.getByRole("link", { name: /Skills checklist/ }).isVisible() &&
-      await hub.getByRole("link", { name: /Swim sets & dryland/ }).isVisible() &&
+      await hub.getByRole("link", { name: /Swim sets & drills/ }).isVisible() &&
       await hub.getByRole("link", { name: /New player guide/ }).isVisible(),
     "training: #training hub opens signed-out and links to all four training tools",
   );

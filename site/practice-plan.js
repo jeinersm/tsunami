@@ -422,12 +422,21 @@ export async function choosePlan(p, act) {
     (session?.skills || []).map((s) => s.id),
     { most: 3, hint: "Up to 3 skills. After practice, players can rate themselves on each one." },
   );
-  const sets = picker("Sets and drills", PLAN_ITEMS, session?.sets || [], {
-    most: 8,
-    hint: "Check them in the order you'll run them. Minutes are optional.",
-    minutes,
-    changed: addUp,
-  });
+  const had = [session, ...others].flatMap((x) => x?.sets || []);
+  const sets = picker(
+    "Sets and drills",
+    PLAN_ITEMS.filter((x) => !x.old || had.includes(x.id)).map((x) => ({
+      ...x,
+      title: x.kind ? x.title + ", " + x.kind : x.title,
+    })),
+    session?.sets || [],
+    {
+      most: 8,
+      hint: "Check them in the order you'll run them. Minutes are optional.",
+      minutes,
+      changed: addUp,
+    },
+  );
   const plays = picker("Plays", data.plays, data.plans[p.id] || [], {
     most: 10,
     hint: "Check the plays in the order you'll run them. Minutes are optional.",

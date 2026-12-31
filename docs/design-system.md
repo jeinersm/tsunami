@@ -39,8 +39,12 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
   `explain(line, more)` in `site/view-helpers.js`. Keep what costs someone money or a spot in the visible line.
 - Anything that takes more than a moment says what it is doing from the tap: `act(work, done, { doing: "Saving your spot…" })`.
   Leaving for Stripe goes through `leaveFor(url)`, which keeps the words up while its page loads.
-- While something loads, show grey shapes of it: `loading(words, rows)` in `site/view-helpers.js`. The words are for screen
-  readers. No spinners.
+- While part of a page loads, show grey shapes of it: `loading(words, rows)` in `site/view-helpers.js`. The words are for
+  screen readers. No spinners.
+- While a whole page loads, show the pool: `loadingPage(words)` in the same file, with a line under it that changes. The
+  lines are jokes about getting in the water, one short sentence each. After 12 seconds it says that it's taking longer than
+  usual. A page that opens within 0.3 seconds never shows it. When there is something real to show, such as the practices
+  saved on the phone, that goes under the pool in place of the grey shapes.
 - Motion says what happened, in 0.2 seconds or less: a new screen fades in, a dialog or message rises from the foot of the
   screen, a pressed button gives a little. Redrawing the same screen moves nothing, and neither does anything with Reduce
   Motion on. Motion started from JavaScript has to check that setting itself.
@@ -65,6 +69,14 @@ The few fixed measurements it allows are listed, with the reason, in that file.
   is no back link. "What you can do here" has one card for each section, in the bar's order.
 - Club tools pages have their own menu under the bar in place of a back link.
 - A new page goes in `primaryNav` (`site/app.js`) and in the list in `tests/site/scenarios/navigation.cjs`.
+- To switch between up to four parts of a page, use the grey bar (`.seg`). To filter a list, or with more choices than
+  that, use the round buttons (`.filters`). A part that opens on the page is a `.fold`.
+- Above the practices, show what someone has to do, then one notice. Announcements pinned by the PDC or an admin and an
+  event in the next week always show. Anything else is on Team.
+- Each thing lives on one page, and the others link to it. Workouts, stretches and warm-ups on land, with their clock and
+  log, are in Train at home. The guides explain, and open Train at home for the doing.
+- The swimmers from Train at home show how to do something. The narwhal is for posters, loading and jokes.
+- A link can open one part of Swim sets & drills: `#sets/goalie`, `#sets/drills`, `#sets/scrimmage`.
 
 ## Words
 

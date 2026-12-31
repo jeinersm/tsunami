@@ -3,7 +3,7 @@
 // a wide screen. Nothing links to it; it is for whoever changes the look. It holds made-up names only and its buttons
 // do nothing. The rules behind it are in docs/design-system.md.
 import { playView } from "./plays.js?v=__BUILD__";
-import { explain, h, loading, rowLinks } from "./view-helpers.js?v=__BUILD__";
+import { explain, h, loading, loadingPage, rowLinks } from "./view-helpers.js?v=__BUILD__";
 
 const COLORS = [
   "bg",
@@ -179,7 +179,7 @@ function parts() {
         { href: "#styleguide", title: "Another page" },
       ]),
     ),
-    part("Loading", loading("Loading practices…", false), loading("Loading members…")),
+    part("Loading", loadingPage("Loading practices…", { rows: false }), loading("Loading members…")),
     part(
       "Numbers and lists",
       h(

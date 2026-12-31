@@ -625,7 +625,7 @@ function whoIsIn(tournament, roster) {
   const byTeam = tournament.teams_published;
   return h(
     "details",
-    { "data-k": "in:" + tournament.id },
+    { class: "fold", "data-k": "in:" + tournament.id },
     h("summary", { text: "Who's in (" + roster.length + ")" }),
     byTeam
       ? [
@@ -716,7 +716,7 @@ function coachRoster(tournament, players, act) {
   const out = answered("out").map((player) => ({ ...player, name: player.name + (refundNote[player.payment] || "") }));
   const roster = h(
     "details",
-    { "data-k": "roster:" + tournament.id },
+    { class: "fold", "data-k": "roster:" + tournament.id },
     h("summary", {
       text: "Roster (" + spots.length + (waiting.length ? ", " + waiting.length + " waiting" : "") + ")",
     }),

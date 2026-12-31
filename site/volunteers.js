@@ -167,7 +167,7 @@ export function recordView(r, act, period, changePeriod) {
       r.shifts.length
         ? h(
           "details",
-          { "data-k": "every-shift" },
+          { class: "fold", "data-k": "every-shift" },
           h("summary", { text: "Every shift (" + r.shifts.length + ")" }),
           h(
             "div",

@@ -14,7 +14,7 @@ code, both are given.
 | Two-step | The code from an authenticator app. PDC members and admins need it every time they sign in. The code calls it `aal2` |
 | Bootcamp | A series of practices with its own price, often sold as a pack |
 | Olympic Club | Practices at the Olympic Club's pool. No paid membership covers them |
-| Event | Something with a spot and a price that isn't a practice. Not the same as a **club event** (a social, trip or fundraiser), which people say they are going to |
+| Event | Something with a spot and a price that isn't a practice. Not the same as a **team event** (a social, trip or fundraiser), which people say they are going to |
 | Cohort | A group of players who train together. The database calls them A, B and C |
 | Tier | A label an admin gives players to decide who can sign up, or sign up early. It never changes a price |
 | Cap number | The number on a player's cap at a tournament. Players rank three favorites |

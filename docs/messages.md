@@ -664,8 +664,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - No confirmed players on this roster. _(deck-sheet.js)_
-- Club events aren't open right now. _(events-view.js)_
 - No events coming up. Somebody throw a party. _(events-view.js)_
+- Team events aren't open right now. _(events-view.js)_
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Couldn't load this page. Check your connection and reload. _(hello.js, visitor-letter.js)_
@@ -691,6 +691,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
+- Nothing matches “…”. Try another word, or _(search.js)_
 - A skill shows here once 5 players have rated themselves on it. _(season-plan.js)_
 - Most players are comfortable with every skill they rated. _(season-plan.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_

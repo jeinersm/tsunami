@@ -1,6 +1,6 @@
 // @ts-check
 // How the app dresses up for Pride, Splish, Montreal, a few holidays, lifetime milestones, a player's birthday and first practice. app.js loads this and seasonal.css
-// only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
+// only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a team event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { $, daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
 import { add, F, fill, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";

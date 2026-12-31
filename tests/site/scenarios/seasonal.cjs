@@ -176,7 +176,7 @@ async function testSeasonal({ browser, base }) {
       ["22 days before", "2027-04-16T18:00:00Z", show(), on],
       ["once it is over", "2027-05-09T06:30:00Z", show(), on],
       ["when it is canceled", "2027-05-04T18:00:00Z", show({ cancelled: true }), on],
-      ["while Club events is off", "2027-05-04T18:00:00Z", show(), {}],
+      ["while Team events is off", "2027-05-04T18:00:00Z", show(), {}],
     ]
   ) {
     t = await at(iso, { clubEvents: [event] }, more);

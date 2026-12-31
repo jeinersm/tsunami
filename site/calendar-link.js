@@ -89,7 +89,7 @@ export function calendarLinkPart(link, act) {
       }),
       h("span", {
         text:
-          'Leave out the team\'s name. Practices and tournaments say "Pool". Club events say "Plans", with no address.',
+          'Leave out the team\'s name. Practices and tournaments say "Pool". Team events say "Plans", with no address.',
       }),
     ),
     h("p", {

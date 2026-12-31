@@ -129,6 +129,31 @@ const confirmRows = () =>
       h("a", { class: "btn sm", href: "#checkin/" + x.practice_id, text: "Confirm" }),
     )
   );
+/** After a practice they had a spot in: a stretch for the pool deck, and a longer one for once they're home. */
+function stretchRow() {
+  const p = S.practices.find((p) =>
+    !p.cancelled && !isEvent(p) && S.now > p.end - 10 * 6e4 && S.now < p.end + 5 * 36e5 && S.stretched !== p.id &&
+    S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed" && !s.no_show)
+  );
+  if (!p) return null;
+  const deck = S.now < p.end + 30 * 6e4;
+  return h(
+    "div",
+    { class: "need again", "data-k": "stretch:" + p.id },
+    h(
+      "div",
+      {},
+      h("b", { text: deck ? "Stretch before you leave" : "Stretch after practice" }),
+      deck ? "Wring Out takes 8 minutes on the pool deck." : "Long and Loose takes 15 minutes at home.",
+    ),
+    h("a", {
+      class: "btn sm",
+      href: "#at-home/" + (deck ? "wring" : "loose"),
+      text: "Open the stretch",
+      onclick: () => S.stretched = p.id,
+    }),
+  );
+}
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
@@ -363,7 +388,6 @@ export async function readClubEvents(settings) {
   };
 }
 
-// One line, so the practices stay near the top. Team has the rest.
 function nextClubEventRow(seasonal) {
   const event = S.nextClubEvent, start = ms(event?.starts_at);
   if (!event || !featureOn("club_events") || start <= S.now) return null;
@@ -377,7 +401,7 @@ function nextClubEventRow(seasonal) {
       h("b", { text: event.title }),
       " ",
       h("span", {
-        text: "Club event, " + F(start, { weekday: "short", month: "short", day: "numeric" }) + ", " + tm(start) +
+        text: "Team event, " + F(start, { weekday: "short", month: "short", day: "numeric" }) + ", " + tm(start) +
           (event.place ? " at " + event.place : "") + (event.count ? ". " + event.count + " going." : "."),
       }),
     ),
@@ -452,21 +476,25 @@ export function practicesView() {
   const fresh = !isStaffRole() && !S.teamupLinked && !S.myHistory.length && !Object.keys(S.mine).length &&
     S.tab === "all" && !S.focus && (S.came === 0 || (!!S.me && !S.came && isFirstRun()));
   const needs = needsYou();
+  // One notice, plus pinned news and an event this week.
+  const news = S.news?.() || [], event = nextClubEventRow(seasonal);
+  const soon = event && ms(S.nextClubEvent.starts_at) < S.now + 7 * DAY;
+  const notice = soon ? event : news.length ? null : S.superlatives?.() || event;
   const out = [
     lock,
     movedNotice(),
     bookingWarning,
     ...statusBanners(),
     ...(fresh ? [welcome()] : [
-      ...(S.news?.() || []),
+      ...news,
       ...(S.lifecycle?.view() || []),
       ...confirmRows(),
       needs,
+      stretchRow(),
       rebookRow(),
       seasonRow(),
-      S.superlatives?.() || null,
       ...seasonal,
-      nextClubEventRow(seasonal),
+      notice,
       install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
     ]),
   ];
@@ -524,10 +552,10 @@ export function practicesView() {
       ]),
       needs,
       install,
-      ...(S.news?.() || []),
+      ...news,
       ...(S.lifecycle?.view() || []),
       ...seasonal,
-      nextClubEventRow(seasonal),
+      event,
     );
   } else {
     const rest = list.filter((p) => p !== next);

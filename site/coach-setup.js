@@ -349,7 +349,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "Who sees names" }),
       explain(
         "Choose who can see players' names on rosters.",
-        "This covers practices, tournaments and club events. The PDC and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
+        "This covers practices, tournaments and team events. The PDC and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
       ),
       radios("roster_names", "Who sees names", choices, choice, (value) => {
         choice = value;
