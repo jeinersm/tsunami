@@ -210,6 +210,7 @@ const imports = {
   ],
   "season.js": ["app-state.js", "view-helpers.js"],
   "seasonal.js": ["app-state.js", "view-helpers.js"],
+  "milestone-art.js": ["pool-svg.js"],
   "pull.js": ["app-state.js", "view-helpers.js"],
   "offline-page.js": ["deck-sheet.js", "saved-schedule.js", "view-helpers.js"],
   "saved-schedule.js": ["view-helpers.js"],
@@ -303,6 +304,7 @@ const loadedLater = {
   "offline-page.js": ["home-training.js", "swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],
+  "seasonal.js": ["milestone-art.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(
