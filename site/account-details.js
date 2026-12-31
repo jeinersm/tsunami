@@ -2,7 +2,7 @@
 // The player's own details on the Account page: the profile form, agreements, USA Water Polo notices and
 // cap numbers.
 import { fieldError } from "./problems.js?v=__BUILD__";
-import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
   agreementName,
@@ -155,6 +155,7 @@ const PROFILE_KEYS = [
   "emergency_name",
   "emergency_relationship",
   "emergency_phone",
+  "emergency_note",
   "usaw_number",
   "usaw_expires",
   "medical_notes",
@@ -165,6 +166,7 @@ const PROFILE_ERROR_STEPS = [
   [/first name/i, 0, "a_first_name"],
   [/last name/i, 0, "a_last_name"],
   [/legal name/i, 0, "a_legal_name"],
+  [/note about your emergency contact/i, 1, "a_emergency_note"],
   [/emergency contact phone/i, 1, "a_emergency_phone"],
   [/phone number/i, 0, "a_phone"],
   [/date of birth/i, 0, "a_birthday"],
@@ -298,11 +300,13 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       document.getElementById("details-step-label")?.scrollIntoView({ block: "start" });
       focusOn("details-step-label");
     };
+    const confirmed = p.profile_confirmed_at;
     const save = () =>
       act(async () => {
         const body = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (d[k] || "").trim()]));
         body.gender = joinMulti(d.gender);
         body.pronouns = joinMulti(d.pronouns);
+        const renamed = confirmed && (body.first_name !== p.first_name || body.last_name !== p.last_name);
         try {
           await rpc("confirm_my_profile", { p: body });
         } catch (err) {
@@ -320,7 +324,13 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         state.draft = null;
         state.detailsStep = 0;
         state.editDetails = false;
-      }, "Thanks, you're all set. Go pick a practice.");
+        // Stripe keeps its own copy, for receipts. Saving again sends it again.
+        const atStripe = !p.stripe_customer_id || await fn("sync-customer", {}).then(() => true, () => false);
+        if (!renamed) return "Thanks, you're all set. Go pick a practice.";
+        const hi = "Got it, " + body.first_name;
+        if (atStripe) return hi + ". It's changed everywhere.";
+        return hi + ". It's changed in the app. To change it on receipts too, save your details again.";
+      }, (x) => x);
     const sel = (title, key, opts) => {
       const list = d[key] && !opts.some(([v]) => v === d[key]) ? [[d[key], d[key]], ...opts] : opts;
       return h(
@@ -341,7 +351,6 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         ),
       );
     };
-    const confirmed = p.profile_confirmed_at;
     const stepFields = step === 0
       ? [
         h(
@@ -429,6 +438,26 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           ),
         ),
         field("Emergency contact phone", d, "emergency_phone", "tel"),
+        h(
+          "label",
+          { class: "f" },
+          "Anything we should know before we call them? (optional)",
+          h("textarea", {
+            rows: 2,
+            id: "a_emergency_note",
+            maxLength: 300,
+            "aria-describedby": "emergency-note-help",
+            oninput: (e) => {
+              d.emergency_note = e.target.value;
+            },
+          }, d.emergency_note || ""),
+          h("small", {
+            id: "emergency-note-help",
+            class: "muted",
+            text:
+              "For example, the name they know you by, or that they don't know about the team. Coaches and admins see it with the phone number.",
+          }),
+        ),
       ]
       : [
         h(
@@ -506,7 +535,10 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
             : "Fill these in and confirm before signing up.",
         )
         : null,
-      explain("Teammates see only your first name and last initial.", "Only you and the coaches see the rest."),
+      explain(
+        "Teammates see only your first name and last initial.",
+        "Only you and the coaches see the rest, unless you choose to show your pronouns.",
+      ),
       h("p", {
         class: "muted",
         id: "details-step-label",
@@ -597,6 +629,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           [p.emergency_name, p.emergency_relationship ? "(" + p.emergency_relationship + ")" : "", p.emergency_phone]
             .filter(Boolean).join(" "),
         ),
+        p.emergency_note ? line("Before we call them", p.emergency_note) : null,
         line("USA Water Polo", usaw),
       ),
       playingStatus(p),
@@ -828,6 +861,36 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
 
+  // Off until the player turns it on (20270105010000). practice_roster leaves them out otherwise.
+  function pronounsPanel(me) {
+    if (!me?.pronouns || me.pronouns === PNTA) return null;
+    return h(
+      "section",
+      { class: "panel", id: "pronouns-shown" },
+      h("h2", { text: "Pronouns on rosters" }),
+      h(
+        "label",
+        { class: "check" },
+        h("input", {
+          type: "checkbox",
+          id: "show_pronouns",
+          checked: !!me.pronouns_shown,
+          "aria-describedby": "show-pronouns-help",
+          onchange: (e) => {
+            const on = e.target.checked;
+            e.target.blur();
+            act(
+              () => rpc("set_pronouns_shown", { p_on: on }),
+              on ? "Teammates can see your pronouns on rosters." : "Only coaches can see your pronouns.",
+            );
+          },
+        }),
+        h("span", { text: "Show teammates my pronouns (" + me.pronouns + ")" }),
+      ),
+      h("small", { id: "show-pronouns-help", class: "muted", text: "Shown next to your name on practice rosters." }),
+    );
+  }
+
   // Optional (20261231130000). The database gives it to teammates only in the week of Splish.
   function dragNamePanel(me) {
     if (!me) return null;
@@ -862,5 +925,13 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
 
-  return { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel, dragNamePanel };
+  return {
+    usawStatusNotice,
+    usawChoiceCard,
+    detailsPanel,
+    agreementsPanel,
+    capNumbersPanel,
+    pronounsPanel,
+    dragNamePanel,
+  };
 }

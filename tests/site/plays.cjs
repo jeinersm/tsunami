@@ -139,10 +139,11 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     await t.p.getByRole("button", { name: "Plan", exact: true }).click();
     const dialog = t.p.getByRole("dialog", { name: "Plan" });
     ok(
-      await dialog.getByLabel("Test wheel").isChecked() && !await dialog.getByLabel("Test press").isChecked(),
+      await dialog.getByRole("checkbox", { name: "Test wheel" }).isChecked() &&
+        !await dialog.getByRole("checkbox", { name: "Test press" }).isChecked(),
       "plays: " + role + ": Plan opens with what the practice has",
     );
-    await dialog.getByLabel("Test press").click();
+    await dialog.getByRole("checkbox", { name: "Test press" }).click();
     await dialog.getByRole("button", { name: "Save plan" }).click();
     await t.p.getByText("Plan saved.").waitFor();
     ok(
@@ -501,6 +502,53 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     renameCall && renameCall.values.p_id === "play-wheel" && renameCall.values.p_title === "Test wheel v2" &&
       renameCall.values.p_formation === "6v5",
     "plays: ...and edits, renames by p_id, and updates formation on an existing play",
+  );
+  await done(t);
+
+  // Undo takes back one thing at a time, starter layouts and drawn arrows included.
+  t = await page(browser, base, staff("admin", { plays: [] }), "#plays");
+  await t.p.getByRole("button", { name: "New play", exact: true }).click();
+  const un = editorOf(t);
+  await un.waitFor();
+  const undoBtn = un.getByRole("button", { name: "Undo", exact: true });
+  const pressed = () =>
+    un.locator('button[aria-pressed="true"]').evaluateAll((all) => all.map((b) => b.textContent).join());
+  const start = await pressed();
+  // The phone's fixed bar can cover the pool, so bring it to the middle first.
+  const centerPool = () => un.locator(".editor-pool").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await centerPool();
+  const spot3 = await un.locator('.editor-cap[data-spot="3"]').evaluate((g) => {
+    const m = g.getScreenCTM();
+    return [m.e, m.f];
+  });
+  await t.p.mouse.click(...spot3);
+  ok(
+    await un.locator(".editor-cap.selected").getAttribute("data-spot") === "3" && await undoBtn.isDisabled(),
+    "play editor: tapping a cap to pick it leaves nothing to undo",
+  );
+  await un.getByRole("button", { name: "6-on-6 (Umbrella)" }).click();
+  const umbrella = await pressed();
+  await undoBtn.click();
+  ok(
+    umbrella !== start && await pressed() === start,
+    "play editor: Undo after a starter layout brings the old formation back too",
+  );
+  await un.getByRole("button", { name: "+ Step" }).click();
+  await un.getByRole("button", { name: "Draw arrow" }).click();
+  await centerPool();
+  await un.locator(".editor-pool").click({ position: { x: 60, y: 90 } });
+  await un.locator(".editor-pool").click({ position: { x: 120, y: 120 } });
+  await un.getByRole("button", { name: "Done arrow" }).click();
+  const drawn = await un.locator("polyline").count();
+  await un.getByRole("button", { name: "Clear arrow" }).click();
+  const gone = await un.locator("polyline").count();
+  await undoBtn.click();
+  const back = await un.locator("polyline").count();
+  await undoBtn.click();
+  ok(
+    drawn > gone && back === drawn && await un.locator("polyline").count() === gone &&
+      await un.locator('[data-k="step:1"]').count() === 1,
+    "play editor: Undo brings back a cleared arrow, and takes back a drawn one without the step before it",
   );
   await done(t);
 

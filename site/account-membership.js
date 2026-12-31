@@ -239,7 +239,8 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
           ),
         );
       }
-      if (m.stripe) {
+      // Also with Annual: an old monthly subscription may still be in Stripe's billing page.
+      if (m.stripe || (!comp && me?.stripe_customer_id)) {
         kids.push(
           h("div", { class: "row end" }, h("button", { class: "btn", text: "Manage billing", onclick: openBilling })),
         );

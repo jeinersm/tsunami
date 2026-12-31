@@ -117,6 +117,20 @@ async function testSetup({ browser, base }) {
     'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
       compText.replace(/\s+/g, " "),
   );
+  // Annual is one payment for a number of days, so that is what its form asks for.
+  const annualRow = plansBox.locator(".li").filter({ hasText: "Annual" });
+  await annualRow.getByRole("button", { name: "Edit" }).click();
+  const lasts = t.p.getByLabel("Lasts (days)");
+  const daysBefore = await lasts.inputValue();
+  const billedEvery = await t.p.getByLabel("Billed every").count();
+  await lasts.fill("366");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await annualRow.getByText("366 days").waitFor();
+  const planSave = t.calls.find((c) => c.type === "table" && c.table === "plans" && c.kind === "update");
+  ok(
+    daysBefore === "365" && billedEvery === 0 && !planSave.row.includes("interval"),
+    "setup: Annual asks how many days it lasts, not how often it is billed",
+  );
   await openSetup(t.p, "Prices and booking");
   ok(
     await t.p.getByText(/Last changed .* by Alex Park/).isVisible(),
@@ -343,6 +357,69 @@ async function testSetup({ browser, base }) {
       .count()),
     "an admin cancels staff access that is waiting, and the list empties",
   );
+  // Search: every section at once, only what mentions the words, and what was typed stays.
+  const find = t.p.getByLabel("Find a setting"), tabs = t.p.getByRole("group", { name: "Setup sections" });
+  const seen = async (...names) => {
+    const shown = [];
+    for (const name of names) {
+      if (await t.p.getByRole("heading", { name, exact: true }).isVisible()) shown.push(name);
+    }
+    return shown.join(", ");
+  };
+  await openSetup(t.p, "Prices and booking");
+  await t.p.locator("#c_drop_in").fill("19");
+  await find.fill("Refunds");
+  ok(
+    await t.p.getByLabel("Full refund until (hours before)").isVisible() &&
+      !(await t.p.locator("#c_drop_in").isVisible()) && !(await t.p.locator("#c_pack_price").isVisible()) &&
+      await t.p.locator("#blocked-players").isVisible() && !(await tabs.isVisible()) &&
+      await seen("Prices and rules", "When a player is blocked", "Bootcamp pack", "Agreements", "Pools") ===
+        "Prices and rules, When a player is blocked",
+    "setup search: shows only the settings that mention a word, from every section",
+  );
+  ok(
+    /^\d+ settings found\.$/.test(await t.p.getByRole("status").filter({ hasText: "found" }).innerText()),
+    "setup search: says how many settings it found",
+  );
+  await find.fill("waitlist claim");
+  ok(
+    await t.p.getByLabel("Shorter claim time (minutes)").isVisible() &&
+      !(await t.p.getByLabel("Quiet hours start").isVisible()) &&
+      await seen("Waitlist", "Bootcamp pack") === "Waitlist",
+    "setup search: a part's heading counts for each setting under it, and every word has to match",
+  );
+  await find.fill("player tiers");
+  await t.p.getByRole("button", { name: "Turn on player tiers" }).click();
+  await t.p.getByRole("button", { name: "Turn off player tiers" }).waitFor();
+  ok(
+    await find.inputValue() === "player tiers" && await seen("Features", "Prices and rules") === "Features" &&
+      !(await t.p.getByRole("button", { name: /^Turn (on|off) outside payments/ }).isVisible()),
+    "setup search: saving something keeps the search",
+  );
+  await find.fill("goes wrong");
+  ok(
+    await seen("Pause bookings and payments", "Prices and rules") === "Pause bookings and payments",
+    "setup search: looks in How this works when nothing else matches",
+  );
+  await find.fill("zebra");
+  ok(
+    await t.p.getByText("No setting mentions “zebra”. Try another word.").isVisible() &&
+      !(await t.p.locator("section.panel:visible").count()),
+    "setup search: says when nothing matches",
+  );
+  await find.fill("");
+  ok(
+    await tabs.isVisible() && await t.p.locator("#c_drop_in").inputValue() === "19" &&
+      await t.p.locator("#c_drop_in").isVisible() && await t.p.locator("#c_pack_price").isVisible() &&
+      !(await t.p.locator("#features").isVisible()),
+    "setup search: clearing it goes back to the section, with what was typed",
+  );
+  await find.fill("refund");
+  await openCoach(t.p, "Members");
+  await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+  await openCoach(t.p, "Setup");
+  await tabs.waitFor();
+  ok(await find.inputValue() === "", "setup search: starts empty after leaving Setup");
   await done(t);
 }
 module.exports = { testSetup };

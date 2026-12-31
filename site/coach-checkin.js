@@ -1,7 +1,7 @@
 // @ts-check
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
-import { emergencyRows, savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
+import { beforeCall, emergencyRows, savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -120,6 +120,7 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
     localStorage.setItem(DECK_SHEET + p.id, JSON.stringify(payload));
@@ -167,6 +168,7 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
     const saved = Boolean(readDeckIce(p.id));
@@ -901,6 +903,7 @@ export function createCoachCheckin({
               })
               : null,
             h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+            beforeCall(s.emergency_note),
             s.emergency_name || s.emergency_phone
               ? h(
                 "div",
