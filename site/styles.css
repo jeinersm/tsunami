@@ -100,6 +100,7 @@ header.top.pride-accent{
 .section-top.low{padding-top:var(--sp-5)}
 .section-top.low::after{aspect-ratio:auto;height:28px;margin-top:var(--sp-4);background-size:100% 55px;background-position:bottom}
 .section-top.low:is(.guide-art,.board-art)::after{height:48px;margin-top:0}
+.section-top.low.practices::after{height:32px;margin-top:var(--sp-3)}
 .section-top.low .page-title+p{margin-top:var(--sp-3)}
 div.section-top.practices{border:1px solid var(--line)}
 /* On a short phone, what someone owes and the first practice come before the title. */
