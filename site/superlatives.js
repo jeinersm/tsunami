@@ -328,7 +328,7 @@ export function superlativesPage(feed, act) {
         }),
       )
       : null,
-    ...(staff && phase !== "shared" ? setup(feed, act) : []),
+    ...(staff && (phase !== "shared" || feed.can_start) ? setup(feed, act) : []),
     staff && phase !== "none" ? removeButton(feed, act) : null,
   ].filter(Boolean);
 }

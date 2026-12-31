@@ -38,7 +38,6 @@ erDiagram
   public__event_shifts
   public__feedback_openings
   public__feedback_passes
-  public__hundredth_caps
   public__invites
   public__member_feedback
   public__membership_checkout_attempts
@@ -86,6 +85,7 @@ erDiagram
   public__team_news
   public__tiers
   public__tournament_extras
+  public__tournament_first_games
   public__tournament_payments
   public__tournament_player_extras
   public__tournament_players
@@ -158,8 +158,6 @@ erDiagram
   public__profiles ||--o{ public__event_shift_people : "user_id"
   public__club_events ||--o{ public__event_shifts : "event_id"
   public__profiles ||--o{ public__feedback_openings : "user_id"
-  public__profiles |o--o{ public__hundredth_caps : "given_by"
-  public__profiles ||--o{ public__hundredth_caps : "user_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"
@@ -245,6 +243,7 @@ erDiagram
   public__profiles |o--o{ teamup__not_same : "decided_by"
   public__practices ||--o{ teamup__practice_times : "practice_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
+  public__tournaments ||--o{ public__tournament_first_games : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
   public__profiles ||--o{ public__tournament_payments : "user_id"
   public__profiles |o--o{ public__tournament_player_extras : "registered_by"

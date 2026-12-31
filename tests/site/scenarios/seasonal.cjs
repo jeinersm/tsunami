@@ -503,6 +503,14 @@ async function testSeasonal({ browser, base }) {
     await done(t);
   }
 
+  t = await at("2027-08-20T18:00:00Z", {
+    season: { on: true, lifetime: 100, recap: null, hundred: { practices: 100, first_on: "2026-01-02", hours: 200 } },
+  });
+  await t.p.locator("#milestone-card").getByRole("button", { name: "See your poster" }).click();
+  await t.p.getByRole("dialog", { name: "Your 100 practices" }).getByRole("img").waitFor();
+  ok(true, "milestones: the card for a 100th practice opens its poster");
+  await done(t);
+
   // Practices shared with a teammate: my_season names them only when both have turned it on (tests/db/shared_practices.sql).
   t = await at("2027-08-20T18:00:00Z", {
     season: { on: true, milestone: null, recap: null, shared: { name: "Alex M.", practices: 50 }, shared_on: true },

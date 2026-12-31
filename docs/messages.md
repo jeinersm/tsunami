@@ -196,6 +196,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
+- Couldn't load your poster. Check your connection and try again. _(practices-view.js)_
 - Couldn't load your season. Check your connection and try again. _(practices-view.js)_
 - Got it, thank you! That one's paid. _(practices-view.js)_
 - No payment taken. We'll hold your spot a little longer: tap Pay when you're ready. _(practices-view.js)_
@@ -232,6 +233,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Confirmations
 
+- Got it, …. It's changed everywhere.…. It's changed in the app. To change it on receipts too, save your details again. _(account-details.js)_
 - Only coaches can see your pronouns. _(account-details.js)_
 - Playing status saved. _(account-details.js)_
 - Teammates can see your pronouns on rosters. _(account-details.js)_
@@ -266,6 +268,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
 - Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- First games saved. _(boarding-pass.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -373,9 +376,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Shift given up. _(events-view.js)_
 - Shift recorded for …. _(events-view.js)_
 - Shift taken. _(events-view.js)_
-- Marked as given. _(hundredth.js)_
-- Marked as not given. _(hundredth.js)_
-- Saved. Only coaches can see your answer. _(hundredth.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -576,9 +576,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - The jar is empty. _(award-jar.js)_
+- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
-- Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js, hundredth.js)_
 - Check-in is for coaches. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Emergency details need a connection. No sheet was saved on this device. _(coach-checkin.js)_
@@ -611,7 +611,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
-- No one is close to 100 right now. _(hundredth.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_

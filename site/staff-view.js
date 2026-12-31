@@ -378,7 +378,7 @@ export function manageBlock(p) {
               pr.emergency_name
                 ? "Emergency: " + pr.emergency_name +
                   (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") +
-                  (pr.emergency_phone ? " " + pr.emergency_phone : "")
+                  (pr.emergency_phone ? " " + pr.emergency_phone : "") + beforeCall(rosterBySignup[s.id])
                 : "",
               pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "",
               ns ? ns + " no-show" + (ns > 1 ? "s" : "") : "",
@@ -430,6 +430,8 @@ export function manageBlock(p) {
   );
 }
 // 027: allergies and the staff-only note (with TeamUp's notes), under the medical note on every roster.
+// Said with the emergency contact's number wherever it shows.
+const beforeCall = (row) => row?.emergency_note ? ". Before you call: " + row.emergency_note : "";
 function notesBits(s) {
   return [
     s.allergies ? h("small", { class: "medical", text: "Allergies: " + s.allergies }) : null,
@@ -593,7 +595,7 @@ export function staffBlock(p) {
               s.emergency_name
                 ? "Emergency: " + s.emergency_name +
                   (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") +
-                  (s.emergency_phone ? " " + s.emergency_phone : "")
+                  (s.emergency_phone ? " " + s.emergency_phone : "") + beforeCall(s)
                 : "",
               s.no_shows ? plural(s.no_shows, "no-show") : "",
             ].filter(Boolean).join(" · "),
@@ -971,7 +973,6 @@ function createCoachTools(mods) {
     now: () => S.now,
     plansOn: () => featureOn("practice_plans"),
     refereesOn: () => featureOn("referee_program"),
-    capsOn: (settings) => featureOn("hundredth_cap", settings || S.settings),
     isCurrent: (c) => S.view === "checkin" && S.ci === c && isStaff(),
     currentUser: () => S.session?.user.id,
     renderAtTop: () => {
