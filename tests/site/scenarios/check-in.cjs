@@ -329,7 +329,8 @@ async function testCheckIn({ browser, base }) {
   await refreshVisible(t.p);
   await t.p.locator('[data-team="white"] [data-player="r-now"]').waitFor();
   const dropTarget = t.p.locator('[data-team="blue"] .team-band');
-  await alexTeam.scrollIntoViewIfNeeded();
+  // In the middle of the screen, so a phone's section bar doesn't cover it.
+  await alexTeam.evaluate((button) => button.scrollIntoView({ block: "center" }));
   const source = await alexTeam.boundingBox(),
     target = await dropTarget.boundingBox();
   await t.p.mouse.move(

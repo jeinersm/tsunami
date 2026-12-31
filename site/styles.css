@@ -713,14 +713,14 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-now .ci-sub{color:var(--muted)}
 .ci-now .ci-count b{font-size:var(--fs-5)}
 .ci-count{display:flex;align-items:baseline;gap:var(--sp-4)}
-.ci-count b{font:800 var(--fs-6)/1 var(--display)}
+.ci-count b{font:800 var(--fs-6)/1 var(--display);font-variant-numeric:lining-nums}
 .ci-bar{height:8px;border-radius:var(--r-1);background:var(--panel2);overflow:hidden}
 .ci-bar span{display:block;height:100%;background:var(--panel-accent);border-radius:var(--r-1)}
 .ci-sub{display:flex;gap:var(--sp-3) var(--sp-5);flex-wrap:wrap;font-size:var(--fs-2);color:var(--panel-muted)}
 .ci-code{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);background:var(--foam);color:var(--text);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5)}
 .ci-code span{display:flex;flex-direction:column;gap:var(--sp-1)}
 .ci-code small{color:var(--muted)}
-.ci-code strong{font:800 var(--fs-6)/1 var(--display);letter-spacing:.2em}
+.ci-code strong{font:800 var(--fs-6)/1 var(--display);font-variant-numeric:lining-nums;letter-spacing:.2em}
 .ci-list{display:flex;flex-direction:column;gap:var(--sp-4)}
 .ci-row{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5) var(--sp-5) var(--sp-5);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-5);align-items:center}
 .ci-row>.fault{grid-column:1/-1}
@@ -763,7 +763,7 @@ main>.ci-wait{margin:calc(-1*var(--sp-4)) 0}
 [data-theme="sun"] .card,[data-theme="sun"] .panel,[data-theme="sun"] .btn{border-width:2px}
 .ci-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4)}
 .ci-stats div{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-2)}
-.ci-stats b{font:800 var(--fs-6)/1 var(--display)}
+.ci-stats b{font:800 var(--fs-6)/1 var(--display);font-variant-numeric:lining-nums}
 .ci-stats span{color:var(--muted);font-size:var(--fs-2)}
 .ci-ns{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);min-height:48px;align-items:center}
 .ci-ns input{margin-top:0}
@@ -798,9 +798,9 @@ main:has(.guide){max-width:1100px}
 .primary-nav{display:flex;flex-wrap:wrap;gap:var(--sp-2);background:var(--line);border-radius:var(--r-2);padding:var(--sp-2)}
 .primary-nav a{flex:1 1 auto;display:grid;place-items:center;min-width:44px;min-height:44px;padding:var(--sp-3) var(--sp-4);border-radius:var(--r-1);text-decoration:none;font-weight:700;font-size:var(--fs-2);color:var(--muted)}
 .primary-nav a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
-@media (max-width:560px){.primary-nav{position:fixed;left:0;right:0;bottom:0;z-index:10;border-radius:0;border-top:1px solid var(--line);background:var(--card);padding:var(--sp-2) var(--sp-3);box-shadow:0 -4px 16px rgb(0 0 0/.08)}.primary-nav a[aria-current=page]{background:var(--foam);color:var(--wave);box-shadow:none}main{padding-bottom:calc(var(--sp-8) + var(--sp-7))}#toast{bottom:72px}.ci-foot{bottom:52px;padding-bottom:var(--sp-5)}}
-/* Five sections, for admins, stay on one line on the smallest phones. */
-@media (max-width:380px){.primary-nav{flex-wrap:nowrap;gap:0;padding-inline:0}.primary-nav a{padding-inline:var(--sp-1);font-size:var(--fs-1)}}
+@media (max-width:560px){.primary-nav{position:fixed;left:0;right:0;bottom:0;z-index:10;border-radius:0;border-top:1px solid var(--line);background:var(--card);padding:var(--sp-2) 0;box-shadow:0 -4px 16px rgb(0 0 0/.08);flex-wrap:nowrap;gap:0}.primary-nav a{padding-inline:var(--sp-1)}.primary-nav a[aria-current=page]{background:var(--foam);color:var(--wave);box-shadow:none}main{padding-bottom:calc(var(--sp-8) + var(--sp-7))}#toast{bottom:72px}.ci-foot{bottom:52px;padding-bottom:var(--sp-5)}}
+/* The bar stays on one line on every phone, with an admin's five sections too: what sticks above it counts on that. */
+@media (max-width:430px){.primary-nav a{font-size:var(--fs-1)}}
 .account-rows{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:0 var(--sp-5)}
 .account-rows>.fold:first-child{border-top:0}
 .account-rows>.fold>summary{min-height:56px;font-weight:600}

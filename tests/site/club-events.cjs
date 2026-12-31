@@ -60,7 +60,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await next.waitFor();
   ok(
     /at Dolores Park\. 3 going\./.test(await flat(next)) &&
-      await next.getByRole("link", { name: "See Club picnic" }).getAttribute("href") === "#events" &&
+      await next.getByRole("link", { name: "See it: Club picnic" }).getAttribute("href") === "#events" &&
       !(await t.p.getByText("Restricted roster entry +1").count()) &&
       !(await t.p.getByRole("heading", { name: /Past event|Canceled event|Later event/ }).count()),
     "next club event: Practices shows the first upcoming event and its count without roster names",
