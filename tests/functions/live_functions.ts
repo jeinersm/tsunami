@@ -99,6 +99,7 @@ export async function liveFunctions(dbName: string, env: Record<string, string> 
   for (const [name, value] of Object.entries(settings)) Deno.env.set(name, value);
   const lib = await import("../../supabase/functions/_shared/lib.ts");
   const portals: Record<string, unknown>[] = [];
+  const renamed: { id: string; name?: string }[] = [];
   Object.assign(lib.stripe, {
     ...Object.fromEntries(
       ["charges", "checkout", "events", "invoices", "paymentIntents", "paymentMethods", "refunds", "subscriptions"]
@@ -107,7 +108,10 @@ export async function liveFunctions(dbName: string, env: Record<string, string> 
     customers: {
       ...stripe.customers,
       create: async () => ({ id: uniq("cus") }),
-      update: async (id: string) => ({ id }),
+      update: async (id: string, params: { name?: string; email?: string }) => {
+        if (!params.email) renamed.push({ id, name: params.name }); // sync-customer sends the name alone
+        return { id };
+      },
     },
     billingPortal: {
       sessions: {
@@ -162,6 +166,7 @@ export async function liveFunctions(dbName: string, env: Record<string, string> 
     sql,
     stripe,
     portals,
+    renamed,
     softDeleted,
     outside,
     names: [...handlers.keys()].sort(),

@@ -31,22 +31,34 @@ const imports = {
   "account.js": [
     "account-details.js",
     "account-membership.js",
+    "booking.js",
     "history-view.js",
     "problems.js",
     "supabase-client.js",
     "view-helpers.js",
   ],
-  "account-details.js": ["supabase-client.js", "view-helpers.js"],
+  "account-details.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "account-membership.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-queue.js": ["saved-schedule.js"],
-  "coach-checkin.js": ["checkin-queue.js", "problems.js", "saved-schedule.js", "supabase-client.js", "view-helpers.js"],
+  "coach-checkin.js": [
+    "checkin-queue.js",
+    "deck-sheet.js",
+    "problems.js",
+    "saved-schedule.js",
+    "supabase-client.js",
+    "view-helpers.js",
+  ],
+  "deck-sheet.js": ["saved-schedule.js", "view-helpers.js"],
   "coach-members.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-payments.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
-  "coach-reports.js": ["supabase-client.js", "view-helpers.js"],
+  "coach-reports.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
+  "feedback.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "board-summary.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
+    "coach-members.js",
     "coach-setup-club.js",
     "coach-setup-plans.js",
     "problems.js",
@@ -62,13 +74,17 @@ const imports = {
   ],
   "coach-teamup.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "coach-usawp.js": ["csv.js", "supabase-client.js", "view-helpers.js"],
-  "coach-club.js": ["supabase-client.js", "view-helpers.js"],
+  "coach-club.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-radar.js": ["supabase-client.js", "view-helpers.js"],
   "coach-features.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "coach-focus.js": ["supabase-client.js", "view-helpers.js"],
+  "coach-cohorts.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
   "events-view.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "volunteers.js": ["supabase-client.js", "view-helpers.js"],
-  "lifecycle.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "superlatives.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "award-jar.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "after-practice.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "hundredth.js": ["supabase-client.js", "view-helpers.js"],
+  "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": ["app-state.js", "new-players.js", "supabase-client.js", "view-helpers.js"],
   "tournament-extras.js": ["supabase-client.js", "view-helpers.js"],
@@ -82,6 +98,7 @@ const imports = {
   "practice-plan.js": [
     "app-state.js",
     "deck-timer.js",
+    "problems.js",
     "skills.js",
     "supabase-client.js",
     "swim-sets.js",
@@ -89,8 +106,10 @@ const imports = {
   ],
   "plays.js": ["app-state.js", "pool-svg.js", "supabase-client.js", "video-clips.js", "view-helpers.js"],
   "skills.js": ["app-state.js", "supabase-client.js", "video-clips.js", "view-helpers.js"],
-  "tournaments.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "boarding-pass.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "tournaments.js": ["app-state.js", "boarding-pass.js", "supabase-client.js", "view-helpers.js"],
   "training.js": ["view-helpers.js"],
+  "team-chat.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "swim-sets.js": ["deck-timer.js", "view-helpers.js"],
@@ -100,10 +119,11 @@ const imports = {
   "play-mirror.js": [],
   "play-editor.js": ["app-state.js", "play-mirror.js", "pool-svg.js", "supabase-client.js", "view-helpers.js"],
   "styleguide.js": ["plays.js", "view-helpers.js"],
+  "season-plan.js": ["app-state.js", "practice-plan.js", "supabase-client.js", "view-helpers.js"],
   "season.js": ["app-state.js", "view-helpers.js"],
   "seasonal.js": ["app-state.js", "view-helpers.js"],
   "pull.js": ["app-state.js", "view-helpers.js"],
-  "offline-page.js": ["saved-schedule.js", "view-helpers.js"],
+  "offline-page.js": ["deck-sheet.js", "saved-schedule.js", "view-helpers.js"],
   "saved-schedule.js": ["view-helpers.js"],
   "problems.js": ["view-helpers.js"],
   "practice-scheduling.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
@@ -121,21 +141,29 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Coach tools' code loads only when it is needed (staff-view.js, loadCoach and loadUsawp; the CSV reader when TeamUp
+// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
+  "account.js": ["team-chat.js"],
+  "app-state.js": ["password.js"],
   "app.js": [
     "account.js",
+    "award-jar.js",
+    "after-practice.js",
     "events-view.js",
+    "feedback.js",
+    "hundredth.js",
     "lifecycle.js",
     "new-player.js",
     "plays.js",
     "practice-plan.js",
     "pull.js",
     "safety.js",
+    "season-plan.js",
     "seasonal.js",
     "skills.js",
     "styleguide.js",
+    "superlatives.js",
     "swim-sets.js",
     "team-news.js",
     "tournaments.js",
@@ -143,7 +171,7 @@ const loadedLater = {
     "volunteers.js",
   ],
   "events-view.js": ["practice-scheduling.js"],
-  "practices-view.js": ["install-help.js", "season.js"],
+  "practices-view.js": ["install-help.js", "season.js", "team-chat.js"],
   "staff-view.js": [
     "coach-checkin.js",
     "coach-club.js",
@@ -154,17 +182,27 @@ const loadedLater = {
     "coach-setup.js",
     "coach-teamup.js",
     "coach-usawp.js",
+    "pool-closure-dialog.js",
     "practice-plan.js",
     "practice-scheduling.js",
     "walk-in.js",
   ],
-  "coach-setup.js": ["coach-features.js", "coach-new-players.js", "lifecycle.js"],
+  "coach-members.js": ["coach-new-players.js", "lifecycle.js"],
+  "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "team-chat.js"],
   "lifecycle.js": ["new-players.js"],
   "coach-teamup.js": ["csv.js"],
+  "superlatives.js": ["award-jar.js"],
   "tournaments.js": ["tournament-extras.js"],
-  "coach-checkin.js": ["referees.js"],
-  "coach-practices.js": ["coach-focus.js"],
-  "coach-reports.js": ["checkin-radar.js", "off-stripe.js", "treasurer-reports.js", "volunteers.js"],
+  "coach-checkin.js": ["hundredth.js", "referees.js"],
+  "coach-reports.js": [
+    "board-summary.js",
+    "checkin-radar.js",
+    "feedback.js",
+    "hundredth.js",
+    "off-stripe.js",
+    "treasurer-reports.js",
+    "volunteers.js",
+  ],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],
@@ -204,6 +242,19 @@ for (const [file, dependencies] of Object.entries(loadedLater)) {
       throw new Error(`${file} must load ${dependency} with the build version.`);
     }
     fs.accessSync(path.join(site, dependency), fs.constants.R_OK);
+  }
+}
+
+// The lists name everything each file loads, so nothing is only checked by way of another file.
+for (const file of Object.keys(imports)) {
+  for (
+    const [list, pattern] of [[imports, /from "\.\/([^"?]+)\?v=/g], [loadedLater, /[^{]import\("\.\/([^"?]+)\?v=/g]]
+  ) {
+    for (const [, dependency] of source[file].matchAll(pattern)) {
+      if (!(list[file] || []).includes(dependency)) {
+        throw new Error(`Add ${dependency} to what ${file} loads, in scripts/stamp-site.cjs.`);
+      }
+    }
   }
 }
 

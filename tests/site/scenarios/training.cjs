@@ -2,10 +2,11 @@
 // Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, OTHER, practice } = require("../fixtures.cjs");
-const { coachOnly } = require("../staff-fixtures.cjs");
+const { coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
 const { testCapNumbers } = require("../cap-numbers.cjs");
 const { testCoaching } = require("../coaching.cjs");
 const { testPlan } = require("../plan.cjs");
+const { testSeasonPlan } = require("../season-plan.cjs");
 const { testPlays } = require("../plays.cjs");
 const { testPlayMirror } = require("../play-mirror.cjs");
 
@@ -13,6 +14,7 @@ async function testTraining({ browser, base }) {
   await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
   await testCoaching({ browser, base, page, done, ok, coachOnly, practice });
   await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
+  await testSeasonPlan({ browser, base, page, done, ok, coachOnly, coachFixtures, fixtures, practice });
   await testPlays({ browser, base, page, done, ok, fixtures, practice });
   await testPlayMirror({ browser, base, page, done, ok, fixtures });
 }

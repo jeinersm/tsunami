@@ -126,7 +126,7 @@ export function treasurerView(r, period, changePeriod, act) {
       h("p", {
         class: "muted",
         text:
-          "Payouts cover the Stripe account by arrival date. Missing processing fees use the observed rate for this period when available.",
+          "Payouts are listed by the day they reach the bank. If a charge has no Stripe fee yet, the fee is estimated from the other charges in this period.",
       }),
     ),
     table(
@@ -142,7 +142,7 @@ export function treasurerView(r, period, changePeriod, act) {
     h("p", {
       class: "muted",
       text:
-        "Paid terms that cross December 31, prorated by remaining days. Each payment keeps the dates it paid for, so past figures stay the same when a membership changes. Memberships paid for in TeamUp use the plan price.",
+        "The share of each membership payment that pays for days after December 31. If a membership changes later, past figures stay the same. For memberships paid in TeamUp, this uses the plan price.",
     }),
     table(
       "Aid and discounts by reason",
@@ -152,7 +152,7 @@ export function treasurerView(r, period, changePeriod, act) {
     h("p", {
       class: "muted",
       text: r.grants.length
-        ? "Free practices and credits are valued at each practice's drop-in price. The reason is the one set when the aid was used, so changing it later leaves past reports alone."
+        ? "Free practices and credits are counted at the practice's drop-in price, under the reason set at the time. If you change the reason later, past reports stay the same."
         : "No aid or discounts in this period.",
     }),
     practiceCostsPanel(r.costs, r.from, r.to, act),

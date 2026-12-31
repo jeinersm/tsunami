@@ -359,7 +359,7 @@ async function testTeamUpImport({ browser, base }) {
     };
   });
   await t.p.getByRole("dialog").getByRole("button", {
-    name: "Publish reports",
+    name: "Import reports",
   }).click();
   await t.p.locator(".fault").getByText("A staged report is missing a chunk.")
     .waitFor();
@@ -381,7 +381,7 @@ async function testTeamUpImport({ browser, base }) {
   ]);
   const beforePublish = t.calls.filter((c) => c.name === "coach_teamup_import_publish").length;
   await t.p.getByRole("dialog").getByText(
-    /An empty replacement report will clear/,
+    /One of these reports is empty/,
   ).waitFor();
   ok(
     t.calls.filter((c) => c.name === "coach_teamup_import_publish").length ===
@@ -389,7 +389,7 @@ async function testTeamUpImport({ browser, base }) {
     "empty files wait for explicit approval",
   );
   await t.p.getByRole("dialog").getByRole("button", {
-    name: "Publish reports",
+    name: "Import reports",
   }).click();
   await t.p.getByText("Account Credits: 0 rows").waitFor();
   const emptyManifest = await t.p.evaluate(() => window.__FIXTURES.teamupManifest[0]);
@@ -424,7 +424,7 @@ async function testTeamUpImport({ browser, base }) {
     },
   ]);
   await t.p.getByRole("dialog").getByRole("button", {
-    name: "Publish reports",
+    name: "Import reports",
   }).click();
   await t.p.getByText(/All Attendances: 1,201 rows/).waitFor({
     timeout: 20000,
@@ -487,7 +487,7 @@ async function testTeamUpImport({ browser, base }) {
   });
   await t.p.getByRole("button", { name: "Check import status" }).click();
   await t.p.locator("#tu_status").getByText(
-    /The TeamUp publication worker is stalled/,
+    /The TeamUp import is stuck/,
   ).waitFor();
   ok(
     true,
@@ -570,7 +570,7 @@ async function testTeamUpImport({ browser, base }) {
   await t.p.evaluate(() => window.dispatchEvent(new Event("hashchange")));
   const dtxt = await dupes.innerText();
   ok(
-    /Nothing is merged until you press Merge/.test(dtxt) &&
+    /Merge puts their sessions, payments and memberships in one record/.test(dtxt) &&
       /same phone number/.test(dtxt) &&
       /two different emails/.test(dtxt) &&
       /40 sessions · Jan 9, 2024 to Nov 19, 2026/.test(dtxt) &&
@@ -641,7 +641,7 @@ async function testTeamUpImport({ browser, base }) {
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   await openCoach(t.p, "TeamUp");
   await t.p.locator("#tu_status").getByText(
-    /The TeamUp publication worker is stalled/,
+    /The TeamUp import is stuck/,
   ).waitFor();
   ok(
     true,

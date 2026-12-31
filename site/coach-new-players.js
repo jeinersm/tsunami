@@ -41,8 +41,8 @@ function panel(found, act) {
     { class: "panel", id: "new-players", "data-k": "new-players" },
     h("summary", { text: "New player waitlist" + (found ? " (" + waiting + ")" : "") }),
     explain(
-      "Invite new people to a practice, give each a host, then clear them.",
-      "Inviting someone emails them and lets them book that practice, even if new accounts can't book yet. It doesn't hold a spot. A host is a teammate who has been to a practice. They get an email and can see the person's name, email and answers, so ask them first. Someone moves to Tried it after they come. Clearing them lets them book any practice. What new accounts can book before that is in Setup.",
+      "Invite new players to a practice, give each one a host, and clear them to book on their own.",
+      "When you invite someone, they get an email and can book that practice, even if new accounts can't book yet. The invitation doesn't hold a spot. A host is a teammate who has been to a practice. The host gets an email and sees the new player's name, email and answers, so ask them first. After the new player comes, they move to Tried it. Clear them to let them book any practice. To change what new accounts can book before that, go to Setup.",
     ),
     !found
       ? loading("Loading…")
@@ -88,7 +88,7 @@ function personRow(p, practices, act) {
   const remove = async () => {
     const sure = await ask(
       "Take " + p.name + " off the waitlist?",
-      "An invitation they haven't used is taken back. They aren't told, and they can join again.",
+      "If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again.",
       "Take off the waitlist",
       true,
     );

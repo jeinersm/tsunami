@@ -55,7 +55,7 @@ function checkEmailPanel() {
       { class: "tips" },
       h("li", { text: "It can take a minute. If you have more than one, open the newest." }),
       h("li", { text: "Not there? Look in spam. In Gmail, mark it as not spam first, or the link won't work." }),
-      h("li", { text: "If you already have an account, we won't send a confirmation email — sign in instead." }),
+      h("li", { text: "If you already have an account, you won't get this email. Sign in instead." }),
     ),
     h("button", {
       class: "btn block",
@@ -171,7 +171,7 @@ export function authView() {
         const mismatch = error.message === "Invalid login credentials";
         throw fieldError(
           mismatch
-            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first — otherwise use "Forgot password?".'
+            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?".'
             : error.message,
           mismatch ? "Password" : null,
         );

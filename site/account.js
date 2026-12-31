@@ -17,7 +17,7 @@ export async function readAccount(uid, current, {
   readTeamupLink,
   readPayments,
 }) {
-  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings] =
+  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings, chat] =
     await Promise
       .all([
         readPlans(),
@@ -32,6 +32,12 @@ export async function readAccount(uid, current, {
         readTeamupLink(),
         rpc("my_season").catch(() => null),
         readSettings(),
+        // The WhatsApp invite, which only current members get. Its code loads only for them.
+        rpc("my_team_chat_link").then(async (link) => {
+          if (!link) return null;
+          const { chatPanel } = await import("./team-chat.js?v=__BUILD__");
+          return () => chatPanel(link);
+        }).catch(() => null),
       ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
@@ -44,7 +50,7 @@ export async function readAccount(uid, current, {
     teamupLinked,
     myCode,
     season,
-    accountData: { plans: plans.filter((p) => p.active), terms: terms || {}, hist, credit, pack, payments },
+    accountData: { plans: plans.filter((p) => p.active), terms: terms || {}, hist, credit, pack, payments, chat },
   };
 }
 
@@ -98,13 +104,20 @@ export function createAccount({
     ui.detailsStep = 0;
   }
 
-  const { usawStatusNotice, usawChoiceCard, detailsPanel, agreementsPanel, capNumbersPanel, dragNamePanel } =
-    createAccountDetails({
-      act,
-      render,
-      ui: () => ui,
-      startEditing,
-    });
+  const {
+    usawStatusNotice,
+    usawChoiceCard,
+    detailsPanel,
+    agreementsPanel,
+    capNumbersPanel,
+    pronounsPanel,
+    dragNamePanel,
+  } = createAccountDetails({
+    act,
+    render,
+    ui: () => ui,
+    startEditing,
+  });
   const { membershipPanel, creditPanel, packPanel } = createAccountMembership({ act, ui: () => ui, isBusy, leaveFor });
 
   // 033: phone alerts (web push) for this device. Needs the club's public alert key in config.js (vapidPublicKey).
@@ -323,6 +336,15 @@ export function createAccount({
           "Practice matches",
         )
         : null,
+      season.on
+        ? seasonToggle(
+          "shared_practices_on",
+          season.shared_on,
+          "set_my_shared_practices",
+          "Show a teammate and me each other's names when we reach 10, 25 or 50 practices together. We both have to turn this on.",
+          "Shared practices",
+        )
+        : null,
     );
   }
   function seasonToggle(id, checked, action, label, name) {
@@ -535,9 +557,11 @@ export function createAccount({
       usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked),
       capNumbersPanel(me),
+      pronounsPanel(me),
       dragNamePanel(me),
       agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
       membershipPanel(context, data),
+      data.chat?.() || null,
       creditPanel(credit),
       packPanel(pack, credit),
       alertsPanel(),

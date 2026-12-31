@@ -1,5 +1,6 @@
 // @ts-check
 // Coach Setup settings and forms. The shell handles admin access and screen refreshes.
+import { later } from "./coach-members.js?v=__BUILD__";
 import { createSetupClub } from "./coach-setup-club.js?v=__BUILD__";
 import { createSetupPlans } from "./coach-setup-plans.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
@@ -7,7 +8,7 @@ import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
 // The Features panel (coach-features.js), read with the rest of Setup.
-let drawFeatures;
+let drawFeatures, drawCohortDays, drawChat;
 export async function readCoachSetup(current, {
   readSettings,
   readVenues,
@@ -18,7 +19,7 @@ export async function readCoachSetup(current, {
   readEditor,
   byId,
 }) {
-  const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites] = await Promise.all([
+  const [settings, venues, allPlans, tiers, agreements, pack, codes, staffInvites, chatLink] = await Promise.all([
     readSettings(),
     readVenues(),
     readPlans(),
@@ -27,8 +28,15 @@ export async function readCoachSetup(current, {
     rpc("my_pack").catch(() => null),
     rpc("coach_discount_codes").catch(() => []),
     rpc("coach_staff_invites").catch(() => []),
+    rpc("coach_team_chat_link"),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
+    }),
+    import("./coach-cohorts.js?v=__BUILD__").then((m) => {
+      drawCohortDays = m.cohortDaysPanel;
+    }),
+    import("./team-chat.js?v=__BUILD__").then((m) => {
+      drawChat = m.chatSetupPanel;
     }),
   ]);
   if (!current()) return {};
@@ -50,52 +58,155 @@ export async function readCoachSetup(current, {
       pack,
       codes: codes || [],
       staffInvites: staffInvites || [],
+      chatLink,
     },
   };
 }
 
-// Draws a part of another file once it has loaded; once loaded, draws right away so redraws don't shift the page.
-const parts = {
-  lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
-  "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
-};
-const loaded = {};
-export function later(draw, part = "lifecycle") {
-  if (loaded[part]) return h("div", {}, draw(loaded[part]));
-  const box = h("div", {});
-  parts[part]().then((m) => {
-    loaded[part] = m;
-    fill(box, draw(m));
-  }).catch(() => {});
-  return box;
+// Words an admin types and what is on the page, compared in lower case. "refunds" finds "refund" too.
+const wordsOf = (text) =>
+  text.toLowerCase().split(/\s+/).filter(Boolean).map((w) => w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+
+// Shows only the settings in these sections that mention every word, and returns how many. The two long lists, Features
+// and Prices and rules, are cut to their matching rows; any other panel shows whole, so its choices keep their context.
+// "How this works" is closed, so its words count only when nothing else on the page matches.
+const showMatches = (boxes, words) => filterPanels(boxes, words, false) || filterPanels(boxes, words, true);
+function filterPanels(boxes, words, explanations) {
+  for (const box of boxes) {
+    if ("unmatched" in box.dataset) showAgain(box);
+    box.querySelectorAll("[data-unmatched]").forEach(showAgain);
+  }
+  if (!words.length) return 0;
+  const has = (text) => words.every((w) => text.toLowerCase().includes(w));
+  const hide = (el) => {
+    el.hidden = true;
+    el.dataset.unmatched = "";
+  };
+  let found = 0;
+  for (const box of boxes) {
+    for (const panel of box.querySelectorAll(".panel")) {
+      const rows = [...panel.querySelectorAll("[data-find] .li, [data-find] label, [data-find] p.muted")];
+      if (!rows.length || has(panel.querySelector("h2").textContent)) {
+        const text = [...panel.children].filter((el) => explanations || !el.matches(".more-info"));
+        if (has(text.map((el) => el.textContent).join(" "))) found++;
+        else hide(panel);
+        continue;
+      }
+      const matches = rows.filter((row) => has(row.closest("[data-find]").dataset.find + " " + row.textContent));
+      if (!matches.length) {
+        hide(panel);
+        continue;
+      }
+      found += matches.filter((row) => !row.matches("p")).length || 1;
+      rows.filter((row) => !matches.includes(row)).forEach(hide);
+      for (const part of panel.querySelectorAll("[data-find], [data-find] .grid2")) {
+        if (!matches.some((row) => part.contains(row))) hide(part);
+      }
+    }
+    if (!box.querySelector(".panel:not([hidden])")) hide(box);
+  }
+  return found;
+}
+function showAgain(el) {
+  el.hidden = false;
+  delete el.dataset.unmatched;
 }
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   const { tiersPanel, plansPanel, codesAdminPanel } = createSetupPlans({ act, ask, modal, now });
   const { agreementsAdminPanel, venuesPanel, coachesPanel } = createSetupClub({ act, modal, pname });
   let draft = null;
+  let section = "Prices and booking";
+  let query = "";
 
+  // Leaving Setup drops what wasn't saved, and the search.
   function clearDraft() {
     draft = null;
+    query = "";
   }
 
-  function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites }) {
+  function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites, chatLink }) {
+    /** @type {[name: string, panels: (HTMLElement | null)[]][]} */
+    const sections = [
+      ["Prices and booking", [pausePanel(settings), settingsPanel(settings, pack)]],
+      ["Features", [drawFeatures(settings, act)]],
+      ["Players", [
+        rosterNamesPanel(settings),
+        newAccountsPanel(settings),
+        drawCohortDays(settings, { act, radios }),
+        blockedPanel(settings),
+        safetyPanel(settings),
+        agreementsAdminPanel(agreements),
+        featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
+        later((m) => m.comebackPractice(settings, act)),
+        featureOn("tiers", settings) ? tiersPanel(tiers) : null,
+      ]],
+      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans), drawChat(chatLink, act)]],
+      ["Pools and staff", [venuesPanel(venues), coachesPanel(profiles, staffInvites)]],
+    ];
+    // Hidden sections stay on the page, so switching between them keeps what an admin has typed.
+    const boxes = sections.map(([name, panels]) =>
+      h(
+        "div",
+        { class: "setup-part", role: "group", "aria-label": name },
+        h("p", { class: "muted", text: name }),
+        panels,
+      )
+    );
+    const buttons = sections.map(([name]) =>
+      h("button", {
+        type: "button",
+        text: name,
+        "aria-pressed": String(name === section),
+        onclick: () => {
+          section = name;
+          draw();
+        },
+      })
+    );
+    const tabs = h("div", { class: "seg", role: "group", "aria-label": "Setup sections" }, buttons);
+    const result = h("p", { class: "muted", role: "status" });
+    // A search looks through every section, so the section buttons make way for the names of the ones with a match.
+    const draw = () => {
+      const words = wordsOf(query), searching = words.length > 0;
+      sections.forEach(([name], i) => {
+        boxes[i].hidden = false;
+        boxes[i].firstElementChild.hidden = !searching;
+        buttons[i].setAttribute("aria-pressed", String(name === section));
+      });
+      const found = showMatches(boxes, words);
+      if (!searching) sections.forEach(([name], i) => boxes[i].hidden = name !== section);
+      tabs.hidden = searching;
+      result.hidden = !searching;
+      result.textContent = !searching
+        ? ""
+        : found
+        ? plural(found, "setting") + " found."
+        : "No setting mentions “" + query.trim() + "”. Try another word.";
+    };
+    draw();
     return [
-      pausePanel(settings),
-      settingsPanel(settings, pack),
-      drawFeatures(settings, act),
-      rosterNamesPanel(settings),
-      newAccountsPanel(settings),
-      blockedPanel(settings),
-      safetyPanel(settings),
-      featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
-      featureOn("tiers", settings) ? tiersPanel(tiers) : null,
-      agreementsAdminPanel(agreements),
-      plansPanel(allPlans),
-      codesAdminPanel(codes, allPlans),
-      venuesPanel(venues),
-      coachesPanel(profiles, staffInvites),
-    ].filter(Boolean);
+      h(
+        "label",
+        { class: "f" },
+        "Find a setting",
+        h("input", {
+          type: "search",
+          id: "setup_search",
+          autocomplete: "off",
+          maxLength: 60,
+          value: query,
+          placeholder: "Such as refund or waitlist",
+          oninput: (e) => {
+            query = e.target.value;
+            draw();
+          },
+        }),
+      ),
+      result,
+      tabs,
+      ...boxes,
+    ];
   }
   /* ----- Pause bookings and payments (20261222070000) ----- */
   function pausePanel(st) {
@@ -113,8 +224,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
             ". Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack.",
         })
         : explain(
-          "Pauses new bookings and payments without canceling existing spots.",
-          "For the switch from TeamUp, or if something goes wrong. It stops players booking, joining or claiming from a waitlist, switching role, paying, and buying a membership or pack. Payments Stripe already took are still recorded, refunds and emails still go out, canceling and check-in still work, and coaches can still add people. Waitlists are paused, and any held spots have their timers extended when you resume.",
+          "Stop new bookings and payments. Players keep their spots.",
+          "Use this for the switch from TeamUp, or if something goes wrong. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. They can still cancel and check in, and coaches can still add people. Refunds and emails still go out, and payments Stripe already took are still recorded. When you resume, players get back the time they lost on held spots.",
         ),
       h(
         "label",
@@ -188,7 +299,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       ["signed_in", "Anyone with an account"],
       ["been", "Players who have been to a practice"],
       ["going", "Only people going to that practice, tournament or event"],
-      ["numbers", "Nobody. Players see numbers only"],
+      ["numbers", "No players (they see how many are going)"],
     ];
     const examples = [
       ["New account", ["signed_in"]],
@@ -220,8 +331,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       { class: "panel", id: "roster-names" },
       h("h2", { text: "Who sees names" }),
       explain(
-        "On practice rosters and cards, tournaments and club events.",
-        "Coaches and admins always see everyone. Players always see themselves, how many are going and their own place on a waitlist. Once a practice is over, players can't see who was on it. TeamUp history counts as having been to a practice.",
+        "Choose who can see players' names on rosters.",
+        "This covers practices, tournaments and club events. Coaches and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
       ),
       radios("roster_names", "Who sees names", choices, choice, (value) => {
         choice = value;
@@ -248,8 +359,8 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       { class: "panel", id: "new-accounts" },
       h("h2", { text: "What new accounts can book" }),
       explain(
-        "Until an admin clears them on the Members tab.",
-        "Accounts made before you turn this on, players from TeamUp and staff count as cleared. Tournaments wait for an admin under both rules. An invite gets a new account into one practice, coaches can still add walk-ins, and nobody loses a spot they already have.",
+        "Limit what new accounts can book until an admin clears them.",
+        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. A coach can still invite them to a practice or add them as a walk-in. Spots they booked before you set a limit stay booked.",
       ),
       radios(
         "new_account_booking",
@@ -269,7 +380,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         { class: "row end" },
         h("button", {
           class: "btn",
-          text: "Save what new accounts can book",
+          text: "Save new account setting",
           onclick: () =>
             act(() => q(sb.from("settings").update({ new_account_booking: choice }).eq("id", 1)), "Saved."),
         }),
@@ -284,16 +395,16 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       { class: "panel", id: "blocked-players" },
       h("h2", { text: "When a player is blocked" }),
       explain(
-        "What happens to the spots they hold.",
-        "You always see the list before you block someone, and can pick the other answer. A blocked player can sign in but can't sign up or see who else is going. You can set the last day it applies on their page, under Members.",
+        "Choose what usually happens to a blocked player's upcoming spots.",
+        "When you block someone, you see their spots and can choose differently. A blocked player can sign in but can't sign up or see who else is going. To end the block on a certain day, set a last day on their page under Members.",
       ),
       radios(
         "suspension_spots",
         "When a player is blocked",
         [
           ["ask", "Decide each time"],
-          ["cancel", "Start on cancel and refund"],
-          ["keep", "Start on letting them keep their spots"],
+          ["cancel", "Cancel and refund their spots"],
+          ["keep", "Let them keep their spots"],
         ],
         choice,
         (value) => {
@@ -305,7 +416,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         { class: "row end" },
         h("button", {
           class: "btn",
-          text: "Save what happens to spots",
+          text: "Save blocking setting",
           onclick: () => act(() => q(sb.from("settings").update({ suspension_spots: choice }).eq("id", 1)), "Saved."),
         }),
       ),
@@ -345,7 +456,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("p", {
         class: "muted",
         text:
-          "Players open it from the Safety and conduct page. The app doesn't store reports: they go wherever the form sends them. For anonymous reports, use a form that doesn't collect email addresses.",
+          "Players open this form from the Safety and conduct page. Reports go to whoever runs the form, and the app doesn't keep a copy. If you want anonymous reports, use a form that doesn't collect email addresses.",
       }),
       inp("Email for financial aid requests", "email", "s_aid_email", {
         type: "email",
@@ -357,10 +468,10 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         min: 1,
         max: 50,
       }),
-      inp("A first practice from this day on makes someone a new player", "from", "s_new_from", { type: "date" }),
+      inp("Someone is a new player if their first practice is on or after", "from", "s_new_from", { type: "date" }),
       explain(
-        "Applies while the new-player drop-in limit is on, under Features.",
-        "Upcoming bookings and waitlists count; canceled ones don't. Olympic Club, bootcamps and events aren't limited. A new player has no TeamUp account, or came to their first practice on or after the day above. An admin can change that for one player on the Members page. Anyone who has had a membership, and staff, have no limit. An invite gets a new player into one practice past the limit, and coaches can still add walk-ins.",
+        "This limit works only when New-player drop-in limit is turned on under Features.",
+        "A new player is someone with no TeamUp account, or whose first practice was on or after the day above. An admin can change that for one player on the Members page. Staff and anyone who has had a membership have no limit. Upcoming bookings and waitlists count toward the limit. Canceled bookings, Olympic Club, bootcamps and events don't. A coach can invite a new player to a practice past the limit, or add them as a walk-in.",
       ),
       h(
         "div",
@@ -445,117 +556,150 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       ),
       h(
         "div",
-        { class: "grid2" },
-        fld("Drop-in price ($, 0 = free)", "drop_in", "number", { min: 0, step: "0.5" }),
-        fld("Signups open (hours before)", "opens_hours", "number", { min: 0 }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Full refund until (hours before)", "full_refund_hours", "number", { min: 0 }),
-        fld("No refund within (hours before)", "cancel_hours", "number", { min: 0 }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Refund between those two (%)", "late_refund_pct", "number", { min: 0, max: 100 }),
-        fld("Hold while paying (minutes, at least 35)", "hold_minutes", "number", { min: 35 }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Book a session after it started, for up to (hours; 0 = until it ends)", "late_booking_hours", "number", {
-          min: 0,
-          max: 336,
-        }),
-        h("p", { class: "muted", text: "For someone who came without booking. TeamUp allowed 3 days (72 hours)." }),
-      ),
-      fld("Tournament cap numbers: players who say In within this many days tie for first", "cap_tie_days", "number", {
-        min: 0,
-        max: 60,
-      }),
-      h("h3", { text: "Bootcamp pack" }),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Pack price ($)", "pack_price", "number", { min: 1, step: "0.5" }),
-        fld("Bootcamp sessions in a pack", "pack_sessions", "number", { min: 1, max: 50 }),
-      ),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Bootcamp the pack is for", "pack_bootcamp", "text", { maxLength: 60, placeholder: "Spring 2027" }),
-        h("p", {
-          class: "muted",
-          text: "One pack per person per bootcamp. When you name the next bootcamp, everyone can buy one more.",
-        }),
-      ),
-      h(
-        "label",
-        { class: "check" },
-        h("input", {
-          type: "checkbox",
-          id: "c_pack_on_sale",
-          checked: d.pack_on_sale,
-          onchange: (e) => {
-            d.pack_on_sale = e.target.checked;
-          },
-        }),
-        " On sale (players buy it on their Account page; the sessions never expire)",
-      ),
-      h("p", {
-        class: "muted",
-        id: "pack-schedule-note",
-        text: pack?.bootcamp_scheduled === false
-          ? "No bootcamp is on the schedule, so players don't see the pack. It appears once you add a bootcamp."
-          : "Players only see the pack while a bootcamp is on the schedule.",
-      }),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Olympic Club price ($)", "olympic_club", "number", { min: 0, step: "0.5" }),
+        { class: "setup-part", "data-find": "" },
         h(
           "div",
           { class: "grid2" },
-          fld("Field spots", "field_cap", "number", { min: 0 }),
-          fld("Goalie spots", "goalie_cap", "number", { min: 0 }),
+          fld("Drop-in price ($, 0 = free)", "drop_in", "number", { min: 0, step: "0.5" }),
+          fld("Signups open (hours before)", "opens_hours", "number", { min: 0 }),
         ),
-      ),
-      h("h3", { text: "Waitlist" }),
-      h(
-        "div",
-        { class: "grid2" },
-        fld("Time to claim an open spot (minutes)", "promo_hold_minutes", "number", { min: 10 }),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Full refund until (hours before)", "full_refund_hours", "number", { min: 0 }),
+          fld("No refund within (hours before)", "cancel_hours", "number", { min: 0 }),
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Refund between those two (%)", "late_refund_pct", "number", { min: 0, max: 100 }),
+          fld("Hold while paying (minutes, at least 35)", "hold_minutes", "number", { min: 35 }),
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          fld(
+            "Players can still book after the start, for up to (hours, 0 = until it ends)",
+            "late_booking_hours",
+            "number",
+            {
+              min: 0,
+              max: 336,
+            },
+          ),
+          h("p", {
+            class: "muted",
+            text: "This is for players who came without booking. TeamUp allowed 3 days (72 hours).",
+          }),
+        ),
         fld(
-          "Sign up covered members automatically when a spot opens more than (hours before)",
-          "auto_promote_hours",
+          "Tournament cap numbers: days after the announcement when every In answer counts as first",
+          "cap_tie_days",
           "number",
-          { min: 0 },
+          {
+            min: 0,
+            max: 60,
+          },
         ),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Olympic Club price ($)", "olympic_club", "number", { min: 0, step: "0.5" }),
+          h(
+            "div",
+            { class: "grid2" },
+            fld("Field spots", "field_cap", "number", { min: 0 }),
+            fld("Goalie spots", "goalie_cap", "number", { min: 0 }),
+          ),
+        ),
+        h("div", { class: "grid2" }, fld("Default title", "default_title"), fld("Default address", "default_address")),
+        h("p", { class: "muted", text: "Members who cancel before the no-refund cutoff get the practice back." }),
       ),
       h(
         "div",
-        { class: "grid2" },
-        fld("Shorter claims start (hours before; 0 = never)", "late_claim_hours", "number", { min: 0, max: 48 }),
-        fld("Time to claim after that (minutes)", "late_claim_minutes", "number", { min: 5, max: 120 }),
+        { class: "setup-part", "data-find": "Bootcamp pack" },
+        h("h3", { text: "Bootcamp pack" }),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Pack price ($)", "pack_price", "number", { min: 1, step: "0.5" }),
+          fld("Bootcamp sessions in a pack", "pack_sessions", "number", { min: 1, max: 50 }),
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Bootcamp the pack is for", "pack_bootcamp", "text", { maxLength: 60, placeholder: "Spring 2027" }),
+          h("p", {
+            class: "muted",
+            text: "One pack per person per bootcamp. When you name the next bootcamp, everyone can buy one more.",
+          }),
+        ),
+        h(
+          "label",
+          { class: "check" },
+          h("input", {
+            type: "checkbox",
+            id: "c_pack_on_sale",
+            checked: d.pack_on_sale,
+            onchange: (e) => {
+              d.pack_on_sale = e.target.checked;
+            },
+          }),
+          " On sale (players buy it on their Account page, and the sessions never expire)",
+        ),
+        h("p", {
+          class: "muted",
+          id: "pack-schedule-note",
+          text: pack?.bootcamp_scheduled === false
+            ? "No bootcamp is on the schedule, so players don't see the pack. It appears once you add a bootcamp."
+            : "Players only see the pack while a bootcamp is on the schedule.",
+        }),
       ),
-      fld("First to claim gets the spot in the last (minutes; 0 = never)", "open_claim_minutes", "number", {
-        min: 0,
-        max: 2880,
-      }),
       h(
         "div",
-        { class: "grid2" },
-        fld("Quiet hours start", "quiet_start", "time"),
-        fld("Quiet hours end", "quiet_end", "time"),
+        { class: "setup-part", "data-find": "Waitlist" },
+        h("h3", { text: "Waitlist" }),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Time to claim an open spot (minutes)", "promo_hold_minutes", "number", { min: 10 }),
+          fld(
+            "Fill open spots from the waitlist automatically until (hours before)",
+            "auto_promote_hours",
+            "number",
+            { min: 0 },
+          ),
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Switch to a shorter claim time (hours before, 0 = never)", "late_claim_hours", "number", {
+            min: 0,
+            max: 48,
+          }),
+          fld("Shorter claim time (minutes)", "late_claim_minutes", "number", { min: 5, max: 120 }),
+        ),
+        fld(
+          "Give open spots to whoever claims first in the last (minutes, 0 = never)",
+          "open_claim_minutes",
+          "number",
+          {
+            min: 0,
+            max: 2880,
+          },
+        ),
+        h(
+          "div",
+          { class: "grid2" },
+          fld("Quiet hours start", "quiet_start", "time"),
+          fld("Quiet hours end", "quiet_end", "time"),
+        ),
+        h("p", {
+          class: "muted",
+          text:
+            "Automatic sign-ups are for players whose membership, Complimentary plan or credit covers the practice. Quiet hours pause claim times and cancel cutoffs overnight. The shorter claim time isn't paused, and when it starts, any longer claim still running ends. Leave both quiet hours blank for none.",
+        }),
       ),
-      h("p", {
-        class: "muted",
-        text:
-          "During quiet hours, claim windows and cancel cutoffs stop counting, so nobody loses a spot overnight. Shorter claims ignore quiet hours, and an earlier claim ends when they start. Leave both blank for none.",
-      }),
-      h("div", { class: "grid2" }, fld("Default title", "default_title"), fld("Default address", "default_address")),
-      h("p", { class: "muted", text: "Members get the practice back when they cancel before the no-refund cutoff." }),
       h(
         "div",
         { class: "row between" },
@@ -573,7 +717,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
               const n = (x, min) => Math.max(min, Math.round(+x || 0));
               if (n(d.full_refund_hours, 0) < n(d.cancel_hours, 0)) {
                 throw fieldError(
-                  "Full refunds must end before (or when) refunds end.",
+                  "The full refund cutoff can't be later than the no-refund cutoff.",
                   "Full refund until (hours before)",
                 );
               }
@@ -605,7 +749,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   pack_bootcamp: d.pack_bootcamp.trim().slice(0, 60),
                 }).eq("id", 1),
               );
-              if (draft === d) clearDraft();
+              if (draft === d) draft = null;
             }, "Saved."),
         }),
       ),

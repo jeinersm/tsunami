@@ -1,11 +1,13 @@
 // @ts-check
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
+import { beforeCall, emergencyRows, savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
+  COHORTS,
   F,
   fill,
   h,
@@ -36,6 +38,7 @@ export function createCoachCheckin({
   currentUser,
   plansOn,
   refereesOn,
+  capsOn,
   renderAtTop,
   dropInCents,
   isStaff,
@@ -58,6 +61,10 @@ export function createCoachCheckin({
 }) {
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
   const purgeExpiredIce = () => purgeExpiredOffline(now());
+  const nameOf = (p) => ({
+    title: label(p),
+    when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+  });
   function readCheckinList(practiceId) {
     purgeExpiredIce();
     try {
@@ -85,7 +92,7 @@ export function createCoachCheckin({
       }));
       localStorage.setItem(
         CHECKIN_LIST + p.id,
-        JSON.stringify({ expiresAt, at: now(), rows: slim, code: code || null }),
+        JSON.stringify({ expiresAt, at: now(), ...nameOf(p), rows: slim, code: code || null }),
       );
     } catch (_) {
       // Storage unavailable.
@@ -104,8 +111,7 @@ export function createCoachCheckin({
     purgeExpiredIce();
     const expiresAt = Math.min(p.end + 15 * 60_000, now() + 2 * 3600_000);
     const payload = {
-      title: label(p),
-      when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+      ...nameOf(p),
       expiresAt,
       rows: going.map((s) => ({
         name: fullName(s),
@@ -115,6 +121,7 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
     localStorage.setItem(DECK_SHEET + p.id, JSON.stringify(payload));
@@ -153,8 +160,7 @@ export function createCoachCheckin({
       return;
     }
     const data = offlineCopy || {
-      title: label(p),
-      when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+      ...nameOf(p),
       rows: going.map((s) => ({
         name: fullName(s),
         role: s.role,
@@ -163,12 +169,9 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
-    const sorted = [...data.rows].sort((a, b) =>
-      Number(Boolean(b.medical_notes || b.allergies)) - Number(Boolean(a.medical_notes || a.allergies)) ||
-      a.name.localeCompare(b.name)
-    );
     const saved = Boolean(readDeckIce(p.id));
     const close = modal(
       h(
@@ -179,31 +182,7 @@ export function createCoachCheckin({
         offlineCopy
           ? h("p", { class: "banner", text: "Showing saved offline copy (auto-clears after practice)." })
           : null,
-        sorted.length
-          ? h(
-            "div",
-            { class: "ice-list" },
-            sorted.map((r) =>
-              h(
-                "div",
-                { class: "ice-row" },
-                h("div", { class: "row" }, h("b", { text: r.name }), h("span", { class: "muted", text: r.role })),
-                r.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical: " }), r.medical_notes) : null,
-                r.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), r.allergies) : null,
-                r.emergency_name || r.emergency_phone
-                  ? h(
-                    "div",
-                    { class: "sub" },
-                    h("b", { text: "Emergency: " }),
-                    (r.emergency_name || "") + (r.emergency_relationship ? " (" + r.emergency_relationship + ")" : "") +
-                      " ",
-                    r.emergency_phone ? tel(r.emergency_phone) : null,
-                  )
-                  : h("div", { class: "muted", text: "No emergency contact on file." }),
-              )
-            ),
-          )
-          : h("p", { class: "empty", text: "No confirmed players on this roster." }),
+        emergencyRows(data.rows),
         h(
           "div",
           { class: "row end no-print" },
@@ -242,8 +221,21 @@ export function createCoachCheckin({
     ]);
     if (!current()) return {};
     const p = row && normPractice(row);
-    if (p) await loadCheckin(c, p, current);
+    if (p) await loadCheckin(c, p, current, settings);
     return { practices: p ? [p] : [], settings };
+  }
+
+  // Nothing answered, so not even the practice or who is signed in could be read again. Use what this phone saved: the
+  // practice is the one the coach tapped, and this visit already knows they are staff.
+  function readSaved(c, p, message) {
+    if (!isStaff() || !c || !p) return null;
+    const list = readCheckinList(c.id);
+    // Opened earlier in this visit: the roster is still here, contacts and all.
+    if (c.rows) return { practices: [p], loadedAt: list?.at || null };
+    if (!list && !readDeckIce(c.id)) return null;
+    if (list) Object.assign(c, { rows: queue.applyTo(list.rows), code: list.code, offline: true, err: null });
+    else c.err = message;
+    return { practices: [p], loadedAt: list?.at || null };
   }
 
   function payChip(s) {
@@ -260,12 +252,18 @@ export function createCoachCheckin({
       teamup: ["Booked in TeamUp", "blue"],
     })[s.paid_via] || ["Free", "blue"];
   }
-  async function loadCheckin(c, p, current) {
+  async function loadCheckin(c, p, current, settings) {
     if (!c || !p || !isStaff()) return;
     try {
-      const [rawRows, firstRows] = await Promise.all([
+      const [rawRows, firstRows, caps] = await Promise.all([
         rpc("staff_roster", { p_practices: [c.id] }),
         rpc("staff_first_practice_players", { p_practice: c.id }).catch(() => []),
+        capsOn(settings)
+          ? import("./hundredth.js?v=__BUILD__").then(async (m) => {
+            const people = await m.readCaps(c.id);
+            return () => m.capsToday(people, act);
+          }).catch(() => null)
+          : null,
       ]);
       if (!current()) return;
       const firstIds = new Set((firstRows || []).map((x) => x.user_id));
@@ -276,13 +274,13 @@ export function createCoachCheckin({
       if (current()) {
         const applied = queue.applyTo(rows);
         saveCheckinList(p, applied, code);
-        Object.assign(c, { rows: applied, code, offline: false, err: null });
+        Object.assign(c, { rows: applied, code, caps, offline: false, err: null });
       }
     } catch (e) {
       if (!current()) return;
       const saved = noAnswer(e.message) ? readCheckinList(c.id) : null;
       if (saved) {
-        Object.assign(c, { rows: queue.applyTo(saved.rows), code: saved.code, offline: true, err: null });
+        Object.assign(c, { rows: queue.applyTo(saved.rows), code: saved.code, caps: null, offline: true, err: null });
       } else {
         c.err = e.message;
       }
@@ -320,8 +318,7 @@ export function createCoachCheckin({
     queue.tap(s.signup_id, here);
     renderRows();
   }
-  // A cohort describes skill, independent of membership and signup eligibility.
-  const COHORTS = { A: "Nauti Nymphs", B: "Merthems", C: "Otters" };
+  // A cohort describes skill, independent of membership. It limits signups only on a cohort day (Setup).
   function cohortEditor(s) {
     if (!isAdmin()) return null;
     const select = h(
@@ -712,6 +709,7 @@ export function createCoachCheckin({
         ),
       );
     }
+    out.push(...(c.caps?.() || []));
     const counts = { todo: going.length - here.length, here: here.length, all: going.length };
     const list = h("div", { class: "ci-list", id: "ci_list" });
     const draw = () => {
@@ -913,6 +911,7 @@ export function createCoachCheckin({
               })
               : null,
             h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+            beforeCall(s.emergency_note),
             s.emergency_name || s.emergency_phone
               ? h(
                 "div",
@@ -954,7 +953,7 @@ export function createCoachCheckin({
       c.pairs = false;
       c.selected = c.undo = null;
     }
-    // Another coach may have added a colour since the last refresh.
+    // Another coach may have added a color since the last refresh.
     c.count = Math.max(c.count, highest);
     const colors = pool.slice(0, c.count);
     const selected = field.find((s) => s.signup_id === c.selected);
@@ -1433,5 +1432,6 @@ export function createCoachCheckin({
     show();
   }
 
-  return { readScreen, resumeCheckins: queue.resume, view };
+  // With no practice loaded and no answer about who this is, what is saved can only be read.
+  return { readScreen, readSaved, savedPanels: savedDeckPanels, resumeCheckins: queue.resume, view };
 }
