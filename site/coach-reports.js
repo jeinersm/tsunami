@@ -22,6 +22,7 @@ const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
+  ["board", "Board summary", "One month of attendance, money and new players, to share with the board"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
   ["feedback", "Questions and concerns", "Messages that members sent to the board"],
@@ -71,6 +72,8 @@ export function createCoachReports(
     subjectName = "",
     sensitive = false,
     treasurer,
+    board,
+    boardMonth = null,
     radar,
     volunteers,
     feedback,
@@ -80,6 +83,7 @@ export function createCoachReports(
   function reset() {
     selectedView = "problems";
     period = "this_year";
+    boardMonth = null;
     subject = null;
     subjectName = "";
     sensitive = false;
@@ -136,6 +140,11 @@ export function createCoachReports(
     if (view === "treasurer") {
       treasurer ||= await import("./treasurer-reports.js?v=__BUILD__");
       return treasurer.readTreasurer(...moneyRange(now));
+    }
+    if (view === "board") {
+      board ||= await import("./board-summary.js?v=__BUILD__");
+      const today = isoDay(now), month = boardMonth || board.monthBack(today, 1);
+      return { today, month, summary: await board.readBoardSummary(month) };
     }
     if (view === "attendance") {
       radar ||= await import("./checkin-radar.js?v=__BUILD__").catch(() => null);
@@ -1150,6 +1159,11 @@ export function createCoachReports(
         period = next;
         reload();
       }, act),
+    board: (report) =>
+      board.boardSummaryView(report.summary, report.month, report.today, (next) => {
+        boardMonth = next;
+        reload();
+      }, act),
     problems: problemsReport,
     money: moneyReport,
     attendance: attendanceView,
@@ -1169,6 +1183,6 @@ export function createCoachReports(
     showActivity,
     showProblems,
     reset,
-    requestKey: () => [selectedView, period, subject],
+    requestKey: () => [selectedView, period, subject, boardMonth],
   };
 }

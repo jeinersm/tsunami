@@ -154,4 +154,10 @@ rollback;
 
 \ir db/award_jar_history.sql
 
+\ir db/board_summary.sql
+
+\ir db/paypal_outside_stripe.sql
+
+\ir db/voting_list_downloads.sql
+
 \echo ALL DB TESTS PASSED

@@ -112,7 +112,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
-- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, cash and check totals. They
+- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, PayPal, cash and check totals. They
   join the monthly totals file as "Outside Stripe" rows; scholarship payouts and expenses count as money out.
 - **Membership pauses** (off until an admin turns them on): members pause their own membership from their Account page,
   within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.
@@ -135,7 +135,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
-- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
+- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff;
+  **Find a setting** at the top searches all of them and shows only the settings that mention what you type): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
   coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), **what happens to spots when a player is blocked**, tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,

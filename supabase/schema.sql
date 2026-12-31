@@ -592,6 +592,38 @@ end;
 $$;
 
 --
+-- Name: admin_board_summary(date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_board_summary(p_month date) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  today date := (now() at time zone 'America/Los_Angeles')::date;
+  teamup_through date;
+  result jsonb;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if p_month is null or not isfinite(p_month) or extract(day from p_month) <> 1 or p_month > today
+       or p_month < date '2000-01-01' then
+    raise exception 'Pick a month that has started.';
+  end if;
+  select max((a.starts_at at time zone 'America/Los_Angeles')::date) into teamup_through
+    from teamup.attendances a where a.starts_at < now();
+  result := jsonb_build_object(
+    'months', jsonb_build_array(public.board_month(p_month),
+      public.board_month((p_month - interval '1 month')::date),
+      public.board_month((p_month - interval '1 year')::date)),
+    'finished', (p_month + interval '1 month')::date <= today,
+    'teamup_through', teamup_through,
+    'good_thing', (select n.good_thing from public.board_summary_notes n where n.month = p_month));
+  perform public.log_report_opened('Board summary', p_month, (p_month + interval '1 month')::date - 1);
+  return result;
+end;
+$$;
+
+--
 -- Name: admin_deferred_revenue(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -855,6 +887,35 @@ begin
       'Removed the ' || c.what || ' cost at ' || c.pool || ', ' || public.fmt_money(c.cents) || ' per ' || c.per ||
         ' from ' || to_char(c.starts_on, 'Mon FMDD, YYYY'));
   end if;
+end;
+$$;
+
+--
+-- Name: admin_save_good_thing(date, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_save_good_thing(p_month date, p_text text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare words text := btrim(coalesce(p_text, ''));
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if p_month is null or not isfinite(p_month) or extract(day from p_month) <> 1
+       or p_month > (now() at time zone 'America/Los_Angeles')::date then
+    raise exception 'Pick a month that has started.';
+  end if;
+  if char_length(words) > 500 then raise exception 'Keep it to 500 characters.'; end if;
+  if words = '' then
+    delete from public.board_summary_notes where month = p_month;
+  else
+    insert into public.board_summary_notes (month, good_thing, updated_by) values (p_month, words, auth.uid())
+    on conflict (month) do update set good_thing = excluded.good_thing, updated_by = excluded.updated_by,
+      updated_at = now();
+  end if;
+  perform public.log_action(auth.uid(), 'board_summary', null, null,
+    case when words = '' then 'Removed' else 'Saved' end || ' the good thing in the board summary for '
+      || to_char(p_month, 'FMMonth YYYY'));
 end;
 $$;
 
@@ -1379,6 +1440,77 @@ CREATE FUNCTION public.birthday_days(p_birthday date, p_on date) RETURNS integer
   where p_birthday is not null and abs(g) <= 7
   order by abs(g), g limit 1;
 $$;
+
+--
+-- Name: board_month(date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.board_month(p_month date) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare
+  first_at timestamptz := p_month::timestamp at time zone 'America/Los_Angeles';
+  next_at timestamptz := (p_month + interval '1 month') at time zone 'America/Los_Angeles';
+  last_day date := least((p_month + interval '1 month')::date - 1, (now() at time zone 'America/Los_Angeles')::date);
+  attendance jsonb;
+  newcomers jsonb;
+  cash jsonb;
+  costs jsonb;
+  teamup_only integer;
+begin
+  with held as (
+    select x.session_key, x.kind, x.came, x.people from public.attendance_sessions(first_at) x
+    where x.starts_at < next_at and x.kind <> 'event' and x.came > 0
+  )
+  select jsonb_build_object('practices', count(*), 'visits', coalesce(sum(h.came), 0),
+      'people', (select count(distinct p) from held, unnest(held.people) p)),
+    count(*) filter (where h.session_key like 'teamup:%' and h.kind in ('practice', 'bootcamp'))
+  into attendance, teamup_only from held h;
+
+  -- A person's days at practice, in the app and in TeamUp's history. New means the first day is in this month.
+  with visits as (
+    select 'u:' || s.user_id::text as person, (p.starts_at at time zone 'America/Los_Angeles')::date as day
+    from public.signups s join public.practices p on p.id = s.practice_id
+    where s.status = 'confirmed' and not s.no_show and not p.cancelled and p.kind <> 'event' and p.starts_at < now()
+    union
+    select coalesce('u:' || c.linked_user::text, 'e:' || a.email),
+      (a.starts_at at time zone 'America/Los_Angeles')::date
+    from teamup.attendances a left join teamup.customers c on c.email = a.email
+    where a.starts_at < now() and teamup.session_status(a.status, a.starts_at) = 'came'
+      and teamup.class_kind(teamup.base_class(a.class_type)) <> 'event'
+  ), firsts as (
+    select v.person, min(v.day) as first_day, count(*) as days from visits v group by v.person
+  )
+  select jsonb_build_object('new_players', count(*), 'came_again', count(*) filter (where f.days > 1))
+  into newcomers from firsts f where f.first_day between p_month and last_day;
+
+  -- Before the app took its first payment there is nothing to report, which isn't the same as $0.
+  if exists (select 1 from public.payments p where p.created_at < next_at) then
+    select jsonb_build_object(
+      'gross_cents', coalesce(sum(m.gross_cents) filter (where m.category <> 'Paid to a coach'), 0),
+      'refunds_cents', coalesce(sum(m.refunds_cents), 0), 'fees_cents', coalesce(sum(m.fees_cents), 0),
+      'net_cents', coalesce(sum(m.net_cents) filter (where m.category <> 'Paid to a coach'), 0),
+      'coach_cents', coalesce(sum(m.net_cents) filter (where m.category = 'Paid to a coach'), 0),
+      'fees_unknown', coalesce(sum(m.fees_unknown), 0),
+      'categories', coalesce(jsonb_agg(jsonb_build_object('name', m.category, 'net_cents', m.net_cents)
+        order by m.net_cents desc, m.category) filter (where m.category <> 'Paid to a coach'), '[]'))
+    into cash from public.money_report(p_month, last_day) m;
+    cash := cash || jsonb_build_object('outside_cents', case when public.feature_enabled('off_stripe_ledger') then
+      (select coalesce(sum(o.amount_cents), 0) from public.off_stripe_entries o
+        where o.on_date between p_month and last_day) else 0 end);
+  end if;
+
+  -- A practice that is only in TeamUp has no costs to look up, so it counts as missing.
+  select jsonb_build_object('practices', count(*) + teamup_only,
+    'missing', count(*) filter (where p ->> 'pool_cents' is null or p ->> 'coach_cents' is null) + teamup_only,
+    'cents', coalesce(sum((p ->> 'pool_cents')::int + (p ->> 'coach_cents')::int), 0))
+  into costs from jsonb_array_elements(public.admin_practice_costs(p_month, last_day) -> 'practices') p;
+
+  return jsonb_build_object('month', p_month, 'through', last_day) || attendance || newcomers
+    || jsonb_build_object('money', cash, 'costs', costs);
+end;
+$_$;
 
 --
 -- Name: booking_closes_at(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -2935,7 +3067,7 @@ begin
   if p_on is null or p_on > (now() at time zone 'America/Los_Angeles')::date then
     raise exception 'Enter the day the money moved.';
   end if;
-  if p_source is null or p_source not in ('zeffy', 'venmo', 'cash', 'check') then
+  if p_source is null or p_source not in ('zeffy', 'venmo', 'paypal', 'cash', 'check') then
     raise exception 'Pick how it was paid.';
   end if;
   if p_category is null
@@ -4078,6 +4210,24 @@ begin
     values (p_user, day, what, p_shift, auth.uid()) on conflict on constraint volunteer_shifts_once do nothing;
   perform public.log_action(auth.uid(), 'volunteer', p_user, null,
     'Recorded a volunteer shift for ' || public.person_name(p_user) || ': ' || what);
+end;
+$$;
+
+--
+-- Name: coach_log_voting_list_download(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_log_voting_list_download(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare what text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select 'Downloaded the voting list for ' || l.meeting || ', ' || to_char(l.held_on, 'Mon FMDD, YYYY') into what
+    from public.voting_lists l where l.id = p_id;
+  if what is null then raise exception 'That voting list was removed. Reload the page.'; end if;
+  perform public.log_action(auth.uid(), 'details_exported', null, null, what);
 end;
 $$;
 
@@ -19094,6 +19244,25 @@ CREATE TABLE public.award_notes (
 COMMENT ON TABLE public.award_notes IS 'The award jar. Only functions use it, and none of them says who wrote a note.';
 
 --
+-- Name: board_summary_notes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.board_summary_notes (
+    month date NOT NULL,
+    good_thing text NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT board_summary_notes_good_thing_check CHECK (((char_length(btrim(good_thing)) >= 1) AND (char_length(btrim(good_thing)) <= 500))),
+    CONSTRAINT board_summary_notes_month_check CHECK ((month = (date_trunc('month'::text, (month)::timestamp without time zone))::date))
+);
+
+--
+-- Name: TABLE board_summary_notes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.board_summary_notes IS 'The good thing that ends each month''s board summary.';
+
+--
 -- Name: booking_checkout_reservations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19591,7 +19760,7 @@ CREATE TABLE public.off_stripe_entries (
     CONSTRAINT off_stripe_entries_amount_cents_check CHECK (((amount_cents >= 1) AND (amount_cents <= 100000000))),
     CONSTRAINT off_stripe_entries_category_check CHECK ((category = ANY (ARRAY['fundraising'::text, 'swag'::text, 'wtw_external'::text, 'scholarship_payout'::text, 'expense'::text]))),
     CONSTRAINT off_stripe_entries_note_check CHECK ((char_length(note) <= 200)),
-    CONSTRAINT off_stripe_entries_source_check CHECK ((source = ANY (ARRAY['zeffy'::text, 'venmo'::text, 'cash'::text, 'check'::text])))
+    CONSTRAINT off_stripe_entries_source_check CHECK ((source = ANY (ARRAY['zeffy'::text, 'venmo'::text, 'paypal'::text, 'cash'::text, 'check'::text])))
 );
 
 --
@@ -21331,6 +21500,13 @@ ALTER TABLE ONLY public.award_notes
     ADD CONSTRAINT award_notes_pkey PRIMARY KEY (id);
 
 --
+-- Name: board_summary_notes board_summary_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_summary_notes
+    ADD CONSTRAINT board_summary_notes_pkey PRIMARY KEY (month);
+
+--
 -- Name: booking_checkout_reservations booking_checkout_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22217,6 +22393,12 @@ CREATE INDEX award_notes_author ON public.award_notes USING btree (author);
 --
 
 CREATE INDEX award_notes_season ON public.award_notes USING btree (season);
+
+--
+-- Name: board_summary_notes_updated_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX board_summary_notes_updated_by ON public.board_summary_notes USING btree (updated_by);
 
 --
 -- Name: booking_checkout_reservations_user_idx; Type: INDEX; Schema: public; Owner: -
@@ -23670,6 +23852,13 @@ ALTER TABLE ONLY public.award_notes
     ADD CONSTRAINT award_notes_author_fkey FOREIGN KEY (author) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
+-- Name: board_summary_notes board_summary_notes_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.board_summary_notes
+    ADD CONSTRAINT board_summary_notes_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
 -- Name: booking_checkout_reservations booking_checkout_reservations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24681,6 +24870,12 @@ ALTER TABLE public.app_health ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.award_notes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: board_summary_notes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.board_summary_notes ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: booking_checkout_reservations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -25457,6 +25652,14 @@ GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO servic
 GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO authenticated;
 
 --
+-- Name: FUNCTION admin_board_summary(p_month date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_board_summary(p_month date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_board_summary(p_month date) TO service_role;
+GRANT ALL ON FUNCTION public.admin_board_summary(p_month date) TO authenticated;
+
+--
 -- Name: FUNCTION admin_deferred_revenue(p_as_of date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -25503,6 +25706,14 @@ GRANT ALL ON FUNCTION public.admin_practice_costs(p_start date, p_end date) TO a
 REVOKE ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO service_role;
 GRANT ALL ON FUNCTION public.admin_remove_practice_cost(p_id uuid) TO authenticated;
+
+--
+-- Name: FUNCTION admin_save_good_thing(p_month date, p_text text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_save_good_thing(p_month date, p_text text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_save_good_thing(p_month date, p_text text) TO service_role;
+GRANT ALL ON FUNCTION public.admin_save_good_thing(p_month date, p_text text) TO authenticated;
 
 --
 -- Name: FUNCTION admin_save_practice_cost(p_pool text, p_what text, p_cents integer, p_per text, p_starts_on date); Type: ACL; Schema: public; Owner: -
@@ -25640,6 +25851,13 @@ REVOKE ALL ON FUNCTION public.been_to_practice(p_user uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.birthday_days(p_birthday date, p_on date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.birthday_days(p_birthday date, p_on date) TO service_role;
+
+--
+-- Name: FUNCTION board_month(p_month date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.board_month(p_month date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.board_month(p_month date) TO service_role;
 
 --
 -- Name: FUNCTION booking_closes_at(p_practice uuid); Type: ACL; Schema: public; Owner: -
@@ -26483,6 +26701,14 @@ GRANT ALL ON FUNCTION public.coach_invite_staff(p_email text, p_role public.app_
 REVOKE ALL ON FUNCTION public.coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_log_volunteer(p_user uuid, p_on date, p_what text, p_shift uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_log_voting_list_download(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_log_voting_list_download(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_log_voting_list_download(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_log_voting_list_download(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_mark_paid(p_signup uuid); Type: ACL; Schema: public; Owner: -
@@ -30525,6 +30751,12 @@ GRANT ALL ON TABLE public.app_health TO service_role;
 --
 
 GRANT ALL ON TABLE public.award_notes TO service_role;
+
+--
+-- Name: TABLE board_summary_notes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.board_summary_notes TO service_role;
 
 --
 -- Name: TABLE booking_checkout_reservations; Type: ACL; Schema: public; Owner: -

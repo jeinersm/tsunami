@@ -258,6 +258,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - are on. _(account.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
+- Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -292,7 +293,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter 0 to 336 hours. _(coach-cohorts.js)_
 - Pick one or more weekdays. _(coach-cohorts.js)_
 - practice… changed. _(coach-cohorts.js)_
-- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Monthly focus saved. _(coach-focus.js)_

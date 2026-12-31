@@ -497,6 +497,14 @@
     admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
+    admin_board_summary: (a) => {
+      (F.log = F.log || []).push(["board_summary", a]);
+      return F.boardSummary(a.p_month);
+    },
+    admin_save_good_thing: (a) => {
+      (F.goodThings ||= {})[a.p_month] = a.p_text.trim();
+      return null;
+    },
     admin_practice_costs: () => {
       const c = F.practiceCosts || { practices: [], rates: [], pools: [], undated_memberships: 0 };
       const at = (pool, what) => c.rates.find((r) => r.pool === pool && r.what === what)?.cents ?? null;
@@ -743,6 +751,7 @@
       }, ...(F.votingLists || [])];
       return "list-new";
     },
+    coach_log_voting_list_download: () => null,
     coach_remove_voting_list: (a) => {
       F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
       return null;

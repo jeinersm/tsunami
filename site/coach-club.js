@@ -259,7 +259,8 @@ export function createCoachClub({ act, ask, modal, render }) {
                 class: "btn sm",
                 text: "Download",
                 "aria-label": "Download the voting list for " + title,
-                onclick: () => downloadList(l),
+                onclick: () =>
+                  act(() => rpc("coach_log_voting_list_download", { p_id: l.id }).then(() => downloadList(l))),
               }),
               h("button", {
                 class: "btn sm ghost",
