@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 180" preserveAspectRatio="xMidYMid slice">
+  <!-- The loading screen's pool: a narwhal keeping a ball up between two lane ropes. Used as a picture, so its motion is in here. -->
+  <style>
+  .rope {
+    animation: rope 9s linear infinite;
+  }
+  .near {
+    animation-duration: 6s;
+  }
+  .swell {
+    animation: rope 14s linear infinite;
+  }
+  .swim {
+    animation: swim 1.2s ease-in-out infinite;
+    transform-origin: 330px 118px;
+  }
+  .ball {
+    animation: toss .6s cubic-bezier(.2,.6,.4,1) infinite alternate;
+  }
+  .spin {
+    animation: spin 2.4s linear infinite;
+    transform-origin: 421px 60px;
+  }
+  .puff {
+    animation: puff 2.4s ease-out infinite;
+  }
+  .late {
+    animation-delay: 1.2s;
+  }
+  @keyframes rope {
+    to {
+      transform: translateX(-240px);
+    }
+  }
+  @keyframes swim {
+    0%,
+    100% {
+      transform: translateY(3px) rotate(1.5deg);
+    }
+    50% {
+      transform: translateY(-3px) rotate(-2.5deg);
+    }
+  }
+  @keyframes toss {
+    from {
+      transform: translateY(7px);
+    }
+    to {
+      transform: translateY(-38px);
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes puff {
+    from {
+      transform: none;
+      opacity: .9;
+    }
+    to {
+      transform: translate(-60px,-16px);
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    * {
+      animation: none!important;
+    }
+  }
+  </style>
+  <defs>
+    <pattern id="rope" x="0" y="0" width="240" height="180" patternUnits="userSpaceOnUse">
+      <path d="M3 72h32" stroke="#e54a44" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M43 72h32" stroke="#f28a37" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M83 72h32" stroke="#f0cb4b" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M123 72h32" stroke="#5aae6e" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M163 72h32" stroke="#438bc9" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M203 72h32" stroke="#8d61bd" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M3 164h32" stroke="#e54a44" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M43 164h32" stroke="#f28a37" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M83 164h32" stroke="#f0cb4b" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M123 164h32" stroke="#5aae6e" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M163 164h32" stroke="#438bc9" stroke-width="10" stroke-dasharray="7 1.4" />
+      <path d="M203 164h32" stroke="#8d61bd" stroke-width="10" stroke-dasharray="7 1.4" />
+    </pattern>
+    <pattern id="swell" width="120" height="46" patternUnits="userSpaceOnUse">
+      <path d="M10 14q12-7 24 0t24 0M70 36q10-6 20 0t20 0" fill="none" stroke="#fff" stroke-width="3"
+        stroke-linecap="round" opacity=".5" />
+    </pattern>
+  </defs>
+  <path fill="#bfe0d4" d="M0 0H680V180H0z" />
+  <g class="swell">
+    <path fill="url(#swell)" d="M-240 0H920V180H-240z" />
+  </g>
+  <g class="rope">
+    <path d="M-240 72H920" stroke="#3f7a67" stroke-width="2" />
+    <rect x="-240" y="67" width="1160" height="10" fill="url(#rope)" />
+  </g>
+  <g fill="#fff">
+    <circle class="puff" cx="246" cy="126" r="5" />
+    <circle class="puff late" cx="240" cy="114" r="3.5" />
+  </g>
+  <g class="swim">
+    <g transform="translate(254 72) scale(.68)">
+      <defs>
+        <clipPath id="nb">
+          <path d="M22 82C52 34 118 20 168 38C204 51 212 84 188 99C146 122 74 110 22 82Z" />
+        </clipPath>
+        <clipPath id="nh">
+          <path d="M-9 4L-1.5 -66Q0 -69 1.5 -66L9 4Z" />
+        </clipPath>
+      </defs>
+      <g transform="translate(193 56) rotate(52)">
+        <g clip-path="url(#nh)">
+          <rect x="-10" y="-70" width="20" height="78" fill="#f7dc93" />
+          <path d="M-10 2L10 -6" stroke="#c98a22" stroke-width="3" />
+          <path d="M-10 -9L10 -17" stroke="#c98a22" stroke-width="3" />
+          <path d="M-10 -20L10 -28" stroke="#c98a22" stroke-width="3" />
+          <path d="M-10 -31L10 -39" stroke="#c98a22" stroke-width="3" />
+          <path d="M-10 -42L10 -50" stroke="#c98a22" stroke-width="3" />
+          <path d="M-10 -53L10 -61" stroke="#c98a22" stroke-width="3" />
+        </g>
+      </g>
+      <path d="M34 86C26 68 12 56 -6 56C-2 68 4 77 13 82C4 88 -2 97 -2 108C14 106 28 98 36 88Z" fill="#548972" />
+      <path d="M22 82C52 34 118 20 168 38C204 51 212 84 188 99C146 122 74 110 22 82Z" fill="#6aaa92" />
+      <g clip-path="url(#nb)">
+        <path d="M10 92C70 88 120 96 160 86C190 78 200 82 214 84V130H10Z" fill="#ffffff" />
+        <g fill="#548972" opacity=".55">
+          <circle cx="90" cy="52" r="4" />
+          <circle cx="108" cy="44" r="3" />
+          <circle cx="118" cy="58" r="4" />
+          <circle cx="74" cy="64" r="3" />
+          <circle cx="138" cy="45" r="3" />
+        </g>
+      </g>
+      <path d="M128 92C126 112 114 122 98 124C98 110 104 98 114 90Z" fill="#548972" />
+      <circle cx="174" cy="66" r="5" fill="#111" />
+      <circle cx="175.6" cy="64.4" r="1.6" fill="#fff" />
+      <path d="M182 82Q192 88 200 79" fill="none" stroke="#1d3a2e" stroke-width="3" stroke-linecap="round" />
+      <circle cx="166" cy="79" r="5" fill="#ff9d86" opacity=".8" />
+    </g>
+  </g>
+  <g class="ball">
+    <g class="spin">
+      <circle cx="421" cy="60" r="13" fill="#f6d047" stroke="#5b4708" stroke-width="1.5" />
+      <path d="M408 60h26M412 51q9 6 18 0M412 69q9-6 18 0" fill="none" stroke="#5b4708" stroke-width="1.5" />
+    </g>
+  </g>
+  <g class="rope near">
+    <path d="M-240 164H920" stroke="#3f7a67" stroke-width="2" />
+    <rect x="-240" y="159" width="1160" height="10" fill="url(#rope)" />
+  </g>
+</svg>
