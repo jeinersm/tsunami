@@ -558,6 +558,82 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   await sharer.p.getByRole("button", { name: "Keep" }).click();
   await done(sharer);
 
+  // The boarding pass (20270106021000): only with a published team and a cap, and never next to money that is owed.
+  const seat = { my_answer: "in", my_role: "field", my_status: "spot", my_team: 2, my_cap: "7", teams_published: true };
+  const flight = await page(
+    browser,
+    base,
+    fixtures({
+      tournaments: [
+        spring({ ...seat, pool_name: "Campus Pool" }),
+        spring({ ...seat, id: "nocap", name: "No cap yet", my_cap: null }),
+        spring({ ...seat, id: "noteam", name: "No team yet", my_team: null, teams_published: false }),
+        spring({
+          ...seat,
+          id: "owes",
+          name: "Not paid yet",
+          my_payment: "due",
+          my_payment_cents: 5000,
+          my_pay_by: "2027-04-01",
+        }),
+        spring({
+          ...seat,
+          id: "untimed",
+          name: "One team",
+          team_count: 1,
+          my_team: 1,
+          my_cap: "1A",
+          my_role: "goalie",
+        }),
+      ],
+      firstGames: { spring: { 2: { at: "2027-04-17T09:40", place: "" } } },
+    }),
+    "#tournaments",
+    "",
+    march1,
+  );
+  const pass = flight.p.getByRole("region", { name: "Boarding pass for Spring Open" });
+  await pass.waitFor();
+  const printed = (await pass.innerText()).replace(/\s+/g, " ");
+  ok(
+    /Team Team B Position Field First game Sat, Apr 17, 9:40 AM Pool Campus Pool Local time.*Cap 7/i.test(printed),
+    "boarding pass: a spot with a team and a cap shows both, and the first game as the clock reads there: " + printed,
+  );
+  ok(
+    await flight.p.getByRole("region", { name: /^Boarding pass/ }).count() === 2 &&
+      await flight.p.getByText("You're wearing cap 7.").count() === 2,
+    "boarding pass: none without a team or a cap, or while a payment is due",
+  );
+  ok(
+    /Team Tsunami Position Goalie First game Time not set yet.*1A/i.test(
+      (await flight.p.getByRole("region", { name: "Boarding pass for One team" }).innerText()).replace(/\s+/g, " "),
+    ),
+    "boarding pass: with one team it says Tsunami, and that the first game isn't set",
+  );
+  await done(flight);
+
+  const starts = fixtures({
+    staff: true,
+    tournaments: [spring({ teams_published: true })],
+    tournamentRosters: { spring: [{ ...roster[0], team: 1 }] },
+  });
+  starts.tables.profiles[0].role = "coach";
+  const desk = await page(browser, base, starts, "#tournaments", "", march1);
+  await desk.p.getByRole("button", { name: "First games Spring Open" }).click();
+  const teamB = desk.p.getByRole("group", { name: "Team B" });
+  await teamB.getByLabel("Start time").fill("13:05");
+  await teamB.getByLabel("Pool or field (optional)").fill("Pool 2");
+  await desk.p.getByRole("button", { name: "Save first games" }).click();
+  await desk.p.getByText("First games saved.").waitFor();
+  ok(
+    JSON.stringify(desk.calls.find((c) => c.name === "coach_save_first_games").values.p_games) ===
+      JSON.stringify([{ team: 2, at: "2027-04-17T13:05", place: "Pool 2" }]),
+    "boarding pass: a coach saves the first games they know, starting from the tournament's first day",
+  );
+  await desk.p.getByRole("button", { name: "First games Spring Open" }).click();
+  ok(await teamB.getByLabel("Start time").inputValue() === "13:05", "boarding pass: the form opens with what is saved");
+  await done(desk);
+
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
   await guest.p.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   ok(

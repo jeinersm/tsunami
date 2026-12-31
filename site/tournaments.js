@@ -1,6 +1,7 @@
 // @ts-check
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
+import { boardingPass, firstGamesForm, readFirstGames } from "./boarding-pass.js?v=__BUILD__";
 import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
@@ -13,8 +14,10 @@ const positionName = (role) => (role === "goalie" ? "goalie" : "field player");
 // Divisions and travel, while an admin has them switched on. They load alongside the calendar.
 let extras = null, extrasPage = null;
 export async function readExtras() {
+  const firstGames = readFirstGames();
   extras = await rpc("tournament_extras_feed").catch(() => null);
   if (extras) extrasPage = await import("./tournament-extras.js?v=__BUILD__").catch(() => null);
+  await firstGames;
 }
 
 // Back from Stripe: read the calendar again until the payment shows. The database decides whether it paid for the spot.
@@ -551,12 +554,14 @@ function myAnswer(tournament, act) {
     : answer === "out"
     ? "You answered Out."
     : null;
+  const pass = boardingPass(tournament);
   return [
     standing ? h("p", {}, h("b", { text: standing })) : null,
     confirmedTeam ? h("p", { text: "Register individually with the host." }) : null,
-    tournament.my_cap ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
+    pass,
+    tournament.my_cap && !pass ? h("p", { text: "You're wearing cap " + tournament.my_cap + "." }) : null,
     myPayment(tournament, act),
-    status === "spot" && !individual && tournament.teams_published
+    status === "spot" && !individual && !pass && tournament.teams_published
       ? h("p", {
         text: tournament.my_team ? "You're on " + teamName(tournament.my_team) + "." : "You're not on a team yet.",
       })
@@ -751,6 +756,13 @@ export function tournamentsPage(tournaments, act) {
         published ? button("Hide " + rosterLabel, () => publish(false)) : null,
         roster.length
           ? button("Cap numbers", () => open(tournament.id, (done) => capsForm(tournament, roster, act, done)))
+          : null,
+        roster.length
+          ? button("First games", () =>
+            open(tournament.id, (done) =>
+              firstGamesForm(tournament, act, done, () => {
+                editor = null;
+              })))
           : null,
         extras && extrasPage
           ? button(

@@ -909,6 +909,7 @@ export function createCoachMembers({
             m.emergency_phone ? h("a", { href: "tel:" + m.emergency_phone, text: m.emergency_phone }) : null,
           ),
         ),
+        m.emergency_note ? line("Before you call them", m.emergency_note) : null,
         line("Medical notes", m.medical_notes),
       ),
       staffNoteBox(m),

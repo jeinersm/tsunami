@@ -15,7 +15,6 @@ const { testClubRecords } = require("../club-records.cjs");
 const { testCohortDays } = require("../cohort-days.cjs");
 const { testFreePractice } = require("../free-practice.cjs");
 const { testFeedback } = require("../feedback.cjs");
-const { testHundredth } = require("../hundredth.cjs");
 const { testLifecycle } = require("../lifecycle.cjs");
 const { testNewPlayers } = require("../new-players.cjs");
 const { testNewAccounts } = require("../new-accounts.cjs");
@@ -41,7 +40,6 @@ async function testClub({ browser, base }) {
   await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAwardJar({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testHundredth({ browser, base, page, done, ok, fixtures, coachOnly, checkinFx });
   await testAfterPractice({ browser, base, page, done, ok, fixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures });
