@@ -10,8 +10,30 @@ together, for the coach who reviews it and for anyone who changes it.
   number of sets goes up within a block and drops in weeks 4, 8 and 12.
 - Every exercise has an easier, a standard and a harder version, like the drill bank. Nothing is set by gender, age or
   weight, and the four tests compare a person only with themselves.
-- Goalies get corner reaches and wall blocks where field players fake and pass. Someone with no band or ball gets
-  exercises without one.
+- Goalies get corner reaches and wall blocks where field players fake and pass. Someone with no ball gets sessions
+  without the ball work.
+
+## Bands, body weight and dumbbells
+
+People pick what they have, on the Program tab or on any session, class or exercise list, and it stays that way until they
+change it. Each version trains the same muscles in the same order, with the same sets and reps, so the 12 weeks and the
+classes don't change.
+
+- **Bands** is the usual version and what someone gets until they pick. `site/home-exercises.js` has it.
+- **Body weight** needs a floor, a wall, a doorway and a chair. **Dumbbells** needs one, or two for a few exercises.
+  `site/home-gear.js` has only what these two change. A change with a name is another exercise and has its own drawing. The
+  others change a few words, such as the harder version of a wall sit.
+- In a class, warm-ups, cool-downs and Après never use a weight. Push-ups and glute bridges stay the same in classes,
+  because people count their push-ups and there's little time between exercises. No version jumps with a weight.
+- The log says which version it was, and "Last time" in a workout only shows sets done with the same equipment.
+- `tests/site/home-training.cjs` fails if a version asks for something its people don't have.
+
+Read as search summaries in December 2026: a review of eight studies found bands build strength about as well as machines
+and weights (Lopes and others, SAGE Open Medicine 2019). In a study of seven exercises, turning a light weight up while
+lying on the side worked the muscles that slow a throw the most (Reinold and others, 2004, PubMed 15296366). Bands that
+snap or slip cause eye injuries (University of Utah Health), so "Before you start" says to check the band and keep your
+face out of its way. Which exercise replaces which is judgment. The coach or physical therapist who
+reads the program should read all three versions.
 
 ## Why these exercises
 
@@ -92,7 +114,7 @@ number in the log.
 
 ## Changing it
 
-- Exercises, weeks and tests are in `site/home-exercises.js`. The drawings are in `site/exercise-art.js`: a pose says
+- Exercises, weeks and tests are in `site/home-exercises.js`, and the other two versions in `site/home-gear.js`. The drawings are in `site/exercise-art.js`: a pose says
   where the hips, chest, hands and feet are, and the code works out the knees and elbows.
 - `site/home-focus.js` says which exercises go with each skill on the checklist, for the two that match the month's focus.
   Claude chose them, so a coach should read the list. `tests/site/coach-reads.cjs` fails if a new skill isn't in it.

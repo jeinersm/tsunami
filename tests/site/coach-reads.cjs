@@ -118,6 +118,14 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
     Object.keys((await import("/home-exercises.js?v=__BUILD__")).EXERCISES).length,
   ]);
   ok(counts[0] === counts[1], "coach reads: a coach can mark every at-home exercise");
+  await t.p.locator("[data-gear=dumbbells]").click();
+  await t.p.locator("summary", { hasText: "Goblet squat" }).click();
+  await t.p.getByRole("button", { name: "Mark as checked: Goblet squat" }).click();
+  await t.p.getByText(BADGE).first().waitFor();
+  const marked = await t.p.evaluate(() =>
+    window.__CALLS.filter((c) => c.name === "coach_set_read").map((c) => c.values.p_item).join()
+  );
+  ok(marked === "exercise:squat-dumbbells", "coach reads: each equipment version is marked by itself: " + marked);
   await done(t);
 }
 module.exports = { testCoachReads };
