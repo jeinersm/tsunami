@@ -71,6 +71,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270107040000_past_practice_plans.sql` | `past_practice_plans`: the plans of practices that are over, for players to search. |
 | `20270107050000_player_pictures.sql` | A picture beside every player's name: `profiles.avatar` keeps the avatar they picked, and anyone can add a photo (`save_photo` replaces `save_board_photo`; `thumb` is the small copy for rosters). `player_pictures` gives them only to people who can see that name. Admins can take a photo down. Tournament rosters now give players the account ID. |
 | `20270107055000_board_invites.sql` | Meet the board cards for people with no account yet (`board_invites`). A trigger on `auth.users` (`zzzz_board_invite`) moves the card to their account once they confirm the email an admin entered. |
+| `20270107060000_past_team_news.sql` | Announcements stay readable after their last day: `past_team_news`, `team_news.keep_after`, and `coach_keep_team_news` to hide one or show it again. Newsletters can have pictures (`news_pictures`). Ones posted before it stay hidden. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

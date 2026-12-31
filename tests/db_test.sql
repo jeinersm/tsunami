@@ -221,4 +221,7 @@ rollback;
 -- ---- Past practice plans (20270107040000) ----
 \ir db/past_practice_plans.sql
 
+-- ---- Past team news (20270107060000) ----
+\ir db/past_team_news.sql
+
 \echo ALL DB TESTS PASSED

@@ -68,6 +68,7 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // booking screen stays within its budget.
 // Also Dec 31: opening Past practice plans adds 0.2 KB to app.js (the page itself loads when opened). The booking screen was
 // at 154.99 KB of 155, so its budget is now 156.
+// Also Dec 31: opening Past team news adds 0.2 KB to app.js. Club tools was at 203.90 KB of 204, so its budget is now 205.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -86,7 +87,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Club tools']",
     coach: true,
     files: 26,
-    kb: 204,
+    kb: 205,
     ms: 1800,
   },
 ];

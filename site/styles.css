@@ -389,6 +389,12 @@ button.li:hover{background:var(--bg)}
 .kv span{color:var(--muted)}
 .kv b{text-align:right;font-weight:600}
 details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
+/* a newsletter in Past team news: its name opens it */
+.newsletter{flex-basis:100%}
+.newsletter :is(p,ul,h3,h4){margin:0 0 var(--sp-4)}
+.newsletter :is(h3,h4){margin-top:var(--sp-6)}
+.newsletter figure{margin:var(--sp-5) 0}
+.newsletter img{display:block;max-width:100%;height:auto;border-radius:var(--r-1)}
 /* a row that opens on tap, with how things stand under its name */
 .fold{border-top:1px solid var(--line)}
 .fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);min-height:44px;list-style:none}

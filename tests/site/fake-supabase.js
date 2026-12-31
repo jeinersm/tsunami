@@ -1205,6 +1205,7 @@
         link_label: a.p_link_label || null,
         starts_on: a.p_starts_on || null,
         pinned: !!a.p_pinned,
+        keep_after: a.p_keep_after,
         expires_on: a.p_expires_on,
         created_at: new Date().toISOString(),
       });
@@ -1213,6 +1214,18 @@
     coach_remove_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };
       F.teamNews = (F.teamNews || []).filter((n) => n.id !== a.p_id);
+      F.pastNews = (F.pastNews || []).filter((n) => n.id !== a.p_id);
+      return null;
+    },
+    past_team_news: () => (F.pastNews || []).filter((n) => F.staff || !n.hidden),
+    news_picture: () => "/9j/AA==",
+    coach_remove_news_picture: (a) => {
+      F.pastNews.forEach((n) => n.pictures = (n.pictures || []).filter((p) => p.id !== a.p_id));
+      return null;
+    },
+    coach_keep_team_news: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.pastNews = F.pastNews.map((n) => n.id === a.p_id ? { ...n, hidden: !a.p_keep } : n);
       return null;
     },
     coach_set_skill_note: ({ p_player, p_skill, p_note }) => {

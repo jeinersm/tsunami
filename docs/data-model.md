@@ -51,6 +51,7 @@ erDiagram
   public__money_check_reviewed
   public__money_checks
   public__monthly_focus
+  public__news_pictures
   public__off_stripe_entries
   public__pack_purchases
   public__payment_failures
@@ -185,6 +186,7 @@ erDiagram
   public__plans |o--o{ public__memberships : "plan_id"
   teamup__customers |o--o{ public__memberships : "teamup_customer"
   public__profiles ||--o{ public__memberships : "user_id"
+  public__team_news ||--o{ public__news_pictures : "news_id"
   public__profiles |o--o{ public__off_stripe_entries : "added_by"
   public__credits |o--o{ public__pack_purchases : "credit_id"
   public__profiles ||--o{ public__pack_purchases : "user_id"
