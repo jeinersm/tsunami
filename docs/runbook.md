@@ -4,7 +4,7 @@ For the admins. Find what is wrong, do the numbered steps in order, and stop whe
 
 This page is public, so it holds no passwords, keys or names. Write down what happened somewhere private.
 
-**You need:** Coach tools as an admin, and sign-ins for [GitHub](https://github.com/jeinersm/tsunami),
+**You need:** Coach tools as an admin, and sign-ins for [GitHub](https://github.com/tsunamipolo/tsunami),
 [Supabase](https://supabase.com/dashboard/project/vpmfdpfyziyjyicebbcc), [Cloudflare](https://dash.cloudflare.com),
 [Stripe](https://dashboard.stripe.com) and the club's Gmail account. Check that yours all work before you need them.
 

@@ -2,7 +2,16 @@
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
 import { boardingPass, firstGamesForm, readFirstGames } from "./boarding-pass.js?v=__BUILD__";
-import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import {
+  ask,
+  isAdmin,
+  isStaff,
+  leaveFor,
+  notificationHelpButton,
+  refuseIfPaused,
+  S,
+  whyNoNames,
+} from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
@@ -790,6 +799,7 @@ export function tournamentsPage(tournaments, act) {
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Tournaments" }),
     S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
+    S.me ? notificationHelpButton() : null,
     S.me?.cap_numbers?.length
       ? h(
         "div",

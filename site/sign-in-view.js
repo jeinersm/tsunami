@@ -105,7 +105,7 @@ function closedGoodbyePanel() {
       }),
       h("li", { text: "Your saved card, any renewing membership, and any unused session credits." }),
       h("li", { text: "Your imported TeamUp history (a one-way code keeps future imports from adding it back)." }),
-      h("li", { text: "Your phone alerts, event RSVPs, volunteer shifts, and coach notes." }),
+      h("li", { text: "Your notifications, event RSVPs, volunteer shifts, and coach notes." }),
     ),
     h("h3", { text: "What the club keeps" }),
     h("p", { class: "muted", text: "Without your name or email:" }),

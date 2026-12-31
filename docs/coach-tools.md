@@ -10,7 +10,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Remove, Invite, Copy emails (for a Google Group or Bcc), and Cancel. Once a session has started, **Add player** adds
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
-  they turned on Coach charges on their Account page.
+  they let Tsunami charge their card (Account page).
 - **Led by**, in a practice's form, puts a coach's or admin's short name on the card. Players with a spot
   also see the pool's notes (Setup, Pools).
 - **Season plan** (Coach tools, Practices; for coaches, on the Coach page): each month of a year with its tournaments,
@@ -35,7 +35,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Tournaments** (the Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
   the rest later. Players can say they're interested right away, and answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
-  phone alert. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
+  notification. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
   gives a spot to anyone with an account, even over the limit. To choose who replaces someone, give that player a spot
   first, then remove the other. For one team, select **Publish roster**. With two or more teams, select **Sort teams**,
   then **Publish teams**.
@@ -128,7 +128,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   volunteering and meetings, with a ticket link. Members say they're going and bring one guest. Fundraisers and
   volunteering events can also have shifts to take. A trip can have a last day, and an event with "ski" in its name
   shows this week's ski class from Train at home.
-  Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
+  Canceling keeps the event on the list, marked, and sends a notification to members going who have them on.
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.

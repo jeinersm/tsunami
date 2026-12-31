@@ -172,7 +172,7 @@ database before the next deploy.
 Two checks watch the app:
 
 - **Every 5 minutes, from the database** (`check_app_health`, scheduled job `app-health`). Admins get an email, and a
-  phone alert if they turned those on under Account, when a problem starts, and an email when it is over. The site and
+  notification if they turned those on under Account, when a problem starts, and an email when it is over. The site and
   the functions must fail twice in a row first, so an alert comes 5 to 15 minutes after they stop.
 - **From GitHub** (`.github/workflows/alerts.yml`), for what the database can't report: Supabase down or paused, the
   5-minute check stopped, or a failed backup or drift check. It opens the issue "Something in the app needs a look",
@@ -270,8 +270,8 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    password change and reset: it sends HaveIBeenPwned's range API the first 5 characters of the password's SHA-1 and
    nothing else, and allows the password if the list can't be reached. A request made straight to Supabase skips that
    check; the minimum length and the lowercase, uppercase and digit rule are still enforced by Supabase.
-4c. **Phone alerts.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Phone alerts**.
-   On iPhone or iPad, open the app from the Home Screen before turning on alerts (iOS or iPadOS 16.4 or later).
+4c. **Notifications.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Notifications**.
+   On iPhone or iPad, open the app from the Home Screen before turning on notifications (iOS or iPadOS 16.4 or later).
    The public VAPID key is in `site/config.js`. The private key, public key and subject are in Supabase Edge Function
    secrets as `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_SUBJECT`. Keep the current pair for existing subscriptions.
    The `push-alerts` cron job calls `send-push` once a minute when alerts are waiting, using the existing Vault entries
@@ -298,7 +298,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Add a paid event; pay for it as a member (memberships do not cover events) and check the "No refunds" option.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
    - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
-     then, with a player who turned on Coach charges on their Account page and has paid once by card, choose "Charge
+     then, with a player who let Tsunami charge their card on their Account page and has paid once by card, choose "Charge
      their saved card now".
    Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the
    intended launch dataset. Reconcile pending saved-card attempts in Stripe before running fixture cleanup.
@@ -320,7 +320,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    membership a test purchase replaced comes back. It refuses once a live Checkout is recorded. Then set the live
    secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`, and `stripeMode: "live"` in `site/config.js`.
 
-To set up a fresh Supabase project instead, follow [README.md](../README.md#setup). For phone alerts, see step 4c.
+To set up a fresh Supabase project instead, follow [README.md](../README.md#setup). For notifications, see step 4c.
 
 After the cron token split reaches staging, configure a matching Vault and Edge Function secret for each worker.
 Verify each pair on staging before configuring production. Until both sides agree, a worker can briefly reject

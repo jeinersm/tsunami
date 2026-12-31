@@ -15,7 +15,7 @@ with at least **two active board officers** having admin/owner access:
 
 | Service | What it runs | Minimum board access |
 |---|---|---|
-| **GitHub** (`jeinersm/tsunami`) | App source code, automated tests, and nightly backups | 2 owners. A repository in one person's account can only have one, so this needs a GitHub organization |
+| **GitHub** (`tsunamipolo/tsunami`) | App source code, automated tests, and nightly backups | 2 organization owners |
 | **Supabase** | Database (members, rosters, payments, plays) and Edge Functions | 2 organization owners |
 | **Cloudflare** (`sf-tsunami-signup`, `app.tsunamipolo.org`) | Website hosting and DNS | 2 super admins |
 | **Stripe** | Drop-in, membership, and tournament payments + bank payouts | Treasurer + 1 officer (Owner) |

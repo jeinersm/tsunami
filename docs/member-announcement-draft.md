@@ -34,7 +34,7 @@ TeamUp stops taking bookings at **[TIME, DATE]**. Please don't book or pay there
 - **Account credit** in TeamUp: a coach moves it over for you.
 
 **Waitlists.** If a practice is full, join the waitlist. If a spot opens more than 3 hours before practice, members get
-it automatically. Closer to the start, the next person gets 30 minutes to claim it by email (and by phone alert if you
+it automatically. Closer to the start, the next person gets 30 minutes to claim it by email (and by notification if you
 turn those on under Account), or 15 minutes in the last 3 hours. In the last 30 minutes, the first person to claim it
 gets it. The 30-minute windows pause from 8 PM to 9 AM.
 

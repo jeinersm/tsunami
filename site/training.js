@@ -19,12 +19,12 @@ const CARDS = [
   {
     href: "#sets",
     title: "Swim sets & dryland",
-    desc: "Pool sets, swims to do alone, dryland circuits, drills, scrimmage rules, and a deck timer.",
+    desc: "Pool sets, swims to do alone, workouts out of the water, drills, scrimmage rules, and a deck timer.",
   },
   {
     href: "#at-home",
     title: "Train at home",
-    desc: "A 12-week program, timed classes and a ski series, all drawn out.",
+    desc: "Home workouts with drawings: a 12-week program, timed classes, and a ski series. No pool needed.",
   },
   {
     href: "#new-player",
@@ -42,7 +42,7 @@ export function trainingView(events) {
   return [
     h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Training" }),
-    h("p", { class: "sub", text: "Plays, skills, swim sets, and club news." }),
+    h("p", { class: "sub", text: "Plays, skills, swim sets, home workouts, and club news." }),
     todayCard(),
     h(
       "nav",

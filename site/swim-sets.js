@@ -806,7 +806,7 @@ export function swimSetsView({ offline = false, mark } = {}) {
         ? h("a", {
           class: "btn",
           href: "#at-home",
-          text: "Open the 12-week program",
+          text: "Open the 12-week home program",
         })
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),

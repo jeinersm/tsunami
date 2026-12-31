@@ -43,7 +43,13 @@ const render = (...a) => getAppCtx().render(...a);
 
 // Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
 export function youreIn(signupId, show = false) {
-  S.justIn = { id: signupId };
+  const news = S.justIn = { id: signupId, offerLink: false };
+  // It points to the calendar link only for someone who has none, so a failed answer shows nothing.
+  rpc("my_calendar_link").then((link) => {
+    if (link || S.justIn !== news) return;
+    news.offerLink = true;
+    render({ updatePractices: true });
+  }).catch(() => {});
   const at = show && S.practices.find((p) => S.mine[p.id]?.id === signupId);
   if (at && S.view === "practices") S.focus = at.id;
 }

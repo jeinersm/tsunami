@@ -86,6 +86,16 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       ["a first day", says("2027-02-19").cls, "tea"],
     ];
     for (const [name, got, want] of cases) if (got !== want) bad.push("today, " + name + ": " + got);
+    // On Training, nothing else says these are for home, so each one does, except at the pool and on the trip itself.
+    for (
+      const [name, pick] of [
+        ["already trained", says("2027-02-18", [hard])],
+        ["the ski plan", says("2027-02-20", [], {}, "")],
+        ["everyone's ski class", says("2027-01-20", [], {}, "")],
+        ["the next workout", says("2027-02-19", [week1])],
+        ["a first day", says("2027-02-19")],
+      ]
+    ) if (!pick.lead.startsWith("Train at home: ")) bad.push("doesn't say it's for home, " + name + ": " + pick.lead);
     // With no trip, a hard class, and an easy one the day after a hard session.
     const pick = (log) => c.classById(c.classForToday("2027-01-05", log).id);
     if (pick([]).easy || pick([{ on: "2027-01-04", class: "tea" }]).easy) bad.push("today's class is too easy");
@@ -257,7 +267,12 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   t = await page(browser, base, {}, "#training", "", onThe("2027-01-20"));
   const card = t.p.locator("#training-today");
   await card.getByRole("heading", { name: "First Chair" }).waitFor();
-  await card.getByRole("link", { name: "Open First Chair" }).click();
+  ok(
+    await card.getByText("Train at home: this week's ski class").isVisible() &&
+      await card.getByText("A home workout to get ready for the ski trip.").isVisible(),
+    "training: today's card says it's a home workout",
+  );
+  await card.getByRole("link", { name: "Open the home workout" }).click();
   await t.p.locator("#at-home").getByRole("heading", { name: "First Chair" }).waitFor();
   ok(await t.p.locator("#at-home .home-music").isVisible(), "training: today's card opens the class it names");
   await t.p.evaluate(() => location.hash = "#at-home/2-b");

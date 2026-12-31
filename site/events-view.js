@@ -2,7 +2,7 @@
 // Club events (#events): socials, trips, fundraisers, volunteering and meetings, with RSVPs. Fundraisers and volunteering
 // also have shifts to take (James, December 30, 2026: shifts aren't for socials or trips). Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
-import { ask, featureOn, isStaff, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import { ask, featureOn, isStaff, notificationHelpButton, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, range, tm } from "./view-helpers.js?v=__BUILD__";
@@ -282,7 +282,7 @@ function eventPanel(event, act, redraw) {
               await ask(
                 "Cancel " + event.title + "?",
                 (event.count === 1 ? "1 person is" : event.count ? event.count + " people are" : "No one is") +
-                  " going. It stays on the list, marked canceled, and members with phone alerts on hear about it.",
+                  " going. It stays on the list, marked canceled, and members with notifications on hear about it.",
                 "Cancel event",
                 true,
               )
@@ -306,6 +306,7 @@ export function eventsPage(events, act, redraw) {
   return [
     ...top,
     S.me ? newsChoice("events", act, "Tell me about new club events") : null,
+    S.me ? notificationHelpButton() : null,
     isStaff() && !editor
       ? h(
         "div",

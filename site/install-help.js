@@ -144,7 +144,7 @@ export function installHelp() {
     ios ? iosSteps() : h("p", {
       text: /Android/.test(agent)
         ? "Open this page in Chrome. Open the ⋮ menu, choose Install and create shortcut or Add to Home screen, then tap Install."
-        : "Open your browser’s menu and look for the option to install this site as an app.",
+        : "Open your browser’s menu and look for the option to install the app.",
     }),
     h(
       "div",

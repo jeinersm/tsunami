@@ -54,7 +54,7 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 
 ## Words
 
-For everything people read: screens, emails, phone alerts and database error messages.
+For everything people read: screens, emails, notifications and database error messages.
 
 - Write for someone who has never seen the screen. Say what the thing is and what it lets them do, in a whole sentence
   with a subject. "The list is hidden. Introductions are kept." fails, because nothing says which list.
@@ -69,5 +69,9 @@ For everything people read: screens, emails, phone alerts and database error mes
 - Use the ordinary word for a button or a problem: "Needs review", "Share image", "The import failed". No cute names, and no
   questions as headings ("Need it?").
 - Pool talk is how coaches say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
+- Notifications are "notifications", never "phone alerts" (a tester looked for a place to enter a phone number) or
+  "in-app".
+- Call it "the app", not "this website" (James, Dec 31). "How notifications work" is the one place that explains it opens in
+  the browser, with nothing to download.
 - US English: color, check and uncheck, expiration, canceled.
 - The jokes in milestones, empty lists and holidays are on purpose. Payments, refunds, safety and alerts get none.

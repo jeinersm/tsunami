@@ -59,7 +59,7 @@ versions run most tests, but `scripts/schema_snapshot.sh` gives a different resu
 3. **The code and the browser tests:**
 
    ```bash
-   git clone https://github.com/jeinersm/tsunami && cd tsunami
+   git clone https://github.com/tsunamipolo/tsunami && cd tsunami
    npm ci --prefix tests/site
    (cd tests/site && npx playwright install chromium)
    ```
@@ -120,7 +120,7 @@ Do something small, such as a message that could be clearer. The aim is to learn
 [How to change things](how-to-change.md) has the steps for bigger changes: a new rule, a new table, a feature switch, an
 email or a screen. [Code map](code-map.md) says which file does what.
 
-Issues labeled [good first issue](https://github.com/jeinersm/tsunami/labels/good%20first%20issue) are a good second change.
+Issues labeled [good first issue](https://github.com/tsunamipolo/tsunami/labels/good%20first%20issue) are a good second change.
 
 ## How a change reaches players
 

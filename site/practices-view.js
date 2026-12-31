@@ -284,7 +284,7 @@ function movedNotice() {
     { class: "banner info", "data-k": "moved" },
     h("span", {
       text: "Tsunami has a new address: " + new URL(cfg.siteUrl).host +
-        ". Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one.",
+        ". Open it in your browser, sign in and install it from there, then delete this app. If you use notifications, turn them on again in the new one.",
     }),
     h("button", {
       class: "btn sm",

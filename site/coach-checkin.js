@@ -1384,7 +1384,7 @@ export function createCoachCheckin({
           : [
             h("small", {
               class: "muted",
-              text: "Nobody matches. They need an account first: they can make one on this site.",
+              text: "Nobody matches. They need an account first: they can make one in the app.",
             }),
           ]),
       );

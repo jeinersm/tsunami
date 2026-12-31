@@ -43,7 +43,7 @@ export const S = {
   mine: {},
   myHistory: [],
   allNeeds: false, // every row of the "needs you" area, not only the first few
-  justIn: null, // the signup just confirmed, for its "You're in!" (practice-card.js); gone on leaving the page
+  justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
@@ -511,6 +511,25 @@ export function reportProblem() {
 }
 export const reportProblemButton = () =>
   h("button", { class: "linkish", text: "Report a problem", onclick: reportProblem });
+
+// Beside every mention of notifications: a tester took them for text messages, and "the app" for something to download.
+export const notificationHelpButton = () =>
+  h(
+    "div",
+    { class: "row" },
+    h("button", {
+      type: "button",
+      class: "linkish",
+      text: "How notifications work",
+      onclick: async () => {
+        try {
+          (await import("./notification-help.js?v=__BUILD__")).notificationHelp();
+        } catch (_) {
+          toast("Couldn't load that. Check your connection and try again.", true);
+        }
+      },
+    }),
+  );
 
 /* ---------- home-screen install ---------- */
 export const isIOS = () =>
