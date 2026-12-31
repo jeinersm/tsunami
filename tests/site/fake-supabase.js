@@ -263,7 +263,7 @@
     },
     my_profile: () => {
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      return me ? { member_status: "active", legal_name: null, ...me } : null;
+      return me ? { member_status: "active", legal_name: null, emergency_note: null, ...me } : null;
     },
     confirm_my_profile: (a) => {
       const missing = [];
@@ -276,7 +276,7 @@
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return { member_status: "active", legal_name: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -291,7 +291,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return { member_status: "active", legal_name: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
@@ -323,7 +323,7 @@
       for (const x of hit) x.cohort = a.p_cohort;
       return hit.length;
     },
-    coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
+    coach_members: () => (F.members || []).map((m) => ({ legal_name: null, emergency_note: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
       const t = F.tables.tiers.find((x) => x.id === a.p_tier);
@@ -619,6 +619,14 @@
       return id;
     },
     tournament_calendar: () => F.tournaments || [],
+    tournament_first_games: () => F.firstGames || {},
+    coach_save_first_games: ({ p_tournament, p_games }) => {
+      F.firstGames = {
+        ...F.firstGames,
+        [p_tournament]: Object.fromEntries(p_games.map(({ team, at, place }) => [team, { at, place }])),
+      };
+      return null;
+    },
     tournament_rosters: () => F.tournamentRosters || {},
     answer_tournament: ({ p_tournament, p_answer, p_role }) => {
       const t = F.tournaments.find((x) => x.id === p_tournament);
@@ -928,19 +936,6 @@
         mine: without(F.awardJar.mine),
         seasons: F.awardJar.seasons?.map((s) => ({ ...s, notes: without(s.notes) })),
       };
-      return null;
-    },
-    my_hundredth_cap: () => F.hundredth || { open: false },
-    set_my_hundredth_cap: ({ p_answer }) => {
-      F.hundredth = { ...F.hundredth, ask: false, answer: p_answer };
-      return null;
-    },
-    staff_hundredth_caps: ({ p_practice }) =>
-      (F.caps || []).filter((r) => !p_practice || (!r.given_at && r.at === p_practice)).map(({ at: _, ...r }) => r),
-    staff_give_hundredth_cap: ({ p_user, p_given }) => {
-      F.caps = F.caps.map((r) =>
-        r.user_id === p_user ? { ...r, given_at: p_given ? new Date().toISOString() : null } : r
-      );
       return null;
     },
     after_practice_feed: () => F.after || {},

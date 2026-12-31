@@ -212,6 +212,8 @@ async function testMembers({ browser, base }) {
   }, OTHER);
   await t.p.locator("#memberlist").getByText("Alex Park").click();
   const sheet = t.p.getByRole("dialog");
+  await sheet.locator(".kv", { hasText: "Before you call them" }).getByText("Knows me as Al").waitFor();
+  ok(true, "Members: what to know before calling is under the emergency contact");
   ok(
     await sheet.getByText("Sam Park").isVisible() && await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
       await sheet.getByRole("link", { name: "Call" }).getAttribute("href") === "tel:415-555-0199" &&

@@ -146,6 +146,29 @@ export async function openSeason() {
     toast("Couldn't load your season. Check your connection and try again.", true);
   }
 }
+// The poster for every 100 practices. Someone already past 100 gets the line once; Account keeps the button.
+const HUNDRED_STORE = "tsunami.hundred";
+export async function openHundred() {
+  const hundred = S.season?.hundred;
+  if (!hundred) return;
+  try {
+    localStorage.setItem(HUNDRED_STORE, String(hundred.practices));
+  } catch (_) { /* private mode */ }
+  const { first_name: first, last_name: last } = S.me;
+  try {
+    await (await import("./season.js?v=__BUILD__")).hundredPoster(hundred, first + (last ? " " + last[0] + "." : ""));
+    render();
+  } catch (_) {
+    toast("Couldn't load your poster. Check your connection and try again.", true);
+  }
+}
+function hundredSeen(practices) {
+  try {
+    return localStorage.getItem(HUNDRED_STORE) === String(practices);
+  } catch (_) {
+    return false;
+  }
+}
 function recapSeen(season) {
   try {
     return localStorage.getItem(RECAP_STORE) === String(season);
@@ -187,7 +210,7 @@ function seasonRow() {
       ),
     );
   }
-  if (!recap?.ready || recap.practices < 3 || recapSeen(recap.season)) return null;
+  if (!recap?.ready || recap.practices < 3 || recapSeen(recap.season)) return hundredRow();
   return h(
     "div",
     { class: "need again", "data-k": "recap" },
@@ -204,6 +227,23 @@ function seasonRow() {
       "aria-label": "See your " + recap.season + " season",
       onclick: openSeason,
     }),
+  );
+}
+
+function hundredRow() {
+  const practices = S.season?.hundred?.practices;
+  if (!practices || hundredSeen(practices)) return null;
+  return h(
+    "div",
+    { class: "need again", "data-k": "hundred" },
+    h(
+      "div",
+      {},
+      h("b", { text: "You've reached " + practices + " practices." }),
+      " ",
+      h("span", { text: "There's a poster for that." }),
+    ),
+    h("button", { class: "btn sm", text: "See poster", onclick: openHundred }),
   );
 }
 
@@ -356,7 +396,7 @@ export function practicesView() {
       h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) }),
     )
     : null;
-  const seasonal = S.seasonal?.cards() || [];
+  const seasonal = S.seasonal?.cards(openHundred) || [];
   const out = [
     lock,
     movedNotice(),
@@ -368,7 +408,6 @@ export function practicesView() {
     rebookRow(),
     seasonRow(),
     S.superlatives?.() || null,
-    S.hundredth?.() || null,
     ...seasonal,
     nextClubEventCard(seasonal),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,

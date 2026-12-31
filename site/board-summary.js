@@ -26,6 +26,8 @@ const dollars = (cents) => money(Math.round(cents / 100) * 100);
 const signed = (cents) => (cents <= -50 ? "−" : "") + dollars(Math.abs(cents));
 const costOf = (m) => !m.costs.practices || m.costs.missing ? null : m.costs.cents;
 const moneyIn = (m) => m.money.net_cents + m.money.coach_cents + m.money.outside_cents;
+// Expenses and scholarship payouts recorded in the Money report.
+const paidOut = (m) => m.money.outside_out_cents || 0;
 const cash = (f) => (m) => m.money ? signed(f(m.money)) : "Not in the app";
 
 // Every section's rows: a label, then how to write that figure for one month.
@@ -56,7 +58,16 @@ function sections(months) {
           ? "Missing"
           : "Missing for " + m.costs.missing + " of " + m.costs.practices;
       }],
-      ["Left after costs", (m) => m.money && costOf(m) != null ? signed(moneyIn(m) - costOf(m)) : "Not known"],
+      ...(any("outside_out_cents")
+        ? [
+          /** @type {[string, (m: any) => string]} */ (["Expenses and scholarships", (m) =>
+            m.money ? signed(-paidOut(m)) : "Not in the app"]),
+        ]
+        : []),
+      [
+        "Left after costs",
+        (m) => m.money && costOf(m) != null ? signed(moneyIn(m) - costOf(m) - paidOut(m)) : "Not known",
+      ],
     ]],
     ["New players", [
       ["Came to their first practice", (m) => String(m.new_players)],
