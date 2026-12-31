@@ -2,6 +2,7 @@
 // The player's schedule: the list of practices, club alerts, booking again, the season note, the install button, and the
 // return from Stripe Checkout. The cards are in practice-card.js, and what a tap does is in booking.js.
 import {
+  APP_NAME,
   ask,
   build,
   cfg,
@@ -20,6 +21,7 @@ import {
   problemOf,
   roleName,
   S,
+  sectionName,
   sessionRevision,
   toast,
 } from "./app-state.js?v=__BUILD__";
@@ -300,7 +302,7 @@ export function installButton() {
   return h("button", {
     type: "button",
     class: "btn",
-    text: "Install Tsunami",
+    text: "Install " + APP_NAME,
     onclick: async () => {
       if (installPrompt) {
         const prompt = installPrompt;
@@ -417,7 +419,7 @@ export function practicesView() {
     ...(S.news?.() || []),
     ...(S.lifecycle?.view() || []),
     needsYou(),
-    S.boardFaces?.() || null,
+    S.intro?.(S.boardFaces) || null,
     rebookRow(),
     seasonRow(),
     S.superlatives?.() || null,
@@ -429,7 +431,11 @@ export function practicesView() {
   const lost = S.tab === "mine" && !isStaff() ? up.filter((p) => p.cancelled) : [];
   const list = S.tab === "all" ? up : up.filter((p) => mineOf(p) && !lost.includes(p));
   const row = (p) => p.cancelled && !isStaff() ? canceledRow(p) : notOpenYet(p) ? laterRow(p) : card(p);
-  out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
+  out.push(
+    S.tab === "all"
+      ? h("div", { class: "eyebrow lane" }, "Upcoming practices ", sectionName("practices"))
+      : h("div", { class: "eyebrow", text: "You're signed up for" }),
+  );
   if (list.length) out.push(...list.map(row));
   else {out.push(h(
       "div",

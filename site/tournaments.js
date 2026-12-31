@@ -10,6 +10,7 @@ import {
   notificationHelpButton,
   refuseIfPaused,
   S,
+  sectionTitle,
   whyNoNames,
 } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
@@ -797,7 +798,7 @@ export function tournamentsPage(tournaments, act) {
   };
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
-    h("h2", { class: "page-title", text: "Tournaments" }),
+    sectionTitle("Tournaments", "tournaments"),
     S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
     S.me ? notificationHelpButton() : null,
     S.me?.cap_numbers?.length

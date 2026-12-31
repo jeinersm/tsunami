@@ -24,7 +24,7 @@ Start with these five. Everything else is a screen, or a part of one.
 
 | Area | Files |
 |---|---|
-| Signing in | `sign-in-view.js`, `password.js` |
+| Signing in, and what the app is for | `sign-in-view.js`, `password.js` |
 | Booking | `practices-view.js` (the list), `practice-card.js` (one practice), `booking.js` (what a tap does), `first-spot.js`, `boarding-pass.js` |
 | The player's account | `account.js`, `account-details.js`, `account-membership.js`, `calendar-link.js`, `history-view.js`, `lifecycle.js` (pauses and coming back) |
 | New players and visitors | `new-player.js` (the guide), `new-players.js` (the waitlist), `hello.js`, `visitor-letter.js` |

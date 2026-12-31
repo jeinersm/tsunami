@@ -74,7 +74,14 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { authView, loadPublic, recoveryCodeView, recoveryDialog } from "./sign-in-view.js?v=__BUILD__";
+import {
+  authView,
+  introFor,
+  introPage,
+  loadPublic,
+  recoveryCodeView,
+  recoveryDialog,
+} from "./sign-in-view.js?v=__BUILD__";
 import {
   coachCheckin,
   coachData,
@@ -143,6 +150,7 @@ async function signOutHere(scope) {
         "tsunami.recap",
         "tsunami-news-hidden",
         "tsunami-welcome-back-hidden",
+        INTRO_STORE,
       ]
     ) {
       localStorage.removeItem(k);
@@ -308,6 +316,35 @@ function goldenGate() {
   }
 }
 
+// Set once someone hides "What you can do here" or has been to enough practices not to need it (introFor).
+const INTRO_STORE = "tsunami-intro-done";
+function introDone() {
+  try {
+    return !!localStorage.getItem(INTRO_STORE);
+  } catch (_) {
+    return true; // storage off: it could never be hidden
+  }
+}
+const finishIntro = () => {
+  try {
+    localStorage.setItem(INTRO_STORE, "1");
+  } catch (_) { /* storage off */ }
+};
+
+// Every practice they have been to takes a while to count, so it's only asked about someone who may be new, and the
+// practices don't wait long for it: a slow answer leaves the card for the next visit.
+function readIntro(season) {
+  if (introDone()) return null;
+  if (season?.recap?.practices >= 3) {
+    finishIntro();
+    return null;
+  }
+  return Promise.race([
+    rpc("my_history").then((history) => introFor(history, finishIntro, render)).catch(() => null),
+    new Promise((done) => setTimeout(done, 1500, null)),
+  ]);
+}
+
 function readPracticeBatch1(uid) {
   return Promise.all([
     readSettings(),
@@ -345,6 +382,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     superlatives,
     afterPractice,
     boardFaces,
+    intro,
   ] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
@@ -375,9 +413,10 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     featureOn("after_practice", settings)
       ? import("./after-practice.js?v=__BUILD__").then((m) => m.readAfterPractice(act)).catch(() => null)
       : null,
-    featureOn("board_page", settings)
+    featureOn("board_page", settings) && !introDone()
       ? import("./board.js?v=__BUILD__").then((m) => m.boardFaces()).catch(() => null)
       : null,
+    S.intro || readIntro(season),
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -421,6 +460,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     superlatives,
     afterPractice,
     boardFaces,
+    intro,
     mine,
     prices: prices || {},
     practicePayments,
@@ -748,6 +788,7 @@ function drawMe(updateInPlace = false) {
       "div",
       { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
       // Not here: Practices, Training, Tournaments and Coach, which are in the bar on every page (primaryNav).
+      link("#intro", "What you can do here"),
       featureOn("board_page") || isAdmin() ? link("#board", "Meet the board") : null,
       featureOn("club_events") ? link("#events", "Club events") : null,
       featureOn("superlatives") ? link("#superlatives", "Season superlatives") : null,
@@ -839,6 +880,7 @@ const PRIDE_SCREENS = new Set([
   "superlatives",
   "award-jar",
   "board",
+  "intro",
 ]);
 function showJunePride() {
   const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
@@ -885,6 +927,16 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       }
       if (S.view === "training") tr.checkToday();
     });
+    return;
+  }
+  if (S.view === "intro") {
+    // Drawn again only when a switch changes what it links to, so that a tap or the keyboard's place isn't lost.
+    const on = [featureOn("club_events"), featureOn("board_page")].join();
+    if ($("#intro-page")?.dataset.on === on) return;
+    fill(app, ...[...clubAlertsBanner(), primaryNav(), ...introPage()].filter(Boolean));
+    $("#intro-page").dataset.on = on;
+    if (S.toTop) scrollTo(0, 0);
+    S.toTop = false;
     return;
   }
   if (S.view === "sets") {
@@ -1366,6 +1418,7 @@ function route() {
       "superlatives",
       "award-jar",
       "board",
+      "intro",
     ]
       .includes(x)
     ? x
@@ -1506,6 +1559,7 @@ async function main() {
         usawp: null,
         club: null,
         nextClubEvent: null,
+        intro: null,
         splish: null,
         news: null,
         rep: null,

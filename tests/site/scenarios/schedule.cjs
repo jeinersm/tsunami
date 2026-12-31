@@ -60,9 +60,8 @@ async function testSchedule({ browser, base }) {
   });
   ok(
     welcomeAboveAuth &&
-      /LGBTQ\+.*IGLA.*allies are welcome/i.test(welcomeText) &&
-      !(await t.p.locator("#welcome-more").evaluate((el) => el.open)),
-    "sign-in screen shows the welcome heading and IGLA/allies line above the form with First time here? closed",
+      /LGBTQ\+ water polo team.*allies are welcome\. The Pod is our app, where we sign up/i.test(welcomeText),
+    "sign-in screen says who the team is and what the app is for, above the form",
   );
   // At iPhone 13 size (390x844), the Sign in heading stays on the first screen.
   const prevVp = t.p.viewportSize();
@@ -73,18 +72,12 @@ async function testSchedule({ browser, base }) {
   });
   ok(signInOnFirstScreen, "at iPhone 13 size, the Sign in heading is on the first screen");
   await t.p.setViewportSize(prevVp);
-  await t.p.locator("#welcome-more summary").click();
-  const expandedWelcome = await t.p.locator("#welcome-more").innerText();
+  const goals = t.p.locator("#what-you-can-do");
   ok(
-    /\$15 drop-in/.test(expandedWelcome) &&
-      /at least two days before your first practice/.test(expandedWelcome) &&
-      /swimsuit, goggles, a towel, and water/.test(expandedWelcome) &&
-      /200 yards in under 5 minutes/.test(expandedWelcome) &&
-      await t.p.locator('#welcome a[href="https://www.sftsunami.org/swim"]').isVisible() &&
-      await t.p.locator(
-        '#welcome a[href="https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563"]',
-      ).isVisible(),
-    "opening First time here? shows cost, two-day trial note, what to bring, and Tsunami Swim and CCSF links",
+    await goals.locator(".li").count() === 4 &&
+      /You don't have to download anything/.test(await goals.innerText()) &&
+      await goals.locator('a[href="#new-player"]').isVisible() && await goals.locator("a").count() === 1,
+    "sign-in screen lists four things to do here, says there's nothing to download, and links to the first practice",
   );
   ok(
     await t.p.getByRole("button", { name: "Continue with Google" })

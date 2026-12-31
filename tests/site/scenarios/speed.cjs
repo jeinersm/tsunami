@@ -63,6 +63,9 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // loads account-membership.js for two small helpers, which are in view-helpers.js now.
 // Dec 30: Setup (16 KB, 3 files) now loads when its tab opens, so Club tools' budget comes down from 28 files and 216 KB.
 // Also Dec 30: so does Reports (10 KB, 1 file), so the budget comes down from 26 files and 205 KB.
+// Dec 31: what the app is for, and the sections' names and drawings, add 1 KB to code and styles both screens share, so
+// Club tools goes from 200 KB to 204, and from 25 files to 26 with The Bridge's drawing, which is always counted. The
+// booking screen stays within its budget.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -80,8 +83,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Club tools']",
     coach: true,
-    files: 25,
-    kb: 200,
+    files: 26,
+    kb: 204,
     ms: 1800,
   },
 ];
@@ -122,6 +125,11 @@ async function testSpeed({ browser, base }) {
         },
       );
       await t.p.locator(screen.ready).first().waitFor();
+      // The drawing at the top of the page is asked for just after the page shows. Always count it, not only when it's quick.
+      await t.p.waitForFunction(() =>
+        !document.querySelector(".section-top") ||
+        performance.getEntriesByType("resource").some((r) => r.name.includes("/sections/"))
+      );
       const files = await t.p.evaluate(
         () => [
           location.pathname,
