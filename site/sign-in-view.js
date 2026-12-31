@@ -78,11 +78,11 @@ const GUIDE = [
   null,
   "Read what happens at a first practice, and learn the positions and whistles.",
 ];
-/** @param {Goal} goal @param {any} [more] @param {string} [art] */
-const link = ([href, title, section, about, onclick], more, art = "") =>
+/** @param {Goal} goal @param {any} [more] @param {string} [art] its drawing (styles.css, .section-top) */
+const link = ([href, title, section, about, onclick], more, art) =>
   h(
     "a",
-    { class: "play-link" + art, href, onclick },
+    { class: "play-link" + (art ? " section-top " + art : ""), href, onclick },
     h("b", {}, title, " ", section && sectionName(section)),
     h("small", { text: about }),
     more,
@@ -93,9 +93,9 @@ const links = (faces = null, art = false) =>
   h(
     "nav",
     { class: "play-list", "aria-label": "What you can do here" },
-    goals().map((g) => link(g, null, art ? " section-top " + g[2] : "")),
-    featureOn("board_page") ? link(BOARD, faces?.()) : null,
-    link(GUIDE),
+    goals().map((g) => link(g, null, art && g[2])),
+    featureOn("board_page") ? link(BOARD, faces?.(), art && "board-art") : null,
+    link(GUIDE, null, art && "guide-art"),
   );
 
 export function introPage() {
