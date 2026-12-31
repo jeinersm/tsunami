@@ -365,7 +365,7 @@ function nextClubEventRow(seasonal) {
           (event.place ? " at " + event.place : "") + (event.count ? ". " + event.count + " going." : "."),
       }),
     ),
-    h("a", { class: "btn sm", href: "#events", text: "See it", "aria-label": "See " + event.title }),
+    h("a", { class: "btn sm", href: "#events", text: "See it", "aria-label": "See it: " + event.title }),
   );
 }
 
@@ -469,7 +469,7 @@ export function practicesView() {
   const whole = (p) =>
     S.openCards[p.id] || S.manage[p.id] || S.open[p.id] ||
     S.mine[p.id]?.status === "pending" ||
-    !!S.invites[p.id] || (p !== next && !!S.afterPractice?.(p)) ||
+    !!S.invites[p.id] ||
     (p === next && checkinOpen(p)) ||
     (!!S.justIn && S.justIn.id === S.mine[p.id]?.id);
   const row = (p) =>

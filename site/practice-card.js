@@ -885,6 +885,7 @@ export function rowCard(p) {
           ? h("small", { text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
           : null,
         going ? h("small", { text: going }) : null,
+        S.afterPractice?.(p, true) || null,
       ),
       can
         ? h("span", { class: "btn sm", text: state === "Full" ? "Waitlist" : "Book" })

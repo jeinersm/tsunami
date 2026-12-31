@@ -83,6 +83,19 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
     "after practice: only the count shows when the club hides names",
   );
   await done(t);
+
+  t = await page(browser, base, going({ asRows: true, after: { "p-member": two, "p-free": [two[0]] } }));
+  const row = (id) => t.p.locator(`#p-${id}.row-card`);
+  await row("p-member").waitFor();
+  ok(
+    await row("p-member").getByText("After practice: 2 places").count() === 1 &&
+      await row("p-free").getByText("After practice: Lookout").count() === 1,
+    "after practice: a practice in the list stays a short row, with a line about the places",
+  );
+  await row("p-free").getByRole("button").click();
+  await t.p.locator('[data-k="after:p-free"]').getByText("Lookout").waitFor();
+  ok(true, "after practice: opening the row shows the places");
+  await done(t);
 }
 const lineOf = (t) => t.p.locator('[data-k="after:p-open"]');
 module.exports = { testAfterPractice };
