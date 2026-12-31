@@ -2,6 +2,8 @@
 // The playlists for the classes on Train at home. They open in someone's own Spotify or Apple Music, and the class runs
 // over them. To change one, paste its share link here, up to the question mark. A Spotify playlist has to be public.
 
+import { h } from "./view-helpers.js?v=__BUILD__";
+
 /**
  * The same playlist in both apps. An Apple Music address stops before its question mark: what follows is an invite to edit.
  * @param {string} name @param {string} spotify @param {string} apple
@@ -20,7 +22,7 @@ const APRES = playlist("Tsunami Après", "7dsPKdWZrwTMSvdd3jFpv9", "pl.u-BNRkXtg
 const LOW = playlist("Tsunami Low Tide", "0Kpuh4TnMbMGI2VlvWOYKZ", "pl.u-PDpYVud2EPd");
 const COLD = playlist("Tsunami Cold Shoulder", "7nZoBb7FHCptwxA3SCuZ0m", "pl.u-6mvE8CbjDlb");
 
-/** @type {Record<string, { app: string, name: string, url: string }[]>} by class */
+/** @type {Record<string, { app: string, name: string, url: string }[]>} by class, and by day of the 12 weeks */
 export const MUSIC = {
   bunny: SKI,
   chair: SKI,
@@ -35,6 +37,9 @@ export const MUSIC = {
   eggs: TEA,
   goalie: STAGE,
   cold: COLD,
+  a: STAGE,
+  b: COLD,
+  c: DARK,
   snap: STAGE,
   spin: TEA,
   cannon: COUNTER,
@@ -45,3 +50,23 @@ export const MUSIC = {
   deep: LOW,
   lights: LOW,
 };
+
+/** The two music buttons, and what to do with them. @param {string} id a class or a day */
+export const music = (id) => [
+  h(
+    "div",
+    { class: "home-pair home-music" },
+    MUSIC[id].map(({ app, name, url }) =>
+      h(
+        "a",
+        { class: "btn", href: url, target: "_blank", rel: "noopener" },
+        h("b", { text: app }),
+        h("small", { text: name }),
+      )
+    ),
+  ),
+  h("p", {
+    class: "muted",
+    text: "Press play in your music app, then come back and start. The beeps play over the music.",
+  }),
+];

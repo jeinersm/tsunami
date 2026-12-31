@@ -246,7 +246,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await press("Open session");
   ok(
     await home.locator(".ex").count() === 17 &&
-      await home.getByRole("heading", { name: "Inner thigh lift" }).isVisible() &&
+      await home.locator("summary", { hasText: "Inner thigh lift" }).isVisible() &&
       /2 × 10/.test(await home.innerText()),
     "at home: a session shows its warm-up, main work, ball work and cool-down, each with a drawing",
   );
@@ -255,7 +255,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     /Sit all the way onto a chair/.test(await home.innerText()) && (await saved()).level === "Easier",
     "at home: choosing Easier changes every exercise, and is remembered",
   );
-  const squat = home.locator(".set-card", { has: t.p.getByRole("heading", { name: "Squat", exact: true }) });
+  const squat = home.locator(".home-part .fold", { has: t.p.locator("summary", { hasText: /^Squat/ }) });
+  await squat.locator("summary").click();
   if (await squat.getByRole("button", { name: "See it move: Squat" }).count()) {
     await squat.getByRole("button", { name: "See it move: Squat" }).click();
     const drawing = () => squat.locator("canvas").first().evaluate((c) => c.toDataURL());
@@ -279,7 +280,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await run.getByRole("button", { name: "Start 2:00" }).click();
   ok(
-    await run.getByText("Get into position").isVisible() &&
+    await run.getByText("Get into position.").isVisible() && await run.getByText("Don't start yet.").isVisible() &&
       await run.getByRole("button", { name: "Pause" }).isVisible(),
     "at home: a timed exercise gives a moment to get ready",
   );
@@ -293,7 +294,9 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await run.getByLabel("Reps or weight").fill("10, with 15 lb");
   await run.getByRole("button", { name: "Set done" }).click();
   ok(
-    await run.getByText("Rest. Next up:").isVisible() && await run.getByRole("img", { name: "Set 2 of 2" }).isVisible(),
+    await run.getByText("Rest", { exact: true }).isVisible() &&
+      await run.getByText("Up next. Just watch for now.").isVisible() &&
+      await run.getByRole("img", { name: "Set 2 of 2" }).isVisible(),
     "at home: finishing a set starts a rest and shows what's next",
   );
   // Leaving halfway keeps the place, even after the app closes.
@@ -370,8 +373,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await mine.getByRole("button", { name: "Body weight" }).click();
   await mine.locator("details[open] .home-session", { hasText: "Whole body" }).click();
   ok(
-    await mine.getByRole("heading", { name: "Wall blocks" }).isVisible() &&
-      await mine.getByRole("heading", { name: "Lying arm sweeps" }).isVisible(),
+    await mine.locator("summary", { hasText: "Wall blocks" }).isVisible() &&
+      await mine.locator("summary", { hasText: "Lying arm sweeps" }).isVisible(),
     "at home: goalies get blocks, and someone with no equipment gets exercises without any",
   );
   await done(t);
@@ -392,8 +395,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   const before = await gear.getByRole("button", { name: "Body weight" }).getAttribute("aria-pressed");
   await gear.getByRole("button", { name: "Dumbbells" }).click();
   ok(
-    before === "true" && await iron.getByRole("heading", { name: "Goblet squat" }).isVisible() &&
-      !await iron.getByRole("heading", { name: "Squat", exact: true }).count() &&
+    before === "true" && await iron.locator("summary", { hasText: "Goblet squat" }).isVisible() &&
+      !await iron.locator("summary", { hasText: /^Squat/ }).count() &&
       await iron.getByText("What helps: wall, dumbbells, chair").isVisible() &&
       await t.p.evaluate(() => document.activeElement?.textContent) === "Dumbbells",
     "at home: choosing Dumbbells changes the exercises, and someone who said they had no band starts on Body weight",
@@ -498,6 +501,66 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     await t.p.locator("#training-today").getByRole("heading", { name: "First Chair" }).isVisible(),
     "training: an event yesterday doesn't count as practice",
+  );
+  await done(t);
+
+  // The beeps have to be heard over a song. One that fades from its first moment measures about 0.08 here.
+  t = await page(browser, base, {}, "#at-home/bunny", "", (p) =>
+    p.addInitScript(() => {
+      Object.assign(window, { played: 0, opened: 0 });
+      const { start } = OscillatorNode.prototype, Real = window.AudioContext;
+      OscillatorNode.prototype.start = function (...when) {
+        if (this.context instanceof Real && this.context.state === "running") window.played++;
+        return start.apply(this, when);
+      };
+      window.AudioContext = class extends Real {
+        constructor() {
+          super();
+          window.opened++;
+        }
+      };
+      // As on an iPhone, which is the only kind of phone that mutes these in silent mode.
+      Object.defineProperty(navigator, "audioSession", { value: { type: "auto" } });
+      Object.defineProperty(navigator, "maxTouchPoints", { value: 5 });
+    }));
+  const loud = await t.p.evaluate(async () => {
+    const { tone } = await import("/home-workout.js?v=__BUILD__");
+    const level = async (soft) => {
+      const audio = new OfflineAudioContext(1, 44100 * 0.15, 44100);
+      tone(audio, 880, 0.15, soft);
+      const heard = (await audio.startRendering()).getChannelData(0);
+      return Math.sqrt(heard.reduce((sum, v) => sum + v * v, 0) / heard.length);
+    };
+    return [await level(false), await level(true)];
+  });
+  ok(loud[0] > 0.35 && loud[1] > 0.15 && loud[1] < loud[0], "at home: a beep is loud enough to hear over a song", loud);
+  const phone = t.p.locator("#at-home");
+  await phone.getByRole("button", { name: "Hear the beeps" }).click();
+  await t.p.waitForFunction(() => window.played >= 2);
+  ok(
+    await t.p.evaluate(() => navigator.audioSession.type) === "ambient" &&
+      await phone.getByText("Silent mode mutes the beeps.").isVisible(),
+    "at home: someone can hear the beeps before a class, and they never stop a song",
+  );
+  await phone.getByRole("button", { name: "In silent mode too" }).click();
+  await phone.getByText("they stop music playing on this device").waitFor();
+  await t.p.evaluate(() => window.played = 0);
+  await phone.getByRole("button", { name: "Start class" }).click();
+  await t.p.waitForFunction(() => window.played === 1);
+  ok(
+    await t.p.evaluate(() =>
+      navigator.audioSession.type === "playback" && JSON.parse(localStorage.getItem("tsunami.home_program")).silent
+    ),
+    "at home: a class beeps as it starts, in silent mode too for someone who chose that",
+  );
+  const opened = await t.p.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange")); // back from the music app
+    return window.opened;
+  });
+  await t.p.locator("#home-class").getByRole("button", { name: "Pause" }).click();
+  ok(
+    await t.p.evaluate(() => window.opened) > opened,
+    "at home: the first tap after someone was in their music app turns the sound on again",
   );
   await done(t);
 

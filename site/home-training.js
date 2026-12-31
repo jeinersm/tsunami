@@ -6,7 +6,7 @@ import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { amount, forFocus } from "./home-focus.js?v=__BUILD__";
 import { DAYS, EXERCISES, GROUPS, PHASES, session, TESTS, WEEKS, weekSwim } from "./home-exercises.js?v=__BUILD__";
-import { GEAR, gearPicker, kitList, SWAPS, version } from "./home-gear.js?v=__BUILD__";
+import { GEAR, gearPicker, inClass, kitList, SWAPS, version } from "./home-gear.js?v=__BUILD__";
 import {
   addEntry,
   badges,
@@ -26,12 +26,15 @@ import {
   today,
   TOTAL,
   weeksInARow,
+  wrapLine,
 } from "./home-log.js?v=__BUILD__";
 export { putAway } from "./home-log.js?v=__BUILD__";
+import { music } from "./home-music.js?v=__BUILD__";
+import { poster } from "./home-posters.js?v=__BUILD__";
 import { share, styled } from "./home-today.js?v=__BUILD__";
 export { styled };
 import { studio } from "./home-studio.js?v=__BUILD__";
-import { workout } from "./home-workout.js?v=__BUILD__";
+import { beepCheck, workout } from "./home-workout.js?v=__BUILD__";
 import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
 import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -146,27 +149,39 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       draw();
       /** @type {any} */ (host.querySelector(`[data-gear="${pick}"]`))?.focus({ preventScroll: true });
     });
+  /** @param {string} text the button that was pressed */
+  function refocus(text) {
+    keep();
+    draw();
+    /** @type {any} */ ([...host.querySelectorAll(".seg button")].find((b) => b.textContent === text))
+      ?.focus({ preventScroll: true });
+  }
+  /** @param {(level: string) => void} then */
+  const levelButtons = (then) =>
+    h(
+      "div",
+      { class: "seg three", role: "group", "aria-label": "Version of each exercise" },
+      LEVELS.map((level) =>
+        h("button", {
+          text: level,
+          "data-level": level,
+          "aria-pressed": String(level === saved.level),
+          onclick: () => {
+            saved.level = level;
+            keep();
+            then(level);
+          },
+        })
+      ),
+    );
   const levelPicker = () =>
     h(
       "div",
       { class: "sets-course" },
-      h(
-        "div",
-        { class: "seg three", role: "group", "aria-label": "Version of each exercise" },
-        LEVELS.map((level) =>
-          h("button", {
-            text: level,
-            "data-level": level,
-            "aria-pressed": String(level === saved.level),
-            onclick: () => {
-              saved.level = level;
-              keep();
-              draw();
-              host.querySelector(`[data-level="${level}"]`)?.focus({ preventScroll: true });
-            },
-          })
-        ),
-      ),
+      levelButtons((level) => {
+        draw();
+        host.querySelector(`[data-level="${level}"]`)?.focus({ preventScroll: true });
+      }),
       h("p", {
         class: "muted",
         text: "Sets which version of each exercise you see. Mix them as you like. The drawings show the standard one.",
@@ -196,20 +211,14 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       ),
     ];
   }
-  function exerciseCard(item) {
-    const x = exercise(item.id);
-    return h(
-      "article",
-      { class: "set-card" },
-      h(
-        "div",
-        { class: "row sets-head" },
-        h("h4", { text: x.name }),
-        h("b", { text: item.sets > 1 ? item.sets + " × " + item.amount : item.amount }),
-      ),
+  /** One exercise of a session, closed until someone opens it, like the ones in a class. */
+  function exerciseRow(item) {
+    const x = exercise(item.id), amount = item.sets > 1 ? item.sets + " × " + item.amount : item.amount;
+    return fold(x.name, amount + ". " + x.levels[saved.level], [
       exerciseArt(x.art, x.name),
-      words(item.id),
-    );
+      howTo(x),
+      versions(LEVELS.filter((n) => n !== saved.level), x.levels),
+    ]);
   }
 
   function sessionScreen() {
@@ -222,17 +231,37 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         text: isDone(saved, week, day) ? "Log it again" : "Log it as done",
         onclick: () => show("finish", { cls: "" }),
       });
+    const light = plan ? DAYS[day].light : "teal";
     return [
       h("button", { class: "btn sm", text: "← All weeks", onclick: () => show("home") }),
-      h("h3", { tabIndex: -1, text: "Week " + week + ": " + (plan ? plan.title : "Swim") }),
-      h("p", {
-        class: "muted",
-        text: plan
-          ? "About " + plan.minutes + " minutes. " + plan.about
-          : "This swim is extra. Do it if you can get to a lap pool with a lifeguard.",
-      }),
+      h(
+        "div",
+        { class: "home-poster", "data-light": light },
+        poster(plan ? day : "pool"),
+        h("p", {
+          text: plan ? "About " + plan.minutes + "\u00a0min" + (short ? "\u00a0· short version" : "") : "Extra",
+        }),
+        h("h3", { tabIndex: -1, text: "Week " + week + ": " + (plan ? plan.title : "Swim") }),
+        h("p", { text: plan ? plan.about : "Do it if you can get to a lap pool with a lifeguard." }),
+      ),
       plan
         ? [
+          h(
+            "div",
+            { class: "seg home-tabs", role: "group", "aria-label": "How long" },
+            [["Full workout", false], ["Short on time", true]].map(([text, value]) =>
+              h("button", {
+                text,
+                "aria-pressed": String(short === value),
+                onclick: () => {
+                  state.short = !!value;
+                  refocus(String(text));
+                },
+              })
+            ),
+          ),
+          ...music(day),
+          beepCheck(saved, refocus),
           h("button", {
             class: "btn primary home-go",
             text: "Start workout",
@@ -242,18 +271,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
               show("workout");
             },
           }),
-          h("p", { class: "muted", text: "Shows one exercise at a time, counts your sets and times your rests." }),
-          h("button", {
-            class: "btn sm",
-            text: "Short on time",
-            "aria-pressed": String(short),
-            onclick: () => {
-              state.short = !short;
-              draw();
-              /** @type {any} */ (host.querySelector("[data-short]"))?.focus({ preventScroll: true });
-            },
-            "data-short": "",
-          }),
+          h("p", { class: "muted", text: "Go at your own pace. It counts your sets and times your rests." }),
           ...pickers(plan.parts.flatMap((p) => p.items.map((e) => exercise(e.id)))),
         ]
         : [setCard(swim), log(true)],
@@ -265,7 +283,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           part.title === "Main work"
             ? h("p", { class: "muted", text: "Rest 45 to 60 seconds between sets, or longer if you need it." })
             : null,
-          part.items.map(exerciseCard),
+          h("div", {}, part.items.map(exerciseRow)),
         )
       ),
       plan ? log(false) : null,
@@ -281,6 +299,14 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       plan: planFor(live.week, live.day, live.short),
       live,
       gear: saved.gear,
+      light: DAYS[live.day].light,
+      silent: saved.silent,
+      levels: () =>
+        levelButtons((level) => {
+          const now = host.querySelector("#home-workout");
+          now?.dispatchEvent(new Event("level"));
+          /** @type {any} */ (now?.querySelector(`[data-level="${level}"]`))?.focus({ preventScroll: true });
+        }),
       // The steps start open in someone's first three workouts.
       words: (id) => words(id, saved.log.length < 3),
       last: (id) => lastTime(saved, id),
@@ -340,9 +366,38 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         })
       ),
     );
+    const cls = classById(entry.class), wrapped = cls || heading === "That's a wrap";
+    const plan = !cls && entry.day !== "swim" ? planFor(entry.week, entry.day, state.short) : null;
+    /** @type {[string, string[]][]} what they did, part by part */
+    const parts = cls
+      ? cls.blocks.map((b) => [b.title, b.stations.map((id) => inClass(id, saved.gear, cls, b).name)])
+      : plan
+      ? plan.parts.map((p) => [p.title, p.items.map((e) => version(e.id, saved.gear).name)])
+      : [];
+    const moves = new Set(parts.flatMap(([, names]) => names)).size, soft = !!cls?.stretch;
     return [
-      h("h3", { tabIndex: -1, text: entry.class ? "That's a wrap" : heading }),
-      h("p", { class: "muted", text: what }),
+      wrapped
+        ? h(
+          "div",
+          { class: "home-cheer home-wrap", "data-light": cls ? cls.light : DAYS[entry.day].light },
+          drops(),
+          poster(cls ? cls.id : entry.day),
+          h("h3", { tabIndex: -1, text: "That's a wrap" }),
+          h("p", {}, h("b", { text: what + ". " }), wrapLine(saved, soft)),
+          stats([
+            [String(usual), usual === 1 ? "minute" : "minutes"],
+            [String(moves), soft ? "stretches" : "exercises"],
+            [String(saved.log.length + 1), saved.log.length ? "workouts" : "workout"],
+          ]),
+        )
+        : [h("h3", { tabIndex: -1, text: heading }), h("p", { class: "muted", text: what })],
+      wrapped
+        ? fold(
+          "What you did",
+          moves + (soft ? " stretches" : " exercises"),
+          parts.map(([title, names]) => h("p", {}, h("b", { text: title + ": " }), names.join(", ") + ".")),
+        )
+        : null,
       count
         ? h(
           "label",
@@ -378,7 +433,11 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           });
         },
       }),
-      h("button", { class: "btn ghost", text: "Not now", onclick: () => show("home") }),
+      h("button", {
+        class: "btn ghost",
+        text: wrapped ? "Leave without saving" : "Not now",
+        onclick: () => show("home"),
+      }),
     ];
   }
   /** Saves a workout and says well done. @param {any} entry */
@@ -400,24 +459,39 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       },
     });
   }
+  const drops = () =>
+    h(
+      "div",
+      { class: "home-drops", "aria-hidden": "true" },
+      Array.from(
+        { length: 24 },
+        (_, i) => h("i", { style: "left:" + (i * 37) % 100 + "%;animation-delay:" + (i * 83) % 700 + "ms" }),
+      ),
+    );
+  /** @param {[string, string][]} all a number and what it counts */
+  const stats = (all) =>
+    h(
+      "div",
+      { class: "home-stats" },
+      all.map(([n, what]) => h("div", {}, h("b", { text: n }), h("small", { text: what }))),
+    );
   const badge = (b) => h("span", { class: "home-badge", "aria-hidden": "true", text: b.face });
   function newsCard() {
     const { text, won, stored, title, cls } = state.news;
+    const loose = classById("loose"), run = weeksInARow(saved);
     const invite = "I just did " + title +
       (cls ? ", a class in Tsunami's app. Do it with me?" : " from Tsunami's at-home program. " +
         "Do the next one with me?");
     return h(
       "div",
       { class: "home-cheer", id: "home-cheer" },
-      h(
-        "div",
-        { class: "home-drops", "aria-hidden": "true" },
-        Array.from(
-          { length: 24 },
-          (_, i) => h("i", { style: "left:" + (i * 37) % 100 + "%;animation-delay:" + (i * 83) % 700 + "ms" }),
-        ),
-      ),
+      drops(),
       h("h3", { tabIndex: -1, text }),
+      stats([
+        [String(saved.log.length), saved.log.length === 1 ? "workout" : "workouts"],
+        [String(saved.log.reduce((sum, e) => sum + (Number(e.minutes) || 0), 0)), "minutes in all"],
+        [String(run), run === 1 ? "week in a row" : "weeks in a row"],
+      ]),
       won.map((b) =>
         h(
           "div",
@@ -429,6 +503,21 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       stored
         ? null
         : h("p", { text: "This device isn't letting the app save, so this will be gone when you close it." }),
+      cls?.stretch || !loose ? null : h(
+        "div",
+        { class: "home-form" },
+        h(
+          "p",
+          {},
+          h("b", { text: "Stretch while you're warm. " }),
+          loose.name + " takes " + classMinutes(loose) + " minutes.",
+        ),
+        h("button", {
+          class: "btn primary",
+          text: "Open " + loose.name,
+          onclick: () => show("class", { cls: loose.id }),
+        }),
+      ),
       h(
         "div",
         { class: "row" },
@@ -463,13 +552,19 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     return h(
       "button",
       {
-        class: "play-link home-session" + (done ? " done" : ""),
+        class: "play-link home-pick home-session" + (done ? " done" : ""),
+        "data-light": plan ? DAYS[day].light : "teal",
         onclick: () => show("session", { week, day, short: false }),
       },
-      h("b", { text: (done ? "✓ " : "") + (plan ? plan.title : "Swim: " + swim?.title) }),
-      h("small", {
-        text: (done ? "Done. " : "") + (plan ? "About " + plan.minutes + " minutes" : "Extra, if you have a pool"),
-      }),
+      h("span", { class: "home-thumb" }, poster(plan ? day : "pool")),
+      h(
+        "span",
+        {},
+        h("b", { text: (done ? "✓ " : "") + (plan ? plan.title : "Swim: " + swim?.title) }),
+        h("small", {
+          text: (done ? "Done. " : "") + (plan ? "About " + plan.minutes + " minutes" : "Extra, if you have a pool"),
+        }),
+      ),
     );
   }
   function weeks() {
@@ -699,7 +794,45 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       state.news ? newsCard() : null,
       h(
         "div",
-        { class: "set-card", id: "home-next" },
+        { class: "home-up", id: "home-next" },
+        h(
+          "div",
+          { class: "home-poster", "data-light": live || up ? DAYS[(live || up).day].light : "purple" },
+          poster(live || up ? (live || up).day : "stage"),
+          h("p", {
+            text: live ? "You stopped halfway" : plan ? "About " + plan.minutes + "\u00a0min" : "All 12 weeks done",
+          }),
+          h("h3", {
+            tabIndex: -1,
+            text: live
+              ? "Pick up where you left off"
+              : up && plan
+              ? "Next: week " + up.week + ", " + plan.title
+              : "You finished all 12 weeks",
+          }),
+          h("p", {
+            text: live
+              ? "Week " + live.week + ": " + DAYS[live.day].title
+              : plan
+              ? plan.about
+              : "Test your numbers again in Progress. Then start again with a harder version. You keep your log and badges.",
+          }),
+          live ? h("button", { class: "btn", text: "Carry on", onclick: () => show("workout") }) : up
+            ? h("button", {
+              class: "btn",
+              text: "Open session",
+              onclick: () => show("session", { ...up, short: false }),
+            })
+            : h("button", {
+              class: "btn",
+              text: "Start the 12 weeks again",
+              onclick: () => {
+                saved.round++;
+                keep();
+                draw("#home-next h3");
+              },
+            }),
+        ),
         lane(),
         h("p", {
           class: "muted",
@@ -707,38 +840,6 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
             plural(TOTAL, "session") + " done" +
             (run > 1 ? " · " + run + " weeks in a row" : ""),
         }),
-        h("h3", {
-          tabIndex: -1,
-          text: live
-            ? "Pick up where you left off"
-            : up && plan
-            ? "Next: week " + up.week + ", " + plan.title
-            : "You finished all 12 weeks",
-        }),
-        h("p", {
-          text: live
-            ? "Week " + live.week + ": " + DAYS[live.day].title
-            : plan
-            ? "About " + plan.minutes + " minutes. " + plan.about
-            : "Test your numbers again in Progress. Then start again with a harder version. You keep your log and badges.",
-        }),
-        live
-          ? h("button", { class: "btn primary", text: "Carry on", onclick: () => show("workout") })
-          : up
-          ? h("button", {
-            class: "btn primary",
-            text: "Open session",
-            onclick: () => show("session", { ...up, short: false }),
-          })
-          : h("button", {
-            class: "btn primary",
-            text: "Start the 12 weeks again",
-            onclick: () => {
-              saved.round++;
-              keep();
-              draw("#home-next h3");
-            },
-          }),
         move
           ? h(
             "div",

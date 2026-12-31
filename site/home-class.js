@@ -5,7 +5,7 @@
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { timeline } from "./home-classes.js?v=__BUILD__";
 import { inClass } from "./home-gear.js?v=__BUILD__";
-import { clock, signals } from "./home-workout.js?v=__BUILD__";
+import { clock, COUNT, HALF, signals, START, STOP } from "./home-workout.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const LEVELS = ["Easier", "Standard", "Harder"];
@@ -37,11 +37,11 @@ const CALM = [
 
 /** Without a level there are no buttons to change it, which suits stations that have only their own words.
  * @param {{ cls: import("./home-classes.js").Timed, group?: boolean, level?: string,
- *   gear?: string, onLevel?: (level: string) => void,
+ *   gear?: string, silent?: boolean, onLevel?: (level: string) => void,
  *   onDone: (minutes: number) => void, onStop: (minutes: number) => void }} options */
-export function runClass({ cls, group = false, level = "", gear = "bands", onLevel, onDone, onStop }) {
+export function runClass({ cls, group = false, level = "", gear = "bands", silent = false, onLevel, onDone, onStop }) {
   const beats = timeline(cls), total = beats.reduce((sum, b) => sum + b.seconds, 0);
-  const cue = signals();
+  const cue = signals({ soft: !!cls.stretch, silent });
   /** What a station shows. @param {string} id @param {number} block
    * @returns {{ name: string, words: string, picture: (moving: boolean) => Element }} */
   function exercise(id, block) {
@@ -58,6 +58,8 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
 
   const face = h("div", { class: "home-clock", role: "timer", "aria-label": "Time left" });
   const toGo = h("span");
+  let now = "";
+  const phase = h("p", { class: "home-beat" }); // what to do right now: "Rest" or "Go"
   const where = h("b");
   const says = h("p", { class: "home-says", role: "status" });
   const stage = h("div", { class: "home-stage" });
@@ -121,6 +123,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
       ),
       h("div", { class: "home-bar", "aria-hidden": "true" }, bar),
       h("div", { class: "row between" }, where, toGo),
+      phase,
       face,
       says,
     ),
@@ -151,6 +154,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
     left = endsAt - Date.now();
     stop();
     pauseButton.textContent = "Carry on";
+    phase.textContent = "Paused";
     picture();
   }
   function on() {
@@ -159,6 +163,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
     endsAt = ticked + left;
     ticking = setInterval(tick, 200);
     pauseButton.textContent = "Pause";
+    phase.textContent = now;
     picture();
   }
   function tick() {
@@ -176,12 +181,12 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
     left = endsAt - now;
     const s = Math.ceil(left / 1000), beat = beats[at];
     if (left <= 0) { // high and long to start, low to stop
-      cue.beep(beat.kind === "work" ? 440 : 880, 0.6);
+      cue.beep(beat.kind === "work" ? STOP : START, 0.6);
       return go(at + 1);
     }
     if (s <= 3 && s !== beeped) {
       beeped = s;
-      cue.beep(660, 0.15);
+      cue.beep(COUNT, 0.15);
     }
     if (beat.kind === "work") coach(beat, s);
     times(s);
@@ -191,7 +196,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
     if (halved || s > beat.seconds / 2) return;
     halved = true;
     if (together() ? beat.half : beats.some((b) => b.block === beat.block && b.half)) {
-      cue.beep(740, 0.3);
+      cue.beep(HALF, 0.3);
       say(together() ? "Switch sides" : "Halfway. Switch sides if your exercise has two.");
     } else if (beat.seconds >= 30 && !beat.count) {
       const lines = cls.stretch || cls.blocks[beat.block].title === "Cool-down" ? CALM : COACH;
@@ -225,13 +230,17 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
     const { id, block } = beats[at], x = exercise(id, block), moving = !!ticking;
     fill(
       stage,
-      together() ? [h("h3", { text: x.name }), x.picture(moving), h("p", { text: x.words })] : h(
-        "ol",
-        { class: "home-stations" },
-        cls.blocks[block].stations.map((other, i) => station(exercise(other, block), i, moving)),
-      ),
+      together() ? [h("h3", { text: x.name }), later(), x.picture(moving), h("p", { text: x.words })] : [
+        later(),
+        h(
+          "ol",
+          { class: "home-stations" },
+          cls.blocks[block].stations.map((other, i) => station(exercise(other, block), i, moving)),
+        ),
+      ],
     );
   }
+  const later = () => h("p", { class: "home-soon", text: "Up next. Just watch for now." });
   /** One station, when people are spread across all of them. @param {ReturnType<typeof exercise>} x @param {number} i
    * @param {boolean} moving */
   const station = (x, i, moving) =>
@@ -245,6 +254,10 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
   function draw() {
     const beat = beats[at], block = cls.blocks[beat.block], spread = !together();
     root.dataset.beat = beat.kind;
+    const stretching = cls.stretch || block.title === "Cool-down";
+    now = { ready: "Get ready", rest: stretching ? "Change over" : "Rest", water: "Water break" }[beat.kind] ||
+      (stretching ? "Stretch" : "Go");
+    phase.textContent = ticking ? now : "Paused";
     bar.setAttribute("style", "width:" + Math.round(past() / total * 100) + "%");
     times(beat.seconds);
     where.textContent = block.title +
@@ -261,9 +274,10 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
   }
   /** @param {import("./home-classes.js").Beat} beat @param {boolean} spread */
   function goLine(beat, spread) {
-    if (spread) return "Go";
+    if (spread) return "Go for " + beat.seconds + " seconds.";
     if (cls.stretch) return (beat.half ? "First side. " : "") + "Ease into it.";
-    return beat.count ? "Go, and count your reps." : beat.half ? "Go. First side" : "Go";
+    return (beat.half ? "First side, then switch. " : "") +
+      (beat.count ? "Go, and count your reps." : "Go for " + beat.seconds + " seconds.");
   }
   /** @param {import("./home-classes.js").Beat} beat @param {import("./home-classes.js").Block} block @param {boolean} spread */
   function nextLine(beat, block, spread) {
@@ -280,6 +294,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", onLev
     ].filter(Boolean).join(" ");
   }
   cue.open();
+  cue.beep(COUNT, 0.15); // so people know from the start that they'll hear it
   draw();
   // It covers the whole screen once it is on the page.
   queueMicrotask(() => root.isConnected && root.showModal());
