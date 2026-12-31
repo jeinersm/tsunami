@@ -46,7 +46,7 @@ const FIXED = [
   "font-size:25px",
   "font-size:22px",
   "border-radius:50%/60% 60% 40% 40%", // an egg, thrown in Hunky Jesus week
-  "font:800 min(38vw,220px)/1 var(--body)", // the deck timer, read from the water
+  "font:800 min(38vw,220px,45vh)/1 var(--body)", // the deck timer, read from the water
   "font:800 min(34vw,20vh)/1 var(--body)", // the clock in a class, read from across the room
   "font:800 min(22vw,38vh)/1 var(--body)", // the same on a laptop or a phone held sideways
   "font:800 min(24vw,15vh)/1 var(--body)", // smaller when every station shows under it

@@ -24,6 +24,8 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
 - A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
 - Everything you tap is at least 44 by 44 px, except links inside a sentence. The team picker, where 2 to 4 teams share a
   phone's width, and the caps in the play editor may go down to 24.
+- Short screens count as much as narrow ones. An iPhone Duo leaves Safari 382 by 580 px closed, 594 by 368 closed and on
+  its side, and 385 by 571 for each of two windows. What stays on screen while you scroll takes a third of that at most.
 - Color never carries a meaning alone. On a pool diagram offense is a ringed circle, a player in front of the goal has a
   double ring, defense is a dashed square and the goalie a plain square (`capNode` in `site/pool-svg.js`).
 - Everything works from a keyboard. Buttons that share a word ("Edit") get an `aria-label` that says which one ("Edit

@@ -561,6 +561,27 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).level) === "Harder",
     "at home: you can switch versions in the middle of a class",
   );
+  // The page Safari leaves on an iPhone Duo (webkit.org, "WebKit Features for Safari 27.1"): closed, closed on its side,
+  // open, open on its side, and one of two windows side by side.
+  const size = t.p.viewportSize(), cut = [];
+  for (const [width, height] of [[382, 580], [594, 368], [669, 867], [951, 585], [385, 571]]) {
+    await t.p.setViewportSize({ width, height });
+    cut.push(
+      ...await room.evaluate((el, at) => {
+        const box = (e) => e.getBoundingClientRect(), foot = box(el.querySelector(".home-acts")).top;
+        const clock = el.querySelector(".home-clock"), was = clock.textContent, found = [];
+        for (const e of [clock, el.querySelector(".home-says"), ...el.querySelectorAll(".home-side .seg button")]) {
+          if (box(e).bottom > foot + 1) found.push(at + ": " + e.textContent + " is under the buttons");
+        }
+        clock.textContent = "2:00";
+        if (clock.scrollWidth > clock.clientWidth) found.push(at + ": 2:00 is wider than its half");
+        clock.textContent = was;
+        return found;
+      }, width + "x" + height),
+    );
+  }
+  await t.p.setViewportSize(size);
+  ok(!cut.length, "at home: a class fits an iPhone Duo, closed, open and on its side " + cut.join("; "));
   await tap(room, "Pause");
   const stopped = await room.getByRole("timer").innerText();
   await t.p.clock.runFor(30_000);
