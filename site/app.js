@@ -87,6 +87,7 @@ import {
   coachView,
   loadClub,
   loadCoach,
+  loadReports,
   loadSetup,
   loadTeamUp,
   loadUsawp,
@@ -416,6 +417,7 @@ const setupQueries = {
 
 async function readCoachScreen(tab, background, current) {
   if (isCoachOnly()) {
+    await loadReports();
     return { rep: background && S.rep?.weeks ? S.rep : await coachReports.read(S.now, "attendance") };
   }
   if (!isAdmin()) return {};
@@ -426,6 +428,7 @@ async function readCoachScreen(tab, background, current) {
   let data;
   switch (tab) {
     case "reports":
+      await loadReports();
       S.settings ||= await readSettings(); // which reports are switched on
       data = { rep: background && S.rep ? S.rep : await coachReports.read(S.now) };
       break;
@@ -567,12 +570,14 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         return;
       }
       const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
+      if (view === "coach" && coachTab === "reports") loadReports().catch(() => {}); // readCoachScreen waits for it
       const accountCode = view === "account" ? loadAccount() : null;
       const practiceBatch1 = view === "practices" && !S.me?.closed_at ? readPracticeBatch1(uid) : null;
       if (practiceBatch1) practiceBatch1.catch(() => {}); // handled below if identity succeeds
       const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
+      if (view === "coach" && isCoachOnly()) loadReports().catch(() => {}); // their first screen
       if (coachCode) {
         await coachCode;
         if (!current()) return;

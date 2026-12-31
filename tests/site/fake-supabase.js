@@ -497,6 +497,14 @@
     admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
+    admin_board_summary: (a) => {
+      (F.log = F.log || []).push(["board_summary", a]);
+      return F.boardSummary(a.p_month);
+    },
+    admin_save_good_thing: (a) => {
+      (F.goodThings ||= {})[a.p_month] = a.p_text.trim();
+      return null;
+    },
     admin_practice_costs: () => {
       const c = F.practiceCosts || { practices: [], rates: [], pools: [], undated_memberships: 0 };
       const at = (pool, what) => c.rates.find((r) => r.pool === pool && r.what === what)?.cents ?? null;
@@ -743,6 +751,7 @@
       }, ...(F.votingLists || [])];
       return "list-new";
     },
+    coach_log_voting_list_download: () => null,
     coach_remove_voting_list: (a) => {
       F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
       return null;
@@ -772,7 +781,7 @@
       return null;
     },
     // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
-    // The season plan (20270106190000_season_plan.sql). F.season holds the months a scenario fills in.
+    // The season plan (20270105230000_season_plan.sql). F.season holds the months a scenario fills in.
     coach_season_plan: ({ p_year }) =>
       Array.from({ length: 12 }, (_, i) => {
         const month = p_year + "-" + String(i + 1).padStart(2, "0") + "-01";
@@ -877,10 +886,10 @@
       F.superlatives = null;
       return null;
     },
-    award_jar_feed: () => F.awardJar || { reading: null, can_add: true, mine: [], seasons: null },
+    award_jar_feed: () => F.awardJar || { season: 2026, reading: null, can_add: true, mine: [], seasons: null },
     add_award_note: ({ p_note, p_title }) => {
       if (p_note === "Too much") return { error: { message: "You have 30 notes in the jar." } };
-      F.awardJar.mine.unshift({ id: "n-new", note: p_note, title: p_title || null });
+      F.awardJar.mine.unshift({ id: "n-new", season: 2026, note: p_note, title: p_title || null });
       return null;
     },
     remove_award_note: ({ p_id }) => {
@@ -1018,7 +1027,7 @@
       return null;
     },
     coach_other_plans: () => F.otherPlans || [],
-    // Real times (20270106180000_real_practice_times.sql).
+    // Real times (20270105220000_real_practice_times.sql).
     coach_plan_times: ({ p_practice }) => F.planTimes?.[p_practice] || null,
     coach_save_plan_times: ({ p_practice, p_took }) => {
       F.planTimes[p_practice].took = p_took;
@@ -1046,6 +1055,10 @@
     coach_save_pause: (a) => {
       (F.log = F.log || []).push(["pause_save", a]);
       return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x", still_booked: 2 };
+    },
+    coach_end_membership: (a) => {
+      (F.log = F.log || []).push(["membership_end", a]);
+      return null;
     },
     coach_end_pause: (a) => {
       (F.log = F.log || []).push(["pause_end", a]);

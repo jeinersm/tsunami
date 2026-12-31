@@ -62,6 +62,7 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // server speaks HTTP/1.1, 6 requests at a time), so split the first screen's files sparingly. Coach tools no longer
 // loads account-membership.js for two small helpers, which are in view-helpers.js now.
 // Dec 30: Setup (16 KB, 3 files) now loads when its tab opens, so coach tools' budget comes down from 28 files and 216 KB.
+// Also Dec 30: so does Reports (10 KB, 1 file), so the budget comes down from 26 files and 205 KB.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -79,8 +80,8 @@ const BUDGETS = [
     hash: "#coach",
     ready: "nav[aria-label='Coach tools']",
     coach: true,
-    files: 26,
-    kb: 205,
+    files: 25,
+    kb: 200,
     ms: 1800,
   },
 ];

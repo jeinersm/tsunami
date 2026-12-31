@@ -8,12 +8,17 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
     F.tables.settings[0].features = { member_feedback: true };
     return F;
   };
+  // With the keyboard, as a person would: the browser then knows that the fields below moved because of the choice.
+  const chooseConcern = async (t) => {
+    await t.p.getByLabel("What is it?").focus();
+    await t.p.keyboard.type("Con");
+  };
   let t = await page(browser, base, on(fixtures({ feedbackReaders })), "#practices");
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Questions and concerns" }).click();
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   await t.p.getByText("Choose question, comment or concern.").waitFor();
-  await t.p.getByLabel("What is it?").selectOption("concern");
+  await chooseConcern(t);
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   await t.p.getByText("Write your message first.").waitFor();
   ok(
@@ -26,7 +31,7 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
   await done(t);
 
   t = await page(browser, base, on(fixtures({ feedbackReaders })), "#feedback");
-  await t.p.getByLabel("What is it?").selectOption("concern");
+  await chooseConcern(t);
   await t.p.getByLabel("Your message").fill("Practice starts late when Bea opens the pool.");
   await t.p.getByLabel("Bea B.").check();
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
@@ -39,7 +44,7 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
     "feedback: a concern goes without a name and is kept from the board member it is about",
   );
   await t.p.getByRole("button", { name: "Send another" }).click();
-  await t.p.getByLabel("What is it?").selectOption("concern");
+  await chooseConcern(t);
   await t.p.getByLabel("Ann A.").check();
   await t.p.getByLabel("What is it?").selectOption("question");
   await t.p.getByLabel("Your message").fill("Are there new caps?");
@@ -55,7 +60,7 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
   await done(t);
 
   t = await page(browser, base, on(fixtures()), "#feedback");
-  await t.p.getByLabel("What is it?").selectOption("concern");
+  await chooseConcern(t);
   await t.p.getByText("Everyone on the board can read this.").waitFor();
   ok(
     !(await t.p.getByText("Is it about someone on the board?").count()),
@@ -70,6 +75,7 @@ async function testFeedback({ browser, base, page, done, ok, fixtures, coachFixt
     !(await t.p.locator("a[href='#feedback']").count()),
     "feedback: until an admin turns it on, the page and its link are gone",
   );
+  await t.p.keyboard.press("Escape");
   await done(t);
 
   const row = {

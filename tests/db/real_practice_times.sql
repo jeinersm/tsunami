@@ -1,4 +1,4 @@
-\i supabase/migrations/20270106180000_real_practice_times.sql
+\i supabase/migrations/20270105220000_real_practice_times.sql
 
 begin;
 select gen_random_uuid() as pt_coach, gen_random_uuid() as pt_player, gen_random_uuid() as pt_done,

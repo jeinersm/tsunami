@@ -1,4 +1,4 @@
-\i supabase/migrations/20270106190000_season_plan.sql
+\i supabase/migrations/20270105230000_season_plan.sql
 
 begin;
 select gen_random_uuid() as sp_coach, gen_random_uuid() as sp_player, gen_random_uuid() as sp_first,

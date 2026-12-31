@@ -154,20 +154,14 @@ Migration from TeamUp
 - **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,
   write down what deserves an award, with an award name if they have one, up to 30 notes a year. Admins can read and
   remove the year's notes at any time (James, Dec 30), and coaches from December 1 through January 31, Pacific time.
-  Neither sees who wrote a note or when. Players see and remove only their own. The nightly cleanup deletes a year's
-  notes after January 31, and closing an account deletes the notes that person wrote.
+  Neither sees who wrote a note or when. Players see and remove only their own. Past
+  years' notes are kept, and admins can look back at them (James, Dec 30). Closing an account deletes the notes that
+  person wrote.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
   teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
   answer" is never shown, and emptying the pronouns turns it off.
-- **Good-neighbor note** (`practices.neighbor_note`): one line an admin writes on a practice, session or bootcamp about
-  sharing the pool. Players with a spot see it on the card. What is true at every practice there goes in the pool's
-  notes.
-- **A new name**: when a player changes the name they go by, it changes on every screen, in the coaches' activity log,
-  on saved voting lists (who could vote and the counts stay) and for Stripe's later receipts and invoices
-  (`sync-customer`). The TeamUp and USA Water Polo imports keep what those
-  services have, and emails already sent stay as they were.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
@@ -250,9 +244,9 @@ Migration from TeamUp
   up. A paused membership still counts as current dues.
 - Voting rules are settings (James, Dec 30: built so the board can choose without new code; in 20270104030000). They
   start on the rules above: `voting_needs_usawp`, `voting_needs_code`, `voting_paused_counts`, `voting_comp_counts`,
-  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps who
-  could vote, the counts and the rules of that day, without addresses. A new name replaces the old one there, and a
-  closed account's name becomes "Closed account". The vote itself happens outside the app.
+  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps the
+  names, counts and rules of that day, without addresses. A closed account's name becomes "Closed account" there. The
+  vote itself happens outside the app.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
@@ -270,7 +264,11 @@ Migration from TeamUp
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early. An admin's pause of someone else leaves their spots
-  alone and says how many they still have in that time.
+  alone and says how many they still have in that time. On a membership from TeamUp, each upload adds the paused days to
+  TeamUp's own end date, and they still count after TeamUp's membership ends.
+- TeamUp uploads (20270105017000): a practice whose time changes here keeps the spots carried over from TeamUp. Packs
+  with the same name are added up, and an older pack's sessions are used first. A Complimentary membership that a coach
+  ended here stays ended.
 - Free practice for coming back (James, Dec 30: built off, with settings, so the board and treasurer can choose; in
   20270104020000; the `comeback_practice` switch). A player whose last practice was at least `settings.comeback_months`
   ago (6) and who had been to at least `settings.comeback_min_practices` (1) can add one practice credit that never
@@ -285,7 +283,9 @@ Migration from TeamUp
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
   Pacific time) gives everything back. After it, the money goes back when another player takes a spot in the same
-  position; whoever dropped out first is refunded first. The same dates apply when a coach removes a player.
+  position; whoever dropped out first is refunded first. If the spot is taken by a player changing position, the refund
+  waits for the spot that player left. The same dates apply when a coach removes a player. A payment refunded in full no
+  longer counts as paid: a player still on the roster has to pay again, unless an admin marks them as paid.
 - Splitting a team cost (James, Dec 29; built in 20261230030000), for tournaments the club enters as a team: a coach
   enters what the host charges per team. The cost of all the teams is split evenly between every player with a spot,
   whichever team they are on, rounded up to the cent. Players see an estimated share until a coach sets it; only then can
@@ -309,7 +309,7 @@ Migration from TeamUp
 - Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
   the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
-- Questions, comments and concerns (`member_feedback`, off until an admin turns it on; James, Dec 30; built in 20270104060000): signed-in members write
+- Questions, comments and concerns (`member_feedback`, off until an admin turns it on; James, Dec 30; built in 20270105012000): signed-in members write
   to the board (admins). It replaces the club's Google Form and, like it, leaves the name off unless the sender adds it.
   Without a name, `member_feedback` has no account and only the day it was sent. Anyone with access to the database
   itself, or to Supabase's request logs, is outside this promise.
@@ -377,6 +377,12 @@ Migration from TeamUp
   practice after refunds and card fees, a bootcamp pack's price per session, and the members' share: each month's dues
   split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
   month. A membership refund lowers every month that payment covered.
+- Board summary (20270105110000; Reports, admins only). One month beside the month before and the same month a year
+  earlier. Attendance counts the app and TeamUp, without club events, no-shows or canceled practices. A new player is
+  someone whose first practice ever was that month. Money is the Money report's, in the month it was paid; months before
+  the app took payments say so. Costs are the practice costs above, and a practice missing one leaves "Left after costs"
+  not known. Amounts are rounded to whole dollars. Figures are worked out when the page opens, so a late TeamUp import or corrected attendance changes them. An
+  admin writes the good thing at the end (`board_summary_notes`). Opening the page is in the activity log.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.

@@ -39,7 +39,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter an amount up to …. _(coach-payments.js)_
 - Enter an email address. _(coach-setup-club.js, coach-setup.js)_
 - Add a name and a price. _(coach-setup-plans.js)_
+- Add how many days it lasts. _(coach-setup-plans.js)_
 - Give the tier a name. _(coach-setup-plans.js)_
+- Lasts (days) _(coach-setup-plans.js)_
 - Name (e.g. Monthly) _(coach-setup-plans.js)_
 - Price ($) _(coach-setup-plans.js)_
 - Choose a day. _(coach-setup.js)_
@@ -228,7 +230,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 ## Confirmations
 
-- Got it, …. It's changed everywhere.…. It's changed in the app. To change it on receipts too, save your details again. _(account-details.js)_
 - Only coaches can see your pronouns. _(account-details.js)_
 - Playing status saved. _(account-details.js)_
 - Teammates can see your pronouns on rosters. _(account-details.js)_
@@ -257,6 +258,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - are on. _(account.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
+- Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
 - Practice reminders are off. _(booking.js)_
@@ -291,7 +293,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter 0 to 336 hours. _(coach-cohorts.js)_
 - Pick one or more weekdays. _(coach-cohorts.js)_
 - practice… changed. _(coach-cohorts.js)_
-- Saved. _(coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
 - Blocked. _(coach-members.js)_
@@ -299,6 +300,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Complimentary ended. _(coach-members.js)_
 - Complimentary given. _(coach-members.js)_
 - Credits given. _(coach-members.js)_
+- Membership ended. _(coach-members.js)_
 - Staff access removed. _(coach-members.js)_
 - Stripe's renewal date is up to date. _(coach-members.js)_
 - Their account credit is now …. _(coach-members.js)_
@@ -478,6 +480,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - player… from the removed teams to Unassigned? _(coach-checkin.js)_
 - Remove this deadline?… leaves Club records. _(coach-club.js)_
 - Remove this voting list? _(coach-club.js)_
+- End membership _(coach-members.js)_
+- End this membership?… …'s … membership will end today instead of …. This doesn't refund the payment; do that in Payments. They keep the spots they've booked. _(coach-members.js)_
 - If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again. _(coach-new-players.js)_
 - Take off the waitlist _(coach-new-players.js)_
 - Take … off the waitlist? _(coach-new-players.js)_

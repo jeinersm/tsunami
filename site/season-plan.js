@@ -1,6 +1,6 @@
 // @ts-check
 // Season plan (#season-plan, coaches and admins): what the team works on each month of a year, next to that month's
-// tournaments, events and practice plans. Loaded when it opens. The database keeps it (20270106190000_season_plan.sql).
+// tournaments, events and practice plans. Loaded when it opens. The database keeps it (20270105230000_season_plan.sql).
 import { ask, modal, S } from "./app-state.js?v=__BUILD__";
 import { picker, TIER_NAMES } from "./practice-plan.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";

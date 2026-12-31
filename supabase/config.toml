@@ -38,9 +38,6 @@ verify_jwt = false
 [functions.close-account]
 verify_jwt = true
 
-[functions.sync-customer]
-verify_jwt = true
-
 [functions.pause-membership]
 verify_jwt = true
 

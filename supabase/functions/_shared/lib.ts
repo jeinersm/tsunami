@@ -85,9 +85,6 @@ export async function profileOf(userId: string) {
     | null;
 }
 
-export const customerName = (profile: { first_name: string; last_name: string }) =>
-  `${profile.first_name} ${profile.last_name}`.trim() || undefined;
-
 // One Stripe customer per player, created the first time they pay.
 export async function ensureCustomer(profile: NonNullable<Awaited<ReturnType<typeof profileOf>>>) {
   if (profile.stripe_customer_id) return profile.stripe_customer_id;
@@ -100,7 +97,7 @@ export async function ensureCustomer(profile: NonNullable<Awaited<ReturnType<typ
   });
   await stripe.customers.update(customer.id, {
     email: profile.email,
-    name: customerName(profile),
+    name: `${profile.first_name} ${profile.last_name}`.trim() || undefined,
   });
   const { data, error } = await admin.from("profiles").update({ stripe_customer_id: customer.id })
     .eq("id", profile.id).is("stripe_customer_id", null).select("stripe_customer_id").maybeSingle();

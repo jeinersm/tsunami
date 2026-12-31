@@ -54,6 +54,7 @@ const imports = {
   "coach-reports.js": ["practice-scheduling.js", "supabase-client.js", "view-helpers.js"],
   "safety.js": ["app-state.js", "view-helpers.js"],
   "feedback.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "board-summary.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
   "treasurer-reports.js": ["coach-members.js", "practice-costs.js", "supabase-client.js", "view-helpers.js"],
   "coach-setup.js": [
@@ -136,7 +137,7 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadSetup and loadUsawp; the CSV reader when TeamUp
+// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "app-state.js": ["password.js"],
@@ -186,7 +187,14 @@ const loadedLater = {
   "superlatives.js": ["award-jar.js"],
   "tournaments.js": ["tournament-extras.js"],
   "coach-checkin.js": ["referees.js"],
-  "coach-reports.js": ["checkin-radar.js", "feedback.js", "off-stripe.js", "treasurer-reports.js", "volunteers.js"],
+  "coach-reports.js": [
+    "board-summary.js",
+    "checkin-radar.js",
+    "feedback.js",
+    "off-stripe.js",
+    "treasurer-reports.js",
+    "volunteers.js",
+  ],
   "offline-page.js": ["swim-sets.js"],
   "plays.js": ["play-editor.js", "play-mirror.js", "play-quiz.js"],
   "practice-scheduling.js": ["pool-closure-dialog.js"],

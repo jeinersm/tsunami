@@ -101,7 +101,7 @@ function formPanel(readers, sent) {
   return h(
     "section",
     { class: "panel", id: "feedback" },
-    h("p", { text: "This goes to the board. They read these at least once a month, at their meeting." }),
+    h("p", { text: "The board reads these at least once a month." }),
     h("label", { class: "f" }, "What is it?", kind),
     concern,
     h("label", { class: "f" }, "Your message", text),

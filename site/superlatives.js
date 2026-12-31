@@ -1,7 +1,7 @@
 // @ts-check
 // Season superlatives (#superlatives): the team votes for awards at the end of a season. Only players who say yes can be
 // voted for, and nobody sees who voted for whom. An admin switches this on in Setup, Features
-// (20270104070000_season_superlatives.sql).
+// (20270105014000_season_superlatives.sql).
 import { ask, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";

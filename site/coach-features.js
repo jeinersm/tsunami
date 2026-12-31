@@ -101,7 +101,8 @@ export const FEATURES = [
     key: "off_stripe_ledger",
     group: "Club administration",
     name: "Outside payments",
-    about: "Admins can add money that came in by Zeffy, Venmo, cash or check, so it's counted in the Money report.",
+    about:
+      "Admins can add money that came in by Zeffy, Venmo, PayPal, cash or check, so it's counted in the Money report.",
   },
   {
     key: "self_service_pause",
@@ -149,7 +150,7 @@ export const FEATURES = [
     group: "Community",
     name: "Award jar",
     about:
-      "Players write down moments that deserve an award during the year. Admins can read the notes at any time, and coaches in December and January, to pick award names.",
+      "Players write down moments that deserve an award during the year, and the notes help pick the end-of-year awards.",
   },
 ];
 
@@ -162,40 +163,44 @@ export function featuresPanel(settings, act) {
       "Turn parts of the app on or off for the whole club.",
       "When you turn a feature off, its screens disappear and what people saved is kept for when you turn it back on. Reports, under Activity, shows who turned something on or off.",
     ),
-    [...new Set(FEATURES.map((f) => f.group))].map((group) => [
-      h("h3", { text: group }),
+    [...new Set(FEATURES.map((f) => f.group))].map((group) =>
       h(
         "div",
-        { class: "list" },
-        FEATURES.filter((f) => f.group === group).map((f) => {
-          const on = featureOn(f.key, settings);
-          return h(
-            "div",
-            { class: "li fixed" },
-            h(
+        { class: "setup-part", "data-find": group },
+        h("h3", { text: group }),
+        h(
+          "div",
+          { class: "list" },
+          FEATURES.filter((f) => f.group === group).map((f) => {
+            const on = featureOn(f.key, settings);
+            return h(
               "div",
-              {},
+              { class: "li fixed" },
               h(
                 "div",
-                { class: "row" },
-                h("b", { text: f.name }),
-                h("span", { class: "chip" + (on ? " good" : ""), text: on ? "On" : "Off" }),
-              ),
-              h("small", { text: f.about }),
-            ),
-            h("button", {
-              class: "btn sm",
-              text: on ? "Turn off" : "Turn on",
-              "aria-label": (on ? "Turn off " : "Turn on ") + f.name.toLowerCase(),
-              onclick: () =>
-                act(
-                  () => rpc("coach_set_features", { p_features: { [f.key]: !on } }),
-                  f.name + (on ? " turned off." : " turned on."),
+                {},
+                h(
+                  "div",
+                  { class: "row" },
+                  h("b", { text: f.name }),
+                  h("span", { class: "chip" + (on ? " good" : ""), text: on ? "On" : "Off" }),
                 ),
-            }),
-          );
-        }),
-      ),
-    ]),
+                h("small", { text: f.about }),
+              ),
+              h("button", {
+                class: "btn sm",
+                text: on ? "Turn off" : "Turn on",
+                "aria-label": (on ? "Turn off " : "Turn on ") + f.name.toLowerCase(),
+                onclick: () =>
+                  act(
+                    () => rpc("coach_set_features", { p_features: { [f.key]: !on } }),
+                    f.name + (on ? " turned off." : " turned on."),
+                  ),
+              }),
+            );
+          }),
+        ),
+      )
+    ),
   );
 }

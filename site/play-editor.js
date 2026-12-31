@@ -185,6 +185,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       index: state.index,
       selected: state.selected,
       mirrored: state.mirrored,
+      kind: state.kind,
+      formation: state.formation,
     });
     if (state.history.length > 10) state.history.shift();
   };
@@ -195,6 +197,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     state.index = snap.index;
     state.selected = snap.selected;
     state.mirrored = snap.mirrored;
+    state.kind = snap.kind;
+    state.formation = snap.formation;
     state.drawingArrow = false;
     touch();
     draw();
@@ -467,8 +471,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       if (state.drawingArrow) return;
       event.preventDefault();
       event.stopPropagation();
-      pushUndo();
-      drag = { target, el };
+      drag = { target, el, moved: false };
       select(target);
       el.setPointerCapture?.(event.pointerId);
     };
@@ -507,6 +510,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     pool.addEventListener("pointermove", (event) => {
       if (!drag) return;
       const pt = svgPoint(pool, event);
+      if (!drag.moved) pushUndo(); // a tap only picks the cap, so there is nothing to undo
+      drag.moved = true;
       if (drag.target === "ball") step.ball = pt;
       else step.at[drag.target] = pt;
       drag.el.setAttribute("style", place(pt));
@@ -636,6 +641,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         text,
         "aria-pressed": String(state.kind === value),
         onclick: () => {
+          pushUndo();
           state.kind = value;
           touch();
           draw();
@@ -648,6 +654,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         text,
         "aria-pressed": String(state.formation === value),
         onclick: () => {
+          pushUndo();
           state.formation = value;
           touch();
           draw();
@@ -716,7 +723,10 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
         "aria-pressed": String(state.drawingArrow),
         onclick: (event) => {
           if (state.drawingArrow) state.drawingArrow = false;
-          else startArrow("arrow");
+          else {
+            pushUndo();
+            startArrow("arrow");
+          }
           draw();
           // Pressed with a key: go straight to aiming.
           if (state.drawingArrow && !event.detail) inRoot("pool:aim")?.focus();
@@ -738,6 +748,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
           class: "btn sm ghost",
           text: "Clear arrow",
           onclick: () => {
+            pushUndo();
             delete step.line;
             delete step.shooter;
             touch();

@@ -15,6 +15,7 @@ erDiagram
   public__app_errors
   public__app_health
   public__award_notes
+  public__board_summary_notes
   public__booking_checkout_reservations
   public__carried_terms
   public__checkin_codes
@@ -104,6 +105,7 @@ erDiagram
   teamup__invoices
   teamup__memberships
   teamup__not_same
+  teamup__practice_times
   usawp__answers
   usawp__roster
   usawp__run_people
@@ -117,6 +119,7 @@ erDiagram
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
   public__profiles ||--o{ public__award_notes : "author"
+  public__profiles |o--o{ public__board_summary_notes : "updated_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
   public__profiles ||--o{ public__carried_terms : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
@@ -230,6 +233,7 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__practices ||--o{ teamup__practice_times : "practice_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
   public__profiles ||--o{ public__tournament_payments : "user_id"

@@ -183,7 +183,6 @@ export const normPractice = (r) => ({
   opensAt: ms(r.opens_at),
   cancelBy: ms(r.cancel_by),
   note: r.note,
-  neighborNote: r.neighbor_note || "",
   cancelled: r.cancelled,
   kind: r.kind || "practice",
   name: r.name || "",
