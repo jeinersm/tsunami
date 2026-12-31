@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 720 110" aria-hidden="true">
+  <path d="M-20 76q45 -16 90 0t90 0t90 0t90 0t90 0t90 0t90 0t90 0t90 0V110H-20Z" fill="#6aaa92" />
+  <circle cx="80" cy="50" r="25" fill="#8d5a3b" />
+  <path d="M53 54a27 30 0 0 1 54 0q-27 -13 -54 0Z" fill="#1e3a2f" />
+  <path d="M56 56v18M104 56v18" stroke="#1e3a2f" stroke-width="4" />
+  <circle cx="55" cy="56" r="8" fill="#6aaa92" />
+  <circle cx="105" cy="56" r="8" fill="#6aaa92" />
+  <path d="M72 63q8 7 16 0" fill="none" stroke="#1e3a2f" stroke-width="3" stroke-linecap="round" />
+  <circle cx="192" cy="55" r="25" fill="#f0c9a4" />
+  <path d="M165 59a27 30 0 0 1 54 0q-27 -13 -54 0Z" fill="#ffffff" />
+  <path d="M168 61v18M216 61v18" stroke="#ffffff" stroke-width="4" />
+  <circle cx="167" cy="61" r="8" fill="#6aaa92" />
+  <circle cx="217" cy="61" r="8" fill="#6aaa92" />
+  <path d="M184 68q8 7 16 0" fill="none" stroke="#1e3a2f" stroke-width="3" stroke-linecap="round" />
+  <circle cx="304" cy="47" r="25" fill="#c68a5e" />
+  <path d="M277 51a27 30 0 0 1 54 0q-27 -13 -54 0Z" fill="#1e3a2f" />
+  <path d="M280 53v18M328 53v18" stroke="#1e3a2f" stroke-width="4" />
+  <circle cx="279" cy="53" r="8" fill="#6aaa92" />
+  <circle cx="329" cy="53" r="8" fill="#6aaa92" />
+  <path d="M296 60q8 7 16 0" fill="none" stroke="#1e3a2f" stroke-width="3" stroke-linecap="round" />
+  <circle cx="416" cy="53" r="25" fill="#5c3a28" />
+  <path d="M389 57a27 30 0 0 1 54 0q-27 -13 -54 0Z" fill="#c0362c" />
+  <path d="M392 59v18M440 59v18" stroke="#c0362c" stroke-width="4" />
+  <circle cx="391" cy="59" r="8" fill="#ffffff" />
+  <circle cx="441" cy="59" r="8" fill="#ffffff" />
+  <path d="M408 66q8 7 16 0" fill="none" stroke="#1e3a2f" stroke-width="3" stroke-linecap="round" />
+  <circle cx="528" cy="48" r="25" fill="#e3b08a" />
+  <path d="M501 52a27 30 0 0 1 54 0q-27 -13 -54 0Z" fill="#ffffff" />
+  <path d="M504 54v18M552 54v18" stroke="#ffffff" stroke-width="4" />
+  <circle cx="503" cy="54" r="8" fill="#6aaa92" />
+  <circle cx="553" cy="54" r="8" fill="#6aaa92" />
+  <path d="M520 61q8 7 16 0" fill="none" stroke="#1e3a2f" stroke-width="3" stroke-linecap="round" />
+  <circle cx="640" cy="55" r="25" fill="#a86f48" />
+  <path d="M613 59a27 30 0 0 1 54 0q-27 -13 -54 0Z" fill="#1e3a2f" />
+  <path d="M616 61v18M664 61v18" stroke="#1e3a2f" stroke-width="4" />
+  <circle cx="615" cy="61" r="8" fill="#6aaa92" />
+  <circle cx="665" cy="61" r="8" fill="#6aaa92" />
+  <path d="M632 68q8 7 16 0" fill="none" stroke="#1e3a2f" stroke-width="3" stroke-linecap="round" />
+  <path d="M0 82q40 -18 80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0V110H0Z" fill="#436e5b" />
+  <path d="M-30 98q50 -14 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V110H-30Z" fill="#1e3a2f" />
+</svg>
