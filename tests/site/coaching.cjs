@@ -410,7 +410,9 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   newFx.teamHints = { goal: ["u-bo"], welcome: [newFx.staffRoster[0].user_id], met: [] };
   t = await page(browser, base, newFx, "#checkin/p-now");
   await t.p.getByRole("tab", { name: "Teams" }).click();
-  await t.p.getByText("Alex Park offered to look after new players and is on Blue too.", { exact: false }).waitFor();
+  await t.p.getByText("Alex Park is in the blessing and on Blue too.", { exact: false }).waitFor();
+  await t.p.getByRole("button", { name: "the blessing" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   ok(
     /N · First practice.*G · Can play goal/.test(await t.p.locator("#ci-teams").innerText()),
     "teams: shows who is at their first practice, who will look after them, and who can play goal",

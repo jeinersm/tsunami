@@ -1,6 +1,7 @@
 // @ts-check
 // Check-in, Teams: who plays with whom at one practice. Auto-balance makes new teams, Adjust teams fits in people who
 // joined or dropped out, and the big screen shows the teams on deck. team-plan.js works out who goes where.
+import { explained } from "./blessing.js?v=__BUILD__";
 import { campName } from "./team-names.js?v=__BUILD__";
 import { adjustedTeams, newTeams } from "./team-plan.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -420,11 +421,14 @@ export function createTeamBuilder({
       return h(
         "p",
         {},
-        "It's " + fullName(s) + "'s first practice. " +
-          (with_.length
-            ? new Intl.ListFormat("en-US").format(with_.map(fullName)) + " offered to look after new players and " +
-              (with_.length === 1 ? "is" : "are") + " on " + color + " too."
-            : "Ask someone on " + color + " to look after them."),
+        "It's " + fullName(s) + "'s first practice. ",
+        ...(with_.length
+          ? [
+            new Intl.ListFormat("en-US").format(with_.map(fullName)) + (with_.length === 1 ? " is" : " are") + " in ",
+            explained("the blessing"),
+            " and on " + color + " too.",
+          ]
+          : ["Ask someone on " + color + " to look after them."]),
       );
     }
     const board = h(

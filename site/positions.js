@@ -1,5 +1,6 @@
 // @ts-check
 // Account: the positions a player plays, and whether they'd look after someone new. Whoever makes teams uses the answers.
+import { explained } from "./blessing.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
@@ -52,7 +53,13 @@ export async function readPositionsPanel(uid) {
           " " + label,
         )
       ),
-      h("small", { class: "muted", text: "If you look after someone new, we'll put you on the same team." }),
+      h(
+        "small",
+        { class: "muted" },
+        "Looking after someone new makes you part of ",
+        explained("the blessing"),
+        ". We'll put you on the same team as them.",
+      ),
       h("div", { class: "row end" }, h("button", { class: "btn", text: "Save positions", onclick: save })),
     );
   };
