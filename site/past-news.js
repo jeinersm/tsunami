@@ -6,7 +6,7 @@ import { ask, isStaff, S, sectionTitle } from "./app-state.js?v=__BUILD__";
 import { hasWords, searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { newsLink } from "./team-news.js?v=__BUILD__";
-import { F, fill, h, liveList, plural, redrawList } from "./view-helpers.js?v=__BUILD__";
+import { add, F, fill, h, liveList, plural, redrawList } from "./view-helpers.js?v=__BUILD__";
 
 // A line of a newsletter that is only !2 is where its picture 2 goes.
 const PICTURE = /^!(\d+)$/gm;
@@ -112,7 +112,7 @@ function newsletterText(body, picture) {
     if (mark !== "-") out.push(h(mark ? (mark === "#" ? "h3" : "h4") : "p", { text }));
     else {
       if (out.at(-1)?.tagName !== "UL") out.push(h("ul", null));
-      out.at(-1).append(h("li", { text }));
+      add(out.at(-1), h("li", { text }));
     }
   }
   return out;
