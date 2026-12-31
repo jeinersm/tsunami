@@ -464,6 +464,7 @@ export interface DbFunctions {
   set_my_skill_status: { p_skill: string | null; p_status: string | null };
   set_pronouns_shown: { p_on: boolean | null };
   set_superlatives_running: { p_in: boolean | null };
+  settle_refunded_tournament: { p_intent: string | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
   shift_membership_end: { p_user: string | null; p_days: number | null };
   signup_cancellation_matches: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null };
@@ -513,6 +514,7 @@ export interface DbFunctions {
   tournament_join_problem: { p_user: string | null };
   tournament_player_pay_by: { t: unknown | null; p: unknown | null };
   tournament_published_team: { t: unknown | null; p: unknown | null };
+  tournament_refund_recorded: Record<string, never>;
   tournament_refund_refused: { p_payment: string | null; p_try: number | null };
   tournament_refunds_due: { p_payment?: string | null };
   tournament_rosters: Record<string, never>;
@@ -993,6 +995,7 @@ export interface DbFunctionReturns {
   set_my_skill_status: null;
   set_pronouns_shown: null;
   set_superlatives_running: null;
+  settle_refunded_tournament: null;
   shift_counting: string | null;
   shift_membership_end: null;
   signup_cancellation_matches: boolean | null;
@@ -1042,6 +1045,7 @@ export interface DbFunctionReturns {
   tournament_join_problem: string | null;
   tournament_player_pay_by: string | null;
   tournament_published_team: number | null;
+  tournament_refund_recorded: unknown;
   tournament_refund_refused: null;
   tournament_refunds_due: { payment_id: string | null; payment_intent: string | null; amount_cents: number | null; owed_since: string | null; tries: number | null }[];
   tournament_rosters: Json;
