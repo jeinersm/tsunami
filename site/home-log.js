@@ -3,6 +3,7 @@
 // It stays on their own device (localStorage), so it works with no signal and without an account.
 import { SKI } from "./home-classes.js?v=__BUILD__";
 import { DAYS, WEEKS } from "./home-exercises.js?v=__BUILD__";
+import { GEAR } from "./home-gear.js?v=__BUILD__";
 import { pacificDate } from "./view-helpers.js?v=__BUILD__";
 
 const STORE = "tsunami.home_program";
@@ -12,10 +13,10 @@ export const TOTAL = WEEKS.length * DAY_KEYS.length;
 export const FEELS = { easy: "Too easy", right: "About right", hard: "Too hard" };
 const DAY_MS = 864e5;
 
-/** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string,
+/** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string, gear?: string,
  *   round?: number, feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
-/** @typedef {{ level: string, band: boolean, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
+/** @typedef {{ level: string, gear: import("./home-gear.js").Gear, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
  *   live: Live | null, trip: string, round: number }} Saved round is which time through the 12 weeks they're on */
 
 /** The log that was put away when this person signed out here, if there is one (signOutHere in app.js).
@@ -56,7 +57,8 @@ export function read(who) {
   } catch (_) { /* no storage, or something else wrote there: start fresh */ }
   return {
     level: LEVELS.includes(saved?.level) ? saved.level : "Standard",
-    band: saved?.band !== false,
+    // Before the three versions there was only a band or no band.
+    gear: Object.hasOwn(GEAR, saved?.gear) ? saved.gear : saved?.band === false ? "body" : "bands",
     ball: saved?.ball !== false,
     goalie: saved?.goalie === true,
     log: Array.isArray(saved?.log) ? saved.log.filter((e) => e && /^\d{4}-\d\d-\d\d$/.test(e.on)) : [],
@@ -100,9 +102,9 @@ export function nextUp(data) {
   }
   return null;
 }
-/** The last thing someone wrote for an exercise. @param {Saved} data @param {string} exercise */
+/** The last thing someone wrote for an exercise, with the equipment they use now. @param {Saved} data @param {string} exercise */
 export const lastTime = (data, exercise) =>
-  [...data.log].reverse().find((e) => e.sets?.[exercise])?.sets?.[exercise] || "";
+  [...data.log].reverse().find((e) => e.sets?.[exercise] && (e.gear || "bands") === data.gear)?.sets?.[exercise] || "";
 
 /** The most reps someone has counted in a class, or 0. @param {Saved} data @param {string} id */
 export const best = (data, id) => Math.max(0, ...data.log.map((e) => e.class === id ? e.count || 0 : 0));

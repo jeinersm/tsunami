@@ -1,8 +1,6 @@
 // @ts-check
 // The timed classes on Train at home: what's in each one, the clock it runs on, and the plan for a ski trip.
 // home-class.js runs them. The ideas behind them are in docs/home-program.md.
-import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
-
 /** Stations are done in order for a number of rounds, each for work seconds and then rest seconds. together means that
  * people who share a screen all do the same thing, such as the warm-up.
  * @typedef {{ title: string, stations: string[], work: number, rest: number, rounds: number, say?: string,
@@ -273,7 +271,7 @@ export const CLASSES = [
     name: "Main Stage",
     light: "purple",
     kind: "Strength",
-    about: "Three small circuits, three times each. Bring a heavy backpack.",
+    about: "Three small circuits, three times each. Slow, strong reps.",
     blocks: [
       warm("march", "wallSlide", "bridge"),
       {
@@ -491,19 +489,6 @@ export function timeline(c) {
 }
 /** @param {Class} c */
 export const classMinutes = (c) => Math.round(timeline(c).reduce((sum, b) => sum + b.seconds, 0) / 60);
-/** What to have nearby. @param {Class} c @param {(id: string) => boolean} without exercises done with no band */
-export const classKit = (c, without) => [
-  ...new Set(
-    c.blocks.flatMap((b) => b.stations).flatMap((id) =>
-      without(id)
-        ? []
-        : (EXERCISES[id].kit || "").toLowerCase().split(/,? or a |,? or |, /).map((x) =>
-          x === "water bottle" ? "water bottles" : x
-        )
-    ).filter(Boolean),
-  ),
-];
-
 const DAY_MS = 864e5;
 /** @param {string} day @param {number} by */
 const shift = (day, by) => new Date(Date.parse(day) + by * DAY_MS).toISOString().slice(0, 10);

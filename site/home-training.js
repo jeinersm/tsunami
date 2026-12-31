@@ -6,6 +6,7 @@ import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { amount, forFocus } from "./home-focus.js?v=__BUILD__";
 import { DAYS, EXERCISES, GROUPS, PHASES, session, TESTS, WEEKS, weekSwim } from "./home-exercises.js?v=__BUILD__";
+import { GEAR, gearPicker, kitList, SWAPS, version } from "./home-gear.js?v=__BUILD__";
 import {
   addEntry,
   badges,
@@ -48,11 +49,7 @@ const dayText = (on) => F(on + "T12:00:00Z", { weekday: "short", month: "short",
 
 const versions = (names, levels) =>
   h("dl", { class: "set-levels" }, names.map((n) => h("div", {}, h("dt", { text: n }), h("dd", { text: levels[n] }))));
-const howTo = (x, noBand) => [
-  noBand ? h("p", { text: noBand }) : null,
-  h("ul", { class: "set-steps" }, x.how.map((line) => h("li", { text: line }))),
-  x.noBand && !noBand ? h("p", { class: "muted", text: "No band? " + x.noBand }) : null,
-];
+const howTo = (x) => h("ul", { class: "set-steps" }, x.how.map((line) => h("li", { text: line })));
 const fold = (title, small, body, props = {}) =>
   h(
     "details",
@@ -87,8 +84,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   const host = h("section", { class: "panel sets-panel", id: "at-home", "data-open": open });
   const keep = () => save(saved);
   const planFor = (week, day, short) => session(week, day, { short, ball: saved.ball, goalie: saved.goalie });
-  const artId = (id) => (!saved.band && ["rotation", "swimPull", "chop"].includes(id) ? id + "NoBand" : id);
-  const swapped = (id) => (saved.band ? undefined : EXERCISES[id].noBand);
+  const exercise = (id) => version(id, saved.gear);
 
   const { classes, classScreen, running } = studio({
     saved,
@@ -101,10 +97,8 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     safety: () => [advice(), trans()],
     fold,
     howTo,
-    levelPicker: () => levelPicker(),
+    pickers,
     dayText,
-    art: artId,
-    swapped,
     mark,
   });
 
@@ -130,6 +124,13 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   }
 
   // ---- one session ----
+  const gear = () =>
+    gearPicker(saved.gear, (pick) => {
+      saved.gear = pick;
+      keep();
+      draw();
+      /** @type {any} */ (host.querySelector(`[data-gear="${pick}"]`))?.focus({ preventScroll: true });
+    });
   const levelPicker = () =>
     h(
       "div",
@@ -156,44 +157,49 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         text: "Sets which version of each exercise you see. Mix them as you like. The drawings show the standard one.",
       }),
     );
+  /** What to choose before a session or a class. @param {{ kit?: string }[]} exercises */
+  function pickers(exercises) {
+    const kit = kitList(exercises);
+    return [
+      gear(),
+      kit.length ? h("p", {}, h("b", { text: "What helps: " }), kit.join(", ") + ".") : null,
+      levelPicker(),
+    ];
+  }
   /** The words for one exercise, in the version chosen. */
   function words(id) {
-    const x = EXERCISES[id], other = swapped(id);
+    const x = exercise(id);
     return [
-      h("p", { text: other || x.levels[saved.level] }),
+      h("p", { text: x.levels[saved.level] }),
       h(
         "details",
         {},
         h("summary", { text: "How to do it", "aria-label": "How to do it: " + x.name }),
-        howTo(x, other),
+        howTo(x),
         versions(LEVELS.filter((n) => n !== saved.level), x.levels),
       ),
     ];
   }
-  const exerciseCard = (item) =>
-    h(
+  function exerciseCard(item) {
+    const x = exercise(item.id);
+    return h(
       "article",
       { class: "set-card" },
       h(
         "div",
         { class: "row sets-head" },
-        h("h4", { text: EXERCISES[item.id].name }),
+        h("h4", { text: x.name }),
         h("b", { text: item.sets > 1 ? item.sets + " × " + item.amount : item.amount }),
       ),
-      exerciseArt(artId(item.id), EXERCISES[item.id].name),
+      exerciseArt(x.art, x.name),
       words(item.id),
     );
+  }
 
   function sessionScreen() {
     const { week, day, short } = state;
     const swim = day === "swim" ? SOLO_SWIMS.find((s) => s.id === weekSwim(week)) : null;
     const plan = swim ? null : planFor(week, day, short);
-    const kit = plan &&
-      [
-        ...new Set(
-          plan.parts.flatMap((p) => p.items.map((e) => swapped(e.id) ? null : EXERCISES[e.id].kit)).filter(Boolean),
-        ),
-      ];
     const log = (primary) =>
       h("button", {
         class: primary ? "btn primary" : "btn",
@@ -232,8 +238,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
             },
             "data-short": "",
           }),
-          kit?.length ? h("p", {}, h("b", { text: "What helps: " }), kit.join(", ").toLowerCase() + ".") : null,
-          levelPicker(),
+          ...pickers(plan.parts.flatMap((p) => p.items.map((e) => exercise(e.id)))),
         ]
         : [setCard(swim), log(true)],
       ...(plan ? plan.parts : []).map((part) =>
@@ -259,7 +264,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     return [workout({
       plan: planFor(live.week, live.day, live.short),
       live,
-      art: artId,
+      gear: saved.gear,
       words,
       last: (id) => lastTime(saved, id),
       onChange: keep,
@@ -347,6 +352,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
             on: on.value && on.value <= today() ? on.value : today(),
             ...entry,
             level: saved.level,
+            gear: saved.gear,
             minutes: Math.min(300, Math.max(1, Math.round(Number(minutes.value)) || usual)),
             feel,
             note: note.value.trim(),
@@ -482,7 +488,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     );
   }
 
-  /** What you have and how you play, which changes the exercises. */
+  /** How you play and whether there's a ball, which changes the exercises. */
   function setup() {
     const pick = (key, value, text) =>
       h("button", {
@@ -499,11 +505,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           details.querySelector(`[data-pick="${key}${value}"]`)?.focus({ preventScroll: true });
         },
       });
-    const says = [
-      saved.goalie ? "Goalie" : "Field player",
-      saved.band ? "band" : "no band",
-      saved.ball ? "ball" : "no ball",
-    ];
+    const says = [saved.goalie ? "Goalie" : "Field player", saved.ball ? "ball" : "no ball"];
     return fold("Make it yours", says.join(", "), [
       h("p", { text: "I play" }),
       h(
@@ -516,10 +518,12 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       h(
         "div",
         { class: "row", role: "group", "aria-label": "I have" },
-        pick("band", true, "A band"),
         pick("ball", true, "A ball"),
       ),
-      h("p", { class: "muted", text: "The program swaps in exercises that need only what you have." }),
+      h("p", {
+        class: "muted",
+        text: "Goalies get blocks and corner reaches. With no ball, sessions leave out the ball work.",
+      }),
     ], { id: "home-setup" });
   }
 
@@ -531,9 +535,13 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         "ul",
         { class: "set-steps" },
         [
-          "You need a chair that won't slide, a backpack with books in it, and some floor. A resistance band and a ball " +
-          "help.",
-          "Every body on this team can do this program. There are three versions of each exercise and no targets by " +
+          "There are three versions: bands, body weight and dumbbells. Pick the one that matches what you have, and " +
+          "change it any day. They all need a chair that won't slide, a wall and some floor. A ball helps.",
+          "Check a band for small tears before you start, and don't use one that has any. Keep your whole foot on it when " +
+          "you stand on it, and your face out of its way in case it slips. If latex bothers your skin, get a band without it.",
+          "Put dumbbells down away from your feet. With only one, hold it in both hands or do one side at a time. Use " +
+          "lighter ones in a class than you would on your own, because the clock keeps you moving.",
+          "Every body on this team can do this program. Each exercise has an easier and a harder version, and there are no targets by " +
           "gender, age or size. The only numbers to compare are your own.",
           "Leave a day between sessions. Monday, Wednesday and Saturday works, and so does any other three days. Two a " +
           "week works too and just takes longer.",
@@ -621,12 +629,10 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       h(
         "div",
         {},
-        ids.map((id) =>
-          fold(EXERCISES[id].name, [amount(id), EXERCISES[id].kit].filter(Boolean).join(" · "), [
-            exerciseArt(artId(id), EXERCISES[id].name),
-            words(id),
-          ])
-        ),
+        ids.map((id) => {
+          const x = exercise(id);
+          return fold(x.name, [amount(id), x.kit].filter(Boolean).join(" · "), [exerciseArt(x.art, x.name), words(id)]);
+        }),
       ),
     );
   }
@@ -698,6 +704,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           )
           : null,
       ),
+      h("section", { class: "home-part" }, h("h3", { text: "What do you have?" }), gear()),
       focusCard(),
       h("div", {}, setup(), advice(), trans()),
       ...weeks(),
@@ -804,10 +811,11 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
             }),
           ),
           h("small", {
-            text: [dayText(e.on), e.minutes + " min", e.level, e.feel && FEELS[e.feel]].filter(Boolean).join(" · "),
+            text: [dayText(e.on), e.minutes + " min", e.level, GEAR[e.gear || ""]?.name, e.feel && FEELS[e.feel]]
+              .filter(Boolean).join(" · "),
           }),
           Object.entries(e.sets || {}).map(([id, text]) =>
-            EXERCISES[id] ? h("p", { text: EXERCISES[id].name + ": " + text }) : null
+            EXERCISES[id] ? h("p", { text: version(id, e.gear).name + ": " + text }) : null
           ),
           e.count ? h("p", { text: e.count + " " + (classById(e.class || "")?.count?.what || "reps") }) : null,
           e.note ? h("p", { class: "muted", text: e.note }) : null,
@@ -906,8 +914,10 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   }
 
   // ---- every exercise ----
-  const library = () =>
-    Object.entries(GROUPS).map(([group, title]) =>
+  const library = () => [
+    h("h3", { tabIndex: -1, text: "Every exercise" }),
+    gear(),
+    ...Object.entries(GROUPS).map(([group, title]) =>
       h(
         "section",
         { class: "home-part" },
@@ -915,17 +925,21 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         h(
           "div",
           {},
-          Object.entries(EXERCISES).filter(([, x]) => x.group === group).map(([id, x]) =>
-            fold(x.name, x.kit || "No equipment", [
-              exerciseArt(id, x.name),
+          Object.keys(EXERCISES).filter((id) => EXERCISES[id].group === group).map((id) => {
+            const x = exercise(id);
+            // Each version that says something else is read and marked by itself.
+            const own = SWAPS[saved.gear][id] ? id + "-" + saved.gear : id;
+            return fold(x.name, x.kit || "No equipment", [
+              exerciseArt(x.art, x.name),
               howTo(x),
               versions(LEVELS, x.levels),
-              mark("exercise:" + id, x.name, x),
-            ])
-          ),
+              mark("exercise:" + own, x.name, x),
+            ]);
+          }),
         ),
       )
-    );
+    ),
+  ];
 
   const TABS = {
     program: ["Program", program],

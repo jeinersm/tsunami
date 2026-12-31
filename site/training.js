@@ -30,7 +30,8 @@ const CARDS = [
   {
     href: "#at-home",
     title: "Train at home",
-    desc: "Home workouts with drawings: a 12-week program, timed classes, and a ski series. No pool needed.",
+    desc:
+      "Home workouts with drawings, for bands, dumbbells or just your body: a 12-week program, classes and a ski series.",
   },
   {
     href: "#new-player",

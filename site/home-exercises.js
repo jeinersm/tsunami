@@ -1,8 +1,9 @@
 // @ts-check
 // What the at-home program is made of: every exercise, and the 12 weeks built from them (home-training.js shows them).
+// The exercises are written for someone with a band. home-gear.js has what changes with no equipment or with dumbbells.
 // The ideas behind it and where they come from are in docs/home-program.md.
 
-/** @typedef {{ name: string, group: string, kit?: string, noBand?: string, how: string[], levels: Record<string, string> }} Exercise */
+/** @typedef {{ name: string, group: string, kit?: string, how: string[], levels: Record<string, string> }} Exercise */
 
 export const GROUPS = {
   warm: "Warm-up",
@@ -75,7 +76,6 @@ export const EXERCISES = {
     name: "Band pull-aparts",
     group: "warm",
     kit: "Band",
-    noBand: "Hold a towel at shoulder height and pull hard on both ends for 3 seconds each time.",
     how: [
       "Hold the band in front of you at shoulder height with straight arms.",
       "Pull it apart until it touches your chest, squeezing your shoulder blades together. Come back slowly.",
@@ -162,7 +162,7 @@ export const EXERCISES = {
   hinge: {
     name: "Single-leg hinge",
     group: "legs",
-    kit: "Backpack or water bottles",
+    kit: "Backpack",
     how: [
       "Stand on one leg with that knee slightly bent.",
       "Push your hips back and tip forward as your other leg goes back. Your back stays flat.",
@@ -311,17 +311,17 @@ export const EXERCISES = {
   press: {
     name: "Overhead press",
     group: "push",
-    kit: "Backpack or water bottles",
+    kit: "Band",
     how: [
-      "Stand tall and squeeze your glutes so your lower back stays flat.",
+      "Stand on the middle of the band and hold an end in each hand at your shoulders. Squeeze your glutes so your lower " +
+      "back stays flat.",
       "Press straight up until your arms are next to your ears, then lower slowly.",
       "Skip this one if reaching overhead hurts, and do shoulder blade push-ups in its place.",
     ],
     levels: {
-      Easier: "Press a water bottle in each hand, sitting on a chair.",
-      Standard: "Press a loaded backpack with both hands.",
-      Harder:
-        "Do pike push-ups: hands and feet on the floor, hips high, lowering the top of your head toward the floor.",
+      Easier: "Stand on it with one foot, so it pulls less.",
+      Standard: "Stand on it with both feet under your hips.",
+      Harder: "Move your feet wider apart, and take 3 seconds to lower.",
     },
   },
 
@@ -329,30 +329,29 @@ export const EXERCISES = {
   row: {
     name: "One-arm row",
     group: "pull",
-    kit: "Backpack",
+    kit: "Band and a chair",
     how: [
-      "Lean forward with one hand on a chair and your back flat. Hold a loaded backpack in the other hand.",
+      "Stand on one end of the band. Lean forward with one hand on a chair and your back flat, and hold the band in the " +
+      "other hand.",
       "Pull it to your hip and squeeze your shoulder blade back. Lower it slowly.",
     ],
     levels: {
-      Easier: "Load the backpack with about 5 to 10 lb.",
-      Standard: "Load enough that the last 2 reps are hard, and take 3 seconds to lower it.",
-      Harder: "Load it heavier, and pause for 2 seconds at the top of each rep.",
+      Easier: "Hold the band near its end, so it's looser.",
+      Standard: "Hold it closer to your foot until the last 2 reps are hard. Take 3 seconds to let it back down.",
+      Harder: "Use a heavier band or a loaded backpack, and pause for 2 seconds at the top of each rep.",
     },
   },
   rotation: {
     name: "Shoulder rotation",
     group: "pull",
-    kit: "Band or water bottle",
-    noBand:
-      "Lie on your side with your top elbow on your ribs, and lift a water bottle from your belly toward the ceiling.",
+    kit: "Band",
     how: [
       "Tie the band to a door handle at elbow height. Hold it with your elbow bent and a rolled towel under your arm.",
       "Turn your forearm out, away from your belly, then take 3 seconds to come back.",
       "This trains the muscles that slow your arm down after a throw. Keep it light and smooth.",
     ],
     levels: {
-      Easier: "Use a very light band, or no weight at all.",
+      Easier: "Use a very light band, or none.",
       Standard: "Use a band that feels hard for the last 3 reps.",
       Harder: "Lift your elbow out to shoulder height, and turn your hand from pointing forward to pointing up.",
     },
@@ -375,8 +374,6 @@ export const EXERCISES = {
     name: "Straight-arm pulldown",
     group: "pull",
     kit: "Band",
-    noBand:
-      "Lie face down with your arms overhead. Lift them and sweep them down to your hips and back, without touching the floor.",
     how: [
       "Close a door on the band near the top, and tug it to check it holds. Stand back with your arms straight out in " +
       "front of you.",
@@ -447,7 +444,6 @@ export const EXERCISES = {
     name: "Kneeling throw turn",
     group: "core",
     kit: "Band",
-    noBand: "Hold a backpack at your chest and turn from side to side.",
     how: [
       "Kneel on one knee, side-on to a band tied at chest height, with the knee nearest the band on the floor.",
       "Hold the band with both hands and turn away from it, starting from your hips. Come back slowly.",
@@ -519,7 +515,7 @@ export const EXERCISES = {
     name: "Counterattack intervals",
     group: "power",
     how: [
-      "Pick one: run in place with high knees, do mountain climbers, shadow swim with a band, or use a bike or stairs.",
+      "Pick one: run in place with high knees, do mountain climbers, or use a bike or stairs.",
       "Go hard for the work time, and keep moving easily for the rest. Set the timer to Repeat.",
     ],
     levels: {
