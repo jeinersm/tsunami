@@ -31,6 +31,7 @@ const imports = {
   "account.js": [
     "account-details.js",
     "account-membership.js",
+    "app-state.js",
     "booking.js",
     "calendar-link.js",
     "club-news.js",
@@ -99,6 +100,7 @@ const imports = {
   "coach-practices.js": ["supabase-client.js", "view-helpers.js"],
   "history-view.js": ["view-helpers.js"],
   "install-help.js": ["app-state.js", "view-helpers.js"],
+  "notification-help.js": ["app-state.js", "view-helpers.js"],
   "pool-svg.js": ["view-helpers.js"],
   "coach-reads.js": ["supabase-client.js", "view-helpers.js"],
   "home-focus.js": ["home-exercises.js"],
@@ -200,7 +202,7 @@ const imports = {
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "account.js": ["team-chat.js"],
-  "app-state.js": ["password.js"],
+  "app-state.js": ["notification-help.js", "password.js"],
   "app.js": [
     "account.js",
     "award-jar.js",

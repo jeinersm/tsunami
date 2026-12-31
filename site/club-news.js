@@ -1,7 +1,7 @@
 // @ts-check
 // News a player asks for: tournaments, club events and changes to the usual schedule. All off until they turn one on.
 // The database writes and sends it (queue_club_news).
-import { featureOn, S } from "./app-state.js?v=__BUILD__";
+import { featureOn, notificationHelpButton, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
@@ -36,7 +36,8 @@ export const newsPanel = (act) =>
     "section",
     { class: "panel", id: "club-news" },
     h("h2", { text: "Club news" }),
-    h("p", { class: "sub", text: "A phone alert, or an email if your alerts are off." }),
+    h("p", { class: "sub", text: "You get a notification, or an email if notifications are off." }),
+    notificationHelpButton(),
     Object.keys(TOPICS)
       .filter((topic) => topic !== "events" || featureOn("club_events") || chosen(topic))
       .map((topic) => newsChoice(topic, act)),

@@ -277,7 +277,7 @@ async function testDiscountsAndDebts({ browser, base }) {
     await t.p.getByRole("dialog").getByRole("radio", {
       name: "Charge their saved card now",
     }).isDisabled() &&
-      await t.p.getByText("(they haven't allowed coach charges)").isVisible(),
+      await t.p.getByText("(they haven't let Tsunami charge their card)").isVisible(),
     "no saved-card charge for a player who has not allowed it",
   );
   await t.p.getByRole("dialog").getByText(
@@ -696,14 +696,14 @@ async function testDiscountsAndDebts({ browser, base }) {
   t = await page(browser, base, fixtures(), "#account");
   const cc = t.p.locator("#card-charges");
   ok(
-    /Off\. If a coach adds you, you pay from the app instead\./.test(
+    /This is off\. If you come without signing up, we'll email you a link to pay\./.test(
       await cc.innerText(),
     ) &&
       !(await cc.locator("#card_ok").isChecked()),
     "coach charges are off until the player turns them on",
   );
   await cc.locator("#card_ok").check();
-  await t.p.getByText("Coaches can charge your saved card now.").waitFor();
+  await t.p.getByText("Tsunami can charge your saved card if you come without signing up.").waitFor();
   await cc.getByText(/On since/).waitFor();
   ok(
     (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) &&

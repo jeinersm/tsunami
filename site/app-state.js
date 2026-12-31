@@ -512,6 +512,25 @@ export function reportProblem() {
 export const reportProblemButton = () =>
   h("button", { class: "linkish", text: "Report a problem", onclick: reportProblem });
 
+// Beside every mention of notifications: a tester took them for text messages, and "the app" for something to download.
+export const notificationHelpButton = () =>
+  h(
+    "div",
+    { class: "row" },
+    h("button", {
+      type: "button",
+      class: "linkish",
+      text: "How notifications work",
+      onclick: async () => {
+        try {
+          (await import("./notification-help.js?v=__BUILD__")).notificationHelp();
+        } catch (_) {
+          toast("Couldn't load that. Check your connection and try again.", true);
+        }
+      },
+    }),
+  );
+
 /* ---------- home-screen install ---------- */
 export const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

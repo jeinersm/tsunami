@@ -63,7 +63,7 @@ Practices
 - A coach can say what kind of practice it is: any of Foundations, Skills, Conditioning and Scrimmage. The card and the
   public schedule show them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
-  a spot in. It is a phone alert if theirs are on, otherwise an email.
+  a spot in. It is a notification if theirs are on, otherwise an email.
 - Club news (James, Dec 30; built in 20270106236000): players can ask to hear about tournaments (a new one, or spots
   opening), club events, and schedule changes. All three start off, and are changed on Account, or on the Tournaments and
   Club events pages. Schedule changes are practices added, canceled or moved, but not another week of the usual schedule

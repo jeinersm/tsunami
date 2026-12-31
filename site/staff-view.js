@@ -691,7 +691,7 @@ async function chargeCard(signupId, name) {
   if (
     !(await ask(
       "Charge " + name + "'s saved card?",
-      "They allowed coach charges, and they get an email receipt from Stripe.",
+      "They agreed to this for times they come without signing up. Stripe emails them a receipt.",
       "Charge",
     ))
   ) return;

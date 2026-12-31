@@ -12,8 +12,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Errors
 
 - That code didn't work. Check the spelling, or ask a coach. _(account-membership.js)_
-- Alerts weren't allowed. To turn them on, allow notifications for this site in your browser's settings. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
+- Notifications are blocked on this …. The steps to allow them are under the checkbox. _(account.js)_
+- Notifications are still off. Check the box again, then choose Allow when you're asked. _(account.js)_
 - New password _(account.js, sign-in-view.js)_
 - Say what went wrong first. _(app-state.js)_
 - What went wrong? _(app-state.js)_
@@ -154,7 +155,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Link copied. Paste it into your browser. _(practices-view.js)_
 - Open coach tools _(practices-view.js)_
 - Reload booking details _(practices-view.js)_
-- Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one. _(practices-view.js)_
+- Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use notifications, turn them on again in the new one. _(practices-view.js)_
 - In an emergency, call 911 first. _(safety.js)_
 - Check your connection and try again. _(saved-schedule.js)_
 - This is what loaded …, so it may have changed. _(saved-schedule.js)_
@@ -175,6 +176,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't download your data. Check your connection and try again. _(account.js)_
 - This browser won't save this setting, so calendar entries will use the default. _(account.js)_
 - Your data is downloading. Look in your downloads. _(account.js)_
+- Couldn't load that. Check your connection and try again. _(app-state.js)_
 - Thanks. The coaches can see it now. _(app-state.js)_
 - Too many reports today. Tell a coach instead. _(app-state.js)_
 - Couldn't check what you'd get back. Check your connection and try again. _(booking.js)_
@@ -253,15 +255,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Paid from your account credit. Your … bootcamp sessions are on your account. _(account-membership.js)_
 - Paying with your credit… _(account-membership.js)_
 - Opening secure checkout… _(account-membership.js, tournaments.js)_
-- Coaches can charge your saved card now. _(account.js)_
-- Coaches can no longer charge your card. _(account.js)_
 - Coaches can write to say hello. _(account.js)_
 - Coaches won't write to you if you stop coming. _(account.js)_
 - For safety, sign out and sign in again, then change your password. _(account.js)_
-- Lock-screen alerts will show a neutral preview on this device. _(account.js)_
-- Lock-screen alerts will show full details on this device. _(account.js)_
 - New password _(account.js)_
+- Notifications will say only "Practice update". _(account.js)_
+- Notifications will show the details. _(account.js)_
 - Password changed. _(account.js)_
+- Tsunami can charge your saved card if you come without signing up. _(account.js)_
+- Tsunami can no longer charge your saved card. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
 - Place added. You're in. _(after-practice.js)_
@@ -541,7 +543,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - 1 person is… people are _(events-view.js)_
 - Cancel event _(events-view.js)_
 - Cancel …? _(events-view.js)_
-- No one is… going. It stays on the list, marked canceled, and members with phone alerts on hear about it. _(events-view.js)_
+- No one is… going. It stays on the list, marked canceled, and members with notifications on hear about it. _(events-view.js)_
 - Pause membership _(lifecycle.js)_
 - Pause your membership? _(lifecycle.js)_
 - Practices from … through … won't be covered. Your next payment moves _(lifecycle.js)_
@@ -566,7 +568,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This month has changes that aren't saved. _(season-plan.js)_
 - Charge …'s saved card? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
-- They allowed coach charges, and they get an email receipt from Stripe. _(staff-view.js)_
+- They agreed to this for times they come without signing up. Stripe emails them a receipt. _(staff-view.js)_
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
