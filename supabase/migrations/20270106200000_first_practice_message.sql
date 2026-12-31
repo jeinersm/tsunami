@@ -21,6 +21,13 @@ begin
       and coalesce(public.dropin_exempt(s.user_id), '') not in ('staff', 'lifted')
       and not exists (select 1 from public.memberships m where m.user_id = s.user_id and m.source = 'teamup')
       and public.first_practice_at(s.user_id) is null
+      -- One message a player, about the first practice they have booked.
+      and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
+        where o.user_id = s.user_id and o.status = 'confirmed' and e.kind = 'practice' and not e.cancelled
+          and e.ends_at > now() and (e.starts_at, e.id) < (p.starts_at, p.id))
+      and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
+        where o.user_id = s.user_id and o.status = 'confirmed' and o.first_message_at is not null
+          and not e.cancelled and e.ends_at > now())
     order by p.starts_at, s.id
     for update of s skip locked
   loop

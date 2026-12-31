@@ -3653,7 +3653,7 @@ begin
     f.lately, p.email, (k.contacted_at at time zone 'America/Los_Angeles')::date,
     case when k.contacted_by is not null then public.person_name(k.contacted_by) end, p.no_check_ins is not null, k.answer
   from found f join public.profiles p on p.id = f.person
-  left join lateral (select c.contacted_at, c.contacted_by, c.answer from public.player_contacts c
+  left join lateral (select c.contacted_at, c.contacted_by, (select a.answer from public.player_contacts a where a.user_id = f.person and a.contacted_at > f.last_at and a.answer is not null order by a.answered_at desc limit 1) as answer from public.player_contacts c
     where c.user_id = f.person and c.contacted_at > f.last_at order by c.contacted_at desc, c.id limit 1) k on true
   where f.reason is not null and p.closed_at is null and p.member_status = 'active'
     and p.no_check_ins is distinct from 'player'
@@ -12225,9 +12225,8 @@ CREATE FUNCTION public.open_check_in(p_user uuid) RETURNS public.player_contacts
     AS $$
   select c from public.player_contacts c
   where c.user_id = p_user and c.contacted_at > now() - interval '1 year'
-    and not exists (select 1 from public.signups s join public.practices n on n.id = s.practice_id
-      where s.user_id = p_user and s.status = 'confirmed' and not s.no_show and not n.cancelled and n.kind <> 'event'
-        and n.starts_at > c.contacted_at and n.ends_at <= now())
+    and not exists (select 1 from public.attendance_sessions(c.contacted_at) s
+      where s.kind <> 'event' and s.starts_at > c.contacted_at and 'u:' || p_user = any (s.people))
   order by c.contacted_at desc, c.id limit 1
 $$;
 
@@ -13582,6 +13581,13 @@ begin
       and coalesce(public.dropin_exempt(s.user_id), '') not in ('staff', 'lifted')
       and not exists (select 1 from public.memberships m where m.user_id = s.user_id and m.source = 'teamup')
       and public.first_practice_at(s.user_id) is null
+      -- One message a player, about the first practice they have booked.
+      and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
+        where o.user_id = s.user_id and o.status = 'confirmed' and e.kind = 'practice' and not e.cancelled
+          and e.ends_at > now() and (e.starts_at, e.id) < (p.starts_at, p.id))
+      and not exists (select 1 from public.signups o join public.practices e on e.id = o.practice_id
+        where o.user_id = s.user_id and o.status = 'confirmed' and o.first_message_at is not null
+          and not e.cancelled and e.ends_at > now())
     order by p.starts_at, s.id
     for update of s skip locked
   loop
