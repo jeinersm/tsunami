@@ -77,6 +77,13 @@ export function pages() {
       "binding binder tucking hormones testosterone estrogen surgery top surgery transgender enby nb queer lgbtq",
       "For trans and nonbinary players",
     ),
+    page("Goalie guide", "Where to stand, what to shout, and a game", "#goalie", "goalkeeper keeper saves lob penalty"),
+    page(
+      "Body care",
+      "What to do for each part, and when to see a doctor",
+      "#body-care",
+      "injury sore pain hurt shoulder knee back neck ears swimmer's ear concussion head fingers hips cramps eat drink",
+    ),
     page("New player guide", "What happens at a first practice", "#new-player", "beginner what to bring cost locker"),
     (on("board_page") || isAdmin()) &&
     page("Meet the board", "Who runs Tsunami", "#board", "president contact leaders"),

@@ -548,7 +548,7 @@ function bell(m, at, way, more = 0) {
   }
 }
 /** The ball, with seams that show it spin. @param {Maker} m @param {V} at @param {any} turned */
-function ballOf(m, at, turned) {
+export function ballOf(m, at, turned) {
   const r = BALL, o = turned || frame([0, 24, 30]);
   m.egg(at, o, [r, r, r], "#ffd23f", undefined, 24);
   for (const [h, w] of [[0, 1], [0.6, 0.8], [-0.6, 0.8]]) {

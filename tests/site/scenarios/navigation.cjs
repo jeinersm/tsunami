@@ -15,6 +15,8 @@ const PAGES = [
   ["skills", "Training", "Training", "Skills checklist"],
   ["sets", "Training", "Training", "Swim sets & drills"],
   ["at-home", "Training", "Training", "Train at home"],
+  ["goalie", "Training", "Training", "Goalie guide"],
+  ["body-care", "Training", "Training", "Body care"],
   ["new-player", "Training", "Training", "New player guide"],
   ["tournaments", "Tournaments", null, "Tournaments High Tide"],
   ["team", "Team", null, "Team The Current"],

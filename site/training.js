@@ -24,19 +24,21 @@ export function trainingView() {
         },
         { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
       ]),
-      rowLinks("At home", [
+      rowLinks("Strength and body care", [
         { href: "#at-home", title: "Train at home", desc: "Classes and a 12-week program, with drawings" },
+        { href: "#body-care", title: "Body care", desc: "How to look after each part of you" },
       ]),
       rowLinks("Learn the game", [
         { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
         { href: "#skills", title: "Skills checklist", desc: "From the fundamentals to competitive and goalie skills" },
+        { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
       ]),
     ),
     h(
       "details",
       { class: "panel" },
-      h("summary", { text: "Competition fundamentals & body care" }),
+      h("summary", { text: "Competition fundamentals" }),
       h(
         "ul",
         {},
@@ -72,57 +74,6 @@ export function trainingView() {
           {},
           h("strong", { text: "6-on-5 (man-up): " }),
           "Pass around the 4–2 until the goalie has to move, then shoot. 1 and 6 can drive in toward the posts.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Body care & mechanics: " }),
-          "Swim with your head up. Throw with your elbow bent 90 to 120°. Do rotator cuff exercises for your " +
-            "shoulders, and add eggbeater a little at a time to protect your knees. Drink about half a liter of " +
-            "water an hour, and wear a mouthguard.",
-        ),
-      ),
-    ),
-    h(
-      "details",
-      { class: "panel" },
-      h("summary", { text: "Goalkeeper guide" }),
-      h(
-        "ul",
-        {},
-        h(
-          "li",
-          {},
-          h("strong", { text: "Ready position & blocking: " }),
-          "Keep your hips high and scull with your hands at the surface. Block strong-side shots with two hands. " +
-            "Reach with one hand for the far corners.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Lob shot footwork: " }),
-          "Kick back toward the far post, wait near the goal line and watch the arc. Don't jump until the ball " +
-            "starts to drop.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Penalty shots: " }),
-          "Stay on the line with your hands wide. Watch the shooter's shoulder and react to the shot. Don't guess.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Communication & outlets: " }),
-          "Call defenders by name or position. After a save, throw a quick, low outlet pass to whoever is open on " +
-            "the counter.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Conditioning: " }),
-          "Add side-to-side leg work and eggbeater a little at a time over the season. After a goal, take a " +
-            "breath and get ready for the next one.",
         ),
       ),
     ),

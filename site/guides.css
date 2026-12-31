@@ -1,0 +1,38 @@
+/* The training guides (guide-parts.js, goalie-guide.js, body-care.js), loaded when one opens. */
+.guide-page:not([hidden]){display:flex;flex-direction:column;gap:var(--sp-6)}
+.guide-page>.link{align-self:flex-start}
+.guide-big{font:500 var(--fs-5)/1.15 var(--display)}
+.guide-lead{font-size:var(--fs-4);line-height:1.35}
+/* the scenes are pictures: they keep their own colors in dark mode */
+.guide-scene{display:block;width:100%;height:auto;border-radius:var(--r-2);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.guide-scene text{font:700 30px var(--body);text-anchor:middle;dominant-baseline:central}
+.guide-scene .guide-small{font-size:22px}
+.guide-drag{touch-action:none;cursor:grab}
+.guide-spot{cursor:pointer}
+.guide-spot:focus{outline:none}
+.guide-spot:focus-visible{stroke:#111111;stroke-width:2}
+.guide-stage{max-width:560px;margin-inline:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.guide-says{min-height:4.2em}
+.guide-shout{font-weight:700;font-size:var(--fs-4)}
+.guide-quiz{background:var(--panel);color:var(--panel-text);border-radius:var(--r-3);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
+.guide-quiz .eyebrow{color:var(--panel-muted)}
+.guide-quiz p{margin:0}
+.guide-quiz :focus-visible{outline-color:var(--panel-accent)}
+.guide-page :is(h2,h3):focus{outline:none}
+.guide-ask{font:600 var(--fs-4)/1.3 var(--body)}
+.guide-answers{display:grid;gap:var(--sp-4)}
+.guide-quiz .btn{background:var(--panel2);color:var(--panel-text);border-color:transparent;white-space:normal}
+.guide-answers .btn{justify-content:flex-start;text-align:left}
+.guide-answers .btn:disabled{opacity:1}
+.guide-quiz .guide-right{background:var(--good-bg);color:var(--good)}
+.guide-quiz .guide-wrong{background:var(--bad-bg);color:var(--bad)}
+.guide-quiz .guide-next{background:var(--panel-text);color:var(--panel)}
+.guide-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.guide-step{display:grid;align-content:center;min-height:44px;padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);text-decoration:none}
+.guide-step small{color:var(--muted)}
+.guide-step:last-child:not(:first-child){text-align:right}
+.guide-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--sp-5)}
+.guide-two p{margin:0}
+.guide-bubble{position:relative;align-self:center;background:var(--foam);border-radius:var(--r-3);padding:var(--sp-5) var(--sp-6);font-weight:600;text-align:center}
+.guide-bubble::before{content:"";position:absolute;left:50%;top:-7px;width:16px;height:16px;transform:translateX(-50%) rotate(45deg);background:inherit}
+.guide-score{display:flex;justify-content:space-between;gap:var(--sp-5);font-weight:700}

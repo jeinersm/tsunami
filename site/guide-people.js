@@ -1,0 +1,538 @@
+// @ts-check
+// The people in the training guides: the goalie in goal and the swimmer in Body care. They are the same cartoon team as in
+// Train at home (exercise-players.js), drawn the same way (exercise-mesh.js). Here they move to wherever they're needed,
+// where an exercise goes around in a loop.
+import { ballOf } from "./exercise-art.js?v=__BUILD__";
+import {
+  blend,
+  camera,
+  frame,
+  minus,
+  mix,
+  out,
+  plus,
+  size,
+  skeleton,
+  times,
+  unit,
+} from "./exercise-figure.js?v=__BUILD__";
+import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
+import { CAST, headAt, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import { svg } from "./pool-svg.js?v=__BUILD__";
+import { h } from "./view-helpers.js?v=__BUILD__";
+
+/** @typedef {import("./exercise-figure.js").V} V */
+/** @typedef {import("./exercise-figure.js").Bones} Bones */
+/** @typedef {import("./exercise-players.js").Player} Player */
+/** @typedef {import("./exercise-mesh.js").Maker} Maker */
+/** Where everything on the body should be. Everything in it is a number or a list, so one can turn into another.
+ * @typedef {{ p: number[], root: number[], chest: number[], head: number[], arch: number[], shrug: number[],
+ *   arms: number[][][], legs: number[][][] }} Pose arms are wrist, elbow, fingers and palm, and legs ankle, knee and toes */
+
+const { sin, cos, min, max, abs, PI } = Math;
+const EVERYWHERE = [-999, 999, -999, 999];
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---- Moving ----------------------------------------------------------------------------------------------------------
+
+/** Something that goes to a pose like a spring does: quickly, a little too far, then back.
+ * @param {Pose} first @param {number} speed */
+function springy(first, speed) {
+  /** @type {any} */ let now = first, going = null;
+  const step = (/** @type {any} */ x, /** @type {any} */ to, /** @type {any} */ v, /** @type {number} */ s) => {
+    if (typeof x === "number") {
+      const pull = (to - x) * speed * speed - 1.5 * speed * v;
+      return [x + (v + pull * s) * s, v + pull * s];
+    }
+    const keys = Object.keys(x), a = /** @type {any} */ (Array.isArray(x) ? [] : {}), b = Array.isArray(x) ? [] : {};
+    for (const k of keys) [a[k], b[k]] = step(x[k], to[k], v ? v[k] : 0, s);
+    return [a, b];
+  };
+  return {
+    /** @param {Pose} to @param {number} ms @returns {Pose} */
+    go(to, ms) {
+      if (!ms) return now = to, going = null, now;
+      for (let left = min(ms, 100) / 1000; left > 0; left -= 0.012) {
+        [now, going] = step(now, to, going, min(left, 0.012));
+      }
+      return now;
+    },
+  };
+}
+/** @param {Pose} k @param {Player} who */
+function bonesOf(k, who) {
+  const v = (/** @type {number[]} */ x) => /** @type {V} */ (x);
+  return tidy(
+    skeleton({
+      p: v(k.p),
+      root: k.root,
+      chest: k.chest,
+      head: k.head,
+      arch: k.arch[0],
+      shrug: k.shrug,
+      arms: k.arms.map(([to, way, end, palm]) => ({
+        to: v(to),
+        way: v(way),
+        end: unit(v(end)),
+        palm: { way: v(palm), much: 1 },
+      })),
+      legs: k.legs.map(([to, way, end]) => ({ to: v(to), way: v(way), end: unit(v(end)) })),
+    }, who),
+    who,
+  );
+}
+
+/** A picture that moves while it can be seen: a canvas, and lines or buttons over it. With motion turned off it holds still,
+ * and is drawn again when something changes. paint gets the canvas, the time, and how long it has been since the last one.
+ * @param {(page: HTMLCanvasElement, time: number, ms: number) => void} paint */
+function stage(paint) {
+  const page = /** @type {HTMLCanvasElement} */ (h("canvas", { "aria-hidden": "true" }));
+  const over = svg("svg", { viewBox: "0 0 200 160" }), root = h("div", { class: "ex-art guide-stage" }, page, over);
+  let timer = 0, last = 0, next = 0, busy = false, drawing = false;
+  /** @param {number} time @param {number} ms */
+  const draw = (time, ms) => {
+    const wide = Math.round(min(1200, (root.clientWidth || 320) * min(3, devicePixelRatio || 1)));
+    if (page.width !== wide) page.width = wide, page.height = Math.round(wide * 0.8);
+    drawing = true;
+    paint(page, time, still() ? 0 : ms);
+    drawing = false;
+  };
+  const tick = (/** @type {number} */ now) => {
+    timer = 0;
+    if (!root.isConnected) return;
+    const box = root.getBoundingClientRect();
+    if (!box.width) return; // in a part that's closed
+    if (still() && !busy) return draw(0, 0);
+    timer = requestAnimationFrame(tick);
+    if (now < next || !busy && (box.bottom < 0 || box.top > innerHeight)) return;
+    const before = performance.now();
+    draw(now, last ? now - last : 16);
+    last = now;
+    const took = performance.now() - before;
+    next = took > 12 && !busy ? now + took * 2 : 0; // a slow phone gets time for everything else
+  };
+  const wake = () => {
+    if (!drawing) timer ||= requestAnimationFrame(tick);
+  };
+  // It starts once it's on the page.
+  new ResizeObserver(wake).observe(root);
+  return {
+    root,
+    over,
+    /** Draws again soon. */ wake,
+    /** Something happens that has to be seen, such as a shot in a game. @param {boolean} yes */
+    hurry(yes) {
+      busy = yes;
+      wake();
+    },
+  };
+}
+const solid = maker();
+
+// ---- The goal --------------------------------------------------------------------------------------------------------
+
+// The picture is 200 wide and 160 high. The water is 100 up from the bottom of the pool.
+const WATER = 100, SCALE = 1.15, LOW = 187, RED = "#d8392f", GOLD = "#f6c945", PINK = "#f07ab0";
+const PRIDE = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
+/** A place in the picture as a place in the pool. near is how far in front of the goalie it is.
+ * @param {number[]} spot @param {number} [near] @returns {V} */
+function poolAt([x, y], near = 0) {
+  const k = SCALE * 620 / (620 - near);
+  return [near, 40 + (LOW - y) / k, (100 - x) / k];
+}
+/** The parts of the goal a shot can go to, in the picture. */
+export const ZONES = [
+  { at: [46, 62], name: "High left" },
+  { at: [100, 54], name: "Lob" },
+  { at: [154, 62], name: "High right" },
+  { at: [44, 106], name: "Low left" },
+  { at: [100, 98], name: "Middle" },
+  { at: [156, 106], name: "Low right" },
+];
+
+/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | null} zone @param {number} time
+ * @returns {Pose} */
+function saving(zone, time) {
+  const bob = sin(time / 420) * 0.9, kick = time / 260;
+  const T = zone === null ? null : poolAt(ZONES[zone].at, 9);
+  const side = T && abs(T[2]) > 12 ? Math.sign(T[2]) : 0, high = T ? max(0, T[1] - WATER) : 0, lift = high > 25;
+  const z = T && side ? T[2] * (lift ? 0.34 : 0.12) : 0;
+  const y = WATER - 24 + bob + (T ? lift ? high * (side ? 0.36 : 0.44) : side ? 15 : 6 : 0);
+  /** @param {number} i right (0) or left */
+  const arm = (i) => {
+    const s = i ? -1 : 1;
+    if (!T || side && side !== s) {
+      const wide = T ? 30 : 25 + sin(time / 420 + i) * 1.6;
+      return [[9, WATER + 4 + bob, z + s * wide], [-0.4, -0.6, s], [0.5, 0.35, s * 0.8], [0.9, -0.3, 0]];
+    }
+    // The hand stops short of the ball, which sits against its palm.
+    if (side) {
+      return [[1, T[1] - (lift ? 7 : 3), T[2] - s * (lift ? 3 : 6.5)], [-0.5, -0.4, s], [
+        0.1,
+        lift ? 1 : 0.5,
+        s * (lift ? 0.4 : 1),
+      ], [1, 0, 0]];
+    }
+    return [[2, T[1] - 6, s * 5.5], [-0.3, -0.6, s], [0.12, 1, -s * 0.1], [1, 0, 0]];
+  };
+  /** @param {number} i */
+  const leg = (i) => {
+    const s = i ? -1 : 1, push = side && side !== s ? 1 : 0, turn = kick + i * PI;
+    return [
+      [cos(turn) * 5 - 16, y - 34 - push * 8, z + s * (15 + sin(turn) * 5 + push * 10)],
+      [0.3, -0.1, s],
+      [0.8, -0.5, s * 0.4],
+    ];
+  };
+  return {
+    p: [-9, y, z],
+    root: [T ? 4 : 13, side * (lift ? 24 : 32), 0, 0],
+    chest: [T ? 0 : 6, side * (lift ? 12 : 14), 0],
+    head: [T ? lift ? -16 : -4 : -17, -side * (lift ? 22 : 34), 0, 0],
+    arch: [0],
+    shrug: [0, lift ? 2 : 0],
+    arms: [arm(0), arm(1)],
+    legs: [leg(0), leg(1)],
+  };
+}
+
+/** A cap with ear guards, and what the goalie won. @param {Maker} m @param {Bones} b @param {string} wear @param {number} time */
+function dress(m, b, wear, time) {
+  const c = headAt(b), o = b.skull, R = 11.2, at = (/** @type {number[]} */ v) => plus(c, out(o, v));
+  for (const z of [1, -1]) {
+    m.egg(at([-0.4, -1.6, z * R * 0.97]), o, [3.9, 4.4, 1.7], RED, undefined, 18);
+    m.egg(at([-0.4, -1.6, z * (R * 0.97 + 1.3)]), o, [2, 2.3, 0.8], "#ffffff", 0, 14);
+    m.tube(
+      [[0.4, -5, 10], [1.6, -8.6, 7.4], [2.2, -10.7, 3.6], [2.4, -11.4, 0]].map(([f, u, r]) => ({
+        at: at([f, u, r * z]),
+        a: 0.5,
+        color: "#ffffff",
+      })),
+      { sides: 7, fine: 4, line: 0.4 },
+    );
+  }
+  if (wear === "tiara" || wear === "cape") {
+    const ring = (/** @type {number} */ q, /** @type {number} */ up, /** @type {number} */ wide) =>
+      at([sin(q) * wide * 0.86 + 1.6, up, cos(q) * wide]);
+    m.tube(
+      Array.from(
+        { length: 13 },
+        (_, i) => ({ at: ring(i / 12 * PI, 7.4 + sin(i / 12 * PI) * 0.8, 9.2), a: 0.8, color: GOLD }),
+      ),
+      { sides: 8 },
+    );
+    for (const [i, tall] of [[2, 4], [4, 6.2], [6, 9], [8, 6.2], [10, 4]]) {
+      const q = i / 12 * PI, low = ring(q, 8.2, 9.2), top = plus(ring(q, 8.2 + tall, 9.6), [0, 0, 0]);
+      m.tube([{ at: low, a: 1.9, b: 0.7, color: GOLD }, { at: mix(low, top, 0.6), a: 1.1, b: 0.6, color: GOLD }, {
+        at: top,
+        a: 0.35,
+        color: GOLD,
+      }], { sides: 10, ref: [0, 0, 1] });
+      m.egg(plus(top, [0, 0.5, 0]), o, [1.1, 1.1, 1.1], i === 6 ? PINK : "#ffffff", 0.4, 10);
+    }
+  }
+  if (wear === "boa" || wear === "cape") {
+    // Feathers around the neck, with both ends down the front.
+    const n = b.neck, turn = b.chest, many = 10;
+    /** @type {[number, number, number][]} */ const row = [];
+    for (let i = -many; i <= many; i++) {
+      const q = max(-1, min(1, i / 7)) * PI * 0.86, hang = max(0, abs(i) - 7);
+      row.push([cos(q + PI) * 7 + min(hang, 1) * 1.4, -3 - hang * 4.4, sin(q) * 10.5 + Math.sign(i) * hang * 0.5]);
+    }
+    row.forEach(([f, u, r], i) => {
+      const p = plus(n, out(turn, [f, u, r]));
+      m.egg(p, turn, [3.3, 3.3, 3.3], PINK, undefined, 12);
+      for (let j = 0; j < 8; j++) {
+        const a = j * PI / 4 + i, sway = sin(time / 300 + i + j) * 0.3;
+        m.egg(
+          plus(p, out(turn, [j % 2 ? 2 : 0.8, sin(a) * 3.1 + sway, cos(a) * 3.1])),
+          turn,
+          [1.7, 1.7, 1.7],
+          j % 2 ? "#ffb9d8" : PINK,
+          0.45,
+          8,
+        );
+      }
+    });
+  }
+  if (wear === "cape") {
+    const o2 = b.chest, top = mix(b.shoulders[0], b.shoulders[1], 0.5);
+    PRIDE.forEach((color, i) => {
+      const across = (i - 2.5) / 2.5;
+      m.tube(
+        [0, 0.3, 0.65, 1].map((q) => ({
+          at: plus(
+            top,
+            out(o2, [-6 - q * 7 + sin(time / 330 + q * 3 + i * 0.5) * 1.6 * q, 1 - q * 32, across * (8 + q * 17)]),
+          ),
+          a: 2.1 + q * 3.4,
+          b: 0.6,
+          color,
+        })),
+        { ref: [0, 0, 1], fine: 4, sides: 10, round: [0.3, 0.3] },
+      );
+    });
+  }
+}
+
+/** The goal and the net. @param {Maker} m */
+function goal(m) {
+  const x = -12, [left, right, top] = [84, -84, WATER + 66];
+  const line = (/** @type {V} */ a, /** @type {V} */ b) =>
+    m.tube([a, mix(a, b, 0.5), b].map((at) => ({ at, a: 0.3, color: "#a9cdd2" })), {
+      sides: 5,
+      line: 0,
+      round: [0, 0],
+    });
+  for (let i = 1; i < 14; i++) line([x - 26, WATER - 4, left - i * 12], [x - 14, top - 2, left - i * 12]);
+  for (let i = 0; i < 6; i++) line([x - 26 + i * 2, WATER + i * 12, left], [x - 26 + i * 2, WATER + i * 12, right]);
+  for (const z of [left, right]) m.box([x - 2, WATER - 20, z - 2.4], [x + 3, top + 2.4, z + 2.4], "#ffffff", 1.6);
+  m.box([x - 2, top - 2.4, right - 2.4], [x + 3, top + 2.4, left + 2.4], "#ffffff", 1.6);
+}
+/** The top of the water is waves, one row behind another. @param {Maker} m @param {number} x @param {number} low
+ * @param {string} color @param {number} time */
+function waves(m, x, low, color, time) {
+  const top = Array.from({ length: 41 }, (_, i) => {
+    const z = 110 - i * 5.5;
+    return /** @type {V} */ ([
+      x,
+      WATER - low + sin(z * 0.11 + time / 700 + x) * 1.7 + sin(z * 0.05 - time / 1100) * 1.2,
+      z,
+    ]);
+  });
+  for (let i = 0; i < 40; i++) {
+    const [a, b] = [top[i], top[i + 1]];
+    m.flat([[x, 0, a[2]], [x, 0, b[2]], b, a], [1, 0, 0], color);
+  }
+  m.tube(top.map((at) => ({ at, a: 0.75, color: "#eafafa" })), { sides: 6, line: 0 });
+}
+/** Drops where the ball lands. @param {Maker} m @param {V} at @param {number} t from 0 to 1 */
+function splash(m, at, t) {
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7, far = (3 + i % 3 * 3) * (0.4 + t), r = 1.9 * (1 - t) + 0.2;
+    m.egg(
+      [at[0] + sin(a) * 4, WATER + t * (1 - t) * (60 + i % 4 * 18), at[2] + cos(a) * far * 1.6],
+      { f: [1, 0, 0], u: [0, 1, 0], r: [0, 0, 1] },
+      [r, r * 1.3, r],
+      "#eafafa",
+      0.4,
+      8,
+    );
+  }
+}
+
+/** The goalie in goal, seen by the shooter. onDraw runs before each picture. It gets the time and can move the ball.
+ * @param {{ wear?: string, onDraw?: (time: number, goal: any) => void }} [how] */
+export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
+  // Under the cap it's the swimmer from Train at home. The cap follows the hairline.
+  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE, 100, LOW);
+  const move = springy(saving(null, 0), 15), sun = blend("#f0cb4b", "#ffffff", 0.62);
+  /** @type {{ at: V, spin: number } | null} */ let ball = null;
+  /** @type {{ at: V, from: number } | null} */ let wet = null;
+  /** @type {number | null} */ let zone = null;
+  const it = {
+    ...stage((page, time, ms) => {
+      onDraw(time, it);
+      const b = bonesOf(move.go(saving(zone, time), ms), who);
+      solid.clear();
+      goal(solid);
+      player(solid, cam, b, who, RED, { blink: (time + 900) % 3700 > 3580 ? 1 : 0, time });
+      dress(solid, b, wear, time);
+      waves(solid, 13, 0, "#7cc9cf", time);
+      waves(solid, 30, 9, "#56b2bd", time * 1.2 + 900);
+      waves(solid, 46, 21, "#3997a6", time * 1.4 + 400);
+      if (ball) ballOf(solid, ball.at, frame([ball.spin, 24, 30]));
+      if (wet) {
+        const t = (time - wet.from) / 620;
+        if (t < 1) splash(solid, wet.at, t);
+        else wet = null;
+      }
+      show(page, solid, cam, 0, solid.used, sun, EVERYWHERE);
+    }),
+    /** Goes for a part of the goal, or back to ready. @param {number | null} to */
+    reach(to) {
+      zone = to;
+      it.wake();
+    },
+    /** @param {number[] | null} spot where in the picture @param {number} [near] @param {number} [spin] */
+    ball(spot, near = 0, spin = 0) {
+      ball = spot && { at: poolAt(spot, near), spin };
+      it.wake();
+    },
+    /** @param {number[]} spot @param {number} near @param {number} time */
+    splash(spot, near, time) {
+      wet = { at: poolAt(spot, near), from: time };
+    },
+    /** @param {string} what */
+    dress(what) {
+      wear = what;
+      it.wake();
+    },
+  };
+  return it;
+}
+
+/** Where a shot is on its way to a part of the goal. t goes from 0 to 1, and past 1 it's after the goalie touched it or didn't.
+ * @param {number} zone @param {number} from where it starts, across the picture @param {number} t @param {boolean} skip
+ * @param {boolean} saved @returns {[number[], number, number]} where, how near, and its spin */
+export function shotAt(zone, from, t, skip, saved) {
+  const [x, y] = ZONES[zone].at, start = 172, wet = 124, u = min(1, t);
+  const near = 240 - (240 - 17) * u, across = from + (x - from) * u, spin = t * 700;
+  if (t <= 1) {
+    const flat = start + (y - start) * u - sin(u * PI) * (zone === 1 ? 34 : 5);
+    const low = u < 0.68 ? start + (wet - start) * u / 0.68 : wet + (y - wet) * (u - 0.68) / 0.32;
+    return [[across, skip ? low : flat], near, spin];
+  }
+  const v = t - 1;
+  // Off the hands and into the water, or into the net and down.
+  return saved
+    ? [[x + (x - 100) * v * 0.3, y - v * 26 + v * v * 210], 17 + v * 60, spin]
+    : [[x, y + v * v * 150], max(-24, 17 - v * 160), 700 + v * 200];
+}
+
+/** The goalie saving shots to some parts of the goal, one after another. @param {number[]} zones
+ * @param {{ skip?: boolean, wear?: string }} [how] */
+export function savesDemo(zones, { skip = false, wear = "cap" } = {}) {
+  const LONG = 3000;
+  let landed = -1;
+  const it = goalkeeper({
+    wear,
+    onDraw(time, goal) {
+      const turn = Math.floor(time / LONG), zone = zones[turn % zones.length];
+      if (still()) {
+        goal.reach(zones[0]);
+        return goal.ball(...shotAt(zones[0], 100, 1, skip, true));
+      }
+      const t = (time % LONG) / 1300 - 0.25, from = 60 + turn * 53 % 80;
+      goal.reach(t > (zone === 1 ? 0.62 : 0.55) && t < 1.45 ? zone : null);
+      if (t < 0 || t > 1.8) return goal.ball(null);
+      const now = shotAt(zone, from, t, skip, true);
+      if (now[0][1] > 124 && t > 1) {
+        if (landed !== turn) goal.splash(now[0], now[1], time), landed = turn;
+        return goal.ball(null);
+      }
+      goal.ball(...now);
+    },
+  });
+  return it;
+}
+
+// ---- The swimmer in Body care ----------------------------------------------------------------------------------------
+
+/** Each part of the body has something to show. @param {string} part @param {number} time @returns {Pose} */
+function showing(part, time) {
+  const slow = sin(time / 700), breath = sin(time / 900), t = time / 420;
+  /** @param {(s: number, i: number) => number[][]} arm @param {(s: number, i: number) => number[][] | null} [leg] @param {Partial<Pose>} [more]
+   * @returns {Pose} */
+  const pose = (arm, leg = () => null, more = {}) => ({
+    p: [0, 53.4, 0],
+    root: [0, 0, 0, 0],
+    chest: [0, 0, 0],
+    head: [breath, slow * 2, 0, 0],
+    arch: [0],
+    shrug: [0, breath * 0.4],
+    arms: [arm(1, 0), arm(-1, 1)],
+    legs: [1, -1].map((s, i) => leg(s, i) || [[-2, 4.5, s * 8.4], [1, 0.05, s * 0.2], [1, 0, s * 0.22]]),
+    ...more,
+  });
+  const hang = (/** @type {number} */ s) => [[5, 53, s * 17], [-1, 0, s * 0.4], [0.2, -1, 0], [0, 0, -s]];
+  if (part === "head") {
+    return pose((s) => s > 0 ? [[1, 107, 9], [0, 0.1, 1], [0, 0.5, -1], [0, -1, -0.3]] : hang(s), undefined, {
+      head: [6 + slow * 4, 4, 0, 0],
+    });
+  }
+  if (part === "ears") {
+    return pose(
+      (s) => s > 0 ? [[7, 92, 17], [0.1, -0.7, 0.7], [-0.2, 1, -0.1], [0, 0.1, -1]] : hang(s),
+      undefined,
+      { chest: [4, 9 + slow, 0], head: [2, 14 + slow * 3, -14, 0] },
+    );
+  }
+  if (part === "fingers") {
+    return pose((s, i) => [
+      [13, 92 + sin(t * 1.4 + i * 2) * 1.6, s * 24],
+      [-0.5, -1, s * 0.5],
+      [0, 1, s * (0.2 + sin(t * 2.4 + i) * 0.22)],
+      [1, 0, 0],
+    ]);
+  }
+  if (part === "back") {
+    return pose((s) => [[-8.6, 63, s * 9.6], [-1, 0.1, s * 1.1], [0.1, -0.4, -s], [1, 0, 0]], undefined, {
+      chest: [-13 + slow * 3, 0, 0],
+      head: [-8 + slow * 3, 0, 0, 0],
+      p: [3, 53.2, 0],
+    });
+  }
+  if (part === "hips") {
+    const go = sin(time / 480) * 4.2;
+    return pose((s) => [[3, 62, s * 14 + go], [-0.7, 0.2, s * 1.2], [0.7, -0.6, -s * 0.5], [0, 0, -s]], undefined, {
+      p: [0, 52.6, go],
+      root: [0, -go * 1.6, 0, 0],
+      chest: [0, go * 2, 0],
+      head: [breath, go * 1.2, 0, 0],
+    });
+  }
+  if (part === "knees") {
+    // One leg of an eggbeater kick, in the air.
+    return pose(
+      (s) => [[8, 73 + slow, s * 30], [-0.8, -0.6, s * 0.6], [0.4, 0, s], [0, -1, 0]],
+      (s) => s > 0 ? [[12 + cos(t * 1.5) * 7, 27, 17 + sin(t * 1.5) * 8], [1, 0.35, 0.5], [1, -0.25, 0.5]] : null,
+      { p: [0, 53, -5], root: [0, -5, 0, 0], chest: [0, 7, 0] },
+    );
+  }
+  // Big arm circles.
+  return pose((s) => [
+    [6 + cos(t) * 11, 83 + sin(t) * 13, s * 38],
+    [-0.4, -0.8, s * 0.2],
+    [cos(t) * 0.35, sin(t) * 0.35, s],
+    [0, -1, 0],
+  ]);
+}
+
+/** The swimmer in Body care, and a function to call with the part to show. @param {string} first
+ * @param {(places: Record<string, number[] | null>) => void} onMove gets where each part is in the picture */
+export function bodySwimmer(first, onMove) {
+  const who = CAST.rose, cam = camera([66, 7], 1.14, 100, 106), move = springy(showing(first, 0), 9);
+  let part = first, /** @type {V | null} */ before = null;
+  /** The mat they stand on. @param {number} grow @param {number} y @param {string} color */
+  const mat = (grow, y, color) =>
+    solid.flat(
+      Array.from({ length: 40 }, (_, i) => {
+        const a = i / 20 * PI;
+        return /** @type {V} */ ([cos(a) * (28 + grow), y, sin(a) * (40 + grow)]);
+      }),
+      [0, 1, 0],
+      color,
+    );
+  const it = {
+    ...stage((page, time, ms) => {
+      const b = bonesOf(move.go(showing(part, time), ms), who), head = headAt(b);
+      if (before && ms) {
+        const drag = times(minus(before, head), 60 / ms), far = size(drag);
+        b.sway = far > 9 ? times(drag, 9 / far) : drag;
+      }
+      before = head;
+      solid.clear();
+      mat(0, -1.5, "#4f9383"), mat(0, -0.7, "#5fa593"), mat(0, 0, "#86c5b3"), mat(-3, 0, "#97d0bf");
+      const back = solid.used;
+      player(solid, cam, b, who, "#5bcefa", { blink: (time + 900) % 3700 > 3580 ? 1 : 0, time });
+      show(page, solid, cam, back, back, blend("#5bcefa", "#ffffff", 0.7), EVERYWHERE);
+      const spot = (/** @type {V} */ v) => cam.see(v).slice(0, 2), hand = b.arms[1];
+      onMove({
+        shoulders: spot(b.shoulders[0]),
+        head: spot(plus(head, times(b.skull.u, 10.5))),
+        ears: spot(plus(head, times(cam.right, -11.6))),
+        fingers: part === "back" ? null : spot(plus(hand.to, times(hand.end, 8))), // behind them
+        back: spot(plus(b.at[3].at, times(cam.right, 8.4))),
+        hips: spot(plus(b.hips[0], times(b.pelvis.f, 6))),
+        knees: spot(plus(b.legs[0].mid, times(b.pelvis.f, 4))),
+      });
+    }),
+    /** @param {string} to */
+    show(to) {
+      part = to;
+      it.wake();
+    },
+  };
+  return it;
+}
