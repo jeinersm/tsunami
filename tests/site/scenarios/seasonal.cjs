@@ -493,7 +493,7 @@ async function testSeasonal({ browser, base }) {
     ]
   ) {
     t = await at("2027-08-20T18:00:00Z", { season: { on: true, milestone: 10, lifetime: count, recap: null } });
-    await t.p.locator("#milestone-card").waitFor();
+    await t.p.locator("#milestone-card .scene svg").waitFor();
     const drawn = await t.p.locator("#milestone-card .scene [data-from]").count();
     ok(
       await words(t, "#milestone-card .words") === title + " " + said && drawn === pieces &&

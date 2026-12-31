@@ -3,7 +3,6 @@
 // only while one of them is on (dressUp). Splish and Montreal follow the club's own calendar: a club event with "Splish"
 // in its name, and a tournament with "Montreal" in its name or pool.
 import { $, daysToMyBirthday, isMyBirthdayWeek, S } from "./app-state.js?v=__BUILD__";
-import { milestoneArt } from "./milestone-art.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, plural, tm } from "./view-helpers.js?v=__BUILD__";
 
 const SPLISH_LEAD = 21, MONTREAL_LEAD = 56, COUNTDOWN = 14; // days
@@ -218,12 +217,7 @@ const card = (id, picture, title, ...kids) =>
   h(
     "section",
     { class: "card seasonal", id, "aria-labelledby": id + "-title" },
-    picture &&
-      h(
-        "div",
-        { class: typeof picture === "string" ? picture : null, "aria-hidden": "true" },
-        picture.nodeType && picture,
-      ),
+    picture && h("div", { class: picture, "aria-hidden": "true" }),
     h("div", { class: "words" }, h("h2", { id: id + "-title", text: title }), ...kids),
   );
 
@@ -287,18 +281,29 @@ const LIFETIME = {
   1000: "Icon. Legend. Prune.",
 };
 const BEYOND = ["Still here. Still gorgeous.", "We ran out of jokes before you ran out of practices."];
+// Loaded only for a milestone, so no holiday waits for it. Its space is kept, so nothing moves when it arrives.
+let art;
+function drawMilestone(box, count) {
+  if (art) return add(box, art.milestoneArt(count));
+  import("./milestone-art.js?v=__BUILD__").then((m) => {
+    art = m;
+    box.replaceChildren(m.milestoneArt(count));
+  }).catch(() => {/* the card is fine without its picture */});
+}
 function milestoneCard(openHundred) {
   const count = S.season?.lifetime;
   if (!count) return null;
   const words = LIFETIME[count] || BEYOND[count % 100 ? 0 : 1];
-  return card(
+  const shown = card(
     "milestone-card",
-    milestoneArt(count),
+    "scene",
     "Your " + count.toLocaleString("en-US") + "th practice",
     h("p", { text: words }),
     S.season.hundred?.practices === count &&
       h("div", { class: "acts" }, h("button", { class: "btn sm", text: "See your poster", onclick: openHundred })),
   );
+  drawMilestone(shown.querySelector(".scene"), count);
+  return shown;
 }
 
 // A round number of practices with one teammate, when both have asked to see it (shared_practices_for).

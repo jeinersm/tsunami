@@ -111,14 +111,14 @@ const PIECES = {
     box("#8a5a34", 317, 108, 6, 60),
     box(WHITE, 291, 88, 58, 30, 4),
     svg("rect", { x: 294, y: 91, width: 52, height: 24, rx: 2, fill: "none", stroke: "#1c6fb8", "stroke-width": 2 }),
-    svg("text", {
-      x: 320,
-      y: 107,
-      "text-anchor": "middle",
-      "font-size": 10.5,
-      "font-weight": 700,
-      fill: "#1c6fb8",
-    }, "MY LANE"),
+    // "MY LANE", drawn as lines: real text here would be read as words on the page.
+    line(
+      "#1c6fb8",
+      1.7,
+      "M298 107V99L301 103L304 99V107M307 99L310 103L313 99M310 103V107M319 99V107H323M325 107L328 99L331 107M326 104.5H330" +
+        "M333.5 107V99L338 107V99M345 99H341V107H345M341 103H344.5",
+      { "stroke-linejoin": "round", transform: "translate(14.5 5) scale(.95)" },
+    ),
   ],
   // The towel, over its back.
   550: () =>
@@ -260,7 +260,7 @@ const SKY = [
 export function milestoneArt(count) {
   return svg(
     "svg",
-    { viewBox: "0 0 360 180", class: "scene" },
+    { viewBox: "0 0 360 180" },
     svg("clipPath", { id: "milestone-body" }, svg("path", { d: BODY })),
     ...LAYERS.filter((at) => at <= count).map((at) =>
       svg("g", { "data-from": at > 0 ? at : null }, (ALWAYS[at] || PIECES[at])())
