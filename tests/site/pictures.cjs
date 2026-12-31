@@ -50,6 +50,8 @@ async function testPictures({ browser, base, page, done, ok, fixtures, coachFixt
     "pictures: it says who sees a photo first",
   );
   const before = await src(form.locator(".face"));
+  // The same avatar in every run. The parts not picked below stay as they are here, and they show in the Screens pictures.
+  await t.p.evaluate(() => Math.random = () => 0.25);
   await form.getByRole("button", { name: "Shuffle" }).click();
   ok(await src(form.locator(".face")) !== before, "pictures: Shuffle draws another avatar");
   await form.getByText("Pick your own").click();

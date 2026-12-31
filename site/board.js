@@ -6,6 +6,7 @@
 // account: m.waiting then holds their name and the email they'll join with, which connects the card. Loaded when opened.
 import { ask, featureOn, isAdmin, modal, S } from "./app-state.js?v=__BUILD__";
 import { face, photoPicker, savePhoto, styled } from "./my-picture.js?v=__BUILD__";
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, fill, h } from "./view-helpers.js?v=__BUILD__";
@@ -123,6 +124,7 @@ function addForm(all, act) {
     if (asked !== latest) return;
     fill(
       found,
+      rows && similarNote(query, rows),
       !rows
         ? h("p", { class: "muted", text: "Couldn't search. Check your connection and try again." })
         : rows.length

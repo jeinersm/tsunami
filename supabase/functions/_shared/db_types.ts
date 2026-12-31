@@ -394,6 +394,7 @@ export interface DbFunctions {
   my_video_clips: Record<string, never>;
   my_volunteering: Record<string, never>;
   my_welcome_back: Record<string, never>;
+  name_is_close: { p_typed: string | null; p_first: string | null; p_last: string | null };
   new_account_problem: { p_user: string | null; p_starts: string | null };
   new_player_practice: { p_user: string | null };
   new_player_stage: { p_user: string | null };
@@ -1020,6 +1021,7 @@ export interface DbFunctionReturns {
   my_video_clips: Json;
   my_volunteering: Json;
   my_welcome_back: Json;
+  name_is_close: boolean | null;
   new_account_problem: string | null;
   new_player_practice: Json;
   new_player_stage: string | null;

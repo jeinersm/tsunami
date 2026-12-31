@@ -1,6 +1,7 @@
 // @ts-check
 // Club tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
+import { findPeople } from "./coach-members.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
@@ -320,11 +321,15 @@ export function createCoachTeamUp({
   function tuRows(people) {
     const f = (TU_FILTERS.find((x) => x[0] === ui.filter) || TU_FILTERS[0])[2];
     const qy = ui.query.trim().toLowerCase();
-    const list = people.filter((x) =>
-      f(x) &&
-      (!qy ||
+    const { found: list, note } = findPeople(
+      people.filter(f),
+      qy,
+      (x) =>
+        !qy ||
         [x.name, x.email, x.phone, x.linked_name, x.linked_email, ...(x.other_names || []), ...(x.also_emails || [])]
-          .some((v) => v && String(v).toLowerCase().includes(qy)))
+          .some((v) => v && String(v).toLowerCase().includes(qy)),
+      (x) => [x.name, x.linked_name].filter(Boolean).join(" "),
+      () => redrawList("tulist", () => tuRows(people)),
     );
     if (!list.length) {
       return h("div", {
@@ -333,6 +338,7 @@ export function createCoachTeamUp({
       });
     }
     return [
+      note,
       h("small", { class: "muted", text: plural(list.length, "person").replace("persons", "people") }),
       h(
         "div",

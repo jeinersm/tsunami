@@ -2,6 +2,7 @@
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
 import { beforeCall, emergencyRows, savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
+import { findPeople } from "./coach-members.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -733,11 +734,15 @@ export function createCoachCheckin({
     const list = h("div", { class: "ci-list", id: "ci_list" });
     const draw = () => {
       const qy = (c.q || "").trim().toLowerCase();
-      const rows = going.filter((s) =>
-        (c.filter === "all" || (c.filter === "here") === !!s.checked_in_at) &&
-        (!qy || fullName(s).toLowerCase().includes(qy))
+      const shown = going.filter((s) => c.filter === "all" || (c.filter === "here") === !!s.checked_in_at);
+      const { found: rows, note } = findPeople(
+        shown,
+        qy,
+        (s) => !qy || fullName(s).toLowerCase().includes(qy),
+        fullName,
+        () => redrawList("ci_list", draw),
       );
-      return rows.length ? rows.map((s) => ciRow(s, p, c, open)) : [h("p", {
+      return rows.length ? [note, ...rows.map((s) => ciRow(s, p, c, open))].filter(Boolean) : [h("p", {
         class: "muted ci-none",
         text: qy
           ? "Nobody by that name is on the list. Use Add walk-in."
@@ -1363,8 +1368,18 @@ export function createCoachCheckin({
       }
       if (n !== v.seq) return; // a newer search is on its way
       hits = hits.filter((x) => !taken.has(x.id));
+      const text = ql.toLowerCase();
+      const { found, note } = findPeople(
+        hits,
+        ql,
+        (x) => text.includes("@") || fullName(x).toLowerCase().includes(text),
+        fullName,
+        search,
+      );
+      hits = found;
       fill(
         results,
+        note,
         ...(hits.length
           ? hits.map((x) =>
             h(

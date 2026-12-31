@@ -167,6 +167,10 @@ Migration from TeamUp
   newsletters, which name many teammates, so only players who have been to a practice see those.
   Their pictures (`news_pictures`) follow the same rule. They are kept in the database, so no web address opens one, and
   the PDC and admins can take one down (`coach_remove_news_picture`).
+- **Searching** (James, Dec 31 2026): every search forgives a typo. Past practice plans, Past team news and Setup also find
+  other words for the same thing: "man-up" finds 6-on-5 and "fee" finds price. The list of those words is at the top of
+  `site/search-words.js`. A search for a person never uses that list. It shows similar names only when nobody matches
+  exactly, under a line that says so, so nobody opens the wrong person. An email or a number has to match.
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only

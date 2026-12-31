@@ -401,6 +401,14 @@ async function testSetup({ browser, base }) {
     await seen("Pause bookings and payments", "Prices and rules") === "Pause bookings and payments",
     "setup search: looks in How this works when nothing else matches",
   );
+  for (const typed of ["waiting list claim", "waitlst claim"]) {
+    await find.fill(typed);
+    ok(
+      await t.p.getByLabel("Shorter claim time (minutes)").isVisible() &&
+        await seen("Waitlist", "Bootcamp pack") === "Waitlist",
+      "setup search: other words for the same thing and typos work: " + typed,
+    );
+  }
   await find.fill("zebra");
   ok(
     await t.p.getByText("No setting mentions “zebra”. Try another word.").isVisible() &&
