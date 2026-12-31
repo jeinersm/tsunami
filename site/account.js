@@ -36,6 +36,7 @@ export async function readAccount(uid, current, {
     chat,
     calendarLink,
     paymentRequired,
+    picturePanel,
   ] = await Promise
     .all([
       readPlans(),
@@ -58,6 +59,7 @@ export async function readAccount(uid, current, {
       }).catch(() => null),
       rpc("my_calendar_link").catch(() => undefined),
       rpc("my_payment_agreement_required").catch(() => false),
+      import("./my-picture.js?v=__BUILD__").then((m) => m.readPicturePanel(uid)).catch(() => null),
     ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
@@ -80,6 +82,7 @@ export async function readAccount(uid, current, {
       payments,
       chat,
       calendarLink,
+      picturePanel,
     },
   };
 }
@@ -651,6 +654,7 @@ export function createAccount({
       usawStatusNotice(me),
       usawChoiceCard(me),
       detailsPanel(me, now, teamupLinked),
+      data.picturePanel?.(me, act, !!context.boardCard) || null,
       capNumbersPanel(me),
       pronounsPanel(me),
       dragNamePanel(me),

@@ -1020,6 +1020,22 @@
       }
       return null;
     },
+    admin_save_board_invite: (a) => {
+      (F.log = F.log || []).push(["board invite", a]);
+      const card = {
+        id: a.p_id || "waiting-1",
+        name: a.p_first.trim() + " " + a.p_last.trim()[0] + ".",
+        role: a.p_role.trim(),
+        email: a.p_email.trim() || null,
+        pronouns: null,
+        photo_at: null,
+        waiting: { first: a.p_first.trim(), last: a.p_last.trim(), email: a.p_join_email.trim() },
+      };
+      const m = F.board.members.find((x) => x.id === card.id);
+      if (m) Object.assign(m, card);
+      else F.board.members.push(card);
+      return false;
+    },
     admin_remove_board_member: ({ p_user }) => {
       F.board.members = F.board.members.filter((x) => x.id !== p_user);
       return null;
@@ -1034,10 +1050,30 @@
       Object.assign(m, { email: a.p_email.trim() || null, show_pronouns: a.p_show_pronouns });
       return null;
     },
-    save_board_photo: (a) => {
-      (F.log = F.log || []).push(["board photo", a]);
+    save_photo: (a) => {
+      (F.log = F.log || []).push(["photo", a]);
       F.boardPhotos = { ...F.boardPhotos, [a.p_user]: a.p_photo };
-      F.board.members.find((x) => x.id === a.p_user).photo_at = a.p_photo ? new Date().toISOString() : null;
+      const saved = a.p_photo ? new Date().toISOString() : null, m = F.board?.members.find((x) => x.id === a.p_user);
+      if (m) m.photo_at = saved;
+      const others = (F.pictures || []).filter((x) => x.user_id !== a.p_user);
+      const mine = (F.pictures || []).find((x) => x.user_id === a.p_user);
+      F.pictures = [...others, {
+        avatar: null,
+        ...mine,
+        user_id: a.p_user,
+        thumb: a.p_thumb,
+        photo_at: saved,
+      }];
+      return null;
+    },
+    player_pictures: ({ p_users }) => (F.pictures || []).filter((x) => p_users.includes(x.user_id)),
+    set_my_avatar: ({ p_avatar }) => {
+      const id = session.user.id, mine = (F.pictures || []).find((x) => x.user_id === id);
+      F.pictures = [...(F.pictures || []).filter((x) => x !== mine), { ...mine, user_id: id, avatar: p_avatar }];
+      return null;
+    },
+    admin_remove_photo: ({ p_user }) => {
+      F.pictures = F.pictures.filter((x) => x.user_id !== p_user);
       return null;
     },
     after_practice_feed: () => F.after || {},

@@ -272,6 +272,7 @@ function fixtures(over = {}) {
         usaw_choice: null,
         cap_numbers: null,
         cap_numbers_added: null,
+        avatar: null,
         drag_name: null,
         pronouns_shown: false,
         abc_cert_expires: null,

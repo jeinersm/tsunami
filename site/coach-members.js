@@ -24,6 +24,7 @@ import {
 // Draws a part of another file once it has loaded; once loaded, draws right away so redraws don't shift the page.
 const parts = {
   lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
+  "my-picture": () => import("./my-picture.js?v=__BUILD__"),
   "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
 };
 const loaded = {};
@@ -870,6 +871,7 @@ export function createCoachMembers({
         h("h3", { text: name }),
         h("button", { class: "btn sm ghost", text: "Close", onclick: () => close() }),
       ),
+      isAdmin() ? later((mod) => mod.memberPhoto(m, name, toast), "my-picture") : null,
       h(
         "div",
         { class: "row wrap" },

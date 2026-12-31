@@ -17,6 +17,7 @@ erDiagram
   public__app_errors
   public__app_health
   public__award_notes
+  public__board_invites
   public__board_members
   public__board_summary_notes
   public__booking_checkout_reservations
@@ -133,6 +134,7 @@ erDiagram
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
   public__profiles ||--o{ public__award_notes : "author"
+  public__profiles |o--o{ public__board_invites : "added_by"
   public__profiles ||--o{ public__board_members : "user_id"
   public__profiles |o--o{ public__board_summary_notes : "updated_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"

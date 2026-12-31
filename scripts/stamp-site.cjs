@@ -89,7 +89,9 @@ const imports = {
   "volunteers.js": ["supabase-client.js", "view-helpers.js"],
   "superlatives.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "award-jar.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "board.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "board.js": ["app-state.js", "my-picture.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "avatar.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "my-picture.js": ["app-state.js", "avatar.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "after-practice.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
@@ -203,8 +205,8 @@ const imports = {
 // Club tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
-  "account.js": ["team-chat.js"],
-  "app-state.js": ["notification-help.js", "password.js"],
+  "account.js": ["my-picture.js", "team-chat.js"],
+  "app-state.js": ["avatar.js", "notification-help.js", "password.js"],
   "app.js": [
     "account.js",
     "award-jar.js",
@@ -252,7 +254,7 @@ const loadedLater = {
     "practice-scheduling.js",
     "walk-in.js",
   ],
-  "coach-members.js": ["coach-new-players.js", "lifecycle.js"],
+  "coach-members.js": ["coach-new-players.js", "lifecycle.js", "my-picture.js"],
   "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "team-chat.js"],
   "lifecycle.js": ["new-players.js"],
   "coach-teamup.js": ["csv.js"],
