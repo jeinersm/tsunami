@@ -1,10 +1,12 @@
 // @ts-check
-// Club events (#events): picnics, fundraisers, volunteering and meetings, with RSVPs and shifts to take. Tickets are sold
+// Club events (#events): socials, trips, fundraisers, volunteering and meetings, with RSVPs. Fundraisers and volunteering
+// also have shifts to take (James, December 30, 2026: shifts aren't for socials or trips). Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
 import { ask, featureOn, isStaff, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, range, tm } from "./view-helpers.js?v=__BUILD__";
 
+const SHIFT_KINDS = ["fundraiser", "volunteer"];
 const KINDS = { social: "Social", fundraiser: "Fundraiser", volunteer: "Volunteering", meeting: "Meeting" };
 
 const isSki = (event) => /\bski\b/i.test(event.title);
@@ -40,7 +42,7 @@ async function openForm(event, act, redraw) {
   const title = input("text", event.title, { required: true, maxLength: 120 });
   const kind = h(
     "select",
-    {},
+    { onchange: () => shiftParts.forEach((part) => part.hidden = !withShifts()) },
     Object.entries(KINDS).map(([value, text]) => h("option", { value, text, selected: value === event.kind })),
   );
   const day = input("date", event.starts_at && pacificDate(ms(event.starts_at)), { required: true });
@@ -63,6 +65,18 @@ async function openForm(event, act, redraw) {
     add(shifts, row);
   };
   (event.shifts || []).forEach(addShift);
+  // An event that already has shifts keeps showing them, so someone's shift can't vanish unseen.
+  const withShifts = () => SHIFT_KINDS.includes(kind.value) || event.shifts?.length > 0;
+  const shiftParts = [
+    h("h3", { text: "Volunteer shifts" }),
+    shifts,
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn sm", type: "button", text: "Add shift", onclick: () => addShift() }),
+    ),
+  ];
+  shiftParts.forEach((part) => part.hidden = !withShifts());
   const close = () => {
     editor = null;
     redraw();
@@ -87,7 +101,7 @@ async function openForm(event, act, redraw) {
             p_details: details.value,
             p_link: link.value,
             p_guests_ok: guests.checked,
-            p_shifts: [...shifts.children].map((row) => {
+            p_shifts: (withShifts() ? [...shifts.children] : []).map((row) => {
               const [name, slots] = row.querySelectorAll("input");
               return { id: row.dataset.shift || null, title: name.value, slots: Number(slots.value) };
             }),
@@ -106,13 +120,7 @@ async function openForm(event, act, redraw) {
     field("Details (optional)", details),
     field("Ticket or donation link (optional)", link),
     h("label", { class: "check" }, guests, h("span", { text: "Players can bring a guest" })),
-    h("h3", { text: "Volunteer shifts" }),
-    shifts,
-    h(
-      "div",
-      { class: "row" },
-      h("button", { class: "btn sm", type: "button", text: "Add shift", onclick: () => addShift() }),
-    ),
+    ...shiftParts,
     h(
       "div",
       { class: "row end" },

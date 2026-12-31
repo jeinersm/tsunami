@@ -81,7 +81,8 @@ export const FEATURES = [
     key: "club_events",
     group: "Community",
     name: "Club events",
-    about: "A page of socials and other club events. Members can say they're going and sign up for volunteer shifts.",
+    about:
+      "A page of socials, trips and fundraisers. Members can say they're going, and sign up for shifts at fundraisers.",
   },
   {
     key: "volunteer_ledger",

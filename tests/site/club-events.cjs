@@ -81,6 +81,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   const fx = withOn(
     fixtures({
       clubEvents: [event("e-1", "Pride Picnic", 72, {
+        kind: "fundraiser",
         shifts: [shift("s-1", "Setup"), shift("s-2", "Cleanup", { taken: 2 })],
       })],
     }),
@@ -125,7 +126,11 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   await t.p.getByLabel("Date").fill("2027-12-11");
   await t.p.getByLabel("Start").fill("21:00");
   await t.p.getByLabel("End").fill("00:30");
-  await t.p.getByRole("button", { name: "Add shift" }).click();
+  const addShift = t.p.getByRole("button", { name: "Add shift" });
+  const social = await addShift.isVisible();
+  await t.p.getByLabel("What kind").selectOption({ label: "Fundraiser" });
+  ok(!social && await addShift.isVisible(), "club events: only fundraisers and volunteering have shifts");
+  await addShift.click();
   await t.p.getByLabel("Shift", { exact: true }).fill("Bar");
   await t.p.getByLabel("People needed").fill("3");
   await t.p.getByRole("button", { name: "Save event" }).click();
