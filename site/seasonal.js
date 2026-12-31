@@ -279,7 +279,7 @@ const LIFETIME = {
   1000: "Icon. Legend. Prune.",
 };
 const BEYOND = ["Still here. Still gorgeous.", "We ran out of jokes before you ran out of practices."];
-function milestoneCard() {
+function milestoneCard(openHundred) {
   const count = S.season?.lifetime;
   if (!count) return null;
   const words = LIFETIME[count] || BEYOND[count % 100 ? 0 : 1];
@@ -288,6 +288,20 @@ function milestoneCard() {
     "narwhal" + (count < 25 ? "" : count < 50 ? " sash" : " crown"),
     "Your " + count.toLocaleString("en-US") + "th practice",
     h("p", { text: words }),
+    S.season.hundred?.practices === count &&
+      h("div", { class: "acts" }, h("button", { class: "btn sm", text: "See your poster", onclick: openHundred })),
+  );
+}
+
+// A round number of practices with one teammate, when both have asked to see it (shared_practices_for).
+function sharedCard() {
+  const shared = S.season?.shared;
+  if (!shared) return null;
+  return card(
+    "shared-card",
+    "narwhal pair",
+    shared.practices + " practices with " + shared.name,
+    h("p", { text: "That's " + shared.practices + " times in the same water. Only you two can see this." }),
   );
 }
 
@@ -366,10 +380,10 @@ function montrealCard() {
 }
 
 // At the top of Practices: the player's own news, then whichever of the two events comes first.
-export function cards() {
+export function cards(openHundred) {
   const show = splish(), trip = montreal();
   const both = [splishCard(), montrealCard()];
   if (show && trip && trip.days < show.days) both.reverse();
   const first = both.find(Boolean);
-  return [birthdayCard(), narwhalCard(), milestoneCard(), first].filter(Boolean);
+  return [birthdayCard(), narwhalCard(), milestoneCard(openHundred), sharedCard(), first].filter(Boolean);
 }

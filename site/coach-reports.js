@@ -22,11 +22,14 @@ const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
   ["money", "Money", "Revenue and refunds"],
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
+  ["board", "Board summary", "One month of attendance, money and new players, to share with the board"],
   ["attendance", "Attendance", "Attendance by week and session"],
   ["members", "Members", "Renewals, birthdays, account credit and pauses"],
+  ["feedback", "Questions and concerns", "Messages that members sent to the board"],
   ["volunteers", "Volunteers", "Finished shifts and ABC certificates"],
   ["activity", "Activity", "Who changed, opened or downloaded what"],
 ];
+const SWITCHED = { volunteers: "volunteer_ledger", feedback: "member_feedback" };
 const dollars = (c) => (c / 100).toFixed(2);
 
 function monthMoneyStatus(checks, problems, now, failedAt) {
@@ -69,14 +72,18 @@ export function createCoachReports(
     subjectName = "",
     sensitive = false,
     treasurer,
+    board,
+    boardMonth = null,
     radar,
     volunteers,
+    feedback,
     offStripe,
     failedMoneyCheckAt = 0;
 
   function reset() {
     selectedView = "problems";
     period = "this_year";
+    boardMonth = null;
     subject = null;
     subjectName = "";
     sensitive = false;
@@ -126,9 +133,18 @@ export function createCoachReports(
       volunteers ||= await import("./volunteers.js?v=__BUILD__");
       return volunteers.readRecord(...moneyRange(now));
     }
+    if (view === "feedback") {
+      feedback ||= await import("./feedback.js?v=__BUILD__");
+      return { rows: await feedback.readFeedback() };
+    }
     if (view === "treasurer") {
       treasurer ||= await import("./treasurer-reports.js?v=__BUILD__");
       return treasurer.readTreasurer(...moneyRange(now));
+    }
+    if (view === "board") {
+      board ||= await import("./board-summary.js?v=__BUILD__");
+      const today = isoDay(now), month = boardMonth || board.monthBack(today, 1);
+      return { today, month, summary: await board.readBoardSummary(month) };
     }
     if (view === "attendance") {
       radar ||= await import("./checkin-radar.js?v=__BUILD__").catch(() => null);
@@ -158,13 +174,21 @@ export function createCoachReports(
       });
       return { rows, more: rows.length === 100 };
     }
-    const [problems, checks, packHolds, appErrors] = await Promise.all([
+    const [problems, checks, packHolds, appErrors, messages] = await Promise.all([
       rpc("coach_problems"),
       rpc("coach_money_checks", { p_limit: 100 }).catch(() => null),
       rpc("coach_pack_checkout_holds").catch(() => null),
       rpc("coach_app_errors"),
+      featureOn("member_feedback") ? rpc("admin_feedback").catch(() => null) : null,
     ]);
-    return { problems: problems || [], checks, checkAsOf: now, packHolds, appErrors: appErrors || [] };
+    return {
+      problems: problems || [],
+      checks,
+      checkAsOf: now,
+      packHolds,
+      appErrors: appErrors || [],
+      unread: (messages || []).filter((f) => !f.done_on).length,
+    };
   }
   function view(report) {
     const list = h(
@@ -173,7 +197,7 @@ export function createCoachReports(
       dropList(
         "Report: " + REPORTS.find(([k]) => k === selectedView)[1],
         false,
-        REPORTS.filter(([k]) => k !== "volunteers" || featureOn("volunteer_ledger")).map(([k, t, about]) =>
+        REPORTS.filter(([k]) => !SWITCHED[k] || featureOn(SWITCHED[k])).map(([k, t, about]) =>
           h(
             "button",
             {
@@ -326,8 +350,23 @@ export function createCoachReports(
         : h("div", { class: "empty", text: "No errors or reports." }),
     );
   }
-  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors }) {
+  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors, unread }) {
     return [
+      unread
+        ? h(
+          "div",
+          { class: "banner info", id: "feedback-waiting" },
+          h("span", { text: plural(unread, "message") + " from members for the board" }),
+          h("button", {
+            class: "btn sm",
+            text: "Read",
+            onclick: () => {
+              selectedView = "feedback";
+              reload();
+            },
+          }),
+        )
+        : null,
       h(
         "section",
         { class: "panel" },
@@ -1120,6 +1159,11 @@ export function createCoachReports(
         period = next;
         reload();
       }, act),
+    board: (report) =>
+      board.boardSummaryView(report.summary, report.month, report.today, (next) => {
+        boardMonth = next;
+        reload();
+      }, act),
     problems: problemsReport,
     money: moneyReport,
     attendance: attendanceView,
@@ -1129,6 +1173,7 @@ export function createCoachReports(
         period = next;
         reload();
       }),
+    feedback: (report) => feedback.feedbackReport(report.rows || [], act),
     activity: activityReport,
   };
   return {
@@ -1138,6 +1183,6 @@ export function createCoachReports(
     showActivity,
     showProblems,
     reset,
-    requestKey: () => [selectedView, period, subject],
+    requestKey: () => [selectedView, period, subject, boardMonth],
   };
 }

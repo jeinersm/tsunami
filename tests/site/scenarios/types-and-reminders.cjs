@@ -1,4 +1,5 @@
-// What kind of practice it is, reminders before practice, and a waitlist spot that goes to the first to claim it.
+// What kind of practice it is, reminders before practice, a waitlist spot that goes to the first to claim it,
+// pronouns on rosters, and a changed name.
 // Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
@@ -130,6 +131,94 @@ async function testTypesAndReminders({ browser, base }) {
   t = await page(browser, base, soon(true, 120));
   await t.p.getByText("If a spot opens, the next person gets 15 minutes to claim it").waitFor();
   ok(true, "waitlist: in the last 3 hours it says 15 minutes");
+  await done(t);
+
+  // Pronouns: off until the player turns them on, and next to the name only when the database gives them.
+  t = await page(browser, base, fixtures(), "#account");
+  const show = t.p.getByLabel("Show teammates my pronouns");
+  await show.waitFor();
+  ok(!await show.isChecked(), "pronouns: teammates don't see them unless the player chooses it");
+  await show.click();
+  await t.p.getByText("Teammates can see your pronouns on rosters.").waitFor();
+  ok(
+    await show.isChecked() && t.calls.some((c) => c.name === "set_pronouns_shown" && c.values.p_on === true),
+    "pronouns: the player can show them on rosters",
+  );
+  await show.click();
+  await t.p.getByText("Only coaches can see your pronouns.").waitFor();
+  ok(!await show.isChecked(), "pronouns: and hide them again");
+  await done(t);
+  const unsaid = fixtures();
+  unsaid.tables.profiles[0].pronouns = "Prefer not to answer";
+  t = await page(browser, base, unsaid, "#account");
+  await t.p.locator("#details").waitFor();
+  ok(!await t.p.locator("#pronouns-shown").count(), "pronouns: no choice with none to show");
+  await done(t);
+  const going = (user_id, display_name, pronouns) => ({
+    ...fixtures().tables.practice_roster[0],
+    practice_id: "p-open",
+    user_id,
+    role: "field",
+    status: "confirmed",
+    display_name,
+    pronouns,
+  });
+  t = await page(
+    browser,
+    base,
+    fixtures({ tables: { practice_roster: [going("u-a", "Alex P.", "they/them"), going("u-b", "Bo B.", null)] } }),
+  );
+  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+  await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
+  const names = (await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts()).join("|");
+  ok(names === "Alex P. (they/them)|Bo B.", "pronouns: next to the name on a roster: " + names);
+  await done(t);
+
+  // New-name day: said only when the name changed, and Stripe is told too.
+  const rename = async (fx, first) => {
+    t = await page(browser, base, fx, "#account");
+    await t.p.getByRole("button", { name: "Edit my details" }).click();
+    if (first) {
+      await t.p.getByLabel("First name (the name you go by)").fill(first);
+    }
+    await t.p.locator("#details").getByRole("button", {
+      name: "3. USAWP & health",
+    }).click();
+    await t.p.getByRole("button", { name: "Save and confirm" }).click();
+    await t.p.locator("#toast .toast:not(.working)").waitFor();
+    return await t.p.locator("#toast").innerText();
+  };
+  const synced = () => t.calls.some((c) => c.name === "sync-customer");
+  const payer = (more = {}) => {
+    const fx = fixtures(more);
+    fx.tables.profiles[0].stripe_customer_id = "cus_me";
+    return fx;
+  };
+  let said = await rename(payer(), "Sam");
+  ok(
+    said === "Got it, Sam. It's changed everywhere." && synced() &&
+      (await t.p.locator("#details").innerText()).includes("Sam Rivera") &&
+      (await t.p.locator("header.top").innerText()).includes("Sam R."),
+    "new name: changed on Account, in the header and at Stripe: " + said,
+  );
+  await done(t);
+  said = await rename(
+    payer({
+      functions: { "sync-customer": { status: 502, body: { error: "No." } } },
+    }),
+    "Sam",
+  );
+  ok(
+    said ===
+      "Got it, Sam. It's changed in the app. To change it on receipts too, save your details again.",
+    "new name: says so when Stripe didn't take it: " + said,
+  );
+  await done(t);
+  said = await rename(fixtures(), null);
+  ok(
+    said === "Thanks, you're all set. Go pick a practice." && !synced(),
+    "new name: not said when the name is the same",
+  );
   await done(t);
 }
 module.exports = { testTypesAndReminders };

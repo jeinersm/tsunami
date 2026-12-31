@@ -43,6 +43,15 @@ function safetyView() {
           : "Sign in to see the club's report form, or talk to a coach.",
       }),
       /^https:\/\//i.test(club || "") ? out(club, "Open the club's report form") : null,
+      featureOn("member_feedback")
+        ? h(
+          "p",
+          {},
+          "For anything else, send the board your ",
+          h("a", { href: "#feedback", text: "questions, comments and concerns" }),
+          ".",
+        )
+        : null,
     ),
     h(
       "section",
@@ -87,7 +96,12 @@ function safetyView() {
 // Draws the page, unless what it shows is already there: a background refresh then leaves it alone.
 let shown = null;
 export function showSafety(app, above) {
-  const now = JSON.stringify([!!S.session, featureOn("incident_reporting"), S.settings?.incident_report_url]);
+  const now = JSON.stringify([
+    !!S.session,
+    featureOn("incident_reporting"),
+    featureOn("member_feedback"),
+    S.settings?.incident_report_url,
+  ]);
   if (document.getElementById("safety") && shown === now) return false;
   shown = now;
   fill(app, ...above.flat().filter(Boolean), ...safetyView());

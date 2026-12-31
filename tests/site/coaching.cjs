@@ -62,7 +62,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   t = await page(browser, base, plan, "#plan/p-drill");
   await t.p.getByRole("button", { name: "Make a plan" }).click();
   await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
-  await t.p.getByRole("dialog").getByLabel("Monkey in the middle").check();
+  await t.p.getByRole("dialog").getByRole("checkbox", { name: "Monkey in the middle" }).check();
   await t.p.getByRole("button", { name: "Save plan" }).click();
   await t.p.locator("#plan-sets").getByRole("heading", { name: "Monkey in the middle" }).waitFor();
   ok(
@@ -78,7 +78,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   t = await page(browser, base, plan, "#plan/p-rule");
   await t.p.getByRole("button", { name: "Make a plan" }).click();
   await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
-  await t.p.getByRole("dialog").getByLabel("Scrimmage: No shot until set touches it").check();
+  await t.p.getByRole("dialog").getByRole("checkbox", { name: "Scrimmage: No shot until set touches it" }).check();
   await t.p.getByRole("button", { name: "Save plan" }).click();
   await t.p.locator("#plan-sets").getByRole("heading", { name: "Scrimmage: No shot until set touches it" }).waitFor();
   ok(

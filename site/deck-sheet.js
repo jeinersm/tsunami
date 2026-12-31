@@ -16,6 +16,10 @@ function read(key) {
   }
 }
 
+// What to know before calling an emergency contact. Above the number, so it is read first.
+export const beforeCall = (note) =>
+  note ? h("div", { class: "medical" }, h("b", { text: "Before you call: " }), note) : null;
+
 // Everyone on the sheet, health notes first.
 export function emergencyRows(rows) {
   if (!rows.length) return h("p", { class: "empty", text: "No confirmed players on this roster." });
@@ -30,6 +34,7 @@ export function emergencyRows(rows) {
         h("div", { class: "row" }, h("b", { text: r.name }), h("span", { class: "muted", text: r.role })),
         r.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical: " }), r.medical_notes) : null,
         r.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), r.allergies) : null,
+        beforeCall(r.emergency_note),
         r.emergency_name || r.emergency_phone
           ? h(
             "div",
