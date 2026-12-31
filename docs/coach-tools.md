@@ -62,7 +62,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   - **Dropping out**: for a set price, through the refund date, the player's money goes back by itself. After it, the money goes back when
     another player takes a spot in the same position. To refund someone anyway, use **Payments**.
 - **Plan**, in a practice's Club tools and at the top of check-in: a note for players, up to 3 skills to focus on, up to 8
-  swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Players see a line about it on the practice's card
+  swim sets, drills and scrimmage rules, and the plays, in the order you'll run them. Bend and Snap before you get in and
+  Wring Out after are in the list too, and players can open them on a phone and follow along. Players see a line about it on the practice's card
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.

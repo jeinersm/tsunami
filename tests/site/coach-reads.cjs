@@ -82,7 +82,7 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
   const prints = await t.p.evaluate(async () => {
     const { PLAN_ITEMS } = await import("/swim-sets.js?v=__BUILD__");
     const { fingerprint } = await import("/coach-reads.js?v=__BUILD__");
-    return PLAN_ITEMS.map((s) => [s.id, fingerprint([s.time, s.steps, s.levels])]);
+    return PLAN_ITEMS.filter((s) => !s.href).map((s) => [s.id, fingerprint([s.time, s.steps, s.levels])]);
   });
   ok(
     prints.every(([, f]) => /^[a-z0-9]{4,20}$/.test(f)) && new Set(prints.map(([, f]) => f)).size === prints.length,

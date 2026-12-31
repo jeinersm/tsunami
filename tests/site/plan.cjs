@@ -32,6 +32,11 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   await t.p.getByRole("button", { name: "Make a plan" }).click();
   const dialog = t.p.getByRole("dialog");
+  const offered = await dialog.locator("details", { hasText: "Check them in the order" }).textContent();
+  ok(
+    /Bend and Snap/.test(offered) && /Wring Out/.test(offered) && !/Shoulder care/.test(offered),
+    "plan: Train at home's pool deck warm-up and stretch are in the list, and the old dryland sets aren't",
+  );
   await dialog.getByLabel("Note for players").fill("Bring a dark and a light cap.");
   await dialog.locator("summary", { hasText: "Focus" }).click();
   for (const name of [/Head-up sprint/, /Steady eggbeater/]) await dialog.getByLabel(name).check();
@@ -70,6 +75,32 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   await t.p.goto(base + "/#checkin/p-now");
   await t.p.getByRole("link", { name: "Plan", exact: true }).click();
   await t.p.locator("#plan-focus").waitFor();
+  await done(t);
+
+  // The warm-up and stretch open in Train at home. A plan from before keeps its dryland set, here and when it's edited.
+  const sessions = { "p-now": { note: "", sets: ["snap", "dry-shoulder-care", "wring"], skills: [], minutes: {} } };
+  t = await page(browser, base, { ...coach(), skills: checklist, plays: [], plans: {}, sessions }, "#plan/p-now");
+  const cards = t.p.locator("#plan-sets article");
+  await cards.first().waitFor();
+  const links = await cards.locator("a").evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  const real = await t.p.evaluate(async () => {
+    const { classById, classMinutes } = await import("/home-classes.js?v=__BUILD__");
+    const { PLAN_ITEMS } = await import("/swim-sets.js?v=__BUILD__");
+    return PLAN_ITEMS.filter((x) => x.href).every((x) => {
+      const cls = classById(x.id);
+      return x.title === cls.name && x.time.startsWith(classMinutes(cls) + " min") && x.href === "#at-home/" + x.id;
+    });
+  });
+  ok(
+    await cards.count() === 3 && links.join() === "#at-home/snap,#at-home/wring" && real,
+    "plan: the pool deck warm-up and stretch have Train at home's names and times, and open there",
+  );
+  await t.p.getByRole("button", { name: "Edit plan" }).click();
+  ok(
+    await t.p.getByRole("dialog").getByLabel(/^Shoulder care/).isChecked() &&
+      !await t.p.getByRole("dialog").getByLabel(/^Day-after stretch/).count(),
+    "plan: a dryland set stays in a plan that already has it",
+  );
   await done(t);
 
   // Reusing a plan: the club's starter plans, and what another practice had, with minutes for each part.

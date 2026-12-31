@@ -263,8 +263,8 @@ export const GROUPS = [
     ],
   },
   {
-    // Only for practice plans, and for the past plans that have one. Players work out with Train at home, which has these
-    // exercises with drawings and a timer.
+    // Only for plans that already have one. Train at home has these exercises with drawings and a timer, and new plans
+    // take its warm-up and stretch (ON_DECK).
     id: "dryland",
     label: "Dryland",
     sets: [
@@ -635,16 +635,40 @@ export const GROUPS = [
 
 const swims = (group) => group.sets.some((s) => / yd \/ m/.test(s.time));
 
-// Everything a coach can put in a plan: each set, each drill and each scrimmage rule.
-// The swims to do alone aren't for a practice.
-export const PLAN_ITEMS = GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
-  g.sets.map((s) => ({
-    ...s,
-    title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
-    group: g.label,
-    swim: swims(g),
-  }))
-);
+// The warm-up and the stretch in Train at home (home-classes.js) that are made for the pool deck, for a plan. The names
+// and times are the ones there, and a test checks that they still match.
+const ON_DECK = [
+  {
+    id: "snap",
+    title: "Bend and Snap",
+    time: "6 min · before you get in",
+    kind: "warm-up",
+    steps: ["A warm-up you do standing up.", "Open it on a phone and follow along together."],
+  },
+  {
+    id: "wring",
+    title: "Wring Out",
+    time: "8 min · after you get out",
+    kind: "stretch",
+    steps: ["Stretches that don't need a mat.", "Open it on a phone and follow along together."],
+  },
+].map((x) => ({ ...x, group: "On the pool deck", href: "#at-home/" + x.id, swim: false }));
+
+// Everything a coach can put in a plan: the warm-up and stretch, each set, each drill and each scrimmage rule. The swims
+// to do alone aren't for a practice. A set marked old is offered only for a plan that has it.
+/** @type {any[]} */
+export const PLAN_ITEMS = [
+  ...ON_DECK,
+  ...GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
+    g.sets.map((s) => ({
+      ...s,
+      title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
+      group: g.label,
+      swim: swims(g),
+      old: g.id === "dryland",
+    }))
+  ),
+];
 
 export const SOLO_SWIMS = (GROUPS.find((g) => g.id === "solo")?.sets || []).map((s) => ({ ...s, swim: true }));
 
@@ -705,7 +729,9 @@ export const setCard = (
         Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
       )
       : null,
-    mark("set:" + s.id, s.title, setText(s), { button }),
+    s.href
+      ? h("a", { class: "btn sm", href: s.href, text: "Open " + s.title })
+      : mark("set:" + s.id, s.title, setText(s), { button }),
   );
 
 // The grey bar: each part, and the groups in it.
