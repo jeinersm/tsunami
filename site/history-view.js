@@ -17,7 +17,7 @@ const HLABEL = {
 const PAID_WITH = {
   membership: "Membership",
   stripe: "Card",
-  manual: "Paid a coach",
+  manual: "Paid the club directly",
   free: "Free",
   comp: "Complimentary",
   credit: "Credit",
@@ -165,8 +165,8 @@ export function teamupMemberships(hist) {
 }
 // Credit entries shown in both the player’s Account and the Coach member detail.
 const CREDIT_REASON = {
-  added: "Added by a coach",
-  removed: "Removed by a coach",
+  added: "Added by Tsunami",
+  removed: "Removed by Tsunami",
   refund: "Refund as credit",
   used: "Used",
   returned: "Returned",

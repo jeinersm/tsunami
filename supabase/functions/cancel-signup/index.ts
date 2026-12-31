@@ -107,7 +107,7 @@ async function handle(req: Request): Promise<Response> {
     pct: res.pct,
     message: outcome.ok
       ? undefined
-      : "Your spot is canceled, but the refund hasn't gone through yet. It'll be tried again every hour, and the coaches can see it.",
+      : "Your spot is canceled, but the refund hasn't gone through yet. It'll be tried again every hour, and the board can see it.",
   });
 }
 

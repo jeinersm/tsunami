@@ -21,7 +21,7 @@ function metrics(s) {
   return [
     ["Gross charges", s.gross_cents, true],
     ["Refunds", s.refunds_cents, true],
-    ["Direct payments to coaches", s.manual_cents, true],
+    ["Direct payments (cash, Venmo)", s.manual_cents, true],
     ["Recorded Stripe fees", s.recorded_stripe_fees_cents, true],
     ["Estimated fees on charges missing fees", s.estimated_missing_fees_cents, true],
     ["Charges missing recorded fees", s.charges_without_fee],
@@ -35,7 +35,7 @@ function metrics(s) {
 
 const GRANT_SOURCES = {
   complimentary: "Complimentary practices",
-  credits: "Credits from coaches",
+  credits: "Credits given by admins",
   practice_discounts: "Drop-in discounts",
   membership_discounts: "Membership discounts",
 };

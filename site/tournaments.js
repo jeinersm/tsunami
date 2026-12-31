@@ -2,8 +2,20 @@
 // The tournaments page: the calendar, each player's answer, and the coach's roster and teams. The database decides who
 // has a spot (20261228120000). The calendar also supplies the Pacific date ranges for Golden Gate mode.
 import { boardingPass, firstGamesForm, readFirstGames } from "./boarding-pass.js?v=__BUILD__";
-import { ask, isAdmin, isStaff, leaveFor, refuseIfPaused, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import {
+  ask,
+  isAdmin,
+  isStaff,
+  leaveFor,
+  notificationHelpButton,
+  picture,
+  refuseIfPaused,
+  S,
+  sectionTitle,
+  whyNoNames,
+} from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -210,6 +222,7 @@ function addPlayerForm(tournament, act, close) {
       }
       fill(
         results,
+        similarNote(query, found),
         found.map((person) =>
           h(
             "button",
@@ -458,7 +471,7 @@ function myPayment(tournament, act) {
     due: () => "Pay " + amount + " by " + calendarDate(payBy) + " to keep your spot.",
     late: () => "Your payment was due " + calendarDate(payBy) + ". Pay " + amount + " now to keep your spot.",
     paid: () => "You paid " + amount + ".",
-    paid_outside: () => "A coach marked you as paid.",
+    paid_outside: () => "You're marked as paid.",
     dropped: () => "You'll get your " + amount + " back if another player takes your spot.",
     refund: () => "Your " + amount + " refund is on its way.",
     refunded: () => "We refunded your " + amount + ".",
@@ -493,7 +506,7 @@ function myPayment(tournament, act) {
 
 // What happens to the money when a player gives up a spot they paid for.
 function moneyBack(tournament) {
-  if (tournament.my_payment === "paid_outside") return "Talk to a coach about your payment. ";
+  if (tournament.my_payment === "paid_outside") return "Contact the board about your payment. ";
   if (tournament.my_payment !== "paid") return "";
   const amount = money(tournament.my_payment_cents);
   return !tournament.team_fee_cents && !tournament.refund_until || tournament.refund_until >= pacificDate(S.now)
@@ -600,7 +613,15 @@ function whoIsIn(tournament, roster) {
     return h("p", { class: "muted", text: plural(total, "player") + " in. " + whyNoNames() });
   }
   if (!roster.length) return null;
-  const group = (title, rows) => rows.length ? h("p", {}, h("b", { text: title + ": " }), names(rows)) : null;
+  const group = (title, rows) =>
+    rows.length
+      ? h(
+        "div",
+        { class: "who-in" },
+        h("b", { text: title }),
+        h("ul", {}, rows.map((x) => h("li", { class: "who" }, picture(x.user_id, x.name, "av"), x.name))),
+      )
+      : null;
   const byTeam = tournament.teams_published;
   return h(
     "details",
@@ -788,8 +809,9 @@ export function tournamentsPage(tournaments, act) {
   };
   return [
     h("a", { class: "link", href: "#practices", text: "← Practices" }),
-    h("h2", { class: "page-title", text: "Tournaments" }),
+    sectionTitle("Tournaments", "tournaments"),
     S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
+    S.me ? notificationHelpButton() : null,
     S.me?.cap_numbers?.length
       ? h(
         "div",

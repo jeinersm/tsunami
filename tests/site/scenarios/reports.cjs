@@ -1,4 +1,4 @@
-// Coach tools, Reports.
+// Club tools, Reports.
 // Called by smoke.cjs.
 const fs = require("fs");
 const { done, ok, openReport, openRow, page, SCREENS } = require("../harness.cjs");
@@ -307,7 +307,7 @@ async function testReports({ browser, base }) {
   );
   ok(
     await t.p.getByText(
-      "Plus $15 that coaches marked as paid to them (cash, Venmo), not through the app.",
+      "Plus $15 marked as paid directly (cash, Venmo), not through the app.",
     )
       .isVisible(),
     "money paid to a coach is shown separately",
@@ -728,9 +728,9 @@ async function testReports({ browser, base }) {
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
   await openRow(t.p, "Staff access");
-  await t.p.getByRole("link", { name: "What coaches changed for Alex" })
+  await t.p.getByRole("link", { name: "What was changed for Alex" })
     .click();
-  await t.p.getByRole("heading", { name: "What coaches changed" }).waitFor();
+  await t.p.getByRole("heading", { name: "Changes by the PDC and admins" }).waitFor();
   await t.p.getByText("Only changes for Alex Park.").waitFor();
   ok(
     await t.p.getByText("Blocked Alex Park: Missed payments").isVisible() &&

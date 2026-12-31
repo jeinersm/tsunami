@@ -2,7 +2,7 @@
 
 Replaces TeamUp for SF Tsunami Water Polo. Players tap Field or Goalies on a practice, pay with Stripe Checkout, and the
 spot confirms automatically. Members (monthly, quarterly, annual; 8 practices a month) are confirmed without paying.
-Coaches run practices, events and tournaments, member tiers, payments and refunds from Coach tools.
+Admins run practices, events and tournaments, member tiers, payments and refunds from Club tools.
 
 Stack: **Supabase** (Postgres, Auth, Edge Functions) + **Stripe Checkout** + a static site in `site/` using supabase-js.
 Supabase project: `vpmfdpfyziyjyicebbcc`. Live at https://app.tsunamipolo.org.
@@ -12,12 +12,12 @@ first change being live. This file covers what is in the repo and setting up a n
 
 ## Install on a phone
 
-Open [SF Tsunami Practice Signup](https://app.tsunamipolo.org/) and tap **Install Tsunami** on the sign-in or Practices screen.
+Open [The Pod](https://app.tsunamipolo.org/) and tap **Install The Pod** on the sign-in or Practices screen.
 
 - **iPhone or iPad** — In Safari, tap **Share**, then **Add to Home Screen**. If **Open as Web App** appears, turn it on, then tap **Add**. [Apple’s instructions](https://support.apple.com/guide/iphone/iphea86e5236/ios)
 - **Android** — Follow Chrome’s install prompt. You can also open Chrome’s **More** menu and choose **Install and create shortcut**. [Chrome’s instructions](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid)
 
-Open **Tsunami** from your Home Screen and sign in. Practice signup and payment require an internet connection.
+Open **The Pod** from your Home Screen and sign in. Practice signup and payment require an internet connection.
 
 ## Where to read more
 
@@ -32,7 +32,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | What the app should do: prices, refunds, waitlist, memberships, staff levels | [docs/business-rules.md](docs/business-rules.md) |
 | Every booking and payment state | [booking](docs/booking-state-transitions.md) and [payment](docs/payment-state-transitions.md) state transitions |
 | The tables and how they connect | [docs/data-model.md](docs/data-model.md), and the whole current database in `supabase/schema.sql` |
-| What each Coach tools screen does | [docs/coach-tools.md](docs/coach-tools.md) |
+| What each Club tools screen does | [docs/coach-tools.md](docs/coach-tools.md) |
 | Stripe, secrets, hosting, email, sign-in settings, the test-mode checklist, going live | [docs/deployment.md](docs/deployment.md) |
 | What to do when something breaks | [docs/runbook.md](docs/runbook.md) |
 | Who should have access to what, for the board | [docs/board-continuity.md](docs/board-continuity.md) |
@@ -51,7 +51,7 @@ Open **Tsunami** from your Home Screen and sign in. Practice signup and payment 
 | `supabase/seed.sql` | Launch prices, pools, membership plans, and Tue/Thu practices at MLK Jr. Pool for the next 12 weeks. |
 | `supabase/functions/` | The Edge Functions. They move facts between Stripe, email, phones and the database, and decide nothing themselves. [docs/code-map.md](docs/code-map.md#edge-functions-supabasefunctions) lists each. |
 | `site/` | The app: plain JavaScript, HTML and CSS with no build step. [docs/code-map.md](docs/code-map.md#the-site-site) says which file does what. |
-| `PRIVACY_POLICY_DRAFT.md` | Approved by James (Dec 24) and checked against what the app does. Not published yet; James publishes it through Coach tools, Setup. |
+| `PRIVACY_POLICY_DRAFT.md` | Approved by James (Dec 24) and checked against what the app does. Not published yet; James publishes it through Club tools, Setup. |
 | `tests/` | Database tests, function tests, browser checks, a rush test, and live checks against the real project (see Testing). |
 | `scripts/` | Backups and restore, the schema snapshot, the pre-publish production check, the nightly drift check, SQL through the Management API. |
 

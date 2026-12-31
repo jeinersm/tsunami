@@ -167,7 +167,7 @@ select pg_temp.chk('skills: the player reads their own private coach note',
 select pg_temp.chk('skills: my_data exports skills statuses and notes while keeping about text',
   public.my_data() #>> array['skills', 'statuses', 'rec-eggbeater'] = 'working'
   and public.my_data() #>> array['skills', 'notes', 'rec-eggbeater', 'note'] = 'Keep hips high on pivots.'
-  and (public.my_data() ->> 'about') like '%coaches'' notes%secretary@tsunamipolo.org%');
+  and (public.my_data() ->> 'about') like '%admins'' notes%secretary@tsunamipolo.org%');
 
 select pg_temp.as_user(:'SK_P2');
 select pg_temp.chk('skills: another player sees none of player 1''s notes or statuses',

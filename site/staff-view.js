@@ -1,6 +1,6 @@
 // @ts-check
-// Staff tools on the schedule and the Coach tools shell: two-step sign-in, a practice's roster and attendance, adding
-// a player after a session, what is owed, and loading Coach tools' code (only for staff) and wiring its tabs.
+// Staff tools on the schedule and the Club tools shell: two-step sign-in, a practice's roster and attendance, adding
+// a player after a session, what is owed, and loading Club tools' code (only for staff) and wiring its tabs.
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
@@ -14,8 +14,6 @@ import {
   copyText,
   featureOn,
   hasTeams,
-  hue,
-  initials,
   isAdmin,
   isCoachOnly,
   isEvent,
@@ -27,10 +25,12 @@ import {
   label,
   modal,
   payLink,
+  picture,
   pname,
   roleName,
   S,
   screenKey,
+  sectionTitle,
   sessionRevision,
   setBusy,
   stripeUrl,
@@ -80,7 +80,7 @@ async function startEnroll() {
   }
   const { data, error } = await sb.auth.mfa.enroll({
     factorType: "totp",
-    friendlyName: "SF Tsunami coach " + new Date().toISOString().slice(0, 16),
+    friendlyName: "SF Tsunami " + new Date().toISOString().slice(0, 16),
   });
   if (error) throw new Error(error.message);
   S.mfa.enrolling = { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
@@ -110,7 +110,7 @@ async function verifyCode(factorId, code) {
     );
   }
   S.mfa = { factors: null, enrolling: null };
-  // Leave the code box, or the page would keep waiting for typing to finish before showing coach tools.
+  // Leave the code box, or the page would keep waiting for typing to finish before showing Club tools.
   const focused = document.activeElement;
   if (focused instanceof HTMLElement || focused instanceof SVGElement) focused.blur();
 }
@@ -147,7 +147,7 @@ function twoStepPanel() {
         h("button", {
           class: "btn primary",
           text: label,
-          onclick: () => act(() => verifyCode(factorId, d.code), "Two-step sign-in done. Coach tools are open."),
+          onclick: () => act(() => verifyCode(factorId, d.code), "Two-step sign-in done. Club tools are open."),
         }),
       ),
     );
@@ -183,9 +183,9 @@ function twoStepPanel() {
       h("h2", { text: "Two-step sign-in" }),
       explain(
         "Enter the code from your authenticator app.",
-        "Coach tools need it each time you sign in. Enter it within 15 minutes of signing in, or you will be signed out.",
+        "Club tools need it each time you sign in. Enter it within 15 minutes of signing in, or you will be signed out.",
       ),
-      codeBox(verified[0].id, "Open coach tools"),
+      codeBox(verified[0].id, "Open Club tools"),
       help,
     );
   }
@@ -195,8 +195,8 @@ function twoStepPanel() {
       { class: "panel" },
       h("h2", { text: "Set up two-step sign-in" }),
       explain(
-        "Set up two-step sign-in to access coach tools.",
-        "Coaches can see players' contact, emergency and medical details and refund payments, so coach tools need a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator).",
+        "Set up two-step sign-in to open Club tools.",
+        "Club tools show players' contact, emergency and medical details, and let admins refund payments. To keep them safe, you need a 6-digit code from an authenticator app on your phone (1Password, Google Authenticator, Authy or Microsoft Authenticator).",
       ),
       h(
         "div",
@@ -274,7 +274,7 @@ export function manageBlock(p) {
     h(
       "div",
       { class: "row between" },
-      h("span", { class: "eyebrow", text: "Coach tools" }),
+      h("span", { class: "eyebrow", text: "Club tools" }),
       h(
         "span",
         { class: "row wrap" },
@@ -316,7 +316,7 @@ export function manageBlock(p) {
         { class: "msg warn" },
         h("b", { text: "Canceled" }),
         p.fee > 0
-          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Coach tools, Practices, under Needs attention."
+          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Club tools, Practices, under Needs attention."
           : "Everyone was taken off the list.",
       )
       : null,
@@ -691,7 +691,7 @@ async function chargeCard(signupId, name) {
   if (
     !(await ask(
       "Charge " + name + "'s saved card?",
-      "They allowed coach charges, and they get an email receipt from Stripe.",
+      "They agreed to this for times they come without signing up. Stripe emails them a receipt.",
       "Charge",
     ))
   ) return;
@@ -747,11 +747,11 @@ async function removePlayer(s) {
     { updateRoster: true },
   );
 }
-/* ---------- coach tools: Practices, Members, Payments, Setup ---------- */
+/* ---------- Club tools: Practices, Members, Payments, Setup ---------- */
 /** @type {[name: string, sections: [key: string, label: string][]][]} */
 const COACH_GROUPS = [
   ["Deck", [["practices", "Practices"]]],
-  ["Club", [
+  ["Admin", [
     ["members", "Members"],
     ["usawp", "USA Water Polo"],
     ["teamup", "TeamUp"],
@@ -760,7 +760,7 @@ const COACH_GROUPS = [
   ]],
   ["Money", [["payments", "Payments"], ["reports", "Reports"]]],
 ];
-// Coach tools' code loads only for coaches and admins (when their role is known), or when someone opens coach tools or
+// Club tools' code loads only for coaches and admins (when their role is known), or when someone opens Club tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 export let scheduling,
   coachPayments,
@@ -873,7 +873,10 @@ export function loadTeamUp() {
       readMembers: async () => {
         if (S.members !== null) return S.members;
         const revision = sessionRevision;
-        const members = await coachData.readCoachMembers(S.membersDays).catch(() => []);
+        const members = await coachData.readCoachMembers(S.membersDays).catch(() => {
+          toast("Couldn't load Club tools. Check your connection and try again.", true);
+          return null;
+        });
         if (revision !== sessionRevision || screenKey() !== "coach/teamup") return null;
         return S.members ??= members;
       },
@@ -891,7 +894,7 @@ const withCoach =
   ) => (coachLoaded()
     ? go(...args)
     : loadCoach().then(() => go(...args), () =>
-      toast("Couldn't load coach tools. Check your connection and try again.", true)));
+      toast("Couldn't load Club tools. Check your connection and try again.", true)));
 export const openPoolClosureChecklist = withCoach((p) =>
   import("./pool-closure-dialog.js?v=__BUILD__").then((m) => m.showPoolClosureChecklist(p, { act, modal })).catch(() =>
     toast("Couldn't load the pool closure checklist.", true)
@@ -1005,8 +1008,7 @@ function createCoachTools(mods) {
     label,
     what,
     roleName,
-    hue,
-    initials,
+    picture,
     addedMessage,
     checkinOpen,
     checkinOpens,
@@ -1022,7 +1024,7 @@ export function coachNav() {
   const clubOn = featureOn("voting_standing") || featureOn("compliance_tracker");
   return h(
     "nav",
-    { class: "tabs coach-tabs", "aria-label": "Coach tools" },
+    { class: "tabs coach-tabs", "aria-label": "Club tools" },
     COACH_GROUPS.map(([name, sections]) =>
       h(
         "div",
@@ -1051,7 +1053,10 @@ export function coachView() {
   if (!isStaff()) {
     return [
       h("a", { href: "#practices", class: "link", text: "← Practices" }),
-      h("div", { class: "empty", text: "Coach tools are for coaches. Ask an admin if you need access." }),
+      h("div", {
+        class: "empty",
+        text: "Club tools are for the Player Development Committee (PDC) and admins. Ask an admin if you need access.",
+      }),
     ];
   }
   if (isCoachOnly()) {
@@ -1109,9 +1114,11 @@ export function coachView() {
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(
-    Boolean,
-  );
+  const title = sectionTitle("Club tools", "club");
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), title, coachNav(), banner, ...body]
+    .filter(
+      Boolean,
+    );
 }
 
 function practicesTab() {

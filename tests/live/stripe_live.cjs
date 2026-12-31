@@ -469,7 +469,7 @@ async function step(name, p, fn) {
       const pi = lastSignup(FULL).pi;
       await coach.goto(BASE + "/#practices");
       const card = coach.locator("#p-" + FULL);
-      await card.getByRole("button", { name: "Coach tools ⌄" }).click();
+      await card.getByRole("button", { name: "Club tools ⌄" }).click();
       await card.getByRole("button", { name: "Cancel practice" }).click();
       await coach.getByRole("dialog").getByRole("button", { name: "Cancel practice" }).click();
       await toast(coach, "Cancelled.");
@@ -698,16 +698,18 @@ async function step(name, p, fn) {
       "N. after a session: a coach adds the player and charges their saved card; another spot is paid from the Pay link",
       p2,
       async () => {
-        // The player allows coach charges, then pays for a practice: Checkout saves the card for later.
+        // The player accepts the payment agreement, then pays for a practice: Checkout saves the card for later.
         await p2.goto(BASE + "/#account");
-        const box = p2.locator("#card_ok");
-        if (!(await box.isChecked())) {
-          await box.check();
-          await toast(p2, "Coaches can charge your saved card now.");
+        await p2.locator("#agreements").waitFor();
+        const agree = p2.getByRole("button", { name: "I agree: Payment agreement" });
+        if (await agree.count()) {
+          await p2.getByLabel(/^I'll sign up and pay/).check();
+          await agree.click();
+          await toast(p2, "Thanks, saved.");
         }
         ok(
           !!one(`select card_charge_ok_at from public.profiles where id = '${FRESH}'`).card_charge_ok_at,
-          "the player allowed coach charges on their Account page",
+          "the player accepted the payment agreement",
         );
         const SAVEP = testPractice("tsunami-e2e-savecard", "4 days");
         await p2.goto(BASE + "/");
@@ -723,7 +725,7 @@ async function step(name, p, fn) {
           await coach.goto(BASE + "/");
           const card = coach.locator("#p-" + practice);
           await card.waitFor({ timeout: 30000 });
-          await card.getByRole("button", { name: "Coach tools ⌄" }).click();
+          await card.getByRole("button", { name: "Club tools ⌄" }).click();
           await card.getByRole("button", { name: "Add player" }).click();
           await coach.locator("#ap_search").fill("Lee Te");
           await coach.locator("#ap_results").getByRole("button", { name: /Lee Test/ }).first().click();
@@ -802,7 +804,7 @@ async function step(name, p, fn) {
         await coach.getByRole("button", { name: "Save code" }).click();
         await toast(coach, "Saved " + name + ".");
         await coach.locator("#codes").getByText(name + " · 50% off").waitFor({ timeout: 20000 });
-        ok(true, "the coach made " + name + " (50% off drop-ins and Monthly) in Coach tools");
+        ok(true, "the coach made " + name + " (50% off drop-ins and Monthly) in Club tools");
         await p2.goto(BASE + "/#account");
         await p2.getByText("Have a discount code?").click();
         await p2.locator("#code_input").fill(name.toLowerCase());

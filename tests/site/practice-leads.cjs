@@ -152,7 +152,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   await hello.getByText("Heal up, and come say hi anytime.").waitFor();
   ok(
     t.calls.some((c) => c.name === "answer_check_in" && c.values.p_answer === "injured") &&
-      /Coaches and admins can see your answer/.test(await hello.innerText()),
+      /The Player Development Committee \(PDC\) and app admins can see your answer/.test(await hello.innerText()),
     "check-in answers: one tap answers, and the page says who can see it",
   );
   await hello.getByText("Would you like to come to socials while you heal?").waitFor();
@@ -214,7 +214,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   ok(true, "visitor letter: an old link says it has expired");
   await done(t);
   t = await page(browser, base, coachFixtures(), "#practices");
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Coach tools" }).click();
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Club tools" }).click();
   await t.p.getByRole("button", { name: "Visitor letter" }).first().click();
   const form = t.p.getByRole("dialog");
   await form.getByLabel("Who will meet them").fill("Vi");
@@ -244,7 +244,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   t = await page(browser, base, fixtures(), "#account");
   const choice = t.p.locator("#check-ins").getByLabel("Please don't contact me if I stop coming");
   await choice.check();
-  await t.p.getByText("Coaches won't write to you if you stop coming.").waitFor();
+  await t.p.getByText("We won't reach out if you stop coming.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   ok(
     await choice.isChecked() && t.calls.find((c) => c.name === "set_my_no_check_ins").values.p_no === true,

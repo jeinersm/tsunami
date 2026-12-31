@@ -14,7 +14,7 @@ function totp(secret, ms = Date.now()) {
   return String((mac.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0");
 }
 
-// After a coach signs in with a password: open Coach tools and enter the current code.
+// After a coach signs in with a password: open Club tools and enter the current code.
 async function finishTwoStep(p, base, who) {
   if (!who.totp_secret) return;
   await p.goto(base + "/#coach");
@@ -25,14 +25,14 @@ async function finishTwoStep(p, base, who) {
   for (let attempt = 1;; attempt++) {
     if (Date.now() % 30000 > 25000) await p.waitForTimeout(30000 - (Date.now() % 30000) + 500); // not at the end of a window
     await p.getByLabel("6-digit code").fill(totp(who.totp_secret));
-    await p.getByRole("button", { name: "Open coach tools" }).click();
-    // An admin gets the Coach tools menu; an attendance-only coach (024) gets the attendance page.
-    const open = await p.getByRole("navigation", { name: "Coach tools" }).or(
+    await p.getByRole("button", { name: "Open Club tools" }).click();
+    // An admin gets the Club tools menu; an attendance-only coach (024) gets the attendance page.
+    const open = await p.getByRole("navigation", { name: "Club tools" }).or(
       p.getByText("Rosters, with no-show marking, are under each practice"),
     )
       .first().waitFor({ timeout: 20000 }).then(() => true, () => false);
     if (open) return;
-    if (attempt === 3) throw new Error("two-step sign-in did not open coach tools after 3 tries");
+    if (attempt === 3) throw new Error("two-step sign-in did not open Club tools after 3 tries");
     await p.waitForTimeout(30000 - (Date.now() % 30000) + 500); // a new code, so a code is never sent twice
   }
 }

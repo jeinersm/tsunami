@@ -4,6 +4,7 @@ import { later } from "./coach-members.js?v=__BUILD__";
 import { createSetupClub } from "./coach-setup-club.js?v=__BUILD__";
 import { createSetupPlans } from "./coach-setup-plans.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
+import { almost, means, searchWords } from "./search-words.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -26,8 +27,8 @@ export async function readCoachSetup(current, {
     readTiers(),
     readAgreements(),
     rpc("my_pack").catch(() => null),
-    rpc("coach_discount_codes").catch(() => []),
-    rpc("coach_staff_invites").catch(() => []),
+    rpc("coach_discount_codes"),
+    rpc("coach_staff_invites"),
     rpc("coach_team_chat_link"),
     import("./coach-features.js?v=__BUILD__").then((m) => {
       drawFeatures = m.featuresPanel;
@@ -70,14 +71,27 @@ const wordsOf = (text) =>
 // Shows only the settings in these sections that mention every word, and returns how many. The two long lists, Features
 // and Prices and rules, are cut to their matching rows; any other panel shows whole, so its choices keep their context.
 // "How this works" is closed, so its words count only when nothing else on the page matches.
-const showMatches = (boxes, words) => filterPanels(boxes, words, false) || filterPanels(boxes, words, true);
-function filterPanels(boxes, words, explanations) {
+// Then come other words for the same thing ("fee" finds "price"), and last a typo.
+function showMatches(boxes, words, typed) {
+  const same = means(typed), near = almost(typed);
+  for (
+    const has of [
+      (text) => words.every((w) => text.toLowerCase().includes(w)),
+      (text) => same(searchWords(text)),
+      (text) => near(searchWords(text)),
+    ]
+  ) {
+    const found = filterPanels(boxes, words, has, false) || filterPanels(boxes, words, has, true);
+    if (found || !words.length) return found;
+  }
+  return 0;
+}
+function filterPanels(boxes, words, has, explanations) {
   for (const box of boxes) {
     if ("unmatched" in box.dataset) showAgain(box);
     box.querySelectorAll("[data-unmatched]").forEach(showAgain);
   }
   if (!words.length) return 0;
-  const has = (text) => words.every((w) => text.toLowerCase().includes(w));
   const hide = (el) => {
     el.hidden = true;
     el.dataset.unmatched = "";
@@ -113,8 +127,10 @@ function showAgain(el) {
 }
 
 export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
+  /** What was typed in the smaller panels and isn't saved yet, by panel. @type {Record<string, any>} */
+  const typed = {};
   const { tiersPanel, plansPanel, codesAdminPanel } = createSetupPlans({ act, ask, modal, now });
-  const { agreementsAdminPanel, venuesPanel, coachesPanel } = createSetupClub({ act, modal, pname });
+  const { agreementsAdminPanel, venuesPanel, coachesPanel } = createSetupClub({ act, modal, pname, typed });
   let draft = null;
   let section = "Prices and booking";
   let query = "";
@@ -123,6 +139,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   function clearDraft() {
     draft = null;
     query = "";
+    Object.keys(typed).forEach((panel) => delete typed[panel]);
   }
 
   function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites, chatLink }) {
@@ -136,12 +153,12 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         drawCohortDays(settings, { act, radios }),
         blockedPanel(settings),
         safetyPanel(settings),
-        agreementsAdminPanel(agreements),
-        featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act)) : null,
+        agreementsAdminPanel(agreements, settings),
+        featureOn("self_service_pause", settings) ? later((m) => m.pauseLimits(settings, act, typed)) : null,
         later((m) => m.comebackPractice(settings, act)),
         featureOn("tiers", settings) ? tiersPanel(tiers) : null,
       ]],
-      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans), drawChat(chatLink, act)]],
+      ["Memberships", [plansPanel(allPlans), codesAdminPanel(codes, allPlans), drawChat(chatLink, act, typed)]],
       ["Pools and staff", [venuesPanel(venues), coachesPanel(profiles, staffInvites)]],
     ];
     // Hidden sections stay on the page, so switching between them keeps what an admin has typed.
@@ -174,7 +191,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         boxes[i].firstElementChild.hidden = !searching;
         buttons[i].setAttribute("aria-pressed", String(name === section));
       });
-      const found = showMatches(boxes, words);
+      const found = showMatches(boxes, words, query);
       if (!searching) sections.forEach(([name], i) => boxes[i].hidden = name !== section);
       tabs.hidden = searching;
       result.hidden = !searching;
@@ -225,7 +242,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         })
         : explain(
           "Stop new bookings and payments. Players keep their spots.",
-          "Use this for the switch from TeamUp, or if something goes wrong. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. They can still cancel and check in, and coaches can still add people. Refunds and emails still go out, and payments Stripe already took are still recorded. When you resume, players get back the time they lost on held spots.",
+          "Use this for the switch from TeamUp, or if something goes wrong. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. They can still cancel and check in, and the PDC and admins can still add people. Refunds and emails still go out, and payments Stripe already took are still recorded. When you resume, players get back the time they lost on held spots.",
         ),
       h(
         "label",
@@ -332,7 +349,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "Who sees names" }),
       explain(
         "Choose who can see players' names on rosters.",
-        "This covers practices, tournaments and club events. Coaches and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
+        "This covers practices, tournaments and club events. The PDC and admins always see names. Every player sees their own name, how many people are going, and their own place on a waitlist. After a practice ends, only staff can see who was on it. Practices they came to while the club used TeamUp count too.",
       ),
       radios("roster_names", "Who sees names", choices, choice, (value) => {
         choice = value;
@@ -360,7 +377,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "What new accounts can book" }),
       explain(
         "Limit what new accounts can book until an admin clears them.",
-        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. A coach can still invite them to a practice or add them as a walk-in. Spots they booked before you set a limit stay booked.",
+        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. An admin can still invite them to a practice, and the PDC or an admin can add them as a walk-in. Spots they booked before you set a limit stay booked.",
       ),
       radios(
         "new_account_booking",
@@ -424,7 +441,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   }
   // The report form, the financial aid address and the drop-in limit: what the Safety and money switches use.
   function safetyPanel(settings) {
-    const v = {
+    const v = typed.safety ?? {
       url: settings.incident_report_url || "",
       email: settings.financial_aid_email || "",
       limit: String(settings.new_player_dropins ?? 3),
@@ -440,6 +457,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           value: v[key],
           oninput: (e) => {
             v[key] = e.target.value;
+            typed.safety = v;
           },
           ...attrs,
         }),
@@ -471,7 +489,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       inp("Someone is a new player if their first practice is on or after", "from", "s_new_from", { type: "date" }),
       explain(
         "This limit works only when New-player drop-in limit is turned on under Features.",
-        "A new player is someone with no TeamUp account, or whose first practice was on or after the day above. An admin can change that for one player on the Members page. Staff and anyone who has had a membership have no limit. Upcoming bookings and waitlists count toward the limit. Canceled bookings, Olympic Club, bootcamps and events don't. A coach can invite a new player to a practice past the limit, or add them as a walk-in.",
+        "A new player is someone with no TeamUp account, or whose first practice was on or after the day above. An admin can change that for one player on the Members page. Staff and anyone who has had a membership have no limit. Upcoming bookings and waitlists count toward the limit. Canceled bookings, Olympic Club, bootcamps and events don't. An admin can invite a new player to a practice past the limit, and the PDC or an admin can add them as a walk-in.",
       ),
       h(
         "div",
@@ -480,7 +498,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
           class: "btn",
           text: "Save safety settings",
           onclick: () =>
-            act(() => {
+            act(async () => {
               const url = v.url.trim(), email = v.email.trim(), limit = Math.round(+v.limit);
               if (url && !/^https:\/\/\S+$/i.test(url)) {
                 throw fieldError("Use a link that starts with https://.", "s_incident_url");
@@ -490,7 +508,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
               }
               if (!(limit >= 1 && limit <= 50)) throw fieldError("Enter a limit from 1 to 50.", "s_dropins");
               if (!v.from) throw fieldError("Choose a day.", "s_new_from");
-              return q(
+              await q(
                 sb.from("settings").update({
                   incident_report_url: url || null,
                   financial_aid_email: email || null,
@@ -498,6 +516,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
                   new_player_from: v.from,
                 }).eq("id", 1),
               );
+              delete typed.safety;
             }, "Saved."),
         }),
       ),

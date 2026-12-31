@@ -4,13 +4,20 @@ import { showProblem } from "./problems.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h, ms, requiredAgreement, shortDate } from "./view-helpers.js?v=__BUILD__";
 
-const AGREEMENT_KINDS = [["code_of_conduct", "Code of conduct"], ["privacy", "Privacy policy"], [
-  "usa_water_polo",
-  "USA Water Polo membership",
-], ["team_culture_pledge", "Team culture pledge"]];
+const AGREEMENT_KINDS = [
+  ["code_of_conduct", "Code of conduct"],
+  ["privacy", "Privacy policy"],
+  [
+    "usa_water_polo",
+    "USA Water Polo membership",
+  ],
+  ["payment", "Payment agreement"],
+  ["team_culture_pledge", "Team culture pledge"],
+];
 
-export function createSetupClub({ act, modal, pname }) {
-  function agreementsAdminPanel(agreements) {
+export function createSetupClub({ act, modal, pname, typed }) {
+  function agreementsAdminPanel(agreements, settings) {
+    let payFrom = typed.payFrom ?? settings.payment_agreement_all_from ?? "";
     const form = (kind, a, fix) => {
       const usaw = kind === "usa_water_polo";
       const statements = (a && a.statements) || [], trial = (a && a.trial_statements) || [];
@@ -141,20 +148,21 @@ export function createSetupClub({ act, modal, pname }) {
           h("button", {
             class: "btn primary",
             text: fix ? "Save" : "Publish",
+            // It closes once saved, so a refused save keeps the text.
             onclick: () => {
-              close();
               act(
-                () => (fix
-                  ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
-                  : rpc("coach_publish_agreement", {
-                    p_kind: kind,
-                    p_title: v.title,
-                    p_body: v.body,
-                    p_url: v.url,
-                    p_statements: lines(v.statements),
-                    p_trial_statements: usaw ? lines(v.trial) : [],
-                    p_ask_again: v.askAgain,
-                  })),
+                () =>
+                  (fix
+                    ? rpc("coach_edit_agreement", { p_agreement: a.id, p_title: v.title, p_body: v.body, p_url: v.url })
+                    : rpc("coach_publish_agreement", {
+                      p_kind: kind,
+                      p_title: v.title,
+                      p_body: v.body,
+                      p_url: v.url,
+                      p_statements: lines(v.statements),
+                      p_trial_statements: usaw ? lines(v.trial) : [],
+                      p_ask_again: v.askAgain,
+                    })).then(close),
                 fix
                   ? "Saved."
                   : !requiredAgreement({ kind })
@@ -203,7 +211,8 @@ export function createSetupClub({ act, modal, pname }) {
             h(
               "span",
               { class: "row" },
-              a
+              // The database keeps the payment agreement's words as players agreed to them: only a new version changes them.
+              a && kind !== "payment"
                 ? h("button", {
                   class: "btn sm",
                   text: "Fix text",
@@ -221,12 +230,42 @@ export function createSetupClub({ act, modal, pname }) {
           );
         }),
       ),
+      h(
+        "label",
+        { class: "f" },
+        "Current players must accept the payment agreement from (blank = they can choose)",
+        h("input", {
+          id: "s_pay_from",
+          type: "date",
+          value: payFrom,
+          oninput: (e) => {
+            payFrom = typed.payFrom = e.target.value;
+          },
+        }),
+      ),
+      explain(
+        "New players must always accept it before they book again.",
+        "Current players are people who had an account before the payment agreement, or who came over from TeamUp. If someone from TeamUp is asked to accept it, open their page in Members and set them as not a new player.",
+      ),
+      h(
+        "div",
+        { class: "row end" },
+        h("button", {
+          class: "btn",
+          text: "Save payment agreement day",
+          onclick: () =>
+            act(async () => {
+              await q(sb.from("settings").update({ payment_agreement_all_from: payFrom || null }).eq("id", 1));
+              delete typed.payFrom;
+            }, "Saved."),
+        }),
+      ),
     );
   }
   function coachesPanel(profiles, waiting) {
     const staff = Object.values(profiles).filter((p) => p.role === "admin" || p.role === "coach")
       .sort((a, b) => (a.role === b.role ? pname(a.id).localeCompare(pname(b.id)) : a.role === "admin" ? -1 : 1));
-    const level = (r) => (r === "admin" ? "Admin" : "Coach");
+    const level = (r) => (r === "admin" ? "Admin" : "PDC");
     // Staff added by email before they have an account: the database applies the level once they confirm that email.
     const addStaff = () => {
       const v = { email: "", role: "coach" };
@@ -260,7 +299,7 @@ export function createSetupClub({ act, modal, pname }) {
                 v.role = e.target.value;
               },
             },
-            h("option", { value: "coach", text: "Coach: rosters, check-in and attendance", selected: true }),
+            h("option", { value: "coach", text: "PDC: rosters, check-in and attendance", selected: true }),
             h("option", { value: "admin", text: "Admin: everything, including payments and settings" }),
           ),
         ),
@@ -283,7 +322,7 @@ export function createSetupClub({ act, modal, pname }) {
                 (r) =>
                   r === "applied"
                     ? "Done. They see their tools after a refresh and two-step sign-in."
-                    : "Added. " + email + " becomes " + (v.role === "admin" ? "an admin" : "a coach") +
+                    : "Added. " + email + " gets " + (v.role === "admin" ? "admin" : "PDC") + " access" +
                       " after signing up and confirming that email.",
               );
             },
@@ -294,7 +333,7 @@ export function createSetupClub({ act, modal, pname }) {
     return h(
       "section",
       { class: "panel" },
-      h("h2", { text: "Coaches" }),
+      h("h2", { text: "Who has access" }),
       staff.length
         ? h(
           "div",
@@ -338,8 +377,8 @@ export function createSetupClub({ act, modal, pname }) {
         )
         : null,
       explain(
-        "Admins can do everything. Coaches manage rosters and check-in.",
-        "Coaches see rosters with phone, emergency contact and medical notes. They can mark no-shows and see attendance, but they can't see payments or change practices. To change someone's access, open them on the Members page. You can add staff by email before they have an account.",
+        "Admins can do everything. The PDC manages rosters and check-in.",
+        "PDC access is for the Player Development Committee. They see rosters with phone, emergency contact and medical notes. They can check people in and see attendance, run tournaments and report a pool closure, but they can't see payments or change practices. To change someone's access, open them on the Members page. You can add staff by email before they have an account.",
       ),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Add staff by email", onclick: addStaff })),
     );
@@ -401,9 +440,8 @@ export function createSetupClub({ act, modal, pname }) {
             class: "btn primary",
             text: "Save",
             onclick: () => {
-              close();
               act(
-                () => q(ve ? sb.from("venues").update(v).eq("id", ve.id) : sb.from("venues").insert(v)),
+                () => q(ve ? sb.from("venues").update(v).eq("id", ve.id) : sb.from("venues").insert(v)).then(close),
                 "Pool saved.",
               );
             },

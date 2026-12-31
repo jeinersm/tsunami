@@ -208,6 +208,20 @@ const USAW2 = {
     USAW.statements[1],
   ],
 };
+// As migration 20270107010000 publishes it.
+const PAYMENT = {
+  id: "ag-pay1",
+  kind: "payment",
+  version: 1,
+  title: "Payment agreement",
+  body:
+    "If you come without signing up, someone from the club adds you to that practice or event. Tsunami can then charge your saved card for it.\n\nYou pay the usual price for that practice or event. If your membership or a credit covers it, your card isn't charged. You get an email receipt each time.\n\nTsunami charges the card on your membership, or else the last card you saved by paying in the app. If you don't have a saved card, we'll email you a link to pay.\n\nYou can take this back on your Account page at any time. If the club requires you to agree, you'd need to agree again before you book another practice.",
+  url: null,
+  published_at: "2026-12-31T00:00:00Z",
+  statements: [
+    "I'll sign up and pay for every practice and event I come to. If I come without signing up, Tsunami can charge what I owe to my saved card.",
+  ],
+};
 function fixtures(over = {}) {
   const base = {
     session: { access_token: "t", user: { id: ME, email: "me@example.test" } },
@@ -258,6 +272,7 @@ function fixtures(over = {}) {
         usaw_choice: null,
         cap_numbers: null,
         cap_numbers_added: null,
+        avatar: null,
         drag_name: null,
         pronouns_shown: false,
         abc_cert_expires: null,
@@ -401,4 +416,18 @@ function fixtures(over = {}) {
   };
 }
 
-module.exports = { DETAILS, fixtures, HOUR, ME, OTHER, pacificIso, PACK_QUOTE, plans, practice, signup, USAW, USAW2 };
+module.exports = {
+  DETAILS,
+  fixtures,
+  HOUR,
+  ME,
+  OTHER,
+  pacificIso,
+  PACK_QUOTE,
+  PAYMENT,
+  plans,
+  practice,
+  signup,
+  USAW,
+  USAW2,
+};

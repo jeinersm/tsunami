@@ -36,7 +36,7 @@ function sections(months) {
   const any = (key) => months.some((m) => m.money?.[key]);
   /** @type {[string, (m: any) => string][]} */
   const elsewhere = [];
-  if (any("coach_cents")) elsewhere.push(["Paid to a coach", cash((x) => x.coach_cents)]);
+  if (any("coach_cents")) elsewhere.push(["Paid directly", cash((x) => x.coach_cents)]);
   if (any("outside_cents")) elsewhere.push(["Paid outside the app", cash((x) => x.outside_cents)]);
   return [
     ["Attendance", [

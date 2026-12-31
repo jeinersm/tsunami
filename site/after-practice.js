@@ -18,7 +18,10 @@ function form(p, plan, act) {
   });
   const close = modal([
     h("h3", { text: "After practice" }),
-    h("p", { class: "muted", text: "Coaches and players with a spot see this." }),
+    h("p", {
+      class: "muted",
+      text: "Players with a spot, the Player Development Committee (PDC) and app admins see this.",
+    }),
     h("label", { class: "f" }, "Where", place),
     h("label", { class: "f" }, "Details (optional)", details),
     h(
@@ -49,7 +52,6 @@ function form(p, plan, act) {
         text: plan ? "Save" : "Suggest",
         onclick: () => {
           if (!place.value.trim()) return place.focus();
-          close();
           act(
             () =>
               rpc("save_after_practice", {
@@ -57,7 +59,7 @@ function form(p, plan, act) {
                 p_plan: plan?.id || null,
                 p_place: place.value,
                 p_details: details.value,
-              }),
+              }).then(close),
             plan ? "Place saved." : "Place added. You're in.",
           );
         },

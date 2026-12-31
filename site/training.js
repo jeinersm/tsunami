@@ -2,6 +2,7 @@
 // Training hub (Wave 2 PR 4): single entry point for Plays, Skills, Swim sets, and New player guide.
 // Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
 import { checkToday, styled, todayCard } from "./today-card.js?v=__BUILD__";
+import { sectionTitle } from "./app-state.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 export { checkToday, styled };
 
@@ -12,6 +13,11 @@ const CARDS = [
     desc: "Step-through play diagrams and position quizzes (opens after your first practice).",
   },
   {
+    href: "#past-plans",
+    title: "Past practice plans",
+    desc: "Search what we worked on at earlier practices (opens after your first practice).",
+  },
+  {
     href: "#skills",
     title: "Skills checklist",
     desc: "Track Recreational Fundamentals, Intermediate, Competitive, and Goalie skills.",
@@ -19,12 +25,13 @@ const CARDS = [
   {
     href: "#sets",
     title: "Swim sets & dryland",
-    desc: "Pool sets, swims to do alone, dryland circuits, drills, scrimmage rules, and a deck timer.",
+    desc: "Pool sets, swims to do alone, workouts out of the water, drills, scrimmage rules, and a deck timer.",
   },
   {
     href: "#at-home",
     title: "Train at home",
-    desc: "A 12-week program, timed classes and a ski series, all drawn out.",
+    desc:
+      "Home workouts with drawings, for bands, dumbbells or just your body: a 12-week program, classes and a ski series.",
   },
   {
     href: "#new-player",
@@ -41,8 +48,8 @@ const CARDS = [
 export function trainingView(events) {
   return [
     h("a", { href: "#practices", class: "link", text: "← Practices" }),
-    h("h2", { class: "page-title", text: "Training" }),
-    h("p", { class: "sub", text: "Plays, skills, swim sets, and club news." }),
+    sectionTitle("Training", "training"),
+    h("p", { class: "sub", text: "Plays, skills, swim sets, home workouts, and club news." }),
     todayCard(),
     h(
       "nav",

@@ -65,10 +65,10 @@ select pg_temp.as_user(:'A1');
 select pg_temp.chk('010: the player sees what they owe',
   (public.my_owed() -> 0 ->> 'amount')::int = 1500 and jsonb_array_length(public.my_owed()) = 1);
 reset role;
-select pg_temp.chk('010: no saved-card charge until the player allows it',
+select pg_temp.chk('010: no saved-card charge until the player agrees to it',
   (public.owed_charge(:'s1', :'COACH') ->> 'problem') like 'They have not allowed%' and not public.saves_card(:'A1'));
 select pg_temp.as_user(:'A1');
-select public.set_card_charge_ok(true);
+select public.accept_agreement((select id from public.current_agreements where kind = 'payment'), array[1]);
 reset role;
 select pg_temp.chk('...allowed, but no card on file yet', (public.owed_charge(:'s1',
   :'COACH') ->> 'problem') like 'They have no saved card%'
@@ -93,7 +93,7 @@ select pg_temp.as_user(:'A1');
 select pg_temp.chk('...and nothing is owed any more', public.my_owed() = '[]'::jsonb);
 select public.set_card_charge_ok(false);
 reset role;
-select pg_temp.chk('010: the player can turn coach charges off again', not public.saves_card(:'A1'));
+select pg_temp.chk('010: the player can take back the payment agreement', not public.saves_card(:'A1'));
 
 select pg_temp.as_user(:'COACH');
 select (public.coach_add_player(:'AP', :'A5', 'field') ->> 'signup_id') as s5 \gset

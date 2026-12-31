@@ -37,11 +37,14 @@ async function loadClips(force = false) {
   return request;
 }
 
+// The links being added, kept while the page redraws around a save, refused or not.
+let forms = {};
+addEventListener("hashchange", () => {
+  forms = {};
+});
 export function videoClipsBlock({ kind, targetId, act }) {
   const host = h("div", { class: "video-clips", hidden: true });
-  let adding = false;
-  let titleText = "";
-  let urlText = "";
+  const form = forms[kind + ":" + targetId] ||= { adding: false, title: "", url: "" };
 
   const revision = sessionRevision;
   const draw = (rows) => {
@@ -89,7 +92,7 @@ export function videoClipsBlock({ kind, targetId, act }) {
       )
       : null;
 
-    const addForm = coach && adding
+    const addForm = coach && form.adding
       ? h(
         "form",
         {
@@ -100,12 +103,12 @@ export function videoClipsBlock({ kind, targetId, act }) {
               await rpc("coach_save_video_clip", {
                 p_kind: kind,
                 p_target: String(targetId),
-                p_title: titleText,
-                p_url: urlText,
+                p_title: form.title,
+                p_url: form.url,
               });
-              adding = false;
-              titleText = "";
-              urlText = "";
+              form.adding = false;
+              form.title = "";
+              form.url = "";
               const fresh = await loadClips(true);
               draw(fresh);
             }, () => "Video clip added.");
@@ -117,8 +120,8 @@ export function videoClipsBlock({ kind, targetId, act }) {
           required: true,
           "aria-label": "Clip title",
           placeholder: "Clip title (e.g. 6-on-5 walk-through)",
-          value: titleText,
-          oninput: (e) => (titleText = e.target.value),
+          value: form.title,
+          oninput: (e) => (form.title = e.target.value),
         }),
         h("input", {
           type: "url",
@@ -126,8 +129,8 @@ export function videoClipsBlock({ kind, targetId, act }) {
           required: true,
           "aria-label": "Clip URL",
           placeholder: "https://youtu.be/...",
-          value: urlText,
-          oninput: (e) => (urlText = e.target.value),
+          value: form.url,
+          oninput: (e) => (form.url = e.target.value),
         }),
         h("button", { class: "btn sm primary", type: "submit", text: "Save clip" }),
         h("button", {
@@ -135,20 +138,20 @@ export function videoClipsBlock({ kind, targetId, act }) {
           type: "button",
           text: "Cancel",
           onclick: () => {
-            adding = false;
+            form.adding = false;
             draw(cache || []);
           },
         }),
       )
       : null;
 
-    const addBtn = coach && !adding
+    const addBtn = coach && !form.adding
       ? h("button", {
         class: "btn sm ghost",
         type: "button",
         text: "+ Add video link",
         onclick: () => {
-          adding = true;
+          form.adding = true;
           draw(cache || []);
         },
       })
@@ -157,6 +160,8 @@ export function videoClipsBlock({ kind, targetId, act }) {
     fill(host, list, addBtn, addForm);
   };
 
-  loadClips().then(draw);
+  // Drawn at once if they're already read, so a redraw doesn't leave a gap that moves the page.
+  if (cache && cacheRevision === sessionRevision) draw(cache);
+  else loadClips().then(draw);
   return host;
 }

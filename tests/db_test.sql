@@ -211,4 +211,26 @@ rollback;
 -- ---- News players ask for (20270106236000) ----
 \ir db/club_news.sql
 
+-- ---- The payment agreement (20270107010000) ----
+\ir db/payment_agreement.sql
+
+-- ---- Meet the board (20270107030000) ----
+\ir db/meet_the_board.sql
+\ir db/player_pictures.sql
+\ir db/board_invites.sql
+
+-- ---- Past practice plans (20270107040000) ----
+\ir db/past_practice_plans.sql
+
+-- ---- Past team news (20270107060000) ----
+\ir db/past_team_news.sql
+
+-- ---- Searches for a player that forgive a typo (20270107070000) ----
+\ir db/forgiving_name_search.sql
+-- ---- Who can read memberships, account credit and emails ----
+\ir db/private_money_and_email.sql
+
+-- ---- Fixes from the seventh bug hunt (20270107090000) ----
+\ir db/seventh_bug_hunt.sql
+
 \echo ALL DB TESTS PASSED

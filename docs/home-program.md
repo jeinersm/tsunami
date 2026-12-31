@@ -10,8 +10,30 @@ together, for the coach who reviews it and for anyone who changes it.
   number of sets goes up within a block and drops in weeks 4, 8 and 12.
 - Every exercise has an easier, a standard and a harder version, like the drill bank. Nothing is set by gender, age or
   weight, and the four tests compare a person only with themselves.
-- Goalies get corner reaches and wall blocks where field players fake and pass. Someone with no band or ball gets
-  exercises without one.
+- Goalies get corner reaches and wall blocks where field players fake and pass. Someone with no ball gets sessions
+  without the ball work.
+
+## Bands, body weight and dumbbells
+
+People pick what they have, on the Program tab or on any session, class or exercise list, and it stays that way until they
+change it. Each version trains the same muscles in the same order, with the same sets and reps, so the 12 weeks and the
+classes don't change.
+
+- **Bands** is the usual version and what someone gets until they pick. `site/home-exercises.js` has it.
+- **Body weight** needs a floor, a wall, a doorway and a chair. **Dumbbells** needs one, or two for a few exercises.
+  `site/home-gear.js` has only what these two change. A change with a name is another exercise and has its own drawing. The
+  others change a few words, such as the harder version of a wall sit.
+- In a class, warm-ups, cool-downs and Après never use a weight. Push-ups and glute bridges stay the same in classes,
+  because people count their push-ups and there's little time between exercises. No version jumps with a weight.
+- The log says which version it was, and "Last time" in a workout only shows sets done with the same equipment.
+- `tests/site/home-training.cjs` fails if a version asks for something its people don't have.
+
+Read as search summaries in December 2026: a review of eight studies found bands build strength about as well as machines
+and weights (Lopes and others, SAGE Open Medicine 2019). In a study of seven exercises, turning a light weight up while
+lying on the side worked the muscles that slow a throw the most (Reinold and others, 2004, PubMed 15296366). Bands that
+snap or slip cause eye injuries (University of Utah Health), so "Before you start" says to check the band and keep your
+face out of its way. Which exercise replaces which is judgment. The coach or physical therapist who
+reads the program should read all three versions.
 
 ## Why these exercises
 
@@ -49,8 +71,9 @@ floor work, colored light, one screen for a group), not any studio's workouts or
   best. With friends there's no count, because everyone ends on a different exercise.
 - Music plays in someone's own Spotify or Apple Music. Each class has a playlist for both in `site/home-music.js`, and the
   class adds only beeps, so nothing talks over a song or stops it. Playing Spotify inside the app was ruled out in December
-  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. Until
-  the team has its own playlists, the links open public ones made by other people, which can change or disappear.
+  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. The six
+  playlists are Tsunami's own, the same in both apps, and sit in the app owner's accounts. Leave out everything after the
+  question mark in an Apple Music address, because it invites people to edit the playlist.
 - Today's class comes from the ski plan when there is one. Otherwise it's a different hard class each day, or an easy one
   the day after a hard session.
 - With friends, each person starts at a different station and everyone moves one on. The warm-up and cool-down are done
@@ -81,6 +104,9 @@ today, the ski trip or their ski plan, an easier class the day after something h
 weeks in the last 21 days, this week's ski class, and then today's class. Someone who has logged nothing gets Tea Dance,
 which has no jumping. The order is judgment too.
 
+The card on Training starts with "Train at home:", because people there haven't opened Train at home yet and a name like
+Bunny Slope doesn't say what it is (a tester's feedback, December 30, 2026). The Classes tab leaves that out.
+
 Links open one thing: `#at-home/classes`, `#at-home/bunny` (a class) or `#at-home/2-b` (week 2, second session).
 
 After week 12 someone can start again. Sessions they did before keep counting for badges, and the new ones carry a round
@@ -88,11 +114,11 @@ number in the log.
 
 ## Changing it
 
-- Exercises, weeks and tests are in `site/home-exercises.js`. The drawings are in `site/exercise-art.js`: a pose says
+- Exercises, weeks and tests are in `site/home-exercises.js`, and the other two versions in `site/home-gear.js`. The drawings are in `site/exercise-art.js`: a pose says
   where the hips, chest, hands and feet are, and the code works out the knees and elbows.
 - `site/home-focus.js` says which exercises go with each skill on the checklist, for the two that match the month's focus.
   Claude chose them, so a coach should read the list. `tests/site/coach-reads.cjs` fails if a new skill isn't in it.
-- Changing an exercise, a class or the weeks takes away "Read by a Tsunami coach" until a coach reads it again.
+- Changing an exercise, a class or the weeks takes away "Checked by Tsunami" until someone checks it again.
 - `tests/site/home-training.cjs` fails if an exercise has no drawing, isn't used, or needs a clock it doesn't have.
 - The log, badges and jokes are in `site/home-log.js`. It is saved in the browser under `tsunami.home_program`.
   Signing out puts it away under that person's id, because it has no other copy, and signing in again brings it back.

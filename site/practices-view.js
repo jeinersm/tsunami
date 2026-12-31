@@ -2,6 +2,7 @@
 // The player's schedule: the list of practices, club alerts, booking again, the season note, the install button, and the
 // return from Stripe Checkout. The cards are in practice-card.js, and what a tap does is in booking.js.
 import {
+  APP_NAME,
   ask,
   build,
   cfg,
@@ -20,6 +21,7 @@ import {
   problemOf,
   roleName,
   S,
+  sectionName,
   sessionRevision,
   toast,
 } from "./app-state.js?v=__BUILD__";
@@ -284,7 +286,7 @@ function movedNotice() {
     { class: "banner info", "data-k": "moved" },
     h("span", {
       text: "Tsunami has a new address: " + new URL(cfg.siteUrl).host +
-        ". Open it in your browser, sign in and install it from there, then delete this app. If you use phone alerts, turn them on again in the new one.",
+        ". Open it in your browser, sign in and install it from there, then delete this app. If you use notifications, turn them on again in the new one.",
     }),
     h("button", {
       class: "btn sm",
@@ -300,7 +302,7 @@ export function installButton() {
   return h("button", {
     type: "button",
     class: "btn",
-    text: "Install Tsunami",
+    text: "Install " + APP_NAME,
     onclick: async () => {
       if (installPrompt) {
         const prompt = installPrompt;
@@ -375,10 +377,10 @@ export function practicesView() {
       { class: "banner" },
       h("span", {
         text: S.aalNext === "aal2"
-          ? "Enter your two-step code to open coach tools. Do it within 15 minutes of signing in, or you will be signed out. "
-          : "Coach tools are locked until you finish two-step sign-in. ",
+          ? "Enter your two-step code to open Club tools. Do it within 15 minutes of signing in, or you will be signed out. "
+          : "Club tools are locked until you finish two-step sign-in. ",
       }),
-      h("a", { href: "#coach", text: "Open coach tools" }),
+      h("a", { href: "#coach", text: "Open Club tools" }),
     )
     : null;
   const tabs = h(
@@ -417,6 +419,7 @@ export function practicesView() {
     ...(S.news?.() || []),
     ...(S.lifecycle?.view() || []),
     needsYou(),
+    S.intro?.(S.boardFaces) || null,
     rebookRow(),
     seasonRow(),
     S.superlatives?.() || null,
@@ -428,13 +431,17 @@ export function practicesView() {
   const lost = S.tab === "mine" && !isStaff() ? up.filter((p) => p.cancelled) : [];
   const list = S.tab === "all" ? up : up.filter((p) => mineOf(p) && !lost.includes(p));
   const row = (p) => p.cancelled && !isStaff() ? canceledRow(p) : notOpenYet(p) ? laterRow(p) : card(p);
-  out.push(h("div", { class: "eyebrow", text: S.tab === "all" ? "Upcoming" : "You're signed up for" }));
+  out.push(
+    S.tab === "all"
+      ? h("div", { class: "eyebrow lane" }, "Upcoming practices ", sectionName("practices"))
+      : h("div", { class: "eyebrow", text: "You're signed up for" }),
+  );
   if (list.length) out.push(...list.map(row));
   else {out.push(h(
       "div",
       { class: "empty" },
       S.tab === "all"
-        ? (isAdmin() ? "No practices yet. Add one in Coach tools." : "Nothing on the schedule. Go touch up your roots.")
+        ? (isAdmin() ? "No practices yet. Add one in Club tools." : "Nothing on the schedule. Go touch up your roots.")
         : "Your dance card is empty. Pick a practice under All.",
     ));}
   if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));

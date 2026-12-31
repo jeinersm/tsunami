@@ -33,7 +33,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
         : t.auto === "member"
         ? "automatic with a membership"
         : "",
-    ].filter(Boolean).join(" · ") || "Set by a coach";
+    ].filter(Boolean).join(" · ") || "Set by an admin";
   }
   function tiersPanel(tiers) {
     const edit = (t) => {
@@ -67,7 +67,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
       const close = modal([
         h("h3", { text: t ? "Edit tier" : "Add tier" }),
         inp("Name", "name"),
-        inp("What it is for (coaches see this)", "note"),
+        inp("What it is for (admins see this)", "note"),
         h(
           "label",
           { class: "check" },
@@ -90,8 +90,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
           ? h("p", {
             class: "muted",
             text: t.auto === "member"
-              ? "Everyone with a paid membership is on this tier unless a coach sets another. Their included practices come from their membership."
-              : "Everyone without a membership is on this tier unless a coach sets another.",
+              ? "Everyone with a paid membership is on this tier unless an admin sets another. Their included practices come from their membership."
+              : "Everyone without a membership is on this tier unless an admin sets another.",
           })
           : null,
         h(
@@ -132,9 +132,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
                 showProblem("Give the tier a name.", "Name");
                 return;
               }
-              close();
               act(
-                () => q(t ? sb.from("tiers").update(row).eq("id", t.id) : sb.from("tiers").insert(row)),
+                () => q(t ? sb.from("tiers").update(row).eq("id", t.id) : sb.from("tiers").insert(row)).then(close),
                 "Tier saved.",
               );
             },
@@ -268,9 +267,8 @@ export function createSetupPlans({ act, ask, modal, now }) {
                 showProblem("Add how many days it lasts.", "Lasts (days)");
                 return;
               }
-              close();
               act(
-                () => q(pl ? sb.from("plans").update(row).eq("id", pl.id) : sb.from("plans").insert(row)),
+                () => q(pl ? sb.from("plans").update(row).eq("id", pl.id) : sb.from("plans").insert(row)).then(close),
                 "Membership saved.",
               );
             },
@@ -296,7 +294,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
                   {},
                   h("b", { text: pl.name + " · free" }),
                   h("small", {
-                    text: "Given by a coach on the Members page · " + planCovers(pl) +
+                    text: "Given by an admin on the Members page · " + planCovers(pl) +
                       ", Olympic Club and bootcamps · not for sale",
                   }),
                 ),
@@ -470,7 +468,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
           )
         ),
       ),
-      inp("Note for coaches (who it is for)", "note", { id: "cd_note" }),
+      inp("Note for admins (who it is for)", "note", { id: "cd_note" }),
       grantReasonField(v.reason, (x) => {
         v.reason = x;
       }, "cd_reason"),
@@ -495,7 +493,6 @@ export function createSetupPlans({ act, ask, modal, now }) {
           class: "btn primary",
           text: "Save code",
           onclick: () => {
-            close();
             act(async () => {
               await rpc("coach_save_discount_code", {
                 p_id: c ? c.id : null,
@@ -510,6 +507,7 @@ export function createSetupPlans({ act, ask, modal, now }) {
                 p_note: v.note,
                 p_grant_reason: v.reason,
               });
+              close();
               // Memberships bought with a code that has now ended must stop renewing; Stripe is told here.
               return (await fn("discount-sync", {})) || {};
             }, (r) =>

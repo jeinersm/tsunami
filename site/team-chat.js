@@ -48,8 +48,8 @@ export function offerChat(link) {
   return true;
 }
 
-export function chatSetupPanel(saved, act) {
-  let url = saved || "";
+export function chatSetupPanel(saved, act, typed) {
+  let url = typed.chat ?? saved ?? "";
   return h(
     "section",
     { class: "panel", id: "team-chat-setup" },
@@ -65,7 +65,7 @@ export function chatSetupPanel(saved, act) {
         value: url,
         placeholder: "https://chat.whatsapp.com/…",
         oninput: (e) => {
-          url = e.target.value;
+          url = typed.chat = e.target.value;
         },
       }),
     ),
@@ -81,12 +81,13 @@ export function chatSetupPanel(saved, act) {
         class: "btn",
         text: "Save WhatsApp link",
         onclick: () =>
-          act(() => {
+          act(async () => {
             const link = url.trim();
             if (link && !INVITE.test(link)) {
               throw fieldError("Use a link that starts with https://chat.whatsapp.com/.", "s_chat_url");
             }
-            return rpc("coach_set_team_chat_link", { p_url: link });
+            await rpc("coach_set_team_chat_link", { p_url: link });
+            delete typed.chat;
           }, "Saved."),
       }),
     ),

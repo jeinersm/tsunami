@@ -1,5 +1,5 @@
 // @ts-check
-// Members directory and detail actions for Coach tools. Member rules remain in the database.
+// Members directory and detail actions for Club tools. Member rules remain in the database.
 import { creditEntries, historyInto } from "./history-view.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -24,6 +24,7 @@ import {
 // Draws a part of another file once it has loaded; once loaded, draws right away so redraws don't shift the page.
 const parts = {
   lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
+  "my-picture": () => import("./my-picture.js?v=__BUILD__"),
   "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
 };
 const loaded = {};
@@ -37,11 +38,33 @@ export function later(draw, part = "lifecycle") {
   return box;
 }
 
+// People in a list, by what someone typed. When nobody matches, the ones whose names are spelled almost like it, with
+// a line that says so, because opening the wrong person is worse than finding nobody. An email, phone or number that
+// matches nobody finds nobody. The code for that loads the first time it is needed, then the list draws again.
+/** @type {typeof import("./search-words.js") | null} */
+let speller = null;
+/** @template T @param {T[]} list @param {string} typed @param {(x: T) => boolean} matches
+ * @param {(x: T) => string} name @param {() => void} again @returns {{ found: T[], note: HTMLElement | null }} */
+export function findPeople(list, typed, matches, name, again) {
+  const found = list.filter(matches);
+  if (found.length || !list.length || !typed.trim() || /[@\d]/.test(typed)) return { found, note: null };
+  if (speller) {
+    const near = speller.almost(typed), words = speller.searchWords;
+    const similar = list.filter((x) => near(words(name(x) || "")));
+    return { found: similar, note: similar.length ? speller.similarNames() : null };
+  }
+  import("./search-words.js?v=__BUILD__").then((m) => {
+    speller = m;
+    again();
+  }).catch(() => {});
+  return { found, note: null };
+}
+
 // Why a discount code, Complimentary or credit was given, for the Treasurer report (grant_reason in the database).
 export const GRANT_REASONS = [
   ["scholarship", "Financial aid"],
   ["board_50", "Board member discount"],
-  ["coach", "Coach"],
+  ["coach", "PDC"],
   ["promo", "Promotion"],
   ["other", "Other"],
 ];
@@ -77,7 +100,7 @@ const memberStatus = (
 const SOURCE = {
   stripe: "pays through Stripe",
   once: "paid once",
-  coach: "given by a coach",
+  coach: "given by an admin",
   teamup: "carried over from TeamUp",
 };
 const CREDIT_KINDS = [["practice", "Practices"], ["bootcamp", "Bootcamps"], ["olympic_club", "Olympic Club"], [
@@ -161,7 +184,7 @@ export function createCoachMembers({
               m.role === "admin"
                 ? h("span", { class: "chip blue", text: "Admin" })
                 : m.role === "coach"
-                ? h("span", { class: "chip blue", text: "Coach" })
+                ? h("span", { class: "chip blue", text: "PDC" })
                 : null,
               !m.agreements_ok ? h("span", { class: "chip warn", text: "Pending" }) : null,
               h("small", {
@@ -179,14 +202,22 @@ export function createCoachMembers({
     const [, , matchesFilter] = filters.find(([key]) => key === filter) || filters[0];
     const matching = () => {
       const text = query.trim().toLowerCase();
-      return members?.filter((m) =>
-        matchesFilter(m) &&
-        (!text || [m.first_name, m.last_name, m.email, m.phone, m.usaw_number].some((x) =>
-          x && String(x).toLowerCase().includes(text)
-        ))
-      ) ?? null;
+      return findPeople(
+        members.filter(matchesFilter),
+        text,
+        (m) =>
+          !text ||
+          [m.first_name + " " + m.last_name, m.email, m.phone, m.usaw_number].some((x) =>
+            x && String(x).toLowerCase().includes(text)
+          ),
+        (m) => m.first_name + " " + m.last_name,
+        () => redrawList("memberlist", draw),
+      );
     };
-    const draw = () => memberRows(matching(), (m) => memberDetail(m, { days, now, tiers }));
+    const draw = () => {
+      const { found, note } = members ? matching() : { found: null, note: null };
+      return [note, memberRows(found, (m) => memberDetail(m, { days, now, tiers }))];
+    };
     return [
       h(
         "section",
@@ -240,7 +271,7 @@ export function createCoachMembers({
           h("button", {
             class: "btn sm",
             text: "Copy emails",
-            onclick: () => copyEmails((matching() || []).map((m) => m.email), "member_emails"),
+            onclick: () => copyEmails(members ? matching().found.map((m) => m.email) : [], "member_emails"),
           }),
         ),
         liveList("memberlist", draw),
@@ -310,7 +341,7 @@ export function createCoachMembers({
         h(
           "label",
           { class: "f" },
-          "Staff note (only coaches and admins see it)",
+          "Staff note (only the PDC and admins see it)",
           h("textarea", {
             id: "sn_note",
             rows: 2,
@@ -542,7 +573,7 @@ export function createCoachMembers({
         h(
           "label",
           { class: "f" },
-          "Reason, for coaches (optional)",
+          "Reason, for other admins (optional)",
           h("input", {
             id: "block_note",
             value: g.blockNote,
@@ -870,6 +901,7 @@ export function createCoachMembers({
         h("h3", { text: name }),
         h("button", { class: "btn sm ghost", text: "Close", onclick: () => close() }),
       ),
+      isAdmin() ? later((mod) => mod.memberPhoto(m, name, toast), "my-picture") : null,
       h(
         "div",
         { class: "row wrap" },
@@ -959,8 +991,7 @@ export function createCoachMembers({
             h("h4", { text: "Complimentary" }),
             h("p", {
               class: "muted",
-              text:
-                "Free practices, Olympic Club and bootcamps for someone on financial aid. Only coaches can give it.",
+              text: "Free practices, Olympic Club and bootcamps for someone on financial aid. Only admins can give it.",
             }),
             grantReasonField("", (x) => {
               g.compReason = x;
@@ -1220,7 +1251,7 @@ export function createCoachMembers({
                   },
                   h("option", {
                     value: "",
-                    text: "Automatic (now " + (m.tier_set ? "set by a coach" : m.tier_name) + ")",
+                    text: "Automatic (now " + (m.tier_set ? "set by an admin" : m.tier_name) + ")",
                     selected: !v.tier,
                   }),
                   tiers.map((t) => h("option", { value: t.id, text: t.name, selected: v.tier === t.id })),
@@ -1244,7 +1275,7 @@ export function createCoachMembers({
               ? h(
                 "label",
                 { class: "f" },
-                "Note for coaches",
+                "Note for other admins",
                 h("input", {
                   id: "t_note",
                   value: v.note,
@@ -1279,7 +1310,7 @@ export function createCoachMembers({
         ),
         row(
           "Staff access",
-          m.role === "admin" ? "Admin" : m.role === "coach" ? "Coach" : "Player, no staff access",
+          m.role === "admin" ? "Admin" : m.role === "coach" ? "PDC" : "Player, no staff access",
           [
             h(
               "label",
@@ -1300,9 +1331,9 @@ export function createCoachMembers({
                         "Make admin",
                       ],
                       coach: [
-                        "Make " + name + " a coach?",
-                        "Coaches see rosters with phone, emergency contact and medical notes, mark no-shows and see attendance. They can't see payments or change practices.",
-                        "Make coach",
+                        "Give " + name + " PDC access?",
+                        "This is for the Player Development Committee (PDC). They see rosters with phone, emergency contact and medical notes, check people in and see attendance. They can also run tournaments and report a pool closure. They can't see payments or change practices.",
+                        "Give access",
                       ],
                       player: [
                         "Remove staff access from " + name + "?",
@@ -1324,7 +1355,7 @@ export function createCoachMembers({
                     );
                   },
                 },
-                [["player", "Player"], ["coach", "Coach (attendance)"], ["admin", "Admin (everything)"]].map(([v, t]) =>
+                [["player", "Player"], ["coach", "PDC (attendance)"], ["admin", "Admin (everything)"]].map(([v, t]) =>
                   h("option", { value: v, text: t, selected: (m.role || "player") === v })
                 ),
               ),
@@ -1335,7 +1366,7 @@ export function createCoachMembers({
               h("a", {
                 href: "#coach/reports",
                 class: "btn sm ghost",
-                text: "What coaches changed for " + (m.first_name || "them"),
+                text: "What was changed for " + (m.first_name || "them"),
                 onclick: () => {
                   close();
                   openActivity(m.id, name);

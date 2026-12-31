@@ -33,6 +33,23 @@ if (/[?&]debug=1(&|$)/.test(location.search)) {
 export const cfg = window.TSUNAMI_CONFIG || {};
 export const $ = (s) => document.querySelector(s);
 
+// What the app and its sections are called, beside each section's plain name (sectionName). Change one here and it changes
+// on every screen. The app's name is also in index.html, offline.html and manifest.webmanifest, and a test compares them.
+export const APP_NAME = "The Pod";
+const SECTION_NAMES = {
+  practices: "Home Pool",
+  training: "The Swell",
+  tournaments: "High Tide",
+  team: "The Current", // team news and club events
+  club: "The Bridge", // Club tools
+};
+/** @param {keyof typeof SECTION_NAMES} section */
+export const sectionName = (section) => h("span", { class: "section-name", text: SECTION_NAMES[section] });
+// The top of a section's page: its plain name, its other name, and its drawing (styles.css, .section-top).
+/** @param {string} plain @param {keyof typeof SECTION_NAMES} section */
+export const sectionTitle = (plain, section) =>
+  h("h2", { class: "page-title section-top " + section }, plain + " ", sectionName(section));
+
 export const S = {
   session: null,
   me: null,
@@ -43,10 +60,14 @@ export const S = {
   mine: {},
   myHistory: [],
   allNeeds: false, // every row of the "needs you" area, not only the first few
-  justIn: null, // the signup just confirmed, for its "You're in!" (practice-card.js); gone on leaving the page
+  justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
+  pastPlans: null, // plans of practices that are over (past-plans.js)
+  pastNews: null, // announcements whose last day is over (past-news.js)
+  pastPlanId: null, // the one that is open
+  skillId: null, // the skill a link asked for (skills.js)
   seasonYear: null,
   playId: null, // the play that is open on the Plays page
   play: null,
@@ -60,6 +81,7 @@ export const S = {
   refundIssues: [],
   profiles: {},
   nextClubEvent: null,
+  intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
   splish: null, // the club event with "Splish" in its name
   seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)
@@ -82,6 +104,7 @@ export const S = {
   err: null,
   confirming: null,
   teamupLinked: null,
+  paymentRequired: false,
   practicePayments: [],
   refundCredits: {}, // card refunds the club gave as account credit instead, by signup
   managedPractices: [],
@@ -98,7 +121,7 @@ export const S = {
   rep: null,
   problems: [],
 };
-// Feature switches (Coach tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
+// Feature switches (Club tools, Setup, Features): settings.features holds the ones an admin has changed, and these are
 // how the rest start. The same list as feature_defaults() in the database, which refuses changes to a feature that is off.
 export const FEATURE_DEFAULTS = Object.freeze({
   tiers: false,
@@ -123,8 +146,12 @@ export const FEATURE_DEFAULTS = Object.freeze({
   superlatives: false,
   award_jar: false,
   after_practice: false,
+  board_page: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
+// "contact the board", linked to the form that reaches it when the form is on.
+export const contactBoard = () =>
+  featureOn("member_feedback") ? h("a", { href: "#feedback", text: "contact the board" }) : "contact the board";
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
@@ -233,7 +260,9 @@ export const tierName = (id) => {
   const t = S.tiers.find((x) => x.id === id);
   return t ? t.name : "?";
 };
-export const missingAgreements = () => S.agreements.filter((a) => requiredAgreement(a) && !S.accepted[a.id]);
+// New players must accept the payment agreement; for current players the database says whether it's still a choice.
+export const mustAgree = (a) => requiredAgreement(a) && (a.kind !== "payment" || S.paymentRequired);
+export const missingAgreements = () => S.agreements.filter((a) => mustAgree(a) && !S.accepted[a.id]);
 // Keep in step with Supabase, Authentication, Sign In / Providers, Email, Minimum password length.
 export const MIN_PASSWORD = 10;
 // Why a new password can't be used, or null: length, a lowercase and an uppercase letter and a number, and not leaked
@@ -310,6 +339,7 @@ export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
   if (S.view === "plan") return "plan/" + S.planId;
+  if (S.view === "past-plans") return "past-plans/" + (S.pastPlanId || "");
   if (S.view === "season-plan") return "season-plan/" + (S.seasonYear || "");
   if (S.view === "plays") return "plays/" + (S.playId || "");
   return S.view;
@@ -485,7 +515,7 @@ export function reportProblem() {
         const about = window.TSUNAMI_ERRORS.about();
         const kept = await rpc("report_app_error", { p_kind: "note", p_message: text.value, p_place: "", ...about });
         close();
-        toast(kept ? "Thanks. The coaches can see it now." : "Too many reports today. Tell a coach instead.", !kept);
+        toast(kept ? "Thanks. App admins can see it now." : "Too many reports today. Try again tomorrow.", !kept);
       } catch (_) {
         send.disabled = false;
         showProblem("That didn't send. Check your connection and try again.");
@@ -498,7 +528,7 @@ export function reportProblem() {
     h("p", {
       class: "sub",
       text:
-        "The coaches also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
+        "App admins also get the screens you opened, the buttons you tapped, any errors and the kind of phone. They don't get your name, so add it if you'd like an answer. Don't include passwords, card numbers, or medical details.",
     }),
     h(
       "div",
@@ -512,6 +542,25 @@ export function reportProblem() {
 export const reportProblemButton = () =>
   h("button", { class: "linkish", text: "Report a problem", onclick: reportProblem });
 
+// Beside every mention of notifications: a tester took them for text messages, and "the app" for something to download.
+export const notificationHelpButton = () =>
+  h(
+    "div",
+    { class: "row" },
+    h("button", {
+      type: "button",
+      class: "linkish",
+      text: "How notifications work",
+      onclick: async () => {
+        try {
+          (await import("./notification-help.js?v=__BUILD__")).notificationHelp();
+        } catch (_) {
+          toast("Couldn't load that. Check your connection and try again.", true);
+        }
+      },
+    }),
+  );
+
 /* ---------- home-screen install ---------- */
 export const isIOS = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -522,8 +571,34 @@ const hues = ["#436e5b", "#294d3e", "#8a5200", "#6d5a41", "#8d3a2c", "#4a4a4a"];
 // name picks the color instead, and nothing here may throw, or the whole schedule fails to draw.
 export const hue = (key) => hues[[...String(key || "")].reduce((a, c) => a + c.charCodeAt(0), 0) % hues.length];
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+// The picture beside a name: their photo or avatar (avatar.js, loaded after the page shows). A TeamUp booking without an
+// account has initials. Hidden from screen readers, because the name is always there too.
+let pictures = null, drawing;
+// Two frames later, so the drawings never hold up the page or a holiday's banner.
+const afterPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));
+/** @param {string | null} id @param {string} name @param {string} cls */
+export function picture(id, name, cls) {
+  const box = h("span", {
+    class: cls + " pic",
+    "aria-hidden": "true",
+    style: "background:" + hue(id || name),
+    "data-initials": id ? null : initials(name),
+  });
+  if (pictures && id) pictures.show(box, id);
+  else if (id) {
+    drawing ||= afterPaint().then(() => import("./avatar.js?v=__BUILD__"));
+    drawing.then((m) => {
+      pictures = m;
+      m.show(box, id);
+    }).catch(() => {
+      drawing = null;
+      box.dataset.initials = initials(name);
+    });
+  }
+  return box;
+}
 
-/* ---------- coach tools ---------- */
+/* ---------- Club tools ---------- */
 export const stripeUrl = (pi) =>
   "https://dashboard.stripe.com/" + (cfg.stripeMode === "live" ? "" : "test/") + "payments/" + pi;
 // A coach's roster line for a player whose USA Water Polo needs follow-up: the status when the export says it needs

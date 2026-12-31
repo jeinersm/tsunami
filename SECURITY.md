@@ -4,7 +4,7 @@
 
 Do **not** open a public GitHub issue for security vulnerabilities.
 
-Instead, [report it privately on GitHub](https://github.com/jeinersm/tsunami/security/advisories/new). You can also open the repository's **Security** tab and select **Report a vulnerability**.
+Instead, [report it privately on GitHub](https://github.com/tsunamipolo/tsunami/security/advisories/new). You can also open the repository's **Security** tab and select **Report a vulnerability**.
 
 Please include:
 
