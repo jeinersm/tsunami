@@ -127,6 +127,11 @@ const readPastPlansScreen = async () => {
   pages.past = page;
   return { settings, pastPlans: await page.readPastPlans() };
 };
+const readPastNewsScreen = async () => {
+  const [page, settings] = await Promise.all([import("./past-news.js?v=__BUILD__"), readSettings()]);
+  pages.pastNews = page;
+  return { settings, pastNews: await page.readPastNews() };
+};
 const readSeasonScreen = async (year) => {
   pages.season = await import("./season-plan.js?v=__BUILD__");
   if (isStaff()) await pages.season.readSeason(year);
@@ -701,6 +706,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "plan") data = await readPlanScreen(planId);
         else if (view === "past-plans") data = await readPastPlansScreen();
+        else if (view === "past-news") data = await readPastNewsScreen();
         else if (view === "season-plan") data = await readSeasonScreen(S.seasonYear);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
@@ -817,7 +823,9 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player", "news"].includes(S.view),
+      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player", "news", "past-news"].includes(
+        S.view,
+      ),
     ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
@@ -1039,6 +1047,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       "past-plans": "Loading past practice plans…",
       "season-plan": "Loading the season plan…",
       news: "Loading announcements…",
+      "past-news": "Loading past team news…",
       tournaments: "Loading tournaments…",
       safety: "Loading…",
       hello: "Loading…",
@@ -1119,6 +1128,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.plan.planPage(act)
     : S.view === "past-plans"
     ? pages.past.pastPlansPage()
+    : S.view === "past-news"
+    ? pages.pastNews.pastNewsPage(act)
     : S.view === "season-plan" && isStaff()
     ? pages.season.seasonPage(act)
     : S.view === "season-plan"
@@ -1422,6 +1433,7 @@ function route() {
       "sets",
       "at-home",
       "news",
+      "past-news",
       "tournaments",
       "safety",
       "feedback",
