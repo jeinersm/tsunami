@@ -326,7 +326,9 @@ Migration from TeamUp
   Treasurer report counts it under Promotion, at the drop-in price.
 - Early interest (James, Dec 30; built in 20270106235000): divisions are Competitive, Intermediate and Rec, all mixed, plus
   WTNB for a tournament that has one. A coach can also ask who would play in a possible game for women, trans and
-  nonbinary players, and about team housing (yes, maybe or no, with rides and housing). These answers never change a
+  nonbinary players, and about team housing (yes, maybe or no). How far away it is decides
+  the travel questions: rides close by, rides and housing for a long drive such as Sacramento, Fresno or Palm Springs, and
+  only housing when it's too far to drive. These answers never change a
   division or a spot. Only the player and coaches see them.
 - Tournament extras: the Silver check and volunteer shifts are shown to the player and coach and do not stop anyone
   answering In, because the club's USA Water Polo list can be out of date. The coach uses the tournament note to

@@ -138,6 +138,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
   rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
   **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.
+  **How far away is it?** decides whether players are asked about rides, housing or both.
   Check **Ask who would play in a WTNB game** when there might be one. Player details lists who said yes, and who wants
   team housing.
 - **Tiers** (off until an admin turns on Player tiers in Setup, Features): Drop In and Member are automatic (by

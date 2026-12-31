@@ -6522,10 +6522,10 @@ $$;
 COMMENT ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) IS 'Coach-only: save cap numbers for players with a spot. Each player sees their own.';
 
 --
--- Name: coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+-- Name: coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean DEFAULT NULL::boolean) RETURNS void
+CREATE FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean DEFAULT NULL::boolean, p_trip text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -6539,14 +6539,17 @@ begin
   if not coalesce(p_divisions, '{}') <@ array['competitive', 'intermediate', 'rec', 'wtnb'] then
     raise exception 'Choose divisions from the list.';
   end if;
+  if p_trip not in ('near', 'drive', 'far') then raise exception 'Choose how far away it is.'; end if;
   if char_length(trim(coalesce(p_note, ''))) > 500 then raise exception 'Keep it under 500 characters.'; end if;
   insert into public.tournament_extras as x
-      (tournament_id, divisions, silver_needed, volunteer_shifts, travel, note, wtnb_game)
+      (tournament_id, divisions, silver_needed, volunteer_shifts, travel, note, wtnb_game, trip)
     values (p_tournament, coalesce(p_divisions, '{}'), coalesce(p_silver, false), coalesce(p_shifts, 0),
-      coalesce(p_travel, false), trim(coalesce(p_note, '')), coalesce(p_wtnb_game, false))
+      coalesce(p_travel, false), trim(coalesce(p_note, '')), coalesce(p_wtnb_game, false),
+      case when p_travel then coalesce(p_trip, 'drive') end)
     on conflict (tournament_id) do update set divisions = excluded.divisions, silver_needed = excluded.silver_needed,
       volunteer_shifts = excluded.volunteer_shifts, travel = excluded.travel, note = excluded.note,
-      wtnb_game = coalesce(p_wtnb_game, x.wtnb_game);
+      wtnb_game = coalesce(p_wtnb_game, x.wtnb_game),
+      trip = case when p_travel then coalesce(p_trip, x.trip, 'drive') end;
   update public.tournament_player_extras set division = null
     where tournament_id = p_tournament and division is not null and division <> all (coalesce(p_divisions, '{}'));
   if p_wtnb_game = false then
@@ -15486,11 +15489,14 @@ begin
   end if;
   insert into public.tournament_player_extras as o
       (tournament_id, user_id, division, ride, housing, wtnb_game, team_housing)
-    values (p_tournament, me, p_division, case when x.travel then p_ride end, case when x.travel then p_housing end,
-      x.wtnb_game and coalesce(p_wtnb_game, false), case when x.travel then nullif(p_team_housing, '') end)
+    values (p_tournament, me, p_division, case when x.trip in ('near', 'drive') then p_ride end,
+      case when x.trip in ('drive', 'far') then p_housing end,
+      x.wtnb_game and coalesce(p_wtnb_game, false),
+      case when x.trip in ('drive', 'far') then nullif(p_team_housing, '') end)
     on conflict (tournament_id, user_id) do update set division = excluded.division, ride = excluded.ride,
       housing = excluded.housing, wtnb_game = x.wtnb_game and coalesce(p_wtnb_game, o.wtnb_game),
-      team_housing = case when not x.travel then null when p_team_housing is null then o.team_housing
+      team_housing = case when x.trip is null or x.trip = 'near' then null
+        when p_team_housing is null then o.team_housing
         else nullif(p_team_housing, '') end;
 end;
 $$;
@@ -17769,7 +17775,7 @@ begin
   if not public.feature_enabled('tournaments_igla') then return null; end if;
   return coalesce((select jsonb_object_agg(x.tournament_id, jsonb_build_object('divisions', x.divisions,
       'silver_needed', x.silver_needed, 'volunteer_shifts', x.volunteer_shifts, 'travel', x.travel, 'note', x.note,
-      'wtnb_game', x.wtnb_game,
+      'wtnb_game', x.wtnb_game, 'trip', x.trip,
       'mine', jsonb_build_object('division', e.division, 'ride', e.ride, 'housing', e.housing,
         'team_housing', e.team_housing, 'wtnb_game', coalesce(e.wtnb_game, false),
         'registered', e.registered_at is not null,
@@ -22214,8 +22220,10 @@ CREATE TABLE public.tournament_extras (
     travel boolean DEFAULT false NOT NULL,
     note text DEFAULT ''::text NOT NULL,
     wtnb_game boolean DEFAULT false NOT NULL,
+    trip text,
     CONSTRAINT tournament_extras_divisions_check CHECK ((divisions <@ ARRAY['competitive'::text, 'intermediate'::text, 'rec'::text, 'wtnb'::text])),
     CONSTRAINT tournament_extras_note_check CHECK ((char_length(note) <= 500)),
+    CONSTRAINT tournament_extras_trip_check CHECK ((trip = ANY (ARRAY['near'::text, 'drive'::text, 'far'::text]))),
     CONSTRAINT tournament_extras_volunteer_shifts_check CHECK (((volunteer_shifts >= 0) AND (volunteer_shifts <= 10)))
 );
 
@@ -28780,12 +28788,12 @@ GRANT ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_cap
 GRANT ALL ON FUNCTION public.coach_save_tournament_caps(p_tournament uuid, p_caps jsonb) TO authenticated;
 
 --
--- Name: FUNCTION coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean) TO service_role;
-GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean, p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean, p_trip text) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_video_clip(p_kind text, p_target text, p_title text, p_url text); Type: ACL; Schema: public; Owner: -

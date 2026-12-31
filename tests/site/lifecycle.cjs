@@ -104,6 +104,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       silver_needed: true,
       volunteer_shifts: 2,
       travel: true,
+      trip: "drive",
       note: "Bring a photo ID.",
       wtnb_game: true,
       mine: {
@@ -231,6 +232,27 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     ),
     "#tournaments",
   );
+  const seenAs = async (trip) => {
+    const fx = extras(null);
+    fx.igla.trip = trip;
+    const v = await page(
+      browser,
+      base,
+      withOn(fixtures({ tournaments: [cup], tournamentExtras: fx }), "tournaments_igla"),
+      "#tournaments",
+    );
+    await v.p.getByText("Your choices").click();
+    const asked = await v.p.locator("details.gaps label.f").evaluateAll((all) =>
+      all.map((label) => label.firstChild.textContent).filter((text) => text !== "Division")
+    );
+    await done(v);
+    return asked.join();
+  };
+  ok(
+    await seenAs("near") === "Ride" && await seenAs("far") === "Interested in team housing?,Housing" &&
+      await seenAs("drive") === "Ride,Interested in team housing?,Housing" && await seenAs(null) === "",
+    "tournament extras: how far away it is decides whether players are asked about rides, housing or both",
+  );
   const playerDetails = t.p.locator("details").filter({ hasText: "Player details" });
   await playerDetails.locator("summary").click();
   const list = await flat(playerDetails);
@@ -264,12 +286,13 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   const askGame = t.p.getByLabel("Ask who would play in a WTNB game");
   ok(await askGame.isChecked(), "tournament extras: the form shows that players are asked about a WTNB game");
   await askGame.uncheck();
+  await t.p.getByLabel("How far away is it?").selectOption("far");
   await t.p.getByRole("button", { name: "Save extras" }).click();
   await t.p.getByText("Extras saved.").waitFor();
   const saved = t.calls.find((c) => c.name === "coach_save_tournament_extras").values;
   ok(
     saved.p_divisions.join() === "competitive,intermediate,rec,wtnb" && saved.p_silver &&
-      saved.p_wtnb_game === false &&
+      saved.p_wtnb_game === false && saved.p_travel === true && saved.p_trip === "far" &&
       saved.p_shifts === 2 && saved.p_note === "Tsunami enters a team." &&
       !t.calls.some((c) => c.name === "coach_mark_registered"),
     "tournament extras: the coach saves changes to divisions and the tournament note",

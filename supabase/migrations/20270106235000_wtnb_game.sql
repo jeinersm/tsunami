@@ -1,11 +1,14 @@
 -- Early interest in a tournament: players can say Maybe as soon as it's on the calendar. Three mixed divisions
 -- (Competitive, Intermediate and Rec), a question about a possible game for women, trans and nonbinary players, and one
--- about team housing. Neither answer changes a division or a roster spot.
+-- about team housing. Neither answer changes a division or a roster spot. How far away a tournament is decides whether
+-- players are asked about rides (near), rides and housing (drive) or housing (far).
 alter table public.tournament_extras
   add column wtnb_game boolean not null default false,
+  add column trip text constraint tournament_extras_trip_check check (trip in ('near', 'drive', 'far')),
   drop constraint tournament_extras_divisions_check,
   add constraint tournament_extras_divisions_check
     check (divisions <@ array['competitive', 'intermediate', 'rec', 'wtnb']);
+update public.tournament_extras set trip = 'drive' where travel;
 alter table public.tournament_player_extras
   add column wtnb_game boolean not null default false,
   add column team_housing text
@@ -14,10 +17,11 @@ alter table public.tournament_player_extras
   add constraint tournament_player_extras_division_check
     check (division in ('competitive', 'intermediate', 'rec', 'wtnb'));
 
--- Leaving the new question out, as a page opened before this change does, keeps it as it was.
+-- Leaving the new choices out, as a page opened before this change does, keeps them as they were.
 drop function public.coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text);
 create function public.coach_save_tournament_extras(p_tournament uuid, p_divisions text[], p_silver boolean,
-  p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean default null) returns void
+  p_shifts integer, p_travel boolean, p_note text, p_wtnb_game boolean default null,
+  p_trip text default null) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_staff() then raise exception 'Coaches only.'; end if;
@@ -29,14 +33,17 @@ begin
   if not coalesce(p_divisions, '{}') <@ array['competitive', 'intermediate', 'rec', 'wtnb'] then
     raise exception 'Choose divisions from the list.';
   end if;
+  if p_trip not in ('near', 'drive', 'far') then raise exception 'Choose how far away it is.'; end if;
   if char_length(trim(coalesce(p_note, ''))) > 500 then raise exception 'Keep it under 500 characters.'; end if;
   insert into public.tournament_extras as x
-      (tournament_id, divisions, silver_needed, volunteer_shifts, travel, note, wtnb_game)
+      (tournament_id, divisions, silver_needed, volunteer_shifts, travel, note, wtnb_game, trip)
     values (p_tournament, coalesce(p_divisions, '{}'), coalesce(p_silver, false), coalesce(p_shifts, 0),
-      coalesce(p_travel, false), trim(coalesce(p_note, '')), coalesce(p_wtnb_game, false))
+      coalesce(p_travel, false), trim(coalesce(p_note, '')), coalesce(p_wtnb_game, false),
+      case when p_travel then coalesce(p_trip, 'drive') end)
     on conflict (tournament_id) do update set divisions = excluded.divisions, silver_needed = excluded.silver_needed,
       volunteer_shifts = excluded.volunteer_shifts, travel = excluded.travel, note = excluded.note,
-      wtnb_game = coalesce(p_wtnb_game, x.wtnb_game);
+      wtnb_game = coalesce(p_wtnb_game, x.wtnb_game),
+      trip = case when p_travel then coalesce(p_trip, x.trip, 'drive') end;
   update public.tournament_player_extras set division = null
     where tournament_id = p_tournament and division is not null and division <> all (coalesce(p_divisions, '{}'));
   if p_wtnb_game = false then
@@ -44,9 +51,11 @@ begin
   end if;
 end;
 $$;
-revoke all on function public.coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean)
+revoke all on function public.coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean,
+  text)
   from public, anon;
-grant execute on function public.coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean)
+grant execute on function public.coach_save_tournament_extras(uuid, text[], boolean, integer, boolean, text, boolean,
+  text)
   to authenticated;
 
 -- For the two new answers, null keeps what is saved and an empty team housing answer clears it.
@@ -77,11 +86,14 @@ begin
   end if;
   insert into public.tournament_player_extras as o
       (tournament_id, user_id, division, ride, housing, wtnb_game, team_housing)
-    values (p_tournament, me, p_division, case when x.travel then p_ride end, case when x.travel then p_housing end,
-      x.wtnb_game and coalesce(p_wtnb_game, false), case when x.travel then nullif(p_team_housing, '') end)
+    values (p_tournament, me, p_division, case when x.trip in ('near', 'drive') then p_ride end,
+      case when x.trip in ('drive', 'far') then p_housing end,
+      x.wtnb_game and coalesce(p_wtnb_game, false),
+      case when x.trip in ('drive', 'far') then nullif(p_team_housing, '') end)
     on conflict (tournament_id, user_id) do update set division = excluded.division, ride = excluded.ride,
       housing = excluded.housing, wtnb_game = x.wtnb_game and coalesce(p_wtnb_game, o.wtnb_game),
-      team_housing = case when not x.travel then null when p_team_housing is null then o.team_housing
+      team_housing = case when x.trip is null or x.trip = 'near' then null
+        when p_team_housing is null then o.team_housing
         else nullif(p_team_housing, '') end;
 end;
 $$;
@@ -96,7 +108,7 @@ begin
   if not public.feature_enabled('tournaments_igla') then return null; end if;
   return coalesce((select jsonb_object_agg(x.tournament_id, jsonb_build_object('divisions', x.divisions,
       'silver_needed', x.silver_needed, 'volunteer_shifts', x.volunteer_shifts, 'travel', x.travel, 'note', x.note,
-      'wtnb_game', x.wtnb_game,
+      'wtnb_game', x.wtnb_game, 'trip', x.trip,
       'mine', jsonb_build_object('division', e.division, 'ride', e.ride, 'housing', e.housing,
         'team_housing', e.team_housing, 'wtnb_game', coalesce(e.wtnb_game, false),
         'registered', e.registered_at is not null,

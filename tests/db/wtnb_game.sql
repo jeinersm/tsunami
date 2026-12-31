@@ -53,6 +53,23 @@ select public.save_my_tournament_extras(:'WG_T', 'rec', null, null, null, '');
 select pg_temp.chk('team housing: a player can take the answer back',
   public.tournament_extras_feed() -> :'WG_T' -> 'mine' @> '{"team_housing": null}');
 select public.save_my_tournament_extras(:'WG_T', 'rec', null, null, null, 'yes');
+-- How far away it is decides what players are asked (an older page's "rides and housing" asks both).
+select pg_temp.as_user(:'WG_COACH');
+select pg_temp.chk('trip: a coach''s older page asks about both',
+  public.tournament_extras_feed() -> :'WG_T' @> '{"trip": "drive"}');
+select pg_temp.fails('trip: the distance comes from the list', format('select public.coach_save_tournament_extras(%L,
+  ''{rec}'', false, 0, true, '''', null, ''moon'')', :'WG_T'), 'how far');
+select public.coach_save_tournament_extras(:'WG_T', '{rec}', false, 0, true, '', null, 'near');
+select pg_temp.as_user(:'WG_IN');
+select public.save_my_tournament_extras(:'WG_T', 'rec', 'offer', 'need', null, 'yes');
+select pg_temp.chk('trip: close by, only rides are asked about', public.tournament_extras_feed() -> :'WG_T' @>
+  '{"trip": "near", "mine": {"ride": "offer", "housing": null, "team_housing": null}}');
+select pg_temp.as_user(:'WG_COACH');
+select public.coach_save_tournament_extras(:'WG_T', '{rec}', false, 0, true, '', null, 'far');
+select pg_temp.as_user(:'WG_IN');
+select public.save_my_tournament_extras(:'WG_T', 'rec', 'offer', 'need', null, 'yes');
+select pg_temp.chk('trip: far away, only housing is asked about', public.tournament_extras_feed() -> :'WG_T' @>
+  '{"trip": "far", "mine": {"ride": null, "housing": "need", "team_housing": "yes"}}');
 -- A tournament with only a name and dates.
 select pg_temp.fails('early interest: nobody can take a spot yet',
   format('select public.answer_tournament(%L, ''in'', ''field'')', :'WG_SOON'), 'isn''t taking answers yet');
@@ -69,9 +86,11 @@ select pg_temp.chk('WTNB game: coaches see who would play',
     '[{"name": "Win Player", "wtnb_game": true, "team_housing": "yes"}]');
 select public.coach_save_tournament_extras(p_tournament => :'WG_T', p_divisions => '{rec}', p_silver => false,
   p_shifts => 0, p_travel => true, p_note => '');
-select pg_temp.chk('WTNB game: a coach''s older page leaves the question on',
-  public.tournament_extras_feed() -> :'WG_T' @> '{"wtnb_game": true}');
+select pg_temp.chk('WTNB game: a coach''s older page leaves the question and the distance as they were',
+  public.tournament_extras_feed() -> :'WG_T' @> '{"wtnb_game": true, "trip": "far"}');
 select public.coach_save_tournament_extras(:'WG_T', '{rec}', false, 0, true, '', false);
+select public.coach_save_tournament_extras(:'WG_T', '{rec}', false, 0, false, '', false, null);
+select pg_temp.chk('trip: a coach can stop asking', public.tournament_extras_feed() -> :'WG_T' @> '{"trip": null}');
 select pg_temp.chk('WTNB game: turning the question off clears the answers',
   public.tournament_extras_feed() -> :'WG_T' @> '{"wtnb_game": false, "players": [{"wtnb_game": false}]}');
 reset role;
