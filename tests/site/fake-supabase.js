@@ -185,6 +185,9 @@
       const result = this.run();
       const pending = F.holdRpc === this.name
         ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result)))
+        // A weak signal takes a moment to fail, long enough for anything that then moves to count as moving by itself.
+        : this.name === "staff_check_in" && /Failed to fetch/.test(F.rpcErrors?.[this.name])
+        ? new Promise((resolve) => setTimeout(() => resolve(result), 900))
         : Promise.resolve(result);
       return pending.then(ok, bad);
     }
