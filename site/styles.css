@@ -487,6 +487,8 @@ ul.plain li{margin:var(--sp-2) 0}
 :is(.just-in,.pay)>.wave{margin:0 calc(-1*var(--sp-5));transform:scaleY(-1)}
 .game b,.just-in h4{margin:0;font:500 var(--fs-5)/1.1 var(--display)}
 .just-in .acts{justify-content:flex-start}
+.just-in .offer{font-size:var(--fs-2)}
+.just-in .offer a{color:inherit}
 .just-in.new{animation:appear .2s ease-out}
 .just-in.new .wave{animation:roll 1.4s ease-out}
 /* Pull down to refresh (pull.js): the page opens under the header, a crest rises with the pull, then rolls across. */

@@ -243,8 +243,24 @@ function justInBlock(p, s) {
         : null,
     ),
     S.me?.practice_reminder_hours == null ? reminderPicker("remind_new") : null,
+    S.justIn.offerLink
+      ? h(
+        "p",
+        { class: "offer" },
+        "Want all your bookings in your calendar? ",
+        calendarLinkLink("Get your calendar link"),
+      )
+      : null,
   );
 }
+const calendarLinkLink = (text) =>
+  h("a", {
+    href: "#account",
+    text,
+    onclick: () => {
+      S.goTo = "calendar-prefs";
+    },
+  });
 // James's rule: 15 people make a full scrimmage, six in the field and one in goal a side and a rotating referee. Any mix
 // counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
 // says "so far". Events and bootcamps aren't scrimmages.
@@ -361,13 +377,7 @@ function spotPanel(p, b) {
           " · ",
           h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
           " · ",
-          h("a", {
-            href: "#account",
-            text: "All my bookings",
-            onclick: () => {
-              S.goTo = "calendar-prefs";
-            },
-          }),
+          calendarLinkLink("All my bookings"),
           p.address ? " · " : null,
           p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),

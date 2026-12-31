@@ -221,7 +221,8 @@ Migration from TeamUp
   itself. It lists the practices, sessions, events and bootcamps they have a spot in, the tournaments whose roster they
   are on (all day), and the club events they said yes to or took a shift at, up to a year back. What is canceled leaves
   it, and waitlists and unpaid practice spots aren't in it. The player can replace the link, turn it off, or have it
-  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place.
+  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place. "You're in!" points
+  to it after a booking, only for someone who has no link.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
