@@ -1,7 +1,7 @@
 // @ts-check
 // What someone has done on Train at home, and what it adds up to: the saved log, weeks in a row, badges and tests.
 // It stays on their own device (localStorage), so it works with no signal and without an account.
-import { SKI } from "./home-classes.js?v=__BUILD__";
+import { classById, SKI, STRETCHES } from "./home-classes.js?v=__BUILD__";
 import { DAYS, WEEKS } from "./home-exercises.js?v=__BUILD__";
 import { GEAR } from "./home-gear.js?v=__BUILD__";
 import { pacificDate } from "./view-helpers.js?v=__BUILD__";
@@ -173,6 +173,8 @@ function counts(data) {
       return before > 0 && Number(e.count) > before;
     }),
     ski: SKI.every((c) => data.log.some((e) => e.class === c.id)),
+    stretch: data.log.filter((e) => classById(e.class || "")?.stretch || e.title === "Yoga or stretching").length,
+    stretches: STRETCHES.every((c) => data.log.some((e) => e.class === c.id)),
   };
 }
 /** @type {{ id: string, face: string, name: string, how: string, got: (c: ReturnType<typeof counts>) => boolean }[]} */
@@ -185,6 +187,14 @@ const BADGES = [
   { id: "swim", face: "🏊", name: "Lane hog", how: "3 swims on your own", got: (c) => c.swims >= 3 },
   { id: "class", face: "🪩", name: "Regular", how: "Take 5 classes", got: (c) => c.classes >= 5 },
   { id: "ski", face: "⛷️", name: "Off piste", how: "Do all 6 ski classes", got: (c) => c.ski },
+  { id: "loose", face: "🪿", name: "Loosey goosey", how: "Stretch 5 times", got: (c) => c.stretch >= 5 },
+  {
+    id: "bend",
+    face: "🤸",
+    name: "Flexible about everything",
+    how: "Do all " + STRETCHES.length + " stretch and mobility series",
+    got: (c) => c.stretches,
+  },
   { id: "better", face: "📈", name: "Outdid yourself", how: "Beat your own score in a class", got: (c) => c.better },
   { id: "run", face: "💍", name: "In a committed relationship", how: "Train 4 weeks in a row", got: (c) => c.run >= 4 },
   { id: "back", face: "↩", name: "It's giving comeback", how: "Come back after two weeks off", got: (c) => c.back },
@@ -214,12 +224,19 @@ const SKI_CHEERS = [
   "The hot tub is that much closer.",
   "See you at the top. And at the lodge.",
 ];
-/** What to say after a session. @param {Saved} data @param {number} [week] @param {boolean} [ski] */
-export function cheer(data, week, ski) {
+const SOFT_CHEERS = [
+  "Your shoulders have come down from your ears.",
+  "Your eggbeater will thank you at the next practice.",
+  "Loose. In the good way.",
+  "Stretching counts. You're one of those people now.",
+];
+/** What to say after a session. @param {Saved} data @param {number} [week] @param {{ ski?: boolean, stretch?: boolean }} [cls] */
+export function cheer(data, week, cls) {
   const done = doneCount(data);
   if (data.log.length === 1) return "First one done. You're really doing this.";
   if (week && done >= TOTAL) return "Twelve weeks. You are the tsunami.";
   if (week && DAY_KEYS.every((d) => isDone(data, week, d))) return "All three sessions this week. That's a hat trick.";
-  if (ski) return SKI_CHEERS[data.log.length % SKI_CHEERS.length];
+  if (cls?.stretch) return SOFT_CHEERS[data.log.length % SOFT_CHEERS.length];
+  if (cls?.ski) return SKI_CHEERS[data.log.length % SKI_CHEERS.length];
   return CHEERS[data.log.length % CHEERS.length];
 }

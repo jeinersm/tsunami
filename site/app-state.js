@@ -60,6 +60,7 @@ export const S = {
   mine: {},
   myHistory: [],
   allNeeds: false, // every row of the "needs you" area, not only the first few
+  stretched: null, // the practice whose stretch they opened (practices-view.js), so it stops being suggested
   justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)

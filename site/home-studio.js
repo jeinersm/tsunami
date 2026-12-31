@@ -3,7 +3,16 @@
 // home-training.js shows it and keeps the log; home-class.js runs a class.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
-import { classById, CLASSES, classMinutes, nextTrip, PLAN_DAYS, SKI, TEAM_TRIP } from "./home-classes.js?v=__BUILD__";
+import {
+  classById,
+  CLASSES,
+  classMinutes,
+  nextTrip,
+  PLAN_DAYS,
+  SKI,
+  STRETCHES,
+  TEAM_TRIP,
+} from "./home-classes.js?v=__BUILD__";
 import { inClass } from "./home-gear.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
 import { daysBetween, pickToday, planAhead, share, teamClass, todayPoster } from "./home-today.js?v=__BUILD__";
@@ -17,7 +26,7 @@ const RUNS = { green: "Green run", blue: "Blue run", black: "Black run", lodge: 
  * @typedef {{ saved: import("./home-log.js").Saved, state: { cls: string, group: boolean }, keep: () => void,
  *   draw: (focus?: string) => void, show: (screen: string, more?: object) => void, host: Element,
  *   news: () => Element | null, safety: () => Element[], fold: (title: string, small: string, body: any) => Element, howTo: (x: any) => Element,
- *   pickers: (exercises: { kit?: string }[]) => (Element | null)[], dayText: (on: string) => string, mark: import("./coach-reads.js").Mark }} Page */
+ *   pickers: (exercises: { kit?: string }[], stretch?: boolean) => (Element | null)[], dayText: (on: string) => string, mark: import("./coach-reads.js").Mark }} Page */
 /** @param {Page} page */
 export function studio(
   { saved, state, keep, draw, show, host, news, safety, fold, howTo, pickers, dayText, mark },
@@ -26,8 +35,8 @@ export function studio(
   /** @param {any} c a class @returns {(b: any) => ReturnType<typeof inClass>[]} the exercises of one of its blocks */
   const stations = (c) => (b) => b.stations.map((id) => inClass(id, saved.gear, c, b));
   const facts = (c) =>
-    [c.run && RUNS[c.run], c.kind, classMinutes(c) + " min", c.easy && c.id !== "apres" && "no jumping"].filter(Boolean)
-      .join(" · ");
+    [c.run && RUNS[c.run], c.kind, classMinutes(c) + "\u00a0min", c.easy && !c.stretch && "no jumping"].filter(Boolean)
+      .join("\u00a0· ");
   /** @param {any} c @param {string} [when] */
   function card(c, when) {
     const times = saved.log.filter((e) => e.class === c.id).length;
@@ -129,6 +138,22 @@ export function studio(
       todays(),
       h(
         "section",
+        { class: "home-part", id: "home-stretch" },
+        h("h3", { text: "Mobility" }),
+        h("p", {
+          class: "muted",
+          text: "These keep you moving. Do Bend and Snap before practice, and the other two on any day.",
+        }),
+        list(STRETCHES.filter((c) => c.moves)),
+        h("h3", { text: "Stretch" }),
+        h("p", {
+          class: "muted",
+          text: "Hold these. Do Wring Out on the pool deck after every practice, or Long and Loose once you're home.",
+        }),
+        list(STRETCHES.filter((c) => !c.moves)),
+      ),
+      h(
+        "section",
         { class: "home-part" },
         h("h3", { text: "Ski season" }),
         h(
@@ -146,7 +171,12 @@ export function studio(
         trip(),
         list(SKI),
       ),
-      h("section", { class: "home-part" }, h("h3", { text: "Any season" }), list(CLASSES.filter((c) => !c.ski))),
+      h(
+        "section",
+        { class: "home-part" },
+        h("h3", { text: "Any season" }),
+        list(CLASSES.filter((c) => !c.ski && !c.stretch)),
+      ),
       h("p", {
         class: "muted",
         text:
@@ -210,7 +240,7 @@ export function studio(
             onclick: (e) =>
               share(
                 e.currentTarget,
-                "Do " + c.name + " with me? It's a " + classMinutes(c) + "-minute class in Tsunami's app.",
+                "Do " + c.name + " with me? It takes " + classMinutes(c) + " minutes, in Tsunami's app.",
                 c.id,
               ),
           }),
@@ -233,8 +263,12 @@ export function studio(
         text: "Press play in your music app, then come back and start. The beeps play over the music. On an iPhone, " +
           "turn off silent mode to hear them.",
       }),
-      h("button", { class: "btn primary home-go", text: "Start class", onclick: () => show("running") }),
-      pickers(c.blocks.flatMap(stations(c))),
+      h("button", {
+        class: "btn primary home-go",
+        text: c.stretch ? "Start stretching" : "Start class",
+        onclick: () => show("running"),
+      }),
+      pickers(c.blocks.flatMap(stations(c)), c.stretch),
       c.blocks.map((b) =>
         h(
           "section",
@@ -242,8 +276,10 @@ export function studio(
           h("h3", { text: b.title }),
           h("p", {
             class: "muted",
-            text: b.work + " seconds each, " + b.rest + " seconds rest" +
-              (b.rounds > 1 ? ", " + b.rounds + " rounds" : ""),
+            text: b.each
+              ? b.work + " seconds each, on each side if there are two"
+              : b.work + " seconds each, " + b.rest + " seconds rest" +
+                (b.rounds > 1 ? ", " + b.rounds + " rounds" : ""),
           }),
           h(
             "div",

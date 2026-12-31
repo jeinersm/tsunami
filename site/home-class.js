@@ -24,7 +24,16 @@ const COACH = [
   "The other team should be worried.",
   "Halfway. Next half, same drama.",
 ];
-const CALM = ["Breathe out slowly.", "Let your shoulders drop.", "Nowhere to be.", "Ease off if it pinches."];
+const CALM = [
+  "Breathe out slowly.",
+  "Let your shoulders drop.",
+  "Nowhere to be.",
+  "Ease off if it pinches.",
+  "Unclench your jaw.",
+  "A little farther on the next breath out. Or not.",
+  "Nobody is keeping score.",
+  "Soft face. Soft hands.",
+];
 
 /** @param {{ cls: import("./home-classes.js").Class, group: boolean, level: string,
  *   gear: string, onLevel: (level: string) => void,
@@ -175,7 +184,7 @@ export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
       cue.beep(740, 0.3);
       say(together() ? "Switch sides" : "Halfway. Switch sides if your exercise has two.");
     } else if (beat.seconds >= 30 && !beat.count) {
-      const lines = cls.run === "lodge" || cls.blocks[beat.block].title === "Cool-down" ? CALM : COACH;
+      const lines = cls.stretch || cls.blocks[beat.block].title === "Cool-down" ? CALM : COACH;
       say(lines[(first + at) % lines.length]);
     }
   }
@@ -245,6 +254,7 @@ export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
   /** @param {import("./home-classes.js").Beat} beat @param {boolean} spread */
   function goLine(beat, spread) {
     if (spread) return "Go";
+    if (cls.stretch) return (beat.half ? "First side. " : "") + "Ease into it.";
     return beat.count ? "Go, and count your reps." : beat.half ? "Go. First side" : "Go";
   }
   /** @param {import("./home-classes.js").Beat} beat @param {import("./home-classes.js").Block} block @param {boolean} spread */

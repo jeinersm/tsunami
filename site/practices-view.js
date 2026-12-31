@@ -109,6 +109,31 @@ function rebook() {
   }
   return null;
 }
+/** After a practice they had a spot in: a stretch for the pool deck, and a longer one for once they're home. */
+function stretchRow() {
+  const p = S.practices.find((p) =>
+    !p.cancelled && !isEvent(p) && S.now > p.end - 10 * 6e4 && S.now < p.end + 5 * 36e5 && S.stretched !== p.id &&
+    S.myHistory.some((s) => s.practice_id === p.id && s.status === "confirmed" && !s.no_show)
+  );
+  if (!p) return null;
+  const deck = S.now < p.end + 30 * 6e4;
+  return h(
+    "div",
+    { class: "need again", "data-k": "stretch:" + p.id },
+    h(
+      "div",
+      {},
+      h("b", { text: deck ? "Stretch before you leave" : "Stretch after practice" }),
+      deck ? "Wring Out takes 8 minutes on the pool deck." : "Long and Loose takes 15 minutes at home.",
+    ),
+    h("a", {
+      class: "btn sm",
+      href: "#at-home/" + (deck ? "wring" : "loose"),
+      text: "Open the stretch",
+      onclick: () => S.stretched = p.id,
+    }),
+  );
+}
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
@@ -420,6 +445,7 @@ export function practicesView() {
     ...(S.lifecycle?.view() || []),
     needsYou(),
     S.intro?.(S.boardFaces) || null,
+    stretchRow(),
     rebookRow(),
     seasonRow(),
     S.superlatives?.() || null,

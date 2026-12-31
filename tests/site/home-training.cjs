@@ -1,5 +1,7 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
 // scenarios/training.cjs.
+const { jumps, overlaps } = require("./exercise-overlaps.cjs");
+
 async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   let t = await page(browser, base, {}, "#at-home");
   const home = t.p.locator("#at-home");
@@ -50,7 +52,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       for (const b of cls.blocks) for (const id of b.stations) if (!x.EXERCISES[id]) bad.push("no exercise " + id);
       if (beats[0].kind !== "ready" || beats.at(-1).kind !== "work") bad.push(cls.name + " starts or ends wrong");
       if (beats.some((b) => !(b.seconds >= 10))) bad.push(cls.name + " has no time for something");
-      if (!(minutes >= 10 && minutes <= 45)) bad.push(cls.name + " takes " + minutes);
+      if (!(minutes >= (cls.stretch ? 5 : 10) && minutes <= 45)) bad.push(cls.name + " takes " + minutes);
       if (!pics.poster(cls.id).children.length) bad.push(cls.name + " has no poster");
       if (m.MUSIC[cls.id]?.map((p) => p.app).join() !== "Spotify,Apple Music") bad.push(cls.name + " has no music");
       const counted = beats.filter((b) => b.count);
@@ -60,6 +62,12 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       if (cls.easy && beats.some((b) => ["run", "jacks", "climbers", "sideHops", "skater", "sprawl"].includes(b.id))) {
         bad.push(cls.name + " says no jumping");
       }
+      // A stretch is held long enough to do something, and on both sides.
+      if (cls.stretch && beats.some((b) => b.kind === "work" && b.seconds < 30)) {
+        bad.push(cls.name + " rushes a stretch");
+      }
+      const both = beats.filter((b) => b.kind === "work" && b.id === "hipFlexor");
+      if (cls.stretch && both.some((b) => b.seconds < 60)) bad.push(cls.name + " has no time for the second side");
     }
     // The ski plan: Bunny Slope first, never two days in a row, nothing hard in the last two days.
     const plan = c.skiPlan("2027-01-01", "2027-01-12", 0).map((p) => p.on.slice(8) + p.id).join(" ");
@@ -83,9 +91,14 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     const week1 = { on: "2027-02-10", week: 1, day: "a", title: "Legs & hips" };
     const cases = [
       ["practice", says("2027-02-19", [hard], { ahead: at, today: true }).title, "Practice at 6:45 PM"],
-      ["after practice", says("2027-02-19", [], { today: true }).cls, "apres"],
-      ["already trained", says("2027-02-18", [hard]).cls, "apres"],
-      ["the day after practice", says("2027-02-19", [], { yesterday: true }).cls, "cold"],
+      ["a warm-up before practice", says("2027-02-19", [], { ahead: at, today: true }).also?.to, "#at-home/snap"],
+      ["no warm-up for an event", says("2027-02-19", [], { ahead: { ...at, event: true } }).also, undefined],
+      ["after practice", says("2027-02-19", [], { today: true }).cls, "loose"],
+      ["already trained", says("2027-02-18", [hard]).cls, "loose"],
+      ["already stretched", says("2027-02-18", [hard, { ...hard, class: "loose" }]).cls, "lights"],
+      ["done for today", says("2027-02-18", [{ ...hard, class: "lights" }]).why, "Done for today. See you tomorrow."],
+      ["the day after practice", says("2027-02-19", [], { yesterday: true }).cls, "season"],
+      ["another day after practice", says("2027-02-20", [], { yesterday: true }).cls, "cold"],
       ["the ski plan", says("2027-02-20", [], {}, "").cls, "bunny"],
       ["a rest day in the ski plan", says("2027-02-21", [], {}, "").cls, "apres"],
       ["on the ski trip", says("2027-03-12", [], {}, "").cls, "apres"],
@@ -130,11 +143,15 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
         const e = g.version(id, gear);
         drawn.add(e.art);
         if (!art.ART[e.art]) bad.push(gear + " " + id + " has no drawing");
-        if (words.test(JSON.stringify([e.name, e.kit, e.how, e.levels]))) {
+        if (words.test(JSON.stringify([e.name, e.kit, e.how, e.levels, e.feel, e.avoid, e.note]))) {
           bad.push(gear + " " + id + " needs something else");
         }
         if (Object.keys(e.levels).join() !== "Easier,Standard,Harder") {
           bad.push(gear + " " + id + " needs three versions");
+        }
+        // Someone who has never done it can follow it: steps, where they'll feel it and a mistake to look out for.
+        if (e.how.length < 2 || [...e.how, e.feel, e.avoid].some((text) => !/^[A-Z].+[.!]$/s.test(text || ""))) {
+          bad.push(gear + " " + id + " doesn't say how to do it");
         }
         if (e.art !== id && names.has(e.name)) bad.push("two are called " + e.name);
         names.add(e.name);
@@ -147,19 +164,66 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     if (g.version("pushUp", "dumbbells", true).name !== "Push-up") bad.push("a class lost its push-ups");
     // Nobody warms up, cools down or stretches with a weight.
     for (const cls of c.CLASSES) {
-      for (const b of cls.blocks.filter((b) => b.together || cls.id === "apres")) {
+      for (const b of cls.blocks.filter((b) => b.together || cls.stretch)) {
         for (const id of b.stations) {
           if (/dumbbell/i.test(g.inClass(id, "dumbbells", cls, b).kit)) bad.push(cls.name + " warms up with " + id);
         }
       }
     }
     const needs = g.kitList(Object.keys(x.EXERCISES).map((id) => g.version(id, "body"))).sort().join();
-    if (needs !== "ball,chair,counter,doorway,outside wall,wall") bad.push("body weight needs " + needs);
+    if (needs !== "ball,chair,counter,doorway,outside wall,pillow,towel,wall") bad.push("body weight needs " + needs);
     return bad;
   });
   ok(
     !gaps.length,
     "at home: every exercise is written, drawn, in a session and timed" + (gaps.length ? ": " + gaps : ""),
+  );
+
+  // The player's hands and feet reach where they're put, nothing goes through the floor, and nothing jumps, also from the
+  // end of a drawing back to its start.
+  const slips = await t.p.evaluate(async () => {
+    const [art, body] = await Promise.all(
+      ["exercise-art", "exercise-figure"].map((f) => import(`/${f}.js?v=__BUILD__`)),
+    );
+    const bad = new Set(), far = (a, b) => body.size(body.minus(a, b));
+    for (const [id, move] of Object.entries(art.ART)) {
+      const shown = (move.still || move.poses).length;
+      if (move.says.length !== shown || move.says.some((s) => !s)) bad.add(id + " needs words for each picture");
+      if (move.cue && (move.cue.length !== move.poses.length || move.cue.some((c) => !move.says[c]))) {
+        bad.add(id + " has the wrong words while it moves");
+      }
+      const loop = art.loopOf(id);
+      let last = null;
+      for (let time = 0; time <= loop.total; time += 20) {
+        const want = loop.moment(time), got = body.skeleton(want, loop.who);
+        const joints = [got.head, got.at[0].at];
+        for (const kind of ["arms", "legs"]) {
+          got[kind].forEach((l, i) => {
+            const name = id + " " + kind + i;
+            if (far(l.to, want[kind][i].to) > 2.6) bad.add(name + " can't reach");
+            if (l.mid[1] < (kind === "legs" ? 3.2 : 1.8) || l.to[1] < 1.6) bad.add(name + " goes into the floor");
+            joints.push(l.mid, l.to);
+          });
+        }
+        if (got.head[1] < 6.5) bad.add(id + " head goes into the floor");
+        // The room moves along with someone who travels.
+        const spots = joints.map((p) => [p[0] - want.x, p[1], p[2]]);
+        if (last && spots.some((p, i) => far(p, last[i]) > 14)) bad.add(id + " jumps at " + time);
+        last = spots;
+      }
+    }
+    return [...bad];
+  });
+  ok(!slips.length, "at home: every drawing moves smoothly, on the floor" + (slips.length ? ": " + slips : ""));
+  const through = await t.p.evaluate(overlaps, 3);
+  ok(
+    !through.length,
+    "at home: nothing in the drawings goes through anything else" + (through.length ? ": " + through : ""),
+  );
+  const sudden = await t.p.evaluate(jumps);
+  ok(
+    !sudden.length,
+    "at home: no hand, elbow, knee, ball or band jumps" + (sudden.length ? ": " + sudden : ""),
   );
 
   ok(
@@ -177,7 +241,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await press("Open session");
   ok(
-    await home.locator(".ex").count() === 14 &&
+    await home.locator(".ex").count() === 17 &&
       await home.getByRole("heading", { name: "Inner thigh lift" }).isVisible() &&
       /2 × 10/.test(await home.innerText()),
     "at home: a session shows its warm-up, main work, ball work and cool-down, each with a drawing",
@@ -190,17 +254,17 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   const squat = home.locator(".set-card", { has: t.p.getByRole("heading", { name: "Squat", exact: true }) });
   if (await squat.getByRole("button", { name: "See it move: Squat" }).count()) {
     await squat.getByRole("button", { name: "See it move: Squat" }).click();
-    const legs = () => squat.locator(".ex-leg:not(.far):not(.edge)").getAttribute("d");
-    const before = await legs();
+    const drawing = () => squat.locator("canvas").first().evaluate((c) => c.toDataURL());
+    const before = await drawing();
     await t.p.waitForTimeout(900);
-    ok(await legs() !== before, "at home: See it move plays the drawing");
+    ok(await drawing() !== before, "at home: See it move plays the drawing");
     await squat.getByRole("button", { name: "Stop: Squat" }).click();
     ok(await squat.locator("figure").count() === 2, "at home: Stop goes back to the two positions");
   } else ok(await squat.locator("figure").count() === 2, "at home: with motion off, the drawings stay still");
 
   // Short on time, then the guided workout.
   await press("Short on time");
-  ok(await home.locator(".ex").count() === 7, "at home: the short version has fewer exercises");
+  ok(await home.locator(".ex").count() === 8, "at home: the short version has fewer exercises");
   await press("Start workout");
   const run = home.locator("#home-workout");
   await run.waitFor();
@@ -326,7 +390,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     before === "true" && await iron.getByRole("heading", { name: "Goblet squat" }).isVisible() &&
       !await iron.getByRole("heading", { name: "Squat", exact: true }).count() &&
-      await iron.getByText("What helps: dumbbells, chair").isVisible() &&
+      await iron.getByText("What helps: wall, dumbbells, chair").isVisible() &&
       await t.p.evaluate(() => document.activeElement?.textContent) === "Dumbbells",
     "at home: choosing Dumbbells changes the exercises, and someone who said they had no band starts on Body weight",
   );
@@ -442,6 +506,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     "at home: the day of a ski trip turns into a plan",
   );
   await tap(gym, "Open Bunny Slope");
+  // The clock here runs far ahead, and drawing every moment of it would take minutes. See it move is tested above.
+  await t.p.emulateMedia({ reducedMotion: "reduce" });
   await tap(gym, "Start class");
   await room.waitFor();
   ok(
@@ -515,7 +581,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await tap(gym, "Start class");
   for (let i = 0; i < 7; i++) await tap(room, "Skip");
   ok(
-    await room.locator(".home-stations li").count() === 3 &&
+    await room.locator(".home-stations > li").count() === 3 &&
       await room.getByText("Opening number, round 1 of 3").isVisible(),
     "at home: with friends, every station shows at once",
   );
@@ -523,7 +589,53 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(!await room.count(), "at home: Escape leaves the class");
   await done(t);
 
+  // After a practice, the Practices page offers a short stretch for the pool deck, then a longer one for home.
+  const swam = fixtures(), over = swam.tables.practices.find((p) => p.id === "p-open");
+  Object.assign(over, { starts_at: "2027-01-21T02:45:00Z", ends_at: "2027-01-21T04:30:00Z" });
+  swam.tables.signups = [{
+    id: "s-over",
+    practice_id: "p-open",
+    user_id: swam.signInAs,
+    role: "field",
+    status: "confirmed",
+    created_at: "2027-01-10T00:00:00Z",
+  }];
+  const at = (time) => (p) => p.clock.install({ time: new Date(time) });
+  t = await page(browser, base, swam, "#practices", "", at("2027-01-21T04:35:00Z"));
+  const row = () => t.p.locator(".need", { hasText: "Open the stretch" });
+  await row().waitFor();
+  const lengths = await t.p.evaluate(async () => {
+    const { classById, classMinutes } = await import("/home-classes.js?v=__BUILD__");
+    return ["wring", "loose"].map((id) => classById(id).name + " takes " + classMinutes(classById(id)) + " minutes");
+  });
+  ok(
+    (await row().innerText()).includes(lengths[0] + " on the pool deck"),
+    "after practice: a stretch for the pool deck",
+  );
+  await row().getByRole("link", { name: "Open the stretch" }).click();
+  const stretch = t.p.locator("#at-home"), hold = t.p.locator("#home-class");
+  await stretch.getByRole("heading", { name: "Wring Out" }).waitFor();
+  await t.p.emulateMedia({ reducedMotion: "reduce" });
+  await stretch.getByRole("button", { name: "Start stretching" }).click();
+  await hold.waitFor();
+  await t.p.clock.runFor(10_500);
+  ok(await hold.getAttribute("data-beat") === "work", "after practice: the stretches run by themselves, like a class");
+  await t.p.keyboard.press("Escape");
+  await t.p.evaluate(() => location.hash = "#practices");
+  await t.p.getByText("Upcoming practices").first().waitFor();
+  ok(!await row().count(), "after practice: the stretch isn't suggested again once it's been opened");
+  await done(t);
+  t = await page(browser, base, swam, "#practices", "", at("2027-01-21T06:00:00Z"));
+  await row().waitFor();
+  ok((await row().innerText()).includes(lengths[1] + " at home"), "after practice: later, a longer stretch for home");
+  await done(t);
+
   t = await page(browser, base, {}, "#at-home");
+  await t.p.locator("#at-home").getByRole("button", { name: "Classes" }).click();
+  ok(
+    await t.p.locator("#home-stretch .home-pick").count() === 9,
+    "at home: the stretches have a section of their own",
+  );
   await t.p.locator("#at-home").getByRole("button", { name: "Exercises" }).click();
   await t.p.locator("#at-home summary", { hasText: "Seated eggbeater" }).click();
   ok(
