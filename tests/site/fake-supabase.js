@@ -1151,6 +1151,7 @@
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
     },
+    past_practice_plans: () => F.pastPlans || { allowed: false, plans: [], skills: [], plays: [] },
     coach_other_plans: () => F.otherPlans || [],
     // Real times (20270105220000_real_practice_times.sql).
     coach_plan_times: ({ p_practice }) => F.planTimes?.[p_practice] || null,

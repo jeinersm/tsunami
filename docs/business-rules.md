@@ -155,6 +155,11 @@ Migration from TeamUp
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
   practice started.
+- **Past practice plans** (`past_practice_plans`; James, Dec 31 2026): once a practice is over, whoever can see plays can
+  search its plan. It has the skills, sets, drills, plays, planned minutes and the note for players. It leaves out the
+  pool's notes, who led it, who came and how long each part took. Canceled practices aren't listed. Nothing deletes a
+  plan. It keeps only the ids of its parts, so an old plan shows each drill, skill and play as it is now, and a play that
+  was removed from the playbook leaves it.
 - **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
   with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
   see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only

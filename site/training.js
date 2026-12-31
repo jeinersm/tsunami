@@ -12,6 +12,11 @@ const CARDS = [
     desc: "Step-through play diagrams and position quizzes (opens after your first practice).",
   },
   {
+    href: "#past-plans",
+    title: "Past practice plans",
+    desc: "Search what we worked on at earlier practices (opens after your first practice).",
+  },
+  {
     href: "#skills",
     title: "Skills checklist",
     desc: "Track Recreational Fundamentals, Intermediate, Competitive, and Goalie skills.",

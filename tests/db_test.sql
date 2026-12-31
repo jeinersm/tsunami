@@ -214,4 +214,7 @@ rollback;
 -- ---- The payment agreement (20270107010000) ----
 \ir db/payment_agreement.sql
 
+-- ---- Past practice plans (20270107040000) ----
+\ir db/past_practice_plans.sql
+
 \echo ALL DB TESTS PASSED

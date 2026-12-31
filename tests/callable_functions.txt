@@ -239,6 +239,7 @@ public.coach_log_volunteer(uuid,date,text,uuid) | authenticated | coach,own
 public.coach_off_stripe(date,date) | authenticated | admin
 public.coach_players_without_cohort() | authenticated | admin
 public.coach_other_plans(uuid) | authenticated | coach
+public.past_practice_plans() | authenticated | own
 public.coach_plan_times(uuid) | authenticated | coach
 public.coach_save_plan_times(uuid,jsonb) | authenticated | coach,own
 public.coach_season_plan(integer) | authenticated | coach
