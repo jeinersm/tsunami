@@ -272,6 +272,12 @@ Migration from TeamUp
   `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps who
   could vote, the counts and the rules of that day, without addresses. A new name replaces the old one there, and a
   closed account's name becomes "Closed account". The vote itself happens outside the app.
+- Meeting sheet (20270106170000): on a saved voting list, an admin marks who came and whose vote is in. The club has no
+  in-person voting. Members vote online outside the app, and voting stays open for a while after the meeting (James, Dec
+  30). So there are two counts against the same quorum: voters at the meeting or by proxy (bylaws 3.6), and votes in (as
+  Corporations Code 5513 counts ballots). Sign-in opens on the day of the meeting, Pacific time; proxies and votes can be
+  marked at any time. Who can vote is settled on that day (bylaws 3.8), so a list saved again with the same name and date
+  keeps the marks, except a proxy or vote from someone who can no longer vote. How anyone voted is never recorded.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact

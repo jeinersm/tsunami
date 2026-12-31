@@ -24,6 +24,11 @@ each one makes (`admin`, `coach`, `own`, `public` with a reason, or `delegates:`
 `tests/db_test.sql`, `tests/callable_functions_test.sql` compares it with the database: a new callable function without a
 line, or a function whose check no longer appears in its body, fails CI and prints the line it expects.
 
+`tests/name_change_test.sql` runs after those two. With every feature on, one player uses all of them and then changes
+their name, and the test looks for the old name in every column and in everything the app can read. It fails when
+something keeps a copy of a name, and also when a new table points at players and the test player has no row in it. The
+top of the file says what to do, and lists what keeps the old name on purpose.
+
 `tests/test_schema_drift.py` tests the nightly comparison of production with the migrations
 ([deployment.md](deployment.md#nightly-drift-check)). It needs the same local Postgres as `tests/db_test.sql`:
 `python3 -m unittest discover -s tests -p test_schema_drift.py`.
@@ -39,6 +44,7 @@ checks this in CI. Dependabot (`.github/dependabot.yml`) opens a weekly pull req
 ```bash
 createdb t1 && psql -v ON_ERROR_STOP=1 -q t1 -f tests/db_test.sql
 psql -v ON_ERROR_STOP=1 -q t1 -f tests/callable_functions_test.sql
+psql -v ON_ERROR_STOP=1 -q t1 -f tests/name_change_test.sql
 ```
 
 Ends with `ALL DB TESTS PASSED` (run it with `-v ON_ERROR_STOP=1`). Uses `tests/auth_stub.sql` in place of Supabase's
