@@ -183,7 +183,7 @@ const imports = {
   "home-exercises.js": [],
   "home-gear.js": ["home-exercises.js", "pool-svg.js", "view-helpers.js"],
   "home-classes.js": [],
-  "home-music.js": [],
+  "home-music.js": ["view-helpers.js"],
   "home-posters.js": ["pool-svg.js"],
   "home-studio.js": [
     "exercise-art.js",
@@ -194,6 +194,7 @@ const imports = {
     "home-music.js",
     "home-posters.js",
     "home-today.js",
+    "home-workout.js",
     "view-helpers.js",
   ],
   "home-class.js": [
@@ -227,6 +228,8 @@ const imports = {
     "home-focus.js",
     "home-gear.js",
     "home-log.js",
+    "home-music.js",
+    "home-posters.js",
     "home-studio.js",
     "home-today.js",
     "home-workout.js",
