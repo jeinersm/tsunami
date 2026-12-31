@@ -28,7 +28,7 @@ def api(path, payload=None):
             time.sleep(5)
 
 
-def result(run, jobs):
+def result(jobs):
     steps = {step["name"]: step["conclusion"] for job in jobs for step in job["steps"]}
     tests = steps.get("Run Safari journeys")
     if tests == "failure":
@@ -37,7 +37,8 @@ def result(run, jobs):
         return "passed"
     if tests == "success" and steps.get("Safari journeys passed") == "skipped":
         return "unavailable"  # The slow runner reported that the simulator stopped answering.
-    if not steps and run["conclusion"] in ("cancelled", "timed_out"):
+    # When GitHub never assigns a Mac, it marks the run failed. Only the job says it was canceled, and it has no steps.
+    if not steps and any(job["conclusion"] in ("cancelled", "timed_out") for job in jobs):
         return "unavailable"
     return "setup or runner failure"
 
@@ -56,7 +57,7 @@ def run_mac(mac):
         if run["head_sha"] != commit:
             return "superseded"
         if run["status"] == "completed":
-            outcome = result(run, api(f"{path}/jobs")["jobs"])
+            outcome = result(api(f"{path}/jobs")["jobs"])
             print(f"{mac}: {outcome}", flush=True)
             return outcome
         time.sleep(20)

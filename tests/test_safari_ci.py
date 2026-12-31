@@ -14,7 +14,9 @@ import safari_ci
 
 PASS = ("success", {"Run Safari journeys": "success", "Safari journeys passed": "success"})
 FAIL = ("failure", {"Run Safari journeys": "failure", "Safari journeys passed": "skipped"})
-NO_MAC = ("cancelled", {})
+CANCELED = ("cancelled", {})
+# GitHub reports a failed run when it never assigned a Mac. Only the job says it was canceled.
+NO_MAC = ("failure", {})
 STUCK = ("success", {"Run Safari journeys": "success", "Safari journeys passed": "skipped"})
 SETUP_FAILED = ("failure", {"Start the newest iPhone": "failure", "Run Safari journeys": "skipped"})
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -39,7 +41,10 @@ class SafariTests(unittest.TestCase):
                 {"workflow_run_id": run_id, "html_url": f"https://example.invalid/runs/{run_id}"},
                 {"status": "queued", "conclusion": None, "head_sha": COMMIT},
                 {"status": "completed", "conclusion": conclusion, "head_sha": COMMIT},
-                {"jobs": [{"steps": [{"name": name, "conclusion": state} for name, state in steps.items()]}]},
+                {"jobs": [{
+                    "conclusion": conclusion if steps else "cancelled",
+                    "steps": [{"name": name, "conclusion": state} for name, state in steps.items()],
+                }]},
             ])
         stdout = StringIO()
         with (
@@ -124,6 +129,14 @@ class SafariTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("::notice::Not tested. No Mac completed", output)
         self.assertNotIn("Every journey passed", output)
+
+    def test_an_attempt_canceled_before_it_got_a_mac_tries_the_next_mac(self):
+        status, _ = self.run_checks(("intel", CANCELED), ("apple", PASS))
+        self.assertEqual(status, 0)
+
+    def test_a_job_that_failed_without_starting_is_not_a_missing_mac(self):
+        for jobs in ([], [{"conclusion": "failure", "steps": []}]):
+            self.assertEqual(safari_ci.result(jobs), "setup or runner failure")
 
 
 if __name__ == "__main__":
