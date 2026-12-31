@@ -124,6 +124,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   superlatives: false,
   award_jar: false,
   after_practice: false,
+  board_page: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 // "contact the board", linked to the form that reaches it when the form is on.

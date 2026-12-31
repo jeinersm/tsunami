@@ -175,6 +175,20 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .avs{display:flex}
 .av{width:26px;height:26px;border-radius:var(--r-pill);display:grid;place-items:center;font:700 var(--fs-1)/1 var(--body);color:var(--white);border:2px solid var(--card);margin-left:calc(-1*var(--sp-4))}
 .avs .av:first-child{margin-left:0}
+/* Meet the board (board.js): a photo, or initials on the person's color. */
+.face{display:grid;place-items:center;flex:none;width:112px;aspect-ratio:1;border-radius:var(--r-3);overflow:hidden;font:600 var(--fs-5)/1 var(--body);color:var(--white)}
+.face img{display:block;width:100%;height:100%;object-fit:cover}
+.board,.faces{list-style:none;margin:0;padding:0}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--sp-6)}
+.board-card{display:flex;gap:var(--sp-6);align-items:center;min-width:0}
+.board-card>div,.board-photo>div:last-child{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--sp-2);flex:1;min-width:0}
+.board-card :is(h2,h3){font:600 var(--fs-4)/1.2 var(--body)}
+.board-card a{font-size:var(--fs-2);overflow-wrap:anywhere;padding-block:var(--sp-5)}
+.board-card :is(h2,h3,p,a){max-width:100%}
+.faces{display:flex;flex-wrap:wrap;gap:var(--sp-5)}
+.faces li{display:grid;justify-items:center;gap:var(--sp-2);width:64px;font-size:var(--fs-2);text-align:center}
+.faces .face{width:56px;border-radius:var(--r-pill);font-size:var(--fs-3)}
+.board-photo{display:flex;gap:var(--sp-6);align-items:center}
 .link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;border:0;background:none;padding:0 var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
 .link:hover{background:var(--bg)}
 .roster{padding:0 var(--sp-6) var(--sp-5);display:grid;gap:var(--sp-3)}

@@ -121,6 +121,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
 - **Season superlatives** (account menu; off until an admin turns them on): start a vote, change the last day, end it early,
   look over the winners and share the ones you choose.
+- **Meet the board** (account menu; off until an admin turns it on): add board members, set their role and order, and add a
+  photo, pronouns and email for anyone who agreed. Each person on the page can also fill in their own card.
 - **Award jar** (account menu; off until an admin turns it on): read the notes players wrote during the year.
   Notes from past years are kept, and admins can look back at them.
   Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.

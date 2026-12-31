@@ -140,6 +140,13 @@ export const FEATURES = [
       "Adds divisions, volunteer shifts, rides, housing and a USA Water Polo Silver membership check to tournaments.",
   },
   {
+    key: "board_page",
+    group: "Community",
+    name: "Meet the board",
+    about:
+      "A page that shows signed-in players who is on the board. New players also see the board's faces on Practices. Admins fill it in from the account menu, under Meet the board.",
+  },
+  {
     key: "superlatives",
     group: "Community",
     name: "Season superlatives",

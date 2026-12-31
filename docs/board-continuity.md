@@ -51,6 +51,8 @@ Complete these steps whenever board officers rotate:
       personal access where appropriate.
 - [ ] Update **Admin** and **Coach** roles inside **Club tools → Members** (and confirm every active admin has 2-step
       sign-in enabled).
+- [ ] Update **Meet the board** in the app: take off anyone who has left, which deletes their photo, and add the new
+      board members.
 - [ ] Confirm **Stripe** bank account payouts and owner roles match the incoming Treasurer.
 - [ ] Confirm **UptimeRobot** alert emails go to active officers (not a departed officer's personal email).
 - [ ] Run **Actions → Nightly database backup → Run workflow** once and verify it finishes green.

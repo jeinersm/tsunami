@@ -1000,6 +1000,46 @@
       };
       return null;
     },
+    // The page as it is when an admin opens it, unless the test says otherwise.
+    board: () => F.board || null,
+    board_photo: ({ p_user }) => (F.boardPhotos || {})[p_user] || null,
+    admin_save_board_role: ({ p_user, p_role }) => {
+      const m = F.board.members.find((x) => x.id === p_user);
+      const who = (F.findPlayers || []).find((x) => x.id === p_user);
+      if (m) m.role = p_role.trim();
+      else {
+        F.board.members.push({
+          id: p_user,
+          name: who.first_name + " " + who.last_name[0] + ".",
+          role: p_role.trim(),
+          email: null,
+          pronouns: null,
+          photo_at: null,
+          show_pronouns: false,
+        });
+      }
+      return null;
+    },
+    admin_remove_board_member: ({ p_user }) => {
+      F.board.members = F.board.members.filter((x) => x.id !== p_user);
+      return null;
+    },
+    admin_order_board: ({ p_users }) => {
+      F.board.members.sort((a, b) => p_users.indexOf(a.id) - p_users.indexOf(b.id));
+      return null;
+    },
+    save_board_card: (a) => {
+      (F.log = F.log || []).push(["board card", a]);
+      const m = F.board.members.find((x) => x.id === a.p_user);
+      Object.assign(m, { email: a.p_email.trim() || null, show_pronouns: a.p_show_pronouns });
+      return null;
+    },
+    save_board_photo: (a) => {
+      (F.log = F.log || []).push(["board photo", a]);
+      F.boardPhotos = { ...F.boardPhotos, [a.p_user]: a.p_photo };
+      F.board.members.find((x) => x.id === a.p_user).photo_at = a.p_photo ? new Date().toISOString() : null;
+      return null;
+    },
     after_practice_feed: () => F.after || {},
     save_after_practice: ({ p_practice, p_plan, p_place, p_details }) => {
       const list = F.after?.[p_practice] || [], words = { place: p_place, details: p_details };
