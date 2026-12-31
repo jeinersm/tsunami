@@ -19,7 +19,7 @@ async function testLoadingAndInstall({ browser, base }) {
     );
   {
     for (const role of ["player", "admin"]) {
-      const fx = fixtures();
+      const fx = fixtures({ season: { on: true, milestone: null, recap: { season: 2026, practices: 9 } } });
       fx.tables.profiles[0].role = role;
       const dashboard = await page(browser, base, fx, "#practices");
       await dashboard.p.locator("#p-p-open").waitFor();
@@ -292,9 +292,9 @@ async function testLoadingAndInstall({ browser, base }) {
     "",
     iosInstall(false),
   );
-  const install = t.p.getByRole("button", { name: "Install Tsunami" });
+  const install = t.p.getByRole("button", { name: "Install The Pod" });
   await install.click();
-  const installHelp = t.p.getByRole("dialog", { name: "Install Tsunami" });
+  const installHelp = t.p.getByRole("dialog", { name: "Install The Pod" });
   await installHelp.waitFor();
   ok(
     /left of the address, or.*right of it.*Share.*Add to Home Screen.*View More.*Open as Web App/s
@@ -316,8 +316,8 @@ async function testLoadingAndInstall({ browser, base }) {
   const installSteps = {};
   for (const agent of ["safari18", "ipad", "chrome", "instagram"]) {
     t = await page(browser, base, fixtures({ session: null }), "", "", iosInstall(false, IOS[agent]));
-    await t.p.getByRole("button", { name: "Install Tsunami" }).click();
-    const steps = t.p.getByRole("dialog", { name: "Install Tsunami" });
+    await t.p.getByRole("button", { name: "Install The Pod" }).click();
+    const steps = t.p.getByRole("dialog", { name: "Install The Pod" });
     await steps.waitFor();
     installSteps[agent] = await steps.innerText();
     if (agent === "safari18") {
@@ -344,7 +344,7 @@ async function testLoadingAndInstall({ browser, base }) {
   t = await page(browser, base, fixtures(), "", "", iosInstall(true));
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    !await t.p.getByRole("button", { name: "Install Tsunami" }).count(),
+    !await t.p.getByRole("button", { name: "Install The Pod" }).count(),
     "the installed home-screen app hides the install button",
   );
   await done(t);
@@ -523,9 +523,9 @@ async function testLoadingAndInstall({ browser, base }) {
     p.addInitScript(() => {
       Object.defineProperty(navigator, "userAgent", { value: "Android" });
     }));
-  const androidInstall = t.p.getByRole("button", { name: "Install Tsunami" });
+  const androidInstall = t.p.getByRole("button", { name: "Install The Pod" });
   await androidInstall.click();
-  await t.p.getByRole("dialog", { name: "Install Tsunami" }).waitFor();
+  await t.p.getByRole("dialog", { name: "Install The Pod" }).waitFor();
   ok(
     await t.p.getByRole("dialog").getByText(
       /Chrome.+Install and create shortcut/,

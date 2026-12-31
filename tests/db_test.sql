@@ -213,6 +213,8 @@ rollback;
 
 -- ---- The payment agreement (20270107010000) ----
 \ir db/payment_agreement.sql
+-- ---- Meet the board (20270107030000) ----
+\ir db/meet_the_board.sql
 
 -- ---- Past practice plans (20270107040000) ----
 \ir db/past_practice_plans.sql

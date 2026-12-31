@@ -187,6 +187,7 @@
 \i supabase/migrations/20270107000000_missing_foreign_key_indexes.sql
 \i supabase/migrations/20270107010000_payment_agreement.sql
 \i supabase/migrations/20270107020000_say_board_and_pdc.sql
+\i supabase/migrations/20270107030000_meet_the_board.sql
 \i supabase/migrations/20270107040000_past_practice_plans.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).

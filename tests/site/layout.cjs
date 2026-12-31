@@ -215,11 +215,12 @@ const add = (scenario, kind, items) => {
 };
 
 // The text between a section's heading and its content takes at most two lines on a phone. The rest
-// goes behind "How this works" (explain() in site/view-helpers.js). Banners, and the question a section asks (.ask), are content.
+// goes behind "How this works" (explain() in site/view-helpers.js). Banners, the question a section asks (.ask), and what
+// the app is for on the sign-in screen (#welcome) are content.
 const longExplanations = (page) =>
   page.evaluate(() => {
     const found = [];
-    for (const panel of document.querySelectorAll("#app .panel")) {
+    for (const panel of document.querySelectorAll("#app .panel:not(#welcome)")) {
       for (const el of panel.children) {
         if (el.matches("p:not(.banner, .ask, [aria-live])")) {
           const lines = Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));

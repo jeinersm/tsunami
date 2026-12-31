@@ -1,14 +1,17 @@
 // @ts-check
-// The signed-out screens: sign-in and sign-up, the emailed code, the public schedule, two-step codes and a new password.
+// What the app is for, for visitors and new players, and the signed-out screens: sign-in and sign-up, the emailed code, the public schedule, two-step codes and a new password.
 import {
+  APP_NAME,
   busy,
   cfg,
+  featureOn,
   modal,
   normPractice,
   passwordProblem,
   rel,
   reportProblemButton,
   S,
+  sectionName,
 } from "./app-state.js?v=__BUILD__";
 import { shortCard } from "./practice-card.js?v=__BUILD__";
 import { installButton } from "./practices-view.js?v=__BUILD__";
@@ -20,6 +23,123 @@ import { getAppCtx, h, money } from "./view-helpers.js?v=__BUILD__";
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
 const render = (...a) => getAppCtx().render(...a);
+
+/* ---------- what the app is for ---------- */
+const PITCH = "SF Tsunami is an LGBTQ+ water polo team in San Francisco, and allies are welcome. " + APP_NAME +
+  " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
+const GOALS = [
+  ["Come to practice", "Pick a day, book your spot and pay online."],
+  ["Get better", "Learn our plays, find drills and swim sets, and work out at home."],
+  ["Travel and play", "See which tournaments are coming up and tell us you want to go."],
+  ["Be part of the team", "Hear about socials and team news."],
+];
+const whatYouCanDo = () =>
+  h(
+    "section",
+    { class: "panel", id: "what-you-can-do" },
+    h("h2", { text: "What you can do here" }),
+    h(
+      "div",
+      { class: "list" },
+      GOALS.map(([title, about]) =>
+        h("div", { class: "li" }, h("div", {}, h("b", { text: title }), h("p", { text: about })))
+      ),
+    ),
+    h("p", { text: "The app works in your browser. You don't have to download anything." }),
+    h("a", { class: "link", href: "#new-player", text: "What to expect at your first practice →" }),
+  );
+
+// The same goals with links, signed in: a card above the practices for someone new, until they hide it or have been to
+// three practices, and a page in the account menu (#intro) for everyone. Here and not in a file of its own, so that a
+// new player's first screen doesn't wait for one more file.
+const NEW_UNTIL = 3;
+
+// On the Practices page already, so go down to the list.
+const toPractices = (e) => {
+  const list = document.querySelector('#app [role="tablist"][aria-label="Which practices"]');
+  if (S.view !== "practices" || !list) return;
+  e.preventDefault();
+  list.scrollIntoView({ block: "start" });
+};
+/** @typedef {[href: string, title: string, section: any, about: string, onclick?: (e: Event) => void]} Goal */
+/** @returns {Goal[]} */
+const goals = () => [
+  ["#practices", "Come to practice", "practices", "Book a spot, pay for it, and see who's going.", toPractices],
+  ["#training", "Get better", "training", "Learn our plays, find drills and swim sets, and work out at home."],
+  ["#tournaments", "Travel and play", "tournaments", "See which tournaments are coming up and tell us you want to go."],
+  featureOn("club_events")
+    ? ["#events", "Be part of the team", "team", "Find socials, trips and fundraisers, and tell us you're coming."]
+    : ["#news", "Be part of the team", "team", "Read team news and find us on social media."],
+];
+/** @type {Goal} */
+const GUIDE = [
+  "#new-player",
+  "New to water polo?",
+  null,
+  "Read what happens at a first practice, and learn the positions and whistles.",
+];
+/** @param {Goal} goal @param {any} [more] @param {string} [art] */
+const link = ([href, title, section, about, onclick], more, art = "") =>
+  h(
+    "a",
+    { class: "play-link" + art, href, onclick },
+    h("b", {}, title, " ", section && sectionName(section)),
+    h("small", { text: about }),
+    more,
+  );
+/** @type {Goal} */
+const BOARD = ["#board", "Meet the board", null, "These volunteers run Tsunami. Look for them at practice and say hi."];
+const links = (faces = null, art = false) =>
+  h(
+    "nav",
+    { class: "play-list", "aria-label": "What you can do here" },
+    goals().map((g) => link(g, null, art ? " section-top " + g[2] : "")),
+    featureOn("board_page") ? link(BOARD, faces?.()) : null,
+    link(GUIDE),
+  );
+
+export function introPage() {
+  return [
+    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    h("h2", { class: "page-title", id: "intro-page", text: "What you can do here" }),
+    h("p", { text: PITCH }),
+    links(null, true),
+    h("p", { class: "muted", text: "The app works in your browser. You don't have to download anything." }),
+  ];
+}
+
+// Returns what draws the card, or null for someone who doesn't need it. my_history counts TeamUp practices too. done()
+// keeps this phone from asking again.
+export function introFor(history, done, render) {
+  const came = history?.totals?.came;
+  if (came == null) return null;
+  if (came >= NEW_UNTIL) {
+    done();
+    return null;
+  }
+  return (faces) =>
+    h(
+      "section",
+      { class: "panel", id: "intro", "aria-labelledby": "intro-title" },
+      h("h2", { id: "intro-title", text: "What you can do here" }),
+      links(faces),
+      h(
+        "div",
+        { class: "row between" },
+        h("small", { class: "muted", text: "You can find this again in the menu." }),
+        h("button", {
+          class: "btn sm",
+          text: "Hide",
+          "aria-label": "Hide what you can do here",
+          onclick: () => {
+            done();
+            S.intro = null;
+            render();
+          },
+        }),
+      ),
+    );
+}
 
 /* ---------- sign in ---------- */
 // Supabase sends one confirmation email a minute to an address.
@@ -184,59 +304,7 @@ export function authView() {
     "section",
     { class: "panel", id: "welcome" },
     h("h2", { text: "Welcome to SF Tsunami Water Polo" }),
-    h("p", {
-      class: "sub",
-      text: "We're an LGBTQ+ water polo team in IGLA, and allies are welcome.",
-    }),
-    h(
-      "details",
-      { id: "welcome-more" },
-      h("summary", { text: "First time here?" }),
-      h(
-        "ul",
-        { class: "tips" },
-        h(
-          "li",
-          {},
-          h("b", { text: "First visit: " }),
-          "$15 drop-in. You'll also need a USA Water Polo membership or a free 14-day trial before getting in the water. Sign up for the trial at least two days before your first practice.",
-        ),
-        h(
-          "li",
-          {},
-          h("b", { text: "Where to start: " }),
-          "Join a regular indoor practice at MLK Jr. Pool or CCSF. Meet the person leading practice in the lobby a few minutes early, or read ",
-          h("a", { href: "#new-player", text: "what to expect at practice #1" }),
-          ".",
-        ),
-        h(
-          "li",
-          {},
-          h("b", { text: "What to bring: " }),
-          "A snug swimsuit, goggles, a towel, and water. The club provides caps and balls.",
-        ),
-        h(
-          "li",
-          {},
-          h("b", { text: "New to water polo: " }),
-          "Start with ",
-          h("a", {
-            href: "https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563",
-            target: "_blank",
-            rel: "noopener",
-            text: "CCSF's Beginning Water Polo class",
-          }),
-          ". To build swim fitness, try ",
-          h("a", {
-            href: "https://www.sftsunami.org/swim",
-            target: "_blank",
-            rel: "noopener",
-            text: "Tsunami Swim",
-          }),
-          ", if you can already swim 200 yards in under 5 minutes.",
-        ),
-      ),
-    ),
+    h("p", { text: PITCH }),
   );
   return [
     S.closedNotice ? closedGoodbyePanel() : null,
@@ -245,7 +313,12 @@ export function authView() {
       "section",
       { class: "panel auth", id: "auth" },
       h("h2", { text: creating ? "Create account" : "Sign in" }),
-      h("p", { class: "sub", text: "Sign up for SF Tsunami practices and pay online." }),
+      h("p", {
+        class: "sub",
+        text: creating
+          ? "You'll use it to book practices and pay."
+          : "New here? Create an account to book your first practice.",
+      }),
       cfg.google
         ? h("button", {
           class: "btn block google",
@@ -290,6 +363,7 @@ export function authView() {
       ),
       installButton(),
     ),
+    whatYouCanDo(),
     h(
       "details",
       { class: "panel", id: "visiting-dropin" },

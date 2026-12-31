@@ -24,12 +24,12 @@ Start with these five. Everything else is a screen, or a part of one.
 
 | Area | Files |
 |---|---|
-| Signing in | `sign-in-view.js`, `password.js` |
+| Signing in, and what the app is for | `sign-in-view.js`, `password.js` |
 | Booking | `practices-view.js` (the list), `practice-card.js` (one practice), `booking.js` (what a tap does), `first-spot.js`, `boarding-pass.js` |
 | The player's account | `account.js`, `account-details.js`, `account-membership.js`, `calendar-link.js`, `history-view.js`, `lifecycle.js` (pauses and coming back) |
 | New players and visitors | `new-player.js` (the guide), `new-players.js` (the waitlist), `hello.js`, `visitor-letter.js` |
 | Training | `training.js`, `today-card.js`, `plays.js`, `play-editor.js`, `play-mirror.js`, `play-quiz.js`, `video-clips.js`, `skills.js`, `past-plans.js`, `swim-sets.js`, and for Train at home, `exercise-art.js` and the files that start with `home-` |
-| Club life | `events-view.js`, `tournaments.js`, `tournament-extras.js`, `team-news.js`, `club-news.js` (alerts about tournaments, events and schedule changes), `team-chat.js`, `superlatives.js`, `award-jar.js`, `after-practice.js`, `season.js` (the season recap), `seasonal.js` (holiday looks), `volunteers.js` |
+| Club life | `events-view.js`, `tournaments.js`, `tournament-extras.js`, `team-news.js`, `club-news.js` (alerts about tournaments, events and schedule changes), `team-chat.js`, `board.js` (Meet the board), `superlatives.js`, `award-jar.js`, `after-practice.js`, `season.js` (the season recap), `seasonal.js` (holiday looks), `volunteers.js` |
 | Safety and feedback | `safety.js`, `feedback.js` |
 | On the pool deck | `coach-checkin.js`, `checkin-queue.js` (taps saved when there is no signal), `deck-sheet.js`, `deck-timer.js`, `referees.js`, `walk-in.js` |
 | Planning practices | `practice-scheduling.js`, `practice-plan.js`, `season-plan.js`, `pool-closure-dialog.js` |
@@ -134,4 +134,5 @@ sign-in, and `refunds.ts` sends refunds without sending one twice.
 | `staging_site.py` | Points a copy of the site at the test database |
 | `backup.sh`, `restore_extras.sql` | [Backups](backups.md) |
 | `check_live_backend.py`, `schema_drift.py`, `check_alerts.py` | Used by the workflows above |
+| `safari_ci.py` | Starts the iPhone Safari tests and reports what they found |
 | `supabase_sql.py` | Runs SQL on a project. Take care: it can reach the live one |

@@ -33,6 +33,23 @@ if (/[?&]debug=1(&|$)/.test(location.search)) {
 export const cfg = window.TSUNAMI_CONFIG || {};
 export const $ = (s) => document.querySelector(s);
 
+// What the app and its sections are called, beside each section's plain name (sectionName). Change one here and it changes
+// on every screen. The app's name is also in index.html, offline.html and manifest.webmanifest, and a test compares them.
+export const APP_NAME = "The Pod";
+const SECTION_NAMES = {
+  practices: "Home Pool",
+  training: "The Swell",
+  tournaments: "High Tide",
+  team: "The Current", // team news and club events
+  club: "The Bridge", // Club tools
+};
+/** @param {keyof typeof SECTION_NAMES} section */
+export const sectionName = (section) => h("span", { class: "section-name", text: SECTION_NAMES[section] });
+// The top of a section's page: its plain name, its other name, and its drawing (styles.css, .section-top).
+/** @param {string} plain @param {keyof typeof SECTION_NAMES} section */
+export const sectionTitle = (plain, section) =>
+  h("h2", { class: "page-title section-top " + section }, plain + " ", sectionName(section));
+
 export const S = {
   session: null,
   me: null,
@@ -63,6 +80,7 @@ export const S = {
   refundIssues: [],
   profiles: {},
   nextClubEvent: null,
+  intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
   splish: null, // the club event with "Splish" in its name
   seasonal: null, // seasonal.js, once something it dresses up for is on
   news: null, // draws the pinned team news on Practices (team-news.js)
@@ -127,6 +145,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   superlatives: false,
   award_jar: false,
   after_practice: false,
+  board_page: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 // "contact the board", linked to the form that reaches it when the form is on.

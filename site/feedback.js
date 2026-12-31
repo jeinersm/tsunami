@@ -101,7 +101,12 @@ function formPanel(readers, sent) {
   return h(
     "section",
     { class: "panel", id: "feedback" },
-    h("p", { text: "The board reads these at least once a month." }),
+    h(
+      "p",
+      {},
+      "The board reads these at least once a month. ",
+      featureOn("board_page") ? h("a", { href: "#board", text: "See who is on the board" }) : null,
+    ),
     h("label", { class: "f" }, "What is it?", kind),
     concern,
     h("label", { class: "f" }, "Your message", text),

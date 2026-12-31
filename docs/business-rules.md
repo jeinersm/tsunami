@@ -208,6 +208,15 @@ Migration from TeamUp
   votes for the same player, and a tie goes to everyone in it. The app shows no one the votes: coaches see how many
   people voted, then the winners once voting ends. A coach shares the awards they choose, which deletes the votes. A
   winner can take their name off at any time.
+- **Meet the board** (`board`, `board_photo`; its switch, `board_page`, starts off): signed-in players see each board
+  member's name, as on rosters, and role. The photo, pronouns and email show only if that person chose to, or an admin
+  confirms that they agreed (`check_board_card`). Pronouns come from their details, so a change there shows at once. While
+  the switch is off, only admins and the people on the page see it. Blocked players and signed-out visitors never do.
+  - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. Taking someone off the page or
+    closing their account deletes it in the same step. The encrypted nightly backups keep a copy for up to 90 days.
+  - Someone on the board also sees and edits their own card on their Account page.
+  - Players who have been to fewer than five practices also see the board's faces on Practices.
+  - The page doesn't give anyone access: roles in the app are set under Members.
 - **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,
   write down what deserves an award, with an award name if they have one, up to 30 notes a year. Admins can read and
   remove the year's notes at any time (James, Dec 30), and coaches from December 1 through January 31, Pacific time.

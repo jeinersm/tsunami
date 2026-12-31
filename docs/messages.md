@@ -21,6 +21,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - That didn't send. Check your connection and try again. _(app-state.js, feedback.js)_
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
+- Ask them first, then check the box that says they agreed. _(board.js)_
+- Enter their role on the board. _(board.js)_
+- New photo _(board.js)_
+- That photo couldn't be opened. Try a JPEG or PNG. _(board.js)_
 - Pick the player first. _(coach-checkin.js)_
 - Enter 0 to 90 days of notice. _(coach-club.js)_
 - Enter a quorum from 1% to 100%. _(coach-club.js)_
@@ -109,6 +113,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This site isn't set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
 - To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code. _(app.js)_
 - Try again _(app.js, saved-schedule.js)_
+- Only admins and the people on this page can see it now. An admin can turn it on for all players in Setup, under Features. _(board.js)_
 - Confirming payment… _(booking.js)_
 - Confirming your membership… _(booking.js)_
 - Confirming your payment with Stripe. This usually takes a few seconds. _(booking.js)_
@@ -272,7 +277,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(after-practice.js, booking.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
-- Saved. _(board-summary.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- admin_remove_board_member… is off the page. _(board.js)_
+- admin_save_board_role… is on the page. _(board.js)_
 - First games saved. _(boarding-pass.js)_
 - Joining the waitlist… _(booking.js)_
 - Paid from your account credit. You're in. _(booking.js)_
@@ -502,6 +509,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Remove …? _(after-practice.js, staff-view.js, tournaments.js)_
 - Remove this note? _(award-jar.js)_
 - The note will be deleted. _(award-jar.js)_
+- Take off _(board.js)_
+- Take … off this page? _(board.js)_
+- This deletes their photo and email from the page. Their account stays the same. _(board.js)_
 - Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
@@ -603,6 +613,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
 - The jar is empty. _(award-jar.js)_
+- Nobody has been added yet. _(board.js)_
+- This page isn't available. _(board.js)_
 - Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_

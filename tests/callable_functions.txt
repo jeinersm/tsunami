@@ -308,3 +308,11 @@ public.staff_thank_visitors(uuid,text,uuid) | authenticated | coach,own
 public.coach_read_marks() | anon | coach
 public.coach_set_read(text,text,text) | authenticated | coach,own
 public.month_focus() | authenticated | own
+public.board() | authenticated | admin,own
+public.board_photo(uuid) | authenticated | own
+public.admin_save_board_role(uuid,text) | authenticated | admin,own
+public.admin_remove_board_member(uuid) | authenticated | admin,own
+public.admin_order_board(uuid[]) | authenticated | admin
+# The check is in check_board_card(): the person on the card, or an admin.
+public.save_board_card(uuid,text,boolean,boolean) | authenticated | delegates:public.check_board_card
+public.save_board_photo(uuid,text,boolean) | authenticated | delegates:public.check_board_card
