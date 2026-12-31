@@ -218,4 +218,10 @@ rollback;
 -- ---- Read by a coach, and the month's focus for at-home exercises (20270106234000) ----
 \ir db/coach_reads.sql
 
+-- ---- Early interest and the WTNB game (20270106235000) ----
+\ir db/wtnb_game.sql
+
+-- ---- News players ask for (20270106236000) ----
+\ir db/club_news.sql
+
 \echo ALL DB TESTS PASSED

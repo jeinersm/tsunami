@@ -1,0 +1,43 @@
+// @ts-check
+// News a player asks for: tournaments, club events and changes to the usual schedule. All off until they turn one on.
+// The database writes and sends it (queue_club_news).
+import { featureOn, S } from "./app-state.js?v=__BUILD__";
+import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { h } from "./view-helpers.js?v=__BUILD__";
+
+const TOPICS = {
+  tournaments: ["Tournaments: a new one, or spots opening", "You'll hear about tournaments."],
+  events: ["Club events: socials, fundraisers and meetings", "You'll hear about new club events."],
+  schedule: ["Schedule changes: extra practices, new times and cancellations", "You'll hear about schedule changes."],
+};
+const chosen = (topic) => !!S.me?.news_about?.includes(topic);
+
+/** @param {string} topic @param {(work: () => Promise<any>, done: string) => any} act @param {string} [label] */
+export const newsChoice = (topic, act, label = TOPICS[topic][0]) =>
+  h(
+    "label",
+    { class: "check" },
+    h("input", {
+      type: "checkbox",
+      checked: chosen(topic),
+      onchange: (e) => {
+        const on = e.target.checked;
+        act(
+          () => rpc("set_my_news", { p_topic: topic, p_on: on }),
+          on ? TOPICS[topic][1] : "You won't hear about these anymore.",
+        );
+      },
+    }),
+    " " + label,
+  );
+
+export const newsPanel = (act) =>
+  h(
+    "section",
+    { class: "panel", id: "club-news" },
+    h("h2", { text: "Club news" }),
+    h("p", { class: "sub", text: "A phone alert, or an email if your alerts are off." }),
+    Object.keys(TOPICS)
+      .filter((topic) => topic !== "events" || featureOn("club_events") || chosen(topic))
+      .map((topic) => newsChoice(topic, act)),
+  );

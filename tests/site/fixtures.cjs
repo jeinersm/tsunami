@@ -265,6 +265,7 @@ function fixtures(over = {}) {
         season_match_on: true,
         shared_practices_on: false,
         practice_reminder_hours: null,
+        news_about: [],
         no_check_ins: null,
       }],
       settings: [{
