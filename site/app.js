@@ -333,13 +333,13 @@ function goldenGate() {
   }
 }
 
-// Set once someone hides "What you can do here" or has been to enough practices not to need it (introFor).
+// Set once someone has been to enough practices not to need "If you're new" (introFor).
 const INTRO_STORE = "tsunami-intro-done";
 function introDone() {
   try {
     return !!localStorage.getItem(INTRO_STORE);
   } catch (_) {
-    return true; // storage off: it could never be hidden
+    return true; // storage off: it would be asked every time
   }
 }
 const finishIntro = () => {
@@ -359,7 +359,7 @@ function readIntro(season) {
   return Promise.race([
     rpc("my_history").then((history) => {
       S.came = history?.totals?.came ?? null;
-      return introFor(history, finishIntro, render);
+      return introFor(history, finishIntro);
     }).catch(() => null),
     new Promise((done) => setTimeout(done, 1500, null)),
   ]);

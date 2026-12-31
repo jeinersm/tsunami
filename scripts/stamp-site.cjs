@@ -23,6 +23,7 @@ const imports = {
     "app-state.js",
     "booking.js",
     "practice-card.js",
+    "sign-in-view.js",
     "staff-view.js",
     "supabase-client.js",
     "view-helpers.js",

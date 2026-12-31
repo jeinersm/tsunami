@@ -88,7 +88,7 @@ export function pages() {
     ),
     page(
       "New player guide",
-      "What to bring, and what happens at a first practice",
+      "What to bring, what happens at a first practice, and the whistles",
       "#new-player",
       "beginner cost locker room lobby first time what to wear",
     ),
