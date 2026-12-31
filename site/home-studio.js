@@ -3,7 +3,18 @@
 // home-training.js shows it and keeps the log; home-class.js runs a class.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
-import { classById, CLASSES, classForToday, classKit, classMinutes, SKI, skiPlan } from "./home-classes.js?v=__BUILD__";
+import {
+  classById,
+  CLASSES,
+  classForToday,
+  classKit,
+  classMinutes,
+  nextTrip,
+  PLAN_DAYS,
+  SKI,
+  skiPlan,
+  TEAM_TRIP,
+} from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
 import { MUSIC } from "./home-music.js?v=__BUILD__";
@@ -46,24 +57,29 @@ export function studio(
   const list = (all) => h("div", { class: "play-list" }, all.map((c) => card(c)));
 
   const now = today();
-  const daysToGo = () => saved.trip ? Math.round((Date.parse(saved.trip) - Date.parse(now)) / 864e5) : NaN;
+  /** Days until the trip: 0 or less once it has started, and NaN with no trip. */
+  function daysToGo() {
+    const next = nextTrip(now, saved.trip);
+    return next ? Math.round((Date.parse(next.start) - Date.parse(now)) / 864e5) : NaN;
+  }
   const skied = () => saved.log.filter((e) => e.class !== "apres" && classById(e.class || "")?.ski);
   function plan() {
-    if (!(daysToGo() > 0)) return [];
+    const next = nextTrip(now, saved.trip);
+    if (!next || !(daysToGo() > 0)) return [];
     // A class done today counts for today, so the plan carries on from tomorrow or the day after.
     const from = skied().some((e) => e.on === now)
       ? new Date(Date.parse(now) + 2 * 864e5).toISOString().slice(0, 10)
       : now;
-    return skiPlan(from, saved.trip, skied().length);
+    return skiPlan(from, next.start, skied().length);
   }
 
   /** The one to do today, big. */
   function todays() {
     const did = saved.log.find((e) => e.class && e.on === now), days = daysToGo();
     const planned = plan().find((p) => p.on === now);
-    const pick = classForToday(now, saved.log);
+    const pick = classForToday(now, saved.log), resting = days > 0 && days <= PLAN_DAYS && !planned;
     const c = /** @type {any} */ (classById(
-      did || (days <= 0 && days > -10) ? "apres" : planned ? planned.id : days > 0 ? "apres" : pick.id,
+      did || days <= 0 || resting ? "apres" : planned ? planned.id : pick.id,
     ));
     const why = did?.class === "apres"
       ? "Done for today. See you tomorrow."
@@ -71,9 +87,9 @@ export function studio(
       ? "You did " + did.title + " today. If you feel stiff, finish with this."
       : planned
       ? "From your ski plan."
-      : days > 0
+      : resting
       ? "A rest day in your ski plan. Stretch if you feel like it."
-      : days > -10
+      : days <= 0
       ? "Legs up. You skied today."
       : pick.tired
       ? "You worked hard yesterday, so here's an easier one."
@@ -82,28 +98,41 @@ export function studio(
       "div",
       { class: "home-poster", "data-light": c.light, id: "home-today" },
       poster(c.id),
-      h("p", { text: did || (days > 0 && !planned) ? "If you want more" : "Today's class" }),
+      h("p", { text: did || resting ? "If you want more" : "Today's class" }),
       h("h3", { text: c.name }),
       h("p", { text: why }),
       h("button", { class: "btn", text: "Open " + c.name, onclick: () => open(c) }),
     );
   }
 
-  /** Counts back from the day they leave. */
+  /** Counts back from the first day of the team's trip, or of their own. */
   function trip() {
-    const days = daysToGo(), ahead = plan(), away = days <= 0 && days > -10;
+    const next = nextTrip(now, saved.trip), days = daysToGo(), ahead = plan(), away = days <= 0;
+    const change = (to) => {
+      saved.trip = to;
+      keep();
+      draw("#home-trip h3");
+    };
+    const dates = next?.team ? "The team skis " + TEAM_TRIP.dates + ". " : "";
     return h(
       "div",
       { class: "set-card", id: "home-trip" },
       h("h3", {
         tabIndex: -1,
-        text: days > 0 ? plural(days, "day") + " until you ski" : away ? "Have a great trip" : "Going skiing?",
+        text: days > 0
+          ? plural(days, "day") + (next?.team ? " until the ski trip" : " until you ski")
+          : away
+          ? "Have a great trip"
+          : "Going skiing?",
       }),
       h("p", {
-        text: days > 0
-          ? ahead.length > 1
-            ? "Here's what to do and when. If you miss one, the plan moves it for you."
-            : "It's too close to train hard now. Stretch, sleep and arrive with fresh legs."
+        text: days > PLAN_DAYS
+          ? dates + "Your plan starts " + dayText(ahead[0].on) + ". You can do any ski class before then too."
+          : days > 0
+          ? dates +
+            (ahead.length > 1
+              ? "Here's what to do and when. If you miss one, the plan moves it for you."
+              : "It's too close to train hard now. Stretch, sleep and arrive with fresh legs.")
           : away
           ? "Do Après in the evening, and stop for the day while your legs still feel good."
           : "Say when you ski and get a plan that builds up to it. Every class helps your water polo too.",
@@ -114,15 +143,16 @@ export function studio(
         "First day of skiing",
         h("input", {
           type: "date",
-          value: saved.trip,
+          value: next?.start || "",
           min: now,
-          onchange: (e) => {
-            saved.trip = e.currentTarget.value;
-            keep();
-            draw("#home-trip h3");
-          },
+          onchange: (e) => change(e.currentTarget.value === TEAM_TRIP.start ? "" : e.currentTarget.value),
         }),
       ),
+      next?.team
+        ? h("button", { class: "btn sm", text: "I'm not going", onclick: () => change("none") })
+        : nextTrip(now, "")
+        ? h("button", { class: "btn sm", text: "Use the team trip, " + TEAM_TRIP.dates, onclick: () => change("") })
+        : null,
       ahead.length
         ? h("div", { class: "play-list" }, ahead.slice(0, 3).map((p) => card(classById(p.id), dayText(p.on))))
         : null,

@@ -58,6 +58,12 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     if (plan !== "01bunny 03chair 05powder 07moguls 09powder 11apres") bad.push("ski plan: " + plan);
     if (c.skiPlan("2027-01-01", "2027-01-02", 0).map((p) => p.id).join() !== "apres") bad.push("ski plan too close");
     if (c.skiPlan("2027-01-03", "2027-01-02", 0).length) bad.push("ski plan after the trip");
+    // The team's trip is everyone's, except for someone with their own dates or who isn't going, and it ends.
+    const trip = (now, own) => c.nextTrip(now, own)?.start || "";
+    const { start, end } = c.TEAM_TRIP;
+    if (trip(end, "") !== start || trip("2027-03-15", "") || trip("2027-01-01", "none")) bad.push("team ski trip");
+    if (trip("2027-01-20", "2027-01-12") !== "2027-01-12") bad.push("their own ski trip");
+    if (trip("2027-01-22", "2027-01-12") !== start) bad.push("the team trip after their own");
     // With no trip, a hard class, and an easy one the day after a hard session.
     const pick = (log) => c.classById(c.classForToday("2027-01-05", log).id);
     if (pick([]).easy || pick([{ on: "2027-01-04", class: "tea" }]).easy) bad.push("today's class is too easy");
@@ -230,6 +236,19 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await gym.waitFor();
   const tap = (where, name) => where.getByRole("button", { name, exact: true }).first().click();
   await tap(gym, "Classes");
+  ok(
+    await gym.getByRole("heading", { name: "69 days until the ski trip" }).isVisible() &&
+      await gym.getByText("The team skis March 11 to 14. Your plan starts Sun, Feb 14.").isVisible() &&
+      !await gym.locator("#home-today").getByText("ski plan").count(),
+    "at home: everyone gets a countdown to the team's ski trip",
+  );
+  await tap(gym, "I'm not going");
+  const stay = await gym.getByRole("heading", { name: "Going skiing?" }).isVisible();
+  await tap(gym, "Use the team trip, March 11 to 14");
+  ok(
+    stay && await gym.getByRole("heading", { name: "69 days until the ski trip" }).isVisible(),
+    "at home: someone who isn't going can turn the countdown off and on",
+  );
   await gym.getByLabel("First day of skiing").fill("2027-01-12");
   await gym.getByLabel("First day of skiing").dispatchEvent("change");
   ok(

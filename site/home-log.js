@@ -53,7 +53,7 @@ export function read(who) {
     live: saved?.live?.week >= 1 && saved.live.week <= WEEKS.length && DAY_KEYS.includes(saved.live.day)
       ? saved.live
       : null,
-    trip: /^\d{4}-\d\d-\d\d$/.test(saved?.trip) ? saved.trip : "",
+    trip: /^(\d{4}-\d\d-\d\d|none)$/.test(saved?.trip) ? saved.trip : "",
   };
 }
 /** @param {Saved} data */

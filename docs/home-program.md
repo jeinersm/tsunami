@@ -64,6 +64,9 @@ with fewer ACL injuries (3.9% of skiers, against 8.1% before; Westin and others,
 young racers, compared with earlier seasons. A 2013 review in Sports Medicine found no training advice tested on people who
 ski for fun. So the app says the classes get legs ready, and doesn't say they prevent injuries.
 
+Everyone gets a countdown to the team's trip, March 11 to 14, 2027 (`TEAM_TRIP` in `site/home-classes.js`). Someone can pick
+their own dates or say they aren't going.
+
 The ski plan counts back from the first day of skiing: a class every other day for up to four weeks, the class with no
 jumping three days before, and a stretch the day before. That spacing is judgment. The coach or physical therapist who
 reads the program should read the classes too.

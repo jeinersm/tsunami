@@ -507,6 +507,17 @@ export const classKit = (c, without) => [
 const DAY_MS = 864e5;
 /** @param {string} day @param {number} by */
 const shift = (day, by) => new Date(Date.parse(day) + by * DAY_MS).toISOString().slice(0, 10);
+/** The team's ski trip. Everyone gets a countdown to it unless they pick their own dates or say they aren't going. */
+export const TEAM_TRIP = { start: "2027-03-11", end: "2027-03-14", dates: "March 11 to 14" };
+/** The trip someone is counting down to: their own while it lasts, then the team's. They give only the first day of their
+ * own, so it lasts ten days. @param {string} now @param {string} own a day, "none" for not going, or "" */
+export function nextTrip(now, own) {
+  if (/^\d/.test(own) && now <= shift(own, 9)) return { start: own, team: false };
+  return own !== "none" && now <= TEAM_TRIP.end ? { start: TEAM_TRIP.start, team: true } : null;
+}
+/** The ski plan starts this many days before a trip that's far enough away. */
+export const PLAN_DAYS = 25;
+
 /** Which class to do on which day before a ski trip: every other day for up to four weeks, nothing hard in the last two
  * days, and a stretch the day before. @param {string} now @param {string} trip @param {number} done ski classes so far
  * @returns {{ on: string, id: string }[]} */
