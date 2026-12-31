@@ -22,7 +22,7 @@ const CARDS = [
   {
     href: "#at-home",
     title: "Train at home",
-    desc: "A 12-week strength program for water polo, with every exercise explained.",
+    desc: "A 12-week program, timed classes and a ski series, all drawn out.",
   },
   {
     href: "#new-player",

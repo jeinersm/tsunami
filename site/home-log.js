@@ -1,6 +1,7 @@
 // @ts-check
 // What someone has done on Train at home, and what it adds up to: the saved log, weeks in a row, badges and tests.
 // It stays on their own device (localStorage), so it works with no signal and without an account.
+import { SKI } from "./home-classes.js?v=__BUILD__";
 import { DAYS, WEEKS } from "./home-exercises.js?v=__BUILD__";
 import { pacificDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -12,10 +13,10 @@ export const FEELS = { easy: "Too easy", right: "About right", hard: "Too hard" 
 const DAY_MS = 864e5;
 
 /** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string,
- *   feel?: string, note?: string, sets?: Record<string, string> }} Entry */
+ *   feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
 /** @typedef {{ level: string, band: boolean, ball: boolean, goalie: boolean, log: Entry[], numbers: Record<string, string>,
- *   live: Live | null }} Saved */
+ *   live: Live | null, trip: string, music: boolean }} Saved */
 
 /** @returns {Saved} */
 export function read() {
@@ -34,6 +35,8 @@ export function read() {
     live: saved?.live?.week >= 1 && saved.live.week <= WEEKS.length && DAY_KEYS.includes(saved.live.day)
       ? saved.live
       : null,
+    trip: /^\d{4}-\d\d-\d\d$/.test(saved?.trip) ? saved.trip : "",
+    music: saved?.music !== false,
   };
 }
 /** @param {Saved} data */
@@ -70,6 +73,9 @@ export function nextUp(data) {
 /** The last thing someone wrote for an exercise. @param {Saved} data @param {string} exercise */
 export const lastTime = (data, exercise) =>
   [...data.log].reverse().find((e) => e.sets?.[exercise])?.sets?.[exercise] || "";
+
+/** The most reps someone has counted in a class, or 0. @param {Saved} data @param {string} id */
+export const best = (data, id) => Math.max(0, ...data.log.map((e) => e.class === id ? e.count || 0 : 0));
 
 /** Which week a day is in, counted from a Monday. @param {string} day */
 const weekOf = (day) => Math.floor((Date.parse(day) / DAY_MS + 3) / 7);
@@ -126,6 +132,12 @@ function counts(data) {
     back: days.some((d, i) => i > 0 && Date.parse(d) - Date.parse(days[i - 1]) >= 14 * DAY_MS),
     tested: ["push", "plank", "hold", "sit"].every((t) => data.numbers[t + 0] && data.numbers[t + 1]),
     done: doneCount(data),
+    classes: data.log.filter((e) => e.class).length,
+    better: data.log.some((e, i) => {
+      const before = e.count ? best({ ...data, log: data.log.slice(0, i) }, e.class || "") : 0;
+      return before > 0 && Number(e.count) > before;
+    }),
+    ski: SKI.every((c) => data.log.some((e) => e.class === c.id)),
   };
 }
 /** @type {{ id: string, face: string, name: string, how: string, got: (c: ReturnType<typeof counts>) => boolean }[]} */
@@ -136,6 +148,9 @@ const BADGES = [
   { id: "arms", face: "💪", name: "Arms for days", how: "6 shoulders & core sessions", got: (c) => c.arms >= 6 },
   { id: "whole", face: "🔥", name: "The whole fantasy", how: "6 whole body sessions", got: (c) => c.whole >= 6 },
   { id: "swim", face: "🏊", name: "Lane hog", how: "3 swims on your own", got: (c) => c.swims >= 3 },
+  { id: "class", face: "🪩", name: "Regular", how: "Take 5 classes", got: (c) => c.classes >= 5 },
+  { id: "ski", face: "⛷️", name: "Off piste", how: "Do all 6 ski classes", got: (c) => c.ski },
+  { id: "better", face: "📈", name: "Outdid yourself", how: "Beat your own score in a class", got: (c) => c.better },
   { id: "run", face: "💍", name: "In a committed relationship", how: "Train 4 weeks in a row", got: (c) => c.run >= 4 },
   { id: "back", face: "↩", name: "It's giving comeback", how: "Come back after two weeks off", got: (c) => c.back },
   { id: "base", face: "⛺", name: "Base camp", how: "Finish weeks 1 to 4", got: (c) => c.base },
@@ -159,11 +174,17 @@ const CHEERS = [
   "Nobody saw that. We believe you.",
   "The pool is not ready for you.",
 ];
-/** What to say after a session. @param {Saved} data @param {number} [week] */
-export function cheer(data, week) {
+const SKI_CHEERS = [
+  "Your thighs just bought a lift pass.",
+  "The hot tub is that much closer.",
+  "See you at the top. And at the lodge.",
+];
+/** What to say after a session. @param {Saved} data @param {number} [week] @param {boolean} [ski] */
+export function cheer(data, week, ski) {
   const done = doneCount(data);
   if (data.log.length === 1) return "First one done. You're really doing this.";
   if (week && done >= TOTAL) return "Twelve weeks. You are the tsunami.";
   if (week && DAY_KEYS.every((d) => isDone(data, week, d))) return "All three sessions this week. That's a hat trick.";
+  if (ski) return SKI_CHEERS[data.log.length % SKI_CHEERS.length];
   return CHEERS[data.log.length % CHEERS.length];
 }

@@ -9,8 +9,10 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w] = await Promise.all(
-      ["home-exercises", "exercise-art", "home-workout"].map((f) => import(`/${f}.js?v=__BUILD__`)),
+    const [x, art, w, c, pics] = await Promise.all(
+      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters"].map((f) =>
+        import(`/${f}.js?v=__BUILD__`)
+      ),
     );
     const bad = [], used = new Set();
     for (let week = 1; week <= 12; week++) {
@@ -33,6 +35,35 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
         }
       }
     }
+    // Every class runs on the clock from start to finish, and its drawings need nothing the program doesn't explain.
+    for (const cls of c.CLASSES) {
+      const beats = c.timeline(cls), minutes = c.classMinutes(cls);
+      for (const b of beats) used.add(b.id);
+      for (const b of cls.blocks) for (const id of b.stations) if (!x.EXERCISES[id]) bad.push("no exercise " + id);
+      if (beats[0].kind !== "ready" || beats.at(-1).kind !== "work") bad.push(cls.name + " starts or ends wrong");
+      if (beats.some((b) => !(b.seconds >= 10))) bad.push(cls.name + " has no time for something");
+      if (!(minutes >= 10 && minutes <= 45)) bad.push(cls.name + " takes " + minutes);
+      if (!pics.poster(cls.id).children.length) bad.push(cls.name + " has no poster");
+      const counted = beats.filter((b) => b.count);
+      if (counted.length !== (cls.count ? 1 : 0) || counted.some((b) => b.kind !== "work" || b.id !== cls.count.id)) {
+        bad.push(cls.name + " has no round to count");
+      }
+      if (cls.easy && beats.some((b) => ["run", "jacks", "climbers", "sideHops", "skater", "sprawl"].includes(b.id))) {
+        bad.push(cls.name + " says no jumping");
+      }
+    }
+    // The ski plan: Bunny Slope first, never two days in a row, nothing hard in the last two days.
+    const plan = c.skiPlan("2027-01-01", "2027-01-12", 0).map((p) => p.on.slice(8) + p.id).join(" ");
+    if (plan !== "01bunny 03chair 05powder 07moguls 09powder 11apres") bad.push("ski plan: " + plan);
+    if (c.skiPlan("2027-01-01", "2027-01-02", 0).map((p) => p.id).join() !== "apres") bad.push("ski plan too close");
+    if (c.skiPlan("2027-01-03", "2027-01-02", 0).length) bad.push("ski plan after the trip");
+    // With no trip, a hard class, and an easy one the day after a hard session.
+    const pick = (log) => c.classById(c.classForToday("2027-01-05", log).id);
+    if (pick([]).easy || pick([{ on: "2027-01-04", class: "tea" }]).easy) bad.push("today's class is too easy");
+    if (!pick([{ on: "2027-01-04", class: "dark" }]).easy || !pick([{ on: "2027-01-04", day: "a" }]).easy) {
+      bad.push("today's class is too hard");
+    }
+    if (c.skiPlan("2027-01-01", "2027-06-01", 0).length !== 13) bad.push("ski plan too long");
     for (const [id, e] of Object.entries(x.EXERCISES)) {
       if (!used.has(id)) bad.push(id + " is in no session");
       if (!art.ART[id]) bad.push(id + " has no drawing");
@@ -190,6 +221,102 @@ async function testHomeTraining({ browser, base, page, done, ok }) {
       /Lie face down with your arms overhead/.test(await mine.innerText()),
     "at home: goalies get blocks, and someone with no band gets exercises without one",
   );
+  await done(t);
+
+  // A class runs by itself: the clock moves on, the screen says what's next, and it goes in the log.
+  t = await page(browser, base, {}, "#at-home", "", (p) => p.clock.install({ time: new Date("2027-01-01T20:00:00Z") }));
+  const gym = t.p.locator("#at-home"), room = t.p.locator("#home-class");
+  await gym.waitFor();
+  const tap = (where, name) => where.getByRole("button", { name, exact: true }).first().click();
+  await tap(gym, "Classes");
+  await gym.getByLabel("First day of skiing").fill("2027-01-12");
+  await gym.getByLabel("First day of skiing").dispatchEvent("change");
+  ok(
+    await gym.getByRole("heading", { name: "11 days until you ski" }).isVisible() &&
+      await gym.locator("#home-trip .home-pick").first().innerText().then((s) => /Fri, Jan 1\s+Bunny Slope/.test(s)) &&
+      await gym.locator("#home-today").getByText("From your ski plan.").isVisible() &&
+      await gym.getByText("Then 3 more before you go.").isVisible(),
+    "at home: the day of a ski trip turns into a plan",
+  );
+  await tap(gym, "Open Bunny Slope");
+  await tap(gym, "Start class");
+  await room.waitFor();
+  ok(
+    await room.getByText("Welcome to Bunny Slope. First up, march and reach.").isVisible() &&
+      await room.getAttribute("data-beat") === "ready",
+    "at home: a class opens on the whole screen and says what's first",
+  );
+  await t.p.clock.runFor(10_500);
+  ok(
+    await room.getAttribute("data-beat") === "work" && await room.getByText("Warm-up, 1 of 3").isVisible(),
+    "at home: the class starts by itself",
+  );
+  await t.p.clock.runFor(41_000);
+  ok(
+    await room.getAttribute("data-beat") === "rest" && await room.getByText("Next, inchworm.").isVisible(),
+    "at home: after the work comes a rest that names the next exercise",
+  );
+  await t.p.clock.runFor(10_000 + 22_000);
+  ok(
+    !/^(Go|Next)/.test(await room.getByRole("status").innerText()),
+    "at home: a coach says something halfway through",
+  );
+  await tap(room, "Harder");
+  ok(
+    await room.getByRole("button", { name: "Harder" }).getAttribute("aria-pressed") === "true" &&
+      await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).level) === "Harder",
+    "at home: you can switch versions in the middle of a class",
+  );
+  await tap(room, "Pause");
+  const stopped = await room.getByRole("timer").innerText();
+  await t.p.clock.runFor(30_000);
+  ok(await room.getByRole("timer").innerText() === stopped, "at home: Pause stops the class");
+  await tap(room, "Carry on");
+  let counts = 0;
+  const skipAll = async () => {
+    for (let i = 0; i < 80 && await room.count(); i++) {
+      if (await room.getByText("Go, and count your reps.").count()) counts++;
+      await tap(room, "Skip");
+    }
+    await gym.getByRole("heading", { name: "That's a wrap" }).waitFor();
+  };
+  await skipAll();
+  ok(counts === 1, "at home: a class asks you to count your reps in one round");
+  await gym.getByLabel("How many squats did you count?").fill("14");
+  await tap(gym, "Save to my log");
+  const kept = await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")));
+  ok(
+    kept.log.length === 1 && kept.log[0].class === "bunny" && kept.log[0].count === 14 && !kept.log[0].week &&
+      await gym.locator("#home-cheer").isVisible() &&
+      await gym.locator("#home-trip .home-pick").first().innerText().then((s) => /Sun, Jan 3\s+First Chair/.test(s)) &&
+      await gym.getByRole("img", { name: "1 of 6 ski classes done" }).isVisible() &&
+      await gym.locator("#home-today").getByText("You did Bunny Slope today.").isVisible(),
+    "at home: a finished class is logged, gets a flag on the map, and the ski plan moves on",
+  );
+  await gym.locator(".home-pick", { hasText: "Bunny Slope" }).last().click();
+  await gym.getByText("14 squats in the last round").waitFor();
+  await tap(gym, "My own music");
+  await tap(gym, "Start class");
+  ok(
+    await room.getByRole("button", { name: "Beat" }).getAttribute("aria-pressed") === "false",
+    "at home: with your own music, the beat stays off",
+  );
+  await skipAll();
+  await gym.getByLabel("How many squats did you count? Your best is 14.").fill("16");
+  await tap(gym, "Save to my log");
+  await gym.getByText("New best: 16 squats.").waitFor();
+  ok(await gym.getByText("Outdid yourself").isVisible(), "at home: beating your own score earns a badge");
+  await gym.locator(".home-pick", { hasText: "Main Stage" }).click();
+  await tap(gym, "With friends");
+  await tap(gym, "Start class");
+  for (let i = 0; i < 7; i++) await tap(room, "Skip");
+  ok(
+    await room.locator(".home-stations li").count() === 3 &&
+      await room.getByText("Opening number, round 1 of 3").isVisible(),
+    "at home: with friends, every station shows at once",
+  );
+  await t.p.keyboard.press("Escape");
+  ok(!await room.count(), "at home: Escape leaves the class");
   await done(t);
 
   t = await page(browser, base, {}, "#at-home");

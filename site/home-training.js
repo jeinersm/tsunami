@@ -2,10 +2,12 @@
 // Train at home (#at-home): a 12-week program with a guided workout, a log and every exercise drawn. Anyone can open
 // it, signed in or not. It makes no database calls, and sw.js keeps it for days with no signal.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { DAYS, EXERCISES, GROUPS, PHASES, session, TESTS, WEEKS, weekSwim } from "./home-exercises.js?v=__BUILD__";
 import {
   addEntry,
   badges,
+  best,
   calendar,
   cheer,
   DAY_KEYS,
@@ -22,6 +24,7 @@ import {
   TOTAL,
   weeksInARow,
 } from "./home-log.js?v=__BUILD__";
+import { studio } from "./home-studio.js?v=__BUILD__";
 import { workout } from "./home-workout.js?v=__BUILD__";
 import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
 import { add, F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
@@ -63,17 +66,54 @@ const fold = (title, small, body, props = {}) =>
 
 export function homeTrainingView({ offline = false } = {}) {
   const saved = read();
-  /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any }} */
-  const state = { tab: "program", screen: "home", week: 1, day: "a", short: false, clearing: false, news: null };
+  /** @type {{ tab: string, screen: string, week: number, day: string, short: boolean, clearing: boolean, news: any, cls: string,
+   *   group: boolean, took: number }} */
+  const state = {
+    tab: "program",
+    screen: "home",
+    week: 1,
+    day: "a",
+    short: false,
+    clearing: false,
+    news: null,
+    cls: "",
+    group: false,
+    took: 0,
+  };
   const host = h("section", { class: "panel sets-panel", id: "at-home" });
   const keep = () => save(saved);
   const planFor = (week, day, short) => session(week, day, { short, ball: saved.ball, goalie: saved.goalie });
   const artId = (id) => (!saved.band && ["rotation", "swimPull", "chop"].includes(id) ? id + "NoBand" : id);
   const swapped = (id) => (saved.band ? undefined : EXERCISES[id].noBand);
 
+  const { classes, classScreen, running } = studio({
+    saved,
+    state,
+    keep,
+    draw,
+    show,
+    host,
+    news: () => state.news ? newsCard() : null,
+    safety: () => [advice(), trans()],
+    share,
+    fold,
+    howTo,
+    levelPicker: () => levelPicker(),
+    dayText,
+    art: artId,
+    swapped,
+  });
+
   /** Draws, and moves focus to what the tap opened. @param {string} [focus] */
   function draw(focus) {
-    const screens = { home, session: sessionScreen, workout: workoutScreen, finish: finishScreen };
+    const screens = {
+      home,
+      session: sessionScreen,
+      workout: workoutScreen,
+      finish: finishScreen,
+      class: classScreen,
+      running,
+    };
     fill(host, screens[state.screen]());
     if (!focus) return;
     host.querySelector(focus)?.focus({ preventScroll: true });
@@ -154,7 +194,7 @@ export function homeTrainingView({ offline = false } = {}) {
       h("button", {
         class: primary ? "btn primary" : "btn",
         text: isDone(saved, week, day) ? "Log it again" : "Log it as done",
-        onclick: () => show("finish"),
+        onclick: () => show("finish", { cls: "" }),
       });
     return [
       h("button", { class: "btn sm", text: "← All weeks", onclick: () => show("home") }),
@@ -219,27 +259,44 @@ export function homeTrainingView({ offline = false } = {}) {
       words,
       last: (id) => lastTime(saved, id),
       onChange: keep,
-      onDone: () => show("finish"),
+      onDone: () => show("finish", { cls: "" }),
       onStop: () => show("home"),
     })];
   }
 
   function finishScreen() {
-    const { week, day, short } = state;
+    const { week, day, short } = state, cls = classById(state.cls);
+    if (cls) {
+      const count = state.group ? undefined : cls.count; // with friends, everyone ends on a different exercise
+      return logForm(cls.name, "", state.took || classMinutes(cls), { class: cls.id, title: cls.name }, {}, count);
+    }
     const live = saved.live?.week === week && saved.live.day === day ? saved.live : null;
     const plan = day === "swim" ? null : planFor(week, day, short);
     const title = plan ? plan.title : "Swim";
     const usual = plan ? plan.minutes : 30;
     // A workout left open overnight didn't take all night.
     const took = live ? Math.round((Date.now() - live.started) / 60_000) : usual;
+    return logForm(
+      "Week " + week + ": " + title,
+      live ? "That's a wrap" : "Log your session",
+      took >= 1 && took <= usual * 2 ? took : usual,
+      { title, week, day },
+      live?.sets,
+    );
+  }
+  /** @param {string} what @param {string} heading @param {number} usual @param {any} entry @param {any} [reps]
+   * @param {{ what: string }} [count] the score of a class */
+  function logForm(what, heading, usual, entry, reps = {}, count) {
     let feel = "";
     const minutes = h("input", {
       type: "number",
       min: "1",
       max: "300",
       inputMode: "numeric",
-      value: String(took >= 1 && took <= usual * 2 ? took : usual),
+      value: String(usual),
     });
+    const score = h("input", { type: "number", min: "0", max: "999", inputMode: "numeric" });
+    const top = best(saved, entry.class);
     const on = h("input", { type: "date", value: today(), max: today() });
     const note = h("input", { maxLength: 200, placeholder: "Left hip was tight. Playlist was perfect." });
     const feels = h(
@@ -258,8 +315,16 @@ export function homeTrainingView({ offline = false } = {}) {
       ),
     );
     return [
-      h("h3", { tabIndex: -1, text: live ? "That's a wrap" : "Log your session" }),
-      h("p", { class: "muted", text: "Week " + week + ": " + title }),
+      h("h3", { tabIndex: -1, text: entry.class ? "That's a wrap" : heading }),
+      h("p", { class: "muted", text: what }),
+      count
+        ? h(
+          "label",
+          { class: "f home-form" },
+          "How many " + count.what + " did you count?" + (top ? " Your best is " + top + "." : ""),
+          score,
+        )
+        : null,
       h("p", {}, h("b", { text: "How did it feel?" })),
       feels,
       h(
@@ -273,17 +338,16 @@ export function homeTrainingView({ offline = false } = {}) {
         class: "btn primary home-go",
         text: "Save to my log",
         onclick: () => {
-          const sets = Object.fromEntries(Object.entries(live?.sets || {}).filter(([, v]) => v.trim()));
+          const sets = Object.fromEntries(Object.entries(reps).filter(([, v]) => v.trim()));
           finish({
             on: on.value && on.value <= today() ? on.value : today(),
-            title,
-            week,
-            day,
+            ...entry,
             level: saved.level,
             minutes: Math.min(300, Math.max(1, Math.round(Number(minutes.value)) || usual)),
             feel,
             note: note.value.trim(),
             sets,
+            ...(count && Number(score.value) >= 1 ? { count: Math.min(999, Math.round(Number(score.value))) } : {}),
           });
         },
       }),
@@ -292,22 +356,26 @@ export function homeTrainingView({ offline = false } = {}) {
   }
   /** Saves a workout and says well done. @param {any} entry */
   function finish(entry) {
+    const cls = classById(entry.class), top = best(saved, entry.class);
     const had = new Set(badges(saved).filter((b) => b.got).map((b) => b.id));
-    if (saved.live?.week === entry.week && saved.live?.day === entry.day) saved.live = null;
+    if (entry.week && saved.live?.week === entry.week && saved.live?.day === entry.day) saved.live = null;
     const stored = addEntry(saved, entry);
     show("home", {
-      tab: "program",
+      tab: entry.class ? "classes" : "program",
       news: {
-        text: cheer(saved, entry.week),
+        text: top && entry.count > top
+          ? "New best: " + entry.count + " " + cls?.count?.what + ". You just beat yourself."
+          : cheer(saved, entry.week, cls?.ski),
         won: badges(saved).filter((b) => b.got && !had.has(b.id)),
         stored,
         title: entry.title,
+        cls,
       },
     });
   }
-  async function share(e) {
-    const button = e.currentTarget, url = location.origin + "/#at-home";
-    const text = "I just did " + state.news.title + " from Tsunami's at-home program. Do the next one with me?";
+  /** @param {HTMLElement} button @param {string} text */
+  async function share(button, text) {
+    const url = location.origin + "/#at-home";
     try {
       if (navigator.share) await navigator.share({ text, url });
       else {
@@ -318,7 +386,12 @@ export function homeTrainingView({ offline = false } = {}) {
   }
   const badge = (b) => h("span", { class: "home-badge", "aria-hidden": "true", text: b.face });
   function newsCard() {
-    const { text, won, stored } = state.news;
+    const { text, won, stored, title, cls } = state.news;
+    const invite = "I just did " + title +
+      (cls
+        ? ", a class in Tsunami's app. Do one with me? They're under Classes."
+        : " from Tsunami's at-home program. " +
+          "Do the next one with me?");
     return h(
       "div",
       { class: "home-cheer", id: "home-cheer" },
@@ -345,7 +418,7 @@ export function homeTrainingView({ offline = false } = {}) {
       h(
         "div",
         { class: "row" },
-        h("button", { class: "btn", text: "Invite a teammate", onclick: share }),
+        h("button", { class: "btn", text: "Invite a teammate", onclick: (e) => share(e.currentTarget, invite) }),
         offline ? null : h("a", { class: "btn", href: "#practices", text: "See the next practice" }),
       ),
     );
@@ -706,6 +779,7 @@ export function homeTrainingView({ offline = false } = {}) {
           Object.entries(e.sets || {}).map(([id, text]) =>
             EXERCISES[id] ? h("p", { text: EXERCISES[id].name + ": " + text }) : null
           ),
+          e.count ? h("p", { text: e.count + " " + (classById(e.class || "")?.count?.what || "reps") }) : null,
           e.note ? h("p", { class: "muted", text: e.note }) : null,
         )
       ),
@@ -814,12 +888,17 @@ export function homeTrainingView({ offline = false } = {}) {
       )
     );
 
-  const TABS = { program: ["Program", program], progress: ["Progress", progress], exercises: ["Exercises", library] };
+  const TABS = {
+    program: ["Program", program],
+    classes: ["Classes", classes],
+    progress: ["Progress", progress],
+    exercises: ["Exercises", library],
+  };
   function home() {
     return [
       h(
         "div",
-        { class: "seg three", role: "group", "aria-label": "Show" },
+        { class: "seg home-tabs", role: "group", "aria-label": "Show" },
         Object.entries(TABS).map(([id, [text]]) =>
           h("button", {
             text,
@@ -841,7 +920,7 @@ export function homeTrainingView({ offline = false } = {}) {
   return [
     offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Train at home" }),
-    h("p", { class: "sub", text: "A 12-week strength program for water polo, three sessions a week." }),
+    h("p", { class: "sub", text: "A 12-week strength program for water polo, and timed classes for any day." }),
     host,
   ];
 }

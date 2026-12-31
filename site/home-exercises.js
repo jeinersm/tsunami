@@ -247,6 +247,50 @@ export const EXERCISES = {
       Harder: "Hold a backpack at your chest, or pulse up and down an inch.",
     },
   },
+  wallSit: {
+    name: "Wall sit",
+    group: "legs",
+    kit: "Wall",
+    how: [
+      "Lean your back flat on a wall and walk your feet out in front of you.",
+      "Slide down until your thighs are close to level, with your knees over your ankles. Hold, and keep breathing.",
+      "Skiing is hours of this. So is a long possession on set.",
+    ],
+    levels: {
+      Easier: "Stay higher on the wall, and stand up for a few breaths when you need to.",
+      Standard: "Hold with your thighs level and your hands off your legs.",
+      Harder: "Lift one heel at a time, or hold a loaded backpack at your chest.",
+    },
+  },
+  tuck: {
+    name: "Downhill tuck",
+    group: "legs",
+    how: [
+      "Stand with your feet under your hips, your knees and ankles bent and your hands in front of you.",
+      "Sink into a low tuck with your back flat, then come halfway up. Keep your weight in the middle of your feet.",
+      "Keep your knees in line with your toes. That's the habit that looks after them on snow.",
+    ],
+    levels: {
+      Easier: "Stay in the higher position and make small bends.",
+      Standard: "Take 3 seconds down and 1 second up.",
+      Harder: "Stay low and shift your weight from one foot to the other, as if you're linking turns.",
+    },
+  },
+  balance: {
+    name: "Balance and reach",
+    group: "legs",
+    kit: "Wall",
+    how: [
+      "Stand on one leg with that knee bent a little.",
+      "Reach your other foot out in front of you, tap the floor lightly and come back. Then reach to the side.",
+      "Keep your standing knee over your toes. Go barefoot if you can, so your foot does the work.",
+    ],
+    levels: {
+      Easier: "Keep a fingertip on a wall and make small reaches.",
+      Standard: "Use no wall, and sit a little deeper on each reach.",
+      Harder: "Reach without touching the floor, or close your eyes between reps.",
+    },
+  },
 
   // Push
   pushUp: {
@@ -482,6 +526,59 @@ export const EXERCISES = {
       Easier: "March fast or step on and off a stair. You should be able to say a short sentence.",
       Standard: "Go hard enough that you can only say a word or two.",
       Harder: "Go close to all out, and change the exercise every 2 rounds.",
+    },
+  },
+  run: {
+    name: "Run in place",
+    group: "power",
+    how: [
+      "Run on the spot with quick, light feet and your arms swinging.",
+      "Land on the front of your foot with your knees soft.",
+    ],
+    levels: {
+      Easier: "March fast, with no jump.",
+      Standard: "Jog, lifting your knees halfway to your hips.",
+      Harder: "Drive your knees to hip height as fast as you can.",
+    },
+  },
+  jacks: {
+    name: "Jumping jacks",
+    group: "power",
+    how: [
+      "Jump your feet wide as your arms go overhead, then jump back in.",
+      "Stay light on your feet and keep a rhythm.",
+    ],
+    levels: {
+      Easier: "Step out to one side at a time, with no jump.",
+      Standard: "Jump out and in at a steady pace.",
+      Harder: "Squat down each time your feet land wide.",
+    },
+  },
+  climbers: {
+    name: "Mountain climbers",
+    group: "power",
+    how: [
+      "Start in a plank with your hands under your shoulders.",
+      "Run your knees toward your chest one at a time, and keep your hips level.",
+    ],
+    levels: {
+      Easier: "Put your hands on a chair or counter and step your feet in slowly.",
+      Standard: "Keep a steady running pace.",
+      Harder: "Go as fast as you can with your hips still.",
+    },
+  },
+  sideHops: {
+    name: "Side-to-side hops",
+    group: "power",
+    how: [
+      "Keep your feet close together and hop from side to side over a line on the floor.",
+      "Land softly on both feet with your knees bent and pointing over your toes. Your chest keeps facing forward.",
+      "Stop when your landings get loud.",
+    ],
+    levels: {
+      Easier: "Step from side to side quickly, with no jump.",
+      Standard: "Hop over the line and land in control each time.",
+      Harder: "Hop over a rolled towel and go again straight away.",
     },
   },
 

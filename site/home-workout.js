@@ -41,43 +41,63 @@ export function steps(plan) {
   return list;
 }
 
-const clock = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s));
+/** Beeps, and a screen that stays on, for anything here that runs on a clock. open() has to come from a tap. */
+export function signals() {
+  /** @type {AudioContext | null} */ let audio = null;
+  /** @type {any} */ let awake = null;
+  let closed = false;
+  async function stayAwake() {
+    try {
+      if (!awake || awake.released) awake = await navigator.wakeLock.request("screen");
+      if (closed) awake.release();
+    } catch (_) { /* the phone may still dim */ }
+  }
+  try { // on an iPhone, so the beeps play over someone's own music without stopping it
+    /** @type {any} */ (navigator).audioSession.type = "ambient";
+  } catch (_) { /* other phones mix sounds anyway */ }
+  return {
+    on: true,
+    open() { // phones only allow sound that starts from a tap
+      stayAwake();
+      try {
+        audio ??= new (globalThis.AudioContext || /** @type {any} */ (globalThis).webkitAudioContext)();
+        if (audio?.state !== "running") audio?.resume();
+      } catch (_) { /* no sound here: the clock still shows */ }
+    },
+    context: () => audio,
+    /** @param {number} hertz @param {number} length */
+    beep(hertz, length) {
+      if (!this.on || audio?.state !== "running") return;
+      const tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime;
+      tone.frequency.value = hertz;
+      volume.gain.setValueAtTime(0.4, at);
+      volume.gain.exponentialRampToValueAtTime(0.001, at + length);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + length);
+    },
+    close() {
+      closed = true;
+      awake?.release?.().catch(() => {});
+      audio?.close().catch(() => {});
+      audio = null;
+    },
+  };
+}
+
+export const clock = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s));
 
 /** @param {{ plan: any, live: import("./home-log.js").Live, art: (id: string) => string, words: (id: string) => any[],
  *   last: (id: string) => string, onChange: () => void, onDone: () => void, onStop: () => void }} options */
 export function workout({ plan, live, art, words, last, onChange, onDone, onStop }) {
   const list = steps(plan);
   live.step = Math.min(Math.max(0, live.step | 0), list.length - 1);
-  let endsAt = 0, left = 0, ticking = 0, ready = false, beeped = 0, sound = true;
-  /** @type {AudioContext | null} */ let audio = null;
-  /** @type {any} */ let awake = null;
+  let endsAt = 0, left = 0, ticking = 0, ready = false, beeped = 0;
+  const cue = signals();
   const root = h("section", { class: "home-now", id: "home-workout", "aria-label": "Workout" });
   const face = h("div", { class: "home-clock", role: "timer", "aria-label": "Time left" });
   const label = h("p", { class: "muted", role: "status" });
 
-  function openSound() { // phones only allow sound that starts from a tap
-    try {
-      audio ??= new (globalThis.AudioContext || /** @type {any} */ (globalThis).webkitAudioContext)();
-      if (audio?.state !== "running") audio?.resume();
-    } catch (_) { /* no sound here: the clock still shows */ }
-  }
-  /** @param {number} hertz @param {number} length */
-  function beep(hertz, length) {
-    if (!sound || audio?.state !== "running") return;
-    const tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime;
-    tone.frequency.value = hertz;
-    volume.gain.setValueAtTime(0.4, at);
-    volume.gain.exponentialRampToValueAtTime(0.001, at + length);
-    tone.connect(volume).connect(audio.destination);
-    tone.start(at);
-    tone.stop(at + length);
-  }
-  async function stayAwake() {
-    try {
-      if (!awake || awake.released) awake = await navigator.wakeLock.request("screen");
-      if (!root.isConnected) awake.release();
-    } catch (_) { /* the phone may still dim */ }
-  }
   function halt() {
     clearInterval(ticking);
     ticking = 0;
@@ -85,8 +105,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
   }
   function leave() {
     halt();
-    awake?.release?.().catch(() => {});
-    audio?.close().catch(() => {});
+    cue.close();
   }
   /** @param {number} seconds */
   function count(seconds) {
@@ -102,12 +121,12 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
     if (left > 0) {
       if (s <= 3 && s !== beeped) {
         beeped = s;
-        beep(660, 0.15);
+        cue.beep(660, 0.15);
       }
       face.textContent = clock(s);
       return;
     }
-    beep(880, 0.6);
+    cue.beep(880, 0.6);
     navigator.vibrate?.(200);
     if (ready) { // get set, then go
       ready = false;
@@ -135,7 +154,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
     root.querySelector("h3")?.focus({ preventScroll: true });
   }
   function start() {
-    openSound();
+    cue.open();
     ready = true;
     count(READY);
     draw();
@@ -146,7 +165,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
     draw();
   }
   function carryOn() {
-    openSound();
+    cue.open();
     endsAt = Date.now() + left;
     ticking ||= setInterval(tick, 200);
     draw();
@@ -174,8 +193,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
         class: "btn primary home-go",
         text: "Set done",
         onclick: () => {
-          openSound();
-          stayAwake();
+          cue.open();
           go(live.step + 1);
         },
       });
@@ -196,10 +214,10 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
         h("button", {
           class: "btn sm",
           text: "Sound",
-          "aria-pressed": String(sound),
+          "aria-pressed": String(cue.on),
           onclick: (e) => {
-            sound = !sound;
-            e.currentTarget.setAttribute("aria-pressed", String(sound));
+            cue.on = !cue.on;
+            e.currentTarget.setAttribute("aria-pressed", String(cue.on));
           },
         }),
       ),

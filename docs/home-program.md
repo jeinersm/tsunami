@@ -37,6 +37,37 @@ Read as search summaries of the papers, not the full papers, in December 2026:
 The strength studies are about handball, soccer and general adults. None tested this program. The sets, reps and order are
 judgment, and a coach or physical therapist should read them.
 
+## Classes
+
+The Classes tab has twelve classes that run by themselves on a clock, like a class at a studio: six for any time of year
+and six for a ski trip. What they borrow is the shape (stations, work and rest by the clock, blocks that swap between fast and
+floor work, colored light, one screen for a group), not any studio's workouts or names.
+
+- A class is a list of blocks in `site/home-classes.js`. Each block has its stations, work and rest seconds, and rounds.
+  `site/home-class.js` runs it. An exercise done on one side says "Switch sides" halfway, and the rest get a line from the
+  coach. `site/home-studio.js` is the tab itself and `site/home-posters.js` has the posters and the trail map.
+- `count` names the exercise people count in its last round. That number goes in their log, and the class page shows their
+  best. With friends there's no count, because everyone ends on a different exercise.
+- The beat is made in the browser by `site/home-beat.js`, so it needs no download and no music license. It plays loud for
+  the work, thins out for a rest and goes soft for the cool-down. `tempo` is its beats a minute. Someone who picks "My own
+  music" gets only the voice and beeps. On an iPhone those play over a music app without stopping it.
+- Today's class comes from the ski plan when there is one. Otherwise it's a different hard class each day, or an easy one
+  the day after a hard session.
+- With friends, each person starts at a different station and everyone moves one on. The warm-up and cool-down are done
+  together.
+- The jumps with the most force, squat jumps and fast push-ups, are left out because they need a full minute of rest.
+- Classes marked `easy` have no running or jumping. The test checks it.
+
+**Skiing.** The ski classes train slow and held leg strength, hamstrings, core, one-leg balance and soft sideways landings.
+Read as search summaries in December 2026: a program of core and knee control exercises at Swedish ski high schools went
+with fewer ACL injuries (3.9% of skiers, against 8.1% before; Westin and others, Front Sports Act Living 2020). Those were
+young racers, compared with earlier seasons. A 2013 review in Sports Medicine found no training advice tested on people who
+ski for fun. So the app says the classes get legs ready, and doesn't say they prevent injuries.
+
+The ski plan counts back from the first day of skiing: a class every other day for up to four weeks, the class with no
+jumping three days before, and a stretch the day before. That spacing is judgment. The coach or physical therapist who
+reads the program should read the classes too.
+
 ## Changing it
 
 - Exercises, weeks and tests are in `site/home-exercises.js`. The drawings are in `site/exercise-art.js`: a pose says
