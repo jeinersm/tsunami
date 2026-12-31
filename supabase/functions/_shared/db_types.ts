@@ -109,6 +109,7 @@ export interface DbFunctions {
   coach_invite: { p_practice: string | null; p_email: string | null };
   coach_invite_new_player: { p_user: string | null; p_practice: string | null };
   coach_invite_staff: { p_email: string | null; p_role: "player" | "coach" | "admin" | null };
+  coach_keep_team_news: { p_id: string | null; p_keep: boolean | null };
   coach_log_volunteer: { p_user: string | null; p_on: string | null; p_what: string | null; p_shift?: string | null };
   coach_log_voting_list_download: { p_id: string | null };
   coach_mark_paid: { p_signup: string | null };
@@ -133,7 +134,7 @@ export interface DbFunctions {
   coach_plan_times: { p_practice: string | null };
   coach_player_skills: { p_player: string | null };
   coach_players_without_cohort: Record<string, never>;
-  coach_post_team_news: { p_title: string | null; p_body: string | null; p_expires_on: string | null; p_link_url?: string | null; p_link_label?: string | null; p_starts_on?: string | null; p_pinned?: boolean | null };
+  coach_post_team_news: { p_title: string | null; p_body: string | null; p_expires_on: string | null; p_link_url?: string | null; p_link_label?: string | null; p_starts_on?: string | null; p_pinned?: boolean | null; p_keep_after?: boolean | null };
   coach_problems: Record<string, never>;
   coach_publish_agreement: { p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null; p_statements?: string[] | null; p_trial_statements?: string[] | null; p_ask_again?: boolean | null };
   coach_publish_tournament_teams: { p_tournament: string | null; p_published: boolean | null };
@@ -408,6 +409,7 @@ export interface DbFunctions {
   pack_refund_quote: { p_purchase: string | null };
   pack_true_up: { p_purchase: string | null; p_card: number | null };
   past_practice_plans: Record<string, never>;
+  past_team_news: Record<string, never>;
   pause_my_membership: { p_starts: string | null; p_ends: string | null };
   pause_stripe_target: { p_user: string | null };
   paused_on: { p_user: string | null; p_at: string | null };
@@ -713,6 +715,7 @@ export interface DbFunctionReturns {
   coach_invite: string | null;
   coach_invite_new_player: null;
   coach_invite_staff: string | null;
+  coach_keep_team_news: null;
   coach_log_volunteer: null;
   coach_log_voting_list_download: null;
   coach_mark_paid: null;
@@ -1012,6 +1015,7 @@ export interface DbFunctionReturns {
   pack_refund_quote: Json;
   pack_true_up: null;
   past_practice_plans: Json;
+  past_team_news: Json;
   pause_my_membership: Json;
   pause_stripe_target: Json;
   paused_on: boolean | null;

@@ -403,6 +403,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're on the waitlist. _(new-players.js, tournaments.js)_
 - Entry removed. _(off-stripe.js)_
 - Entry saved. _(off-stripe.js)_
+- Hidden from players. _(past-news.js)_
+- Players can see it now. _(past-news.js)_
+- Announcement removed. _(past-news.js, team-news.js)_
 - Play saved. _(play-editor.js)_
 - Play removed. _(plays.js)_
 - Canceled. … refund _(pool-closure-dialog.js)_
@@ -463,7 +466,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your name is off the list. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
-- Announcement removed. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
@@ -555,6 +557,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave the waitlist _(new-players.js)_
 - Stay on it _(new-players.js)_
 - This deletes your answers and any invitation you haven't used. A spot you've booked stays yours. _(new-players.js)_
+- Remove this announcement?… will be deleted for everyone. _(past-news.js)_
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
@@ -640,6 +643,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't load this page. Check your connection and reload. _(hello.js, visitor-letter.js)_
 - Nothing here yet. Try another filter. _(history-view.js)_
 - Nothing recorded for this period. _(off-stripe.js)_
+- No announcements match your search. _(past-news.js)_
+- No past news yet. You can find announcements here after their last day. _(past-news.js)_
 - No plans match your search. _(past-plans.js)_
 - There is no plan saved for that practice. _(past-plans.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_

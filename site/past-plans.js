@@ -3,6 +3,7 @@
 // its drills, skills and plays. Loaded when it opens. The database decides who can see them and leaves out anything
 // that wasn't for players (past_practice_plans). A plan shows each drill, skill and play as it is now.
 import { featureOn, label, S, typeNames } from "./app-state.js?v=__BUILD__";
+import { hasWords, searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
 import { F, h, liveList, ms, pacificDate, plural, redrawList } from "./view-helpers.js?v=__BUILD__";
@@ -10,9 +11,6 @@ import { F, h, liveList, ms, pacificDate, plural, redrawList } from "./view-help
 const TITLE = "Past practice plans";
 /** @type {Intl.DateTimeFormatOptions} */
 const DAY = { weekday: "short", month: "short", day: "numeric", year: "numeric" };
-// "6-on-5" and "6 on 5" are the same search, and so are "Días" and "dias".
-const words = (text) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 // What was typed and chosen, kept while someone opens a plan and comes back.
 const find = { text: "", part: "", month: "" };
 
@@ -32,13 +30,13 @@ function open(data) {
       ...skills.flatMap((s) => [s.title, s.category]),
       ...[...sets, ...plays].map((x) => x.title),
     ].join(" ");
-    return { ...p, start, skills, sets, plays, month: pacificDate(start).slice(0, 7), words: words(text) };
+    return { ...p, start, skills, sets, plays, month: pacificDate(start).slice(0, 7), words: searchWords(text) };
   });
 }
 function matches(p) {
   const [kind, id] = find.part.split(":");
   return (!find.month || p.month === find.month) && (!id || p[kind].some((x) => x.id === id)) &&
-    words(find.text).every((w) => p.words.some((x) => x.startsWith(w)));
+    hasWords(p.words, find.text);
 }
 
 export function pastPlansPage() {

@@ -48,6 +48,7 @@ export const S = {
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
   pastPlans: null, // plans of practices that are over (past-plans.js)
+  pastNews: null, // announcements whose last day is over (past-news.js)
   pastPlanId: null, // the one that is open
   skillId: null, // the skill a link asked for (skills.js)
   seasonYear: null,

@@ -73,7 +73,7 @@ public.coach_pack_checkout_holds() | authenticated | admin
 public.coach_pack_refund_quote(uuid,uuid) | authenticated | admin
 public.coach_pauses(uuid) | authenticated | admin
 public.coach_player_skills(uuid) | authenticated | coach
-public.coach_post_team_news(text,text,date,text,text,date,boolean) | authenticated | coach,own
+public.coach_post_team_news(text,text,date,text,text,date,boolean,boolean) | authenticated | coach,own
 public.coach_problems() | authenticated | coach
 public.coach_publish_agreement(text,text,text,text,text[],text[],boolean) | authenticated | coach,own
 public.coach_refund_as_credit(uuid,integer,text) | authenticated | admin,own
@@ -82,6 +82,7 @@ public.coach_refunds_due() | authenticated | admin
 public.coach_remove_play(uuid) | authenticated | coach,own
 public.coach_remove_compliance(uuid) | authenticated | admin,own
 public.coach_remove_team_news(uuid) | authenticated | coach,own
+public.coach_keep_team_news(uuid,boolean) | authenticated | coach,own
 public.coach_remove_video_clip(uuid) | authenticated | coach,own
 public.coach_renewal_handoff() | authenticated | coach
 public.coach_renewals(integer) | authenticated | admin
@@ -219,6 +220,7 @@ public.staff_roster(uuid[]) | authenticated | coach
 public.staff_set_teams(jsonb,jsonb) | authenticated | coach
 public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | coach,own
+public.past_team_news() | authenticated | coach,own
 public.tournament_calendar() | authenticated | own
 public.tournament_extras_feed() | authenticated | coach,own
 public.tournament_first_games() | authenticated | coach,own

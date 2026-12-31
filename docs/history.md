@@ -68,6 +68,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270107000000_missing_foreign_key_indexes.sql` | An index for each of the five foreign keys added without one since 20261222090000. |
 | `20270107010000_payment_agreement.sql` | Players agree when they join that Tsunami can charge their saved card for what they come to without signing up (`payment`, an agreement). Current players can choose until `settings.payment_agreement_all_from`. It replaces the optional setting, which still counts for anyone who turned it on. |
 | `20270107040000_past_practice_plans.sql` | `past_practice_plans`: the plans of practices that are over, for players to search. |
+| `20270107060000_past_team_news.sql` | Announcements stay readable after their last day: `past_team_news`, `team_news.keep_after`, and `coach_keep_team_news` to hide one or show it again. Ones posted before it stay hidden. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 
