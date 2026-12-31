@@ -916,6 +916,17 @@ function canceledLines(p) {
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
 
+// The playful name beside the cap color, once its file is here.
+let campName = null;
+function campLine(p, team) {
+  const line = h("span", {}), write = () => line.textContent = campName(p, team) && "The " + campName(p, team);
+  if (campName) write();
+  else {import("./team-names.js?v=__BUILD__").then((m) => {
+      campName = m.campName;
+      write();
+    }).catch(() => {});}
+  return line;
+}
 // A player's own signup: their cap color, and checking themselves in with the pool code.
 function myCheckinLine(p, s) {
   const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
@@ -925,6 +936,7 @@ function myCheckinLine(p, s) {
     "div",
     { class: "acts myci" },
     showTeam ? teamChip(s.team, "Your team · ") || h("span", { class: "chip", text: "Not assigned yet" }) : null,
+    showTeam && s.team ? campLine(p, s.team) : null,
     s.checked_in_at ? h("span", { class: "chip good", text: "Checked in " + tm(ms(s.checked_in_at)) }) : null,
     canSelf ? h("button", { class: "btn sm", text: "I'm here", onclick: () => selfCheckIn(p) }) : null,
   );

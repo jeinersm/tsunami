@@ -1,6 +1,6 @@
 // Coaching tools (gold medal plan, Wave 5 PR 16): the deck timer, swim sets by pool length, and check-ins that wait for
 // a signal. Called by smoke.cjs.
-async function testCoaching({ browser, base, page, done, ok, coachOnly, practice }) {
+async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures, practice }) {
   // Swim sets keep the number of lengths, and send-offs grow with the length of the pool.
   let t = await page(browser, base, {}, "#sets");
   const sets = t.p.locator("#swim-sets");
@@ -243,8 +243,8 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   await t.p.getByRole("group", { name: "Number of teams" }).getByRole("button", { name: "2" }).click();
   let even = true;
   for (let round = 0; round < 4; round++) {
-    await t.p.getByRole("button", { name: "Auto-balance" }).click();
-    if (round) await t.p.getByRole("dialog").getByRole("button", { name: "Auto-balance" }).click();
+    await t.p.getByRole("button", { name: round ? "New teams" : "Auto-balance" }).click();
+    if (round) await t.p.getByRole("dialog").getByRole("button", { name: "Make new teams" }).click();
     await t.p.waitForFunction(
       (n) =>
         window.__FIXTURES.log.filter(([k]) => k === "teams").length === n && !document.querySelector("#modal .back"),
@@ -268,6 +268,137 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   await t.p.waitForFunction(() =>
     [...document.querySelectorAll('[data-team="blue"] [data-player]')].map((x) => x.dataset.player).join() ===
       "b-1,b-2,b-4,b-6,b-8,b-10"
+  );
+  ok(
+    !(await t.p.locator(".team-level").count()) && !/\bA\s*3\b/.test(await t.p.locator("#ci-teams").innerText()) &&
+      !/cohort/i.test((await t.p.locator("[data-player]").first().getAttribute("aria-label")) || ""),
+    "teams: nobody's level shows",
+  );
+  await t.p.getByRole("button", { name: "Show levels" }).click();
+  ok(await t.p.locator(".team-level").count() === 12, "teams: until the person making teams asks for them");
+  await t.p.getByRole("button", { name: "Show levels" }).click();
+
+  // Two people on Blue don't come and someone new turns up: only as many people move as it takes.
+  const teams = () =>
+    t.p.evaluate(() => Object.fromEntries(window.__FIXTURES.staffRoster.map((r) => [r.signup_id, r.team])));
+  const was = await teams();
+  await t.p.getByRole("button", { name: "Adjust teams" }).click();
+  const dialog = t.p.getByRole("dialog");
+  await dialog.getByText("The teams are even, so nobody has to move.").waitFor();
+  for (const name of ["PlayerB Park", "PlayerG Park", "PlayerI Park"]) await dialog.getByLabel(name).check();
+  await dialog.getByText("1 player would change color.").waitFor();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const after = await teams();
+  const count = (map, k) => Object.values(map).filter((x) => x === k).length;
+  const switched = Object.keys(was).filter((id) => after[id] && after[id] !== was[id]);
+  ok(
+    count(after, "blue") + count(after, "white") === 9 &&
+      Math.abs(count(after, "blue") - count(after, "white")) === 1 &&
+      switched.length === 1 && after["b-1"] === null,
+    "teams: Adjust teams takes off who isn't coming and moves one person, not everyone",
+  );
+  // Whoever makes the teams can check people in from the same page, and a latecomer goes back on without a reshuffle.
+  await t.p.getByRole("button", { name: "PlayerB Park is here" }).click();
+  await t.p.waitForFunction(() =>
+    (window.__FIXTURES.log || []).some(([k, a]) => k === "check_in" && a.p_signup === "b-1" && a.p_here)
+  );
+  await t.p.getByRole("button", { name: "Adjust teams" }).click();
+  await dialog.getByText("Nobody would change color.").waitFor();
+  await dialog.getByText("PlayerB Park joins", { exact: false }).waitFor();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await dialog.waitFor({ state: "detached" });
+  ok(
+    (await teams())["b-1"] &&
+      await t.p.getByRole("button", { name: "PlayerB Park is here" }).getAttribute("aria-pressed") === "true",
+    "teams: check someone in on the Teams page, and a latecomer joins without moving anyone",
+  );
+
+  // The big screen: names in alphabetical order, with no levels or positions.
+  await t.p.getByRole("button", { name: "Big screen" }).click();
+  const big = t.p.locator(".team-big");
+  const lists = await big.locator(".team-big-grid ul").evaluateAll((all) =>
+    all.map((ul) => [...ul.children].map((li) => li.textContent))
+  );
+  ok(
+    lists.length === 2 && lists.flat().length === 10 && lists.every((x) => x.join() === [...x].sort().join()) &&
+      lists.flat().every((x) => /^Player[A-L] P\.$/.test(x)),
+    "teams: the big screen lists each team by first name, with no levels",
+  );
+  await big.getByRole("button", { name: "Close" }).click();
+  await big.waitFor({ state: "detached" });
+  await done(t);
+
+  // How people are shared out, without the screen: a new player lands with someone who offered to help, and people who
+  // have just played together are split up.
+  t = await page(browser, base, {}, "#practices");
+  const plans = await t.p.evaluate(async () => {
+    const build = [...document.scripts].map((x) => x.src).find((x) => x.includes("app.js")).split("app.js")[1];
+    const { newTeams, adjustedTeams, unevenness } = await import("/team-plan.js" + build);
+    const colors = ["blue", "white"],
+      person = (i, more) => ({ signup_id: "s" + i, user_id: "u" + i, cohort: "B", ...more });
+    const field = Array.from({ length: 12 }, (_, i) => person(i, { first_practice: i === 0 }));
+    let paired = 0, apart = 0;
+    for (let n = 0; n < 20; n++) {
+      const plan = newTeams(field, colors, false, { welcome: ["u5"], met: [["u1", "u2", 3], ["u3", "u4", 3]] });
+      paired += plan.s0 === plan.s5 ? 1 : 0;
+      apart += plan.s1 !== plan.s2 && plan.s3 !== plan.s4 ? 1 : 0;
+    }
+    // One late arrival at every size from 4 to 27, with levels mixed: nobody who has a team moves.
+    let moved = 0;
+    for (let size = 4; size < 28; size++) {
+      const people = Array.from({ length: size }, (_, i) => person(i, { cohort: "ABC"[i % 3] }));
+      const plan = newTeams(people, colors, false, { welcome: [], met: [] });
+      const made = people.map((s) => ({ ...s, team: plan[s.signup_id] }));
+      const next = adjustedTeams([...made, person(99)], colors, { welcome: [], met: [] });
+      moved += made.filter((s) => next[s.signup_id] !== s.team).length;
+    }
+    const four = ["blue", "white", "orange", "brown"];
+    const tiers = Array.from({ length: 16 }, (_, i) => person(i, { cohort: i < 5 ? "A" : i < 10 ? "C" : "B" }));
+    const split = newTeams(tiers, four, true, { welcome: [], met: [] });
+    const later = tiers.map((s) => ({ ...s, team: split[s.signup_id] })).slice(1);
+    const kept = adjustedTeams(later, four, { welcome: [], met: [] });
+    const paired4 = [split, kept].every((plan) =>
+      later.every((s) => s.cohort === "B" || four.indexOf(plan[s.signup_id]) < 2 === (s.cohort === "A"))
+    );
+    return { paired, apart, moved, paired4, cost: typeof unevenness };
+  });
+  ok(
+    plans.paired === 20 && plans.apart === 20,
+    "teams: a new player shares a team with someone who offered to help, and people who just played together don't",
+  );
+  ok(plans.moved === 0, "teams: one latecomer never moves anyone else");
+  ok(plans.paired4, "teams: two A/B and two B/C teams stay that way when adjusted");
+  await done(t);
+
+  // The person making teams reads who to introduce, and a player sees their team's name.
+  const newFx = fx();
+  newFx.tables.practices.at(-1).team_colors = ["blue", "white"];
+  newFx.staffRoster.forEach((r) => r.team = "blue");
+  newFx.firstPracticePlayers = { "p-now": ["u-bo"] };
+  newFx.teamHints = { goal: ["u-bo"], welcome: [newFx.staffRoster[0].user_id], met: [] };
+  t = await page(browser, base, newFx, "#checkin/p-now");
+  await t.p.getByRole("tab", { name: "Teams" }).click();
+  await t.p.getByText("Alex Park offered to look after new players and is on Blue too.", { exact: false }).waitFor();
+  ok(
+    /N · First practice.*G · Can play goal/.test(await t.p.locator("#ci-teams").innerText()),
+    "teams: shows who is at their first practice, who will look after them, and who can play goal",
+  );
+  await done(t);
+
+  // Account: a player says what they play.
+  t = await page(browser, base, fixtures(), "#account");
+  const mine = t.p.locator("#my-positions");
+  await mine.getByLabel("I'm happy to play goal").check();
+  await mine.getByLabel("I'll look after someone at their first practice").check();
+  await mine.getByRole("button", { name: "Save positions" }).click();
+  await t.p.getByText("Your positions are saved.").waitFor();
+  ok(
+    await t.p.evaluate(() =>
+          Object.entries(window.__FIXTURES.positions).filter(([, on]) => on).map(([k]) => k).join()
+        ) ===
+        "goal,welcome" && await mine.getByLabel("I'm happy to play goal").isChecked(),
+    "positions: a player saves their own",
   );
   await done(t);
 

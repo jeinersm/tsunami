@@ -387,6 +387,7 @@ export interface DbFunctions {
   my_pause_options: Record<string, never>;
   my_payment_agreement_required: Record<string, never>;
   my_plays: Record<string, never>;
+  my_positions: Record<string, never>;
   my_price: { p_practice: string | null };
   my_prices: { p_practices: string[] | null };
   my_profile: Record<string, never>;
@@ -526,6 +527,7 @@ export interface DbFunctions {
   save_membership_checkout_attempt: { p_user: string | null; p_plan: string | null; p_session: string | null };
   save_my_cap_numbers: { p_numbers: string[] | null };
   save_my_drag_name: { p_name: string | null };
+  save_my_positions: { p_set: boolean | null; p_hole_d: boolean | null; p_lefty: boolean | null; p_goal: boolean | null; p_welcome: boolean | null };
   save_my_tournament_extras: { p_tournament: string | null; p_division: string | null; p_ride: string | null; p_housing: string | null; p_wtnb_game?: boolean | null; p_team_housing?: string | null };
   save_pause: { p_user: string | null; p_starts: string | null; p_ends: string | null; p_note: string | null };
   save_photo: { p_user: string | null; p_photo: string | null; p_thumb: string | null; p_said_yes: boolean | null };
@@ -584,6 +586,7 @@ export interface DbFunctions {
   staff_set_referee: { p_user: string | null; p_level: string | null };
   staff_set_teams: { p_teams: Json | null; p_expected?: Json | null };
   staff_share_superlatives: { p_awards: string[] | null };
+  staff_team_hints: { p_practice: string | null };
   staff_thank_visitors: { p_practice: string | null; p_note: string | null; p_tournament: string | null };
   staff_write_visitor_letter: { p_practice: string | null; p_greeter: string | null; p_note: string | null };
   stamp_change: Record<string, never>;
@@ -1019,6 +1022,7 @@ export interface DbFunctionReturns {
   my_pause_options: Json;
   my_payment_agreement_required: boolean | null;
   my_plays: Json;
+  my_positions: Json;
   my_price: Json;
   my_prices: Json;
   my_profile: unknown;
@@ -1158,6 +1162,7 @@ export interface DbFunctionReturns {
   save_membership_checkout_attempt: null;
   save_my_cap_numbers: string[] | null;
   save_my_drag_name: string | null;
+  save_my_positions: null;
   save_my_tournament_extras: null;
   save_pause: Json;
   save_photo: null;
@@ -1216,6 +1221,7 @@ export interface DbFunctionReturns {
   staff_set_referee: null;
   staff_set_teams: number | null;
   staff_share_superlatives: null;
+  staff_team_hints: Json;
   staff_thank_visitors: string | null;
   staff_write_visitor_letter: string | null;
   stamp_change: unknown;

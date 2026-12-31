@@ -7,7 +7,6 @@ import { showProblem } from "./problems.js?v=__BUILD__";
 import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
-  add,
   COHORTS,
   F,
   fill,
@@ -393,15 +392,20 @@ export function createCoachCheckin({
   }
   // Who a coach has to work with: everyone checked in, or everyone signed up until the first check-in. Left out when no
   // one has a cohort or a position, and goalies are counted in the line above it.
-  function rosterMix(going, here) {
+  function rosterMix(going, here, levels = true) {
     const people = (here.length ? here : going).filter((s) => s.role !== "goalie");
     if (!people.some((s) => s.cohort || positionsOf(s).length)) return null;
     const count = (test) => people.filter(test).length;
     const parts = [
-      ...Object.keys(COHORTS).map((k) => [k, count((s) => s.cohort === k)]),
-      ["No cohort", count((s) => !s.cohort)],
+      ...(levels
+        ? [...Object.keys(COHORTS).map((k) => [k, count((s) => s.cohort === k)]), [
+          "No cohort",
+          count((s) => !s.cohort),
+        ]]
+        : []),
       ...POSITIONS.map((x) => [x.name, count((s) => s[x.key])]),
     ].filter(([, n]) => n);
+    if (!parts.length) return null;
     return h(
       "div",
       { class: "ci-sub", id: "ci-mix" },
@@ -410,145 +414,6 @@ export function createCoachCheckin({
     );
   }
 
-  // Shuffle within each cohort, dealing to the smallest eligible teams first.
-  // In paired splits, place A and C before B so B can fill the smaller pair.
-  // Players without a cohort still participate, without assuming their skill.
-  function teamPlan(field, colors, pairs) {
-    const plan = {}, totals = Object.fromEntries(colors.map((k) => [k, 0]));
-    for (const cohort of ["A", "C", "B", null]) {
-      const rows = field.filter((s) => (s.cohort || null) === cohort);
-      for (let i = rows.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [rows[i], rows[j]] = [rows[j], rows[i]];
-      }
-      const allowed = pairs && cohort === "A"
-        ? colors.slice(0, 2)
-        : pairs && cohort === "C"
-        ? colors.slice(2)
-        : colors.slice();
-      const counts = Object.fromEntries(allowed.map((k) => [k, 0]));
-      for (const s of rows) {
-        allowed.sort((a, b) => totals[a] - totals[b] || counts[a] - counts[b]);
-        const key = allowed[0];
-        plan[s.signup_id] = key;
-        totals[key]++;
-        counts[key]++;
-      }
-    }
-    return spreadPositions(field, colors, plan);
-  }
-  // Then swap players of the same cohort between teams while that spreads centers, hole defenders and left-handers more
-  // evenly. Swapping within a cohort leaves every team's size and cohort mix as they were.
-  function spreadPositions(field, colors, plan) {
-    const has = Object.fromEntries(colors.map((k) => [k, POSITIONS.map(() => 0)]));
-    for (const s of field) POSITIONS.forEach((x, i) => has[plan[s.signup_id]][i] += s[x.key] ? 1 : 0);
-    // How much a swap of a and b lowers the sum of squares of each position's count, which is least when it's even.
-    const gain = (a, b) =>
-      POSITIONS.reduce((sum, x, i) => {
-        const move = (b[x.key] ? 1 : 0) - (a[x.key] ? 1 : 0); // what a's team gains
-        const from = has[plan[a.signup_id]][i], to = has[plan[b.signup_id]][i];
-        return sum + x.weight * (from ** 2 + to ** 2 - (from + move) ** 2 - (to - move) ** 2);
-      }, 0);
-    for (;;) {
-      let best = null, most = 0;
-      for (const [n, a] of field.entries()) {
-        for (const b of field.slice(n + 1)) {
-          if ((a.cohort || null) !== (b.cohort || null) || plan[a.signup_id] === plan[b.signup_id]) continue;
-          const g = gain(a, b);
-          if (g > most) [best, most] = [[a, b], g];
-        }
-      }
-      if (!best) return plan;
-      const [a, b] = best;
-      POSITIONS.forEach((x, i) => {
-        const move = (b[x.key] ? 1 : 0) - (a[x.key] ? 1 : 0);
-        has[plan[a.signup_id]][i] += move;
-        has[plan[b.signup_id]][i] -= move;
-      });
-      [plan[a.signup_id], plan[b.signup_id]] = [plan[b.signup_id], plan[a.signup_id]];
-    }
-  }
-
-  // Send moves and splits atomically. A stale screen or undo must not silently
-  // overwrite a newer assignment by a second coach.
-  async function saveTeams(p, c, changes, before, count, pairs, undo = false) {
-    if (isBusy() || !isCurrent(c)) return;
-    c.selected = null;
-    const previous = { changes: before, before: changes, count: c.count, pairs: c.pairs };
-    setBusy(true);
-    try {
-      if (Object.keys(changes).length) {
-        await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
-        for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
-        tapBuzz();
-      }
-      c.undo = undo ? null : previous;
-      c.count = count;
-      c.pairs = pairs;
-    } catch (e) {
-      c.undo = null;
-      toast(e.message || "Couldn't save the teams. Check your connection and try again.", true);
-      await loadCheckin(c, p, () => isCurrent(c));
-    } finally {
-      setBusy(false);
-      renderRows();
-    }
-  }
-
-  // While a pointer is captured, keep the board and its handlers intact.
-  function teamDragHandlers(c, move) {
-    let drag = null, over = null, ghost = null;
-    function target(e) {
-      const box = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-team]");
-      return box && e.currentTarget.contains(box) ? box : null;
-    }
-    function finish(e) {
-      if (!drag || drag.id !== e.pointerId) return;
-      const id = drag.player;
-      drag = null;
-      c.dragging = false;
-      if (!ghost) {
-        renderRows();
-        return;
-      }
-      const box = e.type === "pointerup" && target(e);
-      ghost.remove();
-      ghost = null;
-      e.currentTarget.classList.remove("dragging");
-      over?.classList.remove("over");
-      over = null;
-      // Ignore the click following a pointer drop.
-      c.droppedAt = Date.now();
-      if (box) move(id, /** @type {HTMLElement} */ (box).dataset.team || null);
-      else renderRows();
-    }
-    return {
-      onpointerdown: (e) => {
-        const button = e.target.closest("[data-player]");
-        if (!button || !e.isPrimary || e.button !== 0 || button.disabled || isBusy()) return;
-        button.setPointerCapture(e.pointerId);
-        drag = { id: e.pointerId, player: button.dataset.player, name: button.title, x: e.clientX, y: e.clientY };
-        c.dragging = true;
-      },
-      onpointermove: (e) => {
-        if (!drag || drag.id !== e.pointerId) return;
-        if (!ghost) {
-          if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-          ghost = h("span", { class: "team-ghost", "aria-hidden": "true", text: drag.name });
-          add(e.currentTarget, ghost);
-          e.currentTarget.classList.add("dragging");
-        }
-        ghost.style.left = e.clientX + "px";
-        ghost.style.top = e.clientY + "px";
-        over?.classList.remove("over");
-        over = target(e);
-        over?.classList.add("over");
-      },
-      onpointerup: finish,
-      onpointercancel: finish,
-      onlostpointercapture: finish,
-    };
-  }
   function view(c, p) {
     purgeExpiredIce();
     screen = c;
@@ -645,7 +510,7 @@ export function createCoachCheckin({
         text: p.title + " · " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + tm(p.start),
       }),
       h("small", { text: field.length + " field · " + goalies.length + " goalies" }),
-      rosterMix(going, here),
+      rosterMix(going, here, !!c.levels),
     );
     const topRow = h(
       "div",
@@ -982,6 +847,46 @@ export function createCoachCheckin({
         : null,
     );
   }
+  // The team builder loads when Teams is opened.
+  let teams = null;
+  function teamsPanel(p, c, going) {
+    if (teams?.panel) return teams.panel(p, c, going);
+    if (!c.teamsFailed) {
+      teams ??= import("./team-builder.js?v=__BUILD__").then(async (mod) => {
+        await mod.styled();
+        teams = mod.createTeamBuilder({
+          ask,
+          checkIn: ciToggle,
+          fullName,
+          isBusy,
+          isCurrent,
+          modal,
+          now,
+          POSITIONS,
+          positionsOf,
+          pronounsOf,
+          reload: (c, p) => loadCheckin(c, p, () => isCurrent(c)),
+          renderRows,
+          setBusy,
+          tapBuzz,
+          teamOf,
+          toast,
+          walkIn: checkinOpen,
+          walkInForm,
+        });
+        render();
+      }).catch(() => {
+        teams = null;
+        c.teamsFailed = true;
+        render();
+      });
+    }
+    return [h("div", {
+      class: "empty",
+      role: "status",
+      text: c.teamsFailed ? "Couldn't open Teams. Check your connection and reload the page." : "Loading…",
+    })];
+  }
   // The referee tools load only where an admin has switched them on.
   let referees = null;
   function refereePanel(p, c, going) {
@@ -992,247 +897,6 @@ export function createCoachCheckin({
       render();
     }).catch(() => referees = null);
     return null;
-  }
-  function teamsPanel(p, c, going) {
-    const field = going.filter((s) => s.role !== "goalie"), goalies = going.filter((s) => s.role === "goalie");
-    const pool = p.raw.team_colors;
-    const locked = isBusy() || p.cancelled || now() > p.end + 864e5;
-    const highest = Math.max(0, ...field.map((s) => pool.indexOf(s.team) + 1));
-    if (c.pool !== pool.join()) {
-      c.pool = pool.join();
-      c.count = highest ? Math.max(2, highest) : pool.length;
-      c.pairs = false;
-      c.selected = c.undo = null;
-    }
-    // Another coach may have added a color since the last refresh.
-    c.count = Math.max(c.count, highest);
-    const colors = pool.slice(0, c.count);
-    const selected = field.find((s) => s.signup_id === c.selected);
-    const pending = field.filter((s) => !s.team);
-    const snapshot = (rows) => Object.fromEntries(rows.map((s) => [s.signup_id, s.team || null]));
-    const undo = c.undo;
-    function move(id, key) {
-      const s = field.find((x) => x.signup_id === id);
-      if (!s || locked || s.team === key) {
-        c.selected = null;
-        renderRows();
-        return;
-      }
-      saveTeams(p, c, { [id]: key }, snapshot([s]), c.count, c.pairs);
-    }
-    async function chooseCount(n) {
-      if (isBusy() || n === c.count) return;
-      const displaced = field.filter((s) => s.team && pool.indexOf(s.team) >= n);
-      if (
-        displaced.length &&
-        !(await ask(
-          "Switch to " + n + " teams?",
-          "Move " + plural(displaced.length, "player") + " from the removed teams to Unassigned?",
-          "Switch",
-        ))
-      ) return;
-      saveTeams(p, c, Object.fromEntries(displaced.map((s) => [s.signup_id, null])), snapshot(displaced), n, false);
-    }
-    async function balance() {
-      if (isBusy()) return;
-      const before = snapshot(field), pairs = c.pairs;
-      if (
-        field.some((s) => s.team) &&
-        !(await ask(
-          "Balance " + colors.length + " teams?",
-          "This replaces current assignments and includes everyone in Unassigned.",
-          "Auto-balance",
-        ))
-      ) return;
-      saveTeams(p, c, teamPlan(field, colors, pairs), before, colors.length, pairs);
-    }
-    function undoMove() {
-      if (isBusy()) return;
-      if (selected) {
-        c.selected = null;
-        renderRows();
-      } else if (undo) saveTeams(p, c, undo.changes, undo.before, undo.count, undo.pairs, true);
-    }
-    const short = (s) => s.first_name && s.last_name ? s.first_name + " " + s.last_name[0] + "." : fullName(s);
-    const duplicates = new Set(field.filter((s, i) => field.findIndex((x) => short(s) === short(x)) !== i).map(short));
-    function person(s) {
-      const name = fullName(s), compact = (c.count === 3 || !s.team) && !duplicates.has(short(s));
-      const shown = compact ? short(s) : name;
-      return h(
-        "button",
-        {
-          class: "team-person",
-          "data-player": s.signup_id,
-          "data-k": "team-" + s.signup_id,
-          disabled: locked,
-          title: name,
-          "aria-pressed": String(s === selected),
-          // Starts with the name as shown, so voice control finds the button by the words on it.
-          "aria-label": [
-            shown,
-            shown !== name && name,
-            pronounsOf(s),
-            s.cohort && "Cohort " + s.cohort,
-            ...positionsOf(s).map((x) => x.name),
-            teamOf(s.team)?.[1] || "Unassigned",
-          ].filter(Boolean).join(", "),
-        },
-        // The cohort and position letters are drawn by the stylesheet: the label says them in full.
-        h("span", { class: "team-level", "data-mark": s.cohort || "–" }),
-        h("span", { class: "team-name", text: shown }),
-        positionsOf(s).length
-          ? h("span", { class: "team-marks", "data-mark": positionsOf(s).map((x) => x.mark).join(" ") })
-          : null,
-        h("span", { class: "team-grip", "aria-hidden": "true" }),
-      );
-    }
-    function card(key, index) {
-      const [, name, bg, ink] = teamOf(key);
-      const rows = field.filter((s) => s.team === key);
-      const pair = c.pairs ? (index < 2 ? " · A/B" : " · B/C") : "";
-      return h(
-        "section",
-        { class: "team-box", "data-team": key, "data-k": "team-box:" + key, "aria-label": name + " team" },
-        // The spoken name is what's on the button plus hidden words, so voice control matches what people see.
-        h(
-          "button",
-          {
-            class: "team-band",
-            "data-k": "team-band",
-            "data-move-player": selected?.signup_id,
-            disabled: !selected || locked,
-            style: "background:" + bg + ";color:" + ink,
-          },
-          selected ? h("span", { class: "sr", text: "Move " + fullName(selected) + " to " }) : null,
-          h("b", { text: name + pair }),
-          h("span", { class: "sr", text: ", " }),
-          h("strong", { text: String(rows.length) }),
-          h("span", { class: "sr", text: rows.length === 1 ? " player" : " players" }),
-        ),
-        h(
-          "div",
-          { class: "team-mix" },
-          Object.keys(COHORTS).map((k) =>
-            h(
-              "span",
-              { title: COHORTS[k] },
-              k + " ",
-              h("b", { text: String(rows.filter((s) => s.cohort === k).length) }),
-            )
-          ),
-        ),
-        field.some((s) => positionsOf(s).length)
-          ? h(
-            "div",
-            { class: "team-mix" },
-            POSITIONS.map((x) =>
-              h("span", { title: x.name }, x.mark + " ", h("b", { text: String(rows.filter((s) => s[x.key]).length) }))
-            ),
-          )
-          : null,
-        rows.map(person),
-      );
-    }
-    const board = h(
-      "div",
-      {
-        class: "team-board" + (selected ? " choosing" : ""),
-        "data-k": "team-board",
-        "data-count": c.count,
-        ...teamDragHandlers(c, move),
-        onclick: (e) => {
-          if (locked || isBusy() || (e.detail && Date.now() - c.droppedAt < 250)) return;
-          const target = e.target.closest("[data-team]"), player = e.target.closest("[data-player]");
-          if (!target) return;
-          const key = target.dataset.team || null;
-          if (selected && selected.team !== key) move(c.selected, key);
-          else if (player) {
-            c.selected = player.dataset.player === c.selected ? null : player.dataset.player;
-            renderRows();
-          }
-        },
-      },
-      h(
-        "section",
-        { class: "team-tray" + (pending.length ? "" : " empty-tray"), "data-team": "", "data-k": "team-tray" },
-        h("button", {
-          class: "team-wait",
-          "data-k": "team-wait",
-          "data-move-player": selected?.signup_id,
-          disabled: !selected || locked,
-          text: "Unassigned · " + pending.length,
-        }),
-        h("div", { class: "team-free" }, pending.map(person)),
-      ),
-      h("div", { class: "team-grid" }, colors.map(card)),
-    );
-    return [
-      h(
-        "div",
-        { class: "team-panel", id: "ci-teams" },
-        h(
-          "div",
-          { class: "team-toolbar" },
-          h("b", { text: "Teams" }),
-          h(
-            "div",
-            { class: "seg", role: "group", "aria-label": "Number of teams" },
-            [2, 3, 4].filter((n) => n <= pool.length).map((n) =>
-              h("button", {
-                text: String(n),
-                disabled: locked,
-                "aria-pressed": String(n === c.count),
-                onclick: () => chooseCount(n),
-              })
-            ),
-          ),
-          h("button", {
-            class: "btn primary sm",
-            disabled: locked || !field.length,
-            text: "Auto-balance",
-            onclick: balance,
-          }),
-        ),
-        c.count === 4
-          ? h(
-            "div",
-            { class: "seg", role: "group", "aria-label": "Auto-balance format" },
-            ["Mix A / B / C", "2 A/B + 2 B/C"].map((text, i) =>
-              h("button", {
-                text,
-                disabled: locked,
-                "aria-pressed": String(c.pairs === !!i),
-                onclick: () => {
-                  c.pairs = !!i;
-                  renderRows();
-                },
-              })
-            ),
-          )
-          : null,
-        h(
-          "div",
-          { class: "row between" },
-          h("small", {
-            class: "muted",
-            role: "status",
-            text: selected ? "Move " + fullName(selected) + " · Tap a team" : "Drag a name or tap a name, then a team.",
-          }),
-          h("button", {
-            class: "link",
-            "data-k": "team-undo",
-            text: selected ? "Cancel" : "Undo",
-            disabled: locked || (!selected && !undo),
-            onclick: undoMove,
-          }),
-        ),
-        field.length ? board : h("p", { class: "muted", text: "No field players signed up yet." }),
-        field.some((s) => positionsOf(s).length)
-          ? h("small", { class: "muted", text: POSITIONS.map((x) => x.mark + " · " + x.name).join(", ") })
-          : null,
-        goalies.length ? h("small", { class: "muted", text: "Goalies · " + goalies.map(fullName).join(", ") }) : null,
-      ),
-    ];
   }
   function wrapView(p, c, going, here) {
     const missing = going.filter((s) => !s.checked_in_at),

@@ -462,6 +462,12 @@
       }
       return null;
     },
+    my_positions: () => F.positions ||= { set: false, hole_d: false, lefty: false, goal: false, welcome: false },
+    save_my_positions: (a) => {
+      F.positions = { set: a.p_set, hole_d: a.p_hole_d, lefty: a.p_lefty, goal: a.p_goal, welcome: a.p_welcome };
+      return null;
+    },
+    staff_team_hints: () => F.teamHints || { goal: [], welcome: [], met: [] },
     staff_checkin_code: () => F.checkinCode || "4821",
     staff_set_teams: (a) => {
       (F.log = F.log || []).push(["teams", a]);

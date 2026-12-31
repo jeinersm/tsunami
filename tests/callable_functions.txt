@@ -197,6 +197,8 @@ public.report_app_error(text,text,text,text,text,text,text) | anon | own
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
 public.save_my_drag_name(text) | authenticated | own
+public.my_positions() | authenticated | own
+public.save_my_positions(boolean,boolean,boolean,boolean,boolean) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own
 public.self_check_in(uuid,text) | authenticated | own
 public.set_card_charge_ok(boolean) | authenticated | own
@@ -221,6 +223,7 @@ public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
 public.staff_roster(uuid[]) | authenticated | coach
 public.staff_set_teams(jsonb,jsonb) | authenticated | coach
+public.staff_team_hints(uuid) | authenticated | coach
 public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | coach,own
 public.news_picture(uuid) | authenticated | coach

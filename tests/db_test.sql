@@ -240,4 +240,7 @@ rollback;
 \ir db/first_practice_blessings.sql
 \ir db/birthday_hats.sql
 
+-- ---- The team builder (20270107110000) ----
+\ir db/team_builder.sql
+
 \echo ALL DB TESTS PASSED
