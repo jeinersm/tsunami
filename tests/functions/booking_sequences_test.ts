@@ -60,6 +60,7 @@ const EXPECTED_REFUSALS = [
   "This has been canceled.",
   "A practice at this pool already starts at that time.",
   "These bootcamp credits are no longer available. Please try booking again.",
+  "That credit was just used or taken back. Please try booking again.",
   "They have no membership to pause.",
   "That overlaps a pause they already have.",
   "Every session of this pack is used or booked, so there is nothing to refund.",
