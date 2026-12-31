@@ -298,7 +298,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Add a paid event; pay for it as a member (memberships do not cover events) and check the "No refunds" option.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
    - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
-     then, with a player who let Tsunami charge their card on their Account page and has paid once by card, choose "Charge
+     then, with a player who accepted the payment agreement and has paid once by card, choose "Charge
      their saved card now".
    Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the
    intended launch dataset. Reconcile pending saved-card attempts in Stripe before running fixture cleanup.

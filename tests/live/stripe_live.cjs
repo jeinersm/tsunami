@@ -698,16 +698,18 @@ async function step(name, p, fn) {
       "N. after a session: a coach adds the player and charges their saved card; another spot is paid from the Pay link",
       p2,
       async () => {
-        // The player allows coach charges, then pays for a practice: Checkout saves the card for later.
+        // The player accepts the payment agreement, then pays for a practice: Checkout saves the card for later.
         await p2.goto(BASE + "/#account");
-        const box = p2.locator("#card_ok");
-        if (!(await box.isChecked())) {
-          await box.check();
-          await toast(p2, "Coaches can charge your saved card now.");
+        await p2.locator("#agreements").waitFor();
+        const agree = p2.getByRole("button", { name: "I agree: Payment agreement" });
+        if (await agree.count()) {
+          await p2.getByLabel(/^I'll sign up and pay/).check();
+          await agree.click();
+          await toast(p2, "Thanks, saved.");
         }
         ok(
           !!one(`select card_charge_ok_at from public.profiles where id = '${FRESH}'`).card_charge_ok_at,
-          "the player allowed coach charges on their Account page",
+          "the player accepted the payment agreement",
         );
         const SAVEP = testPractice("tsunami-e2e-savecard", "4 days");
         await p2.goto(BASE + "/");

@@ -14,7 +14,6 @@ import {
   h,
   ms,
   pacificDate,
-  requiredAgreement,
   usawPrompting,
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
@@ -658,10 +657,10 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
   // One main button to a screen: confirming their details comes first, then the first agreement still to agree to.
-  function agreementsPanel(agreements, accepted, detailsDone) {
+  function agreementsPanel(agreements, accepted, detailsDone, mustAgree) {
     if (!agreements.length) return null;
-    const next = detailsDone &&
-      agreements.find((a) => !accepted[a.id] || accepted[a.id].accepted_version < a.version);
+    const open = agreements.filter((a) => !accepted[a.id] || accepted[a.id].accepted_version < a.version);
+    const next = detailsDone && (open.find(mustAgree) || open[0]);
     const { ticks } = ui();
     return h(
       "section",
@@ -773,7 +772,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
               "div",
               {},
               h("b", {
-                text: agreementName(a) + (requiredAgreement(a) ? "" : " (optional)") + " · version " + a.version,
+                text: agreementName(a) + (mustAgree(a) ? "" : " (optional)") + " · version " + a.version,
               }),
               /^https:\/\//i.test(a.url || "")
                 ? h("a", {
