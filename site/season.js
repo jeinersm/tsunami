@@ -1,8 +1,9 @@
 // @ts-check
-// The season recap: a picture of the player's own year, drawn on this phone, to share or save.
-// Loaded when it is opened (practices-view.js). It shows only what my_season() returned, and no names.
+// Pictures of the player's own practices, drawn on this phone, to share or save: the season recap, and a poster for every
+// 100 practices. Loaded when one is opened (practices-view.js). They show only what my_season() returned, and the poster
+// has the player's own name.
 import { modal, toast } from "./app-state.js?v=__BUILD__";
-import { add, h, plural } from "./view-helpers.js?v=__BUILD__";
+import { add, F, h, plural } from "./view-helpers.js?v=__BUILD__";
 
 const WIDE = 1080, TALL = 1350, EDGE = 96;
 // The club's teals, the same in light and dark: the picture leaves the app.
@@ -29,10 +30,14 @@ function waves(c, y, height, color) {
   c.lineTo(0, TALL);
   c.fill();
 }
-// One line of text, smaller if it would run off the picture.
-function line(c, text, y, size, font, color) {
+// Sets the font, smaller if the text would run past the room there is.
+function fit(c, text, size, font, room) {
   let px = size;
-  do c.font = "600 " + px + "px " + font; while (c.measureText(text).width > WIDE - 2 * EDGE && (px -= 2) > 24);
+  do c.font = "600 " + px + "px " + font; while (c.measureText(text).width > room && (px -= 2) > 24);
+}
+// One line of text.
+function line(c, text, y, size, font, color) {
+  fit(c, text, size, font, WIDE - 2 * EDGE);
   c.fillStyle = color;
   c.fillText(text, EDGE, y, WIDE - 2 * EDGE);
 }
@@ -54,24 +59,15 @@ function draw(canvas, r, logo) {
   line(c, "tsunamipolo.org", 1310, 36, TITLE, LIGHT);
 }
 
-const loadLogo = () =>
+const loadImage = (src) =>
   new Promise((done) => {
     const img = new Image();
     img.onload = () => done(img);
     img.onerror = () => done(null);
-    img.src = "icons/logo-light.png";
+    img.src = src;
   });
 
-export async function seasonRecap(r) {
-  const canvas = h("canvas", {
-    class: "recap",
-    width: WIDE,
-    height: TALL,
-    role: "img",
-    "aria-label": "My " + r.season + " season: " +
-      facts(r).map(([value, label]) => value + " (" + label + ")").join(", "),
-  });
-  const logo = await loadLogo();
+async function loadFonts() {
   // Canvas text doesn't wait for a web font. Ensure the font stylesheet is active before loading faces; without one
   // (offline, say) the picture uses the phone's own.
   const fontLink = /** @type {HTMLLinkElement | null} */ (document.getElementById("fonts"));
@@ -89,10 +85,12 @@ export async function seasonRecap(r) {
     await document.fonts.ready;
   })().catch(() => {});
   await Promise.race([fontsReady, new Promise((done) => setTimeout(done, 2500))]);
-  draw(canvas, r, logo);
+}
+// Shows a finished picture with one button, to share it or, where that isn't possible, to save it.
+async function pictureDialog(canvas, title, name, ...notes) {
   // Made before the tap: Safari opens its share sheet only straight from one.
   const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
-  const file = blob ? new File([blob], "tsunami-" + r.season + ".png", { type: "image/png" }) : null;
+  const file = blob ? new File([blob], name + ".png", { type: "image/png" }) : null;
   const canShare = !!(file && navigator.canShare?.({ files: [file] }));
   const save = () => {
     if (!file) {
@@ -114,16 +112,10 @@ export async function seasonRecap(r) {
       if (e?.name !== "AbortError") toast("Couldn't open sharing. Try again, or take a screenshot.", true);
     }
   };
-  const extras = [];
-  if (r.rank) extras.push("Your club attendance rank: #" + r.rank + " (only visible to you).");
-  if (r.match?.name && r.match?.shared_days >= 2) {
-    extras.push("Most shared practice days: " + r.match.name + " (" + plural(r.match.shared_days, "day") + ").");
-  }
   const close = modal([
-    h("h3", { text: "Your " + r.season + " season" }),
+    h("h3", { text: title }),
     canvas,
-    extras.length ? h("div", { class: "msg info" }, extras.map((t) => h("p", { text: t }))) : null,
-    h("p", { class: "muted", text: "The saved image only includes your practice stats." }),
+    ...notes,
     h(
       "div",
       { class: "row end" },
@@ -135,4 +127,83 @@ export async function seasonRecap(r) {
       }),
     ),
   ]);
+}
+
+export async function seasonRecap(r) {
+  const canvas = h("canvas", {
+    class: "recap",
+    width: WIDE,
+    height: TALL,
+    role: "img",
+    "aria-label": "My " + r.season + " season: " +
+      facts(r).map(([value, label]) => value + " (" + label + ")").join(", "),
+  });
+  const logo = await loadImage("icons/logo-light.png");
+  await loadFonts();
+  draw(canvas, r, logo);
+  const extras = [];
+  if (r.rank) extras.push("Your club attendance rank: #" + r.rank + " (only visible to you).");
+  if (r.match?.name && r.match?.shared_days >= 2) {
+    extras.push("Most shared practice days: " + r.match.name + " (" + plural(r.match.shared_days, "day") + ").");
+  }
+  await pictureDialog(
+    canvas,
+    "Your " + r.season + " season",
+    "tsunami-" + r.season,
+    extras.length ? h("div", { class: "msg info" }, extras.map((t) => h("p", { text: t }))) : null,
+    h("p", { class: "muted", text: "The saved image only includes your practice stats." }),
+  );
+}
+
+// The poster for 100, 200, 300 practices (hundred_for in the database). For someone who was coming when the records
+// start, it says since when it counts instead of naming a first practice.
+const GOLD = "#f7dc93", FOAM = "#e6f0eb";
+const monthOf = (day, options) => F(Date.parse(day + "T12:00:00Z"), { ...options, month: "long", year: "numeric" });
+export async function hundredPoster(r, name) {
+  const under = "practices" + (r.since ? " since " + monthOf(r.first_on) : "");
+  const rows = [
+    r.since ? null : ["First practice", monthOf(r.first_on, { day: "numeric" })],
+    r.hours ? ["Hours in the water", (r.about ? "About " : "") + r.hours.toLocaleString("en-US")] : null,
+    r.pool ? ["Favorite pool", r.pool] : null,
+  ].filter(Boolean);
+  const canvas = h("canvas", {
+    class: "recap",
+    width: WIDE,
+    height: TALL,
+    role: "img",
+    "aria-label": r.practices + " " + under + ". " + rows.map(([label, value]) => label + ": " + value).join(". ") +
+      ". " + name,
+  });
+  const narwhal = await loadImage("seasonal/narwhal-crown.svg");
+  await loadFonts();
+  const c = canvas.getContext("2d"), middle = WIDE / 2, wide = WIDE - 2 * EDGE;
+  const centered = (text, y, size, font, color) => {
+    c.textAlign = "center";
+    fit(c, text, size, font, wide);
+    c.fillStyle = color;
+    c.fillText(text, middle, y, wide);
+  };
+  c.fillStyle = DEEP;
+  c.fillRect(0, 0, WIDE, TALL);
+  centered("SF TSUNAMI WATER POLO", 112, 40, TITLE, LIGHT);
+  centered(String(r.practices), 430, 370, '"Playfair Display", ' + NUMBER, GOLD);
+  centered(under, 520, 64, TITLE, WHITE);
+  c.fillStyle = FOAM;
+  c.fillRect(0, 580, WIDE, 330);
+  if (narwhal) c.drawImage(narwhal, middle - 272, 605, 544, 280);
+  rows.forEach(([label, value], i) => {
+    const y = 980 + i * 66;
+    c.textAlign = "left";
+    fit(c, label, 42, TITLE, wide);
+    c.fillStyle = LIGHT;
+    c.fillText(label, EDGE, y);
+    const room = wide - c.measureText(label).width - 40;
+    c.textAlign = "right";
+    fit(c, value, 42, TITLE, room);
+    c.fillStyle = WHITE;
+    c.fillText(value, WIDE - EDGE, y, room);
+  });
+  centered(name, 1224, 60, '"Playfair Display", ' + NUMBER, WHITE);
+  centered("tsunamipolo.org", 1304, 34, TITLE, LIGHT);
+  await pictureDialog(canvas, "Your " + r.practices + " practices", "tsunami-" + r.practices + "-practices");
 }

@@ -47,6 +47,7 @@ export const S = {
   plays: null, // the plays they may see and each practice's plan (my_plays)
   planId: null, // the practice whose plan is open (practice-plan.js)
   planPractice: null,
+  seasonYear: null,
   playId: null, // the play that is open on the Plays page
   play: null,
   goTo: null, // the section of the Account page to open at
@@ -105,6 +106,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   compliance_tracker: true,
   club_notices: false,
   incident_reporting: true,
+  member_feedback: false,
   financial_aid_signpost: true,
   new_player_dropin_cap: false,
   attrition_radar: true,
@@ -118,6 +120,9 @@ export const FEATURE_DEFAULTS = Object.freeze({
   waitlist_intake: false,
   tournaments_igla: false,
   comeback_practice: false,
+  superlatives: false,
+  award_jar: false,
+  after_practice: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 export let busy = false;
@@ -179,6 +184,7 @@ export const normPractice = (r) => ({
   opensAt: ms(r.opens_at),
   cancelBy: ms(r.cancel_by),
   note: r.note,
+  neighborNote: r.neighbor_note || "",
   cancelled: r.cancelled,
   kind: r.kind || "practice",
   name: r.name || "",
@@ -304,6 +310,7 @@ export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
   if (S.view === "plan") return "plan/" + S.planId;
+  if (S.view === "season-plan") return "season-plan/" + (S.seasonYear || "");
   if (S.view === "plays") return "plays/" + (S.playId || "");
   return S.view;
 }

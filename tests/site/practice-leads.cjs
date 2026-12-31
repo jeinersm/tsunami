@@ -31,15 +31,22 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "practice leads: a player with a spot sees the pool notes and the month's focus",
   );
   await done(t);
+  const neighborly = "Please tighten the lane lines after practice.";
+  for (const booked of [true, false]) {
+    const fx = booked ? structuredClone(going) : fixtures();
+    delete fx.deckInfo;
+    fx.tables.practices.find((p) => p.id === "p-open").neighbor_note = neighborly;
+    t = await page(browser, base, fx, "#practices");
+    await card(t).locator(".spot").waitFor();
+    ok(
+      (await flat(card(t))).includes("Good neighbors " + neighborly) === booked,
+      "good-neighbor note: " + (booked ? "on the card of a player with a spot" : "not before someone has a spot"),
+    );
+    await done(t);
+  }
 
   t = await page(browser, base, coachFixtures({ radar: [] }), "#coach/practices");
-  await t.p.getByRole("button", { name: "Monthly focus" }).click();
   const box = t.p.getByRole("dialog");
-  await box.getByLabel("What we're working on").fill("Goalie outlets");
-  await box.getByRole("button", { name: "Save focus" }).click();
-  await t.p.getByText("Monthly focus saved.").waitFor();
-  const focus = t.calls.find((c) => c.name === "coach_set_monthly_focus").values;
-  ok(/^\d{4}-\d\d-01$/.test(focus.p_month) && focus.p_focus === "Goalie outlets", "monthly focus: an admin sets it");
   await t.p.getByRole("button", { name: /^Edit / }).first().click();
   const lead = box.getByLabel("Led by (optional)");
   await lead.locator("option").nth(1).waitFor({ state: "attached" });

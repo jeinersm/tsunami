@@ -1,5 +1,5 @@
--- ---- One-tap answers to a check-in (20270106150000) ----
-\i supabase/migrations/20270106150000_check_in_answers.sql
+-- ---- One-tap answers to a check-in (20270106210000) ----
+\i supabase/migrations/20270106210000_check_in_answers.sql
 begin;
 \set CA_COACH 'd2000000-0000-0000-0000-000000000001'
 \set CA_A 'd2000000-0000-0000-0000-000000000002'

@@ -26,6 +26,9 @@
 
 .narwhal.sash{background-image:url("seasonal/narwhal-sash.svg")}
 .narwhal.crown{background-image:url("seasonal/narwhal-crown.svg")}
+.narwhal.pair{display:flex;justify-content:center;align-items:center;gap:var(--sp-2);background-image:none}
+.pair::before,.pair::after{content:"";width:144px;height:72px;background:url("seasonal/narwhal.svg") center/contain no-repeat}
+.pair::after{transform:scaleX(-1)}
 .narwhal.cake{height:178px;background-image:url("seasonal/narwhal-cake.svg");background-size:auto 162px}
 
 /* Holidays dress the header only. Dore Alley, Folsom and Halloween darken it, so they give way to Olympic Club orange (dress). */

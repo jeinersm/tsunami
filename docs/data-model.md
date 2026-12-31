@@ -10,11 +10,16 @@ erDiagram
   practice_scheduling__pool_closure_checklists
   public__account_credit
   public__activity_log
+  public__after_practice
+  public__after_practice_people
   public__agreement_acceptances
   public__agreements
   public__app_errors
   public__app_health
+  public__award_notes
+  public__board_summary_notes
   public__booking_checkout_reservations
+  public__calendar_links
   public__carried_terms
   public__checkin_codes
   public__checkout_refund_states
@@ -32,7 +37,10 @@ erDiagram
   public__event_rsvps
   public__event_shift_people
   public__event_shifts
+  public__feedback_openings
+  public__feedback_passes
   public__invites
+  public__member_feedback
   public__membership_checkout_attempts
   public__membership_pauses
   public__memberships
@@ -61,6 +69,7 @@ erDiagram
   public__referees
   public__refund_failures
   public__rejected_pack_checkouts
+  public__season_months
   public__settings
   public__signup_checkout_attempts
   public__signup_status_transitions
@@ -68,9 +77,16 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__superlative_awards
+  public__superlative_players
+  public__superlative_seasons
+  public__superlative_votes
+  public__superlative_winners
+  public__team_chat
   public__team_news
   public__tiers
   public__tournament_extras
+  public__tournament_first_games
   public__tournament_payments
   public__tournament_player_extras
   public__tournament_players
@@ -95,6 +111,7 @@ erDiagram
   teamup__invoices
   teamup__memberships
   teamup__not_same
+  teamup__practice_times
   usawp__answers
   usawp__roster
   usawp__run_people
@@ -104,10 +121,17 @@ erDiagram
   public__payments |o--o{ public__account_credit : "payment_id"
   public__signups |o--o{ public__account_credit : "signup_id"
   public__profiles ||--o{ public__account_credit : "user_id"
+  public__profiles ||--o{ public__after_practice : "posted_by"
+  public__practices ||--o{ public__after_practice : "practice_id"
+  public__after_practice ||--o{ public__after_practice_people : "plan_id, practice_id"
+  public__profiles ||--o{ public__after_practice_people : "user_id"
   public__agreements ||--o{ public__agreement_acceptances : "agreement_id"
   public__profiles ||--o{ public__agreement_acceptances : "user_id"
   public__profiles |o--o{ public__agreements : "published_by"
+  public__profiles ||--o{ public__award_notes : "author"
+  public__profiles |o--o{ public__board_summary_notes : "updated_by"
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
+  public__profiles ||--o{ public__calendar_links : "user_id"
   public__profiles ||--o{ public__carried_terms : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__practices ||--o{ public__club_alerts : "practice_id"
@@ -136,9 +160,12 @@ erDiagram
   public__event_shifts ||--o{ public__event_shift_people : "shift_id"
   public__profiles ||--o{ public__event_shift_people : "user_id"
   public__club_events ||--o{ public__event_shifts : "event_id"
+  public__profiles ||--o{ public__feedback_openings : "user_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"
+  public__profiles |o--o{ public__member_feedback : "author"
+  public__profiles |o--o{ public__member_feedback : "done_by"
   public__plans |o--o{ public__membership_checkout_attempts : "plan_id"
   public__profiles ||--o{ public__membership_checkout_attempts : "user_id"
   public__profiles |o--o{ public__membership_pauses : "created_by"
@@ -194,6 +221,15 @@ erDiagram
   public__profiles ||--o{ public__signups : "user_id"
   public__profiles |o--o{ public__staff_notes : "updated_by"
   public__profiles ||--o{ public__staff_notes : "user_id"
+  public__superlative_seasons ||--o{ public__superlative_awards : "season"
+  public__superlative_seasons ||--o{ public__superlative_players : "season"
+  public__profiles ||--o{ public__superlative_players : "user_id"
+  public__profiles |o--o{ public__superlative_seasons : "opened_by"
+  public__superlative_awards ||--o{ public__superlative_votes : "award_id, season"
+  public__superlative_players ||--o{ public__superlative_votes : "season, choice"
+  public__profiles ||--o{ public__superlative_votes : "voter"
+  public__superlative_awards ||--o{ public__superlative_winners : "award_id, season"
+  public__superlative_players ||--o{ public__superlative_winners : "season, user_id"
   public__profiles |o--o{ public__team_news : "created_by"
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
@@ -208,7 +244,9 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
+  public__practices ||--o{ teamup__practice_times : "practice_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
+  public__tournaments ||--o{ public__tournament_first_games : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
   public__profiles ||--o{ public__tournament_payments : "user_id"
   public__profiles |o--o{ public__tournament_player_extras : "registered_by"

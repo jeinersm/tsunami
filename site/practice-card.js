@@ -276,14 +276,15 @@ function pool(p, b) {
     h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
   );
 }
-// For players with a spot: what to know at this pool, and what the club is working on this month.
+// For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
 function deckNote(p) {
   const { deck_notes: notes, focus } = S.counts[p.id] || {};
-  if (!notes && !focus) return null;
+  if (!notes && !focus && !p.neighborNote) return null;
   return h(
     "div",
     { class: "msg info", "data-k": "deck:" + p.id },
     notes ? [h("b", { text: "At the pool" }), notes] : null,
+    p.neighborNote ? [h("b", { text: "Good neighbors" }), p.neighborNote] : null,
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
@@ -358,6 +359,14 @@ function spotPanel(p, b) {
           h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
           " · ",
           h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
+          " · ",
+          h("a", {
+            href: "#account",
+            text: "All my bookings",
+            onclick: () => {
+              S.goTo = "calendar-prefs";
+            },
+          }),
           p.address ? " · " : null,
           p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),
@@ -601,10 +610,11 @@ function rosterBlock(p, b) {
     // Unlinked TeamUp bookings expose no account ID or private identifying details.
     const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
     const you = S.session && x.user_id === S.session.user.id ? " (you)" : "";
+    const name = x.display_name + (x.pronouns ? " (" + x.pronouns + ")" : "");
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: x.display_name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
+      h("span", { text: name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
       h("span", { text: detail }),
     );
   };
@@ -725,7 +735,7 @@ export function card(p) {
       ),
     );
   }
-  kids.push(spotPanel(p, b));
+  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
   if (isStaff() && checkinShown(p)) {
     kids.push(
       h(

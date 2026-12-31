@@ -160,6 +160,11 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .note{margin:0 var(--sp-6) var(--sp-5);background:var(--foam);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3)}
 .note b{display:block;font:700 var(--fs-1)/1 var(--body);letter-spacing:.12em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 .going{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6);border-top:1px solid var(--line);flex-wrap:wrap}
+.after-plan>*{flex:0 0 100%}
+.after-plan>.link{flex:0 1 auto}
+.after-plan small{display:block;color:var(--muted)}
+.after-place{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
+.after-place>:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 /* The pool fills up (pool() in practice-card.js): level water that breaks into a wave when there are enough to scrimmage. */
 .filling{flex:0 0 calc(100% + 2*var(--sp-6));height:24px;margin:0 calc(-1*var(--sp-6)) calc(-1*var(--sp-5));overflow:hidden;background:var(--foam)}
 .going:has(.filling)+.roster{padding-top:var(--sp-5)}
@@ -227,6 +232,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .mrow small{color:var(--muted)}
 .mrow .btns{display:flex;gap:var(--sp-3);flex-wrap:wrap}
 .panel{scroll-margin-top:84px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
+.setup-part{display:flex;flex-direction:column;gap:var(--sp-5)} /* a Setup section, and the parts of its long panels */
 .panel h2{font:400 var(--fs-5)/1.15 var(--display)}
 /* A question the section is there to ask: its content, not an explanation of it. */
 .panel .ask{margin-top:calc(-1*var(--sp-3))}
@@ -237,7 +243,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-5);align-items:end}
 label.f{display:flex;flex-direction:column;gap:var(--sp-2);font-weight:600;font-size:var(--fs-2)}
-label.f input,label.f select,label.f textarea,.row>input,.row>select{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%}
+label.f input,label.f select,label.f textarea,.row>input,.row>select,.plan-line>input{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%}
 input[aria-invalid=true]{border-color:var(--bad)!important}
 .row>input,.row>select{width:auto;max-width:100%}
 label.f textarea{min-height:80px;resize:vertical}
@@ -306,7 +312,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .recap{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain}
 .need.bad{background:var(--bad-bg);color:var(--bad)}
 .need b{display:block;font-weight:700}
-.need .fault,.first-steps .fault{grid-column:1/-1}
+.need .fault,.need>.row,.first-steps .fault{grid-column:1/-1}
 .needs>.linkish{align-self:center;min-height:44px;padding:0 var(--sp-5)}
 .first-steps{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6)}
 .first-steps h3{font:600 var(--fs-4)/1.2 var(--body)}
@@ -325,11 +331,16 @@ label.f textarea{min-height:80px;resize:vertical}
 .tile .price{display:block;font-size:var(--fs-2);color:var(--panel-muted);margin-top:var(--sp-3);font-weight:600}
 table.mini{width:100%;border-collapse:collapse;font-size:var(--fs-2)}
 table.mini td,table.mini th{text-align:left;padding:var(--sp-3) var(--sp-2);border-bottom:1px solid var(--line)}
+/* The board summary's three tables line up, and fit a phone without scrolling. */
+.scrollx table.board-table{table-layout:fixed;min-width:300px}
+table.board-table th:first-child{width:34%}
+table.board-table td,table.board-table thead th{text-align:right;font-variant-numeric:lining-nums tabular-nums}
+.good-thing{white-space:pre-line}
 .muted{color:var(--muted)}
 /* The rest of an explanation, behind "How this works". */
 .more-info{margin-top:calc(-1*var(--sp-5));color:var(--muted)}
-.more-info summary{display:inline-flex;align-items:center;min-height:44px;padding:0;color:var(--wave);font-size:var(--fs-2);text-decoration:underline;list-style:none}
-.more-info summary::-webkit-details-marker{display:none}
+.more-info summary,.past-notes summary{display:inline-flex;align-items:center;min-height:44px;padding:0;color:var(--wave);font-size:var(--fs-2);text-decoration:underline;list-style:none}
+.more-info summary::-webkit-details-marker,.past-notes summary::-webkit-details-marker{display:none}
 .more-info p{margin-bottom:var(--sp-4)}
 .qr{background:var(--white);border-radius:var(--r-2);padding:var(--sp-4)}
 
@@ -366,6 +377,7 @@ details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
 #member-pause .row{margin-bottom:var(--sp-5)}
 .gaps>*+*{margin-top:var(--sp-5)}
 #app-errors p{overflow-wrap:anywhere}
+#feedback-list p{white-space:pre-line;overflow-wrap:anywhere}
 #app-errors pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:var(--fs-1);color:var(--muted)}
 .chip:has(.x){display:inline-flex;align-items:center;padding-block:0;padding-right:0}
 .chip .x{min-width:44px;min-height:44px;border:0;background:none;padding:0;font:700 var(--fs-2) var(--body);color:inherit;cursor:pointer}
@@ -422,7 +434,7 @@ details.codebox input{flex:1;min-width:0;text-transform:uppercase}
 .picks a.pick{text-decoration:none}
 .picks .pick:hover,.picks .pick:focus-visible{background:var(--foam)}
 fieldset.f{border:0;padding:0;margin:var(--sp-5) 0;display:grid;gap:var(--sp-4)}
-fieldset.f legend{font-weight:600;margin-bottom:var(--sp-3)}
+fieldset.f legend{font-weight:600;padding:0;margin-bottom:var(--sp-3)}
 #card-charges .check{margin-bottom:var(--sp-3)}
 ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}
@@ -500,8 +512,22 @@ ul.plain li{margin:var(--sp-2) 0}
 .card>.plan-note{margin:0 var(--sp-6) var(--sp-5)}
 #app>.note{margin:0 0 var(--sp-5)}
 .plan-part{border-top:1px solid var(--line)}
+.plan-line{display:flex;align-items:center;gap:var(--sp-5)}
+.plan-line .check{flex:1;min-width:0}
+.plan-line input[type=number]{flex:none;width:88px}
+.plan-copy{display:flex;align-items:flex-end;gap:var(--sp-4);margin-bottom:var(--sp-5)}
+.plan-copy .f{flex:1;min-width:0;margin:0}
+.season-dates{margin:0;padding-left:var(--sp-6)}
+.season-past{display:flex;flex-direction:column;gap:var(--sp-5);margin-top:var(--sp-5)}
+.season-month .li>div,#team-skills .li>div{min-width:0;overflow-wrap:anywhere}
+#plan-copied:empty{display:none}
+.took-line{padding:var(--sp-5) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.took-line small{display:block}
+.took-line .row{margin-top:var(--sp-4)}
+.took{min-width:64px;text-align:center;font-weight:600}
 .plan-part h4{margin:var(--sp-5) 0 var(--sp-3)}
 #coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
+.jar-notes .li>div:first-child,#my-jar-notes .li>div:first-child{min-width:0;overflow-wrap:anywhere}
 .page-title{font:400 var(--fs-5)/1.15 var(--display)}
 .pool{display:block;width:100%;height:auto;border-radius:var(--r-2);background:var(--water)}
 .pool text{font:700 30px var(--body);text-anchor:middle;dominant-baseline:central}
@@ -627,6 +653,8 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-btn{width:96px;min-height:50px;border-radius:var(--r-2);border:2px solid var(--wave);background:var(--card);color:var(--wave);font-weight:700;font-size:var(--fs-3);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
 .ci-btn.in{background:var(--good);border-color:var(--good);color:var(--solid-ink)}
 .ci-btn small{font-size:var(--fs-1);font-weight:500}
+.ci-btn:not(.in){position:relative} /* "Not sent yet" goes under the words without moving them */
+.ci-btn:not(.in) small{position:absolute;inset:auto 0 2px}
 .ci-btn:disabled{opacity:.45;cursor:not-allowed}
 .ci-more{grid-column:1/-1;display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-3);border-top:1px solid var(--line);padding-top:var(--sp-5)}
 .ci-more .medical{background:var(--bad-bg);color:var(--text);border-radius:var(--r-1);padding:var(--sp-4) var(--sp-5)}
@@ -638,7 +666,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .ci-others .ci-row{margin-top:var(--sp-4)}
 .ci-foot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);background:var(--bg);padding:var(--sp-5) 0 calc(var(--sp-5) + env(safe-area-inset-bottom))}
 .ci-foot .btn{min-height:50px}
-.ci-foot .banner{grid-column:1/-1;margin:0}
+.ci-wait{grid-column:1/-1;margin:0;min-height:1.4em;font-size:var(--fs-1);font-weight:600;line-height:1.4;text-align:center}
 .btn.dark{background:var(--panel);border-color:var(--panel);color:var(--panel-text)}
 .ci-open{display:flex;align-items:center;gap:var(--sp-5)}
 /* Keep two and three teams in a single row. Four teams share two rows. */
@@ -741,6 +769,24 @@ main:has(.guide){max-width:1100px}
 .ice-list{display:flex;flex-direction:column;gap:var(--sp-4);margin:var(--sp-5) 0}
 .ice-row{padding:var(--sp-4) 0;border-bottom:1px solid var(--line)}
 .ice-row:last-child{border-bottom:0}
-@media print{header.top,#app,#toast,.no-print{display:none!important}.back{position:static;background:none;padding:0}.sheet{box-shadow:none;max-height:none;border:0;padding:0}}
+@media print{header.top,#app,#toast,.no-print{display:none!important}.back{position:static;background:none;padding:0}.sheet{box-shadow:none;max-height:none;border:0;padding:0}
+  /* A page with a .print-page prints that part alone, in light colors, when no dialog is open. */
+  body:not(:has(.back)) #app:has(.print-page){display:block!important}
+  #app:has(.print-page) :not(.print-page,.print-page *,:has(.print-page)){display:none!important}
+  .print-page{border:0;box-shadow:none;padding:0;background:var(--white)}
+  .print-page,.print-page *{color:var(--clock)!important}
+  .print-page .scrollx{overflow:visible}
+  /* The whole board summary fits on one Letter page, with a wide font too. */
+  .print-page table.board-table :is(th,td){padding-block:var(--sp-2)}
+  .print-page table.board-table th:first-child{width:46%}}
 .cap-pill{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-3);background:var(--foam);color:var(--wave);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-2);font-weight:600}
 .stamp{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--sp-4);background:var(--good-bg);color:var(--good);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5)}
+/* A tournament spot as a boarding pass (boarding-pass.js). The stub with the cap number tears off at a dashed line. */
+.pass{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--panel-you);color:var(--panel-text);border-radius:var(--r-2)}
+.pass .eyebrow,.pass dt,.pass small{color:var(--panel-muted)}
+.pass-main{padding:var(--sp-6);display:grid;gap:var(--sp-5)}
+.pass dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-5)}
+.pass dt{font-size:var(--fs-2)}
+.pass dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.pass-stub{min-width:88px;padding:var(--sp-6);border-left:2px dashed var(--panel-muted);display:flex;flex-direction:column;align-items:center;gap:var(--sp-5)}
+.pass-stub b{margin:auto 0;font:600 var(--fs-6)/1 var(--title)}

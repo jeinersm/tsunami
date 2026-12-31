@@ -11,9 +11,13 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   someone who came without signing up: their membership, Complimentary plan or a credit covers it as usual; otherwise
   they owe it (a Pay button in their app and a Pay link to send), paid another way, no charge, or **Charge card** if
   they turned on Coach charges on their Account page.
-- **Led by**, in a practice's form, puts a coach's or admin's short name on the card. **Monthly focus** sets what the
-  club is working on for each of the next six months. Players with a spot see it, along with the pool's notes (Setup,
-  Pools).
+- **Led by**, in a practice's form, puts a coach's or admin's short name on the card. Players with a spot
+  also see the pool's notes (Setup, Pools).
+- **Season plan** (Coach tools, Practices; for coaches, on the Coach page): each month of a year with its tournaments,
+  events and how many practices have a plan. For a month, set what the team is working on, which players with a spot see on
+  their practice, up to 6 skills, and a note only coaches see. Each skill shows how many practice plans it is in. When you
+  plan a practice, that month's skills come first. The top of the page lists the skills most players aren't comfortable
+  with yet, from the checklists of players who came in the last 90 days.
 - **Bulk edit practices**: admins pick a start date and can narrow by end date, weekday, pool, or current start time.
   Preview the dates before changing pools, hours, or field and goalie limits. Existing bookings stay attached, and
   saving is blocked if a lower limit would displace a booked or held spot.
@@ -58,6 +62,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   and open the whole plan from there, with the deck timer. For a day after practice, players who were there are asked to
   rate themselves on the focus skills, which updates their skills checklist. Players who haven't been to a practice yet
   see everything but the plays.
+- **How long it took**, on the plan page once practice has started: tap 5 minutes more or less for each part, or mark it
+  skipped, then save. The next time you copy that plan, it starts with those times and names what was skipped.
 - **Scrimmage rules** (Training, Swim sets & dryland): ten rules that make a scrimmage practice one thing, such as skip
   pass goals counting double. Anyone can read them, with no connection too, and a coach can put one in a plan.
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
@@ -86,7 +92,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   - **Voting members**: who can vote today, how many make a quorum (40%, rounded up), and what the rest are missing.
     **Download member register (CSV)** has each member's name, postal address, membership class and voting standing.
     **Change who can vote** sets the rules and the quorum. **Save list for a meeting** keeps who could vote that day, to
-    download later. Voting itself happens outside the app.
+    download later. **Sign-in and votes** opens that list to
+    mark who came and whose vote is in, each counted toward the quorum. Voting itself happens outside the app.
+    From the day of the meeting, **Meeting record** there is one page for the minutes: turnout, votes and quorum, to print
+    or copy as text.
   - **Club deadlines**: pool safety meetings (due every 90 days), the USA Water Polo club renewal, insurance, and each
     coach's Level 1, CPR, SafeSport and background check. Warnings show here and in Reports, under Problems: 15 days
     ahead for a safety meeting, 30 days ahead for the rest.
@@ -101,13 +110,20 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   up to the last import.
 - **Referee levels** (check-in, Teams; off until an admin turns them on): mark a player with a spot as learning to
   referee or as a mentor, see suggested pairs, and work out equal quarters from the minutes and the number of teams.
+- **Season superlatives** (account menu; off until an admin turns them on): start a vote, change the last day, end it early,
+  look over the winners and share the ones you choose.
+- **Award jar** (account menu; off until an admin turns it on): read the notes players wrote during the year.
+  Notes from past years are kept, and admins can look back at them.
+  Admins can at any time, and coaches in December and January. While you set up season superlatives, "Add award" puts a suggested name on the list of awards.
+- **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
+  people tap **I'm in** on the one they want. Coaches can change or remove any place.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
   volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
-- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, cash and check totals. They
+- **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, PayPal, cash and check totals. They
   join the monthly totals file as "Outside Stripe" rows; scholarship payouts and expenses count as money out.
 - **Membership pauses** (off until an admin turns them on): members pause their own membership from their Account page,
   within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.
@@ -130,7 +146,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   date, totals, and a Refund button for any amount up to what is left. Refunds made in Stripe show up here too.
   Above it: **Still owed** (players a coach added who have not paid: Charge card, Copy Pay link, Mark paid, Waive) and
   **Failed membership payments** (Stripe's retries, and when coverage stops).
-- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
+- **Setup** (five sections, one on screen at a time: Prices and booking, Features, Players, Memberships, Pools and staff;
+  **Find a setting** at the top searches all of them and shows only the settings that mention what you type): a **pause switch** for bookings and payments (admins; for the switch from TeamUp or a problem after
   opening: players cannot book, claim, switch role, pay or buy, while Stripe events, refunds, emails, canceling and
   coach actions carry on; held spots get back the time lost on resume), **feature switches** (below), prices and refund rules (with who changed them last), **who sees names** on rosters (four choices, with an example of what each kind of player would see), **what new accounts can book** (any practice, Saturdays only, or nothing, until an admin clears them), **what happens to spots when a player is blocked**, tiers, agreements (code of conduct, privacy
   policy and the USA Water Polo agreement, versioned; a new version keeps the statements players tick, one per line,
@@ -139,6 +156,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   changes the statements), memberships, **discount codes** (% off,
   dates, usage limit, drop-ins and/or memberships, never Olympic Club; players type a code, there is no list), pools and
   coaches.
+
+**Questions and concerns** (off until an admin turns it on). Members write to the board from the account menu, with or without their name. Admins read the
+messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
+discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
 
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses

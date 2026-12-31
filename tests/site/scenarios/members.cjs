@@ -212,6 +212,8 @@ async function testMembers({ browser, base }) {
   }, OTHER);
   await t.p.locator("#memberlist").getByText("Alex Park").click();
   const sheet = t.p.getByRole("dialog");
+  await sheet.locator(".kv", { hasText: "Before you call them" }).getByText("Knows me as Al").waitFor();
+  ok(true, "Members: what to know before calling is under the emergency contact");
   ok(
     await sheet.getByText("Sam Park").isVisible() && await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
       await sheet.getByRole("link", { name: "Call" }).getAttribute("href") === "tel:415-555-0199" &&
@@ -490,6 +492,26 @@ async function testMembers({ browser, base }) {
     ok(
       (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pause_end" && a.p_pause === "pz-1"),
       "030: Remove calls coach_end_pause",
+    );
+    await done(t);
+    // An Annual membership has no subscription to cancel in Stripe, so an admin ends it here.
+    const annual = coachFixtures({
+      members: members.map((m) => m.id === BLAIR ? { ...m, membership_plan: "Annual", membership_source: "once" } : m),
+    });
+    t = await page(browser, base, annual, "#coach/members");
+    await t.p.locator("#memberlist").getByText("Blair Chen").click();
+    await openRow(t.p, "Membership");
+    await t.p.getByRole("button", { name: "End membership" }).click();
+    const sure = t.p.getByRole("dialog", { name: "End this membership?" });
+    ok(
+      /Annual membership will end today instead of .+This doesn't refund the payment/.test(await sure.innerText()),
+      "members: ending an Annual membership asks first and says it isn't a refund",
+    );
+    await sure.getByRole("button", { name: "End membership" }).click();
+    await t.p.getByText("Membership ended.").waitFor();
+    ok(
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "membership_end" && a.p_user === BLAIR),
+      "members: ...then ends it",
     );
     await done(t);
     t = await page(
