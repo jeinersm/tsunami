@@ -617,11 +617,22 @@ const WONDER = [
   ["Do I have to be LGBTQ+?", "Tsunami is an LGBTQ+ team first, and allies are welcome."],
   ["Which locker room do I use?", "The one you're comfortable in."],
   [
+    "I'm trans or nonbinary. Is there a place for me?",
+    "Yes. Trans and nonbinary players belong on this team. We go by the name and pronouns you give us, and there's a section " +
+    "on binding, tucking, hormones and surgery.",
+    ["#at-home/trans", "For trans and nonbinary players"],
+  ],
+  [
     "What name will people call me?",
     "The one you go by. Put it in your account, with your pronouns if you'd like teammates to see them.",
     ["#account", "Open your account"],
   ],
   ["What if I get tired?", "Hold the wall or sit one out whenever you like. Everyone does."],
+  [
+    "How good is everyone?",
+    "It's a real range. Some of us played in college, and some of us are still working out eggbeater. You'll find people at " +
+    "your level.",
+  ],
   [
     "What if I'm the worst one there?",
     "Somebody has to be, and next month it'll be somebody else. We were all new once.",
@@ -716,7 +727,7 @@ const CHAPTERS = [
   {
     id: "wonder",
     title: "Things people wonder",
-    line: "Locker rooms, getting tired, and who's welcome",
+    line: "Who's welcome, locker rooms, and how good everyone is",
     words: WONDER,
     draw: wonder,
   },

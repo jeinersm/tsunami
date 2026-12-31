@@ -1,6 +1,7 @@
 // @ts-check
 // Body care (#body-care): a swimmer to tap for each part of the body, what to do before, during and after practice, and
-// coming back after time away. Anything to do on land, such as a stretch, opens in Train at home, which has the timers. General advice only. The "See a doctor" lines have no jokes in them.
+// coming back after time away. Coming back from an injury, how much to throw and the shoulder check are in body-comeback.js. Anything to do on land, such as a stretch, opens in Train at home, which has the timers. General advice only. The "See a doctor" lines have no jokes in them.
+import { COMEBACK, ELBOW_CITE } from "./body-comeback.js?v=__BUILD__";
 import { big, choose, drawing, guide, list, p, series, styled } from "./guide-parts.js?v=__BUILD__";
 import { bodySwimmer } from "./guide-people.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
@@ -11,7 +12,7 @@ const panel = (...kids) => h("section", { class: "panel" }, ...kids);
 
 /** more is the series in Train at home for that part.
  * @type {Record<string, { name: string, says: string, why: string, before: string, after: string,
- *   art?: string, more?: string[], see: string, now?: string }>} */
+ *   art?: string, more?: string[], see: string, now?: string, from?: () => HTMLElement }>} */
 const PARTS = {
   shoulders: {
     name: "Shoulders",
@@ -61,6 +62,26 @@ const PARTS = {
     see:
       "A finger that looks crooked, that you can't bend or straighten, or that's still swollen after two days. Don't " +
       "try to straighten it yourself.",
+  },
+  elbows: {
+    name: "Elbows",
+    says: "I only bend the one way.",
+    why:
+      "A hard shot can push a straight elbow backward, which happens to goalies most. Throwing a lot can also make the inside " +
+      "of it sore.",
+    before:
+      "Build up from easy passes to hard shots. In goal, block with your arms in front of you, and move your whole body toward " +
+      "the ball.",
+    after:
+      "Stop throwing for the night when your elbow aches. If you've hurt it before, ask a physical therapist about tape.",
+    art: "wrists",
+    from: ELBOW_CITE,
+    see:
+      "Pain on the inside of your elbow when you throw, tingling in your ring finger and little finger, or an elbow you can't " +
+      "bend or straighten all the way.",
+    now:
+      "Go to an emergency room if your elbow looks out of place, or your hand is numb, cold or pale after a hit. Keep the arm " +
+      "still on the way.",
   },
   back: {
     name: "Back and neck",
@@ -156,6 +177,7 @@ function swimmer(first) {
         h("div", {}, h("b", { text: "Before you play" }), p(x.before)),
         h("div", {}, h("b", { text: "Afterward" }), p(x.after)),
       ),
+      x.from?.(),
       x.art ? drawing(x.art) : null,
       x.more ? [h("b", { text: "In Train at home" }), series(x.more)] : null,
       x.now ? h("div", { class: "msg err" }, h("b", { text: "Get help right away" }), x.now) : null,
@@ -255,12 +277,6 @@ const BACK = [
     "Stay out of the pool while you have diarrhea, so nobody else gets it.",
     "Keep the first practice easy, even if you feel great.",
   ]],
-  ["After an injury", [
-    "Ask your doctor or physical therapist when you can swim, throw and scrimmage. They may be three different dates.",
-    "Go in that order: swim without pain, then throw, then scrimmage.",
-    "After a head injury, wait until a doctor says you can play.",
-    "You can still come. Keep score, run the clock, and heckle within reason.",
-  ]],
 ];
 
 /** @type {import("./guide-parts.js").Chapter[]} */
@@ -293,14 +309,15 @@ const CHAPTERS = [
   },
   {
     id: "back",
-    title: "Coming back",
-    line: "After time away, being sick, or an injury",
+    title: "After time away",
+    line: "Easing back in, and after being sick",
     words: BACK,
     draw: () => [
       p("We kept your spot warm. Take your time getting back to it.", "guide-lead"),
       BACK.map(([title, items]) => panel(big(title), list(items))),
     ],
   },
+  ...COMEBACK,
 ];
 
 function cover(open) {

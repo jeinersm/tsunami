@@ -1,9 +1,10 @@
 // @ts-check
-// The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Eight chapters, a
+// The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Thirteen chapters (five of them in goalie-more.js), a
 // tool that shows how much of the goal you cover, and a game of ten shots. Works signed out, and asks the database only
 // which chapters have been checked.
 import { big, choose, confetti, drawing, guide, list, p, quiz, series, styled } from "./guide-parts.js?v=__BUILD__";
-import { goalkeeper, savesDemo, shotAt, ZONES } from "./guide-people.js?v=__BUILD__";
+import { more } from "./goalie-more.js?v=__BUILD__";
+import { goalkeeper, savesDemo, shotAt, still, ZONES } from "./guide-people.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
 import { classMinutes } from "./home-classes.js?v=__BUILD__";
 import { ballNode, capNode, svg } from "./pool-svg.js?v=__BUILD__";
@@ -43,7 +44,8 @@ const cover = () => [
 
 /* ---------- where to stand ---------- */
 const GX = 350, GY = 70, HALF = 75; // the goal from above, 3 meters wide, at 50 units a meter
-function angle() {
+/** @param {boolean} [down] a player down: the ball goes from one attacker to the next */
+function angle(down = false) {
   /** @type {number[]} */ let ball = [160, 250];
   let middle = false;
   const cone = svg("path", { fill: "#c9362c", opacity: 0.22 }), cover = svg("path", { fill: "#6aaa92", opacity: 0.75 });
@@ -128,6 +130,35 @@ function angle() {
       }),
     );
     if (focus) /** @type {HTMLElement} */ (picks.querySelector("[aria-pressed=true]")).focus();
+  }
+  if (down) {
+    // The six attackers in a 4-2, with the numbers the plays use, and who the ball goes to next.
+    const spots = [[90, 175], [270, 165], [430, 165], [235, 300], [465, 300], [610, 175]];
+    const order = [0, 3, 4, 5, 4, 0, 3, 2];
+    const others = spots.map(([x, y], i) =>
+      svg("g", { transform: `translate(${x} ${y - 34}) scale(.7)` }, capNode(String(i + 1), {}, "6v5"))
+    );
+    keeper.before(...others);
+    let turn = 0, /** @type {number} */ frame = 0;
+    const pass = () => {
+      const from = ball, to = spots[order[turn = (turn + 1) % order.length]], start = performance.now();
+      cancelAnimationFrame(frame);
+      const step = (/** @type {number} */ now) => {
+        const t = still() ? 1 : Math.min(1, (now - start) / 450);
+        ball = [0, 1].map((i) => from[i] + (to[i] - from[i]) * t);
+        draw();
+        if (t < 1 && view.isConnected) frame = requestAnimationFrame(step);
+      };
+      step(start);
+    };
+    ball = spots[0];
+    draw();
+    return panel(
+      p("Pass the ball around, and see where you should be each time. Green is what you cover."),
+      view,
+      h("button", { class: "btn primary", text: "Pass it", onclick: pass }),
+      says,
+    );
   }
   toggle();
   draw();
@@ -690,6 +721,7 @@ const CHAPTERS = [
       panel(big("It went in"), list(LET_IN)),
     ],
   },
+  ...more({ pass: () => angle(true) }),
   {
     id: "warm-up",
     title: "Ten-minute warm-up",

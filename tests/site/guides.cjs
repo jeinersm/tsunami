@@ -20,7 +20,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     const next = t.p.locator(".guide-step", { hasText: "Next" });
     if (await next.count()) await next.click();
   }
-  ok(chapters.length === 8 && new Set(seen).size === 8, "goalie guide: Next goes through all eight chapters");
+  ok(chapters.length === 13 && new Set(seen).size === 13, "goalie guide: Next goes through all thirteen chapters");
   ok(
     await t.p.evaluate(() => document.activeElement.matches("#guide .page-title") && scrollY === 0),
     "goalie guide: a new chapter starts at the top, and the keyboard's place is its title",
@@ -40,6 +40,16 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   await t.p.mouse.move(box.x + box.width / 2, box.y + box.height - 20, { steps: 3 });
   await t.p.mouse.up();
   ok(await says() !== before, "goalie guide: dragging the ball changes how much is covered");
+
+  await go(t, "goalie/five-six");
+  const ball = () => t.p.locator(".guide-drag > g").last().getAttribute("transform");
+  const started = await ball();
+  await t.p.getByRole("button", { name: "Pass it" }).click();
+  await t.p.waitForFunction(
+    (was) => [...document.querySelectorAll(".guide-drag > g")].at(-1).getAttribute("transform") !== was,
+    started,
+  );
+  ok(true, "goalie guide: with a player down, the ball goes around and the goalie moves with it");
 
   await go(t, "goalie/shout");
   const quiz = t.p.locator(".guide-quiz");
@@ -153,12 +163,33 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     doctor.push(await body.locator(".msg.warn").innerText());
   }
   ok(
-    doctor.length === 7 && new Set(doctor).size === 7 && doctor.every((d) => d.startsWith("See a doctor")),
+    doctor.length === 8 && new Set(doctor).size === 8 && doctor.every((d) => d.startsWith("See a doctor")),
     "body care: every part of the body says when to see a doctor",
   );
   await body.locator(".guide-spot").nth(2).click({ force: true }); // the swimmer never holds quite still
   ok(await body.locator(".guide-big").innerText() === "Ears", "body care: tapping the swimmer picks that part");
-  for (const chapter of ["looks", "back", "day"]) await go(t, "body-care/" + chapter);
+  for (const chapter of ["looks", "back", "comeback", "throwing"]) await go(t, "body-care/" + chapter);
+  await t.p.getByRole("slider").fill("100");
+  ok(
+    /about 120 is a small step up.*More than 160 is a big jump/s.test(await t.p.locator("#guide").innerText()),
+    "body care: the throwing chapter works out a small step up and a big jump",
+  );
+  await t.p.locator("#sources summary").click();
+  ok(
+    await t.p.locator("#sources a[href^='https://']").count() === 6 &&
+      await t.p.locator("#sources").getByText("We read it on December 31, 2026.").count() === 6,
+    "body care: a chapter lists where its advice comes from, and when we read it",
+  );
+  await go(t, "body-care/shoulder-check");
+  const check = t.p.locator("#shoulder-check"), title = () => check.locator("h3").innerText();
+  for (const say of ["Same as usual", "Same as usual", "It hurts", "Tighter or weaker"]) {
+    await check.getByRole("button", { name: say }).click();
+  }
+  ok(await title() === "Don't throw tonight.", "body care: one move that hurts means no throwing tonight");
+  await check.getByRole("button", { name: "Check again" }).click();
+  for (let i = 0; i < 4; i++) await check.getByRole("button", { name: "Same as usual" }).click();
+  ok(await title() === "Go play.", "body care: four moves that feel the same as usual means go play");
+  await go(t, "body-care/day");
   await t.p.getByRole("button", { name: "After", exact: true }).click();
   const stretches = await t.p.locator("#guide .home-pick").evaluateAll((links) => links.map((a) => a.hash));
   await t.p.locator("#guide .home-pick").first().click();
