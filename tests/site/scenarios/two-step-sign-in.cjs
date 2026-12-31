@@ -18,7 +18,7 @@ async function testTwoStepSignIn({ browser, base }) {
   );
   await done(t);
 
-  // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before coach tools
+  // 35. Two-step sign-in: a coach signed in with only a password sets up an authenticator app before Club tools
   // open.
   t = await page(browser, base, {
     ...coachFixtures(),
@@ -27,7 +27,7 @@ async function testTwoStepSignIn({ browser, base }) {
   }, "#practices");
   ok(
     await t.p.getByText(
-      /Coach tools are locked until you finish two-step sign-in/,
+      /Club tools are locked until you finish two-step sign-in/,
     ).isVisible(),
     "coach without two-step sign-in sees a locked banner",
   );
@@ -39,8 +39,8 @@ async function testTwoStepSignIn({ browser, base }) {
   await t.p.getByRole("heading", { name: "Set up two-step sign-in" })
     .waitFor();
   ok(
-    !(await t.p.getByRole("navigation", { name: "Coach tools" }).isVisible()),
-    "coach tools stay hidden until two-step sign-in",
+    !(await t.p.getByRole("navigation", { name: "Club tools" }).isVisible()),
+    "Club tools stay hidden until two-step sign-in",
   );
   await t.p.getByRole("button", { name: "Set it up" }).click();
   await t.p.getByAltText("QR code for your authenticator app").waitFor();
@@ -50,15 +50,15 @@ async function testTwoStepSignIn({ browser, base }) {
   ok(true, "a wrong code is refused with a plain message");
   await t.p.getByLabel("6-digit code").fill("123 456");
   await t.p.getByRole("button", { name: "Turn on" }).click();
-  await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
+  await t.p.getByRole("navigation", { name: "Club tools" }).waitFor();
   ok(
     t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll") &&
       t.calls.some((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify"),
-    "set-up enrolls an authenticator app and verifies its code, then coach tools open",
+    "set-up enrolls an authenticator app and verifies its code, then Club tools open",
   );
   await done(t);
 
-  // 36. Next sign-in: a coach who has set it up enters the code to open coach tools.
+  // 36. Next sign-in: a coach who has set it up enters the code to open Club tools.
   t = await page(browser, base, {
     ...coachFixtures(),
     aal: "aal1",
@@ -69,15 +69,15 @@ async function testTwoStepSignIn({ browser, base }) {
       friendly_name: "phone",
     }],
   }, "#coach");
-  await t.p.getByRole("button", { name: "Open coach tools" }).waitFor();
+  await t.p.getByRole("button", { name: "Open Club tools" }).waitFor();
   ok(
     !t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll"),
     "a coach with an authenticator app is asked for the code, not to set up again",
   );
   await t.p.getByLabel("6-digit code").fill("123456");
-  await t.p.getByRole("button", { name: "Open coach tools" }).click();
-  await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
-  ok(true, "the code opens coach tools");
+  await t.p.getByRole("button", { name: "Open Club tools" }).click();
+  await t.p.getByRole("navigation", { name: "Club tools" }).waitFor();
+  ok(true, "the code opens Club tools");
   await done(t);
 
   // 38. A long history: the 25 most recent sessions first, Show more for the rest, and filters.
@@ -166,11 +166,11 @@ async function testTwoStepSignIn({ browser, base }) {
     }],
   }, "#coach");
   await t.p.getByLabel("6-digit code").fill("123456");
-  await t.p.getByRole("button", { name: "Open coach tools" }).click();
-  await t.p.getByRole("navigation", { name: "Coach tools" }).waitFor();
+  await t.p.getByRole("button", { name: "Open Club tools" }).click();
+  await t.p.getByRole("navigation", { name: "Club tools" }).waitFor();
   ok(
     t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 2,
-    "an address change during the code check is retried once, and coach tools open",
+    "an address change during the code check is retried once, and Club tools open",
   );
   await done(t);
   t = await page(browser, base, {
@@ -185,7 +185,7 @@ async function testTwoStepSignIn({ browser, base }) {
     }],
   }, "#coach");
   await t.p.getByLabel("6-digit code").fill("123456");
-  await t.p.getByRole("button", { name: "Open coach tools" }).click();
+  await t.p.getByRole("button", { name: "Open Club tools" }).click();
   await t.p.getByText(/Your internet address kept changing/).waitFor();
   ok(
     !(await t.p.getByText(/IP addresses mismatch/).isVisible()) &&

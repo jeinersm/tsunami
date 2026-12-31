@@ -4,7 +4,7 @@
 // stations at once. Its only sound is beeps, which play over someone's own music (home-music.js).
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { timeline } from "./home-classes.js?v=__BUILD__";
-import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
+import { inClass } from "./home-gear.js?v=__BUILD__";
 import { clock, signals } from "./home-workout.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -27,11 +27,13 @@ const COACH = [
 const CALM = ["Breathe out slowly.", "Let your shoulders drop.", "Nowhere to be.", "Ease off if it pinches."];
 
 /** @param {{ cls: import("./home-classes.js").Class, group: boolean, level: string,
- *   art: (id: string) => string, tell: (id: string, level: string) => string, onLevel: (level: string) => void,
+ *   gear: string, onLevel: (level: string) => void,
  *   onDone: (minutes: number) => void, onStop: (minutes: number) => void }} options */
-export function runClass({ cls, group, level, art, tell, onLevel, onDone, onStop }) {
+export function runClass({ cls, group, level, gear, onLevel, onDone, onStop }) {
   const beats = timeline(cls), total = beats.reduce((sum, b) => sum + b.seconds, 0);
   const cue = signals();
+  /** @param {string} id @param {number} block */
+  const exercise = (id, block) => inClass(id, gear, cls, cls.blocks[block]);
   let at = 0, left = beats[0].seconds * 1000, endsAt = Date.now() + left, beeped = 0, halved = false;
   let ticked = Date.now(), ticking = setInterval(tick, 200);
 
@@ -201,26 +203,27 @@ export function runClass({ cls, group, level, art, tell, onLevel, onDone, onStop
   const together = () => !group || !!cls.blocks[beats[at].block].together;
   /** The exercise, or all of them when people are spread out. The drawings hold still while the class is paused. */
   function picture() {
-    const id = beats[at].id, name = EXERCISES[id].name, moving = !!ticking;
+    const { id, block } = beats[at], x = exercise(id, block), moving = !!ticking;
     fill(
       stage,
       together()
-        ? [h("h3", { text: name }), exerciseArt(art(id), name, { moving }), h("p", { text: tell(id, level) })]
+        ? [h("h3", { text: x.name }), exerciseArt(x.art, x.name, { moving }), h("p", { text: x.levels[level] })]
         : h(
           "ol",
           { class: "home-stations" },
-          cls.blocks[beats[at].block].stations.map((id, i) => station(id, i, moving)),
+          cls.blocks[block].stations.map((other, i) => station(exercise(other, block), i, moving)),
         ),
     );
   }
-  /** One station, when people are spread across all of them. @param {string} id @param {number} i @param {boolean} moving */
-  const station = (id, i, moving) =>
+  /** One station, when people are spread across all of them. @param {ReturnType<typeof exercise>} x @param {number} i
+   * @param {boolean} moving */
+  const station = (x, i, moving) =>
     h(
       "li",
       {},
-      h("b", { text: i + 1 + ". " + EXERCISES[id].name }),
-      exerciseArt(art(id), EXERCISES[id].name, { moving }),
-      h("p", { text: tell(id, level) }),
+      h("b", { text: i + 1 + ". " + x.name }),
+      exerciseArt(x.art, x.name, { moving }),
+      h("p", { text: x.levels[level] }),
     );
   function draw() {
     const beat = beats[at], block = cls.blocks[beat.block], spread = !together();
@@ -246,7 +249,7 @@ export function runClass({ cls, group, level, art, tell, onLevel, onDone, onStop
   }
   /** @param {import("./home-classes.js").Beat} beat @param {import("./home-classes.js").Block} block @param {boolean} spread */
   function nextLine(beat, block, spread) {
-    const name = EXERCISES[beat.id].name, opens = !beat.station && beat.round === 1;
+    const name = exercise(beat.id, beat.block).name, opens = !beat.station && beat.round === 1;
     const next = beats[at + 1];
     return [
       beat.kind === "ready" ? "Welcome to " + cls.name + "." : beat.kind === "water" ? "Get some water." : "",

@@ -17,7 +17,7 @@ TeamUp stops taking bookings at **[TIME, DATE]**. Please don't book or pay there
 **What to do**
 
 1. Open the link and tap **Sign up**. **Use the same email you use for TeamUp.** That's how your membership,
-   class pack and booked practices find you. If you sign up with a different email, nothing carries over until a coach
+   class pack and booked practices find you. If you sign up with a different email, nothing carries over until an admin
    connects it.
 2. Confirm your details (most come from TeamUp), and accept the code of conduct and USA Water Polo agreement.
 3. Book your practices. Nothing else changes: signups open 7 days ahead, and you get a full refund if you cancel at
@@ -31,10 +31,10 @@ TeamUp stops taking bookings at **[TIME, DATE]**. Please don't book or pay there
 - **Class packs.** The sessions you haven't used.
 - **Practices you've already booked** in TeamUp, for dates after the switch.
 - **Your history.** Past practices and payments show on your Account page.
-- **Account credit** in TeamUp: a coach moves it over for you.
+- **Account credit** in TeamUp: an admin moves it over for you.
 
 **Waitlists.** If a practice is full, join the waitlist. If a spot opens more than 3 hours before practice, members get
-it automatically. Closer to the start, the next person gets 30 minutes to claim it by email (and by phone alert if you
+it automatically. Closer to the start, the next person gets 30 minutes to claim it by email (and by notification if you
 turn those on under Account), or 15 minutes in the last 3 hours. In the last 30 minutes, the first person to claim it
 gets it. The 30-minute windows pause from 8 PM to 9 AM.
 
@@ -51,6 +51,6 @@ See you in the pool,
 - [ ] The opening checks passed and James recorded "go".
 - [ ] The dates and times are in Pacific time and match the run sheet.
 - [ ] The club contact inbox has an owner and a backup who will answer that week.
-- [ ] Every TeamUp renewal in the renewal handoff (Coach tools, TeamUp, Renewal handoff) is stopped, or has an owner.
+- [ ] Every TeamUp renewal in the renewal handoff (Club tools, TeamUp, Renewal handoff) is stopped, or has an owner.
 - [ ] Pilot members followed these steps on their own phones without help.
 - [ ] Sent from the club address that members recognize, not a personal address.

@@ -29,9 +29,9 @@ select public.queue_email(:'PU', 'promoted', 'A spot opened: Push pool',
 select public.queue_email(:'PU_N', 'promoted', 'A spot opened: Push pool', 'Claim it within 2 hours.', :'PU_P');
 select public.queue_email(:'PU', 'not_an_alert_kind', 'Something else', 'Body', null);
 select public.queue_email(:'PU', 'owed', 'You owe $15.00 for Push pool',
-  'Hi Pia,' || E'\n\n' || 'A coach added you to Push pool. You owe $15.00.', :'PU_P');
+  'Hi Pia,' || E'\n\n' || 'You were added to Push pool. You owe $15.00.', :'PU_P');
 select pg_temp.chk('033: an alert skips the email''s greeting and shows what happened',
-  (select body = 'A coach added you to Push pool. You owe $15.00.' from public.push_outbox where user_id = :'PU'
+  (select body = 'You were added to Push pool. You owe $15.00.' from public.push_outbox where user_id = :'PU'
     and kind = 'owed'));
 delete from public.push_outbox where kind = 'owed';
 select pg_temp.chk('033: an emailed alert (a spot opened) also queues a phone alert, only for people who turned them'

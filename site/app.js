@@ -27,6 +27,7 @@ import {
   LEAVING,
   MIN_PASSWORD,
   modal,
+  mustAgree,
   nextSession,
   normPractice,
   passwordProblem,
@@ -73,7 +74,14 @@ import {
   savedSchedule,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import { authView, loadPublic, recoveryCodeView, recoveryDialog } from "./sign-in-view.js?v=__BUILD__";
+import {
+  authView,
+  introFor,
+  introPage,
+  loadPublic,
+  recoveryCodeView,
+  recoveryDialog,
+} from "./sign-in-view.js?v=__BUILD__";
 import {
   coachCheckin,
   coachData,
@@ -114,6 +122,16 @@ const readPlanScreen = async (id) =>
     readSettings(),
     rpc("practice_card_summaries", { p_practices: [id] }).catch(() => []),
   );
+const readPastPlansScreen = async () => {
+  const [page, settings] = await Promise.all([import("./past-plans.js?v=__BUILD__"), readSettings()]);
+  pages.past = page;
+  return { settings, pastPlans: await page.readPastPlans() };
+};
+const readPastNewsScreen = async () => {
+  const [page, settings] = await Promise.all([import("./past-news.js?v=__BUILD__"), readSettings()]);
+  pages.pastNews = page;
+  return { settings, pastNews: await page.readPastNews() };
+};
 const readSeasonScreen = async (year) => {
   pages.season = await import("./season-plan.js?v=__BUILD__");
   if (isStaff()) await pages.season.readSeason(year);
@@ -142,6 +160,7 @@ async function signOutHere(scope) {
         "tsunami.recap",
         "tsunami-news-hidden",
         "tsunami-welcome-back-hidden",
+        INTRO_STORE,
       ]
     ) {
       localStorage.removeItem(k);
@@ -307,6 +326,35 @@ function goldenGate() {
   }
 }
 
+// Set once someone hides "What you can do here" or has been to enough practices not to need it (introFor).
+const INTRO_STORE = "tsunami-intro-done";
+function introDone() {
+  try {
+    return !!localStorage.getItem(INTRO_STORE);
+  } catch (_) {
+    return true; // storage off: it could never be hidden
+  }
+}
+const finishIntro = () => {
+  try {
+    localStorage.setItem(INTRO_STORE, "1");
+  } catch (_) { /* storage off */ }
+};
+
+// Every practice they have been to takes a while to count, so it's only asked about someone who may be new, and the
+// practices don't wait long for it: a slow answer leaves the card for the next visit.
+function readIntro(season) {
+  if (introDone()) return null;
+  if (season?.recap?.practices >= 3) {
+    finishIntro();
+    return null;
+  }
+  return Promise.race([
+    rpc("my_history").then((history) => introFor(history, finishIntro, render)).catch(() => null),
+    new Promise((done) => setTimeout(done, 1500, null)),
+  ]);
+}
+
 function readPracticeBatch1(uid) {
   return Promise.all([
     readSettings(),
@@ -339,9 +387,12 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     news,
     lifecycle,
     teamupLinked,
+    paymentRequired,
     clubEvents,
     superlatives,
     afterPractice,
+    boardFaces,
+    intro,
   ] = await Promise.all([
     rosterIds.length
       ? allRows(() =>
@@ -362,6 +413,9 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
       ? import("./lifecycle.js?v=__BUILD__").then((m) => m.readCards(act, render, settings)).catch(() => null)
       : null,
     readTeamupLink(),
+    agreements.some((a) => a.kind === "payment" && !accepted[a.id])
+      ? rpc("my_payment_agreement_required").catch(() => false)
+      : false,
     readClubEvents(settings),
     featureOn("superlatives", settings)
       ? import("./superlatives.js?v=__BUILD__").then((m) => m.readLine(render)).catch(() => null)
@@ -369,6 +423,10 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     featureOn("after_practice", settings)
       ? import("./after-practice.js?v=__BUILD__").then((m) => m.readAfterPractice(act)).catch(() => null)
       : null,
+    featureOn("board_page", settings) && !introDone()
+      ? import("./board.js?v=__BUILD__").then((m) => m.boardFaces()).catch(() => null)
+      : null,
+    S.intro || readIntro(season),
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -398,6 +456,7 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     agreements,
     accepted,
     teamupLinked,
+    paymentRequired: !!paymentRequired,
     owed: owed || [],
     season,
     plays,
@@ -410,6 +469,8 @@ async function readPracticeScreen(uid, managed, opened, current, batch1Promise) 
     lifecycle,
     superlatives,
     afterPractice,
+    boardFaces,
+    intro,
     mine,
     prices: prices || {},
     practicePayments,
@@ -525,6 +586,11 @@ async function readSuperlativesScreen() {
   superlativesPage = feature.superlativesPage;
   return { settings, superlativesFeed: await feature.readSuperlatives() };
 }
+async function readBoardScreen() {
+  pages.board = await import("./board.js?v=__BUILD__");
+  const [settings, board] = await Promise.all([readSettings(), pages.board.readBoard()]);
+  return { settings, board };
+}
 let awardJarPage = null;
 async function readAwardJarScreen() {
   const [feature, settings] = await Promise.all([import("./award-jar.js?v=__BUILD__"), readSettings()]);
@@ -626,15 +692,21 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         if (!current()) return;
       } else {
         if (view === "account") {
-          const [accData, extras] = await Promise.all([
+          const [accData, extras, boardCard] = await Promise.all([
             (accountCode || loadAccount()).then(({ readAccount }) => readAccount(uid, current, accountQueries)),
             readExtras(),
+            rpc("board").then(async (board) =>
+              board?.members.some((m) => m.id === uid) &&
+              (await import("./board.js?v=__BUILD__")).accountCard(board.members, act)
+            ).catch(() => null),
           ]);
-          data = { ...accData, extras };
+          data = { ...accData, extras, boardCard };
         } else if (view === "coach") data = await readCoachScreen(coachTab, background, current);
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "plan") data = await readPlanScreen(planId);
+        else if (view === "past-plans") data = await readPastPlansScreen();
+        else if (view === "past-news") data = await readPastNewsScreen();
         else if (view === "season-plan") data = await readSeasonScreen(S.seasonYear);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
@@ -643,6 +715,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "events") data = await readEventsScreen();
         else if (view === "superlatives") data = await readSuperlativesScreen();
         else if (view === "award-jar") data = await readAwardJarScreen();
+        else if (view === "board") data = await readBoardScreen();
         else if (view === "news" || view === "hello") data = S.settings ? {} : { settings: await readSettings() };
         else data = await readPracticeScreen(uid, managed, opened, current, practiceBatch1);
       }
@@ -718,7 +791,7 @@ function drawMe(updateInPlace = false) {
       h("span", {
         class: "tag" + (isStaffRole() ? " coach" : ""),
         text: isStaffRole()
-          ? (S.me.role === "admin" ? "Admin" : "Coach")
+          ? (S.me.role === "admin" ? "Admin" : "PDC")
           : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In"),
       }),
       "▾",
@@ -727,6 +800,8 @@ function drawMe(updateInPlace = false) {
       "div",
       { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
       // Not here: Practices, Training, Tournaments and Coach, which are in the bar on every page (primaryNav).
+      link("#intro", "What you can do here"),
+      featureOn("board_page") || isAdmin() ? link("#board", "Meet the board") : null,
       featureOn("club_events") ? link("#events", "Club events") : null,
       featureOn("superlatives") ? link("#superlatives", "Season superlatives") : null,
       featureOn("award_jar") ? link("#award-jar", "Award jar") : null,
@@ -748,11 +823,13 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "skills", "sets", "at-home", "new-player", "news"].includes(S.view),
+      ["training", "plays", "past-plans", "skills", "sets", "at-home", "new-player", "news", "past-news"].includes(
+        S.view,
+      ),
     ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
-  if (isStaffRole()) items.push(["#coach", "Coach", ["coach", "checkin", "season-plan"].includes(S.view)]);
+  if (isStaffRole()) items.push(["#coach", "Club", ["coach", "checkin", "season-plan"].includes(S.view)]);
   return h(
     "nav",
     { class: "primary-nav", "aria-label": "Primary" },
@@ -806,6 +883,7 @@ const PRIDE_SCREENS = new Set([
   "practices",
   "training",
   "plan",
+  "past-plans",
   "plays",
   "skills",
   "sets",
@@ -816,6 +894,8 @@ const PRIDE_SCREENS = new Set([
   "events",
   "superlatives",
   "award-jar",
+  "board",
+  "intro",
 ]);
 function showJunePride() {
   const visible = S.session && !S.me?.closed_at && !S.recovery && location.hash !== "#reset-password" &&
@@ -862,6 +942,16 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       }
       if (S.view === "training") tr.checkToday();
     });
+    return;
+  }
+  if (S.view === "intro") {
+    // Drawn again only when a switch changes what it links to, so that a tap or the keyboard's place isn't lost.
+    const on = [featureOn("club_events"), featureOn("board_page")].join();
+    if ($("#intro-page")?.dataset.on === on) return;
+    fill(app, ...[...clubAlertsBanner(), primaryNav(), ...introPage()].filter(Boolean));
+    $("#intro-page").dataset.on = on;
+    if (S.toTop) scrollTo(0, 0);
+    S.toTop = false;
     return;
   }
   if (S.view === "sets") {
@@ -950,12 +1040,14 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     const words = {
       practices: "Loading practices…",
       account: "Loading your account…",
-      coach: "Loading coach tools…",
+      coach: "Loading Club tools…",
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",
+      "past-plans": "Loading past practice plans…",
       "season-plan": "Loading the season plan…",
       news: "Loading announcements…",
+      "past-news": "Loading past team news…",
       tournaments: "Loading tournaments…",
       safety: "Loading…",
       hello: "Loading…",
@@ -963,6 +1055,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       events: "Loading events…",
       superlatives: "Loading superlatives…",
       "award-jar": "Loading the award jar…",
+      board: "Loading the board…",
     };
     const back = S.view === "practices" ? null : h("a", { href: "#practices", class: "link", text: "← Practices" });
     const nav = S.view === "coach" && isAdmin() ? coachNav() : null;
@@ -1008,6 +1101,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       teamupLinked: S.teamupLinked,
       agreements: S.agreements,
       accepted: S.accepted,
+      mustAgree,
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
@@ -1018,6 +1112,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       season: S.season,
       checkIns: featureOn("attrition_radar"),
       extras: (S.extras || []).map((draw) => draw?.()),
+      boardCard: S.boardCard ? S.boardCard() : null,
       email: S.session.user.email,
       staffRole: isStaffRole(),
       staff: isStaff(),
@@ -1031,6 +1126,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.plays.playsPage(act)
     : S.view === "plan"
     ? pages.plan.planPage(act)
+    : S.view === "past-plans"
+    ? pages.past.pastPlansPage()
+    : S.view === "past-news"
+    ? pages.pastNews.pastNewsPage(act)
     : S.view === "season-plan" && isStaff()
     ? pages.season.seasonPage(act)
     : S.view === "season-plan"
@@ -1045,8 +1144,11 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? superlativesPage(S.superlativesFeed, act)
     : S.view === "award-jar"
     ? awardJarPage(S.awardJar, act)
+    : S.view === "board"
+    ? pages.board.boardPage(S.board, act)
     : practicesView();
-  const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].filter(Boolean);
+  // Flat, because the update in place below adds each piece by itself.
+  const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].flat(Infinity).filter(Boolean);
   if (inPlace) {
     updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
     return;
@@ -1070,6 +1172,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     // From a step in the "needs you" area: straight to that section.
     document.getElementById(S.goTo)?.scrollIntoView({ block: "start" });
     S.goTo = null;
+  } else if (S.view === "skills" && S.skillId && S.toTop) {
+    document.getElementById("skill-" + S.skillId)?.scrollIntoView({ block: "start" });
   } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
   else scrollTo(0, S.toTop ? 0 : y);
   if (S.toTop || drawn !== screen) comeIn(app);
@@ -1322,6 +1426,7 @@ function route() {
       "checkin",
       "training",
       "plan",
+      "past-plans",
       "season-plan",
       "plays",
       "skills",
@@ -1329,6 +1434,7 @@ function route() {
       "sets",
       "at-home",
       "news",
+      "past-news",
       "tournaments",
       "safety",
       "feedback",
@@ -1337,6 +1443,8 @@ function route() {
       "visit",
       "superlatives",
       "award-jar",
+      "board",
+      "intro",
     ]
       .includes(x)
     ? x
@@ -1348,6 +1456,8 @@ function route() {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
   S.planId = S.view === "plan" ? tab || null : null;
+  S.pastPlanId = S.view === "past-plans" ? tab || null : null;
+  S.skillId = S.view === "skills" ? tab || null : null;
   S.seasonYear = S.view === "season-plan" ? tab || null : null;
   S.playId = S.view === "plays" ? tab || null : null;
   if (/^practice-/.test(x || "")) {
@@ -1456,6 +1566,7 @@ async function main() {
         accountData: null,
         setupData: null,
         teamupLinked: null,
+        paymentRequired: false,
         myCode: null,
         owed: [],
         season: null,
@@ -1476,6 +1587,7 @@ async function main() {
         usawp: null,
         club: null,
         nextClubEvent: null,
+        intro: null,
         splish: null,
         news: null,
         rep: null,

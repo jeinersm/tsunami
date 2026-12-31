@@ -109,7 +109,9 @@ function paletteChecks(site) {
     check(weak(SHAPES, shapeMin), `colours: buttons, bars and focus rings stand out ${shapeMin}:1 in ${mode} mode`);
   }
   const rules = css.slice(rest);
-  const seasonal = ["seasonal.css", "home-training.css"].map((f) => fs.readFileSync(path.join(site, f), "utf8")).join(
+  const seasonal = ["seasonal.css", "home-training.css", "pictures.css"].map((f) =>
+    fs.readFileSync(path.join(site, f), "utf8")
+  ).join(
     "",
   )
     .replace(/\/\*[\s\S]*?\*\//g, "");

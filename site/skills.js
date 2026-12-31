@@ -2,6 +2,7 @@
 // Skills checklist: three visible tiers (Recreational Fundamentals, Intermediate,
 // Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill.
 import { isStaff, S } from "./app-state.js?v=__BUILD__";
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
@@ -23,10 +24,18 @@ export async function readSkills() {
   return await rpc("my_skills");
 }
 
+// The tier, the player and any note being written, kept while the page redraws around a save.
+let kept = null;
+addEventListener("hashchange", () => {
+  kept = null;
+});
 export function skillsPage(act) {
-  const data = S.skills || { skills: [], statuses: {}, notes: {} };
-  const state = {
-    tier: "recreational",
+  const data = S.skills || { skills: [], statuses: {}, notes: {} }, who = S.session?.user.id;
+  const state = kept?.who === who && kept.link === S.skillId ? kept : kept = {
+    who,
+    link: S.skillId,
+    typed: {},
+    tier: data.skills.find((s) => s.id === S.skillId)?.tier || "recreational",
     coachQuery: "",
     coachHits: [],
     coachPlayerId: "",
@@ -88,10 +97,11 @@ export function skillsPage(act) {
     act(
       async () => {
         await rpc("coach_set_skill_note", { p_player: playerId, p_skill: skillId, p_note: noteText });
+        delete state.typed[playerId + skillId];
         state.coachData = await rpc("coach_player_skills", { p_player: playerId });
         draw();
       },
-      () => (noteText.trim() ? "Private coach note saved." : "Coach note cleared."),
+      () => (noteText.trim() ? "Private note saved." : "Private note cleared."),
     );
   }
 
@@ -103,15 +113,18 @@ export function skillsPage(act) {
         class: "skill-note-in",
         rows: 2,
         maxLength: 600,
-        placeholder: "Add a private note only this player and coaches can see…",
-        value: noteObj?.note || "",
-        "aria-label": "Coach note for " + skill.title,
+        placeholder: "Add a private note only this player, the PDC and admins can see…",
+        value: state.typed[state.coachPlayerId + skill.id] ?? noteObj?.note ?? "",
+        oninput: (e) => {
+          state.typed[state.coachPlayerId + skill.id] = e.target.value;
+        },
+        "aria-label": "Private note for " + skill.title,
       })
       : null;
 
     return h(
       "article",
-      { class: "skill-card" },
+      { class: "skill-card", id: "skill-" + skill.id },
       h(
         "div",
         { class: "row skill-head" },
@@ -142,7 +155,7 @@ export function skillsPage(act) {
         ? h(
           "div",
           { class: "msg info skill-note" },
-          h("b", { text: "Coach note (private): " }),
+          h("b", { text: "Private note: " }),
           noteObj.note,
         )
         : null,
@@ -186,7 +199,7 @@ export function skillsPage(act) {
       ? h(
         "div",
         { class: "skill-coach-bar" },
-        h("div", { class: "eyebrow", text: "Coach private notes" }),
+        h("div", { class: "eyebrow", text: "Private notes" }),
         h(
           "form",
           {
@@ -201,7 +214,7 @@ export function skillsPage(act) {
             type: "search",
             placeholder: "Search player by name or email",
             value: state.coachQuery,
-            "aria-label": "Search player for coach notes",
+            "aria-label": "Search for a player to write notes about",
             oninput: (e) => {
               state.coachQuery = e.target.value;
             },
@@ -220,6 +233,7 @@ export function skillsPage(act) {
             })
             : null,
         ),
+        similarNote(state.coachQuery, state.coachHits),
         state.coachHits.length
           ? h(
             "div",

@@ -228,9 +228,9 @@ select pg_temp.fails('teams: players can''t set teams',
 select pg_temp.chk('teams: raw answers are private',
   not has_table_privilege('authenticated', 'public.tournament_players', 'select, insert, update, delete')
   and not has_table_privilege('anon', 'public.tournament_players', 'select, insert, update, delete'));
-select pg_temp.chk('rosters: players see short names of those with a spot, and nothing else',
+select pg_temp.chk('rosters: players see short names and account IDs of those with a spot, and nothing else',
   (select jsonb_array_length(r) = 4 and r @> '[{"name": "Ana A.", "role": "field"}]'
-     and not r::text like any (array['%user_id%', '%cap_numbers%', '%said_in%', '%Bo B%'])
+     and not r::text like any (array['%cap_numbers%', '%said_in%', '%Bo B%'])
    from (select public.tournament_rosters() -> :'tr_id' as r) x));
 select pg_temp.as_user(:'TR_COACH');
 select pg_temp.chk('rosters: coaches see every answer and the unpublished teams',

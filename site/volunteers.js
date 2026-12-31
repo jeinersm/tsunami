@@ -1,6 +1,7 @@
 // @ts-check
 // Volunteer shifts: a member's own count on their Account page, and the club's record in Reports. An admin
 // switches this on in Setup, Features.
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, fill, h, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -53,28 +54,45 @@ export async function readMyShifts(act) {
 export const readRecord = (from, to) =>
   rpc("coach_volunteer_record", { p_from: from, p_to: to }).then((r) => ({ ...r, from, to }));
 
+// The shift being added, kept while the page redraws around a save, refused or not.
+let adding = {};
 const PERIODS = [["this_year", "This year"], ["last_12", "Last 12 months"], ["last_year", "Last year"]];
 export function recordView(r, act, period, changePeriod) {
   const people = new Map();
   for (const s of r.shifts) people.set(s.user_id, { name: s.name, n: (people.get(s.user_id)?.n || 0) + 1 });
   const counts = [...people.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-  let user = null, timer, search = 0;
-  const who = h("input", { type: "search", autocomplete: "off" });
+  let timer, search = 0;
+  const who = h("input", { type: "search", autocomplete: "off", value: adding.who || "" });
   const results = h("div", { class: "list" });
-  const on = h("input", { type: "date", value: r.to });
-  const what = h("input", { type: "text", maxLength: 200, placeholder: "Lookout booth" });
+  const on = h("input", {
+    type: "date",
+    value: adding.on ?? r.to,
+    oninput: () => {
+      adding.on = on.value;
+    },
+  });
+  const what = h("input", {
+    type: "text",
+    maxLength: 200,
+    placeholder: "Lookout booth",
+    value: adding.what || "",
+    oninput: () => {
+      adding.what = what.value;
+    },
+  });
   const save = h("button", {
     class: "btn primary",
     text: "Add shift",
-    disabled: true,
+    disabled: !adding.user,
     onclick: () =>
-      act(
-        () => rpc("coach_log_volunteer", { p_user: user, p_on: on.value || null, p_what: what.value }),
-        "Shift added.",
-      ),
+      act(async () => {
+        await rpc("coach_log_volunteer", { p_user: adding.user, p_on: on.value || null, p_what: what.value });
+        adding = {};
+      }, "Shift added."),
   });
   who.addEventListener("input", () => {
-    user = null;
+    adding.user = null;
+    adding.who = who.value;
     save.disabled = true;
     clearTimeout(timer);
     const mine = ++search, query = who.value.trim();
@@ -84,6 +102,7 @@ export function recordView(r, act, period, changePeriod) {
       if (mine !== search) return;
       fill(
         results,
+        found && similarNote(query, found),
         !found
           ? nothing("Couldn't search. Check your connection and try again.")
           : !found.length
@@ -94,8 +113,8 @@ export function recordView(r, act, period, changePeriod) {
               type: "button",
               text: (x.first_name + " " + x.last_name).trim(),
               onclick: (e) => {
-                user = x.id;
-                who.value = e.currentTarget.textContent;
+                adding.user = x.id;
+                who.value = adding.who = e.currentTarget.textContent;
                 save.disabled = false;
                 fill(results);
               },
@@ -111,7 +130,7 @@ export function recordView(r, act, period, changePeriod) {
       h("h2", { text: "Volunteers" }),
       explain(
         "Finished shifts from " + day(r.from) + " through " + day(r.to) + ".",
-        "Coaches record a shift from the event once it has started. Shifts worked elsewhere are added here.",
+        "The PDC or an admin records a shift from the event once it has started. Shifts worked elsewhere are added here.",
       ),
       h(
         "div",

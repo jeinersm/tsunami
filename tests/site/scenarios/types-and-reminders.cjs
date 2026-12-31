@@ -157,17 +157,21 @@ async function testTypesAndReminders({ browser, base }) {
   // Pronouns: off until the player turns them on, and next to the name only when the database gives them.
   t = await page(browser, base, fixtures(), "#account");
   const show = t.p.getByLabel("Show teammates my pronouns");
+  // The box is redrawn from the database just after the message, so wait for it to settle.
+  const settles = (on) =>
+    t.p.waitForFunction((on) => document.getElementById("show_pronouns")?.checked === on, on, { timeout: 5000 })
+      .then(() => true, () => false);
   await show.waitFor();
   ok(!await show.isChecked(), "pronouns: teammates don't see them unless the player chooses it");
   await show.click();
   await t.p.getByText("Teammates can see your pronouns on rosters.").waitFor();
   ok(
-    await show.isChecked() && t.calls.some((c) => c.name === "set_pronouns_shown" && c.values.p_on === true),
+    await settles(true) && t.calls.some((c) => c.name === "set_pronouns_shown" && c.values.p_on === true),
     "pronouns: the player can show them on rosters",
   );
   await show.click();
-  await t.p.getByText("Only coaches can see your pronouns.").waitFor();
-  ok(!await show.isChecked(), "pronouns: and hide them again");
+  await t.p.getByText("Only the Player Development Committee and app admins can see your pronouns.").waitFor();
+  ok(await settles(false), "pronouns: and hide them again");
   await done(t);
   const unsaid = fixtures();
   unsaid.tables.profiles[0].pronouns = "Prefer not to answer";
@@ -191,7 +195,7 @@ async function testTypesAndReminders({ browser, base }) {
   );
   await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
   await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
-  const names = (await t.p.locator("#p-p-open .roster .r span:first-child").allInnerTexts()).join("|");
+  const names = (await t.p.locator("#p-p-open .roster .who").allInnerTexts()).join("|");
   ok(names === "Alex P. (they/them)|Bo B.", "pronouns: next to the name on a roster: " + names);
   await done(t);
 
@@ -216,6 +220,8 @@ async function testTypesAndReminders({ browser, base }) {
     return fx;
   };
   let said = await rename(payer(), "Sam");
+  // The header is redrawn just after the message too.
+  await t.p.locator("header.top").getByText("Sam R.").first().waitFor({ timeout: 5000 }).catch(() => {});
   ok(
     said === "Got it, Sam. It's changed everywhere." && synced() &&
       (await t.p.locator("#details").innerText()).includes("Sam Rivera") &&

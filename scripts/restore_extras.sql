@@ -19,6 +19,11 @@ begin
     create trigger zzz_staff_invite after insert or update of email, email_confirmed_at on auth.users
       for each row execute function public.on_auth_user_staff_invite();
   end if;
+  if to_regprocedure('public.on_auth_user_board_invite()') is not null then
+    drop trigger if exists zzzz_board_invite on auth.users;
+    create trigger zzzz_board_invite after insert or update of email, email_confirmed_at on auth.users
+      for each row execute function public.on_auth_user_board_invite();
+  end if;
 end;
 $$;
 

@@ -109,6 +109,9 @@
         filters: this.filters.map((f) => f.col),
         row: this.row ? Object.keys(this.row) : [],
       });
+      if (this.kind !== "select" && F.writeErrors?.[this.t]) {
+        return { data: null, error: { message: F.writeErrors[this.t] } };
+      }
       const data = this.t === "agreement_status" ? agreementStatus() : (F.tables[this.t] = F.tables[this.t] || []);
       if (this.kind === "insert") {
         data.push({ id: "new-" + data.length, ...this.row });
@@ -208,7 +211,7 @@
     if (status) run.run.status = status;
     return { error: { message } };
   };
-  // Coach tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
+  // Club tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
   const MARKED = "2027-02-28T18:42:00Z";
   const markVoter = (id, changes) => {
     const l = F.votingLists.find((x) => x.members.some((m) => m.id === id));
@@ -219,6 +222,7 @@
   };
   const rpcs = {
     my_membership: () => F.membership,
+    my_payment_agreement_required: () => F.paymentRequired !== false,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },
     practice_card_summaries: (a) =>
       a.p_practices.map((id) => {
@@ -258,6 +262,9 @@
           ? a.p_on_trial
           : null,
       });
+      if (F.tables.current_agreements.find((g) => g.id === a.p_agreement)?.kind === "payment") {
+        F.tables.profiles.find((x) => x.id === F.signInAs).card_charge_ok_at = new Date().toISOString();
+      }
       return null;
     },
     set_my_member_status: (a) => {
@@ -996,6 +1003,82 @@
       };
       return null;
     },
+    // The page as it is when an admin opens it, unless the test says otherwise.
+    board: () => F.board || null,
+    board_photo: ({ p_user }) => (F.boardPhotos || {})[p_user] || null,
+    admin_save_board_role: ({ p_user, p_role }) => {
+      const m = F.board.members.find((x) => x.id === p_user);
+      const who = (F.findPlayers || []).find((x) => x.id === p_user);
+      if (m) m.role = p_role.trim();
+      else {
+        F.board.members.push({
+          id: p_user,
+          name: who.first_name + " " + who.last_name[0] + ".",
+          role: p_role.trim(),
+          email: null,
+          pronouns: null,
+          photo_at: null,
+          show_pronouns: false,
+        });
+      }
+      return null;
+    },
+    admin_save_board_invite: (a) => {
+      (F.log = F.log || []).push(["board invite", a]);
+      const card = {
+        id: a.p_id || "waiting-1",
+        name: a.p_first.trim() + " " + a.p_last.trim()[0] + ".",
+        role: a.p_role.trim(),
+        email: a.p_email.trim() || null,
+        pronouns: null,
+        photo_at: null,
+        waiting: { first: a.p_first.trim(), last: a.p_last.trim(), email: a.p_join_email.trim() },
+      };
+      const m = F.board.members.find((x) => x.id === card.id);
+      if (m) Object.assign(m, card);
+      else F.board.members.push(card);
+      return false;
+    },
+    admin_remove_board_member: ({ p_user }) => {
+      F.board.members = F.board.members.filter((x) => x.id !== p_user);
+      return null;
+    },
+    admin_order_board: ({ p_users }) => {
+      F.board.members.sort((a, b) => p_users.indexOf(a.id) - p_users.indexOf(b.id));
+      return null;
+    },
+    save_board_card: (a) => {
+      (F.log = F.log || []).push(["board card", a]);
+      const m = F.board.members.find((x) => x.id === a.p_user);
+      Object.assign(m, { email: a.p_email.trim() || null, show_pronouns: a.p_show_pronouns });
+      return null;
+    },
+    save_photo: (a) => {
+      (F.log = F.log || []).push(["photo", a]);
+      F.boardPhotos = { ...F.boardPhotos, [a.p_user]: a.p_photo };
+      const saved = a.p_photo ? new Date().toISOString() : null, m = F.board?.members.find((x) => x.id === a.p_user);
+      if (m) m.photo_at = saved;
+      const others = (F.pictures || []).filter((x) => x.user_id !== a.p_user);
+      const mine = (F.pictures || []).find((x) => x.user_id === a.p_user);
+      F.pictures = [...others, {
+        avatar: null,
+        ...mine,
+        user_id: a.p_user,
+        thumb: a.p_thumb,
+        photo_at: saved,
+      }];
+      return null;
+    },
+    player_pictures: ({ p_users }) => (F.pictures || []).filter((x) => p_users.includes(x.user_id)),
+    set_my_avatar: ({ p_avatar }) => {
+      const id = session.user.id, mine = (F.pictures || []).find((x) => x.user_id === id);
+      F.pictures = [...(F.pictures || []).filter((x) => x !== mine), { ...mine, user_id: id, avatar: p_avatar }];
+      return null;
+    },
+    admin_remove_photo: ({ p_user }) => {
+      F.pictures = F.pictures.filter((x) => x.user_id !== p_user);
+      return null;
+    },
     after_practice_feed: () => F.after || {},
     save_after_practice: ({ p_practice, p_plan, p_place, p_details }) => {
       const list = F.after?.[p_practice] || [], words = { place: p_place, details: p_details };
@@ -1125,6 +1208,7 @@
         link_label: a.p_link_label || null,
         starts_on: a.p_starts_on || null,
         pinned: !!a.p_pinned,
+        keep_after: a.p_keep_after,
         expires_on: a.p_expires_on,
         created_at: new Date().toISOString(),
       });
@@ -1133,6 +1217,18 @@
     coach_remove_team_news: (a) => {
       if (!F.staff) return { error: { message: "Coaches only." } };
       F.teamNews = (F.teamNews || []).filter((n) => n.id !== a.p_id);
+      F.pastNews = (F.pastNews || []).filter((n) => n.id !== a.p_id);
+      return null;
+    },
+    past_team_news: () => (F.pastNews || []).filter((n) => F.staff || !n.hidden),
+    news_picture: () => "/9j/AA==",
+    coach_remove_news_picture: (a) => {
+      F.pastNews.forEach((n) => n.pictures = (n.pictures || []).filter((p) => p.id !== a.p_id));
+      return null;
+    },
+    coach_keep_team_news: (a) => {
+      if (!F.staff) return { error: { message: "Coaches only." } };
+      F.pastNews = F.pastNews.map((n) => n.id === a.p_id ? { ...n, hidden: !a.p_keep } : n);
       return null;
     },
     coach_set_skill_note: ({ p_player, p_skill, p_note }) => {
@@ -1147,6 +1243,7 @@
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
     },
+    past_practice_plans: () => F.pastPlans || { allowed: false, plans: [], skills: [], plays: [] },
     coach_other_plans: () => F.otherPlans || [],
     // Real times (20270105220000_real_practice_times.sql).
     coach_plan_times: ({ p_practice }) => F.planTimes?.[p_practice] || null,
@@ -1282,7 +1379,10 @@
     set_card_charge_ok: (a) => {
       (F.log = F.log || []).push(["card_ok", a]);
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      me.card_charge_ok_at = a.p_ok ? new Date().toISOString() : null;
+      if (a.p_ok) throw new Error("Agree to the payment agreement on your Account page.");
+      me.card_charge_ok_at = null;
+      const pay = F.tables.current_agreements.find((g) => g.kind === "payment");
+      F.tables.agreement_acceptances = F.tables.agreement_acceptances.filter((x) => x.agreement_id !== pay?.id);
       return me.card_charge_ok_at;
     },
     coach_revoke_credits: (a) => {
@@ -1641,7 +1741,7 @@
             record({ type: "auth", name: "updateUser" });
             return { data: {}, error: null };
           },
-          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open coach tools straight away);
+          // Two-step sign-in. F.aal is the session's level (default aal2, so coach fixtures open Club tools straight away);
           // F.factors are the user's authenticator apps. The code 123456 is accepted, anything else is refused.
           mfa: {
             getAuthenticatorAssuranceLevel: async () => {

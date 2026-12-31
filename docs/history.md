@@ -66,6 +66,15 @@ Dec 22, 2026, without changes to the wording.
 | `20270106031000_hundred_poster.sql` | A poster for every 100 practices: `hundred_for`, and its numbers in `my_season`. |
 | `20270106234000_coach_reads.sql` | Which plans, sets, drills and at-home content a coach has read (`coach_reads`), with `coach_read_marks` and `coach_set_read`, and `month_focus` for the at-home program. |
 | `20270107000000_missing_foreign_key_indexes.sql` | An index for each of the five foreign keys added without one since 20261222090000. |
+| `20270107010000_payment_agreement.sql` | Players agree when they join that Tsunami can charge their saved card for what they come to without signing up (`payment`, an agreement). Current players can choose until `settings.payment_agreement_all_from`. It replaces the optional setting, which still counts for anyone who turned it on. |
+| `20270107030000_meet_the_board.sql` | The Meet the board page, behind a switch that starts off: `board_members` holds each role, the email they agreed to show, and whether to show their pronouns, and `profile_photos` holds the photo. `board` and `board_photo` give it to signed-in players. |
+| `20270107040000_past_practice_plans.sql` | `past_practice_plans`: the plans of practices that are over, for players to search. |
+| `20270107050000_player_pictures.sql` | A picture beside every player's name: `profiles.avatar` keeps the avatar they picked, and anyone can add a photo (`save_photo` replaces `save_board_photo`; `thumb` is the small copy for rosters). `player_pictures` gives them only to people who can see that name. Admins can take a photo down. Tournament rosters now give players the account ID. |
+| `20270107055000_board_invites.sql` | Meet the board cards for people with no account yet (`board_invites`). A trigger on `auth.users` (`zzzz_board_invite`) moves the card to their account once they confirm the email an admin entered. |
+| `20270107060000_past_team_news.sql` | Announcements stay readable after their last day: `past_team_news`, `team_news.keep_after`, and `coach_keep_team_news` to hide one or show it again. Newsletters can have pictures (`news_pictures`). Ones posted before it stay hidden. |
+| `20270107070000_forgiving_name_search.sql` | The three searches for a player that run in the database find similar names when nobody has the one that was typed (`name_is_close`). |
+| `20270107080000_check_in_retention.sql` | The nightly cleanup also deletes check-in contacts, and the answers to them, after a year. |
+| `20270107090000_seventh_bug_hunt_fixes.sql` | Fixes from the seventh bug hunt: a photo shows on Meet the board only once one is added there (`board_members.show_photo`), newsletters stay out of Team news, and someone who joined through a first spot is checked in like everyone else after their first time. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

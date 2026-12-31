@@ -109,9 +109,9 @@ insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by
    now() + interval '15 days', now() + interval '21 days');
 select pg_temp.fails('017: a coach cannot cancel a practice straight through the API (that would skip refunds)',
   'update public.practices set cancelled = true where id = ''07000000-0000-0000-0000-0000000000a3''',
-    'Use Cancel in Coach tools');
+    'Use Cancel in Club tools');
 select public.cancel_practice_db('07000000-0000-0000-0000-0000000000a3', 'd0000000-0000-0000-0000-00000000000d');
-select pg_temp.chk('...Cancel in Coach tools (cancel_practice_db) still cancels it',
+select pg_temp.chk('...Cancel in Club tools (cancel_practice_db) still cancels it',
   (select cancelled from public.practices where id = '07000000-0000-0000-0000-0000000000a3'));
 set role authenticated;
 update public.practices set cancelled = false where id = '07000000-0000-0000-0000-0000000000a3';

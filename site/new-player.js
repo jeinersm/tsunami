@@ -2,8 +2,10 @@
 // New player path: 5 short cards readable in under 5 minutes before practice #1.
 // Loaded only when opened (#new-player). Zero database calls and zero auto-loaded third-party embeds.
 import { capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { featureOn } from "./app-state.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
+const out = (href, text) => h("a", { href, target: "_blank", rel: "noopener", text });
 const poolBase = (ariaLabel, ...extras) => poolSvg({ ariaLabel }, ...extras);
 const boxPool = (ariaLabel, ...extras) => poolSvg({ ariaLabel, twoLabelY: 137 }, ...extras); // below the line: cap 5 sits above
 const placedCap = (spot, [x, y], formation) =>
@@ -205,7 +207,20 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "Getting there: " }),
-            "be in the lobby at 6:45 PM. Find the coach or practice lead and tell them it's your first time.",
+            "be in the lobby at 6:45 PM. Find the person leading practice and tell them it's your first time.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Cost: " }),
+            "$15 to drop in at a regular indoor practice, at MLK Jr. Pool or CCSF.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "USA Water Polo: " }),
+            "you need a membership or its free 14-day trial before you get in the water. Sign up for the trial at " +
+              "least two days before your first practice.",
           ),
           h(
             "li",
@@ -219,6 +234,15 @@ export function newPlayerView() {
             h("b", { text: "Introductions: " }),
             "we share names and pronouns before we get in. Sharing yours is up to you.",
           ),
+          featureOn("board_page")
+            ? h(
+              "li",
+              {},
+              h("b", { text: "Who to look for: " }),
+              h("a", { href: "#board", text: "meet the board" }),
+              ", the volunteers who run Tsunami.",
+            )
+            : null,
           h(
             "li",
             {},
@@ -241,7 +265,20 @@ export function newPlayerView() {
             "li",
             {},
             h("b", { text: "Plays unlock after #1: " }),
-            "once you check in to your first practice, the team Plays tab opens up automatically.",
+            "after your first practice, you can open Plays & quizzes in Training.",
+          ),
+          h(
+            "li",
+            {},
+            h("b", { text: "Never played before: " }),
+            "start with ",
+            out(
+              "https://www.ccsf.edu/courses/spring-2027/beginning-water-polo-34563",
+              "CCSF's Beginning Water Polo class",
+            ),
+            ". To build swim fitness, try ",
+            out("https://www.sftsunami.org/swim", "Tsunami Swim"),
+            ", if you can already swim 200 yards in under 5 minutes.",
           ),
         ),
       );

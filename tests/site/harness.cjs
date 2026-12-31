@@ -77,7 +77,7 @@ function serve(directory = SITE, port = 0) {
 }
 
 async function openCoach(p, section) {
-  const nav = p.getByRole("navigation", { name: "Coach tools" });
+  const nav = p.getByRole("navigation", { name: "Club tools" });
   await nav.getByRole("link", { name: section, exact: true }).click();
 }
 async function openSetup(p, section) {

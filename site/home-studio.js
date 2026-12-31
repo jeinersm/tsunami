@@ -3,17 +3,8 @@
 // home-training.js shows it and keeps the log; home-class.js runs a class.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
-import {
-  classById,
-  CLASSES,
-  classKit,
-  classMinutes,
-  nextTrip,
-  PLAN_DAYS,
-  SKI,
-  TEAM_TRIP,
-} from "./home-classes.js?v=__BUILD__";
-import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
+import { classById, CLASSES, classMinutes, nextTrip, PLAN_DAYS, SKI, TEAM_TRIP } from "./home-classes.js?v=__BUILD__";
+import { inClass } from "./home-gear.js?v=__BUILD__";
 import { best, today } from "./home-log.js?v=__BUILD__";
 import { daysBetween, pickToday, planAhead, share, teamClass, todayPoster } from "./home-today.js?v=__BUILD__";
 import { MUSIC } from "./home-music.js?v=__BUILD__";
@@ -25,15 +16,15 @@ const RUNS = { green: "Green run", blue: "Blue run", black: "Black run", lodge: 
 /** What the page lends to this tab.
  * @typedef {{ saved: import("./home-log.js").Saved, state: { cls: string, group: boolean }, keep: () => void,
  *   draw: (focus?: string) => void, show: (screen: string, more?: object) => void, host: Element,
- *   news: () => Element | null, safety: () => Element[], fold: (title: string, small: string, body: any) => Element, howTo: (x: any, noBand?: string) => any,
- *   levelPicker: () => Element, dayText: (on: string) => string, art: (id: string) => string,
- *   swapped: (id: string) => string | undefined, mark: import("./coach-reads.js").Mark }} Page */
+ *   news: () => Element | null, safety: () => Element[], fold: (title: string, small: string, body: any) => Element, howTo: (x: any) => Element,
+ *   pickers: (exercises: { kit?: string }[]) => (Element | null)[], dayText: (on: string) => string, mark: import("./coach-reads.js").Mark }} Page */
 /** @param {Page} page */
 export function studio(
-  { saved, state, keep, draw, show, host, news, safety, fold, howTo, levelPicker, dayText, art, swapped, mark },
+  { saved, state, keep, draw, show, host, news, safety, fold, howTo, pickers, dayText, mark },
 ) {
   const open = (c) => show("class", { cls: c.id });
-  const tell = (id, level) => swapped(id) || EXERCISES[id].levels[level];
+  /** @param {any} c a class @returns {(b: any) => ReturnType<typeof inClass>[]} the exercises of one of its blocks */
+  const stations = (c) => (b) => b.stations.map((id) => inClass(id, saved.gear, c, b));
   const facts = (c) =>
     [c.run && RUNS[c.run], c.kind, classMinutes(c) + " min", c.easy && c.id !== "apres" && "no jumping"].filter(Boolean)
       .join(" · ");
@@ -187,7 +178,7 @@ export function studio(
   function classScreen() {
     const c = classById(state.cls);
     if (!c) return [];
-    const kit = classKit(c, (id) => !!swapped(id)), top = best(saved, c.id);
+    const top = best(saved, c.id);
     return [
       h("button", { class: "btn sm", text: "← All classes", onclick: () => show("home", { tab: "classes" }) }),
       h(
@@ -243,8 +234,7 @@ export function studio(
           "turn off silent mode to hear them.",
       }),
       h("button", { class: "btn primary home-go", text: "Start class", onclick: () => show("running") }),
-      kit.length ? h("p", {}, h("b", { text: "What helps: " }), kit.join(", ") + ".") : null,
-      levelPicker(),
+      pickers(c.blocks.flatMap(stations(c))),
       c.blocks.map((b) =>
         h(
           "section",
@@ -258,12 +248,7 @@ export function studio(
           h(
             "div",
             {},
-            b.stations.map((id) =>
-              fold(EXERCISES[id].name, tell(id, saved.level), [
-                exerciseArt(art(id), EXERCISES[id].name),
-                howTo(EXERCISES[id], swapped(id)),
-              ])
-            ),
+            stations(c)(b).map((x) => fold(x.name, x.levels[saved.level], [exerciseArt(x.art, x.name), howTo(x)])),
           ),
         )
       ),
@@ -277,8 +262,7 @@ export function studio(
       cls: c,
       group: state.group,
       level: saved.level,
-      art,
-      tell,
+      gear: saved.gear,
       onLevel: (level) => {
         saved.level = level;
         keep();

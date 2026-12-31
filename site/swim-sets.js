@@ -459,7 +459,7 @@ const GROUPS = [
         ],
         levels: {
           Easier: "Move in to 3 m and pass one way only. Let the ball land on the water, then pick it up and throw.",
-          Standard: "Reverse direction when the coach calls it. Get your hips up before you catch.",
+          Standard: "Reverse direction on the call. Get your hips up before you catch.",
           Harder:
             "Fake before every pass. After you throw, swim three strokes out and back before the ball reaches you again.",
         },
@@ -594,7 +594,7 @@ const GROUPS = [
         time: "Works on the first strokes after a turnover",
         steps: [
           "A goal within 10 seconds of winning the ball is worth 2.",
-          "A coach counts the 10 seconds out loud.",
+          "Someone counts the 10 seconds out loud.",
           "Other goals are worth 1.",
         ],
       },
@@ -806,7 +806,7 @@ export function swimSetsView({ offline = false, mark } = {}) {
         ? h("a", {
           class: "btn",
           href: "#at-home",
-          text: "Open the 12-week program",
+          text: "Open the 12-week home program",
         })
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),

@@ -195,7 +195,8 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
   pg_temp.has('public.superlative_seasons') as superlatives, pg_temp.has('public.after_practice') as after_practice,
   pg_temp.has('public.hundredth_caps') as hundredth_cap, pg_temp.has('public.comeback_practices') as comeback,
   pg_temp.has('public.member_feedback') as feedback, pg_temp.has('public.board_summary_notes') as board_summary,
-  pg_temp.has('public.visitor_letters') as visitor_letters, pg_temp.has('public.calendar_links') as calendar_link \gset
+  pg_temp.has('public.visitor_letters') as visitor_letters, pg_temp.has('public.calendar_links') as calendar_link,
+  pg_temp.has('public.board_members') as board_page, pg_temp.has('public.board_invites') as board_invites \gset
 \set letter ''
 \if :voting_lists
   select public.coach_save_voting_list('Name meeting', :'today', '');
@@ -229,6 +230,13 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
   select public.admin_save_good_thing(date_trunc('month', :'today'::date)::date, 'We won.');
 \endif
 
+\if :board_page
+  select public.admin_save_board_role(:'QUILLON', 'Treasurer');
+  select public.save_photo(:'QUILLON', '/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==', '/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==', true);
+\endif
+\if :board_invites
+  select public.admin_save_board_invite(null, 'Waiting', 'Person', 'waiting@x.example', 'Chair', null, false);
+\endif
 \if :calendar_link
   select public.make_my_calendar_link(false);
 \endif
@@ -255,6 +263,7 @@ end $$;
 -- Everything the app can read: each view, and each function a signed-in person can call that only reads.
 create temp table arg_values (arg text primary key, vals text[] not null);
 insert into arg_values values ('p_user', array[:'QUILLON']), ('p_player', array[:'QUILLON']),
+  ('p_users', array[format('{%s}', :'QUILLON')]),
   ('p_practice', array[:'NEXT', :'LAST', :'TEAMUP', :'CLOSED']),
   ('p_practices', array[format('{%s,%s,%s,%s}', :'NEXT', :'LAST', :'TEAMUP', :'CLOSED')]),
   ('p_tournament', array[:'cup']), ('p_customer', array[:'customer']), ('p_run', array[:'usawp_run', :'teamup_run']),
@@ -262,6 +271,7 @@ insert into arg_values values ('p_user', array[:'QUILLON']), ('p_player', array[
   ('p_id', array[nullif(:'letter', '')]),
   ('p_credit', array[(select id from public.credits where user_id = :'QUILLON' limit 1)::text]),
   ('p_query', array['quillon', 'marisol', 'player@nc']), ('p_role', array['field']),
+  ('p_typed', array['ada']), ('p_first', array['Ada']), ('p_last', array['Lovelace']),
   ('p_year', array[extract(year from :'today'::date)::text]), ('p_kind', array['pack']),
   ('p_ref', array[:'PACK']), ('p_before', array[null]), ('p_limit', array['200']),
   ('p_sensitive', array['false', 'true']), ('p_days', array['60']),

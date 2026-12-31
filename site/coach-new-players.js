@@ -3,6 +3,7 @@
 // everyone else (20270103010000_new_player_waitlist.sql). What players see is in new-players.js.
 import { ask, modal, S } from "./app-state.js?v=__BUILD__";
 import { EXPERIENCE } from "./new-players.js?v=__BUILD__";
+import { findPeople } from "./coach-members.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, F, fill, h, loading, ms, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -199,14 +200,17 @@ function hostDialog(p, act) {
   const results = h("div", { class: "list picks", "aria-live": "polite" });
   const search = (e) => {
     const words = e.target.value.trim().toLowerCase();
-    const found = words.length < 2
-      ? []
-      : (S.members || []).filter((m) =>
-        m.id !== p.user_id && m.can_sign_up !== false && (name(m) + " " + m.email).toLowerCase().includes(words)
-      ).slice(0, 8);
+    const { found, note } = words.length < 2 ? { found: [], note: null } : findPeople(
+      (S.members || []).filter((m) => m.id !== p.user_id && m.can_sign_up !== false),
+      words,
+      (m) => (name(m) + " " + m.email).toLowerCase().includes(words),
+      name,
+      () => search(e),
+    );
     fill(
       results,
-      found.map((m) =>
+      note,
+      found.slice(0, 8).map((m) =>
         h(
           "button",
           {

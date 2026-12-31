@@ -6,12 +6,12 @@
 - [x] Check that the test schema includes every migration in order.
 - [x] Verify an intentional SQL failure turns the Database check red, then remove the probe.
 - [x] Require all four checks for normal merges to `main`.
-- [x] Run the same four checks before automatic or manual Pages publishes. [Passing CI rollout](https://github.com/jeinersm/tsunami/actions/runs/50247969670)
+- [x] Run the same four checks before automatic or manual Pages publishes. [Passing CI rollout](https://github.com/tsunamipolo/tsunami/actions/runs/50247969670)
 - [x] Stop Pages publishes when production is missing a migration or Edge Function from the commit (`scripts/check_live_backend.py`). `deploy.yml` redeploys changed functions.
 - [x] Run the browser smoke suite with iPhone 13 emulation and axe-core in a separate CI workflow. Playwright and axe-core are pinned in the browser test lockfile.
 - [x] Run the phone matrix on iPhone 13 and Pixel 7 with WCAG 2.2 AA tags (`browser-phone.yml`).
 - [ ] Check the installed app on a real iPhone and a real Android phone.
-- [x] Verify end-to-end checkout and refunds in Stripe test mode. On 2026-12-19, the run from [`main` at `5880c1f`](https://github.com/jeinersm/tsunami/commit/5880c1f9cc84bb5a9aafa690265047da9e8a697a) verified hosted checkout, payment receipts, full and partial refunds, coach and automatic refunds, and cancellation for a no-refund event. Repeat these checks before each payment release.
+- [x] Verify end-to-end checkout and refunds in Stripe test mode. On 2026-12-19, the run from [`main` at `5880c1f`](https://github.com/tsunamipolo/tsunami/commit/5880c1f9cc84bb5a9aafa690265047da9e8a697a) verified hosted checkout, payment receipts, full and partial refunds, coach and automatic refunds, and cancellation for a no-refund event. Repeat these checks before each payment release.
 
 ## Frontend
 
@@ -20,11 +20,11 @@
 - [x] Keep practice counts and waitlists current. Refresh affected data after saves and use focused lookups while confirming a payment.
 - [x] Coalesce matching refreshes and discard stale responses after navigation or sign-out. Cover loading, retries, focus, and scrolling in Chromium.
 - [x] Compare the request footprint against the baseline.
-- [x] Review and publish the screen loading changes. [Pages run for PR #8](https://github.com/jeinersm/tsunami/actions/runs/50250490631)
+- [x] Review and publish the screen loading changes. [Pages run for PR #8](https://github.com/tsunamipolo/tsunami/actions/runs/50250490631)
 - [x] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
 - [x] Extract practice scheduling, including single edits, recurring and calendar previews, and cancellation controls.
-- [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Coach tools.
-- [x] Extract Coach tools one workflow at a time.
+- [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Club tools.
+- [x] Extract Club tools one workflow at a time.
   - [x] Extract the Coach Practices overview, including booking counts, refunds needing attention, and roster links.
   - [x] Extract Members, including the directory, member details, and member actions.
   - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.

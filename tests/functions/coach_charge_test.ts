@@ -38,7 +38,7 @@ Deno.test("a player who has not allowed coach charges is not charged", opts, asy
   const p = await owing("Nocharge", false);
   stripe.cards.set(p.customer, [{ id: "pm_1", card: { brand: "visa", last4: "4242" } }]);
   const e = await assertRejects(() => chargeOwed(depsOf(stripe), p.signupId, coach), ChargeProblem);
-  assert(e.message.startsWith("They have not allowed coaches"));
+  assert(e.message.startsWith("They have not allowed Tsunami"));
   assertEquals(stripe.intentsMade.length, 0);
   assert((await row(p.signupId)).owed_since);
 });

@@ -1,6 +1,7 @@
 // @ts-check
-// Coach tools TeamUp import, account linking, and record review.
+// Club tools TeamUp import, account linking, and record review.
 import { historyInto } from "./history-view.js?v=__BUILD__";
+import { findPeople } from "./coach-members.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, logExport, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
@@ -23,7 +24,7 @@ export async function readCoachTeamUp(runId) {
   const [summary, people, dupes, lastImport] = await Promise.all([
     rpc("coach_teamup_summary"),
     allRows(() => sb.rpc("coach_teamup_people").order("name").order("id")),
-    rpc("coach_teamup_duplicates").catch(() => []),
+    rpc("coach_teamup_duplicates"),
     runId ? rpc("coach_teamup_import_status", { p_run: runId }).catch(() => ({ status: "unavailable" })) : null,
   ]);
   return { summary: summary || {}, people: people || [], dupes: dupes || [], lastImport };
@@ -186,7 +187,7 @@ export function createCoachTeamUp({
       throw new Error("The import is still waiting. Tap Check import status before trying again.");
     };
     try {
-      // The CSV reader loads only when someone uploads, so opening Coach tools fetches one file fewer.
+      // The CSV reader loads only when someone uploads, so opening Club tools fetches one file fewer.
       const { parseCsv } = await import("./csv.js?v=__BUILD__");
       const parsed = [];
       for (const file of files) {
@@ -320,11 +321,15 @@ export function createCoachTeamUp({
   function tuRows(people) {
     const f = (TU_FILTERS.find((x) => x[0] === ui.filter) || TU_FILTERS[0])[2];
     const qy = ui.query.trim().toLowerCase();
-    const list = people.filter((x) =>
-      f(x) &&
-      (!qy ||
+    const { found: list, note } = findPeople(
+      people.filter(f),
+      qy,
+      (x) =>
+        !qy ||
         [x.name, x.email, x.phone, x.linked_name, x.linked_email, ...(x.other_names || []), ...(x.also_emails || [])]
-          .some((v) => v && String(v).toLowerCase().includes(qy)))
+          .some((v) => v && String(v).toLowerCase().includes(qy)),
+      (x) => [x.name, x.linked_name].filter(Boolean).join(" "),
+      () => redrawList("tulist", () => tuRows(people)),
     );
     if (!list.length) {
       return h("div", {
@@ -333,6 +338,7 @@ export function createCoachTeamUp({
       });
     }
     return [
+      note,
       h("small", { class: "muted", text: plural(list.length, "person").replace("persons", "people") }),
       h(
         "div",
@@ -469,7 +475,7 @@ export function createCoachTeamUp({
           : null,
         explain(
           "Cancel billing in TeamUp on switch-over day, or members are charged twice.",
-          "TeamUp keeps charging members until you cancel it there. Only coaches can see the data you import here.",
+          "TeamUp keeps charging members until you cancel it there. Only admins can see the data you import here.",
         ),
         rep
           ? h(
@@ -755,9 +761,9 @@ export function createCoachTeamUp({
           "Connected to",
           x.linked_user
             ? (x.linked_name || "") + " · " + (x.linked_email || "") +
-              (x.linked_by_coach ? " (by a coach)" : " (automatically)")
+              (x.linked_by_coach ? " (by an admin)" : " (automatically)")
             : x.no_auto_link
-            ? "Nobody (a coach disconnected them)"
+            ? "Nobody (an admin disconnected them)"
             : "Nobody yet",
         ),
       ),

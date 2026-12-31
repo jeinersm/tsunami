@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const migrations = path.join(__dirname, "../../supabase/migrations");
-const BADGE = "✓ Read by a Tsunami coach";
+const BADGE = "✓ Checked by Tsunami";
 
 async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtures }) {
   // Every skill in the database has an answer in home-focus.js, and every exercise it names exists.
@@ -65,14 +65,14 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
   const first = t.p.locator(".set-card").first();
   await first.waitFor();
   const title = await first.locator("h3").innerText();
-  await first.getByRole("button", { name: "Mark as read by a coach" }).click();
+  await first.getByRole("button", { name: "Mark as checked" }).click();
   await first.getByText(BADGE).waitFor();
   ok(
     await first.getByRole("button", { name: /^Undo/ }).evaluate((b) => b === document.activeElement),
     "coach reads: a coach marks a set, and the button takes it back",
   );
   await first.getByRole("button", { name: /^Undo/ }).click();
-  await first.getByRole("button", { name: "Mark as read by a coach" }).waitFor();
+  await first.getByRole("button", { name: "Mark as checked" }).waitFor();
   ok(!(await first.getByText(BADGE).count()), "coach reads: undo takes the mark away from " + title);
   await done(t);
 
@@ -118,6 +118,14 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
     Object.keys((await import("/home-exercises.js?v=__BUILD__")).EXERCISES).length,
   ]);
   ok(counts[0] === counts[1], "coach reads: a coach can mark every at-home exercise");
+  await t.p.locator("[data-gear=dumbbells]").click();
+  await t.p.locator("summary", { hasText: "Goblet squat" }).click();
+  await t.p.getByRole("button", { name: "Mark as checked: Goblet squat" }).click();
+  await t.p.getByText(BADGE).first().waitFor();
+  const marked = await t.p.evaluate(() =>
+    window.__CALLS.filter((c) => c.name === "coach_set_read").map((c) => c.values.p_item).join()
+  );
+  ok(marked === "exercise:squat-dumbbells", "coach reads: each equipment version is marked by itself: " + marked);
   await done(t);
 }
 module.exports = { testCoachReads };

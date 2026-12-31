@@ -19,8 +19,8 @@ The app is for adults. Players under 18 can't have an account.
   pronouns, USA Water Polo number, status and expiration date, emergency contact, medical notes, allergies, email
   preference and preferred cap numbers. Some of these are optional.
 - **What you do in the app:** sign-ups, waitlists, cancellations, check-ins, attendance and no-shows, memberships and
-  pauses, credits, discount codes, payments and refunds, the agreements you accepted, whether coaches may charge your
-  saved card, your progress on the skills checklist, your playing status (active, taking a break or social-only), and
+  pauses, credits, discount codes, payments and refunds, the agreements you accepted, when you agreed that Tsunami can
+  charge your saved card, your progress on the skills checklist, your playing status (active, taking a break or social-only), and
   whether you want season notes and practice matches. Also the questions, comments and concerns you send the board with
   your name on them.
 - **What the club adds:** notes coaches write about you, notes they write on your skills checklist, and a log of changes
@@ -44,6 +44,14 @@ removes all three. A few small settings, such as hiding the details in phone ale
   for. A player who practiced on at least two of the same days as you in a season may also see your first name and last
   initial in their season recap, as the person they practiced with most. You can turn this off on the Account page. Your
   attendance rank is shown only to you.
+  If you're on the club's board, they can also see your role and any photo, pronouns and email you agree to show on the
+  Meet the board page. An admin can add a board member who has no account yet, with their name, role and the email they'll
+  join with. Only admins see that email, and it is deleted when the person joins or is taken off the page.
+  You can add a photo of yourself, or leave it out. Signed-in players who can see your name on a roster can see it, and so
+  can the board. If you're on the Meet the board page, everyone signed in can see it. The app doesn't keep the location or
+  other details stored in the picture file. You can remove your photo at any time, an admin can take it down, and closing
+  your account deletes it. Encrypted backups keep a copy for up to 90 days. Everyone also has a drawn avatar. It's picked
+  at random, not from anything about you, and you can change it.
 - **Coaches** see, for the people signed up for a session, what they need to run it: full name, pronouns, phone, email,
   emergency contact, medical notes, allergies, USA Water Polo status, attendance, coaches' notes, whether a birthday is
   close, and anything owed for that session. They can also see any player's skills checklist and the notes on it.

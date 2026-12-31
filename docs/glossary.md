@@ -7,11 +7,11 @@ code, both are given.
 
 | Word | What it means |
 |---|---|
-| Admin | A person who can do everything in Coach tools, including money. `role = 'admin'`, checked by `is_admin()` |
-| Coach | A person who can see rosters, check people in, make teams and plan practices, but not payments or settings. `role = 'coach'` |
-| Staff | Coaches and admins together, checked by `is_staff()` |
-| **"Coach" in the code** | Often means admin. There was only one staff role at first, called coach. So `is_coach()` is true **only for admins**, and many functions named `coach_...` are for admins. Use `is_staff()` when coaches should be let in, and read a function's check, not its name |
-| Two-step | The code from an authenticator app. Coaches and admins need it every time they sign in. The code calls it `aal2` |
+| Admin | A person who can do everything in Club tools, including money. `role = 'admin'`, checked by `is_admin()` |
+| PDC, PDC member | The Player Development Committee, the people who help with practices. The board runs the club; the PDC has no say over money or accounts. In the app, a PDC member can see rosters, check people in, make teams, plan practices and run tournaments, but not see payments or change settings. `role = 'coach'` |
+| Staff | PDC members and admins together, checked by `is_staff()` |
+| **"Coach" in the code** | Tsunami has no coaches, and no screen uses the word for a person. In the code it often means admin. There was only one staff role at first, called coach. So `is_coach()` is true **only for admins**, and many functions named `coach_...` are for admins. Use `is_staff()` when PDC members should be let in, and read a function's check, not its name |
+| Two-step | The code from an authenticator app. PDC members and admins need it every time they sign in. The code calls it `aal2` |
 | Bootcamp | A series of practices with its own price, often sold as a pack |
 | Olympic Club | Practices at the Olympic Club's pool. No paid membership covers them |
 | Event | Something with a spot and a price that isn't a practice. Not the same as a **club event** (a social, trip or fundraiser), which people say they are going to |
@@ -68,7 +68,7 @@ code, both are given.
 | `security definer` | A database function that runs with full rights, so it has to check who is calling |
 | Edge Function | A small program Supabase runs for us, in `supabase/functions/`. The app uses them to talk to Stripe, email and phones |
 | Outbox | A table of messages waiting to go out. The database adds a row, and a job sends it a minute later |
-| Feature switch | A setting that turns a part of the app on or off for everyone, in Coach tools, Setup, Features |
+| Feature switch | A setting that turns a part of the app on or off for everyone, in Club tools, Setup, Features |
 | Stamping | Writing the version into every file name when the site is published, so phones don't mix old and new files |
 | Staging | The test copy of the app, with its own database |
 | Drift | A difference between the live database and what `main` says it should be |

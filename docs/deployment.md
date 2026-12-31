@@ -86,6 +86,13 @@ The workflow sets the rest: `SITE_URL`, `MONEY_CHECK_TOKEN`, the Vault entries, 
 name, "TEST SF Tsunami", so that nobody takes staging's emails for the live app's. Phone alerts are off there until it
 has its own VAPID keys.
 
+## Previews of pull requests
+
+`.github/workflows/preview.yml` publishes a pull request's `site/` at `https://pr-NUMBER.sf-tsunami-signup.pages.dev`
+and links it in a comment. Each push updates it. A preview uses the live database, so what you change there is real, and
+anything that needs a migration or Edge Function from the same pull request won't work in it. Sign-up and password emails
+lead back to the live app. Pull requests from forks and from Dependabot don't get one.
+
 ## Keys and what uses them
 
 Every secret the app needs, by name. The values are never in this repo. To replace one, make the new one first, put it
@@ -98,7 +105,7 @@ everywhere the table says, check that it works, and only then turn the old one o
 | `SUPABASE_ACCESS_TOKEN` (in the `prod` environment) | Deploying Edge Functions to the live app | Deploys stop at "Deploy changed Edge Functions" | Supabase, Account, Access Tokens, limited to the live project. Lasts up to a year |
 | `SUPABASE_DB_URL` | Applying migrations, backups, the drift check, alerts | Deploys, site publishes and backups fail | Supabase, Connect, Session pooler. It changes when the database password does |
 | `BACKUP_PASSPHRASE` | Encrypting and opening backups | Backups fail. **Without it, old backups can't be opened** | Choose one, and keep the old one for as long as you keep backups made with it |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Publishing the site | The site stops updating. The one that is live stays up | Cloudflare, API Tokens |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Publishing the site, the test site and previews | The site stops updating. The one that is live stays up | Cloudflare, API Tokens |
 | `STAGING_ACCESS_TOKEN`, `STAGING_DB_PASSWORD` | Updating the test site | The Staging run fails, and deploys stop there | Supabase, for the staging project. See [Staging](#staging) |
 | `STAGING_MONEY_CHECK_TOKEN` | One of the Staging Canary's checks | That check is skipped or fails | Staging's Vault, `money_check_token` |
 
@@ -149,8 +156,8 @@ them all therefore counts it as applied, and the deploy can never run it there.
 
 The one thing to change on a live database is Supabase's list of applied migrations, which still has the old versions.
 `scripts/combined_history.sql` (written by the script) shortens it. It touches nothing else, refuses a list that isn't
-exactly the one combined, and keeps the old list in `supabase_migrations.before_combining`. Until the list and `main`
-match, deploys stop before changing anything, in either order.
+exactly the one combined, and keeps the old list in `supabase_migrations.before_combining_<version>`. Until the list and
+`main` match, deploys stop before changing anything, in either order.
 
 1. Merge or hold every other pull request with a migration. On a branch from the newest `main`, run
    `python3 scripts/combine_migrations.py --replace`, then the test suites, and open the pull request.
@@ -172,7 +179,7 @@ database before the next deploy.
 Two checks watch the app:
 
 - **Every 5 minutes, from the database** (`check_app_health`, scheduled job `app-health`). Admins get an email, and a
-  phone alert if they turned those on under Account, when a problem starts, and an email when it is over. The site and
+  notification if they turned those on under Account, when a problem starts, and an email when it is over. The site and
   the functions must fail twice in a row first, so an alert comes 5 to 15 minutes after they stop.
 - **From GitHub** (`.github/workflows/alerts.yml`), for what the database can't report: Supabase down or paused, the
   5-minute check stopped, or a failed backup or drift check. It opens the issue "Something in the app needs a look",
@@ -233,7 +240,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - **The old address, `signup.tsunamipolo.org`,** stays on the same Pages project, with its CNAME. Browsers that open it
      go to the same page on the new one (`movedFrom` in `site/config.js`); an app installed from it
      keeps working and says to install again. Keep both records: links in emails already sent use it.
-   - Read `PRIVACY_POLICY_DRAFT.md` and approve the wording. Then publish it as an optional privacy policy in Coach tools, Setup, Agreements.
+   - Read `PRIVACY_POLICY_DRAFT.md` and approve the wording. Then publish it as an optional privacy policy in Club tools, Setup, Agreements.
    - **Left, at launch:** the menu link. Appearance, Editor, Navigation, menu "Navigation" (the header). On the New
      Players dropdown, ⋮, Add submenu link: "Practice signup", `https://app.tsunamipolo.org`; then ⋮, Move up once so
      it follows Join Tsunami; Save.
@@ -258,7 +265,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
      the same, in `site/password.js`);
      Secure password change **on** (changing a password on the Account page then needs a sign-in in
      the last 24 hours; the page tells players to sign out and in again).
-   - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Coach tools depend on it. "Limit duration of
+   - Multi-Factor: TOTP (App Authenticator) enroll and verify **on**. Club tools depend on it. "Limit duration of
      AAL1 sessions" **on**: someone with an authenticator app who does not enter the code within 15 minutes of
      signing in is signed out. SMS codes need the Pro plan and an SMS provider.
    - URL Configuration: Site URL `https://app.tsunamipolo.org`; redirect URLs only that,
@@ -270,15 +277,15 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    password change and reset: it sends HaveIBeenPwned's range API the first 5 characters of the password's SHA-1 and
    nothing else, and allows the password if the list can't be reached. A request made straight to Supabase skips that
    check; the minimum length and the lowercase, uppercase and digit rule are still enforced by Supabase.
-4c. **Phone alerts.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Phone alerts**.
-   On iPhone or iPad, open the app from the Home Screen before turning on alerts (iOS or iPadOS 16.4 or later).
+4c. **Notifications.** Web Push is enabled on the signup site. Players opt in under **Account and receipts → Notifications**.
+   On iPhone or iPad, open the app from the Home Screen before turning on notifications (iOS or iPadOS 16.4 or later).
    The public VAPID key is in `site/config.js`. The private key, public key and subject are in Supabase Edge Function
    secrets as `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_SUBJECT`. Keep the current pair for existing subscriptions.
    The `push-alerts` cron job calls `send-push` once a minute when alerts are waiting, using the existing Vault entries
    `project_url` and `money_check_token`.
 5. **First coach. Done Dec 12: James.** For a fresh project: create your account on the site, then in the SQL editor:
    `update public.profiles set role = 'coach' where email = 'you@example.com';`
-   Sign out and in again, open Coach tools and set up two-step sign-in. After that, coaches promote others from Coach
+   Sign out and in again, open Club tools and set up two-step sign-in. After that, coaches promote others from Coach
    tools, Members (only accounts whose email is confirmed). The code of conduct links to the team's Google Doc:
    make sure that doc is shared as "Anyone with the link can view", or players cannot open it.
 6. **Test in test mode before any live key.** Card `4242 4242 4242 4242`, any future date, any CVC. Everything in this
@@ -287,18 +294,18 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    - Pay for a drop-in; check the spot confirms and the receipt shows under Account.
    - Cancel 2 hours or more before; check the full refund appears in Stripe and in payment history. Cancel another
      within 2 hours; check it is a late cancel with no refund (for a member, it counts against their 8 that month).
-   - Refund part of a payment from Coach tools, Payments; check Stripe and the Partly refunded filter.
+   - Refund part of a payment from Club tools, Payments; check Stripe and the Partly refunded filter.
    - Fill a practice (set Field spots to 1), join the waitlist with a second account, cancel the first; check the
      "A spot opened" banner and pay.
    - Let a hold expire without paying, then pay in an old Checkout tab after someone else took the spot; check the
      automatic refund.
    - Buy a membership; check practices confirm without payment and "N of 8 used this month" counts; cancel it in
      Manage billing.
-   - Cancel a practice from Coach tools; check every card payment is refunded.
+   - Cancel a practice from Club tools; check every card payment is refunded.
    - Add a paid event; pay for it as a member (memberships do not cover events) and check the "No refunds" option.
    - Decline card `4000 0000 0000 0002`; check nothing is booked.
-   - After a practice has started: in Coach tools, Add player. Choose "They owe it" and pay from the player's Pay link;
-     then, with a player who turned on Coach charges on their Account page and has paid once by card, choose "Charge
+   - After a practice has started: in Club tools, Add player. Choose "They owe it" and pay from the player's Pay link;
+     then, with a player who accepted the payment agreement and has paid once by card, choose "Charge
      their saved card now".
    Before any test-data cleanup, run the read-only inventory against staging and compare its counts with the
    intended launch dataset. Reconcile pending saved-card attempts in Stripe before running fixture cleanup.
@@ -320,7 +327,7 @@ paste one into a chat: secrets go only in the Supabase dashboard.
    membership a test purchase replaced comes back. It refuses once a live Checkout is recorded. Then set the live
    secret key and a live-mode webhook secret, `STRIPE_ALLOW_LIVE=true`, and `stripeMode: "live"` in `site/config.js`.
 
-To set up a fresh Supabase project instead, follow [README.md](../README.md#setup). For phone alerts, see step 4c.
+To set up a fresh Supabase project instead, follow [README.md](../README.md#setup). For notifications, see step 4c.
 
 After the cron token split reaches staging, configure a matching Vault and Edge Function secret for each worker.
 Verify each pair on staging before configuring production. Until both sides agree, a worker can briefly reject

@@ -14,7 +14,6 @@ import {
   h,
   ms,
   pacificDate,
-  requiredAgreement,
   usawPrompting,
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
@@ -392,7 +391,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         ),
         multiField(
           "Pronouns",
-          "Choose any that fit. Helps coaches address you on deck.",
+          "Choose any that fit. Helps people address you on deck.",
           d.pronouns,
           PRONOUNS,
           "a_pronouns",
@@ -425,7 +424,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         h("p", {
           id: "emergency-help",
           class: "muted",
-          text: "Emergency contact is who coaches call if you need help at the pool.",
+          text: "Your emergency contact is who we call if you need help at the pool.",
         }),
         h(
           "div",
@@ -455,7 +454,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
             id: "emergency-note-help",
             class: "muted",
             text:
-              "For example, the name they know you by, or that they don't know about the team. Coaches and admins see it with the phone number.",
+              "For example, the name they know you by, or that they don't know about the team. The Player Development Committee (PDC) and app admins see it with the phone number.",
           }),
         ),
       ]
@@ -478,7 +477,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         h(
           "label",
           { class: "f" },
-          "Medical notes for coaches (optional)",
+          "Medical notes (optional)",
           h("textarea", {
             rows: 2,
             id: "a_medical_notes",
@@ -491,7 +490,8 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           h("small", {
             id: "medical-notes-help",
             class: "muted",
-            text: "Shown to coaches at check-in so they know how to help on deck.",
+            text:
+              "Shown to the Player Development Committee (PDC) and app admins at check-in so they know how to help on deck.",
           }),
         ),
         h(
@@ -510,7 +510,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           h("small", {
             id: "allergies-help",
             class: "muted",
-            text: "Shown to coaches alongside medical notes at check-in.",
+            text: "Shown with your medical notes at check-in.",
           }),
         ),
       ];
@@ -537,7 +537,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         : null,
       explain(
         "Teammates see only your first name and last initial.",
-        "Only you and the coaches see the rest, unless you choose to show your pronouns.",
+        "Only you, the Player Development Committee (PDC) and app admins see the rest, unless you choose to show your pronouns.",
       ),
       h("p", {
         class: "muted",
@@ -658,10 +658,10 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
     );
   }
   // One main button to a screen: confirming their details comes first, then the first agreement still to agree to.
-  function agreementsPanel(agreements, accepted, detailsDone) {
+  function agreementsPanel(agreements, accepted, detailsDone, mustAgree) {
     if (!agreements.length) return null;
-    const next = detailsDone &&
-      agreements.find((a) => !accepted[a.id] || accepted[a.id].accepted_version < a.version);
+    const open = agreements.filter((a) => !accepted[a.id] || accepted[a.id].accepted_version < a.version);
+    const next = detailsDone && (open.find(mustAgree) || open[0]);
     const { ticks } = ui();
     return h(
       "section",
@@ -773,7 +773,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
               "div",
               {},
               h("b", {
-                text: agreementName(a) + (requiredAgreement(a) ? "" : " (optional)") + " · version " + a.version,
+                text: agreementName(a) + (mustAgree(a) ? "" : " (optional)") + " · version " + a.version,
               }),
               /^https:\/\//i.test(a.url || "")
                 ? h("a", {
@@ -794,7 +794,7 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
                 : null,
               choice,
               stBox,
-              !a.url && !a.body && !st.length && !choosing ? h("small", { text: "Ask a coach for a copy." }) : null,
+              !a.url && !a.body && !st.length && !choosing ? h("small", { text: "Ask the board for a copy." }) : null,
             ),
             done
               ? h("span", {
@@ -881,7 +881,9 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
             e.target.blur();
             act(
               () => rpc("set_pronouns_shown", { p_on: on }),
-              on ? "Teammates can see your pronouns on rosters." : "Only coaches can see your pronouns.",
+              on
+                ? "Teammates can see your pronouns on rosters."
+                : "Only the Player Development Committee and app admins can see your pronouns.",
             );
           },
         }),

@@ -1,8 +1,9 @@
 // @ts-check
-// Coach tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
+// Club tools, Club records: who can vote, the member register and voting lists saved for a meeting, and the dates the
 // club keeps up (safety meetings, insurance, coach certifications). Every rule is in the database
 // (20261229020000_club_records.sql, 20270104030000_voting_lists.sql, 20270106170000_meeting_sign_in.sql).
 import { copyText } from "./app-state.js?v=__BUILD__";
+import { findPeople } from "./coach-members.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, logExport, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { downloadCsv, explain, F, fill, h, loading, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
@@ -365,7 +366,9 @@ export function createCoachClub({ act, ask, modal, render }) {
     const draw = () => {
       const word = find.trim().toLowerCase();
       // A search looks through everyone, so a name is found whichever list it is on.
-      const found = word ? l.members.filter((m) => m.name.toLowerCase().includes(word)) : marked ? yes : no;
+      const { found, note } = word
+        ? findPeople(l.members, word, (m) => m.name.toLowerCase().includes(word), (m) => m.name, draw)
+        : { found: marked ? yes : no, note: null };
       const empty = word
         ? "Nobody on this list has that name."
         : votes
@@ -373,7 +376,7 @@ export function createCoachClub({ act, ask, modal, render }) {
         : marked
         ? "Nobody has signed in yet."
         : "Everyone on the list is here.";
-      fill(names, found.length ? found.map(row) : h("p", { class: "muted", text: empty }));
+      fill(names, note, found.length ? found.map(row) : h("p", { class: "muted", text: empty }));
     };
     draw();
     // Another view of the sheet, from its top with an empty search.

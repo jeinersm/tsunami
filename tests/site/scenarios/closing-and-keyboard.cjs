@@ -308,7 +308,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   await done(t);
 
-  // 34. Opening a practice's roster or coach tools keeps the page where it is (it used to jump to the top),
+  // 34. Opening a practice's roster or Club tools keeps the page where it is (it used to jump to the top),
   //     and keeps focus on the button; going to another page starts at the top.
   t = await page(browser, base, coachFixtures(), "#practices");
   const card = t.p.locator("#p-p-free");
@@ -331,17 +331,17 @@ async function testClosingAndKeyboard({ browser, base }) {
     await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent)),
     "...and focus stays on its button",
   );
-  await card.getByRole("button", { name: "Coach tools" }).click();
-  await card.getByRole("button", { name: "Close coach tools" }).waitFor();
+  await card.getByRole("button", { name: "Club tools" }).click();
+  await card.getByRole("button", { name: "Close Club tools" }).waitFor();
   ok(
     Math.abs(
           (await card.evaluate((el) => el.getBoundingClientRect().top)) -
             top0,
         ) < 2 &&
-      await t.p.evaluate(() => /Close coach tools/.test(document.activeElement.textContent)) &&
-      (await card.getByRole("button", { name: "Close coach tools" })
+      await t.p.evaluate(() => /Close Club tools/.test(document.activeElement.textContent)) &&
+      (await card.getByRole("button", { name: "Close Club tools" })
           .getAttribute("aria-expanded")) === "true",
-    "Coach tools on a practice opens in place too",
+    "Club tools on a practice opens in place too",
   );
   await t.p.evaluate(() => {
     location.hash = "#account";

@@ -36,7 +36,7 @@ const srv = http.createServer((req, res) => {
   for (const dark of [false, true]) {
     for (const w of [320, 360, 375, 390, 414, 430, 600, 768, 1280]) {
       for (
-        const [name, tag, coach] of [["Jamie R.", "Coach", true], ["Alexandria M.", "Drop In", false], [
+        const [name, tag, coach] of [["Jamie R.", "PDC", true], ["Alexandria M.", "Drop In", false], [
           "Jamie R.",
           "Member",
           false,
@@ -58,7 +58,7 @@ const srv = http.createServer((req, res) => {
           me.insertAdjacentHTML(
             "beforeend",
             '<div class="menu open"><a href="#practices">Practices</a><a href="#account">Account and receipts</a>' +
-              '<a href="#coach">Coach tools</a></div>',
+              '<a href="#coach">Club tools</a></div>',
           );
           const links = [...me.querySelectorAll(".menu a")];
           const found = links.filter((a) => {
@@ -91,13 +91,13 @@ const srv = http.createServer((req, res) => {
             covered ? "MENU COVERED: " + covered : ""
           } h=${r.headH} ${problem ? " <-- problem" : ""}`,
         );
-        if (OUT && name === "Jamie R." && tag === "Coach" && [320, 390, 1280].includes(w)) {
+        if (OUT && name === "Jamie R." && tag === "PDC" && [320, 390, 1280].includes(w)) {
           await p.screenshot({
             path: path.join(OUT, `head_${dark ? "dark" : "light"}_${w}.png`),
             clip: { x: 0, y: 0, width: w, height: 90 },
           });
         }
-        if (w === 1280 && name === "Jamie R." && tag === "Coach" && !dark) console.log("fonts loaded:", r.fonts);
+        if (w === 1280 && name === "Jamie R." && tag === "PDC" && !dark) console.log("fonts loaded:", r.fonts);
         await p.close();
       }
     }

@@ -1,7 +1,7 @@
 // Discount codes, adding someone after a session, and paying what is owed.
 // Called by smoke.cjs.
 const { done, ok, openSetup, page } = require("../harness.cjs");
-const { fixtures, HOUR, ME, OTHER, practice, signup } = require("../fixtures.cjs");
+const { fixtures, HOUR, ME, OTHER, PAYMENT, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testDiscountsAndDebts({ browser, base }) {
@@ -221,7 +221,7 @@ async function testDiscountsAndDebts({ browser, base }) {
   };
   const addVia = async (tp, how) => {
     await tp.locator("#p-p-past").getByRole("button", {
-      name: "Coach tools ⌄",
+      name: "Club tools ⌄",
     }).click();
     await tp.locator("#p-p-past").getByRole("button", { name: "Add player" })
       .click();
@@ -261,12 +261,12 @@ async function testDiscountsAndDebts({ browser, base }) {
       t.calls.filter((c) => c.table === "profiles" && c.cols?.includes("medical_notes")).every((c) =>
         c.filters.includes("id")
       ),
-    "Coach tools scopes medical details to the opened roster and searches for walk-ins separately",
+    "Club tools scopes medical details to the opened roster and searches for walk-ins separately",
   );
   await done(t);
   t = await page(browser, base, pastCoach({}, false), "#practices");
   await t.p.locator("#p-p-past").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   await t.p.locator("#p-p-past").getByRole("button", { name: "Add player" })
     .click();
@@ -277,7 +277,7 @@ async function testDiscountsAndDebts({ browser, base }) {
     await t.p.getByRole("dialog").getByRole("radio", {
       name: "Charge their saved card now",
     }).isDisabled() &&
-      await t.p.getByText("(they haven't allowed coach charges)").isVisible(),
+      await t.p.getByText("(they haven't agreed to card charges yet)").isVisible(),
     "no saved-card charge for a player who has not allowed it",
   );
   await t.p.getByRole("dialog").getByText(
@@ -345,7 +345,7 @@ async function testDiscountsAndDebts({ browser, base }) {
     "#practices",
   );
   await t.p.locator("#p-p-past").getByRole("button", {
-    name: "Coach tools ⌄",
+    name: "Club tools ⌄",
   }).click();
   const orow = t.p.locator("#p-p-past .mrow").filter({
     hasText: "Alex Park",
@@ -450,7 +450,7 @@ async function testDiscountsAndDebts({ browser, base }) {
   t = await page(browser, base, fixtures({ owed: OWED }));
   await t.p.locator(".need.owed").getByText("You owe $15.").waitFor();
   ok(
-    /A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(
+    /You were added to Martin Luther King Jr\. Pool, Friday Dec 11\./.test(
       await t.p.locator(".need.owed").innerText(),
     ),
     "a player sees what they owe",
@@ -483,7 +483,7 @@ async function testDiscountsAndDebts({ browser, base }) {
   const oc = t.p.locator("#p-p-open");
   await oc.getByText(OWES).waitFor();
   ok(
-    /A coach added you to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./
+    /You were added to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./
       .test(
         await t.p.locator(".need.owed").innerText(),
       ),
@@ -693,22 +693,59 @@ async function testDiscountsAndDebts({ browser, base }) {
     "a Pay link for something already paid says so, and is cleared from the address bar",
   );
   await done(t);
-  t = await page(browser, base, fixtures(), "#account");
-  const cc = t.p.locator("#card-charges");
+  // The payment agreement: asked before the next booking, never a charge without it, and it can be taken back.
+  const joining = fixtures();
+  joining.tables.current_agreements.splice(1, 0, PAYMENT);
+  t = await page(browser, base, joining, "#practices");
+  await t.p.getByText("Agree to the Payment agreement").first().waitFor();
+  ok(true, "payment agreement: a player who hasn't agreed is asked on Practices");
+  await t.p.evaluate(() => (location.hash = "#account"));
+  const agreements = t.p.locator("#agreements"), cc = t.p.locator("#card-charges");
+  const agree = agreements.getByRole("button", { name: "I agree: Payment agreement" });
+  await agree.waitFor();
   ok(
-    /Off\. If a coach adds you, you pay from the app instead\./.test(
-      await cc.innerText(),
-    ) &&
-      !(await cc.locator("#card_ok").isChecked()),
-    "coach charges are off until the player turns them on",
+    await agree.isDisabled() && !(await cc.count()) &&
+      /If I come without signing up, Tsunami can charge what I owe to my saved card\./.test(
+        await agreements.innerText(),
+      ),
+    "payment agreement: the words are on the page, and nothing is agreed until the box is checked",
   );
-  await cc.locator("#card_ok").check();
-  await t.p.getByText("Coaches can charge your saved card now.").waitFor();
-  await cc.getByText(/On since/).waitFor();
+  await agreements.getByLabel(/^I'll sign up and pay/).check();
+  await agree.click();
+  await cc.getByText(/you agreed that if you come to a practice or event without signing up/).waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === true) &&
-      /On since/.test(await cc.innerText()),
-    "a player allows coach charges on their Account page",
+    (await t.p.evaluate(() => window.__FIXTURES.checked)).join() === "1",
+    "payment agreement: once agreed, the Account page says so with the date",
+  );
+  await cc.getByRole("button", { name: "Take back my agreement" }).click();
+  await t.p.getByRole("button", { name: "Take it back" }).click();
+  await agree.waitFor();
+  ok(
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "card_ok" && a.p_ok === false) &&
+      !(await cc.count()),
+    "payment agreement: a player can take it back, and is asked to agree again",
+  );
+  await done(t);
+  // Current players can choose for now, so nothing on Practices asks them.
+  const current = fixtures({ paymentRequired: false });
+  current.tables.current_agreements.splice(1, 0, PAYMENT);
+  t = await page(browser, base, current, "#account");
+  await t.p.locator("#agreements").getByText("Payment agreement (optional) · version 1").waitFor();
+  await t.p.evaluate(() => (location.hash = "#practices"));
+  await t.p.locator(".practice, .card").first().waitFor();
+  ok(
+    !(await t.p.getByText("Agree to the Payment agreement").count()),
+    "payment agreement: optional for a current player, and Practices doesn't ask for it",
+  );
+  await done(t);
+  t = await page(browser, base, coachFixtures(), "#coach/setup");
+  await openSetup(t.p, "Players");
+  await t.p.locator("#s_pay_from").fill("2027-06-01");
+  await t.p.getByRole("button", { name: "Save payment agreement day" }).click();
+  await t.p.getByText("Saved.").first().waitFor();
+  ok(
+    await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].payment_agreement_all_from) === "2027-06-01",
+    "payment agreement: an admin sets the day current players must accept it",
   );
   await done(t);
 }

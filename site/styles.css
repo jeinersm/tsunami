@@ -14,7 +14,8 @@
   --panel-line:rgb(255 255 255/.7);--panel-track:rgb(255 255 255/.18);--panel-full:#ffb59c;--panel-bad:#ffb3c4;
   --wave:#436e5b;--primary:#436e5b;--primary-ink:#ffffff;--buoy:#6aaa92;--buoy-ink:#111111;--foam:#e6f0eb;--chart:#548972;
   --good:#17703f;--good-bg:#dff3e7;--warn:#8a5200;--warn-bg:#fdecc8;--bad:#a3123f;--bad-bg:#fbe0e8;--solid-ink:#ffffff;
-  --water:#eaf4f0;--water-ink:#4c6358;--white:#ffffff;--clock:#000000;--veil:rgb(17 17 17/.55);
+  --water:#eaf4f0;--water-ink:#4c6358;--white:#ffffff;--clock:#000000;
+  --swell:#cfe6dc;--deep:#1e3a2f;--night:#111111;--current:#436e5b;--veil:rgb(17 17 17/.55);
   --fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:20px;--fs-5:28px;--fs-6:36px;
   --sp-1:2px;--sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:12px;--sp-6:16px;--sp-7:24px;--sp-8:64px;
   --r-1:8px;--r-2:12px;--r-3:16px;--r-pill:999px;
@@ -58,7 +59,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 /* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
-h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .r span:first-child{overflow-wrap:anywhere}
+h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .who{overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
 input{accent-color:var(--primary)}
@@ -88,11 +89,26 @@ header.top.pride-accent{
 .brand:focus-visible,.mebtn:focus-visible{outline-color:var(--head-ink)}
 .brand img{flex:none;display:block;width:44px;height:auto}
 .brand b{display:block;font:600 var(--fs-3)/1.2 var(--title)}
+.brand .app-name{font-size:var(--fs-4);letter-spacing:.04em;text-transform:uppercase}
+.section-name{display:inline-block;font:600 var(--fs-1)/1.2 var(--title);letter-spacing:.08em;text-transform:uppercase;color:var(--wave);margin-inline-start:var(--sp-2)}
 .brand .nw{white-space:nowrap}
+/* A section's page starts with its names over its drawing, in the drawing's own colors in light and dark. */
+.section-top.section-top{overflow:hidden;padding:var(--sp-6) var(--sp-6) 0;border-radius:var(--r-3);background:var(--art-bg,var(--card));color:var(--art-ink,var(--text))}
+.section-top::after{content:"";display:block;aspect-ratio:720/110;margin:var(--sp-5) calc(-1*var(--sp-6)) 0;background:var(--art) center/100% 100% no-repeat}
+.section-top.section-top :is(.section-name,small){color:inherit}
+.section-top.practices{--art:url("sections/home-pool.svg")}
+.section-top.training{--art:url("sections/the-swell.svg");--art-bg:var(--swell);--art-ink:var(--deep)}
+.section-top.tournaments{--art:url("sections/high-tide.svg");--art-bg:var(--night);--art-ink:var(--white)}
+.section-top.team{--art:url("sections/the-current.svg");--art-bg:var(--current);--art-ink:var(--white)}
+.section-top.club{--art:url("sections/the-bridge.svg");--art-bg:var(--deep);--art-ink:var(--white)}
+.section-top.board-art{--art:url("sections/the-board.svg");--art-bg:var(--swell);--art-ink:var(--deep)}
+.section-top.guide-art{--art:url("sections/new-player.svg");--art-bg:var(--deep);--art-ink:var(--white)}
+.lane{display:flex;align-items:center}
+.lane::after{content:"";flex:1;height:6px;margin-inline-start:var(--sp-5);background:repeating-linear-gradient(90deg,var(--wave) 0 12px,transparent 12px 15px,var(--buoy) 15px 27px,transparent 27px 30px)}
 .brand small{display:block;font:500 var(--fs-2)/1.2 var(--body);color:var(--head-muted);margin-top:var(--sp-1)}
 /* On phones the header scrolls away so it cannot cover tap targets. relative, not static: z-index does nothing on a
    static header, and anything on the page that moves, fades or is positioned then covers the open menu. */
-@media (max-width:560px){header.top{position:relative}.brand .sf{display:none}.brand .nw{display:block}.brand b{font-size:var(--fs-3);line-height:1.15}.mebtn{max-width:50vw}}
+@media (max-width:560px){header.top{position:relative}.brand b:not(.app-name){font:600 var(--fs-2)/1.15 var(--body)}.top:has(.mebtn) .polo{display:none}.mebtn{max-width:50vw}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
 .mebtn{display:flex;min-width:0;min-height:44px;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 .mebtn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -103,7 +119,7 @@ header.top.pride-accent{
 .menu a{display:block;padding:var(--sp-5) var(--sp-5);border-radius:var(--r-1);text-decoration:none;color:var(--text);font-weight:500}
 .menu a:hover{background:var(--bg)}
 main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);display:flex;flex-direction:column;gap:var(--sp-6)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--line);border-radius:var(--r-2);padding:var(--sp-2);gap:var(--sp-2)}
+.tabs{scroll-margin-top:100px;display:grid;grid-template-columns:1fr 1fr;background:var(--line);border-radius:var(--r-2);padding:var(--sp-2);gap:var(--sp-2)}
 .tabs button{border:0;background:transparent;border-radius:var(--r-1);padding:var(--sp-5);font-weight:600;color:var(--muted)}
 .tabs button[aria-selected=true]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .practice-tabs{display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--sp-5)}
@@ -124,7 +140,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .loading.rows i::after{content:none}
 .roster .loading i{height:28px;border:0;background:var(--line);border-radius:var(--r-1)}
 .roster .loading i::before{content:none}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;scroll-margin-top:72px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;scroll-margin-top:100px}
 .card.past{filter:saturate(.45)}
 /* Short rows: practices that haven't opened for signups yet, and the schedule people see before signing in. */
 .card.short .head{padding:var(--sp-5) var(--sp-5);gap:var(--sp-5);align-items:center}
@@ -174,12 +190,24 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .filling.full i{-webkit-mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat;mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat}
 .avs{display:flex}
 .av{width:26px;height:26px;border-radius:var(--r-pill);display:grid;place-items:center;font:700 var(--fs-1)/1 var(--body);color:var(--white);border:2px solid var(--card);margin-left:calc(-1*var(--sp-4))}
-.avs .av:first-child{margin-left:0}
+.avs .av:first-child,.who .av{margin-left:0}
+/* A person's picture (picture() in app-state.js): their photo, their avatar, or initials on a color. */
+.pic{overflow:hidden;flex:none}
+.pic::before{content:attr(data-initials)}
+.pic img{display:block;width:100%;height:100%;object-fit:cover}
+/* A photo keeps the avatar on its corner. The smallest circles show only the avatar (avatar.js). */
+.pic.both{position:relative;overflow:visible}
+.pic.both img{border-radius:var(--r-pill)}
+.pic.both img+img{position:absolute;right:-6px;bottom:-4px;width:22px;height:22px;border:2px solid var(--card)}
+.who{display:flex;align-items:center;gap:var(--sp-4);min-width:0}
+.who .av{width:40px;height:40px;border:0}
+.who-in{display:grid;gap:var(--sp-3);margin-top:var(--sp-5)}
+.who-in ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-4) var(--sp-6)}
 .link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;border:0;background:none;padding:0 var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
 .link:hover{background:var(--bg)}
 .roster{padding:0 var(--sp-6) var(--sp-5);display:grid;gap:var(--sp-3)}
 .roster .r{display:flex;justify-content:space-between;gap:var(--sp-5);font-size:var(--fs-3);padding:var(--sp-3) 0;border-bottom:1px solid var(--line)}
-.roster .r span:last-child{color:var(--muted)}
+.roster .r>span:last-child{color:var(--muted)}
 .spot{background:var(--panel);color:var(--panel-text);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
 .spot .eyebrow{color:var(--panel-accent)}
 .spot :focus-visible{outline-color:var(--panel-accent)}
@@ -231,7 +259,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .mrow .who b{font-weight:700}
 .mrow small{color:var(--muted)}
 .mrow .btns{display:flex;gap:var(--sp-3);flex-wrap:wrap}
-.panel{scroll-margin-top:84px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
+.panel{scroll-margin-top:100px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
 .setup-part{display:flex;flex-direction:column;gap:var(--sp-5)} /* a Setup section, and the parts of its long panels */
 .panel h2{font:400 var(--fs-5)/1.15 var(--display)}
 /* A question the section is there to ask: its content, not an explanation of it. */
@@ -298,7 +326,7 @@ label.f textarea{min-height:80px;resize:vertical}
 :is(.row,.msg,.cal)>:is(.linkish,a:not(.btn,.link)),.ci-more a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
 .linkish{border:0;background:none;padding:0;color:var(--wave);font-weight:600;text-decoration:underline;cursor:pointer}
 .banner{display:flex;flex-direction:column;gap:var(--sp-5)}
-.fault{flex-direction:row;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0;padding-top:0;padding-bottom:0;font-size:var(--fs-2);scroll-margin:84px 0 var(--sp-6);overflow-wrap:anywhere}
+.fault{flex-direction:row;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0;padding-top:0;padding-bottom:0;font-size:var(--fs-2);scroll-margin:100px 0 var(--sp-6);overflow-wrap:anywhere}
 .fault span{flex:1;min-width:0;padding:var(--sp-5) 0}
 .fault button{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:inherit;font:400 var(--fs-4)/1 var(--body);cursor:pointer}
 .banner .row{gap:var(--sp-4)}
@@ -363,6 +391,12 @@ button.li:hover{background:var(--bg)}
 .kv span{color:var(--muted)}
 .kv b{text-align:right;font-weight:600}
 details summary{cursor:pointer;font-weight:600;padding:var(--sp-5) 0}
+/* a newsletter in Past team news: its name opens it */
+.newsletter{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+.newsletter :is(p,ul,h3,h4){margin:0 0 var(--sp-4)}
+.newsletter :is(h3,h4){margin-top:var(--sp-6)}
+.newsletter figure{margin:var(--sp-5) 0}
+.newsletter img{display:block;max-width:100%;height:auto;border-radius:var(--r-1)}
 /* a row that opens on tap, with how things stand under its name */
 .fold{border-top:1px solid var(--line)}
 .fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);min-height:44px;list-style:none}
@@ -396,7 +430,7 @@ fieldset.multi legend{font-weight:600;padding:0;margin-bottom:var(--sp-1)}
 .li.agree{align-items:flex-start}
 textarea{font:inherit;width:100%;border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);background:var(--card);color:var(--text)}
 
-/* coach tools: five tabs, TeamUp upload, roster notes */
+/* Club tools: five tabs, TeamUp upload, roster notes */
 .tabs.five{grid-template-columns:repeat(5,1fr)}
 .tabs.five a{font-size:var(--fs-2);padding:var(--sp-5) var(--sp-1)}
 /* How to install on an iPhone (install-help.js). */
@@ -439,7 +473,7 @@ fieldset.f legend{font-weight:600;padding:0;margin-bottom:var(--sp-3)}
 ul.plain{margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-7)}
 ul.plain li{margin:var(--sp-2) 0}
 
-/* Coach tools show every destination in three rows of links that wrap on phones. */
+/* Club tools show every destination in three rows of links that wrap on phones. */
 .coach-tabs{grid-template-columns:max-content minmax(0,1fr)}
 .coach-group{display:grid;grid-column:1/-1;grid-template-columns:max-content minmax(0,1fr);grid-template-columns:subgrid;gap:var(--sp-2)}
 .coach-group-name{align-self:start;white-space:nowrap;padding:var(--sp-5) var(--sp-3);font-size:var(--fs-2);font-weight:600;color:var(--muted)}
@@ -487,6 +521,8 @@ ul.plain li{margin:var(--sp-2) 0}
 :is(.just-in,.pay)>.wave{margin:0 calc(-1*var(--sp-5));transform:scaleY(-1)}
 .game b,.just-in h4{margin:0;font:500 var(--fs-5)/1.1 var(--display)}
 .just-in .acts{justify-content:flex-start}
+.just-in .offer{font-size:var(--fs-2)}
+.just-in .offer a{color:inherit}
 .just-in.new{animation:appear .2s ease-out}
 .just-in.new .wave{animation:roll 1.4s ease-out}
 /* Pull down to refresh (pull.js): the page opens under the header, a crest rises with the pull, then rolls across. */

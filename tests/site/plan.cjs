@@ -98,8 +98,8 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   t = await page(browser, base, reuse, "#plan/p-now");
   await t.p.getByRole("button", { name: "Make a plan" }).click();
   const copy = t.p.getByRole("dialog").first();
-  await copy.getByRole("button", { name: "Mark as read by a coach: 6-on-5" }).click();
-  await copy.getByText("✓ Read by a Tsunami coach").waitFor();
+  await copy.getByRole("button", { name: "Mark as checked: 6-on-5" }).click();
+  await copy.getByText("✓ Checked by Tsunami").waitFor();
   await copy.getByLabel("Start from another plan").selectOption({ index: 2 });
   ok(
     !(await copy.locator(".coach-read").count()),
