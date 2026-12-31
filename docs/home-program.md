@@ -49,8 +49,9 @@ floor work, colored light, one screen for a group), not any studio's workouts or
   best. With friends there's no count, because everyone ends on a different exercise.
 - Music plays in someone's own Spotify or Apple Music. Each class has a playlist for both in `site/home-music.js`, and the
   class adds only beeps, so nothing talks over a song or stops it. Playing Spotify inside the app was ruled out in December
-  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. Until
-  the team has its own playlists, the links open public ones made by other people, which can change or disappear.
+  2026: without business approval an app can have six users, and Spotify's rules forbid other sound over its music. The six
+  playlists are Tsunami's own, the same in both apps, and sit in the app owner's accounts. Leave out everything after the
+  question mark in an Apple Music address, because it invites people to edit the playlist.
 - Today's class comes from the ski plan when there is one. Otherwise it's a different hard class each day, or an easy one
   the day after a hard session.
 - With friends, each person starts at a different station and everyone moves one on. The warm-up and cool-down are done
