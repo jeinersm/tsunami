@@ -155,7 +155,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
         retrying
           ? plural(retrying, "membership") + " still being retried by Stripe."
           : "Stripe has stopped retrying these.",
-        "Stripe retries a failed renewal for a week or two, then cancels the membership. A membership stops covering practices a day after a payment fails and covers them again once one goes through. The member is emailed a link to update their card.",
+        "Stripe retries a failed renewal for a week or two, then cancels the membership. The membership stops covering practices a day after the payment fails, and starts again when a payment goes through. The member gets an email with a link to update their card.",
       ),
       h(
         "div",
@@ -358,7 +358,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
         ? h("p", {
           class: "muted",
           text:
-            "This only refunds money. To take them off the list too, use Remove on the practice; that refunds by your refund rules.",
+            "This refunds the money and keeps them on the practice. To take them off, use Remove on the practice instead, which refunds them by your refund rules.",
         })
         : null,
       x.kind === "pack"
@@ -371,7 +371,8 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
       x.kind === "membership"
         ? h("p", {
           class: "muted",
-          text: "This does not cancel the membership. They can cancel it under Manage billing.",
+          text:
+            "This refunds the money but doesn't end the membership. They can cancel a Monthly or Quarterly one under Manage billing. You can end an Annual one from their page in Members.",
         })
         : null,
       h(

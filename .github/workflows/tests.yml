@@ -108,6 +108,10 @@ jobs:
         if: matrix.suite == 'database'
         run: python3 tests/check_sql_lines.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/sql-lines.log"
 
+      - name: Check database functions for known mistakes
+        if: matrix.suite == 'database'
+        run: python3 tests/check_sql_habits.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/sql-habits.log"
+
       - name: Check the list of messages is current
         if: matrix.suite == 'database'
         run: python3 scripts/list_messages.py --check
@@ -153,6 +157,10 @@ jobs:
       - name: Check every callable function is on the reviewed list
         if: matrix.suite == 'database'
         run: psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/callable_functions_test.sql 2>&1 | tee "$RUNNER_TEMP/tsunami-test/callable.log"
+
+      - name: Check a name change leaves the old name nowhere it shouldn't be
+        if: matrix.suite == 'database'
+        run: psql -v ON_ERROR_STOP=1 -q tsunami_sql_test -f tests/name_change_test.sql 2>&1 | tee "$RUNNER_TEMP/tsunami-test/name-change.log"
 
       - name: Verify launch data inventory is read-only
         if: matrix.suite == 'database'

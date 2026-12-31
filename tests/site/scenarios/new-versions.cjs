@@ -45,13 +45,16 @@ async function testNewVersions({ browser }) {
       "coach-members.js",
       "coach-payments.js",
       "coach-practices.js",
-      "coach-reports.js",
-      "coach-setup.js",
-      "coach-setup-club.js",
-      "coach-setup-plans.js",
       "practice-scheduling.js",
     ];
     // Loaded only when a coach opens the TeamUp or USA Water Polo tab, or uploads a CSV.
+    const SETUP_MODULES = [
+      "coach-setup.js",
+      "coach-setup-club.js",
+      "coach-setup-plans.js",
+      "coach-cohorts.js",
+      "coach-features.js",
+    ];
     const TAB_MODULES = ["coach-teamup.js", "coach-usawp.js", "csv.js"];
     // Waits, because the coach tools' code can still be loading after the page a coach opened has drawn.
     const hasVersion = (
@@ -82,7 +85,7 @@ async function testNewVersions({ browser }) {
       !await t.p.evaluate(
         (list) =>
           performance.getEntriesByType("resource").some(({ name }) => list.includes(new URL(name).pathname.slice(1))),
-        [...COACH_MODULES, ...TAB_MODULES],
+        [...COACH_MODULES, ...TAB_MODULES, "coach-reports.js"],
       ),
       "...and none of the coach tools' code",
     );
@@ -216,13 +219,14 @@ async function testNewVersions({ browser }) {
     await openCoach(t.p, "Reports");
     await t.p.getByRole("heading", { name: "Money check" }).waitFor();
     ok(
-      await t.p.getByRole("group", { name: "Report" }).getByText("Report: Problems").isVisible(),
+      await t.p.getByRole("group", { name: "Report" }).getByText("Report: Problems").isVisible() &&
+        await hasVersion(t.p, next, ["coach-reports.js"]),
       "the stamped release can open the extracted Reports workflow",
     );
     await openCoach(t.p, "Setup");
     await t.p.getByRole("heading", { name: "Prices and rules" }).waitFor();
     ok(
-      await t.p.locator("#c_drop_in").isVisible(),
+      await t.p.locator("#c_drop_in").isVisible() && await hasVersion(t.p, next, SETUP_MODULES),
       "the stamped release can open the extracted Setup workflow",
     );
     await done(t);

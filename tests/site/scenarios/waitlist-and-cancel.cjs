@@ -3,8 +3,10 @@
 const fs = require("fs");
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, HOUR, pacificIso, signup } = require("../fixtures.cjs");
+const { testCalendarLink } = require("../calendar-link.cjs");
 
 async function testWaitlistAndCancel({ browser, base }) {
+  await testCalendarLink({ browser, base, page, fixtures, signup, ok, done });
   let t;
   // 5. Full list: joining the waitlist; database errors are shown as written.
   t = await page(
@@ -583,7 +585,7 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
     .click();
   const unquoted = t.p.getByRole("dialog");
-  await unquoted.getByText(/The refund amount is unavailable/).waitFor();
+  await unquoted.getByText(/Couldn't work out your refund/).waitFor();
   ok(
     !t.calls.some((c) => c.type === "function" && c.name === "cancel-signup"),
     "a failed quote offers cancellation without promising a refund or cancelling before confirmation",

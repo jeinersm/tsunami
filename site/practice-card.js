@@ -7,6 +7,7 @@ import {
   checkinOpen,
   checkinOpens,
   checkinShown,
+  cohortDay,
   full,
   hasTeams,
   heldNeedsPay,
@@ -28,6 +29,7 @@ import {
   S,
   teamChip,
   tierName,
+  toast,
   typeNames,
   until,
   what,
@@ -161,7 +163,17 @@ function tile(p, b, role) {
     onclick: canTap ? () => claim(p, role) : null,
   }, inner);
 }
+const owesFor = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via && s.amount_cents > 0;
 function paidLine(s) {
+  if (owesFor(s)) {
+    return h(
+      "div",
+      { class: "msg warn" },
+      h("b", { text: "You owe " + money(s.amount_cents) }),
+      "A coach added you, and you haven't paid yet. If you shouldn't owe this, ask a coach.",
+      h("div", { class: "acts" }, payOwedButton()),
+    );
+  }
   if (s.paid_via === "stripe") {
     const pay = S.practicePayments.find((x) =>
       x.signup_id === s.id && x.kind === "drop_in" && x.stripe_id === s.stripe_payment_intent
@@ -258,20 +270,22 @@ function pool(p, b) {
   return h(
     "div",
     {
-      class: "filling" + (at === 1 ? " full" : "") + (from !== at && gone < RISE ? " moving" : ""),
+      class: "filling" + (at === 1 ? " full" : "") + (b.mine === "going" ? " in" : "") +
+        (from !== at && gone < RISE ? " moving" : ""),
       "aria-hidden": "true",
     },
     h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
   );
 }
-// For players with a spot: what to know at this pool, and what the club is working on this month.
+// For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
 function deckNote(p) {
   const { deck_notes: notes, focus } = S.counts[p.id] || {};
-  if (!notes && !focus) return null;
+  if (!notes && !focus && !p.neighborNote) return null;
   return h(
     "div",
     { class: "msg info", "data-k": "deck:" + p.id },
     notes ? [h("b", { text: "At the pool" }), notes] : null,
+    p.neighborNote ? [h("b", { text: "Good neighbors" }), p.neighborNote] : null,
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
@@ -330,12 +344,13 @@ function spotPanel(p, b) {
             onclick: () => switchRole(s),
           })
           : null,
-        h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
+        // The database won't cancel a spot they still owe for.
+        owesFor(s) ? null : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
       ),
     );
     kids.push(myCheckinLine(p, s));
     kids.push(paidLine(s));
-    kids.push(refundLine(p, s));
+    if (!owesFor(s)) kids.push(refundLine(p, s));
     if (!justIn) {
       kids.push(
         h(
@@ -345,6 +360,14 @@ function spotPanel(p, b) {
           h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
           " · ",
           h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
+          " · ",
+          h("a", {
+            href: "#account",
+            text: "All my bookings",
+            onclick: () => {
+              S.goTo = "calendar-prefs";
+            },
+          }),
           p.address ? " · " : null,
           p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),
@@ -442,9 +465,19 @@ function spotPanel(p, b) {
         /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
       ),
     );
+    // A new player can hold one spot with a few details (20270106230000_first_spot.sql).
+    if (/hold your first spot/.test(pb)) {
+      const open = () =>
+        import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p)).catch(() =>
+          toast("Couldn't open the form. Check your connection and try again.", true)
+        );
+      kids.push(
+        h("div", { class: "acts" }, h("button", { class: "btn", text: "Hold your first spot", onclick: open })),
+      );
+    }
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
-    pill("Signups open " + dt(opensFor(p)));
+    pill("Signups open " + opensForMe(p) + dt(opensFor(p)));
   } else {
     const pr = S.prices[p.id];
     const how = !pr
@@ -572,6 +605,7 @@ function tagsLine(p) {
     t.push([{ event: "Event", olympic_club: "Olympic Club", bootcamp: "Bootcamp" }[p.kind] || p.kind, "blue"]);
   }
   for (const name of typeNames(p)) t.push([name, "blue"]);
+  if (p.cohort) t.push([cohortDay(p), "blue"]);
   if (p.eligibility === "invite") t.push(["Invite only", "warn"]);
   if (p.eligibility === "tiers") t.push([p.eligibleTiers.map(tierName).join(", ") + " only", "warn"]);
   if (p.refundPolicy === "none") t.push(["No refunds", ""]);
@@ -587,10 +621,11 @@ function rosterBlock(p, b) {
     // Unlinked TeamUp bookings expose no account ID or private identifying details.
     const key = x.user_id ? "player:" + x.user_id : JSON.stringify(["teamup", x.display_name, x.role, x.created_at]);
     const you = S.session && x.user_id === S.session.user.id ? " (you)" : "";
+    const name = x.display_name + (x.pronouns ? " (" + x.pronouns + ")" : "");
     return h(
       "div",
       { class: "r", "data-k": key },
-      h("span", { text: x.display_name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
+      h("span", { text: name + (x.drag_name ? ", a.k.a. " + x.drag_name : "") + you }),
       h("span", { text: detail }),
     );
   };
@@ -711,7 +746,7 @@ export function card(p) {
       ),
     );
   }
-  kids.push(spotPanel(p, b));
+  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
   if (isStaff() && checkinShown(p)) {
     kids.push(
       h(
@@ -809,7 +844,9 @@ export function shortCard(p, chip, line) {
         {},
         h("h3", { text: label(p) }),
         h("div", { class: "t", text: whenText(p) }),
-        p.types.length ? h("div", { class: "a", text: typeNames(p).join(" · ") }) : null,
+        p.types.length || p.cohort
+          ? h("div", { class: "a", text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
+          : null,
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
         ...[].concat(line || []).map((l) => h("div", { class: "a", text: l })),
       ),
@@ -817,11 +854,13 @@ export function shortCard(p, chip, line) {
     ),
   );
 }
+// On a day that starts with another cohort, the time shown is when it opens to everyone else.
+const opensForMe = (p) => (p.cohort && opensFor(p) > p.opensAt ? "to everyone " : "");
 export function laterRow(p) {
   return shortCard(
     p,
     ["Opens in " + rel(opensFor(p)), ""],
-    "Signups open " + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
+    "Signups open " + opensForMe(p) + dt(opensFor(p)) + "." + (p.note ? " Coach note: " + p.note : ""),
   );
 }
 export const canceledRow = (p) => shortCard(p, ["Canceled", "bad"], canceledLines(p));
@@ -861,7 +900,7 @@ function canceledLines(p) {
 // The booking hints already shown on the schedule being drawn (see spotPanel).
 export const shownHints = new Set();
 
-// A player's own signup: their cap colour, and checking themselves in with the pool code.
+// A player's own signup: their cap color, and checking themselves in with the pool code.
 function myCheckinLine(p, s) {
   const canSelf = !s.checked_in_at && S.now >= checkinOpens(p) && S.now <= p.end;
   const showTeam = hasTeams(p) && s.role !== "goalie" && (s.team || checkinShown(p));

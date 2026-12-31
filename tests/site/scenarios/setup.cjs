@@ -1,6 +1,6 @@
 // Coach tools, Setup: rules, tiers, agreements, memberships, pools and coaches.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { done, ok, openCoach, openSetup, page } = require("../harness.cjs");
 const { OTHER, USAW } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -45,17 +45,33 @@ async function testSetup({ browser, base }) {
       pauseLog[1].p_paused === false,
     "setup: an admin pauses bookings with a note after confirming, then resumes them",
   );
-  for (const name of ["Agreements", "Memberships", "Pools", "Coaches"]) {
+  // One section shows at a time, and going back to one keeps what was typed there.
+  await t.p.locator("#c_drop_in").fill("17");
+  for (
+    const [section, names] of Object.entries({
+      "Players": ["Agreements"],
+      "Pools and staff": ["Pools", "Coaches"],
+      "Memberships": ["Memberships"],
+    })
+  ) {
+    await openSetup(t.p, section);
+    for (const name of names) {
+      ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+    }
     ok(
-      await t.p.getByRole("heading", { name, exact: true }).isVisible(),
-      "setup: " + name,
+      !(await t.p.getByRole("heading", { name: "Prices and rules" }).isVisible()),
+      "setup: " + section + " hides the other sections",
     );
   }
+  await openSetup(t.p, "Prices and booking");
+  ok(await t.p.locator("#c_drop_in").inputValue() === "17", "setup: changing section keeps what was typed");
+  await t.p.locator("#c_drop_in").fill("15");
   ok(
     !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
     "setup: tiers hidden while they are off",
   );
   // Feature switches: off by default, turned on by the club's admins, and the screens follow without a reload.
+  await openSetup(t.p, "Features");
   const featuresBox = t.p.locator("#features");
   ok(
     /Player tiers/.test(await featuresBox.innerText()) &&
@@ -63,6 +79,7 @@ async function testSetup({ browser, base }) {
     "setup: Features lists player tiers, off to begin with",
   );
   await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
+  await openSetup(t.p, "Players");
   await t.p.getByRole("heading", { name: "Tiers", exact: true }).waitFor();
   await t.p.getByRole("button", { name: "Add tier" }).click();
   const tierForm = await t.p.getByRole("dialog").innerText();
@@ -74,6 +91,7 @@ async function testSetup({ browser, base }) {
   await openCoach(t.p, "Members");
   await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
   await openCoach(t.p, "Setup");
+  await openSetup(t.p, "Features");
   await featuresBox.getByRole("button", { name: "Turn off player tiers" }).click();
   await featuresBox.getByRole("button", { name: "Turn on player tiers" }).waitFor();
   const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "features");
@@ -84,6 +102,7 @@ async function testSetup({ browser, base }) {
   );
   // Complimentary is given on the Members tab and never sold: no price, no "null practices", and no Edit that can't
   // save.
+  await openSetup(t.p, "Memberships");
   const plansBox = t.p.locator("section").filter({
     has: t.p.getByRole("heading", { name: "Memberships", exact: true }),
   });
@@ -92,12 +111,27 @@ async function testSetup({ browser, base }) {
   });
   const compText = await compRow.innerText();
   ok(
-    /never for sale/.test(compText) &&
+    /not for sale/.test(compText) &&
       !/null/.test(await plansBox.innerText()) &&
       !(await compRow.getByRole("button", { name: "Edit" }).count()),
     'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
       compText.replace(/\s+/g, " "),
   );
+  // Annual is one payment for a number of days, so that is what its form asks for.
+  const annualRow = plansBox.locator(".li").filter({ hasText: "Annual" });
+  await annualRow.getByRole("button", { name: "Edit" }).click();
+  const lasts = t.p.getByLabel("Lasts (days)");
+  const daysBefore = await lasts.inputValue();
+  const billedEvery = await t.p.getByLabel("Billed every").count();
+  await lasts.fill("366");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await annualRow.getByText("366 days").waitFor();
+  const planSave = t.calls.find((c) => c.type === "table" && c.table === "plans" && c.kind === "update");
+  ok(
+    daysBefore === "365" && billedEvery === 0 && !planSave.row.includes("interval"),
+    "setup: Annual asks how many days it lasts, not how often it is billed",
+  );
+  await openSetup(t.p, "Prices and booking");
   ok(
     await t.p.getByText(/Last changed .* by Alex Park/).isVisible(),
     "settings show the last editor even after they leave staff",
@@ -111,7 +145,7 @@ async function testSetup({ browser, base }) {
   await t.p.locator("#c_late_refund_pct").fill("40");
   await t.p.locator("#c_full_refund_hours").fill("2");
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
-  await t.p.getByText("Full refunds must end before (or when) refunds end.")
+  await t.p.getByText("The full refund cutoff can't be later than the no-refund cutoff.")
     .waitFor();
   ok(
     (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
@@ -177,6 +211,7 @@ async function testSetup({ browser, base }) {
       st2.quiet_start === "20:00" && st2.quiet_end === "09:00",
     "saving keeps the Olympic Club price, automatic promotion and quiet hours",
   );
+  await openSetup(t.p, "Players");
   await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
     .getByRole("button", { name: "Publish" }).click();
   await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
@@ -221,7 +256,7 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
     .click();
   await t.p.getByText(
-    /Published\. Earlier agreements still count; new players agree to this version\./,
+    /Published\. Earlier agreements still count\. New players agree to this version\./,
   ).waitFor();
   const pubUsaw = t.calls.filter((c) =>
     c.type === "rpc" && c.name === "coach_publish_agreement" &&
@@ -267,6 +302,7 @@ async function testSetup({ browser, base }) {
   );
   await fixDialog.getByRole("button", { name: "Close" }).click();
   // Staff added by email before they have an account: waits until they sign up and confirm that email.
+  await openSetup(t.p, "Pools and staff");
   const coachesBox = t.p.locator("section").filter({
     has: t.p.getByRole("heading", { name: "Coaches", exact: true }),
   });
@@ -321,6 +357,69 @@ async function testSetup({ browser, base }) {
       .count()),
     "an admin cancels staff access that is waiting, and the list empties",
   );
+  // Search: every section at once, only what mentions the words, and what was typed stays.
+  const find = t.p.getByLabel("Find a setting"), tabs = t.p.getByRole("group", { name: "Setup sections" });
+  const seen = async (...names) => {
+    const shown = [];
+    for (const name of names) {
+      if (await t.p.getByRole("heading", { name, exact: true }).isVisible()) shown.push(name);
+    }
+    return shown.join(", ");
+  };
+  await openSetup(t.p, "Prices and booking");
+  await t.p.locator("#c_drop_in").fill("19");
+  await find.fill("Refunds");
+  ok(
+    await t.p.getByLabel("Full refund until (hours before)").isVisible() &&
+      !(await t.p.locator("#c_drop_in").isVisible()) && !(await t.p.locator("#c_pack_price").isVisible()) &&
+      await t.p.locator("#blocked-players").isVisible() && !(await tabs.isVisible()) &&
+      await seen("Prices and rules", "When a player is blocked", "Bootcamp pack", "Agreements", "Pools") ===
+        "Prices and rules, When a player is blocked",
+    "setup search: shows only the settings that mention a word, from every section",
+  );
+  ok(
+    /^\d+ settings found\.$/.test(await t.p.getByRole("status").filter({ hasText: "found" }).innerText()),
+    "setup search: says how many settings it found",
+  );
+  await find.fill("waitlist claim");
+  ok(
+    await t.p.getByLabel("Shorter claim time (minutes)").isVisible() &&
+      !(await t.p.getByLabel("Quiet hours start").isVisible()) &&
+      await seen("Waitlist", "Bootcamp pack") === "Waitlist",
+    "setup search: a part's heading counts for each setting under it, and every word has to match",
+  );
+  await find.fill("player tiers");
+  await t.p.getByRole("button", { name: "Turn on player tiers" }).click();
+  await t.p.getByRole("button", { name: "Turn off player tiers" }).waitFor();
+  ok(
+    await find.inputValue() === "player tiers" && await seen("Features", "Prices and rules") === "Features" &&
+      !(await t.p.getByRole("button", { name: /^Turn (on|off) outside payments/ }).isVisible()),
+    "setup search: saving something keeps the search",
+  );
+  await find.fill("goes wrong");
+  ok(
+    await seen("Pause bookings and payments", "Prices and rules") === "Pause bookings and payments",
+    "setup search: looks in How this works when nothing else matches",
+  );
+  await find.fill("zebra");
+  ok(
+    await t.p.getByText("No setting mentions “zebra”. Try another word.").isVisible() &&
+      !(await t.p.locator("section.panel:visible").count()),
+    "setup search: says when nothing matches",
+  );
+  await find.fill("");
+  ok(
+    await tabs.isVisible() && await t.p.locator("#c_drop_in").inputValue() === "19" &&
+      await t.p.locator("#c_drop_in").isVisible() && await t.p.locator("#c_pack_price").isVisible() &&
+      !(await t.p.locator("#features").isVisible()),
+    "setup search: clearing it goes back to the section, with what was typed",
+  );
+  await find.fill("refund");
+  await openCoach(t.p, "Members");
+  await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+  await openCoach(t.p, "Setup");
+  await tabs.waitFor();
+  ok(await find.inputValue() === "", "setup search: starts empty after leaving Setup");
   await done(t);
 }
 module.exports = { testSetup };

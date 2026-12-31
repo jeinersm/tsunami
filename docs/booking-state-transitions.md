@@ -49,7 +49,7 @@ stateDiagram-v2
 | `pending` | `confirmed` | `confirm_paid` (Stripe Checkout), `claim_held_spot` (nothing to pay), account credit |
 | `pending` | `cancelled` (`expired`) | The hold worker (`expire_holds`), the next `claim_spot` at that practice, or a late payment in `confirm_paid` |
 | `cancelled` (`expired`) | `confirmed` | A late payment for that hold, if a spot is still free, its role has no waitlist, and the player has not booked again |
-| any active | `cancelled` | `cancel_signup_db` (player or coach), canceling the practice |
+| any active | `cancelled` | `cancel_signup_db` (player or coach; a player can't cancel a spot they owe for), canceling the practice |
 
 Whenever a spot frees (a cancellation, an expired hold, a raised limit), `promote_waitlist` runs for that practice.
 

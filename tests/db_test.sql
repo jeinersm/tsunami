@@ -114,5 +114,105 @@ rollback;
 \ir db/health_notes_window.sql
 
 \ir db/access_log.sql
+\ir db/steady_money_reports.sql
+\ir db/practice_costs.sql
+
+\ir db/new_player_waitlist.sql
+
+\ir db/checkin_radar_year.sql
+
+\ir db/cohort_days.sql
+
+\ir db/free_practice_back.sql
+
+-- ---- Voting rules as settings, and saved voting lists (20270104030000) ----
+\ir db/voting_lists.sql
+
+-- ---- Account credit on spots staff settle, and spots still owed for (20270104040000) ----
+\ir db/credit_and_owed_spots.sql
+
+-- ---- Fixes from the bug hunt of December 30, 2026 (20270104050000) ----
+\ir db/bug_hunt_fixes.sql
+
+-- ---- Pronouns on practice rosters, by choice (20270105010000) ----
+\i supabase/migrations/20270105010000_pronouns_on_rosters.sql
+\ir db/pronouns_on_rosters.sql
+
+\ir db/member_feedback.sql
+
+\ir db/season_superlatives.sql
+
+\ir db/award_jar.sql
+
+-- ---- Fixes from the second bug hunt (20270105017000) ----
+\i supabase/migrations/20270105017000_second_bug_hunt_fixes.sql
+\ir db/second_bug_hunt.sql
+
+-- ---- Fixes from the third bug hunt (20270105018000) ----
+\i supabase/migrations/20270105018000_third_bug_hunt_fixes.sql
+\ir db/third_bug_hunt.sql
+
+\ir db/award_jar_history.sql
+
+\ir db/board_summary.sql
+
+\ir db/paypal_outside_stripe.sql
+
+\ir db/voting_list_downloads.sql
+
+\ir db/reusable_plans.sql
+
+\ir db/real_practice_times.sql
+
+\ir db/season_plan.sql
+
+-- ---- A good-neighbor note on a practice (20270106011000) ----
+\i supabase/migrations/20270106011000_neighbor_note.sql
+\ir db/neighbor_note.sql
+
+\i supabase/migrations/20270106012000_hundredth_practice_cap.sql
+
+\ir db/after_practice.sql
+
+\ir db/team_chat_link.sql
+
+\ir db/shared_practices.sql
+
+\ir db/tournament_first_games.sql
+
+-- ---- New-name day (20270106022000) ----
+\i supabase/migrations/20270106022000_new_name.sql
+\ir db/new_name.sql
+
+\i supabase/migrations/20270106023000_emergency_contact_note.sql
+\ir db/emergency_note.sql
+
+\i supabase/migrations/20270106024000_fifth_bug_hunt_fixes.sql
+\ir db/fifth_bug_hunt.sql
+
+\ir db/remove_hundredth_cap.sql
+
+\ir db/hundred_poster.sql
+
+-- ---- The sign-in sheet for a meeting (20270106170000) ----
+\ir db/meeting_sign_in.sql
+
+\ir db/calendar_link.sql
+
+-- ---- New and returning players (20270106200000 to 20270106220000) ----
+\ir db/first_practice_message.sql
+
+\ir db/check_in_answers.sql
+
+\ir db/visitor_letters.sql
+
+-- ---- First spots, hosts and thank-yous (20270106230000 to 20270106233000) ----
+\ir db/first_spot.sql
+
+\ir db/socials_answer.sql
+
+\ir db/host_question.sql
+
+\ir db/visitor_thanks.sql
 
 \echo ALL DB TESTS PASSED

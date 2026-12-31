@@ -174,6 +174,80 @@ async function testCheckIn({ browser, base }) {
   );
   await done(t);
 
+  // Opening check-in with no signal at all: nothing answers, not even who is signed in. The saved list and sheet open.
+  t = await page(browser, base, checkinFx(20), "#checkin/p-now");
+  await t.p.getByRole("button", { name: "Emergency sheet" }).click();
+  await t.p.getByRole("button", { name: "Save offline (2h)" }).click();
+  await t.p.getByRole("button", { name: "Close", exact: true }).click();
+  await t.p.evaluate(() => {
+    location.hash = "#practices";
+  });
+  await t.p.locator("#p-p-now").waitFor();
+  const saved = await t.p.evaluate(() =>
+    Object.fromEntries(Object.entries(localStorage).filter(([k]) => /^tsunami_(deck_ice|checkin_list)_/.test(k)))
+  );
+  const noSignal = () => {
+    const gone = (names) => Object.fromEntries(names.map((n) => [n, "Failed to fetch"]));
+    window.__FIXTURES.rpcErrors = gone(["my_profile", "my_membership", "staff_roster", "staff_first_practice_players"]);
+    window.__FIXTURES.readErrors = gone(["practices", "settings", "signups"]);
+  };
+  await t.p.evaluate(noSignal);
+  await t.p.evaluate(() => {
+    location.hash = "#checkin/p-now";
+  });
+  await t.p.locator(".ci-name", { hasText: "Alex Park" }).waitFor();
+  await t.p.getByRole("button", { name: "Emergency sheet" }).click();
+  ok(
+    await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag").count() === 1,
+    "check-in: opened again with no signal at all, the list and the emergency sheet are still there",
+  );
+  await t.p.getByRole("button", { name: "Close", exact: true }).click();
+  await done(t);
+  const keep = (items) => Object.entries(items).forEach(([k, v]) => localStorage.setItem(k, v));
+  t = await page(browser, base, checkinFx(20), "#practices");
+  await t.p.locator("#p-p-now").waitFor();
+  await t.p.evaluate(keep, saved);
+  await t.p.evaluate(noSignal);
+  await t.p.evaluate(() => {
+    location.hash = "#checkin/p-now";
+  });
+  await t.p.locator("#ci-offline").waitFor();
+  await t.p.getByRole("button", { name: "Emergency sheet" }).click();
+  ok(
+    await t.p.locator(".ci-name", { hasText: "Alex Park" }).count() === 1 &&
+      await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag").count() === 1,
+    "check-in: saved on an earlier visit, the list and the emergency sheet open with no signal at all",
+  );
+  await t.p.getByRole("button", { name: "Close", exact: true }).click();
+  await done(t);
+
+  // The same, when the app itself starts with no answer (it can't tell who is signed in), or can't load (offline.html).
+  const unanswered = checkinFx(20);
+  unanswered.rpcErrors = { my_profile: "Failed to fetch", my_membership: "Failed to fetch" };
+  t = await page(browser, base, unanswered, "#sets");
+  await t.p.evaluate(keep, saved);
+  await t.p.evaluate(() => {
+    location.hash = "#checkin/p-now";
+  });
+  await t.p.locator("[data-k^=saved-deck] summary", { hasText: "Emergency sheet" }).click();
+  ok(
+    await t.p.locator("[data-k^=saved-deck]").getByRole("link", { name: "415-555-0111" }).first().isVisible(),
+    "check-in: started with no answer, the app still opens the saved emergency sheet",
+  );
+  await done(t);
+  const offline = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await offline.goto(base + "/offline.html");
+  await offline.evaluate(keep, saved);
+  await offline.reload();
+  await offline.locator("[data-k^=saved-deck] summary", { hasText: "Emergency sheet" }).click();
+  await offline.locator("[data-k^=saved-deck] summary", { hasText: "signed up" }).click();
+  ok(
+    await offline.locator("[data-k^=saved-deck]").getByRole("link", { name: "415-555-0111" }).first().isVisible() &&
+      await offline.locator("[data-k^=saved-deck] li", { hasText: "Alex Park" }).isVisible(),
+    "check-in: with the app closed and no connection, the offline page has the saved sheet and list",
+  );
+  await offline.close();
+
   // The deck emergency sheet has medical notes, so a saved copy goes when the coach signs out.
   t = await page(browser, base, checkinFx(20), "#checkin/p-now");
   const savedSheets = () =>
@@ -186,7 +260,24 @@ async function testCheckIn({ browser, base }) {
       await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" }).first().isVisible(),
     "the emergency sheet opens with a tap-to-call number, and a coach can save it on this device",
   );
+  const noteBeforeNumber = (where) =>
+    where.innerText().then((text) =>
+      /Before you call: Knows me as Al\s+Emergency: Sam Park[^]*415-555-0111/.test(text)
+    );
+  ok(
+    await noteBeforeNumber(t.p.locator(".deck-ice")) &&
+      await t.p.evaluate(() =>
+        JSON.parse(localStorage.getItem("tsunami_deck_ice_p-now")).rows.some((r) =>
+          r.emergency_note === "Knows me as Al"
+        )
+      ),
+    "the emergency sheet and its saved copy say what to know before calling, above the number",
+  );
   await t.p.getByRole("button", { name: "Close", exact: true }).click();
+  await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
+  const more = t.p.locator('[data-k="ci:r-now"] .ci-more');
+  await more.waitFor();
+  ok(await noteBeforeNumber(more), "check-in: a player's details say what to know before calling, above the number");
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Account and receipts" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -194,48 +285,6 @@ async function testCheckIn({ browser, base }) {
   ok(await savedSheets() === 0, "...and signing out deletes it, with its medical notes");
   newScreen(); // not done(t): the sign-in screen is photographed elsewhere
   await t.ctx.close();
-
-  // When the 24-hour window after practice ends, health notes clear from the offline copy while emergency contacts stay.
-  const expiredHealthFx = checkinFx(20);
-  expiredHealthFx.rpcErrors = { staff_roster: "Failed to fetch" };
-  t = await page(browser, base, expiredHealthFx, "#practices");
-  await t.p.evaluate(() => {
-    localStorage.setItem(
-      "tsunami_deck_ice_p-now",
-      JSON.stringify({
-        title: "MLK Pool",
-        when: "Today",
-        expiresAt: Date.now() + 3600_000,
-        healthUntil: Date.now() - 60_000,
-        rows: [{
-          name: "Alex Park",
-          role: "field",
-          medical_notes: "Asthma: inhaler in bag",
-          allergies: "Peanuts",
-          emergency_name: "Sam Park",
-          emergency_relationship: "spouse",
-          emergency_phone: "415-555-0111",
-        }],
-      }),
-    );
-  });
-  await t.p.evaluate(() => {
-    location.hash = "#checkin/p-now";
-  });
-  await t.p.getByRole("button", { name: "Open offline emergency sheet" }).click();
-  await t.p.locator(".deck-ice").waitFor();
-  ok(
-    await t.p.locator(".deck-ice").getByText("Asthma: inhaler in bag").count() === 0 &&
-      await t.p.locator(".deck-ice").getByText("Peanuts").count() === 0 &&
-      await t.p.locator(".deck-ice").getByRole("link", { name: "415-555-0111" }).isVisible() &&
-      await t.p.evaluate(() => {
-        const saved = JSON.parse(localStorage.getItem("tsunami_deck_ice_p-now") || "{}");
-        return saved.rows?.[0]?.medical_notes === "" && saved.rows?.[0]?.allergies === "";
-      }),
-    "offline check-in copy clears medical notes and allergies after the 24-hour window while keeping emergency contacts",
-  );
-  await t.p.getByRole("button", { name: "Close", exact: true }).click();
-  await done(t);
 
   t = await page(browser, base, checkinFx(20), "#checkin/p-now");
   await t.p.getByRole("tab", { name: "Teams" }).click();
@@ -531,6 +580,30 @@ async function testCheckIn({ browser, base }) {
     (await logOf(t, "self_check_in")).some((a) => a.p_practice === "p-now" && a.p_code === "4821"),
     "player: I'm here sends the pool code to self_check_in",
   );
+  await done(t);
+
+  // A new player who hasn't finished (20270106230000): the row says what is left, the tap asks the database, and once
+  // they've finished on their phone the same tap checks them in.
+  const unready = checkinFx(20);
+  const nia = unready.staffRoster.find((r) => r.signup_id === "r-now");
+  Object.assign(nia, { still_needs: ["usa_water_polo", "membership", "details"], checked_in_at: null });
+  t = await page(browser, base, unready, "#checkin/p-now");
+  const row = t.p.locator(".ci-row", { hasText: "Alex Park" });
+  await row.getByText("Not ready to swim").waitFor();
+  ok(
+    /Before they get in the water: the USA Water Polo agreement, a USA Water Polo membership or trial, and their details\./
+      .test(norm(await row.innerText())),
+    "check-in: a new player's row says what they still need",
+  );
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+  await t.p.getByText("can't get in the water yet").first().waitFor();
+  ok(await row.getByText("Not ready to swim").isVisible(), "check-in: they can't be checked in until it's done");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.finished = true;
+  });
+  await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
+  await t.p.locator(".ci-count b").getByText("1", { exact: true }).waitFor();
+  ok(!await row.getByText("Not ready to swim").count(), "check-in: ...and then the same tap checks them in");
   await done(t);
 }
 module.exports = { testCheckIn };

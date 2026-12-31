@@ -1,6 +1,7 @@
 // @ts-check
 // Runs offline.html, the page sw.js shows when the app is opened with no connection. The address is still the one that
 // was asked for, so loading it again opens that page.
+import { savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
 import { offlineBanner, savedList, savedSchedule } from "./saved-schedule.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -11,6 +12,7 @@ const showSchedule = () =>
   fill(
     app,
     offlineBanner(list && saved.at, again),
+    ...savedDeckPanels(),
     h("button", { class: "btn", text: "Open swim sets & dryland", onclick: openSets }),
     list,
   );

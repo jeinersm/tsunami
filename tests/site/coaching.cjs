@@ -25,6 +25,66 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
       await sets.getByRole("button", { name: "30 m", exact: true }).getAttribute("aria-pressed") === "true",
     "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",
   );
+  // Every drill comes in three versions, on the same card.
+  await sets.getByRole("button", { name: "Drill bank" }).click();
+  const drills = sets.locator(".set-card");
+  const versions = await drills.evaluateAll((cards) =>
+    cards.map((c) => [...c.querySelectorAll("dt")].map((x) => x.textContent).join())
+  );
+  ok(
+    versions.length === 7 && versions.every((v) => v === "Easier,Standard,Harder") &&
+      await sets.getByText("Each drill has three versions").isVisible() &&
+      !await sets.getByRole("group", { name: "Pool length" }).count(),
+    "drill bank: seven drills, each with an easier, standard and harder version",
+  );
+  await sets.getByRole("button", { name: "Scrimmage rules" }).click();
+  ok(
+    await sets.locator(".set-card").count() === 10 &&
+      await sets.getByRole("heading", { name: "Skip pass goals count double" }).isVisible() &&
+      await sets.getByText("Pick one rule and tell both teams").isVisible() &&
+      !await sets.getByRole("group", { name: "Pool length" }).count(),
+    "scrimmage rules: ten cards, with no pool length to choose",
+  );
+  await done(t);
+
+  // Players see all three versions of a drill in the plan.
+  const plan = {
+    ...coachOnly(),
+    plays: [],
+    plans: {},
+    skills: { skills: [], statuses: {}, notes: {} },
+  };
+  const from = Date.now() + 20 * 60_000;
+  plan.tables.practices.push(practice("p-drill", 0, {
+    starts_at: new Date(from).toISOString(),
+    ends_at: new Date(from + 120 * 60_000).toISOString(),
+  }));
+  t = await page(browser, base, plan, "#plan/p-drill");
+  await t.p.getByRole("button", { name: "Make a plan" }).click();
+  await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
+  await t.p.getByRole("dialog").getByRole("checkbox", { name: "Monkey in the middle" }).check();
+  await t.p.getByRole("button", { name: "Save plan" }).click();
+  await t.p.locator("#plan-sets").getByRole("heading", { name: "Monkey in the middle" }).waitFor();
+  ok(
+    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "drill-monkey" &&
+      (await t.p.locator("#plan-sets dt").allInnerTexts()).join() === "Easier,Standard,Harder",
+    "drill bank: a drill in a practice plan shows its three versions",
+  );
+  await done(t);
+
+  // A coach puts a rule in the plan, and it reads as a scrimmage rule among the sets.
+  const soon = new Date(Date.now() + 20 * 60_000).toISOString(), later = new Date(Date.now() + 140 * 60_000);
+  plan.tables.practices.push(practice("p-rule", 0, { starts_at: soon, ends_at: later.toISOString() }));
+  t = await page(browser, base, plan, "#plan/p-rule");
+  await t.p.getByRole("button", { name: "Make a plan" }).click();
+  await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
+  await t.p.getByRole("dialog").getByRole("checkbox", { name: "Scrimmage: No shot until set touches it" }).check();
+  await t.p.getByRole("button", { name: "Save plan" }).click();
+  await t.p.locator("#plan-sets").getByRole("heading", { name: "Scrimmage: No shot until set touches it" }).waitFor();
+  ok(
+    t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "scrim-set",
+    "scrimmage rules: a coach adds one to a practice plan",
+  );
   await done(t);
 
   // The deck timer. The clock is moved forward rather than waited for.
@@ -94,7 +154,15 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   // How far down the page the list starts. A weak signal takes seconds to fail, when the coach is on the next player.
   const listTop = () =>
     t.p.locator("#ci_list").evaluate((list) => Math.round(list.getBoundingClientRect().top + scrollY));
-  const top = await listTop();
+  // The bottom bar's first button and the list's height, neither of which a failed check-in may change.
+  const sizes = () =>
+    t.p.evaluate(() =>
+      [
+        /** @type {any} */ (document.querySelector(".ci-foot .btn")).offsetTop,
+        /** @type {any} */ (document.querySelector("#ci_list")).offsetHeight,
+      ].join()
+    );
+  const top = await listTop(), before = await sizes();
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: "Check in Alex Park" }).click();
   await t.p.getByRole("button", { name: "Check in Bo Park" }).click();
@@ -105,6 +173,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
     "check-in: with no signal, players show as here and as not sent yet",
   );
   ok(topNow === top, "check-in: no signal doesn't push the players down under the coach's finger");
+  ok(await sizes() === before, "check-in: no signal doesn't move the rows or the buttons at the bottom");
   // The roster loads again with the server's older answer.
   await t.p.evaluate(() => dispatchEvent(new Event("offline")));
   await t.p.waitForTimeout(400);
@@ -134,6 +203,10 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, practice
   await cut(NO_SIGNAL);
   await t.p.getByRole("button", { name: /^Bo Park:.*Tap to undo/ }).click();
   await t.p.locator("#ci-waiting").waitFor();
+  ok(
+    await t.p.getByRole("button", { name: /^Bo Park: Check in\s*Not sent yet$/ }).count() === 1,
+    "check-in: a waiting undo's button still names the player",
+  );
   await done(t);
 
   // Positions, the mix on deck, and auto-balance that spreads positions without upsetting sizes or cohorts.

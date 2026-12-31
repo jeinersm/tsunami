@@ -1,11 +1,13 @@
 // @ts-check
 // Staff check-in, team assignments, walk-ins, and end-of-practice attendance.
 import { createCheckinQueue } from "./checkin-queue.js?v=__BUILD__";
+import { beforeCall, emergencyRows, savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { CHECKIN_LIST, DECK_SHEET, noAnswer, purgeExpiredOffline } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
   add,
+  COHORTS,
   F,
   fill,
   h,
@@ -58,6 +60,10 @@ export function createCoachCheckin({
 }) {
   const tel = (n) => h("a", { href: "tel:" + n.replace(/[^\d+]/g, ""), text: n });
   const purgeExpiredIce = () => purgeExpiredOffline(now());
+  const nameOf = (p) => ({
+    title: label(p),
+    when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+  });
   function readCheckinList(practiceId) {
     purgeExpiredIce();
     try {
@@ -82,10 +88,11 @@ export function createCoachCheckin({
         checked_in_at: s.checked_in_at || null,
         no_show: !!s.no_show,
         first_practice: !!s.first_practice,
+        ...(s.still_needs?.length ? { still_needs: s.still_needs } : {}),
       }));
       localStorage.setItem(
         CHECKIN_LIST + p.id,
-        JSON.stringify({ expiresAt, at: now(), rows: slim, code: code || null }),
+        JSON.stringify({ expiresAt, at: now(), ...nameOf(p), rows: slim, code: code || null }),
       );
     } catch (_) {
       // Storage unavailable.
@@ -104,8 +111,7 @@ export function createCoachCheckin({
     purgeExpiredIce();
     const expiresAt = Math.min(p.end + 15 * 60_000, now() + 2 * 3600_000);
     const payload = {
-      title: label(p),
-      when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+      ...nameOf(p),
       expiresAt,
       rows: going.map((s) => ({
         name: fullName(s),
@@ -115,6 +121,7 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
     localStorage.setItem(DECK_SHEET + p.id, JSON.stringify(payload));
@@ -153,8 +160,7 @@ export function createCoachCheckin({
       return;
     }
     const data = offlineCopy || {
-      title: label(p),
-      when: F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " · " + range(p),
+      ...nameOf(p),
       rows: going.map((s) => ({
         name: fullName(s),
         role: s.role,
@@ -163,12 +169,9 @@ export function createCoachCheckin({
         emergency_name: s.emergency_name || "",
         emergency_relationship: s.emergency_relationship || "",
         emergency_phone: s.emergency_phone || "",
+        emergency_note: s.emergency_note || "",
       })),
     };
-    const sorted = [...data.rows].sort((a, b) =>
-      Number(Boolean(b.medical_notes || b.allergies)) - Number(Boolean(a.medical_notes || a.allergies)) ||
-      a.name.localeCompare(b.name)
-    );
     const saved = Boolean(readDeckIce(p.id));
     const close = modal(
       h(
@@ -179,31 +182,7 @@ export function createCoachCheckin({
         offlineCopy
           ? h("p", { class: "banner", text: "Showing saved offline copy (auto-clears after practice)." })
           : null,
-        sorted.length
-          ? h(
-            "div",
-            { class: "ice-list" },
-            sorted.map((r) =>
-              h(
-                "div",
-                { class: "ice-row" },
-                h("div", { class: "row" }, h("b", { text: r.name }), h("span", { class: "muted", text: r.role })),
-                r.medical_notes ? h("div", { class: "medical" }, h("b", { text: "Medical: " }), r.medical_notes) : null,
-                r.allergies ? h("div", { class: "medical" }, h("b", { text: "Allergies: " }), r.allergies) : null,
-                r.emergency_name || r.emergency_phone
-                  ? h(
-                    "div",
-                    { class: "sub" },
-                    h("b", { text: "Emergency: " }),
-                    (r.emergency_name || "") + (r.emergency_relationship ? " (" + r.emergency_relationship + ")" : "") +
-                      " ",
-                    r.emergency_phone ? tel(r.emergency_phone) : null,
-                  )
-                  : h("div", { class: "muted", text: "No emergency contact on file." }),
-              )
-            ),
-          )
-          : h("p", { class: "empty", text: "No confirmed players on this roster." }),
+        emergencyRows(data.rows),
         h(
           "div",
           { class: "row end no-print" },
@@ -244,6 +223,19 @@ export function createCoachCheckin({
     const p = row && normPractice(row);
     if (p) await loadCheckin(c, p, current);
     return { practices: p ? [p] : [], settings };
+  }
+
+  // Nothing answered, so not even the practice or who is signed in could be read again. Use what this phone saved: the
+  // practice is the one the coach tapped, and this visit already knows they are staff.
+  function readSaved(c, p, message) {
+    if (!isStaff() || !c || !p) return null;
+    const list = readCheckinList(c.id);
+    // Opened earlier in this visit: the roster is still here, contacts and all.
+    if (c.rows) return { practices: [p], loadedAt: list?.at || null };
+    if (!list && !readDeckIce(c.id)) return null;
+    if (list) Object.assign(c, { rows: queue.applyTo(list.rows), code: list.code, offline: true, err: null });
+    else c.err = message;
+    return { practices: [p], loadedAt: list?.at || null };
   }
 
   function payChip(s) {
@@ -312,16 +304,37 @@ export function createCoachCheckin({
     },
     caughtUp: (n) => toast(plural(n, "check-in") + " sent."),
   });
+  // A new player who still has something to finish (20270106230000_first_spot.sql). They may have finished since this
+  // list loaded, so ask the database first and never queue the tap: a queued one would show them as checked in.
+  async function checkInUnready(s) {
+    if (screen?.offline) {
+      return toast(fullName(s) + " still needs " + needsText(s) + ". Check them in when you have a connection.", true);
+    }
+    const me = currentUser();
+    try {
+      const at = await rpc("staff_check_in", { p_signup: s.signup_id, p_here: true });
+      if (me !== currentUser()) return;
+      Object.assign(s, { checked_in_at: at, no_show: false, still_needs: [] });
+      tapBuzz();
+      renderRows();
+    } catch (e) {
+      if (me !== currentUser()) return;
+      toast(
+        noAnswer(e.message) ? fullName(s) + " isn't checked in. Check your connection and try again." : e.message,
+        true,
+      );
+    }
+  }
   function ciToggle(s) {
     const here = !s.checked_in_at;
+    if (here && s.still_needs?.length) return checkInUnready(s);
     was.set(s.signup_id, s.checked_in_at);
     s.checked_in_at = here ? new Date().toISOString() : null;
     if (here) tapBuzz();
     queue.tap(s.signup_id, here);
     renderRows();
   }
-  // A cohort describes skill, independent of membership and signup eligibility.
-  const COHORTS = { A: "Nauti Nymphs", B: "Merthems", C: "Otters" };
+  // A cohort describes skill, independent of membership. It limits signups only on a cohort day (Setup).
   function cohortEditor(s) {
     if (!isAdmin()) return null;
     const select = h(
@@ -654,8 +667,7 @@ export function createCoachCheckin({
         : null,
     ];
     const waiting = queue.waitingCount();
-    // In check-in it sits in the bar at the bottom: above the list, it would push the players down mid-tap.
-    const unsent = waiting
+    const unsent = waiting && c.mode === "teams"
       ? h("div", {
         class: "banner",
         id: "ci-waiting",
@@ -664,7 +676,7 @@ export function createCoachCheckin({
           (waiting === 1 ? "it" : "them") + " when you're back online.",
       })
       : null;
-    if (unsent && c.mode === "teams") out.push(unsent);
+    if (unsent) out.push(unsent);
     if (!open && c.mode !== "teams") {
       out.push(h("div", {
         class: "banner info",
@@ -810,7 +822,17 @@ export function createCoachCheckin({
       h(
         "div",
         { class: "ci-foot" },
-        unsent,
+        // A weak signal takes seconds to fail, so this line keeps its place: nothing moves under the coach's finger.
+        h(
+          "p",
+          { class: "ci-wait", role: "status" },
+          waiting
+            ? h("span", {
+              id: "ci-waiting",
+              text: plural(waiting, "check-in") + " waiting for a signal. Still trying.",
+            })
+            : null,
+        ),
         h("button", {
           class: "btn",
           disabled: !open,
@@ -831,6 +853,14 @@ export function createCoachCheckin({
     );
     return out;
   }
+  const NEEDS = {
+    age: "to be 18 or older",
+    code_of_conduct: "the code of conduct",
+    usa_water_polo: "the USA Water Polo agreement",
+    membership: "a USA Water Polo membership or trial",
+    details: "their details",
+  };
+  const needsText = (s) => new Intl.ListFormat("en-US").format(s.still_needs.map((x) => NEEDS[x] || x));
   function ciRow(s, p, c, open) {
     const nm = fullName(s), more = !!c.open[s.signup_id], bday = birthdayText(s, p);
     const chips = [
@@ -838,29 +868,36 @@ export function createCoachCheckin({
       c.offline ? null : h("span", { class: "chip " + payChip(s)[1], text: payChip(s)[0] }),
       teamChip(s.team),
       s.first_practice ? h("span", { class: "chip good", text: "First practice" }) : null,
+      s.still_needs?.length && !s.checked_in_at ? h("span", { class: "chip bad", text: "Not ready to swim" }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
-      queue.waiting(s.signup_id) ? h("span", { class: "chip warn", text: "Not sent yet" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
       s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
       bday ? h("span", { class: "chip bday", text: bday }) : null,
     ];
+    // It says so in the button, which has room for a second line, so the row stays the same height.
+    const unsent = queue.waiting(s.signup_id) ? h("small", { text: "Not sent yet" }) : null;
     const btn = s.checked_in_at
       ? h(
         "button",
         { class: "ci-btn in", "data-k": "ci-toggle", onclick: () => ciToggle(s) },
         h("span", { class: "sr", text: nm + ": " }),
         h("span", { text: "✓ Here" }),
-        h("small", { text: tm(ms(s.checked_in_at)) }),
+        unsent || h("small", { text: tm(ms(s.checked_in_at)) }),
         h("span", { class: "sr", text: ". Tap to undo." }),
       )
-      : h("button", {
-        class: "ci-btn",
-        "data-k": "ci-toggle",
-        disabled: !open,
-        "aria-label": "Check in " + nm,
-        text: "Check in",
-        onclick: () => ciToggle(s),
-      });
+      : h(
+        "button",
+        {
+          class: "ci-btn",
+          "data-k": "ci-toggle",
+          disabled: !open,
+          "aria-label": unsent ? null : "Check in " + nm,
+          onclick: () => ciToggle(s),
+        },
+        unsent ? h("span", { class: "sr", text: nm + ": " }) : null,
+        "Check in",
+        unsent,
+      );
     return h(
       "div",
       { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
@@ -884,6 +921,12 @@ export function createCoachCheckin({
         h("div", { class: "ci-chips" }, chips),
       ),
       btn,
+      s.still_needs?.length && !s.checked_in_at
+        ? h("p", {
+          class: "ci-needs",
+          text: "Before they get in the water: " + needsText(s) + ". They can finish on their Account page.",
+        })
+        : null,
       more
         ? c.offline
           ? h(
@@ -913,6 +956,7 @@ export function createCoachCheckin({
               })
               : null,
             h("div", {}, h("b", { text: "Phone: " }), s.phone ? tel(s.phone) : "none"),
+            beforeCall(s.emergency_note),
             s.emergency_name || s.emergency_phone
               ? h(
                 "div",
@@ -954,7 +998,7 @@ export function createCoachCheckin({
       c.pairs = false;
       c.selected = c.undo = null;
     }
-    // Another coach may have added a colour since the last refresh.
+    // Another coach may have added a color since the last refresh.
     c.count = Math.max(c.count, highest);
     const colors = pool.slice(0, c.count);
     const selected = field.find((s) => s.signup_id === c.selected);
@@ -1433,5 +1477,6 @@ export function createCoachCheckin({
     show();
   }
 
-  return { readScreen, resumeCheckins: queue.resume, view };
+  // With no practice loaded and no answer about who this is, what is saved can only be read.
+  return { readScreen, readSaved, savedPanels: savedDeckPanels, resumeCheckins: queue.resume, view };
 }
