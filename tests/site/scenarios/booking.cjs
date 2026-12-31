@@ -363,7 +363,7 @@ async function testBooking({ browser, base }) {
     const help = await t.p.getByRole("dialog").innerText();
     ok(
       /They aren't texts/.test(help) && /nothing to download from an app store/.test(help) &&
-        /On an iPhone or iPad\s+Add this website to your Home Screen first/.test(help),
+        /On an iPhone or iPad\s+Add the app to your Home Screen first/.test(help),
       "how notifications work: not texts, nothing to download, and what an iPhone needs",
     );
     await t.p.getByRole("button", { name: "Close", exact: true }).click();
@@ -426,7 +426,7 @@ async function testBooking({ browser, base }) {
     );
     await t.p.locator("#phone-alerts").waitFor();
     ok(
-      /Add this website to your Home Screen first[\s\S]*nothing to download/.test(
+      /Add the app to your Home Screen first[\s\S]*nothing to download/.test(
         await t.p.locator("#phone-alerts").innerText(),
       ) &&
         !(await t.p.locator("#push_on").count()),

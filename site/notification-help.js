@@ -14,15 +14,15 @@ export function notificationHelp() {
         "don't use your phone number.",
     }),
     h("p", {
-      text: "There's nothing to download from an app store. When we say “the app”, we mean this website, " +
-        location.host +
-        ". You can add it to your phone's Home Screen, where it gets its own icon and opens like an app.",
+      text: "The app opens in your browser at " + location.host +
+        ", so there's nothing to download from an app store. You can add it to your phone's Home Screen, where it " +
+        "gets its own icon.",
     }),
     part("On a computer", "They pop up in the corner of your screen while your browser is open."),
     part("On an Android phone", "They come through your browser and show up with your other notifications."),
     part(
       "On an iPhone or iPad",
-      "Add this website to your Home Screen first. Then open Tsunami from its new icon to turn them on.",
+      "Add the app to your Home Screen first. Then open Tsunami from its new icon to turn them on.",
     ),
     h("p", {
       text: "To turn them on, open Account and find Notifications. Do this on each phone or computer you use.",

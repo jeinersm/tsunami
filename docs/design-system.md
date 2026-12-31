@@ -70,6 +70,8 @@ For everything people read: screens, emails, notifications and database error me
   questions as headings ("Need it?").
 - Pool talk is how coaches say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
 - Notifications are "notifications", never "phone alerts" (a tester looked for a place to enter a phone number) or
-  "in-app". Players may not think of this website as an app, so say what they see and do.
+  "in-app".
+- Call it "the app", not "this website" (James, Dec 31). "How notifications work" is the one place that explains it opens in
+  the browser, with nothing to download.
 - US English: color, check and uncheck, expiration, canceled.
 - The jokes in milestones, empty lists and holidays are on purpose. Payments, refunds, safety and alerts get none.

@@ -242,7 +242,7 @@ export function createAccount({
           ? [
             h("p", {
               class: "sub",
-              text: "Add this website to your Home Screen first, then turn them on there.",
+              text: "Add the app to your Home Screen first, then turn them on there.",
             }),
             installButton(),
             h("p", {
