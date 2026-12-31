@@ -224,4 +224,7 @@ rollback;
 -- ---- Past team news (20270107060000) ----
 \ir db/past_team_news.sql
 
+-- ---- Searches for a player that forgive a typo (20270107070000) ----
+\ir db/forgiving_name_search.sql
+
 \echo ALL DB TESTS PASSED

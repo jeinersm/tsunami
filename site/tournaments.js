@@ -15,6 +15,7 @@ import {
   whyNoNames,
 } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, fill, h, money, pacificDate, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -221,6 +222,7 @@ function addPlayerForm(tournament, act, close) {
       }
       fill(
         results,
+        similarNote(query, found),
         found.map((person) =>
           h(
             "button",

@@ -4,6 +4,7 @@ import { later } from "./coach-members.js?v=__BUILD__";
 import { createSetupClub } from "./coach-setup-club.js?v=__BUILD__";
 import { createSetupPlans } from "./coach-setup-plans.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
+import { almost, means, searchWords } from "./search-words.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -70,14 +71,27 @@ const wordsOf = (text) =>
 // Shows only the settings in these sections that mention every word, and returns how many. The two long lists, Features
 // and Prices and rules, are cut to their matching rows; any other panel shows whole, so its choices keep their context.
 // "How this works" is closed, so its words count only when nothing else on the page matches.
-const showMatches = (boxes, words) => filterPanels(boxes, words, false) || filterPanels(boxes, words, true);
-function filterPanels(boxes, words, explanations) {
+// Then come other words for the same thing ("fee" finds "price"), and last a typo.
+function showMatches(boxes, words, typed) {
+  const same = means(typed), near = almost(typed);
+  for (
+    const has of [
+      (text) => words.every((w) => text.toLowerCase().includes(w)),
+      (text) => same(searchWords(text)),
+      (text) => near(searchWords(text)),
+    ]
+  ) {
+    const found = filterPanels(boxes, words, has, false) || filterPanels(boxes, words, has, true);
+    if (found || !words.length) return found;
+  }
+  return 0;
+}
+function filterPanels(boxes, words, has, explanations) {
   for (const box of boxes) {
     if ("unmatched" in box.dataset) showAgain(box);
     box.querySelectorAll("[data-unmatched]").forEach(showAgain);
   }
   if (!words.length) return 0;
-  const has = (text) => words.every((w) => text.toLowerCase().includes(w));
   const hide = (el) => {
     el.hidden = true;
     el.dataset.unmatched = "";
@@ -174,7 +188,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
         boxes[i].firstElementChild.hidden = !searching;
         buttons[i].setAttribute("aria-pressed", String(name === section));
       });
-      const found = showMatches(boxes, words);
+      const found = showMatches(boxes, words, query);
       if (!searching) sections.forEach(([name], i) => boxes[i].hidden = name !== section);
       tabs.hidden = searching;
       result.hidden = !searching;

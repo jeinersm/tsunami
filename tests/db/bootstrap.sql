@@ -192,6 +192,7 @@
 \i supabase/migrations/20270107050000_player_pictures.sql
 \i supabase/migrations/20270107055000_board_invites.sql
 \i supabase/migrations/20270107060000_past_team_news.sql
+\i supabase/migrations/20270107070000_forgiving_name_search.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,

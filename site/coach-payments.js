@@ -1,5 +1,6 @@
 // @ts-check
 // Club tools Payments, including failed renewals, outstanding charges, and refund dialogs.
+import { findPeople } from "./coach-members.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { allRows, client as sb, fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import {
@@ -62,15 +63,23 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
   function payRows(paymentsList) {
     if (paymentsList === null) return loading("Loading payments…");
     const search = query.trim().toLowerCase().replace(/^#/, "");
-    const list = paymentsList.filter((x) =>
-      (filter === "all" || x.status === filter) &&
-      (!practiceDate || (x.practice_starts_at && pacificDate(ms(x.practice_starts_at)) === practiceDate)) &&
-      (!search || [x.name, x.email, x.description, x.practice_title, String(x.receipt_no)].some((v) =>
-        v && String(v).toLowerCase().includes(search)
-      ))
+    const { found: list, note } = findPeople(
+      paymentsList.filter((x) =>
+        (filter === "all" || x.status === filter) &&
+        (!practiceDate || (x.practice_starts_at && pacificDate(ms(x.practice_starts_at)) === practiceDate))
+      ),
+      search,
+      (x) =>
+        !search ||
+        [x.name, x.email, x.description, x.practice_title, String(x.receipt_no)].some((v) =>
+          v && String(v).toLowerCase().includes(search)
+        ),
+      (x) => x.name,
+      () => redrawList("paylist", () => payRows(paymentsList)),
     );
     const got = list.reduce((a, x) => a + x.amount_cents, 0), back = list.reduce((a, x) => a + x.refunded_cents, 0);
     return [
+      note,
       h(
         "div",
         { class: "totals" },

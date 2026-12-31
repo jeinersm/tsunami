@@ -3,7 +3,7 @@
 // opens. The PDC and admins also see the hidden ones here, and can hide, show or remove each one. The database leaves the
 // hidden ones out for players, and newsletters out for anyone who hasn't been to a practice (past_team_news).
 import { ask, isStaff, S, sectionTitle } from "./app-state.js?v=__BUILD__";
-import { hasWords, searchWords } from "./search-words.js?v=__BUILD__";
+import { CLOSE, findByWords, searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { newsLink } from "./team-news.js?v=__BUILD__";
 import { add, F, fill, h, liveList, plural, redrawList } from "./view-helpers.js?v=__BUILD__";
@@ -41,9 +41,14 @@ export function pastNewsPage(act) {
   const months = new Map(posts.map((n) => [n.month, dayText(n.posted_on, { month: "long", year: "numeric" })]));
   if (!months.has(find.month)) find.month = "";
   const list = () => {
-    const found = posts.filter((n) => (!find.month || n.month === find.month) && hasWords(n.words, find.text));
+    const inMonth = posts.filter((n) => !find.month || n.month === find.month);
+    const { found, close } = findByWords(inMonth, find.text);
     return [
-      h("p", { class: "muted", role: "status", text: found.length ? plural(found.length, "post") : "" }),
+      h("p", {
+        class: "muted",
+        role: "status",
+        text: found.length ? (close ? CLOSE : "") + plural(found.length, "post") : "",
+      }),
       found.length
         ? h("div", { class: "list" }, found.map((n) => post(n, act)))
         : h("div", { class: "empty" }, "Nothing matches your search. ", clear()),

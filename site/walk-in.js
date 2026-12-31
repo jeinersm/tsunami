@@ -2,6 +2,7 @@
 // Staff add someone to a practice: an invitation before it, or a player who showed up without signing up. Loaded when
 // tapped (staff-view.js).
 import { copyText, isAdmin, label, modal, S, sessionRevision, toast } from "./app-state.js?v=__BUILD__";
+import { similarNote } from "./search-words.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, fill, h, money, pacificDate, tournamentDays } from "./view-helpers.js?v=__BUILD__";
 
@@ -178,6 +179,7 @@ export function addPlayerForm(p, act, addedMessage) {
       }
       fill(
         results,
+        similarNote(query, found),
         ...found.map((person) =>
           h(
             "button",
