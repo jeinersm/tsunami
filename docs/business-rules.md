@@ -207,7 +207,7 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next. The card's picture (`site/milestone-art.js`) keeps everything from the milestones before it and adds one
-  thing, worn by the narwhal or in the scene behind it. From 1,050 to 2,000 that is one more star each time.
+  thing, worn by the narwhal or in the scene behind it. Every 100 adds something gold. From 1,050 to 2,000 that is one more star each time.
 - **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
   300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
   latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say

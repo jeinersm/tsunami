@@ -487,7 +487,7 @@ async function testSeasonal({ browser, base }) {
     const [count, pieces, title, said] of [
       [10, 1, "Your 10th practice", "The suit is officially broken in."],
       [25, 2, "Your 25th practice", "You've earned a sash."],
-      [50, 3, "Your 50th practice", "Someone get this narwhal a crown."],
+      [50, 3, "Your 50th practice", "Fifty practices. You get pearls."],
       [1000, 22, "Your 1,000th practice", "Icon. Legend. Prune."],
       [1050, 22, "Your 1,050th practice", "Still here. Still gorgeous."],
     ]
