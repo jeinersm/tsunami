@@ -80,6 +80,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   sets above it switch between 25 yd, 25 m and 30 m pools.
 - **Drill bank** (Training, Swim sets & dryland): seven drills. Each card has an easier, a standard and a harder version
   of the same drill, so a mixed group can do it together. A drill added to a plan shows all three versions to players.
+- **Train at home** (Training, Train at home): a 12-week strength program anyone can follow, with a drawing of every
+  exercise, a guided workout that counts sets and times rests, a log, and badges. Players set whether they play goalie
+  and what equipment they have. The log stays on the player's own device, so coaches can't see it. How it was put
+  together is in [home-program.md](home-program.md).
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
   cancels, late cancels and no-shows over 90 days or all time, and a page for each player. It opens on how to reach
   them, their emergency contact, medical notes, allergies and the staff note. The rest is in rows that open on tap, each
@@ -118,7 +122,9 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **After practice** (practice cards; off until an admin turns it on): anyone with a spot can suggest a place, and
   people tap **I'm in** on the one they want. Coaches can change or remove any place.
 - **Club events** (account menu and Training; off until an admin turns them on): coaches add socials, fundraisers,
-  volunteering and meetings, with a ticket link and shifts. Members say they're going, bring one guest and take shifts.
+  volunteering and meetings, with a ticket link. Members say they're going and bring one guest. Fundraisers and
+  volunteering events can also have shifts to take. A trip can have a last day, and an event with "ski" in its name
+  shows this week's ski class from Train at home.
   Canceling keeps the event on the list, marked, and sends a phone alert to members going who have alerts on.
 - **Volunteer shifts** (off until an admin turns them on): once an event has started, coaches record who worked each
   shift. Members see their count for the quarter on their Account page, and can save when their ABC certificate expires.

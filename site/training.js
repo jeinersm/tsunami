@@ -1,7 +1,9 @@
 // @ts-check
 // Training hub (Wave 2 PR 4): single entry point for Plays, Skills, Swim sets, and New player guide.
 // Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
+import { checkToday, styled, todayCard } from "./today-card.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
+export { checkToday, styled };
 
 const CARDS = [
   {
@@ -17,7 +19,12 @@ const CARDS = [
   {
     href: "#sets",
     title: "Swim sets & dryland",
-    desc: "Pool-deck conditioning sets, dryland circuits, drills, scrimmage rules, and a deck timer.",
+    desc: "Pool sets, swims to do alone, dryland circuits, drills, scrimmage rules, and a deck timer.",
+  },
+  {
+    href: "#at-home",
+    title: "Train at home",
+    desc: "A 12-week program, timed classes and a ski series, all drawn out.",
   },
   {
     href: "#new-player",
@@ -36,12 +43,13 @@ export function trainingView(events) {
     h("a", { href: "#practices", class: "link", text: "← Practices" }),
     h("h2", { class: "page-title", text: "Training" }),
     h("p", { class: "sub", text: "Plays, skills, swim sets, and club news." }),
+    todayCard(),
     h(
       "nav",
       { class: "play-list", id: "training-hub", "aria-label": "Training" },
       [
         ...CARDS,
-        events && { href: "#events", title: "Club events", desc: "Picnics, fundraisers, and volunteer shifts." },
+        events && { href: "#events", title: "Club events", desc: "Socials, trips, and fundraisers." },
       ].filter(Boolean).map((c) =>
         h("a", { class: "play-link", href: c.href }, h("b", { text: c.title }), h("small", { text: c.desc }))
       ),

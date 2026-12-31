@@ -5,6 +5,7 @@ const { fixtures, OTHER, practice } = require("../fixtures.cjs");
 const { coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
 const { testCapNumbers } = require("../cap-numbers.cjs");
 const { testCoaching } = require("../coaching.cjs");
+const { testHomeTraining } = require("../home-training.cjs");
 const { testPlan } = require("../plan.cjs");
 const { testSeasonPlan } = require("../season-plan.cjs");
 const { testPlays } = require("../plays.cjs");
@@ -17,5 +18,6 @@ async function testTraining({ browser, base }) {
   await testSeasonPlan({ browser, base, page, done, ok, coachOnly, coachFixtures, fixtures, practice });
   await testPlays({ browser, base, page, done, ok, fixtures, practice });
   await testPlayMirror({ browser, base, page, done, ok, fixtures });
+  await testHomeTraining({ browser, base, page, done, ok, fixtures });
 }
 module.exports = { testTraining };

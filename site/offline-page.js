@@ -14,6 +14,7 @@ const showSchedule = () =>
     offlineBanner(list && saved.at, again),
     ...savedDeckPanels(),
     h("button", { class: "btn", text: "Open swim sets & dryland", onclick: openSets }),
+    h("button", { class: "btn", text: "Open Train at home", onclick: openHome }),
     list,
   );
 async function openSets() {
@@ -25,6 +26,17 @@ async function openSets() {
     ...swimSetsView({ offline: true }),
   );
 }
+async function openHome() {
+  const { homeTrainingView, styled } = await import("./home-training.js?v=__BUILD__");
+  await styled();
+  fill(
+    app,
+    offlineBanner(list && saved.at, again),
+    h("button", { class: "btn ghost sm", text: "← Back to schedule", onclick: showSchedule }),
+    ...homeTrainingView({ offline: true, open: location.hash.split("/")[1] }),
+  );
+}
 if (location.hash === "#sets") openSets();
+else if (location.hash.startsWith("#at-home")) openHome();
 else showSchedule();
 addEventListener("online", again);
