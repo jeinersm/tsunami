@@ -63,6 +63,8 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // loads account-membership.js for two small helpers, which are in view-helpers.js now.
 // Dec 30: Setup (16 KB, 3 files) now loads when its tab opens, so Club tools' budget comes down from 28 files and 216 KB.
 // Also Dec 30: so does Reports (10 KB, 1 file), so the budget comes down from 26 files and 205 KB.
+// Dec 31: what the app is for, and the sections' names and drawings, add 1 KB to code and styles both screens share, so
+// coach tools goes from 200 KB to 202. The booking screen stays within its budget.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -81,7 +83,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Club tools']",
     coach: true,
     files: 25,
-    kb: 200,
+    kb: 202,
     ms: 1800,
   },
 ];

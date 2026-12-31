@@ -1,7 +1,7 @@
 {
-  "name": "SF Tsunami Water Polo Practice Signup",
-  "short_name": "Tsunami",
-  "description": "Sign up for SF Tsunami water polo practices and pay online.",
+  "name": "The Pod · SF Tsunami Water Polo",
+  "short_name": "The Pod",
+  "description": "Practices, training, tournaments and news for SF Tsunami Water Polo.",
   "start_url": "./#practices",
   "scope": "./",
   "display": "standalone",

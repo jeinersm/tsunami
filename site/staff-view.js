@@ -31,6 +31,7 @@ import {
   roleName,
   S,
   screenKey,
+  sectionTitle,
   sessionRevision,
   setBusy,
   stripeUrl,
@@ -1112,9 +1113,11 @@ export function coachView() {
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
-  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), coachNav(), banner, ...body].filter(
-    Boolean,
-  );
+  const title = sectionTitle("Club tools", "club");
+  return [h("a", { href: "#practices", class: "link", text: "← Practices" }), title, coachNav(), banner, ...body]
+    .filter(
+      Boolean,
+    );
 }
 
 function practicesTab() {

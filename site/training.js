@@ -2,6 +2,7 @@
 // Training hub (Wave 2 PR 4): single entry point for Plays, Skills, Swim sets, and New player guide.
 // Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
 import { checkToday, styled, todayCard } from "./today-card.js?v=__BUILD__";
+import { sectionTitle } from "./app-state.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 export { checkToday, styled };
 
@@ -41,7 +42,7 @@ const CARDS = [
 export function trainingView(events) {
   return [
     h("a", { href: "#practices", class: "link", text: "← Practices" }),
-    h("h2", { class: "page-title", text: "Training" }),
+    sectionTitle("Training", "training"),
     h("p", { class: "sub", text: "Plays, skills, swim sets, home workouts, and club news." }),
     todayCard(),
     h(

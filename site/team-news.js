@@ -1,6 +1,6 @@
 // @ts-check
 // Team news & club socials: expiring announcements plus SF Tsunami links.
-import { featureOn, isStaff, S, sessionRevision } from "./app-state.js?v=__BUILD__";
+import { featureOn, isStaff, S, sectionTitle, sessionRevision } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h, isoDay, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -238,7 +238,7 @@ export function teamNewsView(act) {
   load();
   return [
     h("a", { href: "#training", class: "link", text: "← Training" }),
-    h("h2", { class: "page-title", text: "Team news & socials" }),
+    sectionTitle("Team news & socials", "team"),
     host,
   ];
 }

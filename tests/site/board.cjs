@@ -40,7 +40,12 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   );
   await blank.close();
   const fx = (make, over = {}, on = true) => {
-    const f = make({ board: { new_here: true, members: seats() }, boardPhotos: { "b-1": PHOTO }, ...over });
+    const f = make({
+      hist: { totals: { came: 0 } },
+      board: { new_here: true, members: seats() },
+      boardPhotos: { "b-1": PHOTO },
+      ...over,
+    });
     f.tables.settings[0].features = { board_page: on, member_feedback: true };
     return f;
   };
@@ -49,7 +54,7 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   let t = await page(browser, base, fx(fixtures, {}, false));
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    !(await t.p.locator('a[href="#board"]').count()) && !(await t.p.locator("#board-faces").count()) &&
+    !(await t.p.locator('a[href="#board"]').count()) &&
       !t.calls.some((c) => c.kind === "rpc" && c.name === "board"),
     "board page: nothing shows while it is off",
   );
@@ -57,13 +62,13 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
 
   // 2. A new player sees the faces on Practices, and opens the page from there.
   t = await page(browser, base, fx(fixtures));
-  const faces = t.p.locator("#board-faces");
+  const faces = t.p.locator('#intro a[href="#board"]');
   await faces.locator("img").waitFor();
   ok(
     /Robin SS Sasha QQ Quinn/.test(await flat(faces.locator("ul"))),
     "board page: a new player sees the board's faces on Practices",
   );
-  await faces.getByRole("link", { name: "See who does what" }).click();
+  await faces.click();
   const cards = t.p.locator(".board-card");
   await cards.first().locator("img").waitFor();
   ok(
@@ -79,14 +84,18 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   await done(t);
 
   // 3. Not new any more: no faces, and the link is in the menu.
-  t = await page(browser, base, fx(fixtures, { board: { new_here: false, members: seats() } }));
+  t = await page(
+    browser,
+    base,
+    fx(fixtures, { hist: { totals: { came: 9 } }, board: { new_here: false, members: seats() } }),
+  );
   await t.p.locator("#p-p-open").waitFor();
   await t.p.locator(".mebtn").click();
   await t.p.locator("#account-menu").getByRole("link", { name: "Meet the board" }).click();
   await cardsOn(t).first().waitFor();
   await t.p.goto(base + "/#practices");
   await t.p.locator("#p-p-open").waitFor();
-  ok(!(await t.p.locator("#board-faces").count()), "board page: the faces stop after a player's first practices");
+  ok(!(await t.p.locator("#app .faces").count()), "board page: the faces stop after a player's first practices");
   await t.p.goto(base + "/#feedback");
   await t.p.getByRole("link", { name: "See who is on the board" }).click();
   await cardsOn(t).first().waitFor();

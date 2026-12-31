@@ -1,6 +1,6 @@
 // @ts-check
 // Meet the board (#board): who is on the board, with the photo, pronouns and email each of them chose to show, and the
-// forms to change it. New players also see the board's faces on Practices (boardFaces), and a board member sees their
+// forms to change it. New players also see the board's faces on Practices, in sign-in-view.js (boardFaces), and a board member sees their
 // own card on Account (accountCard). Signed-in players only; the rules are in the database
 // (20270107030000_meet_the_board.sql). Loaded when opened.
 import { ask, featureOn, hue, initials, isAdmin, modal, S, sessionRevision } from "./app-state.js?v=__BUILD__";
@@ -124,7 +124,7 @@ export const accountCard = (members, act) => () =>
     h("div", { class: "row" }, h("a", { class: "link", href: "#board", text: "See the whole board" })),
   );
 
-/* ---------- new players: the board's faces on Practices ---------- */
+/* ---------- new players: the board's faces, on "What you can do here" (sign-in-view.js) ---------- */
 export const facesRow = (members) =>
   h("ul", { class: "faces" }, members.map((m) => h("li", {}, face(m), h("span", { text: firstName(m) }))));
 let settled = null; // who has been to enough practices, so their next visits don't ask again
@@ -134,15 +134,7 @@ export async function boardFaces() {
   const board = await readBoard();
   if (!board?.new_here) settled = who;
   if (!board?.new_here || !board.members.length) return null;
-  return () =>
-    h(
-      "section",
-      { class: "panel", id: "board-faces" },
-      h("h2", { text: "Meet the board" }),
-      h("p", { text: "These volunteers run Tsunami. Look for them at practice and say hi." }),
-      facesRow(board.members),
-      h("div", { class: "row" }, h("a", { class: "btn sm", href: "#board", text: "See who does what" })),
-    );
+  return () => facesRow(board.members);
 }
 
 /* ---------- the forms ---------- */

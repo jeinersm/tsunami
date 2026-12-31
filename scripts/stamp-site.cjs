@@ -122,7 +122,7 @@ const imports = {
   "team-chat.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "today-card.js": ["app-state.js", "home-log.js", "home-today.js", "supabase-client.js", "view-helpers.js"],
   "tournaments.js": ["app-state.js", "boarding-pass.js", "club-news.js", "supabase-client.js", "view-helpers.js"],
-  "training.js": ["today-card.js", "view-helpers.js"],
+  "training.js": ["app-state.js", "today-card.js", "view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "swim-sets.js": ["deck-timer.js", "view-helpers.js"],

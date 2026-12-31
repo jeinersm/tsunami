@@ -1,7 +1,7 @@
 // @ts-check
 // How to add Tsunami to the Home Screen by hand, for a phone whose browser can't offer it itself: every iPhone and iPad,
-// and Android before Chrome has its install box ready. Loaded when "Install Tsunami" is tapped (practices-view.js).
-import { copyText, isIOS, modal } from "./app-state.js?v=__BUILD__";
+// and Android before Chrome has its install box ready. Loaded when "Install The Pod" is tapped (practices-view.js).
+import { APP_NAME, copyText, isIOS, modal } from "./app-state.js?v=__BUILD__";
 import { add, h } from "./view-helpers.js?v=__BUILD__";
 
 // Apple's own symbols, as they look in Safari.
@@ -140,7 +140,7 @@ export function installHelp() {
   const pointing = ios && /iPhone|iPod/.test(agent) && safariVersion(agent) && safariVersion(agent) < 26 &&
     barShowing();
   const close = modal([
-    h("h3", { text: "Install Tsunami" }),
+    h("h3", { text: "Install " + APP_NAME }),
     ios ? iosSteps() : h("p", {
       text: /Android/.test(agent)
         ? "Open this page in Chrome. Open the ⋮ menu, choose Install and create shortcut or Add to Home screen, then tap Install."

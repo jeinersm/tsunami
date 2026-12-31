@@ -12,12 +12,12 @@ first change being live. This file covers what is in the repo and setting up a n
 
 ## Install on a phone
 
-Open [SF Tsunami Practice Signup](https://app.tsunamipolo.org/) and tap **Install Tsunami** on the sign-in or Practices screen.
+Open [The Pod](https://app.tsunamipolo.org/) and tap **Install The Pod** on the sign-in or Practices screen.
 
 - **iPhone or iPad** — In Safari, tap **Share**, then **Add to Home Screen**. If **Open as Web App** appears, turn it on, then tap **Add**. [Apple’s instructions](https://support.apple.com/guide/iphone/iphea86e5236/ios)
 - **Android** — Follow Chrome’s install prompt. You can also open Chrome’s **More** menu and choose **Install and create shortcut**. [Chrome’s instructions](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid)
 
-Open **Tsunami** from your Home Screen and sign in. Practice signup and payment require an internet connection.
+Open **The Pod** from your Home Screen and sign in. Practice signup and payment require an internet connection.
 
 ## Where to read more
 
