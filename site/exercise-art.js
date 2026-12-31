@@ -18,7 +18,7 @@ const BANDS = {
   ball: "#f5a9b8",
   stretch: "#5bcefa",
 };
-const BALL = "#f2c230", BAND = "#c0362c", PACK = "#8a5200";
+const BALL = "#f2c230", BAND = "#c0362c", BELL = "#4a3f6b";
 
 /** The team in the drawings. Hair, build and suit are mixed on purpose, so nobody has to look one way to be in here.
  * trunk, leg and arm are how thick each is, wide and hips are half the shoulders and hips from the front, waist is how
@@ -43,7 +43,8 @@ const TEAM = [
  * somewhere exact. kb and eb say which way they bend. arch curves the back.
  * @typedef {{ h: P, c: P, n: P, f?: P, a: P, b?: P, kn?: P, kf?: P, en?: P, ef?: P, kb?: number, eb?: number,
  *   head?: P, ball?: P, arch?: number }} Pose */
-/** @typedef {{ front?: boolean, above?: boolean, chair?: P, wall?: number, post?: P, band?: string, pack?: string,
+/** @typedef {{ front?: boolean, above?: boolean, chair?: P, wall?: number, post?: P, band?: string,
+ *   bell?: { at: string, up?: boolean, end?: boolean },
  *   still?: number[], arrow?: string, says: string[], poses: Pose[] }} Drawing */
 
 /** @type {Pose} */
@@ -62,6 +63,13 @@ const BACK = { h: [102, 143], c: [62, 143], head: [43, 142], n: [98, 146], a: [1
 const BRIDGE = { h: [99, 122], c: [64, 140], head: [44, 143], n: [98, 146], a: [131, 147] };
 /** @type {Pose} */
 const KNEEL = { h: [90, 117], c: [90, 77], n: [96, 114], a: [61, 147] };
+/** Bent forward from the hips, feet under the shoulders. @type {Pose} */
+const LEAN = { h: [74, 92], c: [108, 72], n: [108, 111], f: [104, 111], a: [80, 147], b: [74, 147] };
+/** @type {Pose[]} */
+const PRESS = [
+  { ...FRONT, n: [124, 45], f: [76, 45], en: [122, 64], ef: [78, 64], a: [116, 147], b: [84, 147] },
+  { ...FRONT, n: [120, 13], f: [80, 13], a: [116, 147], b: [84, 147] },
+];
 
 /** @type {Record<string, Drawing>} */
 export const ART = {
@@ -251,15 +259,17 @@ export const ART = {
   },
   pushUp: { says: ["Straight line", "Lower your chest"], arrow: "c", poses: [PLANK, LOW] },
   press: {
-    pack: "hands",
-    says: ["At your shoulders", "Press straight up"],
+    front: true,
+    band: "feet",
+    says: ["Stand on the band, hands at your shoulders", "Press straight up"],
     arrow: "n",
-    poses: [{ ...STAND, n: [108, 48], f: [106, 48] }, { ...STAND, n: [98, 18], f: [96, 18] }],
+    poses: PRESS,
   },
   row: {
     chair: [120, 110],
-    pack: "near",
-    says: ["Let it hang", "Pull to your hip"],
+    band: "near",
+    post: [86, 147],
+    says: ["Stand on the band", "Pull to your hip"],
     arrow: "n",
     poses: [
       { h: [72, 92], c: [106, 72], n: [106, 111], f: [128, 107], a: [68, 147], b: [86, 147] },
@@ -552,8 +562,8 @@ export const ART = {
     ],
   },
   // The same exercises for someone with no band.
-  rotationNoBand: {
-    says: ["Lie on your side, bottle at your belly", "Lift it toward the ceiling"],
+  "rotation-dumbbells": {
+    says: ["Lie on your side, weight at your belly", "Lift it toward the ceiling"],
     arrow: "n",
     poses: [
       {
@@ -577,9 +587,9 @@ export const ART = {
         b: [152, 147],
       },
     ],
-    pack: "bottle",
+    bell: { at: "near" },
   },
-  swimPullNoBand: {
+  "swimPull-body": {
     front: true,
     above: true,
     says: ["Face down, arms overhead", "Sweep down to your hips"],
@@ -589,33 +599,9 @@ export const ART = {
       { h: [100, 98], c: [100, 58], n: [124, 94], f: [76, 94], a: [108, 156], b: [92, 156] },
     ],
   },
-  chopNoBand: {
-    front: true,
-    pack: "chest",
-    says: ["Backpack at your chest", "Turn to one side, then the other"],
-    arrow: "n",
-    poses: [
-      {
-        h: [100, 116],
-        c: [100, 76],
-        n: [106, 90],
-        f: [94, 90],
-        kn: [122, 118],
-        a: [124, 147],
-        kf: [90, 145],
-        b: [80, 147],
-      },
-      {
-        h: [100, 116],
-        c: [103, 76],
-        n: [134, 86],
-        f: [122, 90],
-        kn: [122, 118],
-        a: [124, 147],
-        kf: [90, 145],
-        b: [80, 147],
-      },
-    ],
+  "chop-body": {
+    says: ["Start in a plank", "Turn, and reach to the ceiling"],
+    poses: [{ ...PLANK, f: [141, 148] }, { ...PLANK, h: [101, 125], c: [139, 109], n: [137, 70], f: [141, 148] }],
   },
   crossBody: {
     front: true,
@@ -642,6 +628,154 @@ export const ART = {
     poses: [
       { ...FOURS, kn: [87, 146], kf: [87, 146] },
       { h: [66, 128], c: [104, 134], head: [121, 141], n: [142, 147], kn: [88, 146], kf: [88, 146], a: [58, 147] },
+    ],
+  },
+
+  // What the body weight and dumbbell versions change (home-gear.js).
+  "pullApart-body": {
+    front: true,
+    says: ["Arms out in front", "Open wide and squeeze"],
+    arrow: "n",
+    poses: [
+      { ...FRONT, n: [110, 62], f: [90, 62], en: [115, 56], ef: [85, 56] },
+      { ...FRONT, n: [149, 50], f: [51, 50] },
+    ],
+  },
+  "press-body": {
+    says: ["Hips high, arms straight", "Lower the top of your head"],
+    arrow: "c",
+    poses: [
+      { h: [98, 90], c: [126, 117], n: [145, 148], a: [72, 146] },
+      { h: [104, 97], c: [131, 126], n: [145, 148], a: [72, 146] },
+    ],
+  },
+  "row-body": {
+    wall: 122,
+    says: ["Lean back, arm straight", "Pull your chest in"],
+    arrow: "c",
+    poses: [
+      { h: [96, 92], c: [83, 54], n: [122, 62], f: [92, 92], a: [116, 147], b: [110, 147] },
+      { h: [108, 89], c: [103, 49], n: [122, 62], f: [106, 88], a: [116, 147], b: [110, 147] },
+    ],
+  },
+  "rotation-body": {
+    front: true,
+    wall: 134,
+    says: ["Back of your hand on the wall", "Press and hold"],
+    arrow: "n",
+    poses: [{ ...FRONT, en: [113, 68], n: [122, 71] }, { ...FRONT, en: [113, 68], n: [132, 68] }],
+  },
+  "pullApart-dumbbells": {
+    front: true,
+    bell: { at: "each" },
+    says: ["Lean forward, arms hanging", "Lift out to the sides"],
+    arrow: "n",
+    poses: [
+      { ...FRONT, h: [100, 90], c: [100, 72], head: [100, 62], n: [112, 110], f: [88, 110] },
+      { ...FRONT, h: [100, 90], c: [100, 72], head: [100, 62], n: [148, 68], f: [52, 68] },
+    ],
+  },
+  "squat-dumbbells": {
+    bell: { at: "hands", up: true },
+    says: ["Weight at your chest", "Sit back, heels down"],
+    arrow: "h",
+    poses: [
+      { ...STAND, n: [112, 58], f: [110, 58] },
+      { h: [72, 122], c: [96, 90], n: [112, 101], f: [110, 101], a: [97, 147], b: [93, 147] },
+    ],
+  },
+  "splitSquat-dumbbells": {
+    bell: { at: "near" },
+    says: ["Long step, arms by your sides", "Drop your back knee"],
+    arrow: "h",
+    poses: [
+      { h: [97, 94], c: [97, 54], n: [101, 94], f: [91, 94], a: [126, 147], b: [66, 144] },
+      { h: [97, 118], c: [97, 78], n: [101, 118], f: [91, 118], a: [126, 147], b: [66, 144] },
+    ],
+  },
+  "lateralLunge-dumbbells": {
+    front: true,
+    bell: { at: "hands", up: true },
+    says: ["Weight at your chest", "Sit into one hip"],
+    arrow: "h",
+    poses: [
+      { ...FRONT, n: [104, 63], f: [96, 63] },
+      { h: [128, 120], c: [120, 81], n: [125, 97], f: [117, 97], a: [142, 147], b: [66, 147] },
+    ],
+  },
+  "hinge-dumbbells": {
+    bell: { at: "near" },
+    says: ["Balance on one leg", "Hips back, back flat"],
+    arrow: "b",
+    poses: [
+      { ...STAND, b: [82, 143] },
+      { h: [83, 92], c: [121, 82], n: [118, 121], f: [104, 100], a: [97, 147], b: [25, 84] },
+    ],
+  },
+  "bridge-dumbbells": {
+    bell: { at: "near", end: true },
+    says: ["Weight on your hips", "Lift your hips"],
+    arrow: "h",
+    poses: [{ ...BACK, n: [96, 127] }, { ...BRIDGE, n: [97, 106] }],
+  },
+  "pushUp-dumbbells": {
+    bell: { at: "near" },
+    says: ["Elbows on the floor", "Press straight up"],
+    arrow: "n",
+    poses: [
+      { ...BACK, en: [70, 147], n: [68, 122], f: [72, 124] },
+      { ...BACK, n: [64, 104], f: [68, 105] },
+    ],
+  },
+  "press-dumbbells": {
+    front: true,
+    bell: { at: "each" },
+    says: ["At your shoulders", "Press straight up"],
+    arrow: "n",
+    poses: PRESS,
+  },
+  "row-dumbbells": {
+    chair: [120, 110],
+    bell: { at: "near" },
+    says: ["Let it hang", "Pull to your hip"],
+    arrow: "n",
+    poses: [
+      { h: [72, 92], c: [106, 72], n: [106, 111], f: [128, 107], a: [68, 147], b: [86, 147] },
+      { h: [72, 92], c: [106, 72], n: [88, 90], f: [128, 107], a: [68, 147], b: [86, 147] },
+    ],
+  },
+  "swimPull-dumbbells": {
+    bell: { at: "near" },
+    says: ["Lean forward, arms hanging", "Sweep straight arms back"],
+    arrow: "n",
+    poses: [LEAN, { ...LEAN, n: [70, 78], f: [70, 82] }],
+  },
+  "chop-dumbbells": {
+    front: true,
+    bell: { at: "hands" },
+    says: ["Weight by your hip", "Lift it across you"],
+    arrow: "n",
+    poses: [
+      {
+        h: [100, 116],
+        c: [99, 76],
+        n: [84, 106],
+        f: [78, 106],
+        kn: [122, 118],
+        a: [124, 147],
+        kf: [90, 145],
+        b: [80, 147],
+      },
+      {
+        h: [100, 116],
+        c: [102, 76],
+        n: [132, 47],
+        f: [126, 47],
+        kn: [122, 118],
+        a: [124, 147],
+        kf: [90, 145],
+        b: [80, 147],
+      },
     ],
   },
 };
@@ -877,20 +1011,23 @@ function kit(art, j) {
   if (art.band) {
     const to = art.band === "hands" ? j.f : art.post;
     if (art.post) parts.push(svg("circle", { cx: art.post[0], cy: art.post[1], r: 4, fill: BAND }));
-    parts.push(svg("path", { class: "ex-band", stroke: BAND, d: `M${j.n}L${to}` }));
+    const d = art.band === "feet" ? `M${j.n}L${j.a}L${j.b}L${j.f}` : `M${j.n}L${to}`;
+    parts.push(svg("path", { class: "ex-band", stroke: BAND, d }));
   }
-  if (art.pack) {
-    const [x, y] = j.n, bottle = art.pack === "bottle";
-    const spot = art.pack === "chest" ? [(x + j.f[0]) / 2, y] : [x, art.pack === "near" ? y + 13 : bottle ? y : y - 9];
-    const wide = bottle ? 18 : 20, tall = bottle ? 8 : 20;
-    parts.push(svg("rect", {
-      x: round(spot[0] - wide / 2),
-      y: round(spot[1] - tall / 2),
-      width: wide,
-      height: tall,
-      rx: bottle ? 3 : 6,
-      fill: PACK,
-    }));
+  if (art.bell) {
+    const { at, up, end } = art.bell;
+    const spots = at === "each" ? [j.f, j.n] : [at === "hands" ? along(j.n, j.f, 0.5) : j.n];
+    for (const spot of spots) {
+      const [x, y] = spot.map(round), turn = up ? `rotate(90 ${x} ${y})` : null;
+      parts.push(
+        end ? svg("circle", { class: "ex-bell", cx: x, cy: y, r: 8, fill: BELL }) : svg("path", {
+          class: "ex-bell",
+          fill: BELL,
+          transform: turn,
+          d: `M${x - 5} ${y - 2.5}h10v-5.5h7v16h-7v-5.5h-10v5.5h-7v-16h7Z`,
+        }),
+      );
+    }
   }
   if (j.ball) parts.push(svg("circle", { class: "ex-ball", cx: j.ball[0], cy: j.ball[1], r: 8, fill: BALL }));
   return parts;
@@ -938,11 +1075,11 @@ function poseBetween(art, a, b, t, who) {
 const MOVE_MS = 900, HOLD_MS = 450;
 const stillOnly = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The drawing of an exercise. @param {string} id @param {string} name @param {{ moving?: boolean }} [opts] */
+/** The drawing of an exercise. @param {string} id a drawing's name, which version() in home-gear.js gives @param {string} name @param {{ moving?: boolean }} [opts] */
 export function exerciseArt(id, name, { moving = false } = {}) {
   const art = ART[id];
   if (!art) return null;
-  const sweatband = BANDS[EXERCISES[id.replace("NoBand", "")].group];
+  const sweatband = BANDS[EXERCISES[id.split("-")[0]].group];
   // Each exercise always has the same player, and the next one in the list has another.
   const who = TEAM[Object.keys(ART).indexOf(id) % TEAM.length];
   const all = art.poses.map((p) => joints(p, !!art.front, who));

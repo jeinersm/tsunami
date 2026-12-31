@@ -2,20 +2,20 @@
 // The guided workout on Train at home: one exercise at a time with its drawing moving, the sets counted, and a clock
 // for holds and rests.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
-import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
+import { GEAR, version } from "./home-gear.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 const REST = 45, POWER_REST = 60, READY = 5;
 /** @typedef {{ kind: string, id: string, title: string, part: string, amount: string, set?: number, sets?: number,
  *   seconds?: number, auto?: boolean, side?: number }} Step */
 
-/** A session as a list of things to do one after another. @param {any} plan @returns {Step[]} */
-export function steps(plan) {
+/** A session as a list of things to do one after another. @param {any} plan @param {string} [gear] @returns {Step[]} */
+export function steps(plan, gear) {
   /** @type {Step[]} */
   const list = [];
   for (const part of plan.parts) {
     for (const item of part.items) {
-      const x = EXERCISES[item.id], base = { id: item.id, title: x.name, part: part.title, amount: item.amount };
+      const x = version(item.id, gear), base = { id: item.id, title: x.name, part: part.title, amount: item.amount };
       const rounds = /^(\d+) rounds of (\d+) seconds hard, (\d+) seconds easy$/.exec(item.amount);
       const timed = /^(\d+) (second|minute)s?/.exec(item.amount);
       if (rounds) {
@@ -86,10 +86,10 @@ export function signals() {
 
 export const clock = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s));
 
-/** @param {{ plan: any, live: import("./home-log.js").Live, art: (id: string) => string, words: (id: string) => any[],
+/** @param {{ plan: any, live: import("./home-log.js").Live, gear: import("./home-gear.js").Gear, words: (id: string) => any[],
  *   last: (id: string) => string, onChange: () => void, onDone: () => void, onStop: () => void }} options */
-export function workout({ plan, live, art, words, last, onChange, onDone, onStop }) {
-  const list = steps(plan);
+export function workout({ plan, live, gear, words, last, onChange, onDone, onStop }) {
+  const list = steps(plan, gear);
   live.step = Math.min(Math.max(0, live.step | 0), list.length - 1);
   let endsAt = 0, left = 0, ticking = 0, ready = false, beeped = 0;
   const cue = signals();
@@ -171,7 +171,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
   }
 
   function draw() {
-    const step = list[live.step], x = EXERCISES[step.id];
+    const step = list[live.step], x = version(step.id, gear);
     const resting = step.kind === "rest", upcoming = list.slice(live.step + 1).find((s) => s.kind === "work");
     const running = !!ticking, paused = !running && left > 0;
     const shown = resting && upcoming ? upcoming : step;
@@ -247,7 +247,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
           : null,
       ),
       step.seconds || ready ? [face, label] : null,
-      exerciseArt(art(shown.id), shown.title, { moving: true }),
+      exerciseArt(version(shown.id, gear).art, shown.title, { moving: true }),
       ...words(shown.id),
       reps
         ? h(
@@ -257,7 +257,7 @@ export function workout({ plan, live, art, words, last, onChange, onDone, onStop
           h("input", {
             value: live.sets[reps] || "",
             maxLength: 60,
-            placeholder: before || "10, 10, 8 with 15 lb",
+            placeholder: before || GEAR[gear].log,
             oninput: (e) => {
               live.sets[reps] = e.currentTarget.value;
               onChange();

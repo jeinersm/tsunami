@@ -9,8 +9,17 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w, c, pics, m, d] = await Promise.all(
-      ["home-exercises", "exercise-art", "home-workout", "home-classes", "home-posters", "home-music", "home-today"]
+    const [x, art, w, c, pics, m, d, g] = await Promise.all(
+      [
+        "home-exercises",
+        "exercise-art",
+        "home-workout",
+        "home-classes",
+        "home-posters",
+        "home-music",
+        "home-today",
+        "home-gear",
+      ]
         .map((f) => import(`/${f}.js?v=__BUILD__`)),
     );
     const bad = [], used = new Set();
@@ -109,6 +118,43 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       if (Object.keys(e.levels).join() !== "Easier,Standard,Harder") bad.push(id + " needs three versions");
       if (!x.GROUPS[e.group]) bad.push(id + " is in no group");
     }
+    // Each version has its own drawings and words, and asks only for what someone who picked it has.
+    const drawn = new Set(Object.keys(x.EXERCISES)), names = new Set();
+    const lacks = {
+      bands: /dumbbell/i,
+      body: /\bbands?\b|backpack|bottle|dumbbell/i,
+      dumbbells: /\bbands?\b|backpack|bottle/i,
+    };
+    for (const [gear, words] of Object.entries(lacks)) {
+      for (const id of Object.keys(x.EXERCISES)) {
+        const e = g.version(id, gear);
+        drawn.add(e.art);
+        if (!art.ART[e.art]) bad.push(gear + " " + id + " has no drawing");
+        if (words.test(JSON.stringify([e.name, e.kit, e.how, e.levels]))) {
+          bad.push(gear + " " + id + " needs something else");
+        }
+        if (Object.keys(e.levels).join() !== "Easier,Standard,Harder") {
+          bad.push(gear + " " + id + " needs three versions");
+        }
+        if (e.art !== id && names.has(e.name)) bad.push("two are called " + e.name);
+        names.add(e.name);
+      }
+    }
+    for (const id of Object.keys(art.ART)) if (!drawn.has(id)) bad.push("nothing uses the drawing " + id);
+    if (Object.keys(g.SWAPS).join() !== Object.keys(lacks).join()) bad.push("a version nobody checked");
+    // Classes count push-ups, so they stay push-ups there.
+    if (g.version("pushUp", "dumbbells").name !== "Floor press") bad.push("no floor press");
+    if (g.version("pushUp", "dumbbells", true).name !== "Push-up") bad.push("a class lost its push-ups");
+    // Nobody warms up, cools down or stretches with a weight.
+    for (const cls of c.CLASSES) {
+      for (const b of cls.blocks.filter((b) => b.together || cls.id === "apres")) {
+        for (const id of b.stations) {
+          if (/dumbbell/i.test(g.inClass(id, "dumbbells", cls, b).kit)) bad.push(cls.name + " warms up with " + id);
+        }
+      }
+    }
+    const needs = g.kitList(Object.keys(x.EXERCISES).map((id) => g.version(id, "body"))).sort().join();
+    if (needs !== "ball,chair,counter,doorway,outside wall,wall") bad.push("body weight needs " + needs);
     return bad;
   });
   ok(
@@ -253,12 +299,59 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await mine.locator("#home-setup summary").click();
   await mine.getByRole("button", { name: "Goalie" }).click();
-  await mine.getByRole("button", { name: "A band" }).click();
+  await mine.getByRole("button", { name: "Body weight" }).click();
   await mine.locator("details[open] .home-session", { hasText: "Whole body" }).click();
   ok(
     await mine.getByRole("heading", { name: "Wall blocks" }).isVisible() &&
-      /Lie face down with your arms overhead/.test(await mine.innerText()),
-    "at home: goalies get blocks, and someone with no band gets exercises without one",
+      await mine.getByRole("heading", { name: "Lying arm sweeps" }).isVisible(),
+    "at home: goalies get blocks, and someone with no equipment gets exercises without any",
+  );
+  await done(t);
+
+  // Dumbbells change the exercises, and the log remembers which version it was.
+  t = await page(browser, base, {}, "#at-home/1-a", "", (p) =>
+    p.addInitScript(() => {
+      if (localStorage.getItem("tsunami.home_program")) return;
+      const squats = (id, on, gear, squat) => ({ id, on, gear, title: "Legs & hips", minutes: 30, sets: { squat } });
+      const log = [
+        squats("d", "2026-12-01", "dumbbells", "10 with 20 lb"),
+        squats("b", "2026-12-03", undefined, "10 slow"),
+      ];
+      localStorage.setItem("tsunami.home_program", JSON.stringify({ band: false, log }));
+    }));
+  const iron = t.p.locator("#at-home"), gear = iron.getByRole("group", { name: "What you have" });
+  await gear.waitFor();
+  const before = await gear.getByRole("button", { name: "Body weight" }).getAttribute("aria-pressed");
+  await gear.getByRole("button", { name: "Dumbbells" }).click();
+  ok(
+    before === "true" && await iron.getByRole("heading", { name: "Goblet squat" }).isVisible() &&
+      !await iron.getByRole("heading", { name: "Squat", exact: true }).count() &&
+      await iron.getByText("What helps: dumbbells, chair").isVisible() &&
+      await t.p.evaluate(() => document.activeElement?.textContent) === "Dumbbells",
+    "at home: choosing Dumbbells changes the exercises, and someone who said they had no band starts on Body weight",
+  );
+  await iron.getByRole("button", { name: "Start workout" }).click();
+  for (let i = 0; i < 4; i++) await iron.getByRole("button", { name: "Skip", exact: true }).click();
+  const lifted = iron.getByText("Last time: 10 with 20 lb");
+  for (let i = 0; i < 6 && !await lifted.count(); i++) await iron.getByRole("button", { name: /^Skip/ }).click();
+  ok(
+    await iron.getByRole("heading", { name: "Goblet squat" }).isVisible() && await lifted.isVisible(),
+    "at home: the workout shows what you lifted last time with the same equipment",
+  );
+  await iron.getByRole("button", { name: "Leave" }).click();
+  await iron.getByRole("button", { name: "Progress" }).click();
+  ok(
+    await iron.getByText("Goblet squat: 10 with 20 lb").isVisible() &&
+      await iron.getByText("Squat: 10 slow", { exact: true }).isVisible() &&
+      await iron.locator(".home-log small", { hasText: "Dumbbells" }).count() === 1,
+    "at home: the log names each exercise as it was done",
+  );
+  await t.p.evaluate(() => location.hash = "#at-home/stage");
+  await iron.getByRole("heading", { name: "Main Stage" }).waitFor();
+  ok(
+    await iron.locator("summary", { hasText: "Dumbbell row" }).isVisible() &&
+      await iron.locator("summary", { hasText: "Push-up" }).isVisible(),
+    "at home: classes use the same equipment, and keep push-ups",
   );
   await done(t);
 

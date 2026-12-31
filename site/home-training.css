@@ -17,7 +17,7 @@
 .ex-frames figcaption,.ex-view{font-size:var(--fs-2)}
 .ex-art{display:block;width:100%;height:auto;background:var(--water);border-radius:var(--r-1)}
 .one .ex-art{max-width:400px}
-:where(.ex-art path:not(.ex-sweat,.ex-hair)){fill:none;stroke-linecap:round;stroke-linejoin:round}
+:where(.ex-art path:not(.ex-sweat,.ex-hair,.ex-bell)){fill:none;stroke-linecap:round;stroke-linejoin:round}
 .ex-art .ex-body{stroke:var(--wave);fill:var(--wave)}
 .ex-leg{stroke:var(--wave)}
 .ex-arm{stroke:var(--wave)}
@@ -31,7 +31,7 @@
 .ex-tail{stroke-width:6}
 .ex-tail.braid{stroke-width:4.5}
 .ex-face{fill:var(--wave)}
-.ex-art .ex-sweat{stroke:var(--card);stroke-width:1.2}
+.ex-art .ex-sweat,.ex-bell{stroke:var(--card);stroke-width:1.2}
 .ex-floor,.ex-prop{stroke:var(--water-ink);stroke-width:3}
 .ex-prop{stroke-width:5}
 .ex-band{stroke-width:3}
@@ -67,6 +67,8 @@
 .home-go{min-height:64px;font-size:var(--fs-4)}
 .home-tabs{flex-wrap:nowrap}
 .home-tabs button{padding:var(--sp-4) var(--sp-2)}
+.seg.home-gear button{display:grid;justify-items:center;align-content:start;gap:var(--sp-2);padding:var(--sp-4) 0;overflow-wrap:anywhere}
+.home-gear svg{width:48px;height:30px;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 /* a class: the room is a deep color while you work and dark while you rest */
 .home-class,.home-poster,.home-pick,.home-map{--room:#8a1325}
 [data-light=blue]{--room:#1b3f86}
