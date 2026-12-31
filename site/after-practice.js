@@ -18,7 +18,10 @@ function form(p, plan, act) {
   });
   const close = modal([
     h("h3", { text: "After practice" }),
-    h("p", { class: "muted", text: "Coaches and players with a spot see this." }),
+    h("p", {
+      class: "muted",
+      text: "Players with a spot, the Player Development Committee (PDC) and app admins see this.",
+    }),
     h("label", { class: "f" }, "Where", place),
     h("label", { class: "f" }, "Details (optional)", details),
     h(

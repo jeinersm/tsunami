@@ -73,7 +73,10 @@ export function showHello(app, above, act) {
         ),
       ),
       note.answer === "injured" ? socials(note) : null,
-      h("p", { class: "muted", text: "Coaches and admins can see your answer. You can change it here." }),
+      h("p", {
+        class: "muted",
+        text: "The Player Development Committee (PDC) and app admins can see your answer. You can change it here.",
+      }),
       said ? h("a", { class: "link", href: "#practices", text: "See practices →" }) : null,
     );
   };

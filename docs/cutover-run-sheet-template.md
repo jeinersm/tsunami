@@ -32,7 +32,7 @@ Pacific. For each step record who did it, when, the result, and where the eviden
 - [ ] Operators and times above are filled in and everyone has confirmed.
 - [ ] The controls for pausing and resuming bookings and payments are written down and rehearsed for both systems:
   TeamUp (booking and billing settings, direct booking links) and Tsunami (see "Pausing Tsunami" below).
-- [ ] **Renewal handoff.** Coach tools → TeamUp → Download renewal handoff (CSV), from the latest exports. Every row
+- [ ] **Renewal handoff.** Club tools → TeamUp → Download renewal handoff (CSV), from the latest exports. Every row
   has a billing owner. Each "needs attention" row has a person and a fix: no account yet, last payment failed, or a
   possible double charge. Save the file here, not in the repo.
 - [ ] **Member pilot.** Returning members sign in on their own phones with their TeamUp email and check their
@@ -46,7 +46,7 @@ Pacific. For each step record who did it, when, the result, and where the eviden
 
 ## Freeze and import
 
-- [ ] Tsunami paused (Coach tools → Setup → Pause bookings and payments, with a note). Actual time: ____
+- [ ] Tsunami paused (Club tools → Setup → Pause bookings and payments, with a note). Actual time: ____
 - [ ] TeamUp stops new bookings and membership changes. Actual time: ____
 - [ ] Each TeamUp renewal is stopped per the handoff without cutting short paid cover. Count stopped: ____ of ____
 - [ ] Open items listed with an owner: bookings in flight, waitlist claims, pending charges and refunds.
@@ -61,7 +61,7 @@ Pacific. For each step record who did it, when, the result, and where the eviden
 | Invoices | | | |
 | Account Credits | | | |
 
-- [ ] Uploaded in Coach tools → TeamUp, import finished, the row counts match the table above.
+- [ ] Uploaded in Club tools → TeamUp, import finished, the row counts match the table above.
 - [ ] **Reconciliation** (second admin, independently):
 
 | Check | Expected | Found | OK |
@@ -102,7 +102,7 @@ At the decision deadline James records one of:
   1. `select public.clear_test_mode_data('CLEAR TEST-MODE DATA');`
   2. Stripe live keys and webhook secret in Supabase secrets, `STRIPE_ALLOW_LIVE=true`, live webhook endpoint with the
      same events as the test one (including `checkout.session.async_payment_failed`). Only with James's separate OK.
-  3. Open Tsunami: Coach tools → Setup → Resume bookings and payments. A signed-in player books, staff see the
+  3. Open Tsunami: Club tools → Setup → Resume bookings and payments. A signed-in player books, staff see the
      booking on the roster.
   4. Send the member announcement.
   5. Second admin checks the first practice roster. The billing operator reconciles the first live charges against
@@ -113,7 +113,7 @@ At the decision deadline James records one of:
 
 ## Pausing Tsunami
 
-An admin (two-step sign-in) uses **Coach tools → Setup → Pause bookings and payments**, with an optional note players
+An admin (two-step sign-in) uses **Club tools → Setup → Pause bookings and payments**, with an optional note players
 see. It is logged in the activity log with who and when.
 
 - **Stops:** players booking, joining or claiming from a waitlist, switching role, paying for a spot (card or account

@@ -1,4 +1,4 @@
-// Coach tools, Payments: refunds, packs, long lists and failed membership renewals.
+// Club tools, Payments: refunds, packs, long lists and failed membership renewals.
 // Called by smoke.cjs.
 const { done, ok, openCoach, page, shows } = require("../harness.cjs");
 const { fixtures, OTHER, PACK_QUOTE, practice } = require("../fixtures.cjs");

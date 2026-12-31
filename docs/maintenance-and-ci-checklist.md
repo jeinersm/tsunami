@@ -23,8 +23,8 @@
 - [x] Review and publish the screen loading changes. [Pages run for PR #8](https://github.com/tsunamipolo/tsunami/actions/runs/50250490631)
 - [x] Extract the Supabase client and request helpers into a native JavaScript module. Cover module imports in the browser harness and Pages version stamping.
 - [x] Extract practice scheduling, including single edits, recurring and calendar previews, and cancellation controls.
-- [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Coach tools.
-- [x] Extract Coach tools one workflow at a time.
+- [x] Extract Account into its own module. Keep data loading on entry and share history rendering with Club tools.
+- [x] Extract Club tools one workflow at a time.
   - [x] Extract the Coach Practices overview, including booking counts, refunds needing attention, and roster links.
   - [x] Extract Members, including the directory, member details, and member actions.
   - [x] Extract Payments, including failed renewals, outstanding charges, and refund dialogs.

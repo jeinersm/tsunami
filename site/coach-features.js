@@ -1,5 +1,5 @@
 // @ts-check
-// Coach tools, Setup, Features: turns optional parts of the app on and off.
+// Club tools, Setup, Features: turns optional parts of the app on and off.
 import { featureOn } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h } from "./view-helpers.js?v=__BUILD__";
@@ -19,9 +19,9 @@ export const FEATURES = [
   },
   {
     key: "practice_plans",
-    group: "Coaching",
+    group: "Practices",
     name: "Practice plans",
-    about: "Coaches write a plan for a practice, and players can read it on the practice.",
+    about: "The PDC and admins write a plan for a practice, and players can read it on the practice.",
   },
   {
     key: "incident_reporting",
@@ -68,21 +68,21 @@ export const FEATURES = [
     key: "club_notices",
     group: "Club administration",
     name: "Pinned announcements",
-    about: "Coaches can pin an announcement to the top of the Practices page.",
+    about: "The PDC and admins can pin an announcement to the top of the Practices page.",
   },
   {
     key: "attrition_radar",
-    group: "Coaching",
+    group: "Practices",
     name: "Check-in radar",
     about:
-      "Lists players who used to come often and stopped, and new players who came once, so a coach can message them. People stay on the list for a year. Find it in the attendance report.",
+      "Lists players who used to come often and stopped, and new players who came once, so someone can message them. People stay on the list for a year. Find it in the attendance report.",
   },
   {
     key: "referee_program",
-    group: "Coaching",
+    group: "Practices",
     name: "Referee levels",
     about:
-      "Coaches mark who is learning to referee and who can teach them. The app also works out how long each quarter should be so every team plays the same amount.",
+      "The PDC and admins mark who is learning to referee and who can teach them. The app also works out how long each quarter should be so every team plays the same amount.",
   },
   {
     key: "club_events",
@@ -96,7 +96,7 @@ export const FEATURES = [
     group: "Community",
     name: "Volunteer shifts",
     about:
-      "Coaches record the volunteer shifts each member has worked. Members see their own total, and admins get a report.",
+      "The PDC and admins record the volunteer shifts each member has worked. Members see their own total, and admins get a report.",
   },
   {
     key: "off_stripe_ledger",
@@ -144,7 +144,7 @@ export const FEATURES = [
     group: "Community",
     name: "Season superlatives",
     about:
-      "The team votes on awards such as Best Speedo. Coaches start the vote, and players choose whether they can be voted for.",
+      "The team votes on awards such as Best Speedo. The PDC or an admin starts the vote, and players choose whether they can be voted for.",
   },
   {
     key: "award_jar",
@@ -158,7 +158,7 @@ export const FEATURES = [
     group: "Community",
     name: "After practice",
     about:
-      "Coaches and players with a spot can post where people are going after practice, and others can say they're in. Posts are deleted a week after the practice.",
+      "Players with a spot, the PDC and admins can post where people are going after practice, and others can say they're in. Posts are deleted a week after the practice.",
   },
 ];
 

@@ -91,7 +91,7 @@ export function skillsPage(act) {
         state.coachData = await rpc("coach_player_skills", { p_player: playerId });
         draw();
       },
-      () => (noteText.trim() ? "Private coach note saved." : "Coach note cleared."),
+      () => (noteText.trim() ? "Private note saved." : "Private note cleared."),
     );
   }
 
@@ -103,9 +103,9 @@ export function skillsPage(act) {
         class: "skill-note-in",
         rows: 2,
         maxLength: 600,
-        placeholder: "Add a private note only this player and coaches can see…",
+        placeholder: "Add a private note only this player, the PDC and admins can see…",
         value: noteObj?.note || "",
-        "aria-label": "Coach note for " + skill.title,
+        "aria-label": "Private note for " + skill.title,
       })
       : null;
 
@@ -142,7 +142,7 @@ export function skillsPage(act) {
         ? h(
           "div",
           { class: "msg info skill-note" },
-          h("b", { text: "Coach note (private): " }),
+          h("b", { text: "Private note: " }),
           noteObj.note,
         )
         : null,
@@ -186,7 +186,7 @@ export function skillsPage(act) {
       ? h(
         "div",
         { class: "skill-coach-bar" },
-        h("div", { class: "eyebrow", text: "Coach private notes" }),
+        h("div", { class: "eyebrow", text: "Private notes" }),
         h(
           "form",
           {
@@ -201,7 +201,7 @@ export function skillsPage(act) {
             type: "search",
             placeholder: "Search player by name or email",
             value: state.coachQuery,
-            "aria-label": "Search player for coach notes",
+            "aria-label": "Search for a player to write notes about",
             oninput: (e) => {
               state.coachQuery = e.target.value;
             },

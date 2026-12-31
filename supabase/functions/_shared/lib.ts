@@ -30,7 +30,7 @@ export const stripe = new Stripe(stripeProblem ? "sk_test_not_configured" : stri
 export function stripeNotReady(): Response | null {
   if (!stripeProblem) return null;
   console.error(`Stripe is not ready: ${stripeProblem}`);
-  return fail("Online payment is not set up yet. Ask a coach.", 503);
+  return fail("Online payment is not set up yet. Contact the board.", 503);
 }
 
 // Service-role client: bypasses row-level security. Never expose this key to the browser.

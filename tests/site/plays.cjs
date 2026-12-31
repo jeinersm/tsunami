@@ -116,7 +116,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     await t.p.getByRole("link", { name: /Test wheel\s*2 steps/ }).isVisible() &&
       !await t.p.locator("#coach-plays").count(),
-    "plays: a player sees the list and no coach tools",
+    "plays: a player sees the list and no Club tools",
   );
   await done(t);
 
@@ -133,7 +133,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     fx.tables.profiles[0].role = role;
     return fx;
   };
-  for (const [role, tools] of [["admin", /Coach tools/], ["coach", /Roster and attendance/]]) {
+  for (const [role, tools] of [["admin", /Club tools/], ["coach", /Roster and attendance/]]) {
     t = await page(browser, base, staff(role, { plays, plans: { "p-open": ["play-wheel"] } }), "#practices");
     await t.p.locator("#p-p-open").getByRole("button", { name: tools }).click();
     await t.p.getByRole("button", { name: "Plan", exact: true }).click();
@@ -209,7 +209,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await sk.waitFor();
   ok(
     /Steady eggbeater/.test(await sk.innerText()) &&
-      /Coach note \(private\): Keep knees wide on pivots\./.test(await sk.innerText()) &&
+      /Private note: Keep knees wide on pivots\./.test(await sk.innerText()) &&
       await sk.getByRole("button", { name: "Intermediate", exact: true }).isVisible() &&
       await sk.getByRole("button", { name: "Competitive", exact: true }).isVisible(),
     "skills: shows Recreational Fundamentals, private coach note, Intermediate, and Competitive tiers",
@@ -245,13 +245,13 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   const csk = t.p.locator("#skills-page");
   await csk.waitFor();
-  await csk.getByLabel("Search player for coach notes").fill("Pat");
+  await csk.getByLabel("Search for a player to write notes about").fill("Pat");
   await csk.getByRole("button", { name: "Find player" }).click();
   await csk.getByRole("button", { name: "Pat One" }).click();
   await csk.getByText("Reviewing Pat One").waitFor();
-  await csk.getByLabel("Coach note for Steady eggbeater").fill("Higher hips on pivot.");
+  await csk.getByLabel("Private note for Steady eggbeater").fill("Higher hips on pivot.");
   await csk.getByRole("button", { name: "Save note" }).click();
-  await t.p.getByText("Private coach note saved.").waitFor();
+  await t.p.getByText("Private note saved.").waitFor();
   ok(
     t.calls.some((c) => c.name === "coach_set_skill_note" && c.values.p_player === "u-pat"),
     "skills: coach searches a player and saves a private skill note",

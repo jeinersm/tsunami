@@ -95,7 +95,7 @@ number in the log.
   where the hips, chest, hands and feet are, and the code works out the knees and elbows.
 - `site/home-focus.js` says which exercises go with each skill on the checklist, for the two that match the month's focus.
   Claude chose them, so a coach should read the list. `tests/site/coach-reads.cjs` fails if a new skill isn't in it.
-- Changing an exercise, a class or the weeks takes away "Read by a Tsunami coach" until a coach reads it again.
+- Changing an exercise, a class or the weeks takes away "Checked by Tsunami" until someone checks it again.
 - `tests/site/home-training.cjs` fails if an exercise has no drawing, isn't used, or needs a clock it doesn't have.
 - The log, badges and jokes are in `site/home-log.js`. It is saved in the browser under `tsunami.home_program`.
   Signing out puts it away under that person's id, because it has no other copy, and signing in again brings it back.

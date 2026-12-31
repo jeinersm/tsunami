@@ -1,4 +1,4 @@
-// Coach tools, Setup: rules, tiers, agreements, memberships, pools and coaches.
+// Club tools, Setup: rules, tiers, agreements, memberships, pools and coaches.
 // Called by smoke.cjs.
 const { done, ok, openCoach, openSetup, page } = require("../harness.cjs");
 const { OTHER, USAW } = require("../fixtures.cjs");
@@ -50,7 +50,7 @@ async function testSetup({ browser, base }) {
   for (
     const [section, names] of Object.entries({
       "Players": ["Agreements"],
-      "Pools and staff": ["Pools", "Coaches"],
+      "Pools and staff": ["Pools", "Who has access"],
       "Memberships": ["Memberships"],
     })
   ) {
@@ -114,7 +114,7 @@ async function testSetup({ browser, base }) {
     /not for sale/.test(compText) &&
       !/null/.test(await plansBox.innerText()) &&
       !(await compRow.getByRole("button", { name: "Edit" }).count()),
-    'setup lists Complimentary as given by a coach, with no Edit and no "null practices": ' +
+    'setup lists Complimentary as given by an admin, with no Edit and no "null practices": ' +
       compText.replace(/\s+/g, " "),
   );
   // Annual is one payment for a number of days, so that is what its form asks for.
@@ -304,7 +304,7 @@ async function testSetup({ browser, base }) {
   // Staff added by email before they have an account: waits until they sign up and confirm that email.
   await openSetup(t.p, "Pools and staff");
   const coachesBox = t.p.locator("section").filter({
-    has: t.p.getByRole("heading", { name: "Coaches", exact: true }),
+    has: t.p.getByRole("heading", { name: "Who has access", exact: true }),
   });
   await coachesBox.getByRole("button", { name: "Add staff by email" })
     .click();
@@ -327,7 +327,7 @@ async function testSetup({ browser, base }) {
     exact: true,
   }).click();
   await t.p.getByText(
-    "Added. new.admin@example.com becomes an admin after signing up and confirming that email.",
+    "Added. new.admin@example.com gets admin access after signing up and confirming that email.",
   )
     .waitFor();
   const inv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_invite_staff");

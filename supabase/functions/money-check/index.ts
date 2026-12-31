@@ -1,7 +1,7 @@
 // POST /functions/v1/money-check   body: {days?}   (a coach, or the nightly job with its token)
 // Compares recent Stripe charges with the payments the app recorded; see _shared/money_check.ts. The nightly job
 // (public.request_money_check, scheduled by 014_money_check.sql) sends x-money-check-token, which must match the
-// MONEY_CHECK_TOKEN secret. Coaches call it from Coach tools > Reports with their normal sign-in.
+// MONEY_CHECK_TOKEN secret. Coaches call it from Club tools > Reports with their normal sign-in.
 import {
   callerFromRequest,
   fail,

@@ -128,8 +128,8 @@ select pg_temp.as_user(:'SC_ADMIN', 'aal1');
 select pg_temp.fails('...and admins need two-step sign-in',
   'select public.coach_invite_staff(''new.admin@example.com'', ''admin'')', 'Admins only');
 select pg_temp.as_user(:'SC_ADMIN');
-select pg_temp.fails('...the level is admin or coach',
-  'select public.coach_invite_staff(''someone@example.com'', ''player'')', 'Choose admin or coach');
+select pg_temp.fails('...the level is admin or PDC',
+  'select public.coach_invite_staff(''someone@example.com'', ''player'')', 'Choose admin or PDC');
 select pg_temp.fails('...and it needs an email address',
   'select public.coach_invite_staff(''not an email'', ''coach'')', 'Enter an email address');
 select public.coach_invite_staff('  New.Admin@Example.com ', 'admin') as si_a,
@@ -178,7 +178,7 @@ select pg_temp.chk('...and the activity log names the admin who added the email 
   exists (select 1 from public.activity_log where action = 'role' and subject_user = :'SI_NEW' and actor = :'SC_ADMIN'
     and summary like 'Made % an admin')
   and exists (select 1 from public.activity_log where action = 'role' and subject_user = :'SI_COACH'
-    and actor = :'SC_ADMIN' and summary like 'Made % a coach%'));
+    and actor = :'SC_ADMIN' and summary like 'Made % a PDC member%'));
 insert into public.staff_invites (email, role, invited_by) values ('already.up@example.com', 'coach', :'SC_ADMIN');
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values (:'SI_UP', 'already.up@example.com',
   '{"full_name":"Uma Up"}', null);

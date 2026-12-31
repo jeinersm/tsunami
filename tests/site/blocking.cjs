@@ -23,7 +23,7 @@ async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
     t.p.evaluate((n) => (window.__FIXTURES.log || []).filter(([k]) => k === n).map(([, a]) => a), name);
 
   let t = await open(ALEX, { spotsHeld, tournamentRosters: { "t-1": [{ user_id: OTHER, answer: "in" }] } });
-  await t.p.getByLabel("Reason, for coaches (optional)").fill("Missed payments");
+  await t.p.getByLabel("Reason, for other admins (optional)").fill("Missed payments");
   await t.p.getByLabel("Last day blocked (optional)").fill("2099-01-20");
   await t.p.getByRole("button", { name: "Block signups…" }).click();
   await t.p.getByText("They hold 3 spots").waitFor();

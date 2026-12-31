@@ -35,16 +35,16 @@ export async function readMarks(act) {
         data.reads[item] = value;
         draw();
         el.querySelector("button")?.focus({ preventScroll: true });
-      }, value ? "Players now see that a coach has read this." : "Mark taken away.");
+      }, value ? "Players now see that Tsunami has checked this." : "Mark taken away.");
     function draw() {
       fill(
         el,
-        read() ? h("span", { text: "✓ Read by a Tsunami coach" }) : null,
+        read() ? h("span", { text: "✓ Checked by Tsunami" }) : null,
         data.can_mark && button
           ? h("button", {
             class: "btn sm",
-            text: read() ? "Undo" : "Mark as read by a coach",
-            "aria-label": (read() ? "Undo read by a coach: " : "Mark as read by a coach: ") + title,
+            text: read() ? "Undo" : "Mark as checked",
+            "aria-label": (read() ? "Undo checked: " : "Mark as checked: ") + title,
             onclick: () => set(read() ? null : now),
           })
           : null,

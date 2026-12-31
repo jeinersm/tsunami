@@ -198,7 +198,7 @@ const imports = {
     "view-helpers.js",
   ],
 };
-// Coach tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
+// Club tools' code loads only when it is needed (staff-view.js, loadCoach, loadReports, loadSetup and loadUsawp; the CSV reader when TeamUp
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "account.js": ["team-chat.js"],

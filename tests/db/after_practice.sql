@@ -55,7 +55,7 @@ select pg_temp.chk('after practice: a second player can suggest another place, a
 select pg_temp.fails('after practice: another player cannot change a place',
   $$select pg_temp.ap_post('Elsewhere', pg_temp.ap_id('Lookout'))$$, 'someone else suggested');
 select pg_temp.fails('after practice: or remove it',
-  $$select public.remove_after_practice(pg_temp.ap_id('Lookout'))$$, 'Only a coach');
+  $$select public.remove_after_practice(pg_temp.ap_id('Lookout'))$$, 'Only whoever suggested it');
 select pg_temp.as_user(:'AP_A');
 select public.join_after_practice(pg_temp.ap_id('Beaux'), true);
 select pg_temp.chk('after practice: tapping another place moves the player there',

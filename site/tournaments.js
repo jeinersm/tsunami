@@ -467,7 +467,7 @@ function myPayment(tournament, act) {
     due: () => "Pay " + amount + " by " + calendarDate(payBy) + " to keep your spot.",
     late: () => "Your payment was due " + calendarDate(payBy) + ". Pay " + amount + " now to keep your spot.",
     paid: () => "You paid " + amount + ".",
-    paid_outside: () => "A coach marked you as paid.",
+    paid_outside: () => "You're marked as paid.",
     dropped: () => "You'll get your " + amount + " back if another player takes your spot.",
     refund: () => "Your " + amount + " refund is on its way.",
     refunded: () => "We refunded your " + amount + ".",
@@ -502,7 +502,7 @@ function myPayment(tournament, act) {
 
 // What happens to the money when a player gives up a spot they paid for.
 function moneyBack(tournament) {
-  if (tournament.my_payment === "paid_outside") return "Talk to a coach about your payment. ";
+  if (tournament.my_payment === "paid_outside") return "Contact the board about your payment. ";
   if (tournament.my_payment !== "paid") return "";
   const amount = money(tournament.my_payment_cents);
   return !tournament.team_fee_cents && !tournament.refund_until || tournament.refund_until >= pacificDate(S.now)

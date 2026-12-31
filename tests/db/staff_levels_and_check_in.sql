@@ -30,7 +30,7 @@ select pg_temp.chk('024: an admin can make someone a coach',
   (select role = 'coach' from public.profiles where id = :'L_CO'));
 select pg_temp.chk('...and the activity log says which level',
   exists (select 1 from public.activity_log where action = 'role' and subject_user = :'L_CO'
-    and summary like '%a coach (attendance only)%'));
+    and summary like '%a PDC member (attendance only)%'));
 select pg_temp.chk('...an admin is staff and gets the roster too',
   public.is_admin() and public.is_staff() and public.is_coach()
     and (select count(*) = 1 from public.staff_roster(array[:'L_PR'::uuid])));

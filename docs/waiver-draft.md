@@ -18,7 +18,7 @@ join USA Water Polo. This waiver covers the club itself.
 
 ## How it goes into the app
 
-No code change is needed. In **Coach tools > Setup > Agreements**, publish a new version of the **USA Water Polo**
+No code change is needed. In **Club tools > Setup > Agreements**, publish a new version of the **USA Water Polo**
 agreement:
 
 - **Title:** USA Water Polo membership and SF Tsunami release

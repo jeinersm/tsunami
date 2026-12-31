@@ -391,7 +391,7 @@ export function createPracticeScheduling({ act, ask, isAdmin, modal, onSaved, ti
       h(
         "label",
         { class: "f" },
-        "Coach note",
+        "Practice note",
         h("textarea", {
           id: "p_note",
           oninput: (e) => {

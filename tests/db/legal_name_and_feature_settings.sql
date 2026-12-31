@@ -86,7 +86,7 @@ select pg_temp.fails('features: ...null included', 'select public.coach_set_feat
 select pg_temp.fails('features: a list is refused', 'select public.coach_set_features(''["tiers"]'')',
   'Choose a feature');
 select pg_temp.fails('features: an admin cannot write the column directly',
-  'update public.settings set features = ''{"tiers": true}'' where id = 1', 'Use Features in Coach tools');
+  'update public.settings set features = ''{"tiers": true}'' where id = 1', 'Use Features in Club tools');
 set role authenticated;
 update public.settings set drop_in_cents = drop_in_cents where id = 1;
 reset role;
@@ -127,7 +127,7 @@ select public.coach_set_features('{"tiers": true}');
 select pg_temp.chk('features: turning on what is already on is not logged again',
   (select count(*) = 1 from public.activity_log where action = 'feature' and actor = :'FS_ADMIN'::uuid));
 select pg_temp.fails('features: the guard is back after a change',
-  'update public.settings set features = ''{}'' where id = 1', 'Use Features in Coach tools');
+  'update public.settings set features = ''{}'' where id = 1', 'Use Features in Club tools');
 select public.coach_set_tier(:'FS_PLAYER', :'fs_tier', null, '');
 set role authenticated;
 insert into public.tiers (name) values ('While on');
