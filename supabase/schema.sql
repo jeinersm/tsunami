@@ -4582,6 +4582,40 @@ end;
 $$;
 
 --
+-- Name: coach_other_plans(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_other_plans(p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not public.feature_enabled('practice_plans') then return '[]'::jsonb; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title, 'name', x.name, 'kind', x.kind,
+      'starts_at', x.starts_at, 'sets', to_jsonb(x.sets), 'skills', to_jsonb(x.skills), 'note', x.note,
+      'minutes', x.minutes || (select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+        from jsonb_each(x.took) e where e.value <> '0'),
+      'timed', x.took <> '{}',
+      'skipped', (select coalesce(jsonb_agg(e.key order by e.key), '[]'::jsonb)
+        from jsonb_each(x.took) e where e.value = '0'),
+      'plays', x.plays) order by x.starts_at desc, x.id), '[]'::jsonb)
+    from (
+      select pr.id, pr.title, pr.name, pr.kind, pr.starts_at, coalesce(pl.sets, '{}') as sets,
+        coalesce(pl.skills, '{}') as skills, coalesce(pl.note, '') as note,
+        coalesce(pl.minutes, '{}'::jsonb) as minutes, coalesce(pl.took, '{}'::jsonb) as took,
+        coalesce(a.plays, '[]'::jsonb) as plays
+      from public.practices pr
+      left join public.practice_plans pl on pl.practice_id = pr.id
+      left join lateral (select jsonb_agg(pp.play_id order by pp.sort) as plays
+        from public.practice_plays pp join public.plays p on p.id = pp.play_id and p.removed_at is null
+        where pp.practice_id = pr.id) a on true
+      where pr.id is distinct from p_practice and (pl.practice_id is not null or a.plays is not null)
+      order by pr.starts_at desc, pr.id limit 30) x);
+end;
+$$;
+
+--
 -- Name: coach_owed(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4673,6 +4707,28 @@ begin
                    from public.membership_pauses z
                    where z.removed_at is null and (p_user is null or z.user_id = p_user)
                      and z.ends_on >= (now() at time zone 'America/Los_Angeles')::date - 60), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: coach_plan_times(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_plan_times(p_practice uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not public.feature_enabled('practice_plans') then return null; end if;
+  return (select jsonb_build_object('sets', to_jsonb(coalesce(pl.sets, '{}')),
+      'plays', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title) order by pp.sort),
+          '[]'::jsonb)
+        from public.practice_plays pp join public.plays p on p.id = pp.play_id and p.removed_at is null
+        where pp.practice_id = pr.id),
+      'minutes', coalesce(pl.minutes, '{}'::jsonb), 'took', coalesce(pl.took, '{}'::jsonb))
+    from public.practices pr left join public.practice_plans pl on pl.practice_id = pr.id
+    where pr.id = p_practice);
 end;
 $$;
 
@@ -5882,7 +5938,8 @@ begin
   if jsonb_typeof(p_plan) is distinct from 'object' or exists (
     select 1 from jsonb_each(p_plan) e
     where jsonb_typeof(e.value) is distinct from
-      case when e.key = 'note' then 'string' when e.key in ('plays', 'sets', 'skills') then 'array' end) then
+      case when e.key = 'note' then 'string' when e.key = 'minutes' then 'object'
+        when e.key in ('plays', 'sets', 'skills') then 'array' end) then
     raise exception 'Couldn''t read that plan. Reload and try again.';
   end if;
   perform 1 from public.practices where id = p_practice for update;
@@ -5922,15 +5979,29 @@ begin
       raise exception 'Skill not found.';
     end if;
   end if;
+  -- How long each set, drill or play gets. Whatever left the plan loses its time.
+  if p_plan ? 'minutes' then
+    if exists (select 1 from jsonb_each(p_plan -> 'minutes') e
+      where jsonb_typeof(e.value) <> 'number' or e.value::text !~ '^[0-9]{1,3}$' or e.value::text::int not between 1
+        and 180) then
+      raise exception 'Each part can take 1 to 180 minutes.';
+    end if;
+    cur.minutes := p_plan -> 'minutes';
+  end if;
+  select coalesce(jsonb_object_agg(e.key, e.value), '{}') into cur.minutes
+  from jsonb_each(coalesce(cur.minutes, '{}')) e
+  where e.key = any (cur.sets)
+    or exists (select 1 from public.practice_plays pp where pp.practice_id = p_practice and pp.play_id::text = e.key);
   cur.note := btrim(coalesce(p_plan ->> 'note', cur.note, ''));
   if length(cur.note) > 500 then raise exception 'Keep the note to 500 characters.'; end if;
-  if cur.sets = '{}' and cur.skills = '{}' and cur.note = '' then
+  if cur.sets = '{}' and cur.skills = '{}' and cur.note = '' and cur.minutes = '{}' then
     delete from public.practice_plans where practice_id = p_practice;
   else
-    insert into public.practice_plans (practice_id, sets, skills, note)
-      values (p_practice, cur.sets, cur.skills, cur.note)
+    insert into public.practice_plans (practice_id, sets, skills, note, minutes)
+      values (p_practice, cur.sets, cur.skills, cur.note, cur.minutes)
       on conflict (practice_id) do update
-        set sets = excluded.sets, skills = excluded.skills, note = excluded.note, updated_at = now();
+        set sets = excluded.sets, skills = excluded.skills, note = excluded.note,
+          minutes = excluded.minutes, updated_at = now();
   end if;
 
   select concat_ws(', ',
@@ -5940,9 +6011,51 @@ begin
       else cardinality(cur.sets) || ' sets and drills' end,
     (select 'focus on ' || string_agg(sk.title, ', ' order by array_position(cur.skills, sk.id))
        from public.skills sk where sk.id = any (cur.skills)),
-    case when cur.note <> '' then 'a note' end) into summary;
+    case when cur.note <> '' then 'a note' end,
+    case when cur.minutes <> '{}' then (select sum(e.value::int) from jsonb_each_text(cur.minutes) e)
+      || ' minutes planned' end) into summary;
   perform public.log_action(auth.uid(), 'plan', null, p_practice,
     case when summary = '' then 'Cleared the plan' else 'Set the plan: ' || summary end);
+end;
+$_$;
+
+--
+-- Name: coach_save_plan_times(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare pr public.practices; kept jsonb; skipped integer;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if not public.feature_enabled('practice_plans') then
+    raise exception 'Practice plans are off. An admin can turn them on in Coach tools, Setup, Features.';
+  end if;
+  if jsonb_typeof(p_took) is distinct from 'object' then
+    raise exception 'Couldn''t read those times. Reload and try again.';
+  end if;
+  if exists (select 1 from jsonb_each(p_took) e where jsonb_typeof(e.value) <> 'number'
+      or e.value::text !~ '^[0-9]{1,3}$' or e.value::text::int > 180) then
+    raise exception 'Each part can take up to 180 minutes.';
+  end if;
+  select * into pr from public.practices where id = p_practice for update;
+  if not found then raise exception 'Practice not found.'; end if;
+  if pr.cancelled then raise exception 'This practice was canceled.'; end if;
+  if pr.starts_at > now() then raise exception 'You can mark the times once practice starts.'; end if;
+
+  -- Only what is in the plan.
+  select coalesce(jsonb_object_agg(e.key, e.value), '{}'), count(*) filter (where e.value = '0') into kept, skipped
+  from jsonb_each(p_took) e
+  where exists (select 1 from public.practice_plans pl where pl.practice_id = p_practice and e.key = any (pl.sets))
+    or exists (select 1 from public.practice_plays pp where pp.practice_id = p_practice and pp.play_id::text = e.key);
+  if kept = '{}' then raise exception 'Mark at least one part of the plan.'; end if;
+  insert into public.practice_plans (practice_id, took) values (p_practice, kept)
+    on conflict (practice_id) do update set took = excluded.took, updated_at = now();
+  perform public.log_action(auth.uid(), 'plan', null, p_practice, 'Marked how long the plan took: '
+    || (select sum(e.value::int) from jsonb_each_text(kept) e) || ' minutes'
+    || case when skipped > 0 then ', ' || skipped || ' skipped' else '' end);
 end;
 $_$;
 
@@ -5993,6 +6106,55 @@ begin
       else 'Added the play ' || name
     end);
   return saved;
+end;
+$$;
+
+--
+-- Name: coach_save_season_month(date, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_save_season_month(p_month date, p_plan jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare first date := date_trunc('month', p_month)::date; words text; wanted text[]; private text;
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if first is null or first not between date '2020-01-01' and date '2100-12-01' then
+    raise exception 'Pick a month.';
+  end if;
+  if jsonb_typeof(p_plan) is distinct from 'object' or jsonb_typeof(p_plan -> 'focus') is distinct from 'string'
+    or jsonb_typeof(p_plan -> 'note') is distinct from 'string'
+    or jsonb_typeof(p_plan -> 'skills') is distinct from 'array' then
+    raise exception 'Couldn''t read that plan. Reload and try again.';
+  end if;
+  words := btrim(p_plan ->> 'focus');
+  private := btrim(p_plan ->> 'note');
+  if char_length(words) > 200 then raise exception 'Keep the focus to 200 characters.'; end if;
+  if char_length(private) > 500 then raise exception 'Keep the note to 500 characters.'; end if;
+  select coalesce(array_agg(x order by n), '{}') into wanted
+  from (select x, min(n) as n from jsonb_array_elements_text(p_plan -> 'skills') with ordinality as l(x, n)
+        group by x) l;
+  if cardinality(wanted) > 6 then raise exception 'Choose up to 6 skills for a month.'; end if;
+  if exists (select 1 from unnest(wanted) x where not exists (select 1 from public.skills where id = x)) then
+    raise exception 'Skill not found.';
+  end if;
+
+  if words = '' then
+    delete from public.monthly_focus where month = first;
+  else
+    insert into public.monthly_focus (month, focus) values (first, words)
+      on conflict (month) do update set focus = excluded.focus;
+  end if;
+  if wanted = '{}' and private = '' then
+    delete from public.season_months where month = first;
+  else
+    insert into public.season_months (month, skills, note) values (first, wanted, private)
+      on conflict (month) do update set skills = excluded.skills, note = excluded.note, updated_at = now();
+  end if;
+  perform public.log_action(auth.uid(), 'monthly_focus', null, null,
+    case when words = '' and wanted = '{}' and private = '' then 'Cleared the season plan for '
+      else 'Changed the season plan for ' end || to_char(first, 'FMMonth YYYY'));
 end;
 $$;
 
@@ -6274,6 +6436,60 @@ begin
   perform public.log_action(auth.uid(), 'voting_list', null, null,
     'Saved the voting list for ' || meeting_name || ' (' || (v ->> 'voters') || ' can vote)');
   return saved;
+end;
+$$;
+
+--
+-- Name: coach_season_plan(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_season_plan(p_year integer) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  if p_year is null or p_year not between 2020 and 2100 then raise exception 'Pick a year.'; end if;
+  return (
+    with months as (
+      select make_date(p_year, n, 1) as month from generate_series(1, 12) n
+    ), held as (
+      select date_trunc('month', pr.starts_at at time zone 'America/Los_Angeles')::date as month,
+        coalesce(pl.skills, '{}') as skills,
+        pl.practice_id is not null or exists (select 1 from public.practice_plays pp
+          join public.plays p on p.id = pp.play_id and p.removed_at is null where pp.practice_id = pr.id) as planned
+      from public.practices pr left join public.practice_plans pl on pl.practice_id = pr.id
+      where pr.kind = 'practice' and not pr.cancelled
+        and pr.starts_at >= make_date(p_year, 1, 1)::timestamp at time zone 'America/Los_Angeles'
+        and pr.starts_at < make_date(p_year + 1, 1, 1)::timestamp at time zone 'America/Los_Angeles'
+    ), dates as (
+      select t.name as title, t.starts_on, t.ends_on, true as tournament from public.tournaments t
+      union all
+      select case when pr.name <> '' then pr.name else pr.title end,
+        (pr.starts_at at time zone 'America/Los_Angeles')::date,
+        (pr.starts_at at time zone 'America/Los_Angeles')::date,
+        false
+      from public.practices pr where pr.kind in ('event', 'bootcamp') and not pr.cancelled
+      union all
+      select e.title, (e.starts_at at time zone 'America/Los_Angeles')::date,
+        greatest((e.starts_at at time zone 'America/Los_Angeles')::date,
+          ((e.ends_at - interval '6 hours') at time zone 'America/Los_Angeles')::date), false
+      from public.club_events e
+      where e.cancelled_at is null and e.kind <> 'meeting' and public.feature_enabled('club_events')
+    )
+    select jsonb_agg(jsonb_build_object('month', m.month, 'focus', coalesce(f.focus, ''),
+        'skills', to_jsonb(coalesce(s.skills, '{}')), 'note', coalesce(s.note, ''),
+        'practices', (select count(*) from held h where h.month = m.month),
+        'planned', (select count(*) from held h where h.month = m.month and h.planned),
+        'covered', (select coalesce(jsonb_object_agg(c.skill, c.times), '{}'::jsonb)
+          from (select x as skill, count(*) as times from held h cross join unnest(h.skills) x
+                where h.month = m.month group by x) c),
+        'dates', (select coalesce(jsonb_agg(jsonb_build_object('title', d.title, 'starts_on', d.starts_on,
+            'ends_on', d.ends_on, 'tournament', d.tournament) order by d.starts_on, d.title), '[]'::jsonb)
+          from dates d where date_trunc('month', d.starts_on)::date = m.month)) order by m.month)
+    from months m
+    left join public.monthly_focus f on f.month = m.month
+    left join public.season_months s on s.month = m.month);
 end;
 $$;
 
@@ -7014,6 +7230,32 @@ $$;
 --
 
 COMMENT ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) IS 'Coach-only: a cap number for each player with a spot, and which of their choices it was. Saves nothing.';
+
+--
+-- Name: coach_team_skills(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_team_skills() RETURNS TABLE(skill_id text, not_yet integer, working integer, rated integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  if not public.is_staff() then raise exception 'Coaches only.'; end if;
+  return query
+  with came as (
+    select distinct substr(who, 3)::uuid as person
+    from public.attendance_sessions(now() - interval '90 days') s cross join lateral unnest(s.people) who
+    where s.kind <> 'event' and who like 'u:%'
+  )
+  select st.skill_id, (count(*) filter (where st.status = 'not_yet'))::int,
+    (count(*) filter (where st.status = 'working'))::int, count(*)::int
+  from came
+  join public.profiles p on p.id = came.person and p.closed_at is null
+  join public.player_skill_status st on st.user_id = p.id
+  group by st.skill_id having count(*) >= 5;
+end;
+$$;
 
 --
 -- Name: coach_teamup_duplicates(); Type: FUNCTION; Schema: public; Owner: -
@@ -11147,6 +11389,8 @@ begin
   allowed := public.can_see_plays();
   select coalesce(jsonb_object_agg(pl.practice_id, jsonb_build_object(
       'sets', to_jsonb(pl.sets), 'note', pl.note,
+      'minutes', (select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) from jsonb_each(pl.minutes) e
+          where allowed or e.key = any (pl.sets)),
       'skills', (select coalesce(jsonb_agg(jsonb_build_object('id', sk.id, 'title', sk.title, 'summary', sk.summary,
             'status', st.status) order by array_position(pl.skills, sk.id)), '[]'::jsonb)
           from public.skills sk
@@ -11160,7 +11404,9 @@ begin
     '{}'::jsonb) into sessions
   from public.practice_plans pl
   join public.practices pr on pr.id = pl.practice_id and pr.ends_at > now() - interval '1 day' and not pr.cancelled
-  where on_;
+  where on_ and (pl.sets <> '{}' or pl.skills <> '{}' or pl.note <> ''
+    or allowed and exists (select 1 from public.practice_plays pp
+      join public.plays p on p.id = pp.play_id and p.removed_at is null where pp.practice_id = pr.id));
   if not allowed then
     return jsonb_build_object('allowed', false, 'plays', '[]'::jsonb, 'plans', '{}'::jsonb, 'sessions', sessions);
   end if;
@@ -20133,9 +20379,13 @@ CREATE TABLE public.practice_plans (
     skills text[] DEFAULT '{}'::text[] NOT NULL,
     note text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    minutes jsonb DEFAULT '{}'::jsonb NOT NULL,
+    took jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT practice_plans_minutes_check CHECK ((jsonb_typeof(minutes) = 'object'::text)),
     CONSTRAINT practice_plans_note_check CHECK ((length(note) <= 500)),
     CONSTRAINT practice_plans_sets_check CHECK ((cardinality(sets) <= 8)),
-    CONSTRAINT practice_plans_skills_check CHECK ((cardinality(skills) <= 3))
+    CONSTRAINT practice_plans_skills_check CHECK ((cardinality(skills) <= 3)),
+    CONSTRAINT practice_plans_took_check CHECK ((jsonb_typeof(took) = 'object'::text))
 );
 
 --
@@ -20143,6 +20393,18 @@ CREATE TABLE public.practice_plans (
 --
 
 COMMENT ON TABLE public.practice_plans IS 'What a coach planned for a practice besides its plays: swim sets and drills, skills in focus and a note. Read through my_plays, written through coach_save_plan.';
+
+--
+-- Name: COLUMN practice_plans.minutes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practice_plans.minutes IS 'Minutes for each part of the plan, by set or drill id or play id. A part with no time isn''t in it.';
+
+--
+-- Name: COLUMN practice_plans.took; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.practice_plans.took IS 'Minutes each part really took, by set or drill id or play id. 0 means it was skipped. Empty until a coach marks it.';
 
 --
 -- Name: practice_plays; Type: TABLE; Schema: public; Owner: -
@@ -20727,6 +20989,26 @@ CREATE TABLE public.rejected_pack_checkouts (
     refund_id text,
     refund_state text
 );
+
+--
+-- Name: season_months; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.season_months (
+    month date NOT NULL,
+    skills text[] DEFAULT '{}'::text[] NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT season_months_month_check CHECK ((EXTRACT(day FROM month) = (1)::numeric)),
+    CONSTRAINT season_months_note_check CHECK ((char_length(note) <= 500)),
+    CONSTRAINT season_months_skills_check CHECK ((cardinality(skills) <= 6))
+);
+
+--
+-- Name: TABLE season_months; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.season_months IS 'What coaches plan for a month: skills to cover and a note for each other. Read and written only through coach_season_plan and coach_save_season_month.';
 
 --
 -- Name: signup_checkout_attempts; Type: TABLE; Schema: public; Owner: -
@@ -21946,6 +22228,13 @@ ALTER TABLE ONLY public.rejected_pack_checkouts
 
 ALTER TABLE ONLY public.rejected_pack_checkouts
     ADD CONSTRAINT rejected_pack_checkouts_session_id_key UNIQUE (session_id);
+
+--
+-- Name: season_months season_months_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.season_months
+    ADD CONSTRAINT season_months_pkey PRIMARY KEY (month);
 
 --
 -- Name: settings settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -25292,6 +25581,12 @@ ALTER TABLE public.refund_failures ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rejected_pack_checkouts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: season_months; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.season_months ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: settings; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -26815,6 +27110,14 @@ GRANT ALL ON FUNCTION public.coach_off_stripe(p_from date, p_to date) TO service
 GRANT ALL ON FUNCTION public.coach_off_stripe(p_from date, p_to date) TO authenticated;
 
 --
+-- Name: FUNCTION coach_other_plans(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_other_plans(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_other_plans(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_other_plans(p_practice uuid) TO authenticated;
+
+--
 -- Name: FUNCTION coach_owed(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -26845,6 +27148,14 @@ GRANT ALL ON FUNCTION public.coach_pack_refund_quote(p_credit uuid, p_payment uu
 REVOKE ALL ON FUNCTION public.coach_pauses(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_plan_times(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_plan_times(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_plan_times(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.coach_plan_times(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION coach_player_skills(p_player uuid); Type: ACL; Schema: public; Owner: -
@@ -27098,12 +27409,28 @@ GRANT ALL ON FUNCTION public.coach_save_plan(p_practice uuid, p_plan jsonb) TO s
 GRANT ALL ON FUNCTION public.coach_save_plan(p_practice uuid, p_plan jsonb) TO authenticated;
 
 --
+-- Name: FUNCTION coach_save_plan_times(p_practice uuid, p_took jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_plan_times(p_practice uuid, p_took jsonb) TO authenticated;
+
+--
 -- Name: FUNCTION coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_id uuid, p_allow_replace boolean) TO authenticated;
+
+--
+-- Name: FUNCTION coach_save_season_month(p_month date, p_plan jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_save_season_month(p_month date, p_plan jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_save_season_month(p_month date, p_plan jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.coach_save_season_month(p_month date, p_plan jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION coach_save_tournament(p_name text, p_starts_on date, p_ends_on date, p_id uuid, p_pool_name text, p_price_cents integer, p_response_due_on date, p_payment_due_on date, p_is_big boolean, p_field_cap integer, p_goalie_cap integer, p_team_count integer, p_refund_until date, p_individual_entry boolean, p_team_fee_cents integer); Type: ACL; Schema: public; Owner: -
@@ -27144,6 +27471,14 @@ GRANT ALL ON FUNCTION public.coach_save_video_clip(p_kind text, p_target text, p
 REVOKE ALL ON FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text) TO service_role;
 GRANT ALL ON FUNCTION public.coach_save_voting_list(p_meeting text, p_held_on date, p_note text) TO authenticated;
+
+--
+-- Name: FUNCTION coach_season_plan(p_year integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_season_plan(p_year integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_season_plan(p_year integer) TO service_role;
+GRANT ALL ON FUNCTION public.coach_season_plan(p_year integer) TO authenticated;
 
 --
 -- Name: FUNCTION coach_set_blocked(p_user uuid, p_blocked boolean, p_note text, p_until date); Type: ACL; Schema: public; Owner: -
@@ -27328,6 +27663,14 @@ GRANT ALL ON FUNCTION public.coach_staff_invites() TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_suggest_tournament_caps(p_tournament uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_team_skills(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_team_skills() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_team_skills() TO service_role;
+GRANT ALL ON FUNCTION public.coach_team_skills() TO authenticated;
 
 --
 -- Name: FUNCTION coach_teamup_duplicates(); Type: ACL; Schema: public; Owner: -
@@ -31126,6 +31469,12 @@ GRANT ALL ON TABLE public.refund_failures TO service_role;
 --
 
 GRANT ALL ON TABLE public.rejected_pack_checkouts TO service_role;
+
+--
+-- Name: TABLE season_months; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.season_months TO service_role;
 
 --
 -- Name: TABLE signup_checkout_attempts; Type: ACL; Schema: public; Owner: -

@@ -65,6 +65,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Enter 1 to 60 months. _(lifecycle.js)_
 - Couldn't read that file. Choose a play file, which ends in .json. _(plays.js)_
 - play… before it saved. _(plays.js)_
+- Use whole minutes, from 1 to 180. _(practice-plan.js)_
 - Add a place, a date, and a start before the end. _(practice-scheduling.js)_
 - Couldn't open the cancellation dialog. Try again. _(practice-scheduling.js)_
 - Give the event a name. _(practice-scheduling.js)_
@@ -180,7 +181,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Saved for offline use on this device (auto-clears after practice). _(coach-checkin.js)_
 - check-in… sent. _(coach-checkin.js)_
 - Staff note saved. _(coach-members.js)_
-- Couldn't open the monthly focus. Try again. _(coach-practices.js)_
 - Couldn't load more. Check your connection and try again. _(coach-reports.js)_
 - Couldn't download that. Check your connection and try again. _(coach-reports.js, coach-teamup.js, staff-view.js)_
 - , … needing attention. _(coach-teamup.js)_
@@ -295,7 +295,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - practice… changed. _(coach-cohorts.js)_
 - turned off. _(coach-features.js)_
 - turned on. _(coach-features.js)_
-- Monthly focus saved. _(coach-focus.js)_
 - Blocked. _(coach-members.js)_
 - Canceling their spots… _(coach-members.js)_
 - Complimentary ended. _(coach-members.js)_
@@ -393,6 +392,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Cost saved. _(practice-costs.js)_
 - Plan cleared. _(practice-plan.js)_
 - Plan saved. Players see it on the practice. _(practice-plan.js)_
+- Times saved. They're used when you copy this plan. _(practice-plan.js)_
 - Bootcamp added. _(practice-scheduling.js)_
 - Deleted. _(practice-scheduling.js)_
 - Event added. _(practice-scheduling.js)_
@@ -400,6 +400,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Practice added. _(practice-scheduling.js)_
 - Reopened. Signups stay canceled. _(practice-scheduling.js)_
 - Referee level saved. _(referees.js)_
+- coach_save_season_month… saved. _(season-plan.js)_
 - Check your email for a reset link. _(sign-in-view.js)_
 - Creating your account… _(sign-in-view.js)_
 - Enter the code from your newest reset email. _(sign-in-view.js)_
@@ -515,14 +516,18 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
-- Keep editing _(practice-plan.js)_
-- Leave without saving? _(practice-plan.js)_
+- Keep mine _(practice-plan.js)_
+- Replace this plan? _(practice-plan.js)_
+- The plan you copy replaces the note, focus, sets, plays and minutes here. _(practice-plan.js)_
 - This plan has changes that aren't saved. _(practice-plan.js)_
+- Keep editing _(practice-plan.js, season-plan.js)_
+- Leave without saving? _(practice-plan.js, season-plan.js)_
 - Delete this …? _(practice-scheduling.js)_
 - Nobody has signed up, so it's removed. _(practice-scheduling.js)_
 - Book it _(practices-view.js)_
 - Book …?…, …. …. _(practices-view.js)_
 - Not now _(practices-view.js)_
+- This month has changes that aren't saved. _(season-plan.js)_
 - Charge …'s saved card? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They allowed coach charges, and they get an email receipt from Stripe. _(staff-view.js)_
@@ -605,6 +610,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
 - Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
+- A skill shows here once 5 players have rated themselves on it. _(season-plan.js)_
+- Most players are comfortable with every skill they rated. _(season-plan.js)_
 - Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_

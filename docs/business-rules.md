@@ -107,10 +107,18 @@ Migration from TeamUp
   can't book, be added at the pool, or buy a membership or pack until it's corrected. A membership they already have
   goes on, and an admin decides what to do about it.
 - **Practice plans** (`coach_save_plan`, `my_plays`; the `practice_plans` switch in Setup, Features, on to start with):
-  coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Anyone signed
+  coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Each set, drill or play can have a time, 1 to
+  180 minutes. A coach can start from a starter plan (`STARTERS` in `site/practice-plan.js`) or copy the plan of another
+  practice (`coach_other_plans`, the latest 30). Once a practice has started, a coach can mark how long each part took or
+  that it was skipped (`coach_save_plan_times`). A copy starts with those times. A skipped part stays in the copy with its
+  planned time. Players never see the marked times. Anyone signed
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
   practice started.
+- **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
+  with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
+  see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
+  for a skill at least 5 of them have rated.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.

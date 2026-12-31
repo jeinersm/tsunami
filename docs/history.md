@@ -54,6 +54,9 @@ Dec 22, 2026, without changes to the wording.
 | `20270105014000_season_superlatives.sql` | Season superlatives, behind a switch that starts off: the `superlative_*` tables, `superlatives_feed`, `set_superlatives_running`, `vote_superlative` and the `staff_*_superlatives` functions. |
 | `20270105016000_award_jar.sql` | The award jar, behind a switch that starts off: `award_notes`, `award_jar_feed`, `add_award_note` and `remove_award_note`. `prune_old_records` deletes a year's notes after January 31. |
 | `20270105019000_award_jar_history.sql` | The award jar keeps past years' notes: `prune_old_records` no longer deletes them, and `award_jar_feed` gives them to admins. |
+| `20270105210000_reusable_plans.sql` | Minutes for each part of a practice plan, and `coach_other_plans`, the plans a coach can copy. |
+| `20270105220000_real_practice_times.sql` | How long each part of a practice plan took (`practice_plans.took`), marked with `coach_save_plan_times`. A copied plan starts from those times. |
+| `20270105230000_season_plan.sql` | The season plan: skills and a coaches' note for each month (`season_months`), `coach_season_plan`, `coach_save_season_month`, and `coach_team_skills`, totals from players' skills checklists. |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

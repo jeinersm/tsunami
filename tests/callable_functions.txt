@@ -233,6 +233,12 @@ public.coach_cancel_club_event(uuid) | authenticated | coach,own
 public.coach_log_volunteer(uuid,date,text,uuid) | authenticated | coach,own
 public.coach_off_stripe(date,date) | authenticated | admin
 public.coach_players_without_cohort() | authenticated | admin
+public.coach_other_plans(uuid) | authenticated | coach
+public.coach_plan_times(uuid) | authenticated | coach
+public.coach_save_plan_times(uuid,jsonb) | authenticated | coach,own
+public.coach_season_plan(integer) | authenticated | coach
+public.coach_team_skills() | authenticated | coach
+public.coach_save_season_month(date,jsonb) | authenticated | coach,own
 public.coach_remove_off_stripe(uuid) | authenticated | admin,own
 public.coach_remove_voting_list(uuid) | authenticated | admin,own
 public.coach_save_club_event(uuid,text,text,text,timestamp with time zone,timestamp with time zone,text,text,boolean,jsonb) | authenticated | coach,own

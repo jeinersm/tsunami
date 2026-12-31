@@ -238,7 +238,7 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-5);align-items:end}
 label.f{display:flex;flex-direction:column;gap:var(--sp-2);font-weight:600;font-size:var(--fs-2)}
-label.f input,label.f select,label.f textarea,.row>input,.row>select{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%}
+label.f input,label.f select,label.f textarea,.row>input,.row>select,.plan-line>input{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%}
 input[aria-invalid=true]{border-color:var(--bad)!important}
 .row>input,.row>select{width:auto;max-width:100%}
 label.f textarea{min-height:80px;resize:vertical}
@@ -506,6 +506,19 @@ ul.plain li{margin:var(--sp-2) 0}
 .card>.plan-note{margin:0 var(--sp-6) var(--sp-5)}
 #app>.note{margin:0 0 var(--sp-5)}
 .plan-part{border-top:1px solid var(--line)}
+.plan-line{display:flex;align-items:center;gap:var(--sp-5)}
+.plan-line .check{flex:1;min-width:0}
+.plan-line input[type=number]{flex:none;width:88px}
+.plan-copy{display:flex;align-items:flex-end;gap:var(--sp-4);margin-bottom:var(--sp-5)}
+.plan-copy .f{flex:1;min-width:0;margin:0}
+.season-dates{margin:0;padding-left:var(--sp-6)}
+.season-past{display:flex;flex-direction:column;gap:var(--sp-5);margin-top:var(--sp-5)}
+.season-month .li>div,#team-skills .li>div{min-width:0;overflow-wrap:anywhere}
+#plan-copied:empty{display:none}
+.took-line{padding:var(--sp-5) 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.took-line small{display:block}
+.took-line .row{margin-top:var(--sp-4)}
+.took{min-width:64px;text-align:center;font-weight:600}
 .plan-part h4{margin:var(--sp-5) 0 var(--sp-3)}
 #coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
 .jar-notes .li>div:first-child,#my-jar-notes .li>div:first-child{min-width:0;overflow-wrap:anywhere}

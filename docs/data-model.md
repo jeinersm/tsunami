@@ -66,6 +66,7 @@ erDiagram
   public__referees
   public__refund_failures
   public__rejected_pack_checkouts
+  public__season_months
   public__settings
   public__signup_checkout_attempts
   public__signup_status_transitions

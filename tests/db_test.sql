@@ -160,4 +160,10 @@ rollback;
 
 \ir db/voting_list_downloads.sql
 
+\ir db/reusable_plans.sql
+
+\ir db/real_practice_times.sql
+
+\ir db/season_plan.sql
+
 \echo ALL DB TESTS PASSED

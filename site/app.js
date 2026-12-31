@@ -113,6 +113,11 @@ const readPlanScreen = async (id) =>
     readSettings(),
     rpc("practice_card_summaries", { p_practices: [id] }).catch(() => []),
   );
+const readSeasonScreen = async (year) => {
+  pages.season = await import("./season-plan.js?v=__BUILD__");
+  if (isStaff()) await pages.season.readSeason(year);
+  return {};
+};
 const readSkillsScreen = async () => ({
   skills: await (pages.skills = await import("./skills.js?v=__BUILD__")).readSkills(),
 });
@@ -602,6 +607,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
         else if (view === "checkin") data = await coachCheckin.readScreen(ci, current, checkinQueries);
         else if (view === "plays") data = await readPlaysScreen(playId);
         else if (view === "plan") data = await readPlanScreen(planId);
+        else if (view === "season-plan") data = await readSeasonScreen(S.seasonYear);
         else if (view === "skills") data = await readSkillsScreen();
         else if (view === "tournaments") data = await readTournamentScreen();
         else if (view === "safety") data = { settings: await readSettings() };
@@ -714,7 +720,7 @@ function primaryNav() {
     ["#training", "Training", ["training", "plays", "skills", "sets", "new-player", "news"].includes(S.view)],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
   ];
-  if (isStaffRole()) items.push(["#coach", "Coach", S.view === "coach" || S.view === "checkin"]);
+  if (isStaffRole()) items.push(["#coach", "Coach", ["coach", "checkin", "season-plan"].includes(S.view)]);
   return h(
     "nav",
     { class: "primary-nav", "aria-label": "Primary" },
@@ -889,6 +895,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       checkin: "Loading check-in…",
       plays: "Loading plays…",
       skills: "Loading skills…",
+      "season-plan": "Loading the season plan…",
       news: "Loading announcements…",
       tournaments: "Loading tournaments…",
       safety: "Loading…",
@@ -960,6 +967,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     ? pages.plays.playsPage(act)
     : S.view === "plan"
     ? pages.plan.planPage(act)
+    : S.view === "season-plan" && isStaff()
+    ? pages.season.seasonPage(act)
+    : S.view === "season-plan"
+    ? coachView()
     : S.view === "skills"
     ? pages.skills.skillsPage(act)
     : S.view === "tournaments"
@@ -1235,6 +1246,7 @@ function route() {
       "checkin",
       "training",
       "plan",
+      "season-plan",
       "plays",
       "skills",
       "new-player",
@@ -1257,6 +1269,7 @@ function route() {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, keep: {}, wrap: false, rows: null, code: null };
   }
   S.planId = S.view === "plan" ? tab || null : null;
+  S.seasonYear = S.view === "season-plan" ? tab || null : null;
   S.playId = S.view === "plays" ? tab || null : null;
   if (/^practice-/.test(x || "")) {
     S.focus = x.slice(9);

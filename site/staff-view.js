@@ -1041,6 +1041,7 @@ export function coachView() {
         class: "muted",
         text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
       }),
+      h("a", { class: "btn", href: "#season-plan", text: "Season plan" }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
   }
@@ -1100,8 +1101,6 @@ function practicesTab() {
     stripeUrl,
     practiceForm,
     practiceScheduleDialog,
-    modal,
-    toast,
     openRoster: (id) => {
       S.open[id] = true;
       S.manage[id] = true;

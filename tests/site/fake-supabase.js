@@ -781,8 +781,16 @@
       return null;
     },
     // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
-    coach_set_monthly_focus: (a) => {
-      F.tables.monthly_focus = [{ month: a.p_month, focus: a.p_focus }];
+    // The season plan (20270105230000_season_plan.sql). F.season holds the months a scenario fills in.
+    coach_season_plan: ({ p_year }) =>
+      Array.from({ length: 12 }, (_, i) => {
+        const month = p_year + "-" + String(i + 1).padStart(2, "0") + "-01";
+        const blank = { focus: "", skills: [], note: "", practices: 0, planned: 0, covered: {}, dates: [] };
+        return { month, ...blank, ...F.season?.[month] };
+      }),
+    coach_team_skills: () => F.teamSkills || [],
+    coach_save_season_month: ({ p_month, p_plan }) => {
+      F.season = { ...F.season, [p_month]: { ...F.season?.[p_month], ...p_plan } };
       return null;
     },
     coach_checkin_radar: () =>
@@ -1018,10 +1026,20 @@
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
     },
+    coach_other_plans: () => F.otherPlans || [],
+    // Real times (20270105220000_real_practice_times.sql).
+    coach_plan_times: ({ p_practice }) => F.planTimes?.[p_practice] || null,
+    coach_save_plan_times: ({ p_practice, p_took }) => {
+      F.planTimes[p_practice].took = p_took;
+      return null;
+    },
     coach_save_plan: ({ p_practice, p_plan }) => {
       F.plans = { ...F.plans, [p_practice]: p_plan.plays };
       const skills = p_plan.skills.map((id) => ({ ...F.skills.skills.find((s) => s.id === id), status: null }));
-      F.sessions = { ...F.sessions, [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false } };
+      F.sessions = {
+        ...F.sessions,
+        [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false, minutes: p_plan.minutes },
+      };
       return null;
     },
     my_owed: () => F.owed || [],
