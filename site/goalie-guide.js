@@ -702,6 +702,6 @@ const CHAPTERS = [
   },
 ];
 
-/** @param {{ open: string, mark?: import("./coach-reads.js").Mark }} options */
+/** @param {{ open: string, mark?: import("./coach-reads.js").Mark, act?: any }} options */
 export const view = ({ open, mark }) =>
   guide({ id: "goalie", name: "Goalie guide", cover, chapters: CHAPTERS, open, mark });

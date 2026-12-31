@@ -30,52 +30,11 @@ export function trainingView() {
       ]),
       rowLinks("Learn the game", [
         { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
-        { href: "#skills", title: "Skills checklist", desc: "From the fundamentals to competitive and goalie skills" },
+        { href: "#skills", title: "Skills checklist", desc: "How to do each one, and how it's going" },
+        { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
         { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
       ]),
-    ),
-    h(
-      "details",
-      { class: "panel" },
-      h("summary", { text: "Competition fundamentals" }),
-      h(
-        "ul",
-        {},
-        h(
-          "li",
-          {},
-          h("strong", { text: "Drives, picks & V-outs (21 & 45): " }),
-          "Drive between 2 and 1, or between 4 and 5, to make defenders switch. Set a pick with your hips to free a " +
-            "teammate, or V-out to open a passing lane.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Set play & entry: " }),
-          "At set, keep your hips up and legs wide. From the 1 or 5 wing, pass in dry or wet once set has " +
-            "inside water.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "M-drop defense: " }),
-          "Drop back off the perimeter shooters in an M shape to help cover the center forward. On a skip pass, " +
-            "get out to the shooter with a hand up.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "Counterattack: " }),
-          "After a save or turnover, swim out wide to the wing so the goalie has an open outlet pass.",
-        ),
-        h(
-          "li",
-          {},
-          h("strong", { text: "6-on-5 (man-up): " }),
-          "Pass around the 4–2 until the goalie has to move, then shoot. 1 and 6 can drive in toward the posts.",
-        ),
-      ),
     ),
   ];
 }

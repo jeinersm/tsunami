@@ -15,6 +15,7 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import { CLASSES, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
+import { DESK, LESSONS } from "./lessons.js?v=__BUILD__";
 import { CARDS, GLOSSARY, WHISTLES } from "./new-player.js?v=__BUILD__";
 import { searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -67,7 +68,8 @@ export function pages() {
     on("club_events") && page("Team events", "Socials, trips and fundraisers", "#events", "club party calendar"),
     page("Plays & quizzes", "Step through our plays and test yourself", "#plays", "playbook diagram quiz"),
     page("Past practice plans", "Search what we worked on at earlier practices", "#past-plans", "archive"),
-    page("Skills checklist", "Keep track of what you're learning", "#skills", "progress levels goalie"),
+    page("Skills checklist", "How to do each skill, and how it's going", "#skills", "progress levels goalie learn"),
+    page("Game lessons", "Watch a play move, then make the call", "#lessons", "tactics strategy fundamentals quiz"),
     page("Train at home", "Home workouts and a 12-week program", "#at-home", "gym strength fitness exercise ski"),
     page("Swim sets & drills", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
     page(
@@ -197,6 +199,9 @@ function training() {
     ),
     ...Object.values(EXERCISES).map((x) =>
       item("Training", x.name, "Home exercise", "#at-home", { press: ["Exercises"], at: x.name, more: x.kit })
+    ),
+    ...[...LESSONS, { ...DESK, part: "At the desk" }].map((l) =>
+      item("Training", l.title, "Game lesson: " + l.line, "#lessons/" + l.id, { more: l.part })
     ),
     ...[[3, GLOSSARY], [4, WHISTLES]].flatMap(([card, terms]) =>
       /** @type {string[][]} */ (terms).map(([term, meaning]) =>

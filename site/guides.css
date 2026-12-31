@@ -1,4 +1,4 @@
-/* The training guides (guide-parts.js, goalie-guide.js, body-care.js), loaded when one opens. */
+/* The training guides (guide-parts.js, goalie-guide.js, body-care.js, game-lessons.js), loaded when one opens. */
 .guide-page:not([hidden]){display:flex;flex-direction:column;gap:var(--sp-6)}
 .guide-page>.link{align-self:flex-start}
 .guide-big{font:500 var(--fs-5)/1.15 var(--display)}
@@ -36,3 +36,17 @@
 .guide-bubble{position:relative;align-self:center;background:var(--foam);border-radius:var(--r-3);padding:var(--sp-5) var(--sp-6);font-weight:600;text-align:center}
 .guide-bubble::before{content:"";position:absolute;left:50%;top:-7px;width:16px;height:16px;transform:translateX(-50%) rotate(45deg);background:inherit}
 .guide-score{display:flex;justify-content:space-between;gap:var(--sp-5);font-weight:700}
+.guide-job{min-height:3em;margin:0}
+.lesson-part{display:grid;gap:var(--sp-4)}
+.lesson-link{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:var(--sp-5);padding:var(--sp-4)}
+.lesson-link small{display:block}
+.lesson-link .lesson-done{color:var(--good);font-weight:700}
+.lesson-pool,.lesson-sheet{width:112px;height:65px;border-radius:var(--r-1)}
+.lesson-sheet{display:grid;place-items:center;background:var(--panel);color:var(--panel-text);font:500 var(--fs-5)/1 var(--display)}
+.score-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.score-table :is(th,td){height:36px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);text-align:center}
+.score-table th{font-size:var(--fs-2);color:var(--muted)}
+.score-table .score-new td{background:var(--foam);font-weight:700}
+.score-codes{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-4) var(--sp-5);margin:0}
+.score-codes dt{font-weight:700}
+.score-codes dd{margin:0}

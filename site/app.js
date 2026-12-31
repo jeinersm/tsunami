@@ -696,7 +696,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view === "body-care"
+    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view === "body-care" ||
+    S.view === "lessons"
   ) {
     render();
     if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
@@ -908,9 +909,10 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "goalie", "body-care", "new-player"].includes(
-        S.view,
-      ),
+      ["training", "plays", "past-plans", "skills", "sets", "at-home", "goalie", "body-care", "lessons", "new-player"]
+        .includes(
+          S.view,
+        ),
     ],
     ["#tournaments", "Tournaments", S.view === "tournaments"],
     ["#team", "Team", TEAM_PAGES.has(S.view)],
@@ -977,6 +979,7 @@ const PRIDE_SCREENS = new Set([
   "at-home",
   "goalie",
   "body-care",
+  "lessons",
   "new-player",
   "news",
   "tournaments",
@@ -1066,14 +1069,18 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (S.view === "goalie" || S.view === "body-care") {
-    const guide = S.view === "goalie" ? import("./goalie-guide.js?v=__BUILD__") : import("./body-care.js?v=__BUILD__");
+  if (S.view === "goalie" || S.view === "body-care" || (S.view === "lessons" && S.authKnown)) {
+    const guide = S.view === "goalie"
+      ? import("./goalie-guide.js?v=__BUILD__")
+      : S.view === "lessons"
+      ? import("./game-lessons.js?v=__BUILD__")
+      : import("./body-care.js?v=__BUILD__");
     Promise.all([guide, readCoachMarks()]).then(async ([page, mark]) => {
       await page.styled();
       const [view, open = ""] = location.hash.slice(1).split("/");
       if (S.view !== view || $("#guide")?.dataset.open === view + "/" + open) return;
       const moved = !!$("#guide");
-      fill(app, ...top(), page.view({ open, mark }));
+      fill(app, ...top(), page.view({ open, mark, act }));
       scrollTo(0, 0);
       if (moved) app.querySelector("h2")?.focus({ preventScroll: true });
     });
@@ -1553,6 +1560,7 @@ function route() {
       "at-home",
       "goalie",
       "body-care",
+      "lessons",
       "news",
       "past-news",
       "tournaments",

@@ -1,11 +1,15 @@
 // @ts-check
 // Skills checklist: three visible tiers (Recreational Fundamentals, Intermediate,
-// Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill.
+// Competitive) plus Goalie, player self-check statuses, and private coach notes per player/skill. How to do each skill
+// opens under it, from skill-guide.js, which loads the first time someone opens one.
 import { isStaff, S } from "./app-state.js?v=__BUILD__";
+import { styled } from "./home-today.js?v=__BUILD__";
+import { lane } from "./narwhal-lane.js?v=__BUILD__";
+import { nextPlan } from "./next-plan.js?v=__BUILD__";
 import { similarNote } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
-import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, loading } from "./view-helpers.js?v=__BUILD__";
 
 const TIERS = [
   { id: "recreational", label: "Recreational Fundamentals" },
@@ -21,7 +25,8 @@ export const STATUSES = [
 ];
 
 export async function readSkills() {
-  return await rpc("my_skills");
+  const [skills, next] = await Promise.all([rpc("my_skills"), nextPlan(), styled()]);
+  return { ...skills, next };
 }
 
 // The tier, the player and any note being written, kept while the page redraws around a save.
@@ -42,8 +47,72 @@ export function skillsPage(act) {
     coachPlayerName: "",
     coachData: null,
     coachError: null,
+    open: new Set(S.skillId ? [S.skillId] : []),
+    help: {},
   };
-  const root = h("section", { class: "panel skills-panel", id: "skills-page" });
+  const root = h("section", { class: "skills-panel", id: "skills-page" });
+
+  /** Goes to a skill from the top of the page, and opens it. */
+  function show(skill) {
+    state.tier = skill.tier;
+    state.open.add(skill.id);
+    draw();
+    const card = root.querySelector("#skill-" + skill.id);
+    card.scrollIntoView({ block: "start" });
+    card.querySelector("summary").focus({ preventScroll: true });
+  }
+
+  /** How to do a skill. It's drawn once and kept, so saving a mark doesn't start its drawings again. */
+  function helpFor(skill) {
+    const host = h("div", { class: "fold-body" });
+    async function read() {
+      fill(host, loading("Loading how to do it…"));
+      try {
+        const { skillHelp } = await import("./skill-guide.js?v=__BUILD__");
+        fill(
+          host,
+          await skillHelp(skill, act, who) || h("p", { class: "muted", text: "Nobody has written this one yet." }),
+        );
+      } catch (_) {
+        fill(
+          host,
+          h("p", { text: "This part didn't load. Check your connection." }),
+          h("button", { class: "btn sm", text: "Try again", onclick: read }),
+        );
+      }
+    }
+    read();
+    return host;
+  }
+  /** That part for a page being drawn again. It stays in the old page until the new one is up, with a gap of the same height
+   * here meanwhile, because the app measures the old page to keep its place (app.js, placeOf). */
+  function helpIn(skill) {
+    const help = state.help[skill.id] ||= helpFor(skill);
+    if (!help.isConnected) return help;
+    const gap = h("div", { style: "height:" + help.offsetHeight + "px" });
+    queueMicrotask(() => {
+      const at = document.activeElement, focus = at instanceof HTMLElement && help.contains(at) ? at : null;
+      gap.replaceWith(help);
+      focus?.focus({ preventScroll: true });
+    });
+    return gap;
+  }
+  const howTo = (skill) =>
+    h(
+      "details",
+      {
+        class: "fold skill-how",
+        open: state.open.has(skill.id),
+        ontoggle: (e) => {
+          const box = e.currentTarget;
+          if (!box.isConnected) return;
+          state.open[box.open ? "add" : "delete"](skill.id);
+          if (box.open && box.childElementCount === 1) box.append(helpIn(skill));
+        },
+      },
+      h("summary", {}, h("span", {}, "How to do it", h("span", { class: "sr", text: ": " + skill.title }))),
+      state.open.has(skill.id) ? helpIn(skill) : null,
+    );
 
   function setStatus(skillId, status) {
     act(async () => {
@@ -125,12 +194,7 @@ export function skillsPage(act) {
     return h(
       "article",
       { class: "skill-card", id: "skill-" + skill.id },
-      h(
-        "div",
-        { class: "row skill-head" },
-        h("h3", { text: skill.title }),
-        h("span", { class: "chip", text: skill.category }),
-      ),
+      h("div", {}, h("div", { class: "eyebrow", text: skill.category }), h("h3", { text: skill.title })),
       h("p", { class: "muted", text: skill.summary }),
       coachMode
         ? h(
@@ -141,10 +205,9 @@ export function skillsPage(act) {
         )
         : h(
           "div",
-          { class: "row skill-status", role: "group", "aria-label": "Status for " + skill.title },
+          { class: "seg", role: "group", "aria-label": "Status for " + skill.title },
           STATUSES.map(([key, text]) =>
             h("button", {
-              class: "btn sm",
               text,
               "aria-pressed": String(current === key),
               onclick: () => setStatus(skill.id, key),
@@ -182,8 +245,55 @@ export function skillsPage(act) {
           ),
         )
         : null,
+      coachMode ? null : howTo(skill),
       videoClipsBlock({ kind: "skill", targetId: skill.id, act }),
     );
+  }
+
+  /** The top of the page: the skills in the next practice's plan, and the ones they're working on. */
+  function upNext(statuses) {
+    const row = (skill) =>
+      h(
+        "a",
+        {
+          class: "play-link",
+          href: "#skills/" + skill.id,
+          onclick: (e) => {
+            e.preventDefault();
+            show(skill);
+          },
+        },
+        h("b", { text: skill.title }),
+        h("small", { text: skill.summary }),
+      );
+    const planned = data.skills.filter((s) => data.next?.ids.includes(s.id)).slice(0, 3);
+    const all = data.skills.filter((s) => statuses[s.id] === "working");
+    const working = all.filter((s) => !planned.includes(s));
+    return [
+      planned.length
+        ? h(
+          "section",
+          { class: "skill-list", id: "skills-next" },
+          h("h3", { text: "At " + data.next.day + "'s practice" }),
+          h("div", { class: "play-list" }, planned.map(row)),
+        )
+        : null,
+      all.length && !working.length ? null : h(
+        "section",
+        { class: "skill-list", id: "skills-working" },
+        h("h3", { text: "What you're working on" }),
+        working.length ? h("div", { class: "play-list" }, working.slice(0, 3).map(row)) : h("p", {
+          class: "muted",
+          text: 'Pick one or two and mark them "Working on it". They\'ll be here next time.',
+        }),
+        working.length > 3
+          ? h("p", {
+            class: "muted",
+            text: "And " + (working.length - 3) + " more. Ambitious. Two at a time goes faster.",
+          })
+          : null,
+      ),
+    ];
   }
 
   function draw() {
@@ -197,8 +307,8 @@ export function skillsPage(act) {
 
     const coachBar = isStaff()
       ? h(
-        "div",
-        { class: "skill-coach-bar" },
+        "section",
+        { class: "panel skill-coach-bar" },
         h("div", { class: "eyebrow", text: "Private notes" }),
         h(
           "form",
@@ -258,12 +368,13 @@ export function skillsPage(act) {
     fill(
       root,
       coachBar,
+      state.coachData ? null : upNext(statuses),
       h(
         "div",
-        { class: "skill-tabs", role: "group", "aria-label": "Skill tier" },
+        { class: "filters", role: "group", "aria-label": "Skill tier" },
         TIERS.map((t) =>
           h("button", {
-            class: "btn sm",
+            class: "fchip",
             text: t.label,
             "aria-pressed": String(t.id === state.tier),
             onclick: () => {
@@ -273,6 +384,9 @@ export function skillsPage(act) {
           })
         ),
       ),
+      tierSkills.length
+        ? lane(doneCount, tierSkills.length, doneCount + " of " + tierSkills.length + " comfortable")
+        : null,
       h(
         "div",
         { class: "row skill-summary" },
@@ -285,7 +399,7 @@ export function skillsPage(act) {
           return h(
             "div",
             { class: "stamp", role: "status" },
-            h("b", { text: activeTier.label + " complete." }),
+            h("b", { text: activeTier.label + " complete. The narwhal gave you its crown." }),
             nextTier
               ? h("button", {
                 class: "btn sm",
@@ -309,6 +423,7 @@ export function skillsPage(act) {
   return [
     h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Skills checklist" }),
+    h("p", { class: "sub", text: "Mark where you are. Open a skill to see how to do it." }),
     root,
   ];
 }

@@ -1,5 +1,5 @@
 // @ts-check
-// Pieces the training guides share (goalie-guide.js, body-care.js): the cover, the list of chapters, a page for one
+// Pieces the training guides share (goalie-guide.js, body-care.js, game-lessons.js): the cover, the list of chapters, a page for one
 // chapter, and a quiz.
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
@@ -56,8 +56,9 @@ export const choose = (label, items, now, pick) =>
 
 /** A guide: its cover and chapters, or one chapter with the way to the next.
  * @param {{ id: string, name: string, cover: () => unknown[], chapters: Chapter[], open: string, mark?: Mark,
- *   more?: { title: string, line: string, href: string }[] }} guide more is what the list also leads to, on other pages */
-export function guide({ id, name, cover, chapters, open, mark = () => null, more = [] }) {
+ *   more?: { title: string, line: string, href: string }[], rows?: boolean }} guide more is what the list also leads to, on
+ *   other pages. rows is false when the cover has its own list of chapters */
+export function guide({ id, name, cover, chapters, open, mark = () => null, more = [], rows = true }) {
   const at = chapters.findIndex((c) => c.id === open), here = chapters[at];
   const root = h("div", { class: "guide-page", id: "guide" });
   root.dataset.open = id + "/" + open;
@@ -66,7 +67,7 @@ export function guide({ id, name, cover, chapters, open, mark = () => null, more
       root,
       h("a", { href: "#training", class: "link", text: "← Training" }),
       cover(),
-      h(
+      rows && h(
         "nav",
         { class: "play-list", "aria-label": name },
         [...chapters.map((c) => ({ ...c, href: `#${id}/${c.id}` })), ...more].map((c) =>
@@ -89,21 +90,22 @@ export function guide({ id, name, cover, chapters, open, mark = () => null, more
     root,
     h("a", { href: "#" + id, class: "link", text: "← " + name }),
     h("h2", { class: "page-title", text: here.title, tabindex: -1 }),
-    mark("set:" + id + "-" + here.id, name + ": " + here.title, here.words),
+    here.words ? mark("set:" + id + "-" + here.id, name + ": " + here.title, here.words) : null,
     here.draw(),
     h("nav", { class: "guide-steps", "aria-label": "Chapters" }, step(-1, "Before this") || h("span"), step(1, "Next")),
   );
 }
 
 /** Questions with one right answer each. @param {{ q: string, answers: string[], right: number, why: string }[]} questions
- * @param {(right: number) => string} ending */
-export function quiz(questions, ending) {
+ * @param {(right: number) => string} ending @param {(right: number) => void} [finished] */
+export function quiz(questions, ending, finished) {
   let at = 0, right = 0;
   /** @type {number | null} */ let picked = null;
   const box = h("section", { class: "guide-quiz", "aria-label": "Quiz" });
   function draw(focus = "") {
     const ask = questions[at];
     if (!ask) {
+      finished?.(right);
       fill(
         box,
         h("div", { class: "eyebrow", text: "All done" }),
@@ -161,6 +163,22 @@ export function quiz(questions, ending) {
   }
   draw();
   return box;
+}
+
+/** The lessons someone has finished, kept on this device. @param {string} store @returns {string[]} */
+export function readDone(store) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(store) || "[]");
+    return Array.isArray(saved) ? saved.filter((x) => typeof x === "string") : [];
+  } catch (_) {
+    return [];
+  }
+}
+/** @param {string} store @param {string} id */
+export function saveDone(store, id) {
+  try {
+    localStorage.setItem(store, JSON.stringify([...new Set([...readDone(store), id])]));
+  } catch (_) { /* no storage: nothing is ticked */ }
 }
 
 /** Pride-colored confetti, for something worth it. */

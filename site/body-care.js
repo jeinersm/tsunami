@@ -307,7 +307,7 @@ const after = () => [
   p("This is general advice. It isn't medical advice, and your own doctor knows more about you.", "muted"),
 ];
 
-/** @param {{ open: string, mark?: import("./coach-reads.js").Mark }} options */
+/** @param {{ open: string, mark?: import("./coach-reads.js").Mark, act?: any }} options */
 export function view({ open, mark = () => null }) {
   const page = guide({
     id: "body-care",
