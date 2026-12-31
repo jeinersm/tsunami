@@ -327,3 +327,7 @@ public.save_photo(uuid,text,text,boolean) | authenticated | own
 public.admin_remove_photo(uuid) | authenticated | admin,own
 public.set_my_avatar(text) | authenticated | own
 public.player_pictures(uuid[]) | authenticated | own
+public.first_practice_hellos(uuid[]) | authenticated | own
+public.set_my_birthday_hat(boolean) | authenticated | own
+public.tell_first_practice(uuid,boolean) | authenticated | own
+public.bless_newcomer(uuid) | authenticated | own

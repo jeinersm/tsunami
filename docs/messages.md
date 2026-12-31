@@ -281,7 +281,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in. _(after-practice.js, booking.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
-- Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
+- Your blessing is on its way. _(blessing.js)_
+- Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, my-picture.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
 - Saved.… is on the page. _(board.js)_
 - admin_remove_board_member… is off the page. _(board.js)_
 - admin_save_board_role… is on the page. _(board.js)_

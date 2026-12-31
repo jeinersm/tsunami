@@ -204,7 +204,7 @@ Migration from TeamUp
   comes with pull to refresh is dressed for the week. In June, a pool with 15 players has a narwhal in it, seen only by
   players with a spot. With Reduce Motion on, nothing is thrown.
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
-  birthday, a player sees icing on the header and a card on Practices. Only they see it, it never gives their age, and
+  birthday, a player sees icing on the header and a card on Practices. Only they see these, they never give their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
   Montreal keeps its own header that week, and the card still shows. In June the icing and the cake are rainbows.
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
@@ -236,14 +236,23 @@ Migration from TeamUp
     drawn avatar. It connects by itself when someone joins and confirms the email the admin entered, and then uses that
     account's name. Only admins can see that email.
   - The page doesn't give anyone access: roles in the app are set under Members.
+- **The pool on a practice card** (James, Dec 31): the water rises with the count, and the avatars of the people going float
+  in it. It names nobody the roster wouldn't: with names hidden, the water has no avatars.
+- **The blessing** (James, Dec 31) is what a group of narwhals is called. The word is underlined wherever it shows, and
+  a tap explains it (`explained` in `site/blessing.js`).
+  - Someone with a spot at their first practice is asked whether the others going should know. Nobody is told unless they
+    say yes, and they can take it back (`tell_first_practice`). Then everyone else with a spot, who can see names, sees
+    their first name and can send their blessing once (`bless_newcomer`). The newcomer sees how many did and never who.
+    It isn't sent as a notification, and it's deleted a week after the practice.
 - **Pictures of players** (`player_pictures`, `set_my_avatar`, `save_photo`): everyone has a drawn avatar, a swimmer or a
   sea creature in a water polo cap. It comes from their account ID, which is random, until they shuffle or pick their own.
   A random swimmer never gets a real skin tone, and nothing is guessed from a name or profile.
   - A photo is optional and never replaces the avatar: both show wherever there's room, and the smallest circles show only
     the avatar.
   - Avatars dress up beside a name (James, Dec 31): ski goggles the week of the team's ski trip, and a rainbow cap in June.
-    In their birthday week a player sees a party hat on their own avatar. Nobody else sees it, because birthdays are
-    private. The avatar they picked doesn't change.
+    In a player's birthday week (James, Dec 31), everyone who can see their name sees a party hat on it. It gives no
+    date and no age. Players turn it off on Account, under Your picture (`set_my_birthday_hat`). No hats in the weeks of
+    Trans Day of Remembrance and World AIDS Day. The avatar they picked doesn't change.
   - Only people who can see someone's name on a roster or on Meet the board can see their picture. Signed-out visitors
     never do.
   - The photo belongs to the account (`profile_photos`), not to a storage bucket, so it has no web address. The browser

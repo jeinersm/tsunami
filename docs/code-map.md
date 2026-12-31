@@ -25,7 +25,7 @@ Start with these five. Everything else is a screen, or a part of one.
 | Area | Files |
 |---|---|
 | Signing in, and what the app is for | `sign-in-view.js`, `password.js` |
-| Booking | `practices-view.js` (the list), `practice-card.js` (one practice), `booking.js` (what a tap does), `just-booked.js` (the one question after booking), `first-spot.js`, `boarding-pass.js` |
+| Booking | `practices-view.js` (the list), `practice-card.js` (one practice), `booking.js` (what a tap does), `just-booked.js` (the one question after booking), `blessing.js` (teammates sending a newcomer their blessing, and what the word means), `first-spot.js`, `boarding-pass.js` |
 | The player's account | `account.js`, `account-details.js`, `account-membership.js`, `calendar-link.js`, `history-view.js`, `lifecycle.js` (pauses and coming back) |
 | New players and visitors | `new-player.js` (the guide), `new-players.js` (the waitlist), `hello.js`, `visitor-letter.js` |
 | Training | `training.js`, `today-card.js`, `plays.js`, `play-editor.js`, `play-mirror.js`, `play-quiz.js`, `video-clips.js`, `skills.js`, `past-plans.js`, `search-words.js` (searching by word, also for past news), `swim-sets.js`, and for Train at home, `exercise-art.js` and the files that start with `home-` |

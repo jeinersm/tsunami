@@ -182,10 +182,15 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .after-place{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
 .after-place>:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 /* The pool fills up (pool() in practice-card.js): level water that breaks into a wave when there are enough to scrimmage. */
-.filling{flex:0 0 calc(100% + 2*var(--sp-6));height:24px;margin:0 calc(-1*var(--sp-6)) calc(-1*var(--sp-5));overflow:hidden;background:var(--foam)}
+.filling{flex:0 0 calc(100% + 2*var(--sp-6));height:24px;margin:0 calc(-1*var(--sp-6)) calc(-1*var(--sp-5));clip-path:inset(-20px 0 0);position:relative;background:var(--foam)}
 .going:has(.filling)+.roster{padding-top:var(--sp-5)}
-.filling i{display:block;height:100%;background:var(--buoy);transform:translateY(calc(100%*(1 - var(--at))))}
-.filling.moving i{animation:fill-pool .9s ease-out var(--gone)}
+.filling>*{display:block;height:100%;transform:translateY(calc(100%*(1 - var(--at))))}
+.filling i{background:var(--buoy)}
+.filling>div{position:absolute;inset:0 var(--sp-4);display:flex;justify-content:space-evenly}
+.pic.swimmer{flex:0 1 28px;min-width:0;height:28px;position:relative;top:-20px;display:flex;justify-content:center;overflow:visible;background:none!important}
+.pic.swimmer:nth-child(2n){top:-15px}
+.swimmer img{flex:none;width:28px}
+.filling.moving>*{animation:fill-pool .9s ease-out var(--gone)}
 @keyframes fill-pool{from{transform:translateY(calc(100%*(1 - var(--from))))}}
 .filling.full i{-webkit-mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat;mask:var(--waves) 0 0/80px 20px repeat-x,linear-gradient(var(--buoy) 0 0) 0 19px/100% 5px no-repeat}
 .avs{display:flex}

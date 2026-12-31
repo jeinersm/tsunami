@@ -3,6 +3,7 @@
 const { done, ok, page, refreshVisible } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
 const { testPoolFills } = require("../pool-fills.cjs");
+const { testBlessing } = require("../blessing.cjs");
 
 async function testBooking({ browser, base }) {
   let t;
@@ -803,6 +804,7 @@ async function testBooking({ browser, base }) {
     await done(t);
   }
   await testPoolFills({ browser, base });
+  await testBlessing({ browser, base });
   t = await page(
     browser,
     base,

@@ -237,7 +237,7 @@
           field_waitlist: count("field", true),
           goalie_waitlist: count("goalie", true),
           ...counts,
-          preview: rows.filter((r) => r.status !== "waitlist").slice(0, 3).map(({ user_id, display_name }) => ({
+          preview: rows.filter((r) => r.status !== "waitlist").slice(0, 40).map(({ user_id, display_name }) => ({
             user_id,
             display_name,
           })),
@@ -245,6 +245,7 @@
           lead_name: null,
           deck_notes: null,
           focus: null,
+          hello: F.hellos?.[id] || null,
           ...F.deckInfo?.[id],
         };
       }),
@@ -893,6 +894,17 @@
     staff_write_visitor_letter: () => "11111111-2222-3333-4444-555555555555",
     visitor_letter: () => F.letter || null,
     staff_thank_visitors: () => "11111111-2222-3333-4444-555555555555",
+    set_my_birthday_hat: () => null,
+    tell_first_practice: ({ p_signup, p_on }) => {
+      Object.values(F.hellos).find((x) => x.signup === p_signup).told = p_on;
+      return null;
+    },
+    bless_newcomer: ({ p_signup }) => {
+      for (const x of Object.values(F.hellos).flatMap((x) => x.newcomers || [])) {
+        if (x.signup === p_signup) x.sent = true;
+      }
+      return null;
+    },
     answer_socials: (a) => {
       F.checkIn.socials = a.p_yes;
       return null;

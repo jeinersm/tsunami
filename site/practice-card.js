@@ -266,10 +266,10 @@ function gameOn(p, b) {
     b.total + " signed up so far.",
   );
 }
-// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. It is drawn from the
-// number alone, so it shows no one's name. It moves only when the count changes while the card is on screen.
+// The pool fills up: water under the count, which reaches the top and breaks into a wave at 15. The avatars of people
+// whose names you can see float in it. It moves only when the count changes while the card is on screen.
 const drawn = {}, RISE = 900;
-function pool(p, b) {
+function pool(p, b, going) {
   if (!isScrimmage(p)) return null;
   const at = Math.min(1, b.total / FULL), was = drawn[p.id];
   if (was?.at !== at) drawn[p.id] = { at, from: was?.at ?? at, since: performance.now() };
@@ -280,8 +280,10 @@ function pool(p, b) {
       class: "filling" + (at === 1 ? " full" : "") + (b.mine === "going" ? " in" : "") +
         (from !== at && gone < RISE ? " moving" : ""),
       "aria-hidden": "true",
+      style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms",
     },
-    h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
+    h("div", {}, going.filter((x) => x.user_id).map((x) => picture(x.user_id, x.display_name, "swimmer"))),
+    h("i", {}),
   );
 }
 // For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
@@ -338,7 +340,7 @@ function spotPanel(p, b) {
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
-    kids.push(gameOn(p, b));
+    kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
     kids.push(
       h(
@@ -743,7 +745,7 @@ export function card(p) {
           if (S.open[p.id]) refresh({ updateRoster: true });
         },
       }),
-      pool(p, b),
+      pool(p, b, going),
     ),
   ];
   if (S.open[p.id]) {
