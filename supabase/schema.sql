@@ -1245,7 +1245,8 @@ begin
   perform public.lock_member(uid);   -- 028: one membership change per member at a time. First, before any other lock.
   perform public.lock_recurring_checkout(uid);   -- a Checkout being reserved waits, then sees this subscription
   if p_status in ('canceled', 'unpaid', 'incomplete_expired') then
-    update public.payment_failures set status = 'gave_up', resolved_at = coalesce(resolved_at, now()), next_attempt_at = null
+    update public.payment_failures set status = 'gave_up', resolved_at = coalesce(resolved_at, now()),
+      next_attempt_at = null
     where stripe_subscription_id = p_sub and status = 'retrying';
   end if;
   if plan is not null and not exists (select 1 from public.plans where id = plan) then plan := null; end if;
@@ -1255,7 +1256,8 @@ begin
   if found and cur.stripe_subscription_id is not null and cur.stripe_subscription_id <> p_sub
      and cur.status in ('active', 'trialing', 'past_due', 'incomplete', 'unpaid') and not cur.cancel_at_period_end then
     return jsonb_build_object('ok', false, 'reason',
-      case when p_status in ('active', 'trialing', 'incomplete') then 'other_recurring_subscription' else 'superseded' end);
+      case when p_status in ('active', 'trialing', 'incomplete') then 'other_recurring_subscription'
+        else 'superseded' end);
   end if;
   if found and cur.stripe_subscription_id is distinct from p_sub and public.member_covers(uid, now()) then
     -- A different, still-covering membership: news about this subscription must not end it early...
@@ -1267,12 +1269,19 @@ begin
        and p_period_end <= cur.current_period_end then
       return jsonb_build_object('ok', false, 'reason', 'superseded');
     end if;
+    -- An old subscription that someone turned back on doesn't replace what they have already paid for past its end. It
+    -- takes over once a renewal runs longer. (One bought to follow this membership is 'trialing' until it starts.)
+    if p_status = 'active' and p_period_end < cur.current_period_end - interval '1 day' then
+      return jsonb_build_object('ok', false, 'reason', 'superseded');
+    end if;
   end if;
-  insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end, cancel_at_period_end,
-                                  source, note, teamup_customer, reminded_at, past_due_since, updated_at)
+  insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
+                                  cancel_at_period_end, source, note, teamup_customer, reminded_at, past_due_since,
+                                  updated_at)
     values (uid, coalesce(plan, cur.plan_id), p_sub, p_status, p_period_end, coalesce(p_cancel_at_end, false),
             'stripe', '', null, null, case when p_status = 'past_due' then now() end, now())
-    on conflict (user_id) do update set plan_id = excluded.plan_id, stripe_subscription_id = excluded.stripe_subscription_id,
+    on conflict (user_id) do update set plan_id = excluded.plan_id,
+      stripe_subscription_id = excluded.stripe_subscription_id,
       status = excluded.status, current_period_end = excluded.current_period_end,
       cancel_at_period_end = excluded.cancel_at_period_end, source = 'stripe', note = '', teamup_customer = null,
       reminded_at = case when public.memberships.stripe_subscription_id is distinct from excluded.stripe_subscription_id
@@ -1529,7 +1538,12 @@ begin
     into cash from public.money_report(p_month, last_day) m;
     cash := cash || jsonb_build_object('outside_cents', case when public.feature_enabled('off_stripe_ledger') then
       (select coalesce(sum(o.amount_cents), 0) from public.off_stripe_entries o
-        where o.on_date between p_month and last_day) else 0 end);
+        where o.on_date between p_month and last_day and o.category not in ('scholarship_payout', 'expense'))
+      else 0 end,
+      'outside_out_cents', case when public.feature_enabled('off_stripe_ledger') then
+      (select coalesce(sum(o.amount_cents), 0) from public.off_stripe_entries o
+        where o.on_date between p_month and last_day and o.category in ('scholarship_payout', 'expense'))
+      else 0 end);
   end if;
 
   -- A practice that is only in TeamUp has no costs to look up, so it counts as missing.
@@ -6076,16 +6090,22 @@ begin
   from jsonb_each(coalesce(cur.minutes, '{}')) e
   where e.key = any (cur.sets)
     or exists (select 1 from public.practice_plays pp where pp.practice_id = p_practice and pp.play_id::text = e.key);
+  -- A part that left the plan loses the time it took, too.
+  select coalesce(jsonb_object_agg(e.key, e.value), '{}') into cur.took
+  from jsonb_each(coalesce(cur.took, '{}')) e
+  where e.key = any (cur.sets)
+    or exists (select 1 from public.practice_plays pp where pp.practice_id = p_practice and pp.play_id::text = e.key);
   cur.note := btrim(coalesce(p_plan ->> 'note', cur.note, ''));
   if length(cur.note) > 500 then raise exception 'Keep the note to 500 characters.'; end if;
-  if cur.sets = '{}' and cur.skills = '{}' and cur.note = '' and cur.minutes = '{}' then
+  if cur.sets = '{}' and cur.skills = '{}' and cur.note = '' and cur.minutes = '{}'
+     and cur.took = '{}' then
     delete from public.practice_plans where practice_id = p_practice;
   else
-    insert into public.practice_plans (practice_id, sets, skills, note, minutes)
-      values (p_practice, cur.sets, cur.skills, cur.note, cur.minutes)
+    insert into public.practice_plans (practice_id, sets, skills, note, minutes, took)
+      values (p_practice, cur.sets, cur.skills, cur.note, cur.minutes, cur.took)
       on conflict (practice_id) do update
         set sets = excluded.sets, skills = excluded.skills, note = excluded.note,
-          minutes = excluded.minutes, updated_at = now();
+          minutes = excluded.minutes, took = excluded.took, updated_at = now();
   end if;
 
   select concat_ws(', ',
@@ -16487,6 +16507,7 @@ CREATE FUNCTION public.staff_save_superlatives(p_last_day date, p_titles text[])
     SET search_path TO ''
     AS $$
 declare today date := (now() at time zone 'America/Los_Angeles')::date; s public.superlative_seasons; titles text[];
+  last_season integer;
   this_season integer := extract(year from today) - case when extract(month from today) = 1 then 1 else 0 end;
 begin
   if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
@@ -16499,6 +16520,10 @@ begin
   if exists (select 1 from unnest(titles) t where length(t) > 60) then
     raise exception 'Keep each award to 60 characters.';
   end if;
+  -- A vote that runs past January is still last season's: keep changing or reopening that one.
+  select x.season into last_season from public.superlative_seasons x
+    where x.season = this_season - 1 and x.shared_at is null and x.closes_at > now() - interval '60 days';
+  this_season := coalesce(last_season, this_season);
   insert into public.superlative_seasons (season, closes_at, opened_by) values (this_season, now(), auth.uid())
     on conflict (season) do nothing;
   select * into s from public.superlative_seasons where season = this_season for update;
@@ -16834,6 +16859,9 @@ begin
   phase := case when s.shared_at is not null then 'shared' when s.closes_at > now() then 'open' else 'closed' end;
   return jsonb_build_object('phase', phase, 'season', s.season, 'closes_at', s.closes_at, 'shared_at', s.shared_at,
     'can_vote', votes,
+    -- Last season's results are out and a new season is on, so staff can start its vote.
+    'can_start', staff and phase = 'shared' and s.season < extract(year from public.pacific_today())
+      - case when extract(month from public.pacific_today()) = 1 then 1 else 0 end,
     'in', exists (select 1 from public.superlative_players p where p.season = s.season and p.user_id = me),
     'players', case when phase = 'open' then coalesce((
       select jsonb_agg(jsonb_build_object('id', p.user_id, 'name', public.superlative_name(p.user_id))

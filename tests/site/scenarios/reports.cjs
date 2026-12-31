@@ -924,7 +924,8 @@ async function testReports({ browser, base }) {
                 fees_cents: 7410,
                 net_cents: 204090,
                 coach_cents: 1500,
-                outside_cents: 0,
+                outside_cents: 5000,
+                outside_out_cents: 12000,
                 fees_unknown: 0,
                 categories: [{ name: "Memberships", net_cents: 151200 }, { name: "Practices", net_cents: 52890 }],
               },
@@ -965,7 +966,10 @@ async function testReports({ browser, base }) {
   );
   ok(
     await board.getByRole("row", { name: "Pool and coach costs $1,800 Missing for 5 of 13 Missing" }).isVisible() &&
-      await board.getByRole("row", { name: "Left after costs $256 Not known Not known" }).isVisible() &&
+      await board.getByRole("row", { name: "Left after costs $186 Not known Not known" }).isVisible() &&
+      await board.getByRole("row", { name: "Paid outside the app $50 Not in the app Not in the app" }).isVisible() &&
+      await board.getByRole("row", { name: "Expenses and scholarships −$120 Not in the app Not in the app" })
+        .isVisible() &&
       await board.getByRole("row", { name: "Paid in the app $2,145 Not in the app Not in the app" }).isVisible(),
     "board summary: money left after costs shows only when every cost is known",
   );
