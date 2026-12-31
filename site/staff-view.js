@@ -18,6 +18,7 @@ import {
   initials,
   isAdmin,
   isCoachOnly,
+  isEvent,
   isOwed,
   isPast,
   isStaff,
@@ -242,6 +243,21 @@ const planButton = (p) =>
       ),
   });
 
+const letterButton = (p) =>
+  p.start > S.now && !p.cancelled && !isEvent(p)
+    ? h("button", {
+      class: "btn sm",
+      text: "Visitor letter",
+      onclick: () => walkIn((m) => m.visitorLetterForm(p, act)),
+    })
+    : isPast(p) && S.now - p.end < 30 * 864e5 && !p.cancelled && !isEvent(p)
+    ? h("button", {
+      class: "btn sm",
+      text: "Thank visitors",
+      onclick: () => walkIn((m) => m.thankVisitorsForm(p, act)),
+    })
+    : null;
+
 export function manageBlock(p) {
   const rows = S.coachSignups.filter((s) => s.practice_id === p.id).sort((
     a,
@@ -267,6 +283,7 @@ export function manageBlock(p) {
         !isPast(p) && !p.cancelled
           ? h("button", { class: "btn sm", text: "Invite", onclick: () => walkIn((m) => m.inviteForm(p, act)) })
           : null,
+        letterButton(p),
         p.start <= S.now && !p.cancelled
           ? h("button", {
             class: "btn sm",
@@ -378,7 +395,7 @@ export function manageBlock(p) {
               pr.emergency_name
                 ? "Emergency: " + pr.emergency_name +
                   (pr.emergency_relationship ? " (" + pr.emergency_relationship + ")" : "") +
-                  (pr.emergency_phone ? " " + pr.emergency_phone : "")
+                  (pr.emergency_phone ? " " + pr.emergency_phone : "") + beforeCall(rosterBySignup[s.id])
                 : "",
               pr.usaw_number ? "USAWP " + pr.usaw_number + (pr.usaw_expires ? " exp " + pr.usaw_expires : "") : "",
               ns ? ns + " no-show" + (ns > 1 ? "s" : "") : "",
@@ -430,6 +447,8 @@ export function manageBlock(p) {
   );
 }
 // 027: allergies and the staff-only note (with TeamUp's notes), under the medical note on every roster.
+// Said with the emergency contact's number wherever it shows.
+const beforeCall = (row) => row?.emergency_note ? ". Before you call: " + row.emergency_note : "";
 function notesBits(s) {
   return [
     s.allergies ? h("small", { class: "medical", text: "Allergies: " + s.allergies }) : null,
@@ -538,6 +557,7 @@ export function staffBlock(p) {
       h("span", { class: "eyebrow", text: "Roster and attendance" }),
       h("small", { class: "muted", text: plural(going.length, "player") }),
       planButton(p),
+      letterButton(p),
       !p.cancelled && !isPast(p) && p.kind !== "event" && isStaff()
         ? h("button", { class: "btn sm", text: "Pool closure", onclick: () => cancelPractice(p, true) })
         : null,
@@ -593,7 +613,7 @@ export function staffBlock(p) {
               s.emergency_name
                 ? "Emergency: " + s.emergency_name +
                   (s.emergency_relationship ? " (" + s.emergency_relationship + ")" : "") +
-                  (s.emergency_phone ? " " + s.emergency_phone : "")
+                  (s.emergency_phone ? " " + s.emergency_phone : "") + beforeCall(s)
                 : "",
               s.no_shows ? plural(s.no_shows, "no-show") : "",
             ].filter(Boolean).join(" · "),
@@ -1041,6 +1061,7 @@ export function coachView() {
         class: "muted",
         text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
       }),
+      h("a", { class: "btn", href: "#season-plan", text: "Season plan" }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
   }
@@ -1100,8 +1121,6 @@ function practicesTab() {
     stripeUrl,
     practiceForm,
     practiceScheduleDialog,
-    modal,
-    toast,
     openRoster: (id) => {
       S.open[id] = true;
       S.manage[id] = true;

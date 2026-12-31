@@ -323,12 +323,17 @@ async function testCoachPractices({ browser, base }) {
     "the editor still locks price and refunds when bookings exist",
   );
   await editor.getByLabel("Coach note").fill("Use the side entrance");
+  await editor.getByLabel("Good-neighbor note (optional)").fill(" Please tighten the lane lines after practice. ");
   await editor.getByRole("button", { name: "Save changes" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const edited = await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-open"));
   ok(
     edited.note === "Use the side entrance" && edited.fee_cents === 1700,
     "a booked practice can save its note while preserving its price",
+  );
+  ok(
+    edited.neighbor_note === "Please tighten the lane lines after practice.",
+    "good-neighbor note: an admin writes it on the practice",
   );
   await done(t);
 
@@ -516,11 +521,11 @@ async function testCoachPractices({ browser, base }) {
   );
   ok(
     await t.p.locator("#p-p-done").getByText(
-      "Emergency: Sam Park (spouse) 415-555-0111",
+      "Emergency: Sam Park (spouse) 415-555-0111. Before you call: Knows me as Al",
       { exact: false },
     )
       .isVisible(),
-    "coach: roster shows the emergency contact",
+    "coach: roster shows the emergency contact and what to know before calling",
   );
   ok(
     !(await t.p.getByRole("button", { name: "Coach tools ⌄" }).count()),

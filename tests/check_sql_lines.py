@@ -20,6 +20,7 @@ def checked_files():
         if path.name.split("_", 1)[0] > LAST_EXEMPT:
             yield path
     yield root / "tests" / "db_test.sql"
+    yield root / "tests" / "name_change_test.sql"
     yield from sorted((root / "tests" / "db").glob("*.sql"))
 
 

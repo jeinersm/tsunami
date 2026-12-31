@@ -124,6 +124,8 @@ begin
     select name from (values
       ('expire-holds', 'public.expire_holds()'),
       ('practice-reminders', 'public.queue_practice_reminders()'),
+      ('first-practice-messages', 'public.queue_first_practice_messages()'),
+      ('host-questions', 'public.queue_host_questions()'),
       ('membership-reminders', 'public.queue_membership_reminders()'),
       ('money-check', 'public.request_money_check()'),
       ('push-alerts', 'public.request_push_send()'),

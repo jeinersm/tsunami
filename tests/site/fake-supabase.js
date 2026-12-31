@@ -133,6 +133,11 @@
     }
   }
 
+  // A place for after practice, with Jamie in or not.
+  function afterIn(a, on) {
+    const names = a.names && [...a.names.filter((n) => n !== "Jamie R."), ...(on ? ["Jamie R."] : [])];
+    return { ...a, in: on, names, count: a.count + (on ? 1 : 0) - (a.in ? 1 : 0) };
+  }
   // Like the agreement_status view: for each player and current agreement, the latest acceptance of a version from
   // counts_from on (fixtures may list earlier versions in an agreements table).
   function agreementStatus() {
@@ -180,6 +185,9 @@
       const result = this.run();
       const pending = F.holdRpc === this.name
         ? new Promise((resolve) => (heldRpcs[this.name] ||= []).push(() => resolve(result)))
+        // A weak signal takes a moment to fail, long enough for anything that then moves to count as moving by itself.
+        : this.name === "staff_check_in" && /Failed to fetch/.test(F.rpcErrors?.[this.name])
+        ? new Promise((resolve) => setTimeout(() => resolve(result), 900))
         : Promise.resolve(result);
       return pending.then(ok, bad);
     }
@@ -199,6 +207,15 @@
     F.usawp.refuse = null;
     if (status) run.run.status = status;
     return { error: { message } };
+  };
+  // Coach tools, Club records: a mark on a saved voting list, and the counts the database returns with it.
+  const MARKED = "2027-02-28T18:42:00Z";
+  const markVoter = (id, changes) => {
+    const l = F.votingLists.find((x) => x.members.some((m) => m.id === id));
+    Object.assign(l.members.find((m) => m.id === id), changes);
+    l.here = l.members.filter((m) => m.can_vote && m.attendance).length;
+    l.voted = l.members.filter((m) => m.voted_at).length;
+    return { here: l.here, voted: l.voted, quorum: l.quorum };
   };
   const rpcs = {
     my_membership: () => F.membership,
@@ -249,7 +266,9 @@
     },
     my_profile: () => {
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
-      return me ? { member_status: "active", legal_name: null, ...me } : null;
+      return me
+        ? { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me }
+        : null;
     },
     confirm_my_profile: (a) => {
       const missing = [];
@@ -262,7 +281,7 @@
       F.saved = a.p;
       const me = F.tables.profiles.find((x) => x.id === F.signInAs);
       Object.assign(me, a.p, { profile_confirmed_at: new Date().toISOString() });
-      return { member_status: "active", legal_name: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     choose_usawp_membership: (a) => {
       if (!session) return { error: { message: "Sign in first." } };
@@ -277,7 +296,7 @@
         birthday: m.birthday || me.birthday,
         usaw_choice: null,
       });
-      return { member_status: "active", legal_name: null, ...me };
+      return { member_status: "active", legal_name: null, emergency_note: null, first_spot_at: null, ...me };
     },
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
@@ -309,7 +328,7 @@
       for (const x of hit) x.cohort = a.p_cohort;
       return hit.length;
     },
-    coach_members: () => (F.members || []).map((m) => ({ legal_name: null, ...m })),
+    coach_members: () => (F.members || []).map((m) => ({ legal_name: null, emergency_note: null, ...m })),
     coach_set_tier: (a) => {
       const m = (F.members || []).find((x) => x.id === a.p_user);
       const t = F.tables.tiers.find((x) => x.id === a.p_tier);
@@ -416,6 +435,9 @@
     staff_check_in: (a) => {
       (F.log = F.log || []).push(["check_in", a]);
       const r = (F.staffRoster || []).find((x) => x.signup_id === a.p_signup);
+      if (a.p_here && r?.still_needs?.length && !F.finished) {
+        return { error: { message: "Nia New can't get in the water yet. Still needed: their details." } };
+      }
       const t = a.p_here ? (r && r.checked_in_at) || new Date().toISOString() : null;
       if (r) r.checked_in_at = t;
       return t;
@@ -497,6 +519,14 @@
     admin_grants_by_reason: () => F.treasurerGrants || [],
     admin_treasurer_summary: () => F.treasurerSummary,
     admin_deferred_revenue: () => F.treasurerDeferred || [],
+    admin_board_summary: (a) => {
+      (F.log = F.log || []).push(["board_summary", a]);
+      return F.boardSummary(a.p_month);
+    },
+    admin_save_good_thing: (a) => {
+      (F.goodThings ||= {})[a.p_month] = a.p_text.trim();
+      return null;
+    },
     admin_practice_costs: () => {
       const c = F.practiceCosts || { practices: [], rates: [], pools: [], undated_memberships: 0 };
       const at = (pool, what) => c.rates.find((r) => r.pool === pool && r.what === what)?.cents ?? null;
@@ -555,6 +585,26 @@
       (F.log = F.log || []).push(["save_code", a]);
       return "code-new";
     },
+    my_team_chat_link: () => F.membership?.active ? F.chatLink || null : null,
+    coach_team_chat_link: () => F.chatLink || null,
+    coach_set_team_chat_link: ({ p_url }) => {
+      F.chatLink = p_url || null;
+      return null;
+    },
+    my_calendar_link: () => F.calendarLink || null,
+    make_my_calendar_link: ({ p_neutral }) => {
+      F.calendarLinks = (F.calendarLinks || 0) + 1;
+      F.calendarLink = { token: String(F.calendarLinks).repeat(64), neutral: p_neutral };
+      return F.calendarLink;
+    },
+    set_my_calendar_link_neutral: ({ p_on }) => {
+      F.calendarLink = { ...F.calendarLink, neutral: p_on };
+      return null;
+    },
+    remove_my_calendar_link: () => {
+      F.calendarLink = null;
+      return null;
+    },
     my_season: () => F.season || { on: true, milestone: null, recap: null },
     set_my_season_notes: ({ p_on }) => {
       F.season = p_on ? { on: true, milestone: null, recap: null } : { on: false };
@@ -562,6 +612,10 @@
     },
     set_my_season_match: ({ p_on }) => {
       F.season = { ...F.season, match_on: p_on };
+      return null;
+    },
+    set_my_shared_practices: ({ p_on }) => {
+      F.season = { on: true, milestone: null, recap: null, ...F.season, shared_on: p_on };
       return null;
     },
     my_plays: () => {
@@ -587,6 +641,14 @@
       return id;
     },
     tournament_calendar: () => F.tournaments || [],
+    tournament_first_games: () => F.firstGames || {},
+    coach_save_first_games: ({ p_tournament, p_games }) => {
+      F.firstGames = {
+        ...F.firstGames,
+        [p_tournament]: Object.fromEntries(p_games.map(({ team, at, place }) => [team, { at, place }])),
+      };
+      return null;
+    },
     tournament_rosters: () => F.tournamentRosters || {},
     answer_tournament: ({ p_tournament, p_answer, p_role }) => {
       const t = F.tournaments.find((x) => x.id === p_tournament);
@@ -739,10 +801,16 @@
         saved_at: "2027-01-12T18:00:00Z",
         saved_by: "Sam Lee",
         notice_by: "2027-02-08",
-        members: v.members,
+        saved_early: v.as_of < a.p_held_on,
+        here: 0,
+        voted: 0,
+        members: v.members.map((m) => ({ ...m, attendance: null, signed_in_at: null, voted_at: null })),
       }, ...(F.votingLists || [])];
       return "list-new";
     },
+    coach_sign_in_voter: (a) => markVoter(a.p_member, { attendance: a.p_how, signed_in_at: a.p_how && MARKED }),
+    coach_mark_voted: (a) => markVoter(a.p_member, { voted_at: a.p_voted ? MARKED : null }),
+    coach_log_voting_list_download: () => null,
     coach_remove_voting_list: (a) => {
       F.votingLists = F.votingLists.filter((l) => l.id !== a.p_id);
       return null;
@@ -772,8 +840,16 @@
       return null;
     },
     // Practice leads and follow-up (20261229120000_practice_leads_and_radar.sql).
-    coach_set_monthly_focus: (a) => {
-      F.tables.monthly_focus = [{ month: a.p_month, focus: a.p_focus }];
+    // The season plan (20270105230000_season_plan.sql). F.season holds the months a scenario fills in.
+    coach_season_plan: ({ p_year }) =>
+      Array.from({ length: 12 }, (_, i) => {
+        const month = p_year + "-" + String(i + 1).padStart(2, "0") + "-01";
+        const blank = { focus: "", skills: [], note: "", practices: 0, planned: 0, covered: {}, dates: [] };
+        return { month, ...blank, ...F.season?.[month] };
+      }),
+    coach_team_skills: () => F.teamSkills || [],
+    coach_save_season_month: ({ p_month, p_plan }) => {
+      F.season = { ...F.season, [p_month]: { ...F.season?.[p_month], ...p_plan } };
       return null;
     },
     coach_checkin_radar: () =>
@@ -786,6 +862,30 @@
         contacted_on: a.p_contacted ? "2026-12-20" : null,
         contacted_by: a.p_contacted ? "Cody Coach" : null,
       });
+      return null;
+    },
+    // One-tap answers (20270106210000_check_in_answers.sql).
+    my_check_in: () => F.checkIn || null,
+    answer_check_in: (a) => {
+      F.checkIn.answer = a.p_answer;
+      return null;
+    },
+    // Letters for visiting players (20270106220000_visitor_letters.sql).
+    staff_write_visitor_letter: () => "11111111-2222-3333-4444-555555555555",
+    visitor_letter: () => F.letter || null,
+    staff_thank_visitors: () => "11111111-2222-3333-4444-555555555555",
+    answer_socials: (a) => {
+      F.checkIn.socials = a.p_yes;
+      return null;
+    },
+    // A week after a new player's first practice (20270106232000_host_question.sql).
+    my_host_questions: () => F.hostQuestions || [],
+    answer_host_question: () => null,
+    // A first spot (20270106230000_first_spot.sql): with the details saved, the practice can be booked.
+    save_first_spot: (a) => {
+      if (!a.p.emergency_phone) return { error: { message: "Please fill in: emergency contact phone number." } };
+      Object.assign(F.tables.profiles.find((x) => x.id === F.signInAs), a.p, { first_spot_at: "2026-12-20T00:00:00Z" });
+      for (const price of Object.values(F.prices || {})) price.problem = null;
       return null;
     },
     staff_set_no_check_ins: (a) => {
@@ -832,6 +932,78 @@
     },
     coach_unlog_volunteer: () => null,
     coach_volunteer_record: () => F.volunteerRecord,
+    superlatives_feed: () => F.superlatives || { phase: "none", can_vote: true },
+    set_superlatives_running: ({ p_in }) => {
+      F.superlatives.in = p_in;
+      return null;
+    },
+    vote_superlative: ({ p_award, p_choice }) => {
+      F.superlatives.awards.find((a) => a.id === p_award).my_vote = p_choice;
+      return null;
+    },
+    staff_save_superlatives: (a) => {
+      (F.log = F.log || []).push(["superlatives", a]);
+      if (a.p_titles.length > 12) return { error: { message: "Add between 1 and 12 awards." } };
+      F.superlatives = {
+        phase: "open",
+        can_vote: true,
+        in: false,
+        season: 2026,
+        players: [],
+        voters: 0,
+        closes_at: new Date(Date.parse(a.p_last_day) + 32 * 36e5).toISOString(),
+        awards: a.p_titles.map((title, i) => ({ id: "aw-" + i, title, my_vote: null, winners: null })),
+      };
+      return null;
+    },
+    staff_end_superlatives: () => {
+      F.superlatives.phase = "closed";
+      return null;
+    },
+    staff_share_superlatives: ({ p_awards }) => {
+      const awards = F.superlatives.awards.filter((a) => p_awards.includes(a.id));
+      F.superlatives = { ...F.superlatives, phase: "shared", shared_at: new Date().toISOString(), awards };
+      return null;
+    },
+    staff_remove_superlatives: () => {
+      F.superlatives = null;
+      return null;
+    },
+    award_jar_feed: () => F.awardJar || { season: 2026, reading: null, can_add: true, mine: [], seasons: null },
+    add_award_note: ({ p_note, p_title }) => {
+      if (p_note === "Too much") return { error: { message: "You have 30 notes in the jar." } };
+      F.awardJar.mine.unshift({ id: "n-new", season: 2026, note: p_note, title: p_title || null });
+      return null;
+    },
+    remove_award_note: ({ p_id }) => {
+      const without = (list) => list.filter((n) => n.id !== p_id);
+      F.awardJar = {
+        ...F.awardJar,
+        mine: without(F.awardJar.mine),
+        seasons: F.awardJar.seasons?.map((s) => ({ ...s, notes: without(s.notes) })),
+      };
+      return null;
+    },
+    after_practice_feed: () => F.after || {},
+    save_after_practice: ({ p_practice, p_plan, p_place, p_details }) => {
+      const list = F.after?.[p_practice] || [], words = { place: p_place, details: p_details };
+      const plan = { id: "after-new", ...words, mine: true, can_edit: true, in: true, count: 1, names: ["Jamie R."] };
+      F.after = {
+        ...F.after,
+        [p_practice]: p_plan
+          ? list.map((a) => (a.id === p_plan ? { ...a, ...words } : a))
+          : [...list.map((a) => afterIn(a, false)), plan],
+      };
+      return null;
+    },
+    remove_after_practice: ({ p_plan }) => {
+      for (const id in F.after) F.after[id] = F.after[id].filter((a) => a.id !== p_plan);
+      return null;
+    },
+    join_after_practice: ({ p_plan, p_in }) => {
+      for (const id in F.after) F.after[id] = F.after[id].map((a) => afterIn(a, a.id === p_plan && p_in));
+      return null;
+    },
     my_volunteering: () => F.volunteering,
     set_my_abc_certificate: (a) => {
       F.volunteering.abc_cert_expires = a.p_expires;
@@ -957,10 +1129,20 @@
       F.plays = F.plays.filter((p) => p.id !== p_play);
       return null;
     },
+    coach_other_plans: () => F.otherPlans || [],
+    // Real times (20270105220000_real_practice_times.sql).
+    coach_plan_times: ({ p_practice }) => F.planTimes?.[p_practice] || null,
+    coach_save_plan_times: ({ p_practice, p_took }) => {
+      F.planTimes[p_practice].took = p_took;
+      return null;
+    },
     coach_save_plan: ({ p_practice, p_plan }) => {
       F.plans = { ...F.plans, [p_practice]: p_plan.plays };
       const skills = p_plan.skills.map((id) => ({ ...F.skills.skills.find((s) => s.id === id), status: null }));
-      F.sessions = { ...F.sessions, [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false } };
+      F.sessions = {
+        ...F.sessions,
+        [p_practice]: { sets: p_plan.sets, note: p_plan.note, skills, check: false, minutes: p_plan.minutes },
+      };
       return null;
     },
     my_owed: () => F.owed || [],
@@ -976,6 +1158,10 @@
     coach_save_pause: (a) => {
       (F.log = F.log || []).push(["pause_save", a]);
       return { id: "pz-new", shift_days: 7, stripe_subscription_id: "sub_x", still_booked: 2 };
+    },
+    coach_end_membership: (a) => {
+      (F.log = F.log || []).push(["membership_end", a]);
+      return null;
     },
     coach_end_pause: (a) => {
       (F.log = F.log || []).push(["pause_end", a]);
@@ -1004,6 +1190,19 @@
     }),
     my_account_closing: () => F.closing || { closed: false, blockers: [], warnings: [] },
     coach_problems: () => F.problems || [],
+    feedback_readers: () => F.feedbackReaders || [],
+    feedback_pass: () => "aaaaaaaa-0000-4000-8000-0000000000ff",
+    send_feedback: (a) => {
+      (F.log = F.log || []).push(["feedback", a]);
+      return null;
+    },
+    admin_feedback: () => F.feedback || [],
+    admin_set_feedback_done: (a) => {
+      const f = F.feedback.find((x) => x.id === a.p_id);
+      f.done_on = a.p_done ? "2026-12-12" : null;
+      f.done_by_name = a.p_done ? "Test Coach" : null;
+      return null;
+    },
     coach_app_errors: () => F.appErrors || [],
     report_app_error: () => !F.reportsFull,
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],

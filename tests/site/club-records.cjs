@@ -147,10 +147,135 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
       rows.includes("Blair Chen,Complimentary (paused),Can vote,") && !rows.includes("Pool Way"),
     "voting lists: the download has names and standing, and no addresses",
   );
+  ok(
+    t.calls.filter((c) => c.name === "coach_log_voting_list_download").at(-1)?.values.p_id === "list-new",
+    "voting lists: a download is noted in the activity log",
+  );
   await voting.getByRole("button", { name: /^Remove the voting list for Annual meeting/ }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Voting list removed.").waitFor();
   ok(!(await voting.getByText("Saved voting lists").count()), "voting lists: one can be removed");
+
+  // Who came to the meeting and whose vote is in, marked on a saved list (20270106170000_meeting_sign_in.sql).
+  await voting.getByRole("button", { name: "Save list for a meeting" }).click();
+  await sheet.getByLabel("Day of the meeting").fill("2027-02-28");
+  await sheet.getByRole("button", { name: "Save list" }).click();
+  await voting.getByRole("button", { name: /^Sign-in and votes for Annual meeting/ }).click();
+  const door = t.p.locator("#meeting-sheet");
+  const tap = (name) => door.getByRole("button", { name, exact: true }).click();
+  await door.waitFor();
+  ok(
+    /This list was saved on .* save the list again that day/.test(await door.innerText()) &&
+      await door.getByText("Sign-in opens on the day of the meeting.").isVisible() &&
+      !(await door.getByRole("button", { name: /^Sign in:/ }).count()) &&
+      !(await door.getByRole("button", { name: "Meeting record" }).count()) &&
+      await door.getByRole("button", { name: "By proxy: Alex Park" }).isVisible() && !(await deadlines.isVisible()),
+    "meeting sheet: before the day, only proxies can be added, and it says to save the list again",
+  );
+  await t.p.evaluate(() => {
+    const F = window.__FIXTURES;
+    F.voting.as_of = "2027-02-28";
+    Object.assign(F.votingLists[0], { saved_early: false, quorum: 2 });
+  });
+  await tap("By proxy: Alex Park");
+  await t.p.getByText("Proxy counted for Alex Park. 1 more needed for a quorum.").waitFor();
+  await tap("Sign in: Casey Diaz");
+  await t.p.getByText("Casey Diaz signed in. 1 more needed for a quorum.").waitFor();
+  ok(
+    /1 more needed for a quorum\s*1 of 2 voters at the meeting · 1 by proxy · 1 other who can't vote/
+      .test(await door.innerText()) && await door.getByRole("button", { name: "Here (2)" }).isVisible(),
+    "meeting sheet: a proxy counts toward the quorum, and someone who can't vote doesn't",
+  );
+  const search = door.getByLabel("Find a name");
+  await search.fill("blair");
+  await tap("Sign in: Blair Chen");
+  await door.getByText("The meeting has a quorum", { exact: true }).waitFor();
+  ok(
+    await search.inputValue() === "" && await door.getByText("Everyone on the list is here.").isVisible(),
+    "meeting sheet: says when the meeting has a quorum, and clears the search for the next person",
+  );
+  await search.fill("alex");
+  await tap("Came after all: Alex Park");
+  await t.p.getByText("Alex Park signed in. That's enough for a quorum.").waitFor();
+  await tap("Here (3)");
+  await tap("Undo: Casey Diaz");
+  await t.p.getByText("Sign-in undone for Casey Diaz.").waitFor();
+  ok(
+    await door.getByRole("button", { name: "Here (2)" }).isVisible() &&
+      JSON.stringify(t.calls.filter((c) => c.name === "coach_sign_in_voter").map((c) => c.values.p_how)) ===
+        '["proxy","in_person","in_person","in_person",null]',
+    "meeting sheet: someone with a proxy can come after all, and a sign-in can be undone",
+  );
+  // The vote is counted apart from the meeting.
+  await tap("Who voted");
+  ok(
+    /2 more needed for a quorum\s*0 of 2 voters voted/.test(await door.innerText()) &&
+      await door.getByRole("button", { name: "Not voted yet (2)" }).isVisible() &&
+      !(await door.getByText("Casey Diaz").count()),
+    "meeting votes: they start at none however many came, and list only people who can vote",
+  );
+  await search.fill("casey");
+  ok(
+    /Casey Diaz\s*Can't vote: USA Water Polo/.test(await door.innerText()) &&
+      !(await door.getByRole("button", { name: /Casey Diaz/ }).count()),
+    "meeting votes: a search says why someone can't vote, with nothing to tap",
+  );
+  await search.fill("");
+  await tap("Voted: Alex Park");
+  await t.p.getByText("Alex Park voted. 1 more needed for a quorum.").waitFor();
+  await tap("Voted: Blair Chen");
+  await door.getByText("Enough votes for a quorum").waitFor();
+  await tap("Voted (2)");
+  await tap("Undo: Blair Chen");
+  await t.p.getByText("Vote unmarked for Blair Chen. 1 more needed for a quorum.").waitFor();
+  ok(
+    /1 of 2 voters voted/.test(await door.innerText()),
+    "meeting votes: votes count toward their own quorum, and one can be unmarked",
+  );
+  // The page for the minutes.
+  await tap("Meeting record");
+  const record = t.p.locator("#meeting-record"), minutes = (await record.innerText()).replace(/\s+/g, " ");
+  ok(
+    /SF Tsunami, Annual meeting, Feb 28, 2027/.test(minutes) && /Voters in person 2 Voters by proxy 0/.test(minutes) &&
+      /Total toward the quorum 2 of 2 \(100%\) The meeting had a quorum Yes/.test(minutes) &&
+      /Members who voted 1 of 2 \(50%\) The vote had a quorum No Last vote marked Feb 28/.test(minutes) &&
+      !/Alex|Blair/.test(minutes),
+    "meeting record: turnout, votes and quorum, with no names: " + minutes,
+  );
+  await record.getByRole("button", { name: "Copy as text" }).click();
+  await t.p.getByText("Copied. Paste it into the minutes.").waitFor();
+  ok(
+    /\nThe online vote\nMembers who voted: 1 of 2 \(50%\)\nThe vote had a quorum: No\n/.test(
+      await t.p.evaluate(() => navigator.clipboard.readText()),
+    ),
+    "meeting record: copies as text for the minutes",
+  );
+  await t.p.emulateMedia({ media: "print" });
+  ok(
+    await record.isVisible() && !(await t.p.getByRole("heading", { name: "Meeting record" }).isVisible()) &&
+      !(await record.getByRole("button", { name: "Copy as text" }).isVisible()),
+    "meeting record: prints the page alone",
+  );
+  await t.p.emulateMedia({ media: null });
+  await t.p.getByRole("button", { name: "← Sign-in and votes" }).click();
+  await tap("← Club records");
+  const [signedFile] = await Promise.all([
+    t.p.waitForEvent("download"),
+    voting.getByRole("button", { name: /^Download the voting list for Annual meeting/ }).click(),
+  ]);
+  const signed = fs.readFileSync(await signedFile.path(), "utf8");
+  ok(
+    /Alex Park,Monthly,Can vote,,At the meeting,"Feb 28, 2027, 10:42.AM","Feb 28, 2027, 10:42.AM"/.test(signed) &&
+      /Blair Chen,.*,At the meeting,"Feb 28, 2027, 10:42.AM",\r?\n/.test(signed),
+    "meeting sheet: the download says who came and whose vote is in: " + signed,
+  );
+  await voting.getByRole("button", { name: /^Remove the voting list for Annual meeting/ }).click();
+  ok(
+    /is deleted, with who came and who voted\./.test(await sheet.innerText()),
+    "meeting sheet: removing the list warns that its marks go too",
+  );
+  await sheet.getByRole("button", { name: "Remove" }).click();
+  await t.p.getByText("Voting list removed.").last().waitFor();
 
   const list = (await deadlines.innerText()).replace(/\s+/g, " ");
   ok(

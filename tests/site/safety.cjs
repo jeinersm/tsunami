@@ -38,8 +38,17 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
       [form, "noopener"],
       ["https://uscenterforsafesport.org/report-a-concern/", "noopener"],
       ["https://usawaterpolo.org/safesport", "noopener"],
+      ["https://www.sf.gov/information--tgnci-emergency-helplines", "noopener"],
     ]),
     "safety: the menu opens the page, with the club's form, the Center for SafeSport and USA Water Polo",
+  );
+  const safetyText = await t.p.locator("main").innerText();
+  ok(
+    /Outing someone or sharing their HIV status/.test(safetyText) &&
+      /Misgendering someone on purpose/.test(safetyText) &&
+      (await t.p.locator("#support-lines a[href^='tel:']").evaluateAll((all) => all.map((a) => a.getAttribute("href"))))
+          .join() === "tel:+18775658860,tel:+18888434564,tel:+18664887386",
+    "safety: outing and deliberate misgendering can be reported, and the three LGBTQ-friendly hotlines can be called",
   );
   await done(t);
 

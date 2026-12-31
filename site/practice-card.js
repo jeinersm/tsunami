@@ -29,6 +29,7 @@ import {
   S,
   teamChip,
   tierName,
+  toast,
   typeNames,
   until,
   what,
@@ -276,14 +277,15 @@ function pool(p, b) {
     h("i", { style: "--at:" + at + ";--from:" + from + ";--gone:-" + gone + "ms" }),
   );
 }
-// For players with a spot: what to know at this pool, and what the club is working on this month.
+// For players with a spot: what to know at this pool, how to share it today, and what the club is working on this month.
 function deckNote(p) {
   const { deck_notes: notes, focus } = S.counts[p.id] || {};
-  if (!notes && !focus) return null;
+  if (!notes && !focus && !p.neighborNote) return null;
   return h(
     "div",
     { class: "msg info", "data-k": "deck:" + p.id },
     notes ? [h("b", { text: "At the pool" }), notes] : null,
+    p.neighborNote ? [h("b", { text: "Good neighbors" }), p.neighborNote] : null,
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
@@ -358,6 +360,14 @@ function spotPanel(p, b) {
           h("button", { class: "linkish", text: "Apple or Outlook", onclick: () => downloadIcs(p, s) }),
           " · ",
           h("a", { href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google" }),
+          " · ",
+          h("a", {
+            href: "#account",
+            text: "All my bookings",
+            onclick: () => {
+              S.goTo = "calendar-prefs";
+            },
+          }),
           p.address ? " · " : null,
           p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),
@@ -455,6 +465,16 @@ function spotPanel(p, b) {
         /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
       ),
     );
+    // A new player can hold one spot with a few details (20270106230000_first_spot.sql).
+    if (/hold your first spot/.test(pb)) {
+      const open = () =>
+        import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p)).catch(() =>
+          toast("Couldn't open the form. Check your connection and try again.", true)
+        );
+      kids.push(
+        h("div", { class: "acts" }, h("button", { class: "btn", text: "Hold your first spot", onclick: open })),
+      );
+    }
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
     pill("Signups open " + opensForMe(p) + dt(opensFor(p)));
@@ -726,7 +746,7 @@ export function card(p) {
       ),
     );
   }
-  kids.push(spotPanel(p, b));
+  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
   if (isStaff() && checkinShown(p)) {
     kids.push(
       h(

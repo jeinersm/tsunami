@@ -132,6 +132,10 @@ export const money = (cents) =>
   "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 /** @param {number | string | Date} msv */
 export const shortDate = (msv) => F(msv, { month: "short", day: "numeric", year: "numeric" });
+// A tournament's dates, such as "Feb 13, 2027 to Feb 14, 2027", from its calendar days.
+/** @param {{ starts_on: string, ends_on: string }} t */
+export const tournamentDays = (t) =>
+  [...new Set([t.starts_on, t.ends_on])].map((d) => shortDate(d + "T12:00:00Z")).join(" to ");
 // The export's statuses that mean the player has something to finish at USA Water Polo (same list as usaw_warning in
 // SQL).
 /** @param {string | null | undefined} status */

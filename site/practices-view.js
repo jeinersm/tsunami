@@ -82,6 +82,8 @@ export function clubAlertsBanner() {
     )
   );
 }
+// For a day after a practice, next week's at the same time and pool is offered without the three weeks.
+const DAY = 864e5;
 function rebook() {
   if (quietBookingReminders()) return null;
   if (S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices || S.owed?.length) return null;
@@ -97,29 +99,39 @@ function rebook() {
       return went.filter(([x]) => pacificDate(x.start) === day.toISOString().slice(0, 10));
     };
     const last = weeksAgo(1).find(([x]) => x.title === p.title && x.kind === p.kind);
-    if (!last || !weeksAgo(2).length || !weeksAgo(3).length) continue;
+    if (!last) continue;
+    const justWent = S.now - last[0].end < DAY && tm(last[0].start) === tm(p.start);
+    if (!justWent && (!weeksAgo(2).length || !weeksAgo(3).length)) continue;
     const role = last[1].role, b = build(p);
-    if (b[role].taken < b[role].cap) return { p, role, price: priceLine(p, role, b) };
+    if (b[role].taken < b[role].cap) return { p, role, justWent, price: priceLine(p, role, b) };
   }
   return null;
 }
 function rebookRow() {
   const again = rebook();
   if (!again) return null;
-  const { p, role, price } = again, day = F(p.start, { weekday: "long" });
+  const { p, role, justWent, price } = again, day = F(p.start, { weekday: "long" });
   const spot = (p.goalieCap === 0 ? "A spot" : roleName(role)) + " at " + label(p);
   const when = F(p.start, { weekday: "short", month: "short", day: "numeric" }) + " at " + tm(p.start);
   return h(
     "div",
     { class: "need again", "data-k": "again:" + p.id },
-    h("div", {}, h("b", { text: "Same as last " + day + "?" }), " ", h("span", { text: spot + ", " + when + "." })),
+    h(
+      "div",
+      {},
+      h("b", { text: (justWent ? "Same time next " : "Same as last ") + day + "?" }),
+      " ",
+      h("span", { text: spot + ", " + when + "." }),
+    ),
     h("button", {
       class: "btn sm",
       text: "Book it",
       "aria-label": "Book it: " + spot + ", " + when,
       onclick: async () => {
         const revision = sessionRevision;
-        const yes = await ask(
+        // Nothing to pay means one tap is enough: it can be canceled for a full refund.
+        const covered = ["membership", "free", "comp", "credit"].includes(S.prices[p.id]?.via);
+        const yes = (justWent && covered) || await ask(
           "Book " + day + "?",
           spot + ", " + when + ". " + (price ? price + "." : ""),
           "Book it",
@@ -144,6 +156,29 @@ export async function openSeason() {
     render();
   } catch (_) {
     toast("Couldn't load your season. Check your connection and try again.", true);
+  }
+}
+// The poster for every 100 practices. Someone already past 100 gets the line once; Account keeps the button.
+const HUNDRED_STORE = "tsunami.hundred";
+export async function openHundred() {
+  const hundred = S.season?.hundred;
+  if (!hundred) return;
+  try {
+    localStorage.setItem(HUNDRED_STORE, String(hundred.practices));
+  } catch (_) { /* private mode */ }
+  const { first_name: first, last_name: last } = S.me;
+  try {
+    await (await import("./season.js?v=__BUILD__")).hundredPoster(hundred, first + (last ? " " + last[0] + "." : ""));
+    render();
+  } catch (_) {
+    toast("Couldn't load your poster. Check your connection and try again.", true);
+  }
+}
+function hundredSeen(practices) {
+  try {
+    return localStorage.getItem(HUNDRED_STORE) === String(practices);
+  } catch (_) {
+    return false;
   }
 }
 function recapSeen(season) {
@@ -187,7 +222,7 @@ function seasonRow() {
       ),
     );
   }
-  if (!recap?.ready || recap.practices < 3 || recapSeen(recap.season)) return null;
+  if (!recap?.ready || recap.practices < 3 || recapSeen(recap.season)) return hundredRow();
   return h(
     "div",
     { class: "need again", "data-k": "recap" },
@@ -204,6 +239,23 @@ function seasonRow() {
       "aria-label": "See your " + recap.season + " season",
       onclick: openSeason,
     }),
+  );
+}
+
+function hundredRow() {
+  const practices = S.season?.hundred?.practices;
+  if (!practices || hundredSeen(practices)) return null;
+  return h(
+    "div",
+    { class: "need again", "data-k": "hundred" },
+    h(
+      "div",
+      {},
+      h("b", { text: "You've reached " + practices + " practices." }),
+      " ",
+      h("span", { text: "There's a poster for that." }),
+    ),
+    h("button", { class: "btn sm", text: "See poster", onclick: openHundred }),
   );
 }
 
@@ -356,7 +408,7 @@ export function practicesView() {
       h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) }),
     )
     : null;
-  const seasonal = S.seasonal?.cards() || [];
+  const seasonal = S.seasonal?.cards(openHundred) || [];
   const out = [
     lock,
     movedNotice(),
@@ -367,6 +419,7 @@ export function practicesView() {
     needsYou(),
     rebookRow(),
     seasonRow(),
+    S.superlatives?.() || null,
     ...seasonal,
     nextClubEventCard(seasonal),
     install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
@@ -532,8 +585,11 @@ export async function afterCheckout() {
     );
   } else if (pack && result === "failed") toast("Your pack didn't go through. Try again from your Account page.", true);
   else if (pack) toast("Still confirming your pack. Refresh in a minute; you won't be charged twice.", true);
-  else if (result === "member") toast("Your membership is on. Welcome! Go book a practice.");
-  else if (result === "owed") toast("Got it, thank you! That one's paid.");
+  else if (result === "member") {
+    const link = await rpc("my_team_chat_link").catch(() => null);
+    const chat = link ? await import("./team-chat.js?v=__BUILD__").catch(() => null) : null;
+    if (current() && !chat?.offerChat(link)) toast("Your membership is on. Welcome! Go book a practice.");
+  } else if (result === "owed") toast("Got it, thank you! That one's paid.");
   else if (result === "confirmed") toast("You're in! See you at the pool.");
   else if (member && result === "failed") {
     toast("Your membership payment didn't go through. Try again from your Account page.", true);

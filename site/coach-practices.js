@@ -37,8 +37,6 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   practiceForm,
   practiceScheduleDialog,
   openRoster,
-  modal,
-  toast,
 }) {
   const issues = refundIssues.map((r) =>
     h(
@@ -66,9 +64,6 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
   );
   const holds = coachSignups.filter((s) => s.status === "pending");
   const isPast = (p) => p.end < now;
-  const openFocus = () =>
-    import("./coach-focus.js?v=__BUILD__").then((m) => m.openFocus({ act, modal, now }))
-      .catch(() => toast("Couldn't open the monthly focus. Try again.", true));
   const up = practices.filter((p) => !isPast(p)), past = practices.filter(isPast).reverse();
   const count = (p, st = "confirmed") => coachSignups.filter((s) => s.practice_id === p.id && s.status === st).length;
   const nameOf = (p) =>
@@ -159,7 +154,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         h("button", { class: "btn", text: "Add Olympic Club", onclick: () => practiceForm(null, "olympic_club") }),
         h("button", { class: "btn", text: "Add bootcamp", onclick: () => practiceForm(null, "bootcamp") }),
         h("button", { class: "btn", text: "Add event or tournament", onclick: () => practiceForm(null, "event") }),
-        h("button", { class: "btn", text: "Monthly focus", onclick: openFocus }),
+        h("a", { class: "btn", text: "Season plan", href: "#season-plan" }),
       ),
       up.length
         ? h("div", { class: "list" }, up.map(row))

@@ -3,6 +3,7 @@
 import { createAccountDetails, focusOn } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
+import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { payRow, sessionsBlock, teamupMemberships } from "./history-view.js?v=__BUILD__";
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { client as sb, fn, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -17,22 +18,43 @@ export async function readAccount(uid, current, {
   readTeamupLink,
   readPayments,
 }) {
-  const [plans, tiers, agreements, accepted, terms, myCode, hist, credit, pack, teamupLinked, season, settings] =
-    await Promise
-      .all([
-        readPlans(),
-        readTiers(),
-        readAgreements(),
-        readAccepted(uid),
-        rpc("my_membership_terms").catch(() => ({})),
-        rpc("my_discount_code").catch(() => null),
-        rpc("my_history").catch(() => null),
-        rpc("my_account_credit").catch(() => null),
-        rpc("my_pack").catch(() => null),
-        readTeamupLink(),
-        rpc("my_season").catch(() => null),
-        readSettings(),
-      ]);
+  const [
+    plans,
+    tiers,
+    agreements,
+    accepted,
+    terms,
+    myCode,
+    hist,
+    credit,
+    pack,
+    teamupLinked,
+    season,
+    settings,
+    chat,
+    calendarLink,
+  ] = await Promise
+    .all([
+      readPlans(),
+      readTiers(),
+      readAgreements(),
+      readAccepted(uid),
+      rpc("my_membership_terms").catch(() => ({})),
+      rpc("my_discount_code").catch(() => null),
+      rpc("my_history").catch(() => null),
+      rpc("my_account_credit").catch(() => null),
+      rpc("my_pack").catch(() => null),
+      readTeamupLink(),
+      rpc("my_season").catch(() => null),
+      readSettings(),
+      // The WhatsApp invite, which only current members get. Its code loads only for them.
+      rpc("my_team_chat_link").then(async (link) => {
+        if (!link) return null;
+        const { chatPanel } = await import("./team-chat.js?v=__BUILD__");
+        return () => chatPanel(link);
+      }).catch(() => null),
+      rpc("my_calendar_link").catch(() => undefined),
+    ]);
   if (!current()) return {};
   // The history RPC normally provides receipts for both apps. Keep the local payments fallback.
   const payments = hist ? [] : await q(readPayments(uid).order("created_at", { ascending: false }));
@@ -44,7 +66,16 @@ export async function readAccount(uid, current, {
     teamupLinked,
     myCode,
     season,
-    accountData: { plans: plans.filter((p) => p.active), terms: terms || {}, hist, credit, pack, payments },
+    accountData: {
+      plans: plans.filter((p) => p.active),
+      terms: terms || {},
+      hist,
+      credit,
+      pack,
+      payments,
+      chat,
+      calendarLink,
+    },
   };
 }
 
@@ -63,6 +94,7 @@ export function createAccount({
   isStandalone,
   installButton,
   openSeason,
+  openHundred,
   vapidPublicKey,
   minimumPassword,
   passwordProblem,
@@ -257,12 +289,14 @@ export function createAccount({
       reminderPicker("remind_hours"),
     );
   }
-  function calendarPanel() {
+  function calendarPanel(link) {
     const on = neutralCalendarTitle();
     return h(
       "section",
       { class: "panel", id: "calendar-prefs" },
       h("h2", { text: "Calendar" }),
+      calendarLinkPart(link, act),
+      h("h3", { text: "Practices you add one at a time" }),
       h(
         "label",
         { class: "check" },
@@ -314,6 +348,14 @@ export function createAccount({
           h("button", { class: "btn", text: "See your season", onclick: openSeason }),
         )
         : null,
+      season.hundred
+        ? h(
+          "div",
+          { class: "row" },
+          h("span", { text: "You've reached " + season.hundred.practices + " practices." }),
+          h("button", { class: "btn", text: "See your poster", onclick: openHundred }),
+        )
+        : null,
       seasonToggle(
         "season_on",
         season.on,
@@ -328,6 +370,15 @@ export function createAccount({
           "set_my_season_match",
           "Include my first name and last initial in practice matches.",
           "Practice matches",
+        )
+        : null,
+      season.on
+        ? seasonToggle(
+          "shared_practices_on",
+          season.shared_on,
+          "set_my_shared_practices",
+          "Show a teammate and me each other's names when we reach 10, 25 or 50 practices together. We both have to turn this on.",
+          "Shared practices",
         )
         : null,
     );
@@ -546,11 +597,12 @@ export function createAccount({
       dragNamePanel(me),
       agreementsPanel(agreements, accepted, me.profile_confirmed_at && !ui.editDetails),
       membershipPanel(context, data),
+      data.chat?.() || null,
       creditPanel(credit),
       packPanel(pack, credit),
       alertsPanel(),
       reminderPanel(),
-      calendarPanel(),
+      calendarPanel(data.calendarLink),
       cardChargePanel(me),
       seasonPanel(context.season),
       context.checkIns ? checkInsPanel(me) : null,

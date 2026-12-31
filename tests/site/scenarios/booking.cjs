@@ -566,6 +566,43 @@ async function testBooking({ browser, base }) {
     "one tap and a confirm book it, through claim_spot like any other",
   );
   await done(t);
+  // Straight after a practice, next week's at the same time and pool is offered without the three weeks.
+  const justWent = (hoursAgo, last = {}, prices = {}) => {
+    const F = regular([1]), next = F.tables.practices.find((p) => p.id === "p-member");
+    const start = Date.parse(next.starts_at),
+      end = Date.parse(next.ends_at),
+      shift = Date.now() - hoursAgo * 36e5 - end;
+    const at = (ms) => new Date(ms).toISOString();
+    Object.assign(next, { starts_at: at(start + shift + 7 * 864e5), ends_at: at(end + shift + 7 * 864e5) });
+    if (next.opens_at) next.opens_at = at(start + shift);
+    Object.assign(F.tables.practices.find((p) => p.id === "p-week1"), {
+      starts_at: at(start + shift),
+      ends_at: at(end + shift),
+      ...last,
+    });
+    Object.assign(F.prices, prices);
+    return F;
+  };
+  t = await page(browser, base, justWent(1, {}, { "p-member": { via: "membership", unlimited: true } }));
+  const nextWeek = t.p.locator(".need.again");
+  await nextWeek.waitFor();
+  ok(/^Same time next \w+day\?/.test(await nextWeek.textContent()), "after practice, next week's is offered");
+  await nextWeek.getByRole("button", { name: /^Book it/ }).click();
+  ok(!await t.p.getByRole("dialog", { name: /^Book / }).count(), "with nothing to pay, one tap books it");
+  await t.p.waitForTimeout(300);
+  ok(t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member"), "...through claim_spot");
+  await done(t);
+  for (
+    const [why, data] of [
+      ["two days after practice", justWent(48)],
+      ["when next week's is at another pool", justWent(1, { title: "Another Pool" })],
+    ]
+  ) {
+    t = await page(browser, base, data);
+    await t.p.locator("#p-p-free").waitFor();
+    ok(!await t.p.locator(".need.again").count(), "next week's isn't offered " + why);
+    await done(t);
+  }
   for (
     const [why, data] of [
       ["after only two weeks", regular([1, 2])],
@@ -624,6 +661,48 @@ async function testBooking({ browser, base }) {
   ok(
     await t.p.evaluate(() => window.__shared.join()) === "image/png tsunami-2026.png",
     "...stays on Account, and opens the phone's share sheet",
+  );
+  await done(t);
+  // The poster for every 100 practices.
+  const hundred = {
+    practices: 100,
+    first_on: "2024-03-04",
+    since: false,
+    hours: 175,
+    about: false,
+    pool: "Martin Luther King Jr. Pool",
+  };
+  t = await page(browser, base, seasonOf({ hundred }));
+  await t.p.getByText("You've reached 100 practices. There's a poster for that.").waitFor();
+  await t.p.getByRole("button", { name: "See poster" }).click();
+  const poster = t.p.getByRole("dialog", { name: "Your 100 practices" });
+  await poster.getByRole("img").waitFor();
+  ok(
+    await poster.getByRole("img").getAttribute("aria-label") ===
+      "100 practices. First practice: March 4, 2024. Hours in the water: 175. " +
+        "Favorite pool: Martin Luther King Jr. Pool. Jamie R.",
+    "100 practices: the poster has the player's own numbers and name",
+  );
+  const saved = t.p.waitForEvent("download");
+  await poster.getByRole("button", { name: "Save image" }).click();
+  ok((await saved).suggestedFilename() === "tsunami-100-practices.png", "100 practices: the poster can be saved");
+  await poster.getByRole("button", { name: "Close" }).click();
+  ok(!await t.p.locator(".need.again").count(), "100 practices: once opened, the line leaves Practices");
+  await done(t);
+  t = await page(
+    browser,
+    base,
+    seasonOf({
+      hundred: { ...hundred, practices: 300, first_on: "2021-10-25", since: true, about: true, hours: 1510 },
+    }),
+    "#account",
+  );
+  await t.p.locator("#season").getByRole("button", { name: "See your poster" }).click();
+  ok(
+    await t.p.getByRole("dialog", { name: "Your 300 practices" }).getByRole("img").getAttribute("aria-label") ===
+      "300 practices since October 2021. Hours in the water: About 1,510. " +
+        "Favorite pool: Martin Luther King Jr. Pool. Jamie R.",
+    "100 practices: from Account, and since when for someone who was here when the records start",
   );
   await done(t);
   t = await page(browser, base, seasonOf({ recap: { ...recap, practices: 1, ready: false } }), "#account");

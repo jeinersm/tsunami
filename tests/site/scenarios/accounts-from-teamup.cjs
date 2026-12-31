@@ -228,6 +228,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
     "step 2 scrolls to the top on a phone and shows prefilled TeamUp address with short reasons",
   );
   await t.p.getByLabel("Street address").fill("2 Pool Way");
+  const note = t.p.getByLabel("Anything we should know before we call them? (optional)");
+  await note.fill(" They don't know about the team. ");
+  ok(
+    /coaches and admins see it with the phone number/i.test(await t.p.locator("#emergency-note-help").innerText()),
+    "the emergency contact's note says who sees it",
+  );
   await t.p.locator("#details").getByRole("button", { name: "Back" }).click();
   ok(
     (await t.p.locator("#details-step-label").innerText()) === "Step 1 of 3" &&
@@ -305,7 +311,8 @@ async function testAccountsFromTeamUp({ browser, base }) {
     saved.gender === "Woman, Genderqueer, butch" &&
       saved.pronouns === "Prefer not to answer" &&
       saved.address_line1 === "2 Pool Way" &&
-      saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example",
+      saved.usaw_expires === "2027-08-31" && saved.legal_name === "Private Example" &&
+      saved.emergency_note === "They don't know about the team.",
     "several genders, own words, address edits and Prefer not to answer are saved across all three steps: " +
       saved.gender + " / " + saved.pronouns,
   );

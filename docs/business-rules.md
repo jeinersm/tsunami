@@ -64,6 +64,26 @@ Practices
   public schedule show them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
   a spot in. It is a phone alert if theirs are on, otherwise an email.
+- First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
+  if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
+  first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
+  it has no switch, and nobody can turn it off for themselves.
+- Same time next week (`site/practices-view.js`): for a day after a practice, the player is offered the one a week later at
+  the same pool and time, if it is open and has room. With nothing to pay, one tap books it.
+- Visitor letters (built in 20270106220000): staff make a link for one upcoming practice that everyone can book. Anyone
+  with the link sees the time, pool, price and who will meet them, until a day after practice. Letters are deleted 30 days
+  after the practice, or when the writer closes their account.
+- Thanking visitors (built in 20270106233000): in the 30 days after a practice, staff can turn its letters into a
+  thank-you, with a note and an invitation to one upcoming tournament. The same link shows it until those 30 days are up.
+- First spot (built in 20270106230000; James, Dec 30): someone who hasn't been to a practice yet can hold one spot with
+  their name, phone number and emergency contact. Before they get in the water they need both agreements, their confirmed
+  details and a USA Water Polo membership that covers the day (a trial counts). Until then nobody can check them in or add
+  them as a walk-in, coaches and admins included. A second booking needs everything first. Nothing changes for players who
+  have been before. The app can't look up a membership, so it goes by the number and date the player gives.
+- Asking the host (built in 20270106232000): a week after a new player's first practice, if they haven't been back, their
+  host gets an email and answers on Practices. Admins see the answer in the new player waitlist.
+- Injured players (built in 20270106231000): someone who answers a check-in with "injured" is asked whether they'd like to
+  come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
 - Coaches can add or charge someone after a practice has happened.
 
@@ -78,7 +98,7 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 - Later answer: the first email goes **14 days** before, not 7; an early renewal starts when the current membership ends.
 
 Agreements and profile
-- Required before booking: the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
+- Required before booking (a first spot is the exception, see Practices): the code of conduct and a USA Water Polo / liability waiver, both versioned. Privacy policy
   optional. COVID and vaccine waivers retired.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
   Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
@@ -107,10 +127,18 @@ Migration from TeamUp
   can't book, be added at the pool, or buy a membership or pack until it's corrected. A membership they already have
   goes on, and an admin decides what to do about it.
 - **Practice plans** (`coach_save_plan`, `my_plays`; the `practice_plans` switch in Setup, Features, on to start with):
-  coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Anyone signed
+  coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Each set, drill or play can have a time, 1 to
+  180 minutes. A coach can start from a starter plan (`STARTERS` in `site/practice-plan.js`) or copy the plan of another
+  practice (`coach_other_plans`, the latest 30). Once a practice has started, a coach can mark how long each part took or
+  that it was skipped (`coach_save_plan_times`). A copy starts with those times. A skipped part stays in the copy with its
+  planned time. Players never see the marked times. Anyone signed
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
   practice started.
+- **Season plan** (`coach_season_plan`, `coach_save_season_month`): coaches and admins plan each month of a calendar year
+  with a focus (`monthly_focus`, which players with a spot see on their practice), up to 6 skills and a note only coaches
+  see. `coach_team_skills` adds up how players who came in the last 90 days rate themselves. It returns totals, and only
+  for a skill at least 5 of them have rated.
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.
@@ -137,11 +165,50 @@ Migration from TeamUp
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
   TeamUp, for 7 days or until the next practice. Only the exact number counts, so someone already past one waits for
   the next.
+- **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
+  300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
+  latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
+  "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
+  instead of naming a first practice.
+- **Season superlatives** (`superlatives_feed`; its switch, `superlatives`, starts off): coaches start one vote a season
+  and choose the awards and the last day; in January it is for the season that just ended. A
+  vote that runs into February stays with that season, and once its results are shared, the next season can have one. Players who have been to a
+  practice can vote, once for each award and not for themselves, and only for players who said yes. An award needs 2
+  votes for the same player, and a tie goes to everyone in it. The app shows no one the votes: coaches see how many
+  people voted, then the winners once voting ends. A coach shares the awards they choose, which deletes the votes. A
+  winner can take their name off at any time.
+- **Award jar** (`award_jar_feed`; its switch, `award_jar`, starts off): coaches, and players who have been to a practice,
+  write down what deserves an award, with an award name if they have one, up to 30 notes a year. Admins can read and
+  remove the year's notes at any time (James, Dec 30), and coaches from December 1 through January 31, Pacific time.
+  Neither sees who wrote a note or when. Players see and remove only their own. Past
+  years' notes are kept, and admins can look back at them (James, Dec 30). Closing an account deletes the notes that
+  person wrote.
+- **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
+  confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
+  tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
+  decides whether they see who is in or only how many. Coaches can change or remove any place. The nightly cleanup
+  deletes them a week after the practice.
+- **Shared practices** (`my_season`'s `shared`, from `shared_practices_for`): when two teammates reach 10, 25 or any 50
+  practices together, app and TeamUp, each sees a card naming the other for 7 days or until their next one together.
+  Off to start (`profiles.shared_practices_on`), and both must turn it on. Nobody else sees it, staff included. It is
+  hidden from a suspended player, and from players while rosters show only numbers.
 - **Drag names** (`profiles.drag_name`, `save_my_drag_name`): optional. `practice_roster` gives one out only in the week
   of Splish, while Club events is on, and only to people who may see that player's name.
 - **Pronouns** (`profiles.pronouns_shown`, `set_pronouns_shown`): only staff see them until the player turns on "Show
   teammates my pronouns". Then `practice_roster` gives them to people who may see that player's name. "Prefer not to
   answer" is never shown, and emptying the pronouns turns it off.
+- **Good-neighbor note** (`practices.neighbor_note`): one line an admin writes on a practice, session or bootcamp about
+  sharing the pool. Players with a spot see it on the card. What is true at every practice there goes in the pool's
+  notes.
+- **A new name**: when a player changes the name they go by, it changes on every screen, in the coaches' activity log,
+  on saved voting lists (who could vote and the counts stay) and for Stripe's later receipts and invoices
+  (`sync-customer`). The TeamUp and USA Water Polo imports keep what those
+  services have, and emails already sent stay as they were.
+- **Calendar link** (`calendar_links`): one private address per player that a calendar app adds once and then checks by
+  itself. It lists the practices, sessions, events and bootcamps they have a spot in, the tournaments whose roster they
+  are on (all day), and the club events they said yes to or took a shift at, up to a year back. What is canceled leaves
+  it, and waitlists and unpaid practice spots aren't in it. The player can replace the link, turn it off, or have it
+  leave out the team's name: practices and tournaments say "Pool", and club events say "Plans" with no place.
 - **Season** (`my_season`): a calendar year, Pacific time. Practices,
   Olympic Club sessions and bootcamps count once they end, unless marked a no-show; events don't.
   Someone whose last one was over 60 days ago gets a "Welcome back!" when they book again.
@@ -184,6 +251,9 @@ Migration from TeamUp
   only for practices that player is booked in, from 24 hours before the start to 24 hours after the end. Admins and the
   player always see them, and emergency contacts stay as they are. The offline check-in copy drops health notes once
   that window ends.
+- Emergency contact note (20270106023000): a player can say what to know before calling their emergency contact
+  (`emergency_note`, up to 300 characters). Coaches and admins see it wherever they see that phone number, and it is
+  erased with the rest when the account closes.
 - Check-in (026, James Dec 14): the Check-in screen (`#checkin/<practice id>`, a button on each card for staff from a
   day before until a day after) opens for check-in 30 minutes before the start; staff can fix it until a day after the
   end. Self check-in uses a 4-digit pool code shown on the coach's screen, from 30 minutes before
@@ -224,15 +294,24 @@ Migration from TeamUp
   up. A paused membership still counts as current dues.
 - Voting rules are settings (James, Dec 30: built so the board can choose without new code; in 20270104030000). They
   start on the rules above: `voting_needs_usawp`, `voting_needs_code`, `voting_paused_counts`, `voting_comp_counts`,
-  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps the
-  names, counts and rules of that day, without addresses. A closed account's name becomes "Closed account" there. The
-  vote itself happens outside the app.
+  `voting_quorum_pct` and `voting_notice_days` (20). An admin can save the voting list for a meeting. It keeps who
+  could vote, the counts and the rules of that day, without addresses. A new name replaces the old one there, and a
+  closed account's name becomes "Closed account". The vote itself happens outside the app.
+- Meeting sheet (20270106170000): on a saved voting list, an admin marks who came and whose vote is in. The club has no
+  in-person voting. Members vote online outside the app, and voting stays open for a while after the meeting (James, Dec
+  30). So there are two counts against the same quorum: voters at the meeting or by proxy (bylaws 3.6), and votes in (as
+  Corporations Code 5513 counts ballots). Sign-in opens on the day of the meeting, Pacific time; proxies and votes can be
+  marked at any time. Who can vote is settled on that day (bylaws 3.8), so a list saved again with the same name and date
+  keeps the marks, except a proxy or vote from someone who can no longer vote. How anyone voted is never recorded.
 - Club deadlines: a pool safety meeting is due again 90 days after the last one. Coaches' certifications leave with their
   account when it closes, and are in their "Download my data".
 - Check-in radar (`attrition_radar`, on; a year since 20270103020000): the app sends nothing, a coach writes. A contact
   counts until the person comes to another practice, and is deleted after a year or when the account closes. "Please don't
   contact me" (`profiles.no_check_ins`) can come from the player or from staff they told; staff can take back only what
   staff saved.
+  The coach picks a first line, their own email opens, and the player is marked as contacted. The email links to `#hello`,
+  where the player answers "soon", "not this season" or "injured" (20270106210000). Staff see the answer in the list. The
+  coach who wrote gets one email saying there is an answer, without what it says. The answer is deleted with the contact.
 - Practice leads (built Dec 28 in 20261229120000): a coach or an admin. Closing the lead's account clears them from
   practices still to come. A pool's notes reach a practice by the pool's name, and only players with a spot see them.
 - Club events (built Dec 28 in 20261229150000): one guest each at most, and none at a members-only event. Taking a shift
@@ -244,7 +323,11 @@ Migration from TeamUp
 - Pausing your own membership (built Dec 28 in 20261229160000; limits from the plan): refused over a spot or waitlist
   place the member holds, and for Complimentary memberships and ones set to end. A member can remove a pause until it
   starts, and that gives it back; after that an admin ends it early. An admin's pause of someone else leaves their spots
-  alone and says how many they still have in that time.
+  alone and says how many they still have in that time. On a membership from TeamUp, each upload adds the paused days to
+  TeamUp's own end date, and they still count after TeamUp's membership ends.
+- TeamUp uploads (20270105017000): a practice whose time changes here keeps the spots carried over from TeamUp. Packs
+  with the same name are added up, and an older pack's sessions are used first. A Complimentary membership that a coach
+  ended here stays ended.
 - Free practice for coming back (James, Dec 30: built off, with settings, so the board and treasurer can choose; in
   20270104020000; the `comeback_practice` switch). A player whose last practice was at least `settings.comeback_months`
   ago (6) and who had been to at least `settings.comeback_min_practices` (1) can add one practice credit that never
@@ -259,7 +342,9 @@ Migration from TeamUp
   price to the club by card. Memberships, Complimentary, credits and account credit don't cover it. Players can pay once
   the price, the pay-by date and the refund date are set. Dropping out through the refund date (the end of that day,
   Pacific time) gives everything back. After it, the money goes back when another player takes a spot in the same
-  position; whoever dropped out first is refunded first. The same dates apply when a coach removes a player.
+  position; whoever dropped out first is refunded first. If the spot is taken by a player changing position, the refund
+  waits for the spot that player left. The same dates apply when a coach removes a player. A payment refunded in full no
+  longer counts as paid: a player still on the roster has to pay again, unless an admin marks them as paid.
 - Splitting a team cost (James, Dec 29; built in 20261230030000), for tournaments the club enters as a team: a coach
   enters what the host charges per team. The cost of all the teams is split evenly between every player with a spot,
   whichever team they are on, rounded up to the cent. Players see an estimated share until a coach sets it; only then can
@@ -274,6 +359,9 @@ Migration from TeamUp
   allows at least three days from when the player got the spot. With nobody waiting, the player keeps it. Nobody loses a
   spot while bookings and payments are paused. Coaches hear when a player drops out or doesn't pay in time. Money that
   arrives for a spot the player no longer has goes back in full.
+- Tournament boarding pass (`site/boarding-pass.js`): a player with a spot, a published team and a cap number sees them on
+  a card, with their team's first game once a coach enters it (`coach_save_first_games`). The time is local to the
+  tournament, with no time zone. No pass while the player's payment is due or late.
 - Tournament cap numbers (James, Dec 23; built Dec 28 in 20261228180000): a coach asks for suggestions, changes anything
   and saves. Each team has its own set, and the database refuses a repeat on a team or a number that doesn't fit the
   position. Clashes go to the higher choice, then who said In first, then who attended the most sessions in the previous
@@ -283,8 +371,26 @@ Migration from TeamUp
 - Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
   the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
+- Questions, comments and concerns (`member_feedback`, off until an admin turns it on; James, Dec 30; built in 20270105012000): signed-in members write
+  to the board (admins). It replaces the club's Google Form and, like it, leaves the name off unless the sender adds it.
+  Without a name, `member_feedback` has no account and only the day it was sent. Anyone with access to the database
+  itself, or to Supabase's request logs, is outside this promise.
+  - A concern can be kept from particular admins. They don't get it, a count or a log line; the admins who do get it see
+    who it was kept from. At least one admin has to be able to read it. Only
+    people who have been to a practice, or whom `settings.roster_names` lets see everyone, get the admins' names to choose
+    from. Anyone else is told the whole board reads it. Someone made an admin later can read it.
+  - Marking one done or not done isn't in the activity log, because every admin reads that log.
+  - Limits: 10 a day from one person with their name. A message without a name uses up a pass, given when the form opens,
+    20 a day for each account. `feedback_passes` doesn't say whose a pass is. `feedback_openings` counts who opened the
+    form that day, whether or not they sent anything, and is cleared the next night.
+  - A message is deleted two years after it was marked done. Closing an account takes the name off.
+  - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
+- Team WhatsApp (James, Dec 30; 20270106014000): current members get the group's invite link after they pay and on their
+  Account page, with a note that the group can see their phone number. A paused membership counts; a blocked player gets
+  nothing. An admin sets the link in Setup. It is in `team_chat`, not `settings`, because every account can read
+  `settings`. The app can't add or remove anyone in WhatsApp, so an admin removes people whose membership ended.
 - New-player drop-in limit (`new_player_dropin_cap`, off until an admin turns it on; built Dec 28 in 20261229100000): a
   new player can book 3 drop-in practices (`settings.new_player_dropins`), then needs a membership. Confirmed, held and
   waitlisted practices count; canceled ones and ones a membership, credit or coach covered don't. Olympic Club,
@@ -337,6 +443,13 @@ Migration from TeamUp
   practice after refunds and card fees, a bootcamp pack's price per session, and the members' share: each month's dues
   split evenly across that month's member visits. Break-even divides the cost by what the average person brought in that
   month. A membership refund lowers every month that payment covered.
+- Board summary (20270105110000; Reports, admins only). One month beside the month before and the same month a year
+  earlier. Attendance counts the app and TeamUp, without club events, no-shows or canceled practices. A new player is
+  someone whose first practice ever was that month. Money is the Money report's, in the month it was paid; months before
+  the app took payments say so. Money kept outside Stripe counts too: what came in is in the total, and expenses and
+  scholarship payouts come off "Left after costs". Costs are the practice costs above, and a practice missing one leaves "Left after costs"
+  not known. Amounts are rounded to whole dollars. Figures are worked out when the page opens, so a late TeamUp import or corrected attendance changes them. An
+  admin writes the good thing at the end (`board_summary_notes`). Opening the page is in the activity log.
 - Never edit a migration that has been applied: commit 166672a changed `001_schema.sql` after it was applied, so its
   fixes never reached the database (019 re-applies them). A missing `)` in `tests/db_test.sql` had also hidden that and
   the 60 lines of tests after it; run the tests with `-v ON_ERROR_STOP=1` so a broken line stops the run.
