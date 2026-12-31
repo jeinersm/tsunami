@@ -545,6 +545,57 @@ def scenario_pack_refund_race(c, rounds=12):
     check(f"{label}: no session is both booked and refunded", not wrong, "; ".join(wrong)[:300])
 
 
+def scenario_credit_two_months(c, rounds=12):
+    """A waitlisted spot opens while its player books something in another month, with one credit between the two."""
+    label = f"one credit, a waitlist spot and a booking in another month ({rounds} rounds)"
+    admin = players(c, 1, 0, "creditadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    # Either side of the next month's start in San Francisco. Signups open early enough for both.
+    opens = "now() - interval '1 day'"
+    month = "(date_trunc('month', now() at time zone 'America/Los_Angeles') + interval '2 months') at time zone 'America/Los_Angeles'"
+    allowed = ("That credit was just used or taken back. Please try booking again.",)
+    errors, wrong = [], []
+    for r in range(rounds):
+        holder, uid = players(c, 2, 0, f"credit{r}")
+        first, second = [c.execute(
+            "insert into public.practices (title, starts_at, ends_at, field_cap, goalie_cap, opens_at) "
+            f"values ('Credit {r}', {month} + %s::interval, {month} + %s::interval + interval '2 hours', 1, 1, {opens}) "
+            "returning id::text", (d, d)).fetchone()[0] for d in ("-1 day", "1 day")]
+        spot = c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents) "
+                         "values (%s, %s, 'field', 'confirmed', 'manual', 0) returning id::text", (first, holder)).fetchone()[0]
+        c.execute("insert into public.signups (practice_id, user_id, role, status, amount_cents) "
+                  "values (%s, %s, 'field', 'waitlist', 0)", (first, uid))
+        c.execute("insert into public.credits (user_id, kinds, granted, note) values (%s, '{practice}', 1, 'Rush test')", (uid,))
+        results = all_at_once([tap(uid, second), as_server("select public.cancel_signup_db(%s, %s, true)::text", (spot, admin))])
+        errors += [x[1] for x in results if x[0] == "error" and x[1] not in allowed]
+        used = c.execute("select count(*) from public.signups where user_id = %s and paid_via = 'credit'", (uid,)).fetchone()[0]
+        if used != 1:
+            wrong.append(f"round {r}: {used} bookings")
+    check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: the credit pays for one of them", not wrong, "; ".join(wrong)[:300])
+
+
+def scenario_card_and_credit(c, rounds=25):
+    """A card payment arrives while account credit is being used on the same spot."""
+    label = f"a card payment and account credit for one spot ({rounds} rounds)"
+    errors, wrong = [], []
+    for r in range(rounds):
+        uid = players(c, 1, 0, f"both{r}")[0]
+        pid = practice(c)
+        c.execute("insert into public.account_credit (user_id, cents, reason, note) values (%s, 1500, 'added', 'Rush test')", (uid,))
+        spot = c.execute("insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at) "
+                         "values (%s, %s, 'field', 'pending', 1500, now() + interval '20 minutes') returning id::text",
+                         (pid, uid)).fetchone()[0]
+        pay = as_server("select public.confirm_paid(%s, %s, null, 1500, null)::text", (spot, f"pi_rush_both{r}"))
+        credit = as_server("select public.use_account_credit(%s)::text", (spot,))
+        errors += [x[1] for x in all_at_once([pay, credit, credit, pay]) if x[0] == "error"]
+        status = c.execute("select status from public.signups where id = %s", (spot,)).fetchone()[0]
+        if status != "confirmed":
+            wrong.append(f"round {r}: {status}")
+    check(f"{label}: no deadlocks or unexpected errors", not errors, "; ".join(sorted(set(errors)))[:300])
+    check(f"{label}: the spot is theirs", not wrong, "; ".join(wrong)[:300])
+
+
 def cancelled_stripe_signup(c, uid, suffix, hours_away):
     pid = practice(c, hours_away=hours_away)
     pi, re_id = f"pi_rush_{suffix}", f"re_rush_{suffix}"
@@ -664,6 +715,8 @@ if __name__ == "__main__":
         scenario_once_duplicate(conn)
         scenario_recurring_checkout_race(conn)
         scenario_pack_refund_race(conn)
+        scenario_credit_two_months(conn)
+        scenario_card_and_credit(conn)
         scenario_failed_refund_blocks_late_recording(conn)
         scenario_refund_fails_while_recorded(conn)
         scenario_pack_refund_fails(conn)

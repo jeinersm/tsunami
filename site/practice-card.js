@@ -760,10 +760,10 @@ export function card(p) {
       Object.hasOwn(S.roster, p.id) ? rosterBlock(p, b) : h(
         "div",
         { class: "roster", role: "status" },
-        S.bookingErrors?.rosters
+        S.err || S.bookingErrors?.rosters
           ? "Couldn't load the roster. Check your connection and try again."
           : loading("Loading the roster…"),
-        S.bookingErrors?.rosters
+        S.err || S.bookingErrors?.rosters
           ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) })
           : null,
       ),
