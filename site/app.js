@@ -1076,7 +1076,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "sets") {
     const link = () => location.hash.split("/")[1] || "", drawn = () => $("#swim-sets")?.dataset.open === link();
     if (drawn()) return;
-    Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(([sets, mark]) => {
+    Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(async ([sets, mark]) => {
+      await sets.styled();
       if (S.view === "sets" && !drawn()) fill(app, ...top(), ...sets.swimSetsView({ mark, open: link() }));
     });
     return;

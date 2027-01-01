@@ -20,7 +20,8 @@ const showSchedule = () =>
     list,
   );
 async function openSets() {
-  const { swimSetsView } = await import("./swim-sets.js?v=__BUILD__");
+  const { styled, swimSetsView } = await import("./swim-sets.js?v=__BUILD__");
+  await styled();
   fill(
     app,
     offlineBanner(list && saved.at, again),

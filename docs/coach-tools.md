@@ -83,6 +83,12 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   even if the app is closed, and sends them when the connection is back. Signing out drops any that haven't gone.
   A check-in list opened earlier, and an emergency sheet saved with **Save offline (2h)**, still open with no signal,
   from Practices or from the page the app shows when it can't load. There they can be read, but nobody can be checked in.
+- **A set to read out** (Training, Swim sets & drills, At practice): a written set for whoever is leading. Pick 10, 15 or 20
+  minutes, and sprints, endurance or both. Copy it into WhatsApp, or put it in the practice's Plan.
+- **Swims for a whole practice** (Training, Swim sets & drills, At practice): nine swims, from a warm-up to a cool-down. Pick how
+  many sprints, races or rounds, press Start and put the phone on the deck. It counts, beeps, and says which group goes next.
+  They follow page 37 of USA Water Polo's coaching manual: short sprints with heads up, no push off the wall, and as much rest
+  as swimming. Long Program is the one for endurance, from page 85. Older plans keep the sets they were saved with.
 - **Deck timer** (Training, Swim sets & drills): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
   and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
   sets above it switch between 25 yd, 25 m and 30 m pools.
