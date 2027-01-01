@@ -43,7 +43,7 @@ function letter(x) {
           ]
           : null,
       ),
-      line("Price", x.fee_cents ? money(x.fee_cents) + ", paid in the app when you book" : "Free"),
+      line("Price", x.fee_cents ? money(x.fee_cents) + ", paid online when you sign up" : "Free"),
       line("Who will meet you", x.greeter),
       line("What to bring", "a snug swimsuit, goggles, a towel and water. We have caps and balls."),
       line("Changing", "use the locker room you're comfortable in."),

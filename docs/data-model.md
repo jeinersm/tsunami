@@ -103,6 +103,7 @@ erDiagram
   public__superlative_winners
   public__team_chat
   public__team_news
+  public__teamup_exceptions
   public__tiers
   public__tournament_extras
   public__tournament_first_games
@@ -259,6 +260,7 @@ erDiagram
   public__payments |o--o{ public__refund_failures : "payment_id"
   public__pack_purchases ||--o{ public__rejected_pack_checkouts : "purchase_id"
   public__profiles |o--o{ public__settings : "bookings_paused_by"
+  public__profiles |o--o{ public__settings : "teamup_signups_by"
   public__profiles |o--o{ public__settings : "updated_by"
   public__signups ||--o{ public__signup_checkout_attempts : "signup_id"
   public__profiles |o--o{ public__signups : "added_by"
@@ -296,6 +298,8 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
   public__practices ||--o{ teamup__practice_times : "practice_id"
+  public__profiles |o--o{ public__teamup_exceptions : "added_by"
+  public__profiles ||--o{ public__teamup_exceptions : "user_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
   public__tournaments ||--o{ public__tournament_first_games : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"

@@ -81,6 +81,8 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // Practices starts with its drawing (0.4 KB), as the other sections do: one more file for Booking.
 // The drawing beside the guides on Practices, the links to the guides, and the section styles they share: booking just past
 // 164 KB, now 165.
+// Jan 1: what the practices show while signups are in TeamUp. Its code loads only while that setting is on, but the
+// places that ask for it took both just past: 166 and 194.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -89,7 +91,7 @@ const BUDGETS = [
     files: 19,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 165,
+    kb: 166,
     ms: 1300,
     playerOnly: true,
   },
@@ -99,7 +101,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Club tools']",
     coach: true,
     files: 25,
-    kb: 193,
+    kb: 194,
     ms: 1800,
   },
 ];

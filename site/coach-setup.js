@@ -145,7 +145,11 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
   function view({ settings, tiers, agreements, venues, profiles }, { allPlans, pack, codes, staffInvites, chatLink }) {
     /** @type {[name: string, panels: (HTMLElement | null)[]][]} */
     const sections = [
-      ["Prices and booking", [pausePanel(settings), settingsPanel(settings, pack)]],
+      ["Prices and booking", [
+        pausePanel(settings),
+        later((m) => m.teamupPanel(settings, { act, ask, typed }), "teamup-signups"),
+        settingsPanel(settings, pack),
+      ]],
       ["Features", [drawFeatures(settings, act)]],
       ["Players", [
         rosterNamesPanel(settings),

@@ -222,6 +222,8 @@ export interface DbFunctions {
   coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
   coach_set_team_chat_link: { p_url: string | null };
+  coach_set_teamup_exception: { p_user: string | null; p_here: boolean | null };
+  coach_set_teamup_signups: { p_on: boolean | null; p_url?: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
   coach_set_tournament_share: { p_tournament: string | null; p_share_cents: number | null };
   coach_set_tournament_teams: { p_tournament: string | null; p_teams: Json | null };
@@ -245,6 +247,7 @@ export interface DbFunctions {
   coach_teamup_not_same: { p_a: string | null; p_b: string | null };
   coach_teamup_people: Record<string, never>;
   coach_teamup_set_email: { p_customer: string | null; p_email: string | null };
+  coach_teamup_signups: Record<string, never>;
   coach_teamup_summary: Record<string, never>;
   coach_teamup_sync: Record<string, never>;
   coach_teamup_unlink: { p_customer: string | null };
@@ -341,6 +344,7 @@ export interface DbFunctions {
   guard_bookings_pause: Record<string, never>;
   guard_features: Record<string, never>;
   guard_pack_credit: Record<string, never>;
+  guard_teamup_signups: Record<string, never>;
   handle_new_user: Record<string, never>;
   hide_emptied_pronouns: Record<string, never>;
   history_for: { p_user: string | null };
@@ -527,6 +531,8 @@ export interface DbFunctions {
   refunded_so_far: { p_intent: string | null };
   refunds_due: { p_signup?: string | null };
   refuse_if_bookings_paused: Record<string, never>;
+  refuse_if_teamup_signups: { p_user: string | null };
+  refuse_teamup_checkout: { p_kind: string | null; p_user: string | null; p_booking: string | null };
   refuse_tier_changes_when_off: Record<string, never>;
   refuse_unready: { p_user: string | null; p_practice: string | null };
   rejected_pack_checkouts_settled: { p_purchase: string | null };
@@ -648,7 +654,12 @@ export interface DbFunctions {
   switch_role: { p_signup: string | null };
   take_event_shift: { p_shift: string | null; p_take: boolean | null };
   team_news_feed: Record<string, never>;
+  teamup_cancel_url: { p_signup: string | null };
+  teamup_checkout_problem: { p_kind: string | null; p_user: string | null; p_booking: string | null };
   teamup_credit_cents: { p_user: string | null };
+  teamup_signup_message: { p_user: string | null };
+  teamup_signup_url: Record<string, never>;
+  teamup_url_for: { p_user: string | null };
   tell_about_walker: { p_signup: string | null; p_found: boolean | null };
   tell_first_practice: { p_signup: string | null; p_on: boolean | null };
   tell_new_cases: Record<string, never>;
@@ -913,6 +924,8 @@ export interface DbFunctionReturns {
   coach_set_skill_note: null;
   coach_set_staff_note: null;
   coach_set_team_chat_link: null;
+  coach_set_teamup_exception: null;
+  coach_set_teamup_signups: Json;
   coach_set_tier: null;
   coach_set_tournament_share: null;
   coach_set_tournament_teams: null;
@@ -936,6 +949,7 @@ export interface DbFunctionReturns {
   coach_teamup_not_same: null;
   coach_teamup_people: { id: string | null; name: string | null; email: string | null; other_names: string[] | null; phone: string | null; birthday: string | null; birthday_left_out: boolean | null; usaw_number: string | null; odd_usaw: boolean | null; notes: string | null; in_customer_list: boolean | null; events_count: number | null; last_seen: string | null; linked_user: string | null; linked_name: string | null; linked_email: string | null; linked_at: string | null; linked_by_coach: boolean | null; no_auto_link: boolean | null; applied: Json | null; entitlements: Json | null; flags: string[] | null; also_emails: string[] | null }[];
   coach_teamup_set_email: string | null;
+  coach_teamup_signups: Json;
   coach_teamup_summary: Json;
   coach_teamup_sync: Json;
   coach_teamup_unlink: null;
@@ -1032,6 +1046,7 @@ export interface DbFunctionReturns {
   guard_bookings_pause: unknown;
   guard_features: unknown;
   guard_pack_credit: unknown;
+  guard_teamup_signups: unknown;
   handle_new_user: unknown;
   hide_emptied_pronouns: unknown;
   history_for: Json;
@@ -1218,6 +1233,8 @@ export interface DbFunctionReturns {
   refunded_so_far: number | null;
   refunds_due: { signup_id: string | null; payment_intent: string | null; amount_cents: number | null; failed: boolean | null; cancelled_at: string | null; tries: number | null }[];
   refuse_if_bookings_paused: null;
+  refuse_if_teamup_signups: null;
+  refuse_teamup_checkout: null;
   refuse_tier_changes_when_off: unknown;
   refuse_unready: null;
   rejected_pack_checkouts_settled: boolean | null;
@@ -1339,7 +1356,12 @@ export interface DbFunctionReturns {
   switch_role: unknown;
   take_event_shift: null;
   team_news_feed: Json;
+  teamup_cancel_url: string | null;
+  teamup_checkout_problem: string | null;
   teamup_credit_cents: number | null;
+  teamup_signup_message: string | null;
+  teamup_signup_url: string | null;
+  teamup_url_for: string | null;
   tell_about_walker: null;
   tell_first_practice: null;
   tell_new_cases: number | null;

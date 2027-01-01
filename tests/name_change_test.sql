@@ -72,6 +72,7 @@ select pg_temp.act_as(:'ADA');
 select public.coach_set_features((select jsonb_object_agg(k, true)
   from jsonb_object_keys(public.feature_defaults()) k));
 update public.settings set roster_names = 'signed_in', new_account_booking = 'any', bookings_paused_at = null;
+select public.coach_set_teamup_exception(:'QUILLON', true);
 select (now() at time zone 'America/Los_Angeles')::date as today \gset
 
 -- ---- Quillon uses everything as a player, starting on the new player waitlist ----

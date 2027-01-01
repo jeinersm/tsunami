@@ -167,9 +167,10 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
       }),
     );
   }
-  function membershipPanel({ me, membership, tiers, myCode, aidEmail, now }, { plans, terms }) {
+  function membershipPanel({ me, membership, tiers, myCode, aidEmail, now, teamup: there }, { plans, terms }) {
     const m = membership || {};
-    const forSale = plans.filter((pl) => pl.billing !== "coach");
+    // there: memberships are sold in TeamUp right now.
+    const forSale = there ? [] : plans.filter((pl) => pl.billing !== "coach");
     const kids = [h("h2", { text: "Membership" })];
     const tier = tiers.find((t) => t.name === m.tier);
     if (tier && !tier.can_sign_up) {
@@ -276,7 +277,7 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
         );
       }
       kids.push(
-        forSale.length
+        there ? null : forSale.length
           ? explain(
             "Covers your practices while it is active.",
             "Bank transfer (ACH) is offered first because it costs the team far less in fees.",
@@ -320,7 +321,8 @@ export function createAccountMembership({ act, ui, isBusy, leaveFor }) {
         ),
       );
     }
-    if (m.billing !== "coach") kids.push(codePanel(myCode), aidNote(aidEmail));
+    if (there && !comp && !(m.stripe && m.active && !m.ends)) kids.push(there.plans());
+    if (m.billing !== "coach") kids.push(there ? null : codePanel(myCode), aidNote(aidEmail));
     return h("section", { class: "panel", id: "membership" }, kids);
   }
   function creditPanel(c) {

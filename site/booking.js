@@ -100,7 +100,7 @@ export const firstToClaim = (p) =>
   p.start > S.now && p.start - S.now <= (S.settings?.open_claim_minutes ?? 30) * 60_000;
 export const openForMe = (p) => {
   const s = S.mine[p.id];
-  return s?.status === "waitlist" && firstToClaim(p) && !p.cancelled && !(S.owed || []).length &&
+  return !S.teamup?.url && s?.status === "waitlist" && firstToClaim(p) && !p.cancelled && !(S.owed || []).length &&
     !S.bookingErrors?.counts && !full(build(p), s.role);
 };
 export const claimOpen = (s, show) =>
@@ -380,6 +380,7 @@ const toAccount = (section, text, about) =>
   });
 
 function heldNeeds() {
+  if (S.teamup?.url) return [];
   const owes = (S.owed || []).length > 0;
   return S.practices.map((p) => [p, S.mine[p.id]])
     .filter(([p, s]) =>

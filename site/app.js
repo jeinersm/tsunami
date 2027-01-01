@@ -1240,6 +1240,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       membership: S.membership,
       tiers: S.tiers,
       myCode: S.myCode,
+      teamup: S.teamup?.url ? S.teamup : null,
       aidEmail: featureOn("financial_aid_signpost")
         ? S.settings?.financial_aid_email || "secretary@tsunamipolo.org"
         : null,

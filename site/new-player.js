@@ -78,7 +78,7 @@ function packing() {
     ),
     panel(
       big("What it costs"),
-      p("It's $15 to drop in at a regular indoor practice, at MLK Jr. Pool or CCSF. You sign up and pay in this app."),
+      p("It's $15 to drop in at a regular indoor practice, at MLK Jr. Pool or CCSF. Sign up and pay from the Practices page."),
       h("a", { class: "link", href: "#practices", text: "See practices" }),
     ),
     panel(

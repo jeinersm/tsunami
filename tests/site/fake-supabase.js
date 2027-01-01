@@ -1525,6 +1525,29 @@
       (F.log = F.log || []).push(["revoke", a]);
       return null;
     },
+    teamup_signup_url: () => {
+      const st = F.tables.settings?.[0];
+      return st?.teamup_signups_at && !(F.signupsHere || []).includes(F.signInAs) ? st.teamup_url : null;
+    },
+    coach_teamup_signups: () => ({
+      spots: 3,
+      waiting: 1,
+      practices: 2,
+      here: (F.signupsHere || []).map((id) => ({ id, name: F.names?.[id] || "Sam Park" })),
+    }),
+    coach_set_teamup_signups: (a) => {
+      (F.log = F.log || []).push(["teamup_signups", a]);
+      Object.assign(
+        F.tables.settings[0],
+        a.p_on ? { teamup_signups_at: new Date().toISOString(), teamup_url: a.p_url } : { teamup_signups_at: null },
+      );
+      return { on: a.p_on };
+    },
+    coach_set_teamup_exception: (a) => {
+      (F.log = F.log || []).push(["teamup_exception", a]);
+      F.signupsHere = (F.signupsHere || []).filter((id) => id !== a.p_user).concat(a.p_here ? [a.p_user] : []);
+      return null;
+    },
     coach_set_bookings_paused: (a) => {
       (F.log = F.log || []).push(["bookings_paused", a]);
       Object.assign(

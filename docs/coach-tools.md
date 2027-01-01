@@ -158,6 +158,10 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Reports, Volunteers has the club's record, a CSV and a form for shifts worked elsewhere.
 - **Outside payments** (Reports, Money; off until an admin turns them on): Zeffy, Venmo, PayPal, cash and check totals. They
   join the monthly totals file as "Outside Stripe" rows; scholarship payouts and expenses count as money out.
+- **Practice signups in TeamUp** (Setup, Prices and booking; off until an admin turns it on): every practice, the
+  Membership section and the sign-in page open Tsunami's page in TeamUp, and nobody can book, join a waitlist, buy a
+  membership or pack, be invited or be added here. Turning it on says how many spots people already have here. Admins can
+  name players who still sign up and pay here, to try it with a small group. [The rules](business-rules.md#practice-signups-in-teamup).
 - **Membership pauses** (off until an admin turns them on): members pause their own membership from their Account page,
   within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.
 - **Welcome back steps** (off until an admin turns them on): players returning after 90 days or a break see USA Water

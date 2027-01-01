@@ -306,7 +306,11 @@ export function authView() {
       h("p", {
         class: "sub",
         text: creating
-          ? "You'll use it to book practices and pay."
+          ? S.teamup
+            ? "You'll use it for training, tournaments, team news and the practice schedule."
+            : "You'll use it to book practices and pay."
+          : S.teamup
+          ? "New here? Create an account to see everything in The Pod."
           : "New here? Create an account to book your first practice.",
       }),
       cfg.google
@@ -363,7 +367,8 @@ export function authView() {
       h("p", {
         class: "sub",
         text:
-          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). Create an account above to book a $15 drop-in spot online.",
+          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). A drop-in spot is $15. " +
+          (S.teamup ? "Sign up for one in TeamUp." : "Create an account above to book one online."),
       }),
       h("p", {
         class: "sub",
@@ -378,8 +383,13 @@ export function authView() {
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
 export async function loadPublic(current) {
   try {
-    const { data, error } = await sb.rpc("public_schedule", { p_days: 28 });
+    const [{ data, error }, teamup] = await Promise.all([
+      sb.rpc("public_schedule", { p_days: 28 }),
+      sb.rpc("teamup_signup_url").then((r) => r.data, () => null),
+    ]);
+    const there = teamup && await import("./teamup-signups.js?v=__BUILD__").catch(() => null);
     if (!current()) return;
+    S.teamup = there ? there.teamup(teamup, teamup) : null;
     S.pubOffline = noAnswer(error?.message);
     if (!error && Array.isArray(data)) {
       S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
@@ -402,11 +412,17 @@ function publicSchedule() {
       ? ["Canceled", "bad"]
       : S.now < p.opensAt
       ? ["Opens in " + rel(p.opensAt), ""]
+      : S.teamup
+      ? S.teamup.chip
       : isFull
       ? ["Full", "warn"]
       : ["Open", "blue"];
     const price = p.fee ? money(p.fee) + " drop-in" : "Free";
-    return shortCard(p, chip, p.cancelled ? null : [p.address, spots(p) + " · " + price].filter(Boolean));
+    return shortCard(
+      p,
+      chip,
+      p.cancelled ? null : [p.address, (S.teamup ? "" : spots(p) + " · ") + price].filter(Boolean),
+    );
   };
   return h(
     "section",
@@ -414,8 +430,11 @@ function publicSchedule() {
     h("h2", { text: "Coming up" }),
     h("p", {
       class: "sub",
-      text: "The next four weeks. Sign in or create an account to sign up.",
+      text: S.teamup
+        ? "The next four weeks. Practice signups are in TeamUp right now."
+        : "The next four weeks. Sign in or create an account to sign up.",
     }),
+    S.teamup?.visitors(),
     S.pub.length
       ? h("div", { class: "list" }, S.pub.map(row))
       : h("div", { class: "empty", text: "Nothing on the schedule for the next four weeks. Check back soon." }),

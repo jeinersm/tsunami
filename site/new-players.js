@@ -100,20 +100,24 @@ function whatNext({ stage, practice }) {
   if (stage === "invited") {
     return practice.booked
       ? "You have a spot at " + practice.title + ", " + when + "."
-      : "You're invited to " + practice.title + ", " + when + ". Book it below. The invitation doesn't hold a spot.";
+      : "You're invited to " + practice.title + ", " + when +
+        (S.teamup?.url ? ". Sign up for it in TeamUp." : ". Book it below.") + " The invitation doesn't hold a spot.";
   }
   return practice?.state === "canceled"
     ? "The practice on " + when + " was canceled. An admin will invite you to another one."
     : "An admin will invite you to a practice. You'll get an email.";
 }
 const MEANWHILE = {
+  teamup: "You can sign up for practices in TeamUp while you wait.",
   any: "You can book any practice while you wait.",
   saturdays: "You can book Saturday practices while you wait.",
 };
 
 function progressCard(entry, act) {
   const at = STAGES.indexOf(entry.stage);
-  const meanwhile = entry.stage === "applied" ? MEANWHILE[S.settings?.new_account_booking || "any"] : null;
+  const meanwhile = entry.stage !== "applied"
+    ? null
+    : MEANWHILE[S.teamup?.url ? "teamup" : S.settings?.new_account_booking || "any"];
   return h(
     "section",
     { class: "first-steps", id: "new-player" },

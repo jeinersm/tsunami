@@ -194,7 +194,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   const says = await flat(visit);
   ok(
     /When: Saturday, January 9, 9:00 AM to 11:00 AM/.test(says) && /Where: Balboa Pool, 51 Havelock St/.test(says) &&
-      /Price: \$15, paid in the app/.test(says) && /Who will meet you: Vi, in the red cap/.test(says) &&
+      /Price: \$15, paid online/.test(says) && /Who will meet you: Vi, in the red cap/.test(says) &&
       /Ring the bell\./.test(says) &&
       await visit.getByRole("link", { name: "Sign in and book" }).getAttribute("href") === "#practice-p-open",
     "visitor letter: signed out, it shows when, where, the price, who will meet them and how to book",

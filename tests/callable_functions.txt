@@ -369,3 +369,8 @@ public.save_challenge(date,integer,boolean) | authenticated | own
 public.show_challenge(boolean) | authenticated | own
 public.stop_asking(uuid) | authenticated | own
 public.tell_watched(uuid,text) | authenticated | own
+# Practice signups in TeamUp (20270107260000). Signed-out visitors need the address too.
+public.teamup_signup_url() | anon | own
+public.coach_teamup_signups() | authenticated | admin
+public.coach_set_teamup_exception(uuid,boolean) | authenticated | admin,own
+public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own

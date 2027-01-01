@@ -68,6 +68,27 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   );
   await done(t);
 
+  // 20270107260000: while practice signups are in TeamUp, the card sends them there.
+  for (
+    const [stage, says] of [
+      ["applied", "You can sign up for practices in TeamUp while you wait."],
+      ["invited", "Sign up for it in TeamUp."],
+    ]
+  ) {
+    const fx = withOn(fixtures({ newPlayer: { show: true, entry: { ...entry, stage } } }));
+    Object.assign(fx.tables.settings[0], {
+      teamup_signups_at: new Date().toISOString(),
+      teamup_url: "https://goteamup.com/p/1-tsunami",
+    });
+    t = await page(browser, base, fx);
+    await t.p.locator("#new-player").getByText(says).waitFor();
+    ok(
+      !/book (it|any practice while)/i.test(await flat(t.p.locator("#new-player"))),
+      "new players: someone " + stage + " is sent to TeamUp while signups are there",
+    );
+    await done(t);
+  }
+
   const casey = {
     user_id: "u-9",
     name: "Casey Lane",

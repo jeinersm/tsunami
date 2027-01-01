@@ -9,6 +9,7 @@ async function testSetup({ browser, base }) {
   // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
   const setupFixtures = coachFixtures();
   setupFixtures.tables.settings[0].updated_by = OTHER;
+  setupFixtures.findPlayers = [{ id: "u-sam", first_name: "Sam", last_name: "Park" }];
   const t = await page(browser, base, setupFixtures, "#coach");
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(
@@ -45,6 +46,26 @@ async function testSetup({ browser, base }) {
       pauseLog[0].p_note === "Back by 9 PM." &&
       pauseLog[1].p_paused === false,
     "setup: an admin pauses bookings with a note after confirming, then resumes them",
+  );
+  // 20270107260000: sending practice signups to TeamUp says who has a spot here first. Named players still book here.
+  const teamupBox = t.p.locator("#teamup-signups");
+  await teamupBox.getByLabel("Tsunami's page in TeamUp").fill("https://goteamup.com/p/1-tsunami");
+  await teamupBox.getByRole("button", { name: "Send signups to TeamUp" }).click();
+  await t.p.getByText("3 spots and 1 waitlist place at 2 upcoming practices were booked here.").waitFor();
+  await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
+  await teamupBox.getByText(/^On since /).waitFor();
+  await teamupBox.getByLabel("Add a player").fill("sam");
+  await teamupBox.getByRole("button", { name: "Sam Park" }).click();
+  await teamupBox.getByRole("button", { name: "Remove Sam Park" }).click();
+  await teamupBox.getByText("Nobody yet.").waitFor();
+  await teamupBox.getByRole("button", { name: "Take signups here again" }).click();
+  await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
+  await teamupBox.getByRole("button", { name: "Send signups to TeamUp" }).waitFor();
+  const teamupLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => /^teamup_/.test(x[0]));
+  ok(
+    teamupLog.length === 4 && teamupLog[0][1].p_url === "https://goteamup.com/p/1-tsunami" &&
+      teamupLog[1][1].p_here === true && teamupLog[2][1].p_here === false && teamupLog[3][1].p_on === false,
+    "setup: an admin sends practice signups to TeamUp, names a player who still books here, and turns it off",
   );
   // One section shows at a time, and going back to one keeps what was typed there.
   await t.p.locator("#c_drop_in").fill("17");

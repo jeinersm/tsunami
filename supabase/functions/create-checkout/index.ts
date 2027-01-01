@@ -63,8 +63,9 @@ async function handle(req: Request): Promise<Response> {
     : "unknown";
 
   try {
-    const paused = await checkoutRefusal(rpc); // an admin paused bookings and payments (Club tools, Setup)
-    if (paused) return fail(paused, 409);
+    // An admin paused bookings and payments, or sent practice signups to TeamUp (Club tools, Setup).
+    const refused = await checkoutRefusal(rpc, kind, user.id, body.signup_id ?? null);
+    if (refused) return fail(refused, 409);
     const base = returnUrlFor(req);
     let res: Response;
     if (body.signup_id) res = await practiceCheckout(body.signup_id, profile, base);

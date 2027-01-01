@@ -75,6 +75,9 @@ const EXPECTED_PACK_PROBLEMS = [
   "one per person per bootcamp",
   "goes on sale when a bootcamp is scheduled",
   "changed while it was being confirmed",
+  // They paid, and the message saying so was lost. Stripe sends it again.
+  "That checkout already completed",
+  "The previous bootcamp checkout completed",
 ];
 
 function random(seed: number) {
@@ -718,7 +721,11 @@ async function run(seed: number) {
         return `${amount} of ${s.intent}`;
       } catch (e) {
         const message = (e as Error).message;
-        if (!/left to refund|disputed|charged back|already in progress|Stripe is unreachable/.test(message)) {
+        if (
+          !/left to refund|already been refunded|disputed|charged back|already in progress|Stripe is unreachable/.test(
+            message,
+          )
+        ) {
           fail(`unexpected refund error: ${message}`);
         }
         return message;
