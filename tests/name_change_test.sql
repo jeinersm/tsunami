@@ -139,8 +139,10 @@ select public.set_my_skill_status(:'skill', 'working');
 -- Sending a blessing to Newt, whose first practice this is.
 insert into public.signups (practice_id, user_id, role, status) values (:'NEXT', :'NEWT', 'field', 'confirmed')
   returning id as newts \gset
-insert into public.first_practice_news (signup_id) values (:'newts');
+insert into public.first_practice_news (signup_id, wants_walk) values (:'newts', true);
 select public.bless_newcomer(:'newts');
+-- Newt asked for someone to walk in with, and sees who offered.
+select public.offer_to_walk_in(:'newts', true);
 select public.answer_club_event(:'picnic', true, 1);
 select public.take_event_shift(:'grill', true);
 -- Dropping out tells the coaches, by name.

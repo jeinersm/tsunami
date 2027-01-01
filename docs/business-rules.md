@@ -73,6 +73,14 @@ Practices
   when its spots open, whatever they chose here.
   - The first time someone books and has asked for no news, "You're in!" asks once whether they'd like news about
     tournaments and socials (James, Dec 31). Yes turns on tournaments and team events. The phone remembers that it asked.
+- Goalie calls (James, Dec 31; built in 20270107130000): players can ask to hear when a practice needs a goalie. From noon
+  the day before until three hours before it starts, a practice with fewer than two goalies asks once, between 9 AM and
+  9 PM Pacific. It goes to players who turned it on, can book it and have no place there.
+- Going easy (James, Dec 31; built in 20270107130000): a player with a spot can say no shooting, no contact or legs only.
+  Only they and staff see it, at check-in. The app doesn't ask why, and deletes it the night after.
+- Someone to walk in with (James, Dec 31; built in 20270107130000): a newcomer can ask, which also tells everyone going
+  that it's their first practice. One teammate who's going can offer, and the newcomer sees their name. If that teammate
+  changes their mind or gives up their spot, the newcomer hears and it opens again.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -273,7 +281,8 @@ Migration from TeamUp
   person wrote.
 - **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
   confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
-  tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
+  tapping another moves them. They see it until 4 hours after practice. Anyone else who can
+  book an open practice sees each place and how many are in until it starts, but not the details (James, Dec 31). The club's setting for names on rosters
   decides whether they see who is in or only how many. Coaches can change or remove any place. The nightly cleanup
   deletes them a week after the practice.
 - **Shared practices** (`my_season`'s `shared`, from `shared_practices_for`): when two teammates reach 10, 25 or any 50

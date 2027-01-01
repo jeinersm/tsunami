@@ -40,6 +40,7 @@ export interface DbFunctions {
   answer_tournament: { p_tournament: string | null; p_answer: string | null; p_role?: string | null };
   app_error_clean: { p_text: string | null; p_max: number | null };
   apply_subscription: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_sub: string | null; p_status: string | null; p_period_end: string | null; p_cancel_at_end: boolean | null };
+  ask_to_walk_in: { p_signup: string | null; p_on: boolean | null };
   attendance_sessions: { p_from: string | null };
   award_jar_dates: { p_season: number | null };
   award_jar_feed: Record<string, never>;
@@ -376,6 +377,7 @@ export interface DbFunctions {
   my_comeback_practice: Record<string, never>;
   my_data: Record<string, never>;
   my_discount_code: Record<string, never>;
+  my_going_easy: { p_practices: string[] | null };
   my_history: Record<string, never>;
   my_host_questions: Record<string, never>;
   my_membership: Record<string, never>;
@@ -409,6 +411,7 @@ export interface DbFunctions {
   note_event_news: Record<string, never>;
   note_practice_news: Record<string, never>;
   note_tournament_news: Record<string, never>;
+  offer_to_walk_in: { p_signup: string | null; p_on: boolean | null };
   on_auth_user_board_invite: Record<string, never>;
   on_auth_user_staff_invite: Record<string, never>;
   open_check_in: { p_user: string | null };
@@ -467,6 +470,7 @@ export interface DbFunctions {
   queue_club_news: Record<string, never>;
   queue_email: { p_user: string | null; p_kind: string | null; p_subject: string | null; p_body: string | null; p_practice?: string | null };
   queue_first_practice_messages: Record<string, never>;
+  queue_goalie_calls: Record<string, never>;
   queue_host_questions: Record<string, never>;
   queue_membership_reminders: Record<string, never>;
   queue_practice_reminders: Record<string, never>;
@@ -542,6 +546,7 @@ export interface DbFunctions {
   session_label: { p_practice: string | null };
   set_actor: { p_actor: string | null };
   set_card_charge_ok: { p_ok: boolean | null };
+  set_going_easy: { p_signup: string | null; p_how: string | null };
   set_my_abc_certificate: { p_expires: string | null };
   set_my_avatar: { p_avatar: string | null };
   set_my_birthday_hat: { p_on: boolean | null };
@@ -575,6 +580,7 @@ export interface DbFunctions {
   staff_end_superlatives: Record<string, never>;
   staff_find_players: { p_query: string | null };
   staff_first_practice_players: { p_practice: string | null };
+  staff_going_easy: { p_practice: string | null };
   staff_log_export: { p_what: string | null; p_practice?: string | null; p_from?: string | null; p_to?: string | null };
   staff_mark_contacted: { p_user: string | null; p_contacted: boolean | null };
   staff_mark_pool_called: { p_practice: string | null };
@@ -601,6 +607,7 @@ export interface DbFunctions {
   take_event_shift: { p_shift: string | null; p_take: boolean | null };
   team_news_feed: Record<string, never>;
   teamup_credit_cents: { p_user: string | null };
+  tell_about_walker: { p_signup: string | null; p_found: boolean | null };
   tell_first_practice: { p_signup: string | null; p_on: boolean | null };
   tell_tournament_spot: { p_tournament: string | null; p_user: string | null };
   term_start: { p_plan: unknown | null; p_ends: string | null };
@@ -636,6 +643,7 @@ export interface DbFunctions {
   volunteer_shifts_this_year: { p_user: string | null };
   vote_superlative: { p_award: string | null; p_choice: string | null };
   voting_list_counts: { p_list: string | null };
+  walker_left: Record<string, never>;
   water_needs: { p_user: string | null; p_day: string | null };
   water_needs_text: { p_needs: string[] | null; p_your: string | null };
   withdraw_new_player_invite: { p_user: string | null };
@@ -677,6 +685,7 @@ export interface DbFunctionReturns {
   answer_tournament: Json;
   app_error_clean: string | null;
   apply_subscription: Json;
+  ask_to_walk_in: null;
   attendance_sessions: { session_key: string | null; source: string | null; starts_at: string | null; kind: string | null; place: string | null; came: number | null; goalies: number | null; no_shows: number | null; late_cancels: number | null; waitlisted: number | null; spots: number | null; people: string[] | null }[];
   award_jar_dates: { opens: string | null; ends: string | null }[];
   award_jar_feed: Json;
@@ -1013,6 +1022,7 @@ export interface DbFunctionReturns {
   my_comeback_practice: string | null;
   my_data: Json;
   my_discount_code: Json;
+  my_going_easy: { practice_id: string | null; how: string | null }[];
   my_history: Json;
   my_host_questions: Json;
   my_membership: Json;
@@ -1046,6 +1056,7 @@ export interface DbFunctionReturns {
   note_event_news: unknown;
   note_practice_news: unknown;
   note_tournament_news: unknown;
+  offer_to_walk_in: null;
   on_auth_user_board_invite: unknown;
   on_auth_user_staff_invite: unknown;
   open_check_in: unknown;
@@ -1104,6 +1115,7 @@ export interface DbFunctionReturns {
   queue_club_news: number | null;
   queue_email: null;
   queue_first_practice_messages: number | null;
+  queue_goalie_calls: number | null;
   queue_host_questions: number | null;
   queue_membership_reminders: number | null;
   queue_practice_reminders: number | null;
@@ -1179,6 +1191,7 @@ export interface DbFunctionReturns {
   session_label: string | null;
   set_actor: null;
   set_card_charge_ok: string | null;
+  set_going_easy: null;
   set_my_abc_certificate: null;
   set_my_avatar: null;
   set_my_birthday_hat: null;
@@ -1212,6 +1225,7 @@ export interface DbFunctionReturns {
   staff_end_superlatives: null;
   staff_find_players: { id: string | null; first_name: string | null; last_name: string | null; pronouns: string | null }[];
   staff_first_practice_players: { user_id: string | null }[];
+  staff_going_easy: { signup_id: string | null; how: string | null }[];
   staff_log_export: null;
   staff_mark_contacted: null;
   staff_mark_pool_called: Json;
@@ -1238,6 +1252,7 @@ export interface DbFunctionReturns {
   take_event_shift: null;
   team_news_feed: Json;
   teamup_credit_cents: number | null;
+  tell_about_walker: null;
   tell_first_practice: null;
   tell_tournament_spot: null;
   term_start: string | null;
@@ -1273,6 +1288,7 @@ export interface DbFunctionReturns {
   volunteer_shifts_this_year: number | null;
   vote_superlative: null;
   voting_list_counts: Json;
+  walker_left: unknown;
   water_needs: string[] | null;
   water_needs_text: string | null;
   withdraw_new_player_invite: null;

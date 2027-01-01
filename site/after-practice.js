@@ -1,6 +1,6 @@
 // @ts-check
 // Where people are going after a practice, on its card: coaches and players with a spot suggest places and tap "I'm
-// in" on one. An admin switches this on in Setup, Features (20270106013000_after_practice.sql). Loaded only while it is on.
+// in" on one. Everyone else sees where and how many before they book. An admin switches this on in Setup, Features (20270106013000_after_practice.sql). Loaded only while it is on.
 import { ask, isEvent, isStaff, modal, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
@@ -20,7 +20,9 @@ function form(p, plan, act) {
     h("h3", { text: "After practice" }),
     h("p", {
       class: "muted",
-      text: "Players with a spot, the Player Development Committee (PDC) and app admins see this.",
+      text:
+        "Everyone can see the place before they book. Only players with a spot, the Player Development Committee (PDC) " +
+        "and app admins see the details. If it's at someone's home, put the address in Details.",
     }),
     h("label", { class: "f" }, "Where", place),
     h("label", { class: "f" }, "Details (optional)", details),
@@ -87,7 +89,7 @@ function placeRow(p, plan, act) {
     h(
       "div",
       { class: "row" },
-      h("button", {
+      plan.can_join === false ? null : h("button", {
         class: "btn sm",
         "aria-pressed": String(plan.in),
         "aria-label": label + ": " + plan.place,
@@ -110,6 +112,11 @@ function placeRow(p, plan, act) {
   );
 }
 
+const goingOut = (plans) => {
+  const n = plans.reduce((sum, plan) => sum + plan.count, 0);
+  return n ? ", " + n + " in" : "";
+};
+
 // Returns what draws the places on a practice's card, or with `row`, one line for its row in the list.
 export async function readAfterPractice(act) {
   const all = await rpc("after_practice_feed");
@@ -117,7 +124,10 @@ export async function readAfterPractice(act) {
     const plans = all[p.id] || [];
     if (row) {
       return plans.length
-        ? h("small", { text: "After practice: " + (plans.length > 1 ? plans.length + " places" : plans[0].place) })
+        ? h("small", {
+          text: "After practice: " + (plans.length > 1 ? plans.length + " places" : plans[0].place) +
+            goingOut(plans),
+        })
         : null;
     }
     // From the day before, so the schedule isn't full of links.
@@ -130,6 +140,9 @@ export async function readAfterPractice(act) {
       { class: "going after-plan", "data-k": "after:" + p.id },
       plans.length ? h("small", { text: "After practice" }) : null,
       plans.map((plan) => placeRow(p, plan, act)),
+      plans.some((plan) => plan.can_join === false)
+        ? h("small", { class: "muted", text: "Book a spot to see the details and say you're in." })
+        : null,
       canAdd
         ? h("button", {
           class: "link",

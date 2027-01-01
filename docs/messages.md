@@ -522,6 +522,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Remove …? _(after-practice.js, staff-view.js, tournaments.js)_
 - Remove this note? _(award-jar.js)_
 - The note will be deleted. _(award-jar.js)_
+- OK, we stopped asking. _(blessing.js)_
+- We're asking everyone who's going. _(blessing.js)_
 - Take off _(board.js)_
 - Take … off this page? _(board.js)_
 - Cancel spot _(booking.js)_

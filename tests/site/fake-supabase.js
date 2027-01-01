@@ -920,6 +920,22 @@
       }
       return null;
     },
+    set_going_easy: ({ p_signup, p_how }) => {
+      const id = F.tables.signups.find((s) => s.id === p_signup).practice_id;
+      F.hellos = { ...F.hellos, [id]: { ...F.hellos?.[id], easy: p_how || undefined } };
+      return null;
+    },
+    staff_going_easy: () => F.easy || [],
+    ask_to_walk_in: ({ p_signup, p_on }) => {
+      Object.assign(Object.values(F.hellos).find((x) => x.signup === p_signup), { told: true, wants_walk: p_on });
+      return null;
+    },
+    offer_to_walk_in: ({ p_signup, p_on }) => {
+      for (const x of Object.values(F.hellos).flatMap((x) => x.newcomers || [])) {
+        if (x.signup === p_signup) x.walk = p_on ? "me" : "open";
+      }
+      return null;
+    },
     answer_socials: (a) => {
       F.checkIn.socials = a.p_yes;
       return null;

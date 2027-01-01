@@ -41,6 +41,7 @@ begin
     ('first-practice-messages', '*/5 * * * *', 'public.queue_first_practice_messages()',
       'select public.queue_first_practice_messages()'),
     ('club-news', '*/5 * * * *', 'public.queue_club_news()', 'select public.queue_club_news()'),
+    ('call-for-goalies', '*/15 * * * *', 'public.queue_goalie_calls()', 'select public.queue_goalie_calls()'),
     ('host-questions', '11 18 * * *', 'public.queue_host_questions()', 'select public.queue_host_questions()'),
     ('membership-reminders', '17 17 * * *', 'public.queue_membership_reminders()', 'select public.queue_membership_reminders()'),
     ('money-check', '23 11 * * *', 'public.request_money_check()', 'select public.request_money_check()'),

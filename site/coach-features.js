@@ -165,7 +165,7 @@ export const FEATURES = [
     group: "Community",
     name: "After practice",
     about:
-      "Players with a spot, the PDC and admins can post where people are going after practice, and others can say they're in. Posts are deleted a week after the practice.",
+      "Players with a spot, the PDC and admins can post where people are going after practice, and others can say they're in. Everyone else sees the place and how many are going before they book. Posts are deleted a week after the practice.",
   },
 ];
 

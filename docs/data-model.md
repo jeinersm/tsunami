@@ -46,6 +46,8 @@ erDiagram
   public__feedback_passes
   public__first_practice_blessings
   public__first_practice_news
+  public__goalie_calls
+  public__going_easy
   public__invites
   public__member_feedback
   public__membership_checkout_attempts
@@ -179,6 +181,9 @@ erDiagram
   public__profiles ||--o{ public__first_practice_blessings : "from_user"
   public__first_practice_news ||--o{ public__first_practice_blessings : "signup_id"
   public__signups ||--o{ public__first_practice_news : "signup_id"
+  public__profiles |o--o{ public__first_practice_news : "walker"
+  public__practices ||--o{ public__goalie_calls : "practice_id"
+  public__signups ||--o{ public__going_easy : "signup_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"

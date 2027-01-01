@@ -236,6 +236,7 @@ export const HOW = {
     got: "only one of you is doing something wrong, and everyone can see who.",
     water: "scrim-set",
     lessons: ["center"],
+    see: [["#center-forward/kickouts", "Center forward guide: Earn the kickout", "What a referee has to see"]],
   },
   "comp-off-hand-shot": {
     how: [
@@ -255,6 +256,10 @@ export const HOW = {
     ],
     got: "the other team starts sending two people to guard you.",
     water: "scrim-set",
+    see: [
+      ["#center-forward", "Center forward guide", "Hold the spot, pick the shot, earn the kickout"],
+      ["#center-defender", "Center defender guide", "Front, play behind, and stay in the game"],
+    ],
   },
   "comp-6on5": {
     how: [

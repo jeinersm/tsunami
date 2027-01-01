@@ -1162,17 +1162,21 @@ begin
   return coalesce((
     select jsonb_object_agg(x.practice_id, x.plans) from (
       select a.practice_id, jsonb_agg(jsonb_build_object(
-        'id', a.id, 'place', a.place, 'details', a.details, 'mine', a.posted_by = me,
-        'can_edit', public.is_staff() or a.posted_by = me,
+        'id', a.id, 'place', a.place, 'details', case when sees.all then a.details else '' end,
+        'mine', a.posted_by = me, 'can_edit', public.is_staff() or (sees.all and a.posted_by = me),
+        'can_join', sees.all,
         'in', exists (select 1 from public.after_practice_people w where w.plan_id = a.id and w.user_id = me),
         'count', (select count(*) from public.after_practice_people w where w.plan_id = a.id),
         -- The club's setting for names on rosters decides here too.
-        'names', case when access in ('staff', 'all', 'going') then (
+        'names', case when access in ('staff', 'all') or (access = 'going' and sees.all) then (
           select coalesce(jsonb_agg(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1)
             || '.' else '' end) order by w.joined_at, w.user_id), '[]'::jsonb)
           from public.after_practice_people w join public.profiles p on p.id = w.user_id
           where w.plan_id = a.id) end) order by a.posted_at, a.id) as plans
-      from public.after_practice a where public.sees_after_practice(a.practice_id, me)
+      from public.after_practice a join public.practices pr on pr.id = a.practice_id
+      cross join lateral (select public.sees_after_practice(a.practice_id, me) as all) sees
+      where sees.all or (not pr.cancelled and pr.kind <> 'event' and pr.starts_at > now()
+        and pr.eligibility = 'everyone' and not public.is_suspended(me))
       group by a.practice_id) x), '{}'::jsonb);
 end;
 $$;
@@ -1519,6 +1523,22 @@ begin
   live := p_status in ('active', 'trialing');
   if live then perform public.membership_activated(uid); end if;
   return jsonb_build_object('ok', true, 'user_id', uid, 'active', live);
+end;
+$$;
+
+--
+-- Name: ask_to_walk_in(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if p_on is null then raise exception 'Choose on or off.'; end if;
+  if p_on then perform public.tell_first_practice(p_signup, true); end if;
+  update public.first_practice_news n set wants_walk = p_on, walker = case when p_on then n.walker end
+    from public.signups s where n.signup_id = p_signup and s.id = n.signup_id and s.user_id = auth.uid();
 end;
 $$;
 
@@ -2575,7 +2595,7 @@ CREATE TABLE public.profiles (
     CONSTRAINT profiles_gender_len CHECK ((char_length(gender) <= 200)),
     CONSTRAINT profiles_legal_name_check CHECK (((legal_name IS NULL) OR ((legal_name = btrim(legal_name)) AND ((char_length(legal_name) >= 1) AND (char_length(legal_name) <= 120))))),
     CONSTRAINT profiles_member_status_check CHECK ((member_status = ANY (ARRAY['active'::text, 'break'::text, 'social_only'::text]))),
-    CONSTRAINT profiles_news_about_check CHECK ((news_about <@ ARRAY['tournaments'::text, 'events'::text, 'schedule'::text])),
+    CONSTRAINT profiles_news_about_check CHECK ((news_about <@ ARRAY['tournaments'::text, 'events'::text, 'schedule'::text, 'goalies'::text])),
     CONSTRAINT profiles_no_check_ins_check CHECK ((no_check_ins = ANY (ARRAY['player'::text, 'staff'::text]))),
     CONSTRAINT profiles_practice_reminder_hours_check CHECK ((practice_reminder_hours = ANY (ARRAY[2, 4, 12, 24, 48]))),
     CONSTRAINT profiles_pronouns_len CHECK ((char_length(pronouns) <= 100))
@@ -2717,7 +2737,7 @@ COMMENT ON COLUMN public.profiles.first_spot_at IS 'When they gave the short det
 -- Name: COLUMN profiles.news_about; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.news_about IS 'What the player asked to hear about: tournaments, events, schedule.';
+COMMENT ON COLUMN public.profiles.news_about IS 'What the player asked to hear about: tournaments, events, schedule, goalies (a practice that needs one).';
 
 --
 -- Name: COLUMN profiles.avatar; Type: COMMENT; Schema: public; Owner: -
@@ -10507,15 +10527,20 @@ CREATE FUNCTION public.first_practice_hellos(p_practices uuid[]) RETURNS TABLE(p
   ), newcomer as materialized (
     select exists (select 1 from mine) and public.new_to_practice(auth.uid()) as yes
   )
-  select m.practice_id, jsonb_build_object('signup', m.id,
-    'told', exists (select 1 from public.first_practice_news n where n.signup_id = m.id),
-    'blessings', (select count(*) from public.first_practice_blessings w where w.signup_id = m.id))
-  from mine m where (select yes from newcomer)
+  select m.practice_id, jsonb_build_object('signup', m.id, 'told', n.signup_id is not null,
+    'blessings', (select count(*) from public.first_practice_blessings w where w.signup_id = m.id),
+    'wants_walk', coalesce(n.wants_walk, false),
+    'walker', (select coalesce(nullif(btrim(f.first_name), ''), 'A teammate')
+      || case when f.last_name <> '' then ' ' || left(f.last_name, 1) || '.' else '' end
+      from public.profiles f where f.id = n.walker))
+  from mine m left join public.first_practice_news n on n.signup_id = m.id where (select yes from newcomer)
   union all
   select m.practice_id, jsonb_build_object('newcomers', jsonb_agg(jsonb_build_object('signup', s.id,
     'name', coalesce(nullif(btrim(f.first_name), ''), 'Player'),
     'sent', exists (select 1 from public.first_practice_blessings w where w.signup_id = s.id
-      and w.from_user = auth.uid()))
+      and w.from_user = auth.uid()),
+    'walk', case when not n.wants_walk then null when n.walker is null then 'open'
+      when n.walker = auth.uid() then 'me' else 'taken' end)
     order by n.told_at, s.id))
   from mine m
   join public.signups s on s.practice_id = m.practice_id and s.status = 'confirmed' and s.user_id <> auth.uid()
@@ -12332,6 +12357,18 @@ CREATE FUNCTION public.my_discount_code() RETURNS jsonb
 $$;
 
 --
+-- Name: my_going_easy(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_going_easy(p_practices uuid[]) RETURNS TABLE(practice_id uuid, how text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select s.practice_id, e.how from public.going_easy e join public.signups s on s.id = e.signup_id
+  where s.user_id = auth.uid() and s.status = 'confirmed' and s.practice_id = any (p_practices)
+$$;
+
+--
 -- Name: my_history(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13068,6 +13105,42 @@ begin
     insert into public.club_news (what, tournament_id) values ('open', new.id);
   end if;
   return null;
+end;
+$$;
+
+--
+-- Name: offer_to_walk_in(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); news public.first_practice_news;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_on is null then raise exception 'Choose on or off.'; end if;
+  select * into news from public.first_practice_news where signup_id = p_signup for update;
+  if not p_on then
+    if news.walker = me then
+      update public.first_practice_news set walker = null where signup_id = p_signup;
+      perform public.tell_about_walker(p_signup, false);
+    end if;
+    return;
+  end if;
+  if not coalesce(news.wants_walk, false) or public.roster_access() = 'own' or not exists (
+    select 1 from public.signups s join public.practices p on p.id = s.practice_id
+    join public.signups mine on mine.practice_id = s.practice_id and mine.user_id = me and mine.status = 'confirmed'
+    where s.id = p_signup and s.status = 'confirmed' and s.user_id <> me and not p.cancelled
+      and p.starts_at > now()) then
+    raise exception 'You can offer when you are both going, and they asked.';
+  end if;
+  if news.walker = me then return; end if;
+  if news.walker is not null then
+    raise exception 'Someone else is already walking in with them. Thank you anyway.';
+  end if;
+  update public.first_practice_news set walker = me where signup_id = p_signup;
+  perform public.tell_about_walker(p_signup, true);
 end;
 $$;
 
@@ -13920,12 +13993,14 @@ CREATE FUNCTION public.practice_card_summaries(p_practices uuid[]) RETURNS TABLE
     select r.practice_id, r.place from listed r where r.status='waitlist' and r.user_id=auth.uid()
   )
   select c.practice_id,c.field_taken,c.goalie_taken,c.field_waitlist,c.goalie_waitlist,
-    coalesce(p.people,'[]'::jsonb),w.place,d.lead_name,d.deck_notes,d.focus,n.hello
+    coalesce(p.people,'[]'::jsonb),w.place,d.lead_name,d.deck_notes,d.focus,
+    case when e.how is null then n.hello else coalesce(n.hello,'{}'::jsonb) || jsonb_build_object('easy',e.how) end
   from public.practice_signup_counts c
   left join previews p on p.practice_id=c.practice_id
   left join my_place w on w.practice_id=c.practice_id
   left join public.practice_deck_info(p_practices) d on d.practice_id=c.practice_id
   left join public.first_practice_hellos(p_practices) n on n.practice_id=c.practice_id
+  left join public.my_going_easy(p_practices) e on e.practice_id=c.practice_id
   where c.practice_id=any(p_practices)
   order by c.practice_id;
 $$;
@@ -14515,6 +14590,11 @@ begin
     using public.signups s, public.practices p
     where s.id = n.signup_id and p.id = s.practice_id and p.ends_at < now() - interval '7 days';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('first_practice_news', n);
+  delete from public.going_easy e
+    using public.signups s, public.practices p
+    where s.id = e.signup_id and p.id = s.practice_id
+      and (s.status <> 'confirmed' or p.cancelled or p.ends_at < now() - interval '12 hours');
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('going_easy', n);
   return gone;
 end;
 $_$;
@@ -14776,6 +14856,58 @@ begin
       || '/#new-player' || br
       || 'Can''t make it? Cancel your spot here: ' || url || '/#practice-' || r.practice, r.practice);
     n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+--
+-- Name: queue_goalie_calls(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_goalie_calls() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare pr record; r record; n int := 0; url text; title_ text; says text;
+  pacific timestamp := now() at time zone 'America/Los_Angeles';
+begin
+  if pacific::time not between time '09:00' and time '21:00' then return 0; end if;
+  select st.site_url into url from public.settings st where st.id = 1;
+  for pr in
+    select p.id, p.title, p.eligibility, p.eligible_tiers, p.goalie_cap, public.spots_taken(p.id, 'goalie') as goalies,
+      p.starts_at at time zone 'America/Los_Angeles' as day
+    from public.practices p
+    where not p.cancelled and p.kind <> 'event' and p.eligibility <> 'invite' and p.goalie_cap > 0
+      and p.starts_at between now() + interval '3 hours' and now() + interval '2 days'
+      and pacific >= (p.starts_at at time zone 'America/Los_Angeles')::date - 1 + time '12:00'
+      and public.spots_taken(p.id, 'goalie') < least(2, p.goalie_cap)
+      and not exists (select 1 from public.goalie_calls c where c.practice_id = p.id)
+    order by p.starts_at
+    for update of p skip locked
+  loop
+    insert into public.goalie_calls (practice_id) values (pr.id) on conflict do nothing;
+    title_ := to_char(pr.day, 'FMDay') || ' needs a goalie';
+    says := pr.title || ' at ' || to_char(pr.day, 'FMHH12:MI AM') || '. '
+      || case when pr.goalies = 0 then 'Nobody''s in goal yet.' else 'There''s one so far.' end;
+    for r in
+      select f.id from public.profiles f left join lateral public.tier_of(f.id, now()) tier on true
+      where f.closed_at is null and 'goalies' = any (f.news_about) and coalesce(tier.can_sign_up, true)
+        and not (pr.eligibility = 'tiers' and (tier.id is null or tier.id <> all (pr.eligible_tiers)))
+        and coalesce(public.cohort_limit(f.id, pr.id) <> 'only', true)
+        and not exists (select 1 from public.signups s where s.practice_id = pr.id and s.user_id = f.id
+          and s.status in ('pending', 'confirmed', 'waitlist'))
+    loop
+      if exists (select 1 from public.push_subscriptions where user_id = r.id) then
+        perform public.queue_push(r.id, 'goalie_call', title_, says, '/#practice-' || pr.id);
+      else
+        perform public.queue_email(r.id, 'goalie_call', title_, says || chr(10) || chr(10) || 'Book it: ' || url
+          || '/#practice-' || pr.id || chr(10) || chr(10)
+          || 'You asked to hear when a practice needs a goalie. To stop, go '
+          || 'to Club news on your Account page: ' || url || '/#account', pr.id);
+      end if;
+      n := n + 1;
+    end loop;
   end loop;
   return n;
 end;
@@ -17212,6 +17344,31 @@ end;
 $$;
 
 --
+-- Name: set_going_easy(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_going_easy(p_signup uuid, p_how text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  if p_how is null then
+    delete from public.going_easy e using public.signups s
+      where e.signup_id = p_signup and s.id = e.signup_id and s.user_id = auth.uid();
+    return;
+  end if;
+  if p_how not in ('no_shooting', 'no_contact', 'legs_only') then raise exception 'Choose one of the answers.'; end if;
+  insert into public.going_easy (signup_id, how)
+    select s.id, p_how from public.signups s join public.practices p on p.id = s.practice_id
+    where s.id = p_signup and s.user_id = auth.uid() and s.status = 'confirmed' and not p.cancelled
+      and p.kind <> 'event' and p.ends_at > now()
+    on conflict (signup_id) do update set how = excluded.how, said_at = now();
+  if not found then raise exception 'You need a spot at this practice first.'; end if;
+end;
+$$;
+
+--
 -- Name: set_my_abc_certificate(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -17327,7 +17484,7 @@ CREATE FUNCTION public.set_my_news(p_topic text, p_on boolean) RETURNS void
     SET search_path TO ''
     AS $$
 begin
-  if p_topic is null or p_topic not in ('tournaments', 'events', 'schedule') then
+  if p_topic is null or p_topic not in ('tournaments', 'events', 'schedule', 'goalies') then
     raise exception 'Choose one of the kinds of news listed.';
   end if;
   update public.profiles set news_about = case when p_on then array_remove(news_about, p_topic) || p_topic
@@ -18019,6 +18176,21 @@ begin
       ) x
       where x ->> 'status' = 'came' and (x ->> 'starts_at')::timestamptz <= now()
     );
+end;
+$$;
+
+--
+-- Name: staff_going_easy(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_going_easy(p_practice uuid) RETURNS TABLE(signup_id uuid, how text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  return query select e.signup_id, e.how from public.going_easy e join public.signups s on s.id = e.signup_id
+    where s.practice_id = p_practice and s.status = 'confirmed';
 end;
 $$;
 
@@ -18846,6 +19018,30 @@ CREATE FUNCTION public.teamup_credit_cents(p_user uuid) RETURNS integer
   select coalesce(sum(ac.balance_cents), 0)::int from teamup.account_credits ac
   where ac.email in (select c.email from teamup.customers c where c.linked_user = p_user and c.email is not null)
     and ac.balance_cents > 0;
+$$;
+
+--
+-- Name: tell_about_walker(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tell_about_walker(p_signup uuid, p_found boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare who uuid; practice uuid; url text; title_ text; says text;
+begin
+  select s.user_id, s.practice_id into who, practice from public.signups s where s.id = p_signup;
+  select st.site_url into url from public.settings st where st.id = 1;
+  title_ := case when p_found then 'Someone will walk in with you' else 'Your walk-in teammate can''t make it' end;
+  says := case when p_found then 'Meet them in the lobby 15 minutes before practice. Their name is on your practice.'
+    else 'Everyone else who''s going can still offer. We''ll tell you when someone does.' end;
+  if exists (select 1 from public.push_subscriptions where user_id = who) then
+    perform public.queue_push(who, 'walk_in_with', title_, says, '/#practice-' || practice);
+  else
+    perform public.queue_email(who, 'walk_in_with', title_,
+      says || chr(10) || chr(10) || url || '/#practice-' || practice, practice);
+  end if;
+end;
 $$;
 
 --
@@ -20014,6 +20210,30 @@ CREATE FUNCTION public.voting_list_counts(p_list uuid) RETURNS jsonb
       where v.list_id = l.id and v.can_vote and v.attendance is not null),
     'voted', (select count(*) from public.voting_list_members v where v.list_id = l.id and v.voted_at is not null))
   from public.voting_lists l where l.id = p_list;
+$$;
+
+--
+-- Name: walker_left(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.walker_left() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare left_out uuid;
+begin
+  for left_out in
+    update public.first_practice_news n set walker = null
+      from public.signups s where s.id = n.signup_id and s.practice_id = old.practice_id and n.walker = old.user_id
+      returning n.signup_id
+  loop
+    if exists (select 1 from public.signups s join public.practices p on p.id = s.practice_id
+      where s.id = left_out and s.status = 'confirmed' and not p.cancelled and p.starts_at > now()) then
+      perform public.tell_about_walker(left_out, false);
+    end if;
+  end loop;
+  return null;
+end;
 $$;
 
 --
@@ -22522,7 +22742,9 @@ COMMENT ON TABLE public.first_practice_blessings IS 'Who sent a newcomer their b
 
 CREATE TABLE public.first_practice_news (
     signup_id uuid NOT NULL,
-    told_at timestamp with time zone DEFAULT now() NOT NULL
+    told_at timestamp with time zone DEFAULT now() NOT NULL,
+    wants_walk boolean DEFAULT false NOT NULL,
+    walker uuid
 );
 
 --
@@ -22530,6 +22752,50 @@ CREATE TABLE public.first_practice_news (
 --
 
 COMMENT ON TABLE public.first_practice_news IS 'Newcomers who asked for the others going to know that a practice is their first. Kept until a week after it.';
+
+--
+-- Name: COLUMN first_practice_news.wants_walk; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.first_practice_news.wants_walk IS 'The newcomer asked for someone to walk in with.';
+
+--
+-- Name: COLUMN first_practice_news.walker; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.first_practice_news.walker IS 'The teammate who offered. They have a spot at the same practice.';
+
+--
+-- Name: goalie_calls; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.goalie_calls (
+    practice_id uuid NOT NULL,
+    sent_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE goalie_calls; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.goalie_calls IS 'Practices that asked for a goalie. Each asks once.';
+
+--
+-- Name: going_easy; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.going_easy (
+    signup_id uuid NOT NULL,
+    how text NOT NULL,
+    said_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT going_easy_how_check CHECK ((how = ANY (ARRAY['no_shooting'::text, 'no_contact'::text, 'legs_only'::text])))
+);
+
+--
+-- Name: TABLE going_easy; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.going_easy IS 'What a player is skipping at one practice. Only they and staff see it. Deleted the day after. No reason is kept.';
 
 --
 -- Name: invites; Type: TABLE; Schema: public; Owner: -
@@ -24924,6 +25190,20 @@ ALTER TABLE ONLY public.first_practice_news
     ADD CONSTRAINT first_practice_news_pkey PRIMARY KEY (signup_id);
 
 --
+-- Name: goalie_calls goalie_calls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.goalie_calls
+    ADD CONSTRAINT goalie_calls_pkey PRIMARY KEY (practice_id);
+
+--
+-- Name: going_easy going_easy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.going_easy
+    ADD CONSTRAINT going_easy_pkey PRIMARY KEY (signup_id);
+
+--
 -- Name: invites invites_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25905,6 +26185,12 @@ CREATE INDEX event_shifts_event_id_idx ON public.event_shifts USING btree (event
 --
 
 CREATE INDEX first_practice_blessings_from_user_idx ON public.first_practice_blessings USING btree (from_user);
+
+--
+-- Name: first_practice_news_walker_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX first_practice_news_walker_idx ON public.first_practice_news USING btree (walker);
 
 --
 -- Name: invites_invited_by_idx; Type: INDEX; Schema: public; Owner: -
@@ -27137,6 +27423,12 @@ CREATE TRIGGER tournaments_release_payment_hold AFTER UPDATE OF individual_entry
 CREATE TRIGGER usawp_clear_status BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION usawp.clear_status();
 
 --
+-- Name: signups walker_left; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER walker_left AFTER UPDATE OF status ON public.signups FOR EACH ROW WHEN (((old.status = 'confirmed'::public.signup_status) AND (new.status <> 'confirmed'::public.signup_status))) EXECUTE FUNCTION public.walker_left();
+
+--
 -- Name: agreements zz_activity; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -27653,6 +27945,27 @@ ALTER TABLE ONLY public.first_practice_blessings
 
 ALTER TABLE ONLY public.first_practice_news
     ADD CONSTRAINT first_practice_news_signup_id_fkey FOREIGN KEY (signup_id) REFERENCES public.signups(id) ON DELETE CASCADE;
+
+--
+-- Name: first_practice_news first_practice_news_walker_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.first_practice_news
+    ADD CONSTRAINT first_practice_news_walker_fkey FOREIGN KEY (walker) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: goalie_calls goalie_calls_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.goalie_calls
+    ADD CONSTRAINT goalie_calls_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
+-- Name: going_easy going_easy_signup_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.going_easy
+    ADD CONSTRAINT going_easy_signup_id_fkey FOREIGN KEY (signup_id) REFERENCES public.signups(id) ON DELETE CASCADE;
 
 --
 -- Name: invites invites_invited_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -28717,6 +29030,18 @@ ALTER TABLE public.first_practice_blessings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.first_practice_news ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: goalie_calls; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.goalie_calls ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: going_easy; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.going_easy ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: invites; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -29619,6 +29944,14 @@ GRANT ALL ON FUNCTION public.armor(bytea) TO service_role;
 
 REVOKE ALL ON FUNCTION public.armor(bytea, text[], text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.armor(bytea, text[], text[]) TO service_role;
+
+--
+-- Name: FUNCTION ask_to_walk_in(p_signup uuid, p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION attendance_sessions(p_from timestamp with time zone); Type: ACL; Schema: public; Owner: -
@@ -32627,6 +32960,14 @@ GRANT ALL ON FUNCTION public.my_discount_code() TO service_role;
 GRANT ALL ON FUNCTION public.my_discount_code() TO authenticated;
 
 --
+-- Name: FUNCTION my_going_easy(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_going_easy(p_practices uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_going_easy(p_practices uuid[]) TO service_role;
+GRANT ALL ON FUNCTION public.my_going_easy(p_practices uuid[]) TO authenticated;
+
+--
 -- Name: FUNCTION my_history(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32886,6 +33227,14 @@ GRANT ALL ON FUNCTION public.note_practice_news() TO service_role;
 
 REVOKE ALL ON FUNCTION public.note_tournament_news() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.note_tournament_news() TO service_role;
+
+--
+-- Name: FUNCTION offer_to_walk_in(p_signup uuid, p_on boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) TO service_role;
+GRANT ALL ON FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION on_auth_user_board_invite(); Type: ACL; Schema: public; Owner: -
@@ -33479,6 +33828,13 @@ REVOKE ALL ON FUNCTION public.queue_first_practice_messages() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.queue_first_practice_messages() TO service_role;
 
 --
+-- Name: FUNCTION queue_goalie_calls(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.queue_goalie_calls() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.queue_goalie_calls() TO service_role;
+
+--
 -- Name: FUNCTION queue_host_questions(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -34042,6 +34398,14 @@ GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO service_role;
 GRANT ALL ON FUNCTION public.set_card_charge_ok(p_ok boolean) TO authenticated;
 
 --
+-- Name: FUNCTION set_going_easy(p_signup uuid, p_how text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_going_easy(p_signup uuid, p_how text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_going_easy(p_signup uuid, p_how text) TO service_role;
+GRANT ALL ON FUNCTION public.set_going_easy(p_signup uuid, p_how text) TO authenticated;
+
+--
 -- Name: FUNCTION set_my_abc_certificate(p_expires date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -34307,6 +34671,14 @@ GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO se
 GRANT ALL ON FUNCTION public.staff_first_practice_players(p_practice uuid) TO authenticated;
 
 --
+-- Name: FUNCTION staff_going_easy(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_going_easy(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_going_easy(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_going_easy(p_practice uuid) TO authenticated;
+
+--
 -- Name: FUNCTION staff_log_export(p_what text, p_practice uuid, p_from date, p_to date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -34512,6 +34884,13 @@ GRANT ALL ON FUNCTION public.team_news_feed() TO authenticated;
 
 REVOKE ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.teamup_credit_cents(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION tell_about_walker(p_signup uuid, p_found boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tell_about_walker(p_signup uuid, p_found boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tell_about_walker(p_signup uuid, p_found boolean) TO service_role;
 
 --
 -- Name: FUNCTION tell_admins(p_subject text, p_text text, p_phone boolean); Type: ACL; Schema: public; Owner: -
@@ -34859,6 +35238,13 @@ GRANT ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) TO au
 
 REVOKE ALL ON FUNCTION public.voting_list_counts(p_list uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.voting_list_counts(p_list uuid) TO service_role;
+
+--
+-- Name: FUNCTION walker_left(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.walker_left() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.walker_left() TO service_role;
 
 --
 -- Name: FUNCTION water_needs(p_user uuid, p_day date); Type: ACL; Schema: public; Owner: -
@@ -35462,6 +35848,18 @@ GRANT ALL ON TABLE public.first_practice_blessings TO service_role;
 --
 
 GRANT ALL ON TABLE public.first_practice_news TO service_role;
+
+--
+-- Name: TABLE goalie_calls; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.goalie_calls TO service_role;
+
+--
+-- Name: TABLE going_easy; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.going_easy TO service_role;
 
 --
 -- Name: TABLE invites; Type: ACL; Schema: public; Owner: -

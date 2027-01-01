@@ -39,7 +39,7 @@ export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 
 /** Something that goes to a pose like a spring does: quickly, a little too far, then back.
  * @param {Pose} first @param {number} speed */
-function springy(first, speed) {
+export function springy(first, speed) {
   /** @type {any} */ let now = first, going = null;
   const step = (/** @type {any} */ x, /** @type {any} */ to, /** @type {any} */ v, /** @type {number} */ s) => {
     if (typeof x === "number") {
@@ -72,7 +72,7 @@ function easyWrists(b) {
   return b;
 }
 /** @param {Pose} k @param {Player} who */
-function bonesOf(k, who) {
+export function bonesOf(k, who) {
   const a = (k.turn || 0) * PI / 180, c = cos(a), d = sin(a);
   const v = (/** @type {number[]} */ x) => /** @type {V} */ ([x[0] * c - x[2] * d, x[1], x[0] * d + x[2] * c]);
   return easyWrists(tidy(
@@ -159,7 +159,7 @@ function mover(first, speed, who, most = 450) {
 /** A picture that moves while it can be seen: a canvas, and lines or buttons over it. With motion turned off it holds still,
  * and is drawn again when something changes. paint gets the canvas, the time, and how long it has been since the last one.
  * @param {(page: HTMLCanvasElement, time: number, ms: number) => void} paint */
-function stage(paint) {
+export function stage(paint) {
   const page = /** @type {HTMLCanvasElement} */ (h("canvas", { "aria-hidden": "true" }));
   const over = svg("svg", { viewBox: "0 0 200 160" }), root = h("div", { class: "ex-art guide-stage" }, page, over);
   let timer = 0, last = 0, next = 0, busy = false, drawing = false;
@@ -203,7 +203,7 @@ function stage(paint) {
     },
   };
 }
-const solid = maker();
+export const solid = maker();
 
 // ---- The goal --------------------------------------------------------------------------------------------------------
 

@@ -21,6 +21,10 @@ import {
   usawPrompting,
 } from "./view-helpers.js?v=__BUILD__";
 
+// What a player can skip for a night, in the words of going-easy.js, which is for the player's own card.
+/** @type {Record<string, string>} */
+const EASY = { no_shooting: "No shooting", no_contact: "No contact", legs_only: "Legs only" };
+
 const fullName = (s) => ((s.first_name || "") + " " + (s.last_name || "")).trim() || "Someone";
 const pronounsOf = (s) => (s.pronouns && s.pronouns !== "Prefer not to answer" ? "(" + s.pronouns + ")" : "");
 
@@ -254,13 +258,19 @@ export function createCoachCheckin({
   async function loadCheckin(c, p, current) {
     if (!c || !p || !isStaff()) return;
     try {
-      const [rawRows, firstRows] = await Promise.all([
+      const [rawRows, firstRows, easyRows] = await Promise.all([
         rpc("staff_roster", { p_practices: [c.id] }),
         rpc("staff_first_practice_players", { p_practice: c.id }).catch(() => []),
+        rpc("staff_going_easy", { p_practice: c.id }).catch(() => []),
       ]);
       if (!current()) return;
+      const easy = Object.fromEntries((easyRows || []).map((x) => [x.signup_id, x.how]));
       const firstIds = new Set((firstRows || []).map((x) => x.user_id));
-      const rows = (rawRows || []).map((r) => ({ ...r, first_practice: firstIds.has(r.user_id) }));
+      const rows = (rawRows || []).map((r) => ({
+        ...r,
+        first_practice: firstIds.has(r.user_id),
+        easy: easy[r.signup_id],
+      }));
       const code = !c.code && now() >= checkinOpens(p) && now() <= p.end
         ? await rpc("staff_checkin_code", { p_practice: c.id }).catch(() => null)
         : c.code;
@@ -787,6 +797,7 @@ export function createCoachCheckin({
       teamChip(s.team),
       s.first_practice ? h("span", { class: "chip good", text: "First practice" }) : null,
       s.still_needs?.length && !s.checked_in_at ? h("span", { class: "chip bad", text: "Not ready to swim" }) : null,
+      s.easy ? h("span", { class: "chip warn", text: EASY[s.easy] }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
       s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
