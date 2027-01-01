@@ -18,7 +18,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - New password _(account.js, sign-in-view.js)_
 - Say what went wrong first. _(app-state.js)_
 - What went wrong? _(app-state.js)_
-- That didn't send. Check your connection and try again. _(app-state.js, feedback.js)_
+- That didn't send. Check your connection and try again. _(app-state.js, feedback.js, get-help.js)_
 - Couldn't save that. Check your connection and try again. _(app.js)_
 - We couldn't reach the server. Check your connection, then check this page before trying again. _(app.js)_
 - Ask them first, then check the box that says they agreed. _(board.js)_
@@ -69,6 +69,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - What is it? _(feedback.js)_
 - Write your message first. _(feedback.js)_
 - Your message _(feedback.js)_
+- Add your email or phone number so we can answer you. _(get-help.js)_
+- Say what you need help with. _(get-help.js)_
+- We can't take more messages here today. Email secretary@tsunamipolo.org instead. _(get-help.js)_
+- Your email or phone number _(get-help.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
 - New photo _(my-picture.js)_
@@ -132,6 +136,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - or …. _(coach-payments.js)_
 - Couldn't load _(coach-payments.js, practices-view.js)_
 - message… from members for the board _(coach-reports.js)_
+- player problem… to look at _(coach-reports.js)_
 - Paused since _(coach-setup.js)_
 - …. Players can't book, join or claim from a waitlist, switch role, pay, or buy a membership or pack. _(coach-setup.js)_
 - (no name)… · … · no one by that name without an email _(coach-teamup.js)_
@@ -205,6 +210,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - The import is still waiting. Tap Check import status before trying again. _(coach-teamup.js)_
 - member… in the renewal handoff _(coach-teamup.js)_
 - … doesn't look like a TeamUp export. Nothing was imported. _(coach-teamup.js)_
+- Sent. Someone from the board will get back to you. _(get-help.js)_
 - Photo removed. _(my-picture.js)_
 - Couldn't open the form. Check your connection and try again. _(practice-card.js)_
 - Couldn't load the steps. Check your connection and try again. _(practices-view.js)_
@@ -424,6 +430,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Players can see it now. _(past-news.js)_
 - Announcement removed. _(past-news.js, team-news.js)_
 - Play saved. _(play-editor.js)_
+- Closed. _(player-problems.js)_
 - Play removed. _(plays.js)_
 - Canceled. … refund _(pool-closure-dialog.js)_
 - Pool call recorded. _(pool-closure-dialog.js)_
@@ -655,7 +662,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No payments yet. _(coach-payments.js, history-view.js)_
 - Nothing scheduled. Add a practice to get started. _(coach-practices.js)_
 - Nothing waiting. Refunds that haven't gone through show up here. _(coach-practices.js)_
-- No errors or reports. _(coach-reports.js)_
+- No errors. _(coach-reports.js)_
 - No pauses. _(coach-reports.js)_
 - No payments in this period. _(coach-reports.js)_
 - No sessions in the last 90 days. _(coach-reports.js)_
@@ -681,6 +688,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - There is no plan saved for that practice. _(past-plans.js)_
 - Not enough jobs for … here. Try All spots. _(play-quiz.js)_
 - This play doesn't have enough spot jobs for a quiz yet. _(play-quiz.js)_
+- Nobody has been turned away. _(player-problems.js)_
+- Nobody is waiting for help. _(player-problems.js)_
 - No plays yet. Check back soon. _(plays.js)_
 - Plays open up after your first practice. See you in the water. _(plays.js)_
 - Read the new player guide _(plays.js)_

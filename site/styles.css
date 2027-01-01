@@ -360,6 +360,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .fault{flex-direction:row;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0;padding-top:0;padding-bottom:0;font-size:var(--fs-2);scroll-margin:100px 0 var(--sp-6);overflow-wrap:anywhere}
 .fault span{flex:1;min-width:0;padding:var(--sp-5) 0}
 .fault button{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:inherit;font:400 var(--fs-4)/1 var(--body);cursor:pointer}
+.fault .help{font:600 var(--fs-2)/1.2 var(--body);text-decoration:underline}
 .banner .row{gap:var(--sp-4)}
 .banner.ok{background:var(--good-bg);color:var(--good)}
 .banner.info{background:var(--foam);color:var(--text)}

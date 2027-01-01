@@ -72,6 +72,7 @@ erDiagram
   public__practice_plans
   public__practice_plays
   public__practices
+  public__problem_cases
   public__profile_photos
   public__profiles
   public__push_outbox
@@ -79,6 +80,7 @@ erDiagram
   public__recurring_checkouts
   public__referees
   public__refund_failures
+  public__refusals
   public__rejected_pack_checkouts
   public__season_months
   public__settings
@@ -225,6 +227,10 @@ erDiagram
   public__practices ||--o{ practice_scheduling__pool_closure_checklists : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
+  public__profiles |o--o{ public__problem_cases : "closed_by"
+  public__profiles |o--o{ public__problem_cases : "handled_by"
+  public__practices |o--o{ public__problem_cases : "practice_id"
+  public__profiles |o--o{ public__problem_cases : "user_id"
   public__profiles |o--o{ public__profile_photos : "added_by"
   public__profiles ||--o{ public__profile_photos : "user_id"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"

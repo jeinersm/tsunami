@@ -46,13 +46,15 @@ let shown = []; // { place, field, node, input }
 let count = 0;
 const samePlace = (a, b) => (a?.sheet || null) === (b?.sheet || null) && (a?.keys[0] || "") === (b?.keys[0] || "");
 
-export function showProblem(message, field, place = whereTapped()) {
+// `help` opens "Get help" for someone this stopped.
+export function showProblem(message, field, place = whereTapped(), help = null) {
   clearProblems(place);
   const problem = { place, field, input: null };
   problem.node = h(
     "div",
     { class: "fault banner bad", id: "fault-" + ++count, role: "alert" },
     h("span", { text: message }),
+    help && h("button", { type: "button", class: "help", text: "Get help", onclick: help }),
     place?.sheet || field ? null : h("button", {
       type: "button",
       "aria-label": "Dismiss",
