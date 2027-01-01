@@ -23,7 +23,11 @@ const circles = new Map();
 function circleOf(sides) {
   const had = circles.get(sides);
   if (had) return had;
-  const list = Float64Array.from({ length: 2 * sides }, (_, i) => (i % 2 ? sin : cos)((i >> 1) / sides * 2 * PI));
+  const list = new Float64Array(2 * sides);
+  for (let i = 0; i < sides; i++) {
+    list[2 * i] = cos(i / sides * 2 * PI);
+    list[2 * i + 1] = sin(i / sides * 2 * PI);
+  }
   circles.set(sides, list);
   return list;
 }
