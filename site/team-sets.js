@@ -23,7 +23,7 @@
  * @typedef {{ title: string, ball: boolean, race?: boolean, work: number, words: string, written: string,
  *   move: import("./swimmers.js").Move, say: string }} Sprint */
 /** @type {Record<string, Sprint>} */
-const KINDS = {
+export const KINDS = {
   straight: {
     title: "Straight",
     ball: false,
@@ -556,12 +556,19 @@ const HUNDREDS = (/** @type {number} */ n) => [
   `${n} × 100 on 2:30`,
   "↳ The same speed every time, with about 30 seconds of rest",
 ];
+/** The ones the team already knows, from its own practice plans. @param {number} n */
+const TSUNAMI = (n) => [
+  `${n} × Tsunami sprint, with 1:00 of rest after each`,
+  "↳ Sprint to the flags and back, the middle and back, the far flags and back, then the wall and back",
+];
+const WHISTLE = "3 × :30 swim hard, and turn around every time I whistle / :30 rest";
 const EASIER = {
   sprints: "Swim every other sprint, or leave out the ball.",
   endurance: "Swim 2 or 3 lengths in place of each 100.",
+  tsunami: "Stop after the far flags, and rest while the others finish.",
   both: "Swim every other sprint, and 2 or 3 lengths in place of each 100.",
 };
-/** @param {string[]} mix @returns {Record<"sprints" | "endurance" | "both", Record<number, string[]>>} */
+/** @param {string[]} mix @returns {Record<"sprints" | "tsunami" | "endurance" | "both", Record<number, string[]>>} */
 const written = (mix) => ({
   sprints: {
     10: ["100 easy", ...SPRINTS(mix.slice(0, 2), 5), LEGS, "50 easy"],
@@ -574,6 +581,11 @@ const written = (mix) => ({
       "50 easy",
     ],
   },
+  tsunami: {
+    10: ["100 easy", ...TSUNAMI(2), "50 easy"],
+    15: ["100 easy", ...TSUNAMI(2), WHISTLE, LEGS, "50 easy"],
+    20: ["100 easy", ...TSUNAMI(3), WHISTLE, LEGS, "100 easy"],
+  },
   endurance: {
     10: ["100 easy", ...HUNDREDS(3)],
     15: ["100 easy", ...HUNDREDS(4), "50 easy"],
@@ -585,17 +597,25 @@ const written = (mix) => ({
     20: ["200 easy", ...HUNDREDS(3), ...SPRINTS(mix.slice(0, 2), 5), LEGS, "50 easy"],
   },
 });
-export const FOCUS = /** @type {const} */ ({ sprints: "Sprints", endurance: "Endurance", both: "Both" });
+export const FOCUS =
+  /** @type {const} */ ({ sprints: "Sprints", tsunami: "Tsunami sprints", endurance: "Endurance", both: "A mix" });
 export const WRITTEN_MINUTES = [10, 15, 20];
 /** How many different sets there are for a focus with sprints in it. */
 export const SPRINT_MIXES = MIXES.length;
+/** Endurance and Tsunami sprints have no mixes. */
+export const mixed = (/** @type {string} */ focus) => focus === "sprints" || focus === "both";
 export const writtenId = (/** @type {string} */ focus, /** @type {number} */ minutes, /** @type {number} */ mix) =>
-  `written-${focus}-${minutes}` + (mix && focus !== "endurance" ? "-" + "bc"[mix - 1] : "");
+  `written-${focus}-${minutes}` + (mix && mixed(focus) ? "-" + "bc"[mix - 1] : "");
 export const WRITTEN_SETS = MIXES.flatMap((mix, i) =>
-  Object.entries(written(mix)).filter(([focus]) => !i || focus !== "endurance").flatMap(([focus, sets]) =>
+  Object.entries(written(mix)).filter(([focus]) => !i || mixed(focus)).flatMap(([focus, sets]) =>
     Object.entries(sets).map(([minutes, steps]) => ({
       id: writtenId(focus, Number(minutes), i),
-      title: { sprints: "Sprint set", endurance: "Endurance set", both: "Sprints and endurance" }[focus] +
+      title: {
+        sprints: "Sprint set",
+        tsunami: "Tsunami sprints",
+        endurance: "Endurance set",
+        both: "Sprints and endurance",
+      }[focus] +
         (i ? ` ${i + 1}` : "") + `, ${minutes} minutes`,
       time: `${minutes} min`,
       steps,

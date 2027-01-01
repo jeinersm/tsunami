@@ -14,7 +14,7 @@ const two = (/** @type {string} */ who, /** @type {string} */ desc) => ({
   desc,
 });
 const sets = {
-  href: "#sets/solo",
+  href: "#sets/solo-all",
   title: "Swim sets & drills",
   desc: "A harder set for your position, last in the list",
 };

@@ -51,6 +51,21 @@ const BOOKS = {
     link: "https://www.waterpoloplanet.com/HTML_Dennis_pages/bc01_POLO_the_Manual.html",
     read: "2027-01-01",
   },
+  tisca: {
+    name: "Water Polo: High School Coaching Manual",
+    short: "the Texas high school coaching manual",
+    by: "Texas Interscholastic Swimming Coaches Association",
+    link: "https://www.txwaterpolo.com/wp-content/uploads/2019/09/TISCA-Water-Polo-High-School-Coaching-Manual.pdf",
+    read: "2027-01-01",
+  },
+  anttila: {
+    name: "Quick Start and Return, and Water Polo Relays",
+    short: "Bill Anttila's drills",
+    by: "Bill Anttila, Water Polo Planet",
+    date: "2006",
+    link: "https://www.waterpoloplanet.com/drill-1-17-quick-start-and-retun-and-drill-1-18-water-polo-relays/",
+    read: "2027-01-01",
+  },
   wilson: {
     name: "Craig Wilson's Guide to Goalkeeping",
     short: "Craig Wilson's Guide to Goalkeeping",
@@ -285,11 +300,17 @@ export const SET_FROM = {
         "chapter 10",
         "Bursts of 4 strokes, sprinting out and back while the next group waits, and relays with a ball and without.",
       ],
-      ["cutino", "chapter 1", "Getting up high and then sprinting, and ending or starting practice with sprints."],
+      [
+        "cutino",
+        "chapter 1",
+        "Getting up high and then sprinting, zigzags, and the race where you tow your partner.",
+      ],
+      ["tisca", "pages 11 and 12", "Heading the ball and sprinting to it, and turning around in open water."],
+      ["anttila", "", "Meeting a teammate in the middle, and relays with the ball between your knees or feet."],
     ],
     note:
       "The manual asks for 10 to 40 sprints of 10 to 30 yards, all out, and for people to race each other. The names, " +
-      "the times and the number of rounds are Tsunami's own.",
+      "the times and the number of rounds are Tsunami's own. The ideas under Tsunami's own come from our practice plans.",
   },
   goalie: {
     from: [

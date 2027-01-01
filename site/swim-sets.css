@@ -21,5 +21,24 @@
 /* the written set: read from the deck, so it is bigger than the other cards */
 .swim-written{display:grid;gap:var(--sp-4)}
 .swim-written .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}
+/* on your own */
+.solo-swims{display:grid;gap:var(--sp-5)}
+.solo-swims>p{margin:0}
+.solo-swims h3{scroll-margin-top:90px}
+.solo-swims .swim-cards:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+.solo-done{font-weight:700;margin:0}
+.solo-said:not(:has(button)){display:none}
+.solo-said p{margin:0;flex:1}
+.solo-small{font-size:inherit}
 /* a line that belongs to the one above it has an arrow, so no dot */
 .set-steps .under{list-style:none}
+/* make your own set */
+.maker-parts{gap:var(--sp-5)}
+.maker-parts>li>span{display:block;margin-bottom:var(--sp-3)}
+.maker-parts .btn,.set-ideas .btn{min-width:44px;min-height:44px}
+.set-ideas{display:grid;gap:var(--sp-3)}
+.set-ideas>.row{flex-wrap:nowrap}
+.set-idea{display:grid;gap:var(--sp-1);flex:1;width:100%;min-height:44px;padding:var(--sp-3) var(--sp-4);text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);cursor:pointer;overflow-wrap:anywhere}
+.set-idea small{color:var(--muted)}
+.set-maker #maker-said:empty{display:none}
+.swim-written .seg.four{display:grid;grid-template-columns:1fr 1fr}

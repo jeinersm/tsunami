@@ -19,6 +19,8 @@ const { testPlan } = require("../plan.cjs");
 const { testRules } = require("../rules.cjs");
 const { testSeasonPlan } = require("../season-plan.cjs");
 const { testPlays } = require("../plays.cjs");
+const { testSetMaker } = require("../set-maker.cjs");
+const { testSoloSwims } = require("../solo-swims.cjs");
 const { testPlayMirror } = require("../play-mirror.cjs");
 
 async function testTraining({ browser, base }) {
@@ -28,6 +30,8 @@ async function testTraining({ browser, base }) {
   await testPastPlans({ browser, base, page, done, ok, fixtures, practice });
   await testPastNews({ browser, base, page, done, ok, coachFixtures, fixtures });
   await testSeasonPlan({ browser, base, page, done, ok, coachOnly, coachFixtures, fixtures, practice });
+  await testSetMaker({ browser, base });
+  await testSoloSwims({ browser, base });
   await testPlays({ browser, base, page, done, ok, fixtures, practice });
   await testPlayMirror({ browser, base, page, done, ok, fixtures });
   await testHomeTraining({ browser, base, page, done, ok, fixtures });

@@ -303,14 +303,33 @@ function training() {
     // The old sets are only for practice plans that have them. Train at home has the exercises people do on land.
     ...GROUPS.filter((g) => !g.old).flatMap((g) =>
       g.sets.map((s) =>
-        item("Training", s.title, "Swim sets & drills, " + g.label, "#sets/" + (g.id === "team" ? s.id : g.id), {
-          at: s.title,
-          more: s.steps.join(" "),
-        })
+        item(
+          "Training",
+          s.title,
+          "Swim sets & drills, " + g.label,
+          "#sets/" + (g.id === "team" || g.id === "solo" ? s.id : g.id),
+          {
+            at: s.title,
+            more: s.steps.join(" "),
+          },
+        )
       )
     ),
     item("Training", "A swim set to read out", "Swim sets & drills, for whoever is leading practice", "#sets", {
       more: "written list coach sprints endurance 100s laps",
+    }),
+    item("Training", "Make your own swim set", "Swim sets & drills, for whoever is leading practice", "#sets/make", {
+      more: "build create custom write own sprints list ideas coach",
+    }),
+    item("Training", "I missed practice", "Swim sets & drills, one swim with a bit of everything", "#sets/solo", {
+      more: "makeup make up missed swim alone on my own laps",
+    }),
+    item("Training", "Extra swims, six weeks", "Swim sets & drills, on your own", "#sets/solo-extra", {
+      more: "plan program faster endurance sprints want extra alone",
+    }),
+    item("Training", "Swim with Tsunami Swim", "Swim sets & drills, on your own", "#sets/solo", {
+      at: "Rather not swim alone?",
+      more: "masters usms coach laps hamilton garfield sava king ccsf schedule",
     }),
     ...CLASSES.map((c) =>
       item("Training", c.name, "Home class, " + c.kind + ", " + classMinutes(c) + " min", "#at-home/" + c.id, {

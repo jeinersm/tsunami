@@ -7,6 +7,7 @@ import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
 import {
   FOCUS,
+  mixed,
   SPRINT_MIXES,
   swimMinutes,
   TEAM_SWIMS,
@@ -203,7 +204,7 @@ export const GROUPS = [
   {
     id: "solo",
     label: "On your own",
-    hint: "Lap pool swims with no ball or partner. Swim only when a lifeguard is on duty.",
+    hint: "For a lap pool, with no ball and no partner. Swim only when a lifeguard is on duty.",
     sets: [
       {
         id: "solo-easy",
@@ -349,6 +350,19 @@ export const GROUPS = [
           "10 × 25 on :45: 6 strokes on your back with your eyes on the ball, then turn and sprint",
           "10 × 50 on 1:00: hard, and the last three as fast as the first three",
           "6 × :15 eggbeater with your hands out of the water / :15 rest",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-goalie",
+        title: "Harder, for goalies: legs first",
+        time: "35 min · 700 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:30: breaststroke kick with your head up",
+          "8 × :20 eggbeater with your hands out of the water / :40 rest",
+          "6 × :15 eggbeater, with a jump every 5 seconds / :45 rest",
+          "4 × 25 on 1:00: start from eggbeater without the wall, sprint to half, then easy",
           "200 easy",
         ],
       },
@@ -926,18 +940,19 @@ const PARTS = [
   ["Scrimmages", ["scrimmage"]],
 ];
 
-/** @param {{ offline?: boolean, open?: string, mark?: import("./coach-reads.js").Mark }} [options] open is the group or the
- * swim a link asked for, such as #sets/goalie or #sets/swim-sprint */
-export function swimSetsView({ offline = false, open = "", mark } = {}) {
+/** @param {{ offline?: boolean, who?: string, open?: string, mark?: import("./coach-reads.js").Mark }} [options] open is the group or the
+ * swim a link asked for, such as #sets/goalie, #sets/swim-sprint or #sets/solo-extra. who is the person signed in */
+export function swimSetsView({ offline = false, open = "", mark, who } = {}) {
   const linked = PARTS.some(([, ids]) => ids.includes(open));
   const state = {
-    group: linked ? open : "team",
+    group: linked ? open : open.startsWith("solo-") ? "solo" : "team",
     big: readBig(),
     course: readCourse(),
     timer: null,
-    minutes: 15,
+    minutes: 10,
     focus: "sprints",
     mix: 0,
+    making: open === "make" || open.startsWith("make-"),
   };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
   // The pictures move, so the cards stay the same ones when the rest of the page is drawn again.
@@ -949,6 +964,103 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         big: state.big,
       })
     );
+  /** How long the pool is. */
+  const lengthPicker = () =>
+    h(
+      "div",
+      { class: "seg three", role: "group", "aria-label": "Pool length" },
+      Object.entries(COURSES).map(([key, c]) =>
+        h("button", {
+          text: c.label,
+          "aria-pressed": String(key === state.course),
+          onclick: () => {
+            state.course = key;
+            saveCourse(key);
+            draw();
+          },
+        })
+      ),
+    );
+  /** The buttons that make the page easier to read. @param {unknown} [first] */
+  const readable = (first) =>
+    h(
+      "div",
+      { class: "row" },
+      first,
+      h("button", {
+        class: "btn sm",
+        text: "Large text",
+        "aria-pressed": String(state.big),
+        onclick: () => {
+          state.big = !state.big;
+          saveBig(state.big);
+          if (state.big) { for (const card of cards || []) card.querySelector("details").open = true; }
+          draw();
+        },
+      }),
+      h("button", {
+        class: "btn sm",
+        text: "Sun mode",
+        "aria-pressed": String(isSunTheme()),
+        onclick: () => {
+          toggleSunTheme();
+          draw();
+        },
+      }),
+    );
+  /** @type {{ root: HTMLElement, draw: (course: any) => void } | null} */
+  let solo = null;
+  const soloHost = h("div", {});
+  /** The part for someone on their own. It loads when it's opened. */
+  function alone() {
+    const show = () =>
+      solo?.draw({
+        ...COURSES[state.course],
+        line: (text) => forCourse(text, state.course),
+        tools: [lengthPicker(), readable()],
+      });
+    if (solo) show();
+    else {
+      import("./solo-swims.js?v=__BUILD__").then(({ soloSwims }) => {
+        if (solo) return;
+        solo = soloSwims({
+          who,
+          offline,
+          open,
+          swims: GROUPS.find((g) => g.id === "solo")?.sets || [],
+          setCard: (s) => setCard(s, (line) => forCourse(line, state.course), 0, mark),
+        });
+        fill(soloHost, solo.root);
+        show();
+        if (GROUPS.some((g) => g.id === "solo" && g.sets.some((s) => s.id === open))) {
+          requestAnimationFrame(() => document.getElementById(open)?.scrollIntoView({ block: "start" }));
+        }
+      }).catch(() => fill(soloHost, h("p", { text: "This didn't load. Check your connection and open it again." })));
+    }
+    return soloHost;
+  }
+  /** @type {{ root: HTMLElement, draw: () => void } | null} */
+  let maker = null;
+  const makerHost = h("div", {});
+  /** The page where someone makes their own set. It loads when it's opened. */
+  function making() {
+    if (maker) maker.draw();
+    else {
+      import("./set-maker.js?v=__BUILD__").then(({ setMaker }) => {
+        if (maker) return;
+        maker = setMaker({
+          open,
+          line: () => (text) => forCourse(text, state.course),
+          onBack: () => {
+            state.making = false;
+            draw();
+          },
+        });
+        fill(makerHost, maker.root);
+      }).catch(() => fill(makerHost, h("p", { text: "This didn't load. Check your connection and open it again." })));
+    }
+    return [lengthPicker(), makerHost];
+  }
   /** A set to read out, for however long there is. */
   function written() {
     const s = WRITTEN_SETS.find((x) => x.id === writtenId(state.focus, state.minutes, state.mix));
@@ -956,7 +1068,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
     const choose = (/** @type {string} */ label, /** @type {[any, string][]} */ of, /** @type {string} */ key) =>
       h(
         "div",
-        { class: "seg three", role: "group", "aria-label": label },
+        { class: "seg " + (of.length === 4 ? "four" : "three"), role: "group", "aria-label": label },
         of.map(([value, text]) =>
           h("button", {
             text,
@@ -981,8 +1093,8 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
       setCard(s, line, 0, mark),
       h(
         "div",
-        { class: "row" },
-        state.focus !== "endurance" && h("button", {
+        { class: "row wrap" },
+        mixed(state.focus) && h("button", {
           class: "btn sm",
           text: "Show different sprints",
           onclick: () => {
@@ -1002,6 +1114,15 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
             } catch (_) {
               said.textContent = "It couldn't be copied. Press and hold the set to copy it yourself.";
             }
+          },
+        }),
+        h("button", {
+          class: "btn sm",
+          text: "Make your own set",
+          onclick: () => {
+            state.making = true;
+            draw();
+            host.scrollIntoView({ block: "start" });
           },
         }),
         said,
@@ -1041,9 +1162,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
           ),
         )
         : null,
-      h(
-        "div",
-        { class: "row" },
+      active.id === "solo" ? null : readable(
         h("button", {
           class: "btn sm",
           text: "Deck timer",
@@ -1060,47 +1179,13 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
             state.timer.scrollIntoView({ block: "nearest" });
           },
         }),
-        h("button", {
-          class: "btn sm",
-          text: "Large text",
-          "aria-pressed": String(state.big),
-          onclick: () => {
-            state.big = !state.big;
-            saveBig(state.big);
-            if (state.big) { for (const card of cards || []) card.querySelector("details").open = true; }
-            draw();
-          },
-        }),
-        h("button", {
-          class: "btn sm",
-          text: "Sun mode",
-          "aria-pressed": String(isSunTheme()),
-          onclick: () => {
-            toggleSunTheme();
-            draw();
-          },
-        }),
       ),
       state.timer,
-      swims(active)
+      active.id === "solo" ? null : swims(active)
         ? h(
           "div",
           { class: "sets-course" },
-          h(
-            "div",
-            { class: "seg three", role: "group", "aria-label": "Pool length" },
-            Object.entries(COURSES).map(([key, c]) =>
-              h("button", {
-                text: c.label,
-                "aria-pressed": String(key === state.course),
-                onclick: () => {
-                  state.course = key;
-                  saveCourse(key);
-                  draw();
-                },
-              })
-            ),
-          ),
+          lengthPicker(),
           h("p", {
             class: "muted",
             text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
@@ -1109,21 +1194,15 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         : active.hint && active.id !== "team"
         ? h("p", { class: "muted", text: active.hint })
         : null,
-      active.id === "solo" ? h("p", { class: "muted", text: active.hint }) : null,
-      !offline && active.id === "solo"
-        ? h("a", {
-          class: "btn",
-          href: "#at-home",
-          text: "Open Train at home",
-        })
-        : null,
       active.id === "team"
         ? [
-          written(),
+          state.making ? making() : written(),
           h("h3", { text: "Or let the phone run it" }),
           h("p", { class: "muted", text: active.hint }),
           h("div", { class: "swim-cards" }, teamCards()),
         ]
+        : active.id === "solo"
+        ? alone()
         : active.sets.map((s) => setCard(s, swim, 0, mark)),
       active.id === "solo"
         ? whereFrom([FIELD.sets, ...books(SET_FROM.solo.from)], SET_FROM.solo.note)

@@ -292,8 +292,9 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   const written = sets.locator(".swim-written");
   ok(
-    /20 sprints each, in pairs with one ball/.test(await written.innerText()),
-    "swim-sets: a written set for whoever leads practice comes first",
+    /Sprint set, 10 minutes/.test(await written.innerText()) &&
+      /10 sprints each, in pairs with one ball/.test(await written.innerText()),
+    "swim-sets: a 10-minute written set for whoever leads practice comes first",
   );
   const mixes = new Set();
   for (let i = 0; i < 3; i++) {
@@ -304,6 +305,12 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(
     mixes.size === 3 && mixes.has(await written.innerText()),
     "swim-sets: there are three mixes of sprints, and each has some with a ball and some without",
+  );
+  await written.getByRole("button", { name: "Tsunami sprints" }).click();
+  ok(
+    /2 × Tsunami sprint/.test(await written.innerText()) &&
+      !await written.getByRole("button", { name: "Show different sprints" }).count(),
+    "swim-sets: Tsunami sprints are one of the written sets",
   );
   await written.getByRole("button", { name: "Endurance" }).click();
   await written.getByRole("button", { name: "20 min" }).click();
@@ -389,8 +396,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await sets.getByRole("button", { name: "On your own" }).click();
   ok(
     await sets.getByRole("link", { name: "Open Train at home" }).getAttribute("href") === "#at-home" &&
-      /match this pool length/.test(await sets.innerText()),
-    "swim-sets: swimming on your own links to Train at home and says distances match the pool",
+      await sets.getByRole("group", { name: "Pool length" }).isVisible(),
+    "swim-sets: swimming on your own links to Train at home and asks how long the pool is",
   );
   await sets.getByRole("button", { name: "Large text" }).click();
   ok(
