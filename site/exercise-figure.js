@@ -182,3 +182,21 @@ export function blend(a, b, t) {
 }
 export const INK = "#1f2745";
 /** @typedef {ReturnType<typeof camera>} Camera */
+
+// ---- For the shapes ------------------------------------------------------------------------------------------------
+
+/** Never under the floor. @param {V} p @param {number} r @returns {V} */
+export const above = (p, r) => [p[0], max(p[1], r), p[2]];
+export const smooth = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ x) => {
+  const t = min(1, max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** A curve through a table of places and values. @param {number[][]} table @param {number} x @param {number} [k] */
+export function curve(table, x, k = 1) {
+  let i = 0;
+  while (i < table.length - 2 && table[i + 1][0] < x) i++;
+  const p = table[i], q = table[i + 1], before = table[max(0, i - 1)], after = table[min(table.length - 1, i + 2)];
+  const long = q[0] - p[0], t = min(1, max(0, (x - p[0]) / long)), a = t * t, b = a * t;
+  const from = (q[k] - before[k]) / (q[0] - before[0]) * long, to = (after[k] - p[k]) / (after[0] - p[0]) * long;
+  return (2 * b - 3 * a + 1) * p[k] + (b - 2 * a + t) * from + (3 * a - 2 * b) * q[k] + (b - a) * to;
+}

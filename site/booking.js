@@ -569,7 +569,7 @@ function firstRun(steps) {
       ? h("p", {
         text:
           "You need these before you get in the water, plus a USA Water Polo membership or its free 14-day trial. " +
-          "We can't check you in without them.",
+          "We can't check you in without them. Sign up for the trial at least two days before practice.",
       })
       : null,
     h(

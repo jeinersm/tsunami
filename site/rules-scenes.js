@@ -578,7 +578,7 @@ export function waterScene(kind, onEnd = () => {}) {
     /** From the start again. @param {number} [fast] 1 is real time */
     play(fast = 1) {
       speed = fast, t = 0, ended = false;
-      it.hurry(true);
+      it.hurry(!still());
     },
     /** @param {boolean} yes under the water */
     look(yes) {

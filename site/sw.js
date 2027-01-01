@@ -32,6 +32,7 @@ const OFFLINE_FILES = [
   "exercise-levels.js?v=__BUILD__",
   "exercise-mesh.js?v=__BUILD__",
   "exercise-moves.js?v=__BUILD__",
+  "exercise-outfits.js?v=__BUILD__",
   "exercise-players.js?v=__BUILD__",
   "guide-parts.js?v=__BUILD__",
   "guides.css?v=__BUILD__",

@@ -184,9 +184,12 @@ node tests/site/screens.cjs compare /tmp/before /tmp/after /tmp/report/all
 node tests/site/screens.cjs combine /tmp/report # the comment; its pictures are in /tmp/report/comment
 ```
 
-Not pictured: toasts (they leave on a timer), screens a scenario only passes through (unless it calls `photograph`, as the
-profile form does for steps 2 and 3), the new-version notice, and the
-club's web fonts, which the tests don't download.
+Two runs of the same code give the same pictures: the clock stands still, Reduce Motion is on, and what a page picks at
+random comes out the same.
+
+Not pictured: toasts (they leave on a timer), the picture and line while a page loads (they change by themselves),
+screens a scenario only passes through (unless it calls `photograph`, as the profile form does for steps 2 and 3), the
+new-version notice, and the club's web fonts, which the tests don't download.
 
 **Colors** (`tests/site/palette.cjs`, part of the browser suite): every color is a name from the top of `styles.css`,
 the listed pairs of text and background have 4.5:1 contrast in light and dark, and no blue is in everyday use. A new pair

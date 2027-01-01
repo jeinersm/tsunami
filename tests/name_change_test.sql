@@ -150,6 +150,8 @@ select public.set_my_skill_status(:'skill', 'comfortable');
 select public.offer_skill(:'NEXT', :'skill');
 select public.suggest_play(t, 'steps', '{"steps": [{"at": {"1": [10, 20]}}]}', '6v6', '', true)
   from unnest('{Name drive,Name pick}'::text[]) t;
+select public.ask_to_watch(:'NEXT', :'NEWT', 'My legs', '');
+select public.save_challenge(public.challenge_week(), 7, true);
 select public.answer_club_event(:'picnic', true, 1);
 select public.take_event_shift(:'grill', true);
 -- Dropping out tells the coaches, by name.

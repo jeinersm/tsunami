@@ -214,6 +214,12 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     !turns.found.length && turns.PARTS.length > 7 && turns.SIGNALS.length > 4,
     `guides: no hand or elbow flips over between poses${turns.found.length ? ": " + turns.found.join(", ") : ""}`,
   );
+  ok(
+    !turns.through.length,
+    `guides: the referee's arms don't go through each other${
+      turns.through.length ? ": " + turns.through.join(", ") : ""
+    }`,
+  );
   await done(t);
 
   // The mark the committee gives a chapter.

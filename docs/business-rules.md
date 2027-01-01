@@ -215,6 +215,15 @@ Migration from TeamUp
   Players see it on the skills checklist and the practice's plan. The name shows only to people who can see that
   practice's roster. Others learn that someone can help, and when (`skill_helpers`). The offer goes when they give up the
   spot or change the mark, and is deleted 7 days after the practice.
+- **Watch one thing for me** (20270107210000, James Jan 1 2027): a player asks one teammate going to the same practice to
+  watch one thing (`ask_to_watch`). They need a spot in it, and can only pick names they can see on its roster. One for
+  each practice, and nobody is asked by more than two people at the same one. The teammate says yes or not this time
+  (`answer_watch`), and from when practice starts writes what they saw (`tell_watched`). Only the two of them can read it
+  (`my_watches`). Deleted 14 days after the practice, or a year after it once they've written.
+- **Weekly challenge** (20270107210000, James Jan 1 2027): ten plays from Two seconds, the same for everyone from Monday to
+  Sunday, Pacific time. It opens after a first practice, and the first score of the week counts (`save_challenge`). The app
+  counts it, so it's for fun and nothing depends on it. A name and score are on the list only when the player chose that
+  (`show_challenge`), and only players who have been to a practice see the list (`challenge_board`). Deleted after 60 days.
 - **First practice** (`my_season`'s `first`): for 7 days after a player's only practice ends, here or in TeamUp, they see a
   narwhal card. Not for coaches, someone marked as not new, a member brought over from TeamUp, or a practice before
   `settings.new_player_from`.
