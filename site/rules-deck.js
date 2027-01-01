@@ -41,7 +41,7 @@ export const DECK = [
       "Call what you saw. If you didn't see it, don't call it.",
       "Both at once, and you can't tell? Throw the ball in for both.",
       "Explain it in one sentence, then start again. New players want to know why.",
-      "Someone will disagree. They did last week too.",
+      "If someone disagrees, tell them what you saw and start the game again.",
     ],
   },
   {
@@ -55,8 +55,13 @@ export const DECK = [
   },
 ];
 
+/** Shown at the top of every page of the rules guide until a referee has read it and signed it off. Then make this return null. */
+export const notChecked = () =>
+  p("No referee has checked this guide yet. The calls come from the official rulebook.", "muted");
+
 export const deckPage = () => [
-  p("Nobody starts out good at this. Be loud, be fair, and be the calmest person at the pool.", "guide-lead"),
+  notChecked(),
+  p("Nobody starts out good at this. Whistle loudly, and explain your calls calmly.", "guide-lead"),
   ...DECK.map(({ title, items, serious }) =>
     h("section", { class: serious ? "msg err" : "panel" }, big(title), list(items))
   ),

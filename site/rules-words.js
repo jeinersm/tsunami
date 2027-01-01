@@ -42,7 +42,7 @@ export const QUESTIONS = [
   },
   {
     q: "Who would the whistle help?",
-    a: "If stopping play would help the team that fouled, the referee lets it go. It looks like a missed call, and it's a good one.",
+    a: "If stopping play would help the team that fouled, the referee lets play go on. People call this advantage.",
   },
 ];
 
@@ -117,7 +117,8 @@ export const LEVELS = [
     id: "brand-new",
     name: "Brand new",
     line: "You've never seen a game",
-    intro: "White has the ball and wants to score. Blue is in the way. That's enough to start.",
+    intro:
+      "White has the ball and is trying to score. Blue is defending. You don't need to know anything else to start.",
     plays: [
       {
         id: "push",
@@ -128,7 +129,7 @@ export const LEVELS = [
         right: "blue",
         signals: ["foul", "pushing"],
         why:
-          "It's an ordinary foul, the most common call there is. White gets a quick free throw. Nobody stops and nobody is in trouble.",
+          "It's an ordinary foul, the most common call there is. White gets a quick free throw, and everyone keeps swimming.",
         change: "If White had the ball in hand, pushing them would be fair.",
         rule: "WP 21.9",
       },
@@ -152,8 +153,8 @@ export const LEVELS = [
         at: [-8, 0.6],
         right: "white",
         signals: ["turnover"],
-        why: "You can't hold or push off the wall while the game is going. Yes, it's tiring. That's the sport.",
-        change: "At practice, hold the wall whenever you need to. Nobody blows a whistle at you for resting.",
+        why: "You can't hold or push off the wall while the game is going.",
+        change: "At practice, hold the wall whenever you need a rest.",
         rule: "WP 21.4",
       },
       {
@@ -248,8 +249,8 @@ export const LEVELS = [
   {
     id: "first-season",
     name: "First season",
-    line: "You play, and you wonder what just happened",
-    intro: "These come up every single night.",
+    line: "You play, and some calls still confuse you",
+    intro: "These calls come up in most games.",
     plays: [
       {
         id: "ball-under",
@@ -356,8 +357,7 @@ export const LEVELS = [
         at: [3, 7],
         right: "out",
         signals: ["exclusion"],
-        why:
-          "After a foul, Blue has to move away before they put an arm up. This is the easiest kickout in the sport to avoid.",
+        why: "After a foul, Blue has to move away before they put an arm up to block.",
         change: "Back off first, then raise your arm, and it's fair.",
         abroad: "You have to back off at least 1 meter. USA Water Polo doesn't give a number.",
         rule: "WP 20.2 and 22.5",
@@ -410,8 +410,8 @@ export const LEVELS = [
   {
     id: "intermediate",
     name: "Intermediate",
-    line: "You know the calls. Now you use them",
-    intro: "Knowing these is worth a goal a game, and it costs you nothing.",
+    line: "You know the basic calls, and want to use them",
+    intro: "These are rules you can use in a game, such as when you can shoot straight from a free throw.",
     plays: [
       {
         id: "direct-shot",
@@ -516,8 +516,7 @@ export const LEVELS = [
         at: [0, 3],
         right: "out",
         signals: ["exclusion", "sinking"],
-        why:
-          "White wasn't holding the ball, so Blue can't sink them. In front of the goal, this is the most common kickout there is.",
+        why: "White wasn't holding the ball, so Blue can't sink them.",
         change: "If the pass was in White's reach with an open goal, it could be a penalty shot.",
         rule: "WP 22.9",
       },
@@ -584,7 +583,7 @@ export const LEVELS = [
         right: "white",
         signals: ["turnover"],
         why: "An attacker can't go under to win a better spot. Blue gets the ball.",
-        change: "If Blue 6 ducks under to take the inside away, it's worse. That's a kickout.",
+        change: "If Blue 6 ducks under to take the inside away, it's a kickout.",
         rule: "WP 21.18",
       },
     ],
@@ -593,7 +592,7 @@ export const LEVELS = [
     id: "competitive",
     name: "Competitive",
     line: "The calls that decide close games",
-    intro: "Know these before the last two minutes, when nobody can think.",
+    intro: "These calls matter most late in a close game.",
     plays: [
       {
         id: "advantage",
@@ -749,7 +748,7 @@ export const LEVELS = [
         right: 1,
         signals: ["penalty"],
         why:
-          "In the last minute, White's coach can choose to keep the ball, with a new 30 seconds. With 40 left and a one-goal lead, that's nearly the whole game.",
+          "In the last minute, White's coach can choose to keep the ball, with a new 30 seconds. Here, that uses up most of the 40 seconds left.",
         change: "The coach has to say so right away. Decide who does that before the game.",
         abroad: "You get 28 seconds.",
         rule: "WP 23.10",
@@ -797,8 +796,8 @@ export const LEVELS = [
   {
     id: "referee",
     name: "In the referee's shoes",
-    line: "Two people see it differently, and both have a point",
-    intro: "You get one look, from the side, with splashing. Good luck.",
+    line: "Hard calls that two referees could see differently",
+    intro: "A referee sees each of these once, from the side of the pool, with water in the way.",
     plays: [
       {
         id: "dive",
@@ -808,8 +807,7 @@ export const LEVELS = [
         at: [0, 4],
         right: "white",
         signals: ["turnover"],
-        why:
-          "Blue never touched them. Pretending to be fouled is an ordinary foul on White. A lovely performance, though.",
+        why: "Blue never touched them. Pretending to be fouled is an ordinary foul on White.",
         change: "If a team keeps doing it, the referee can show a yellow card, and then it's misconduct.",
         rule: "WP 21.17",
       },
@@ -895,7 +893,7 @@ export const LEVELS = [
       },
       {
         id: "goalie-under",
-        title: "The goalie drowns it",
+        title: "The goalie pulls it under",
         what:
           "The ball drops at Blue's goalie, right on the goal line. White 2 goes for it, and the goalie pulls the ball underwater.",
         pool: [
@@ -909,7 +907,7 @@ export const LEVELS = [
         right: "pen",
         signals: ["under", "penalty"],
         why:
-          "Goalies can do many things that others can't, but not this. White 2 was about to score, so taking the ball under is a penalty shot.",
+          "Goalies can do many things that others can't, but they can't take the ball under while they're being tackled. White 2 was about to score, so taking the ball under is a penalty shot.",
         change: "If nobody was tackling the goalie, there's no foul. If a goal wasn't likely, it's an ordinary foul.",
         abroad: "Any foul by the goalie in front of the goal is a penalty shot, even if a goal wasn't likely.",
         rule: "WP 21.6 and 23.2",
@@ -1097,7 +1095,7 @@ export const SIGNAL_PARTS = [
         key: "delay",
         name: "Taking too long",
         see: "One hand lifts, palm up, once or twice",
-        means: "Your free throw took too long. It's the same face your friends make when you're late to brunch.",
+        means: "Your free throw took too long.",
         rule: "Fig. S",
       },
       {
@@ -1117,7 +1115,7 @@ export const SIGNAL_PARTS = [
     ],
   },
   {
-    part: "Less often, we hope",
+    part: "Less common",
     signals: [
       {
         key: "start",
@@ -1500,7 +1498,7 @@ export const DIFFERENCES = [
   },
 ];
 
-/** What people ask, from the first night to the call they're still mad about. level is one of LEVELS. */
+/** What people ask, from the first night to the hard calls. level is one of LEVELS. */
 export const ASKED = [
   {
     level: "brand-new",
@@ -1511,19 +1509,19 @@ export const ASKED = [
   {
     level: "brand-new",
     q: "Why does the whistle keep blowing if nobody stops?",
-    a: "Because nobody has to. A free throw takes a second or two, and everyone else is already swimming.",
+    a: "Because play doesn't stop for an ordinary foul. A free throw takes a second or two, and everyone else is already swimming.",
     rule: "WP 20.2",
   },
   {
     level: "brand-new",
     q: "Am I in trouble if they call a foul on me?",
-    a: "No. Ordinary foul after ordinary foul, nobody keeps count. Only kickouts and penalty shots count as personal fouls, and the third one puts you out for the game.",
+    a: "No. Nobody counts ordinary fouls. Only kickouts and penalty shots count as personal fouls, and the third one puts you out for the game.",
     rule: "WP 25",
   },
   {
     level: "brand-new",
     q: "Can I touch the bottom?",
-    a: "Only when you aren't in the play. You can't catch, pass, defend or walk while you're standing. In a deep pool, the question answers itself.",
+    a: "Only when you aren't in the play. You can't catch, pass, defend or walk while you're standing.",
     rule: "WP 21.5",
   },
   {
@@ -1655,7 +1653,7 @@ export const ASKED = [
   {
     level: "referee",
     q: "I missed it. What do I do?",
-    a: "Let it go. You call what you saw, not what you think happened. It's in the rulebook, and it's good advice in general.",
+    a: "Let it go. The rulebook says to call only what you saw.",
     rule: "WP 7.1",
   },
 ];

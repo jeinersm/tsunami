@@ -14,9 +14,10 @@ import {
   saveDone,
   styled as styles,
 } from "./guide-parts.js?v=__BUILD__";
+import { contactBoard } from "./app-state.js?v=__BUILD__";
 import { referee, still } from "./guide-people.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
-import { DECK, deckPage } from "./rules-deck.js?v=__BUILD__";
+import { DECK, deckPage, notChecked } from "./rules-deck.js?v=__BUILD__";
 import { facingMap, playMap, whereMap } from "./rules-map.js?v=__BUILD__";
 import { waterScene } from "./rules-scenes.js?v=__BUILD__";
 import {
@@ -107,7 +108,7 @@ function whatIf() {
     "section",
     { class: "panel", id: "what-if" },
     big("Change it and see"),
-    p("Blue grabs White from behind. It's the same grab every time, and the call keeps changing."),
+    p("Blue grabs White from behind. Change where the ball is, where White is and which way they face, and see what the call becomes."),
     above,
     h("div", { class: "rules-result" }, stage, map),
   );
@@ -144,7 +145,7 @@ function signalling(asked) {
   }
   const says = names.length
     ? names.map(([name, see], n) => (n ? "Then: " : "") + name + ". " + see + ".").join(" ")
-    : "No whistle and no signal. The referee is watching, not napping.";
+    : "No whistle and no signal. The referee lets play go on.";
   person.root.setAttribute("role", "img");
   person.root.setAttribute("aria-label", "The referee. " + says);
   return [person.root, p(says, "muted")];
@@ -519,7 +520,7 @@ const abroad = () => [
 ];
 
 const questions = () => [
-  p("From your first night to the call you're still mad about.", "guide-lead"),
+  p("Answers about the rules, from your first night to the hard calls.", "guide-lead"),
   LEVELS.map((l) =>
     h(
       "section",
@@ -552,7 +553,7 @@ const CHAPTERS = [
   {
     id: "signals",
     title: "Every signal",
-    line: "The referee acts out all twenty-four",
+    line: "See the referee do all 24",
     words: SIGNAL_PARTS,
     draw: signals,
   },
@@ -560,14 +561,14 @@ const CHAPTERS = [
   {
     id: "abroad",
     title: "When we play abroad",
-    line: "Everywhere the rules are different",
+    line: "How World Aquatics rules differ from ours",
     words: DIFFERENCES,
     draw: abroad,
   },
   {
     id: "ask",
     title: "Ask the referee",
-    line: 'From "What is a foul?" to who wins an argument',
+    line: "Common questions about the rules, easy to hard",
     words: ASKED,
     draw: questions,
   },
@@ -580,6 +581,11 @@ const CHAPTERS = [
       () => [...deckPage(), whereFrom([RULEBOOK], "What to do about slurs, names and pronouns is Tsunami's own rule.")],
   },
 ];
+
+/** Each page says that no referee has checked it. The scrimmage page says it by itself, because it also opens with no signal. */
+const LABELED = CHAPTERS.map((c) =>
+  c.id === "scrimmage" ? c : { ...c, draw: () => [notChecked(), ...[c.draw()].flat()] }
+);
 
 function cover() {
   const done = readDone(STORE), count = ALL.filter((x) => done.includes(x)).length;
@@ -608,7 +614,19 @@ function cover() {
     h("section", { class: "lesson-part" }, big(title), h("nav", { class: "play-list", "aria-label": title }, rows));
   return [
     h("h2", { class: "page-title", text: "Rules guide" }),
-    p("Watch a play, make the call, and see what the referee does. You can start knowing nothing.", "guide-lead"),
+    p(
+      "Watch a play, make the call, and see what the referee does. You don't need to know any rules to start.",
+      "guide-lead",
+    ),
+    notChecked() &&
+    h(
+      "div",
+      { class: "msg info" },
+      h("b", { text: "No referee has checked this guide yet" }),
+      " Every call comes from the official rulebook, and its rule number is beside it. If one looks wrong, ",
+      contactBoard(),
+      ".",
+    ),
     person.root,
     lane(count, ALL.length, `${count} of ${ALL.length} plays called right`),
     p(
@@ -635,4 +653,4 @@ function cover() {
 
 /** @param {{ open: string, mark?: import("./coach-reads.js").Mark, act?: any }} options */
 export const view = ({ open, mark }) =>
-  guide({ id: "rules", name: "Rules guide", cover, rows: false, chapters: CHAPTERS, open, mark });
+  guide({ id: "rules", name: "Rules guide", cover, rows: false, chapters: LABELED, open, mark });

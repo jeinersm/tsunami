@@ -358,6 +358,7 @@ const imports = {
     "guide-people.js",
   ],
   "rules-guide.js": [
+    "app-state.js",
     "guide-parts.js",
     "guide-people.js",
     "guide-sources.js",

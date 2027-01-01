@@ -49,14 +49,18 @@ async function testRules({ browser, base, page, done, ok }) {
   await guide("");
   const chapters = await t.p.locator("#guide .play-link").evaluateAll((links) => links.map((a) => a.hash));
   await t.p.locator("#guide .play-link").first().click();
-  const seen = [];
+  const seen = [], broken = [];
   for (const hash of chapters) {
     await guide(hash.split("/")[1]);
+    if ((await t.p.locator("#guide").innerText()).includes("[object")) broken.push(hash);
     seen.push(await t.p.locator("#guide .page-title").innerText());
     const next = t.p.locator(".guide-step", { hasText: "Next" });
     if (await next.count()) await next.click();
   }
-  ok(chapters.length === 11 && new Set(seen).size === 11, "rules: Next goes through all eleven chapters");
+  ok(
+    chapters.length === 11 && new Set(seen).size === 11 && !broken.length,
+    `rules: Next goes through all eleven chapters, and each one is drawn in full${broken.length ? ": " + broken : ""}`,
+  );
 
   // The same grab, with three things to change.
   await go("decide");
@@ -103,9 +107,18 @@ async function testRules({ browser, base, page, done, ok }) {
   await t.p.evaluate(() => location.hash = "rules");
   await guide("");
   ok(await t.p.getByText("8 of 45 plays called right on this device.").isVisible(), "rules: the cover counts them");
+  const notChecked = "No referee has checked this guide yet";
+  ok(
+    await t.p.locator("#guide .msg").innerText().then((x) => x.startsWith(notChecked)),
+    "rules: the cover says no referee has checked it",
+  );
 
   await go(`${plays[20].level}/${plays[20].id}`);
   ok(await quiz.locator(".guide-ask").innerText() === plays[20].title, "rules: a play has its own address");
+  ok(
+    await t.p.locator("#guide .muted", { hasText: notChecked }).isVisible(),
+    "rules: a page opened by itself says so too",
+  );
 
   await go("signals");
   await t.p.getByRole("button", { name: "Penalty shot", exact: true }).click();
@@ -134,6 +147,7 @@ async function testRules({ browser, base, page, done, ok }) {
   const off = await browser.newPage();
   await off.goto(base + "/offline.html#rules/scrimmage");
   await off.getByRole("heading", { name: "Before you referee a scrimmage" }).waitFor();
+  ok(await off.getByText(notChecked).count() === 1, "rules: the page with no signal says so once");
   await off.getByRole("button", { name: "← Back to schedule" }).click();
   ok(
     await off.getByRole("button", { name: "Open Before you referee a scrimmage" }).isVisible(),
