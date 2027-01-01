@@ -57,6 +57,7 @@ begin
     ('booking-checkout-retention', '17 * * * *', 'public.prune_booking_checkout_requests()',
       'select public.prune_booking_checkout_requests()'),
     ('app-errors-retention', '53 11 * * *', 'public.prune_app_errors()', 'select public.prune_app_errors()'),
+    ('problem-cases', '*/5 * * * *', 'public.tell_new_cases()', 'select public.tell_new_cases()'),
     ('app-health', '*/5 * * * *', 'public.check_app_health()', 'select public.check_app_health()')
   ) as jobs(name,cadence,worker,command)
   loop

@@ -155,6 +155,13 @@ export function pages() {
     ),
     page("What you can do here", "A short tour of the app", "#intro", "help about tour"),
 
+    page(
+      "Get help",
+      "Stuck joining, booking or paying",
+      "#account",
+      "contact support problem bug stuck error",
+      "Your data",
+    ),
     page("Account", "Your details, membership and receipts", "#account", "profile settings payments"),
     account("Your details", "name phone address birthday emergency contact medical allergies usa water polo number"),
     account("Your picture", "photo avatar face"),
@@ -200,6 +207,8 @@ function adminPages() {
 
     report("Problems", "Problems", "errors review failed"),
     report("Problems", "Money check", "compare stripe reconcile"),
+    report("Player problems", "Player problems", "help stuck declined case bug report"),
+    report("Player problems", "Why people were stopped", "refused turned away errors count"),
     report("Money", "Money", "revenue income refunds month"),
     report("Treasurer (501c3)", "Treasurer (501c3)", "financial aid scholarship deferred revenue taxes"),
     report("Treasurer (501c3)", "What practices cost", "pool rental lifeguard budget"),
