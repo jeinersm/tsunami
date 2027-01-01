@@ -69,6 +69,12 @@ exports.testSoloSwims = async ({ browser, base }) => {
     while (el.isConnected) skip.click();
   });
   await sprint.getByText("Done this week").waitFor();
+  await sprint.getByRole("button", { name: /without the timer/ }).click();
+  await solo.getByRole("button", { name: "Undo" }).click();
+  ok(
+    await sprint.getByText("Done this week").isVisible(),
+    "extra: taking back a second time through leaves the first one done",
+  );
   await solo.getByRole("button", { name: "Go to week 2" }).click();
   ok(
     await solo.getByText("Week 2 of 6").isVisible() && !await sprint.getByText("Done this week").count() &&

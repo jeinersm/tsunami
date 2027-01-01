@@ -53,13 +53,45 @@ exports.testSetMaker = async ({ browser, base }) => {
   await maker.getByRole("button", { name: "Copy a link to it" }).click();
   await maker.getByText("Link copied.", { exact: false }).waitFor();
   const link = await t.p.evaluate(() => window.copied);
-  await maker.getByRole("button", { name: "Save on this phone" }).click();
+  const save = maker.locator("[data-k=save]");
+  await save.click();
   await maker.getByText("Saved on this phone.").waitFor();
+  const named = maker.getByLabel("Name it");
+  await named.press("End");
+  await named.pressSequentially(" 2");
+  ok(
+    await save.innerText() === "Save on this phone" && await save.isEnabled() &&
+      await named.evaluate((el) => el === document.activeElement),
+    "make a set: a new name can be saved, and the keyboard stays up",
+  );
   await maker.getByRole("button", { name: "Start over" }).click();
-  await maker.getByRole("button", { name: /^Tuesday/ }).click();
+  await maker.getByRole("button", { name: /^Tuesday 2/ }).click();
+  ok(await named.inputValue() === "Tuesday 2", "make a set: starting over keeps the one with the new name");
+  await maker.getByRole("button", { name: "Start over" }).click();
+  await maker.getByRole("button", { name: /^Tuesday about/ }).click();
   ok(await parts.count() === 3, "make a set: a saved one opens again");
   await maker.getByRole("button", { name: "Remove Handoff" }).click();
   ok(await parts.count() === 2, "make a set: a part can be removed");
+  await maker.getByRole("button", { name: "Start over" }).click();
+  await maker.getByText("Endurance", { exact: true }).click();
+  await maker.getByRole("button", { name: /^\+ 50s/ }).click();
+  const total = maker.locator("#maker-total");
+  const short = await total.innerText();
+  await t.p.getByRole("button", { name: "30 m", exact: true }).click();
+  ok(
+    short === "about 8 min" && /6 × 60 on 1:40/.test(await parts.nth(0).innerText()) &&
+      await total.innerText() === "about 10 min",
+    "make a set: a longer pool takes longer",
+  );
+  await maker.getByLabel("Write one").fill("Rest 25 seconds");
+  await maker.getByRole("button", { name: "Add it to the set" }).click();
+  await maker.getByRole("button", { name: "Copy the set" }).click();
+  await maker.getByText("Copied.", { exact: false }).waitFor();
+  ok(
+    await parts.nth(1).locator("span").innerText() === "Rest 25 seconds" &&
+      /about 18 minutes\n• 6 × 60 on 1:40[^\n]*\n• Rest 25 seconds$/.test(await t.p.evaluate(() => window.copied)),
+    "make a set: what you write stays as you wrote it in a longer pool",
+  );
   await done(t);
 
   t = await page(browser, base, {}, new URL(link).hash);

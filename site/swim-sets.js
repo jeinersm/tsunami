@@ -1040,12 +1040,17 @@ export function swimSetsView({ offline = false, open = "", mark, who } = {}) {
       });
     if (solo) show();
     else {
-      import("./solo-swims.js?v=__BUILD__").then(({ soloSwims }) => {
+      // The position comes with who is signed in, so the offline page does without it.
+      Promise.all([
+        import("./solo-swims.js?v=__BUILD__"),
+        offline ? null : import("./my-position.js?v=__BUILD__"),
+      ]).then(([{ soloSwims }, mine]) => {
         if (solo) return;
         solo = soloSwims({
           who,
           offline,
           open,
+          position: mine?.myPosition,
           swims: GROUPS.find((g) => g.id === "solo")?.sets || [],
           setCard: (s) => setCard(s, (line) => forCourse(line, state.course), 0, mark),
         });

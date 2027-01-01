@@ -240,7 +240,7 @@ const imports = {
   "solo-sets.js": [],
   "set-ideas.js": ["team-sets.js"],
   "set-maker.js": ["set-ideas.js", "view-helpers.js"],
-  "solo-swims.js": ["home-log.js", "my-position.js", "solo-sets.js", "team-sets.js", "view-helpers.js"],
+  "solo-swims.js": ["home-log.js", "solo-sets.js", "team-sets.js", "view-helpers.js"],
   "team-swims.js": ["home-class.js", "home-today.js", "swimmers.js", "team-sets.js", "view-helpers.js"],
   "swimmers.js": [
     "exercise-art.js",
@@ -639,7 +639,7 @@ const loadedLater = {
   "practice-scheduling.js": ["pool-closure-dialog.js"],
   "seasonal.js": ["milestone-art.js"],
   "skills.js": ["skill-guide.js"],
-  "swim-sets.js": ["set-maker.js", "solo-swims.js", "team-swims.js"],
+  "swim-sets.js": ["my-position.js", "set-maker.js", "solo-swims.js", "team-swims.js"],
   "solo-swims.js": ["team-swims.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
@@ -651,6 +651,13 @@ const source = Object.fromEntries(
 const offline = /OFFLINE_FILES = \[([^\]]*)\]/.exec(source["sw.js"])[1].match(/"[^"]+"/g);
 const twice = offline.filter((file, i) => offline.indexOf(file) !== i);
 if (twice.length) throw new Error(`sw.js lists ${twice.join(", ")} more than once.`);
+// A kept file that imports one the phone didn't keep can't open with no signal.
+const kept = new Set(offline.map((file) => file.slice(1, -1).split("?")[0]));
+for (const file of kept) {
+  for (const dependency of imports[file] || []) {
+    if (!kept.has(dependency)) throw new Error(`sw.js keeps ${file} for offline, so it must list ${dependency} too.`);
+  }
+}
 
 if (
   !source["index.html"].includes(`<script type="module" src="app.js?v=${build}">`) ||

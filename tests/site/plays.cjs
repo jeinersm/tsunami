@@ -293,7 +293,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const written = sets.locator(".swim-written");
   ok(
     /Sprint set, 10 minutes/.test(await written.innerText()) &&
-      /10 sprints each, in pairs with one ball/.test(await written.innerText()),
+      /10 sprints each, in pairs with one ball/.test(await written.innerText()) &&
+      /2 × Race for the ball, both of you/.test(await written.innerText()),
     "swim-sets: a 10-minute written set for whoever leads practice comes first",
   );
   const mixes = new Set();

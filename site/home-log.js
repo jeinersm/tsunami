@@ -44,6 +44,11 @@ function bringBack(who) {
       numbers: Object.assign({}, ...all.map((x) => x.numbers).reverse()),
       live: all.map((x) => x.live).filter(Boolean).sort((a, b) => b.started - a.started)[0] || null,
       round: Math.max(...all.map((x) => x.round || 1)),
+      // The six weeks of swims go on from the furthest week, with everything done in either.
+      swims: {
+        week: Math.max(...all.map((x) => Number(x.swims?.week) || 0)),
+        done: [...new Set(all.flatMap((x) => Array.isArray(x.swims?.done) ? x.swims.done : []))],
+      },
     }),
   );
   localStorage.removeItem(STORE + ":" + who);
@@ -165,7 +170,7 @@ function counts(data) {
     legs: day("a"),
     arms: day("b"),
     whole: day("c"),
-    swims: data.log.filter((e) => e.day === "swim" || e.title === "Swim").length,
+    swims: data.log.filter((e) => e.swim || e.day === "swim" || e.title === "Swim").length,
     fullWeek: WEEKS.some((_, i) => weeks([i + 1])),
     base: weeks([1, 2, 3, 4]),
     strong: weeks([5, 6, 7, 8]),

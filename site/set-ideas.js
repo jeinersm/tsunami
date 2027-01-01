@@ -30,7 +30,7 @@ const sprints = (ball) =>
       k.title,
       k.written,
       k.race ? k.work + 20 : k.work * 2,
-      (n) => `${n} × ${k.title}${id === "race" ? "" : ball ? ", with the ball" : ", no ball"}: ${k.written}`,
+      (n) => `${n} × ${k.title}${k.race ? ", both of you" : ball ? ", with the ball" : ", no ball"}: ${k.written}`,
       EACH,
     )
   );
@@ -275,9 +275,23 @@ const ALL = IDEAS.flatMap(([, ideas]) => ideas);
 export const ideaOf = (/** @type {string} */ id) => ALL.find((x) => x.id === id);
 /** @param {Part} p */
 export const lineOf = (p) => ("text" in p ? p.text : ideaOf(p.idea)?.line(p.n) || "");
-/** @param {OwnSet} s */
-export const minutesOf = (s) =>
-  Math.round(s.parts.reduce((sum, p) => sum + ("text" in p ? p.minutes : ideaOf(p.idea)?.minutes(p.n) || 0), 0));
+/** A part as it's read out. What someone wrote stays as they wrote it. @param {Part} p @param {(text: string) => string} swim changes
+ * a distance to match the pool */
+export const readOut = (p, swim) => ("text" in p ? p.text : swim(lineOf(p)));
+/** How long a part takes in this pool: longer lengths get longer send-offs, and easy swimming takes as much longer as it is
+ * further. @param {Part} p @param {(text: string) => string} swim */
+function minutesFor(p, swim) {
+  if ("text" in p) return p.minutes;
+  const usual = ideaOf(p.idea)?.minutes(p.n) || 0, was = lineOf(p), now = swim(was);
+  const sendOff = (/** @type {string} */ line) => {
+    const [, min, sec] = /\bon (\d*):(\d\d)\b/.exec(line) || [];
+    return sec ? Number(min) * 60 + Number(sec) : 0;
+  };
+  if (sendOff(was)) return usual * sendOff(now) / sendOff(was);
+  return p.idea === "easy" || p.idea === "down" ? usual * parseInt(now) / parseInt(was) : usual;
+}
+/** @param {OwnSet} s @param {(text: string) => string} swim */
+export const minutesOf = (s, swim) => Math.round(s.parts.reduce((sum, p) => sum + minutesFor(p, swim), 0));
 
 export const MOST = 20, TEXT = 160, TITLE = 60;
 /** Only what a set can hold, from a link or from this device, so one that someone changed can't break the page.
