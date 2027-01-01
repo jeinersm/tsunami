@@ -108,3 +108,16 @@ For everything people read: screens, emails, notifications and database error me
   the browser, with nothing to download.
 - US English: color, check and uncheck, expiration, canceled.
 - The jokes in milestones, empty lists and holidays are on purpose. Payments, refunds, safety and alerts get none.
+
+## Sources
+
+James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` is the one way to show it.
+
+- `cite("USA Water Polo, WP 22.9", link)` goes right under a rule, a number or health advice that someone could question.
+- `whereFrom([...sources], note)` goes at the bottom of a page or chapter: a closed fold named "Where this comes from". Books
+  that more than one training page uses are in `guide-sources.js`. Keep other lists beside the page's words.
+- Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
+  backs on this page.
+- When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an
+  opinion needs no source.
+- Prefer a rulebook, a medical body or a study over a blog, and never promise more than the source does.
