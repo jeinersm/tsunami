@@ -3,7 +3,7 @@
 // open a short page here: #training/water, /land, /learn and /position. Loaded only when opened, and open to someone who
 // isn't signed in. Every page they lead to keeps its own address (#plays, #sets), and its back link goes to the one of these
 // pages that lists it.
-import { checkToday as checkCard, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
+import { checkToday, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
 import { S, sectionTitle } from "./app-state.js?v=__BUILD__";
 import { myPosition, positionPage } from "./my-position.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
@@ -82,18 +82,6 @@ function doors() {
     door("#level-up", "Level up", "Play it live, pool tests and a six-week plan", "M3 20h5v-5h5v-5h5V5h3M14 5h7v7"),
   ];
 }
-const fillDoors = (/** @type {HTMLElement} */ hub) => {
-  hub.dataset.isNew = String(isNew());
-  return fill(hub, doors());
-};
-
-/** Today's card again, and the buttons too if they now know it's someone new. */
-async function checkToday() {
-  await checkCard();
-  const hub = document.getElementById("training-hub");
-  if (hub && hub.dataset.isNew !== String(isNew())) fillDoors(hub);
-}
-
 /** @param {string} open which of the pages, or nothing for Training itself */
 function trainingView(open = "") {
   const name = open.split("/")[0], part = Object.hasOwn(PARTS, name) ? PARTS[name] : null;
@@ -109,21 +97,25 @@ function trainingView(open = "") {
   return [
     title,
     todayCard(),
-    fillDoors(h("nav", { class: "doors", id: "training-hub", "aria-label": "Training" })),
+    h("nav", { class: "doors", id: "training-hub", "aria-label": "Training" }, doors()),
   ];
 }
 
-/** Draws the page the address asks for, unless it's already there.
+/** Draws the page the address asks for, unless it's already there. It may draw it before it knows who is signed in or
+ * whether they have been to a practice, and then it draws it again.
  * @param {HTMLElement} app @param {() => unknown[]} top what every page has above it */
 export async function show(app, top) {
   await styled();
-  if (S.view !== "training") return;
-  const open = location.hash.split("/").slice(1).join("/"), before = app.querySelector("#training-hub, #training-part");
-  if (!before || app.dataset.training !== open) {
-    app.dataset.training = open;
+  for (const known of [false, true]) {
+    if (known) await checkToday();
+    if (S.view !== "training") return;
+    const open = location.hash.split("/").slice(1).join("/"), who = [S.session?.user.id, isNew()].join();
+    const before = app.querySelector("#training-hub, #training-part"), same = app.dataset.training === open;
+    if (before && same && app.dataset.trainingFor === who) continue;
+    Object.assign(app.dataset, { training: open, trainingFor: who });
     fill(app, ...top(), ...trainingView(open));
+    if (before && same) continue;
     scrollTo(0, 0);
     if (before) /** @type {HTMLElement | null} */ (app.querySelector("h2"))?.focus({ preventScroll: true });
   }
-  if (document.getElementById("training-hub")) await checkToday();
 }

@@ -6,7 +6,6 @@ import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { choose, confetti, p } from "./guide-parts.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 import { CHALLENGES } from "./live-challenges.js?v=__BUILD__";
-import { DEFENSES } from "./live-defenses.js?v=__BUILD__";
 import { newGame } from "./live-engine.js?v=__BUILD__";
 import { makePool, put } from "./live-pool.js?v=__BUILD__";
 import { hand, keepHand } from "./throwing-hand.js?v=__BUILD__";
@@ -16,12 +15,23 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 const NAMES = { 1: "left wing", 2: "left flat", 3: "point", 4: "right flat", 5: "right wing", 6: "center forward" };
 /** @type {Record<string, string>} */
 const UP = { 1: "left wing", 2: "left post", 3: "right post", 4: "left top", 5: "right top", 6: "right wing" };
+/** On a counterattack. @type {Record<string, string>} */
+const FAST = { 1: "wide on the left", 2: "left, with the ball", 4: "right", 5: "wide on the right" };
+const placesFor = (/** @type {any} */ set) =>
+  set.defense === "counter"
+    ? set.side === "defend" ? ["1", "2", "3"] : Object.keys(FAST)
+    : Object.keys(NAMES).filter((n) => !(set.side === "defend" && set.defense === "down" && n === "6"));
+const nameOf = (/** @type {any} */ set) =>
+  (set.defense === "counter" ? FAST : set.defense === "down" ? UP : NAMES)[set.you];
+/** The moves past swimming, passing and shooting, in the order their buttons stand. */
+const MOVES = { attack: ["fake", "lob", "letgo", "sprint", "pick"], defend: ["steal", "arm", "sprint"] };
 /** @type {Record<string, [string, string]>} */
 const KINDS = {
   press: ["High-Line Press", "Each defender stays close to one player."],
   m: ["M Zone", "One defender always stays back to help in front of the goal."],
   d24: ["2/4 Drop", "The flat farther from the ball is left alone, so that defender can help in front of the goal."],
   d45: ["4-5 Drop", "Number 4 or 5 is left alone, so that defender can help in front of the goal."],
+  counter: ["Counterattack", "Four attack three, and two more defenders are swimming back to help."],
   down: ["Six on five", "The defense has one player fewer, so someone is always open."],
 };
 const SPEEDS = [["0.45", "Slow"], ["0.65", "Medium"], ["1", "Game speed"]];
@@ -32,6 +42,7 @@ const WAYS = /** @type {Record<string, string>} */ ({
   missed: "The pass missed.",
   clock: "The clock ran out.",
   offensive: "Foul on you.",
+  late: "You waited too long.",
 });
 const WAY = /** @type {Record<string, number[]>} */ ({
   ArrowLeft: [-1, 0],
@@ -48,7 +59,7 @@ function load() {
     saved = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
   } catch (_) { /* start fresh */ }
   const set = { ...usual, ...saved.set };
-  if (!DEFENSES[set.defense] || !NAMES[set.you]) Object.assign(set, usual);
+  if (!KINDS[set.defense] || !NAMES[set.you]) Object.assign(set, usual);
   return { set, done: saved.done || {}, tally: saved.tally || {} };
 }
 
@@ -146,8 +157,8 @@ export function playLive() {
   ];
   function home(open = false, focus = "") {
     stop();
-    const down = DEFENSES[set.defense].on === "6v5", d = set.side === "defend";
-    if (d && down && set.you === "6") set.you = "5";
+    const d = set.side === "defend";
+    if (!placesFor(set).includes(set.you)) set.you = "2";
     save();
     const up = CHALLENGES.find((c) => wins(c) < 3), t = tally[me(set) + set.defense];
     const first = set.taught ? button("Show me how again", teach) : big("Show me how", teach);
@@ -168,40 +179,53 @@ export function playLive() {
       ),
       h("h3", { class: "guide-big", text: "Challenges" }),
       p("Each one teaches one move. Do each one three times.", "muted"),
-      h(
-        "ol",
-        { class: "live-list" },
-        CHALLENGES.map((c, i) =>
-          h(
-            "li",
-            {},
+      [["Offense", 0, 11], ["Defense", 11, 16], ["Put it together", 16, 17]].flatMap(([name, from, to]) => [
+        h("h4", { text: name }),
+        h(
+          "ol",
+          { class: "live-list" },
+          CHALLENGES.slice(Number(from), Number(to)).map((c, n) => [c, n + Number(from)]).map(([c, i]) =>
             h(
-              "button",
-              { class: "play-link", onclick: () => intro(c) },
+              "li",
+              {},
               h(
-                "span",
-                {},
-                h("b", { text: `${i + 1}. ${c.title}` }),
-                h("small", {
-                  text: wins(c) < 3
-                    ? wins(c) ? `Done ${wins(c)} of 3 times` : "Not done yet"
-                    : done[c.id].fast && !c.free
-                    ? "✓ Done, at game speed too"
-                    : "✓ Done",
-                }),
+                "button",
+                { class: "play-link", onclick: () => intro(c) },
+                h(
+                  "span",
+                  {},
+                  h("b", { text: `${i + 1}. ${c.title}` }),
+                  h("small", {
+                    text: wins(c) < 3
+                      ? wins(c) ? `Done ${wins(c)} of 3 times` : "Not done yet"
+                      : done[c.id].fast && !c.free
+                      ? "✓ Done, at game speed too"
+                      : "✓ Done",
+                  }),
+                ),
               ),
-            ),
-          )
+            )
+          ),
         ),
-      ),
+      ]),
       h("h3", { class: "guide-big", text: "Free play" }),
       p(
         `You'll play ${
-          d ? "defense, guarding number " + set.you : `number ${set.you}, the ${(down ? UP : NAMES)[set.you]}`
+          d
+            ? set.defense === "counter" ? "defense" : "defense, guarding number " + set.you
+            : set.defense === "counter"
+            ? `number ${set.you}, ${nameOf(set)}`
+            : `number ${set.you}, the ${nameOf(set)}`
         }. ${KINDS[set.defense][1]}` +
           (t ? ` So far here: ${t.goals} ${t.goals === 1 ? "goal" : "goals"} in ${t.played}.` : ""),
       ),
       button("Play a whole play", () => start()),
+      h(
+        "div",
+        { class: "live-pair" },
+        button("Take a penalty shot", () => start("attack")),
+        button("Stop a penalty shot", () => start("defend")),
+      ),
       h(
         "details",
         { class: "fold", open: open || null },
@@ -212,26 +236,39 @@ export function playLive() {
           chips("Which side you're on", [["attack", "Offense"], ["defend", "Defense"]], "side"),
           chips(
             "Your position",
-            Object.keys(NAMES).filter((n) => !(d && down && n === "6")).map((n) => [
-              n,
-              d ? "X" + n : `${n}, ${(down ? UP : NAMES)[n]}`,
-            ]),
+            placesFor(set).map((n) => [n, d ? "X" + n : `${n}, ${nameOf({ ...set, you: n })}`]),
             "you",
           ),
-          chips("What the defense does", Object.entries(KINDS).map(([k, [name]]) => [k, name]), "defense"),
+          chips("The kind of play", Object.entries(KINDS).map(([k, [name]]) => [k, name]), "defense"),
           p(KINDS[set.defense][1], "muted"),
           chips("Speed", SPEEDS, "speed"),
           chips("The hand you throw with", [["right", "Right"], ["left", "Left"]], "hand"),
-          d ? null : chips("Lobs and drawing kickouts", [["no", "Leave them out"], ["yes", "Add them"]], "more"),
+          chips("Extra moves", [["no", "Leave them out"], ["yes", "Add them"]], "more"),
+          p(
+            d ? "Putting your arm up to block, and sprints." : "Fakes, lobs, sprints, picks and drawing a kickout.",
+            "muted",
+          ),
         ),
       ),
       whereFrom(
-        ["rules", "forward", "defender", "entry", "tactics", "driveIn", "lob", "press", "tactical"].map((id) =>
-          FIELD[id]
-        ),
+        [
+          "rules",
+          "forward",
+          "defender",
+          "entry",
+          "tactics",
+          "driveIn",
+          "drives",
+          "picks",
+          "goalie",
+          "lob",
+          "counter",
+          "press",
+          "tactical",
+        ].map((id) => FIELD[id]),
         "The defenders go where our own plays say. How often a pass, a shot or a call goes your way is an estimate made for " +
-          "this game, not something measured. Challenges with no name under them are how Tsunami plays it. The pool isn't " +
-          "drawn to scale, and everyone but you is right-handed.",
+          "this game, not something measured. Challenges with no name under them are how Tsunami plays it. The goal and " +
+          "the distance from it are to scale. The pool is narrower than a real one, like the drawings in Team plays.",
       ),
     );
     if (focus) {
@@ -279,13 +316,25 @@ export function playLive() {
       you: you.slice(-1),
       defense: c.defense,
       speed: c.free ? c.speed : pace || c.speed,
-      more: c.more || c.free && set.more === "yes" ? "yes" : "no",
+      tools: c.tools || (c.free ? toolsFor(you[0] === "X" ? "defend" : "attack") : []),
     };
     begin();
   }
-  function start() {
+  /** In free play. Defenders can always go for the ball. */
+  const toolsFor = (/** @type {"attack" | "defend"} */ side) =>
+    set.more === "yes"
+      // Picks and kickouts belong to a set offense with everybody in the pool.
+      ? MOVES[side].filter((x) =>
+        !(["letgo", "pick"].includes(x) && ["counter", "down"].includes(set.defense) || x === "pick" && set.you === "6")
+      )
+      : side === "defend"
+      ? ["steal"]
+      : [];
+  /** @param {string} [penalty] only a penalty shot: "attack" to take it, "defend" to stop it */
+  function start(penalty) {
     task = null;
-    cur = { ...set };
+    cur = { ...set, tools: toolsFor(set.side), penalty };
+    if (penalty) Object.assign(cur, { side: penalty, defense: "press", tools: [] });
     begin();
   }
 
@@ -300,6 +349,30 @@ export function playLive() {
   const pass = (/** @type {string} */ to) => act(() => g.pass(to, lob) && toggleLob(false));
   const shoot = (/** @type {string} */ side) => act(() => g.shoot(lob, side) && toggleLob(false));
   const foul = () => g && !g.over && g.foul();
+  const has = (/** @type {string} */ x) => cur.tools.includes(x);
+  /** @type {Record<string, [string, () => void]>} */
+  const TOOLS = {
+    fake: ["Fake", () => act(() => g.fake())],
+    lob: ["Lob", () => toggleLob()],
+    letgo: ["Let it go", () => act(() => g.letGo())],
+    sprint: ["Sprint", () => g && !g.over && g.sprint()],
+    pick: ["Pick for me", () => g && !g.over && g.pick()],
+    steal: ["Steal", () => g && !g.over && g.steal()],
+    arm: ["Arm up", () => g && !g.over && g.arm()],
+  };
+  const aimAt = (/** @type {string} */ side) => g?.pen ? g.penalty(side) : shoot(side);
+  /** The buttons for a penalty shot: the two sides of the goal. */
+  function penaltyButtons() {
+    acts.dataset.kind = "penalty";
+    const word = cur.side === "defend" ? "Jump" : "Shoot";
+    fill(
+      acts,
+      ["left", "right"].map((side) =>
+        button(`${word} ${side}`, () => aimAt(side), { "data-k": "penalty", class: "btn live-half live-shot" })
+      ),
+    );
+    keys.textContent = `On a keyboard, A and S ${word === "Jump" ? "jump" : "shoot"} left and right.`;
+  }
 
   function begin() {
     stop();
@@ -309,7 +382,10 @@ export function playLive() {
       hand: hand(),
       ...(task
         ? { by: task.by, clock: task.clock, feed: task.feed, slip: task.slip, mover: task.mover, easy: !task.free }
-        : {}),
+        : { penalty: !!cur.penalty }),
+      // In a challenge that's about one thing, everybody throws right and a penalty ends it.
+      lefties: !task,
+      shots: !task || task.free,
     });
     memo = {};
     won = last = spare = 0;
@@ -320,30 +396,55 @@ export function playLive() {
     pool = makePool(water, Object.keys(g.P), me());
     stage.classList.remove("live-teach");
     fill(root, stage);
-    fill(aim, task && h("b", { text: task.title + ". " }), task && task.goal);
+    const L = g.lefties;
+    fill(
+      aim,
+      task && h("b", { text: task.title + ". " }),
+      task
+        ? task.goal
+        : !cur.penalty && L.length
+        ? L.length === 1
+          ? `Number ${L[0]} throws left.`
+          : `Numbers ${L.slice(0, -1).join(", ")} and ${L.at(-1)} throw left.`
+        : null,
+    );
     fill(lesson);
-    const d = cur.side === "defend", more = cur.more === "yes";
+    const d = cur.side === "defend";
     keys.textContent = d
-      ? "On a keyboard, arrow keys swim and F fouls."
+      ? "On a keyboard, arrow keys swim and F fouls." + (has("steal") ? " S goes for the ball." : "") +
+        (has("arm") ? " A puts your arm up." : "") + (has("sprint") ? " Shift sprints." : "")
       : "On a keyboard, arrow keys swim, number keys pass, and A and S shoot left and right." +
-        (more ? " L turns on a lob, and D lets the ball go." : "");
+        (has("fake") ? " F fakes." : "") + (has("lob") ? " L turns on a lob." : "") +
+        (has("letgo") ? " D lets the ball go." : "") + (has("sprint") ? " Shift sprints." : "") +
+        (has("pick") ? " P asks for a pick." : "");
     lob = false;
-    acts.dataset.kind = d ? "defend" : more ? "more" : "";
+    acts.dataset.kind = d ? "defend" : "";
+    const tools = [...d ? ["foul"] : [], ...cur.tools], one = tools.length === 1;
+    const extra = tools.map((k, i) =>
+      button(k === "foul" ? "Foul" : TOOLS[k][0], k === "foul" ? foul : TOOLS[k][1], {
+        "data-k": k,
+        "aria-pressed": k === "lob" ? "false" : null,
+        // Five moves stand in a row of three and a row of two.
+        class: "btn " +
+          (one ? "live-wide" : tools.length === 5 && i < 3 || tools.length === 3 ? "live-third" : "live-half"),
+      })
+    );
     fill(
       acts,
-      d ? button("Foul", foul, { "data-k": "foul", class: "btn live-wide" }) : [
+      d ? extra : [
         ...g.attackers.filter((/** @type {string} */ a) => a !== me()).map((/** @type {string} */ a) =>
-          button("To " + a, () => pass(a), { "data-k": "pass" })
+          button("To " + a, () => pass(a), {
+            "data-k": "pass",
+            class: g.attackers.length === 4 ? "btn live-third" : "btn",
+          })
         ),
-        more
-          ? button("Lob", () => toggleLob(), { "data-k": "lob", "aria-pressed": "false", class: "btn live-half" })
-          : null,
-        more ? button("Let it go", () => act(() => g.letGo()), { "data-k": "letgo", class: "btn live-half" }) : null,
-        button("Shoot left", () => shoot("left"), { "data-k": "shoot", class: "btn primary live-half" }),
-        button("Shoot right", () => shoot("right"), { "data-k": "shoot", class: "btn primary live-half" }),
+        ...extra,
+        button("Shoot left", () => shoot("left"), { "data-k": "shoot", class: "btn live-half live-shot" }),
+        button("Shoot right", () => shoot("right"), { "data-k": "shoot", class: "btn live-half live-shot" }),
       ],
     );
-    clock.hidden = !!task?.left;
+    if (g.pen) penaltyButtons();
+    clock.hidden = !!task?.left || !!cur.penalty;
     top(stage);
     raf = requestAnimationFrame(tick);
   }
@@ -383,6 +484,12 @@ export function playLive() {
   function line() {
     const mine = g.ball.by === me();
     if (won) return "That's it.";
+    if (g.pen) {
+      const q = g.pen;
+      if (q.shot) return told;
+      if (q.mine) return q.whistle ? "Shoot now." : "Penalty shot. Watch the goalie, and wait for the whistle.";
+      return q.dive ? "You jumped " + q.dive + "." : q.whistle ? "Watch the ball." : "Penalty shot. You're the goalie.";
+    }
     if (note && g.t < note.until) return note.text;
     const e = [...g.events].reverse().find((x) => x.kind === "foul" || x.kind === "kickout");
     if (e && g.t - e.t < (e.kind === "foul" ? 1.6 : 3)) {
@@ -392,7 +499,13 @@ export function playLive() {
     }
     if (mine) {
       if (g.noShot === me()) return "Pass it. You can't shoot yet.";
+      const f = g.faked;
+      if (!task?.ball && f && g.t - f.t < 1.2) return f.bit ? `The goalie went ${f.side}.` : "The goalie didn't move.";
       return task?.ball ? task.ball(g) : "Your ball. Pass or shoot.";
+    }
+    const call = g.picker;
+    if (call && !mine && !task?.hint) {
+      return call.set ? `Swim around ${call.who} to the goal.` : `Hold still. ${call.who} is coming to set the pick.`;
     }
     if (task?.left && g.ball.by) return task.left(memo) + ".";
     return g.ball.by ? hint() : told;
@@ -414,12 +527,19 @@ export function playLive() {
       spare -= 1 / 30;
       for (const e of g.events.slice(was)) {
         if (["catch", "shot", "foul"].includes(e.kind)) pool.splash(g.P[e.to || e.from].at);
+        if (e.kind === "penalty") penaltyButtons();
       }
     }
-    pool.show(places(), g.ball.at, g.ball.by);
+    // A fake lifts the ball for a moment.
+    const up = g.faked && g.t - g.faked.t < 0.35 ? 12 : 0;
+    pool.show(places(), [g.ball.at[0], g.ball.at[1] - up], g.ball.by, 0, {
+      you: g.pen && !g.pen.mine ? "G" : me(),
+      arm: g.armUp() ? me() : null,
+    });
     clock.textContent = String(Math.max(0, Math.ceil(g.clock)));
     const mine = g.ball.by === me();
-    if (cur.side === "defend" && (cur.speed !== "1" || task)) {
+    if (g.pen) pool.ghost.setAttribute("visibility", "hidden");
+    else if (cur.side === "defend" && (cur.speed !== "1" || task)) {
       pool.ghost.setAttribute("visibility", "visible");
       put(pool.ghost, task?.spot ? task.spot(g, memo) : g.rightSpot(me()));
     }
@@ -431,7 +551,13 @@ export function playLive() {
         b.textContent = who ? "Foul " + who : "Foul";
       } else if (k === "shoot") b.disabled = !mine || g.noShot === me();
       else if (k === "letgo") b.disabled = !mine || !g.canLetGo() || !!g.loose;
-      else if (k === "pass") b.disabled = !mine;
+      else if (k === "pass" || k === "lob") b.disabled = !mine;
+      else if (k === "fake") b.disabled = !mine || !!g.loose || g.faked && g.t - g.faked.t < 1.2;
+      else if (k === "sprint") b.disabled = g.rest() < 1;
+      else if (k === "pick") b.disabled = !g.canPick();
+      else if (k === "steal") b.disabled = !g.canSteal();
+      else if (k === "arm") b.disabled = g.armUp();
+      else if (k === "penalty") b.disabled = g.pen.mine ? !g.pen.whistle || !!g.pen.shot : !!g.pen.dive;
     }
     tell(line());
     dim(g.out);
@@ -457,6 +583,7 @@ export function playLive() {
       water.setPointerCapture(e.pointerId);
     } catch (_) { /* fine without it */ }
     const xy = where(e), t = teaching;
+    if (g?.pen) return void (inGoal(xy) && aimAt(xy[0] < 360 ? "left" : "right"));
     if (!t) return void (press = { xy, moved: false });
     if (t.step === 1) {
       t.drag = true;
@@ -489,6 +616,7 @@ export function playLive() {
     press = null;
     if (teaching) teaching.drag = false;
   });
+  const use = (/** @type {string} */ k) => has(k) && TOOLS[k][1]();
   const down = (/** @type {KeyboardEvent} */ e) => {
     if (!root.isConnected && g) return leave();
     if (!g || g.over || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -498,10 +626,19 @@ export function playLive() {
       e.preventDefault();
       held.add(e.key);
     } else if (/^[1-6]$/.test(k)) pass(k);
-    else if (k === "a" || k === "s") shoot(k === "a" ? "left" : "right");
-    else if (k === "l" && cur.more === "yes") toggleLob();
-    else if (k === "d" && cur.more === "yes") act(() => g.letGo());
-    else if (k === "f") foul();
+    else if (g.pen) {
+      if (k === "a" || k === "s") aimAt(k === "a" ? "left" : "right");
+    } else if (cur.side === "defend") {
+      if (k === "f") foul();
+      else if (k === "s") use("steal");
+      else if (k === "a") use("arm");
+      else if (k === "shift") use("sprint");
+    } else if (k === "a" || k === "s") shoot(k === "a" ? "left" : "right");
+    else if (k === "f") use("fake");
+    else if (k === "l") use("lob");
+    else if (k === "d") use("letgo");
+    else if (k === "p") use("pick");
+    else if (k === "shift") use("sprint");
   };
   const letUp = (/** @type {KeyboardEvent} */ e) => {
     if (held.delete(e.key) && !held.size && g) g.want = null;
@@ -531,6 +668,7 @@ export function playLive() {
   function finish() {
     const o = g.over || { kind: "done" }, log = g.log, you = me(), d = cur.side === "defend";
     /** @type {string[]} */ const notes = [];
+    if (o.penalty) return penaltyDone(o);
     if (!task) {
       const t = tally[you + cur.defense] ||= { goals: 0, played: 0 };
       t.played++;
@@ -651,7 +789,7 @@ export function playLive() {
         );
       }
     }
-    let again = big("Play again", start), cheer = false;
+    let again = big("Play again", () => start()), cheer = false;
     if (task) {
       const c = task, next = CHALLENGES[CHALLENGES.indexOf(c) + 1];
       again = big("Try again", () => play(c));
@@ -693,6 +831,56 @@ export function playLive() {
     save();
     results(head, text, notes, { again, showBest, cheer });
   }
+  /** After a penalty shot, yours or theirs. @param {any} o */
+  function penaltyDone(o) {
+    const mine = cur.side === "attack", goal = o.kind === "goal";
+    const before = [...g.events].reverse().find((e) => e.kind === "penalty"), notes = [];
+    if (!cur.penalty && before) {
+      notes.push(
+        mine
+          ? `Number ${
+            before.from === me() ? me() + ", you," : before.from
+          } earned it. Inside 6 meters, a defender behind you can only touch the ball. Rule 23.9.`
+          : "Inside 6 meters, a defender behind the shooter can only touch the ball. Rule 23.9.",
+      );
+      const t = tally[me() + cur.defense] ||= { goals: 0, played: 0 };
+      if (!task) {
+        t.played++;
+        if (goal) t.goals++;
+      }
+    }
+    let head = "", text = "";
+    if (o.kind === "late") {
+      head = WAYS.late;
+      text = "You have to shoot right after the whistle, in one movement. Rule 24.4.";
+    } else if (mine) {
+      head = goal ? "You scored." : o.kind === "wide" ? "Your shot went wide." : "The goalie saved it.";
+      text = o.guess && o.guess !== g.pen.way
+        ? "The goalie went the other way."
+        : o.guess
+        ? "You shot at the side the goalie jumped to. Sometimes they lean that way before the whistle, so look first."
+        : "The goalie stayed in the middle.";
+    } else {
+      head = goal ? "They scored." : o.kind === "wide" ? "The shot went wide." : "You saved it.";
+      text = !o.dive
+        ? "You stayed in the middle. Jump when you see which way the ball is going."
+        : o.dive === g.pen.way
+        ? goal ? "You went the right way, and it still went in. That happens a lot." : "You went the right way."
+        : "You jumped before the ball moved, or to the wrong side. Wait until the ball leans one way.";
+    }
+    let again = cur.penalty ? big("Again", () => start(cur.penalty)) : big("Play again", () => start());
+    if (task) {
+      again = big("Try again", () => play(task));
+      if (goal && mine) {
+        const x = done[task.id] ||= { wins: 0 };
+        x.wins++;
+        head = wins(task) < 3 ? `Done. ${wins(task)} of 3.` : "Challenge finished.";
+        text = task.done;
+      }
+    }
+    save();
+    results(head, text, notes, { again, showBest: false, cheer: false });
+  }
   /** @param {string} head @param {string} text @param {string[]} notes @param {any} how */
   function results(head, text, notes, { again, showBest, cheer }) {
     const log = g.log, d = cur.side === "defend";
@@ -732,11 +920,11 @@ export function playLive() {
       when.textContent = secs(f);
       scrub.setAttribute("aria-valuetext", secs(f));
       clock.textContent = String(Math.max(0, Math.ceil(f.clock)));
-      pool.show(f.at, f.ball, f.by, 0.1);
-      const right = f.right && !task?.spot;
+      pool.show(f.at, f.ball, f.by, 0.1, { you: f.pen && d ? "G" : me() });
+      const right = f.right && !f.pen && !task?.spot;
       pool.ghost.setAttribute("visibility", right ? "visible" : "hidden");
       if (right) put(pool.ghost, f.right);
-      const open = d || !f.by
+      const open = d || !f.by || f.pen
         ? []
         : f.best.filter((/** @type {any} */ b) => b.worth > 0.12 && b.open && b.to !== "let go");
       fill(
@@ -888,14 +1076,14 @@ export function playLive() {
       steps[n]();
     };
     T.goal = () => {
-      if (T.step === 3 && !T.fly) fly([455, 36], 0.6, () => go(4));
+      if (T.step === 3 && !T.fly) fly([421, 36], 0.6, () => go(4));
       else if (T.step === 5) tell("X2 would block that. Tap 6 to pass instead.");
     };
     T.six = () => {
       if (T.step !== 5 || T.fly) return;
       fly([P[6][0] + 20, P[6][1] - 20], 0.9, () => {
         T.holder = "6";
-        setTimeout(() => teaching === T && fly([262, 36], 0.5, () => go(6)), 500);
+        setTimeout(() => teaching === T && fly([299, 36], 0.5, () => go(6)), 500);
       });
     };
     go(0);

@@ -139,9 +139,10 @@ export function makePool(svg, names, you) {
   const net = el(
     "g",
     {},
-    el("rect", { x: 241, y: 12, width: 238, height: 46, fill: "url(#live-net)" }),
-    el("path", { d: "M241 62V12H479V62", fill: "none", stroke: "#fff", "stroke-width": 7, "stroke-linejoin": "round" }),
-    el("path", { d: "M241 62V12H479V62", fill: "none", stroke: "#33505a", "stroke-width": 1.5 }),
+    // Three meters across, at the scale the lines are drawn at.
+    el("rect", { x: 274, y: 12, width: 172, height: 46, fill: "url(#live-net)" }),
+    el("path", { d: "M274 62V12H446V62", fill: "none", stroke: "#fff", "stroke-width": 7, "stroke-linejoin": "round" }),
+    el("path", { d: "M274 62V12H446V62", fill: "none", stroke: "#33505a", "stroke-width": 1.5 }),
   );
   fill(
     svg,
@@ -191,7 +192,7 @@ export function makePool(svg, names, you) {
   );
 
   let before = 0;
-  function pose(p, xy, ballAt, holds, dt) {
+  function pose(p, xy, ballAt, holds, dt, up) {
     const was = p.at || xy, dx = xy[0] - was[0], dy = xy[1] - was[1], d = Math.hypot(dx, dy), speed = d / dt;
     p.at = [...xy];
     if (d < 60) p.go += (Math.min(1, speed / 42) - p.go) * Math.min(1, dt * 7);
@@ -217,32 +218,34 @@ export function makePool(svg, names, you) {
           h[0].toFixed(1)
         } ${h[1].toFixed(1)}`,
       );
-    draw(p.left, -1, hand(-1, a));
-    if (holds) {
-      // The ball sits up and to the right on the screen, whichever way the body is turned.
-      const t = -p.face, hx = 17, hy = -17;
-      draw(p.right, 1, [hx * Math.cos(t) - hy * Math.sin(t), hx * Math.sin(t) + hy * Math.cos(t)]);
-    } else draw(p.right, 1, hand(1, a + Math.PI));
+    // The ball sits up and to one side on the screen, whichever way the body is turned. Left-handers hold it on the left.
+    const t = -p.face, hx = ballAt[0] < xy[0] ? -17 : 17, hy = -17;
+    const grip = [hx * Math.cos(t) - hy * Math.sin(t), hx * Math.sin(t) + hy * Math.cos(t)], left = holds && hx < 0;
+    draw(p.left, -1, left ? grip : hand(-1, a));
+    draw(p.right, 1, up ? [8, -50] : holds && !left ? grip : hand(1, a + Math.PI));
     p.under.setAttribute("opacity", go.toFixed(2));
     p.ripple.setAttribute("opacity", (1 - go).toFixed(2));
     p.foam.setAttribute("transform", `translate(0 ${(Math.sin(a * 2) * 3).toFixed(1)})`);
     p.body.setAttribute("transform", `rotate(${(p.face * 180 / Math.PI).toFixed(1)})`);
     put(p.all, xy);
+    // On a counterattack, help comes from below the picture. Nobody shows until all of their cap does.
+    p.all.setAttribute("visibility", xy[1] > 403 ? "hidden" : "visible");
   }
   return {
     lines,
     ghost,
     people,
-    /** @param secs how much time has gone by since the last picture, if it isn't real time */
-    show(at, ballAt, by, secs) {
+    // secs: how much time has gone by since the last picture, if it isn't real time. The last one: who you are now, and
+    // who has an arm up to block.
+    show(at, ballAt, by, secs, { you: who = you, arm = null } = {}) {
       const now = performance.now(), dt = secs || Math.min(0.1, Math.max(0.008, (now - before) / 1000));
       before = now;
-      for (const s in people) if (at[s]) pose(people[s], at[s], ballAt, by === s, dt);
+      for (const s in people) if (at[s]) pose(people[s], at[s], ballAt, by === s, dt, arm === s);
       put(ball, ballAt);
       put(shade, [ballAt[0] + 3, ballAt[1] + (by ? 10 : 16)]);
-      if (at[you]) {
-        put(ring, at[you]);
-        put(tagAt, [at[you][0], at[you][1] + (at[you][1] > 350 ? -52 : 52)]);
+      if (at[who]) {
+        put(ring, at[who]);
+        put(tagAt, [at[who][0], at[who][1] + (at[who][1] > 350 ? -52 : 52)]);
       }
     },
     splash([x, y], big = false) {
