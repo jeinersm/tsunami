@@ -39,7 +39,7 @@ async function testRules({ browser, base, page, done, ok }) {
     "rules: every 2027 change leads to a play that exists",
   );
 
-  // Signed out, from Training, through every chapter with Next.
+  // From Training, through every chapter with Next.
   let t = await page(browser, base, {}, "#training/learn");
   const guide = (open) => t.p.locator(`#guide[data-open="rules/${open}"]`).waitFor();
   const go = async (hash) => {

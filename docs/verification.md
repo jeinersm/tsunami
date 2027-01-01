@@ -21,7 +21,7 @@ Verified locally (Postgres 16, Deno 2.9, Chromium):
   including slow page reloads (as on a phone) for the bugs found in the Dec 15 audit: a Confirm or I agree button that
   stayed greyed out after a failed save, "This site is not set up yet" flashing on every page load, and a new player's
   card naming only the code of conduct. Each of these checks fails on the code before the fix. Also the Dec 16 changes:
-  the public schedule for signed-out visitors (counts, no names), one-line rows for practices that haven't opened,
+  one-line rows for practices that haven't opened,
   the details summary on the Account page, "paying" and "waiting" counts in the coaches' list, and the waitlist wording.
 - The webhook logic against the real database (Stripe faked): payment confirms a spot; a retried webhook changes nothing;
   a late payment on a full practice is refunded automatically (with and without the cron having run); a second

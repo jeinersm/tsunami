@@ -58,7 +58,7 @@ async function testBehindSignIn({ browser, base }) {
     } else if (!await t.p.locator("#auth").isVisible()) open.push(hash);
   }
   ok(!open.length, "behind sign-in: every page asks a visitor to sign in " + open.join(" "));
-  ok(!t.calls.some((c) => c.type !== "auth"), "behind sign-in: and asks the database for nothing");
+  ok(!t.calls.some((c) => !["auth", "client"].includes(c.type)), "behind sign-in: and asks the database for nothing");
   await go(t, "rules/scrimmage");
   await t.p.getByText("Sign in to open this page. New here?").waitFor();
   await t.p.getByLabel("Email").fill("me@example.test");
@@ -106,7 +106,7 @@ async function testBehindSignIn({ browser, base }) {
   ok(
     await t.p.getByText("Only swim in a binder made for swimming").isVisible() &&
       !(await t.p.getByText("12 weeks").count()) && !(await t.p.locator("#at-home, .primary-nav").count()) &&
-      !t.calls.some((c) => c.type !== "auth"),
+      !t.calls.some((c) => !["auth", "client"].includes(c.type)),
     "behind sign-in: the section for trans and nonbinary players opens on its own, without the program",
   );
   await t.p.getByRole("link", { name: "← New player guide" }).click();

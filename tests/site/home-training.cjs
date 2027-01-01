@@ -295,7 +295,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     await home.getByRole("heading", { name: "Next: week 1, Legs & hips" }).isVisible() &&
       await home.locator("summary", { hasText: /^Week \d+/ }).count() === 12 &&
       await home.getByRole("img", { name: "0 of 36 sessions done" }).isVisible(),
-    "at home: opens signed out on week 1, with 12 weeks and none done",
+    "at home: opens on week 1, with 12 weeks and none done",
   );
   const trans = home.locator("#home-trans");
   const closed = !await trans.getByText("Binding:").isVisible();
@@ -495,7 +495,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The card at the top of Training. With nothing booked it's something to do at home, and the link opens it.
   const onThe = (day) => (p) => p.clock.install({ time: new Date(day + "T20:00:00Z") });
-  t = await page(browser, base, {}, "#training", "", onThe("2027-01-20"));
+  const fresh = fixtures({ practices: [], counts: [], signups: [], hist: { totals: { came: 0 } } });
+  t = await page(browser, base, fresh, "#training", "", onThe("2027-01-20"));
   await t.p.locator("#training-today").getByRole("link", { name: "Open the new player guide" }).waitFor();
   ok(true, "training: someone who hasn't been to a practice sees the new player guide first");
   await done(t);

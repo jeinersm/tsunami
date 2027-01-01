@@ -12,7 +12,7 @@ and more room.
 **What it costs, and how each gap is covered.**
 - Backups: our own nightly backup to GitHub, a restore rehearsal, and (Phase 4) an alert if a backup is stale.
 - Pausing after a quiet week: Supabase says a few requests a day are enough, and doesn't say whether the database's own
-  jobs count. So the Alerts workflow also reads the schedule as a visitor does. Supabase emails a warning about a week
+  jobs count. So the Alerts workflow also asks the database something as a visitor does. Supabase emails a warning about a week
   before, and Alerts reports a paused project.
 - Leaked passwords: checked in the site instead ([0008](0008-leaked-password-check-in-site.md)).
 - Limits: admins are alerted at 80% of the database size, and the app stops at 400 of Gmail's 500 emails a day.

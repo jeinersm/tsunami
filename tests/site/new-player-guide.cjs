@@ -9,7 +9,7 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
   };
   const words = (t) => t.p.locator("#guide").innerText();
 
-  let t = await page(browser, base, {}, "#new-player");
+  let t = await page(browser, base, { session: null }, "#new-player");
   await guide(t, "new-player/");
   ok(
     /Be in the lobby at 6:45 PM/.test(await words(t)) &&
@@ -26,7 +26,8 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
     if (await next.count()) await next.click();
   }
   ok(
-    chapters.length === 7 && await t.p.locator("#guide").getByRole("link", { name: "See practices" }).isVisible(),
+    chapters.length === 7 &&
+      await t.p.locator("#guide").getByRole("link", { name: "Sign in to see practices" }).isVisible(),
     "new player guide: Next goes through all seven chapters and ends at the practices",
   );
 

@@ -50,7 +50,8 @@ async function testSchedule({ browser, base }) {
   );
   ok(
     !(await t.p.locator("#visiting-dropin").evaluate((el) => el.open)) &&
-      !(await t.p.getByText("Coming up").count()) && !t.calls.some((c) => c.type !== "auth"),
+      !(await t.p.getByRole("heading", { name: "Coming up" }).count()) &&
+      !t.calls.some((c) => !["auth", "client"].includes(c.type)),
     "sign-in screen has the visiting player panel, closed, and no practices: it asks the database for nothing",
   );
   await t.p.locator("#visiting-dropin summary").click();

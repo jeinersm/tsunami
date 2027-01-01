@@ -60,8 +60,7 @@ Waitlist and sign-up timing (TeamUp defaults; coaches can change each in Setup)
 - Each promotion sends an email with a link to the practice.
 
 Practices
-- A coach can say what kind of practice it is: any of Foundations, Skills, Conditioning and Scrimmage. The card and the
-  public schedule show them. Admins set them on the practice, coaches in its plan.
+- A coach can say what kind of practice it is: any of Foundations, Skills, Conditioning and Scrimmage. The card shows them. Admins set them on the practice, coaches in its plan.
 - Practice reminders: each player picks 2, 4, 12, 24 or 48 hours before, or off (the default), for every practice they have
   a spot in. It is a notification if theirs are on, otherwise an email.
 - Club news (James, Dec 30; built in 20270106236000): players can ask to hear about tournaments (a new one, or spots
@@ -198,7 +197,7 @@ Migration from TeamUp
   for a skill at least 5 of them have rated. `month_focus` gives anyone signed in this month's focus and skills, without
   the note, for the two matching exercises in the at-home program.
 - **Checked by Tsunami** (`coach_read_marks`, `coach_set_read`): coaches and admins mark the starter plans, sets, drills,
-  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone sees "Checked by Tsunami".
+  scrimmage rules, at-home exercises, classes and the 12-week program as read. Everyone signed in sees "Checked by Tsunami".
   The database keeps a fingerprint of the text (`site/coach-reads.js`), so the mark goes away when the text changes. Plans
   a coach wrote have no mark, and neither does the section for trans and nonbinary players, which a clinician and
   teammates should read.
@@ -522,6 +521,11 @@ Migration from TeamUp
   6 months, then who saved the number earliest. Everyone who said In within 7 days of `announced_at` ties for first; the
   7 days is `settings.cap_tie_days`, in Setup. Sessions attended are counted as in the season recap: app and TeamUp,
   without events. Anyone who misses all their picks gets the lowest free number and is marked for the coach.
+- Everything is behind sign-in, except the new player guide (James, Jan 1, 2027), and Safety and the section for trans and
+  nonbinary players in Train at home (James, the same day).
+  A visiting player's letter opens for whoever has its link. The list is `OPEN_TO` in `site/app-state.js`, and
+  `20270107290000_behind_sign_in.sql` closes the database to match. Someone who opens a link to another page signs in
+  first and then lands on it, also when they have to confirm an email or reset a password on the way, for up to a day.
 - Safety and conduct page (`incident_reporting`, on): links to the club's report form (`settings.incident_report_url`),
   the Center for SafeSport and USA Water Polo. The app stores no reports. The team culture pledge
   (`team_culture_pledge`) is an optional agreement, like the privacy policy.
@@ -576,8 +580,8 @@ Migration from TeamUp
   (`settings.cohort_days`) says what that means: no limit (the start), that cohort first and everyone else from
   `settings.cohort_first_hours` before the practice (48 to begin with), or that cohort only. Default rules: admins, the
   practice's lead and anyone invited to it can always book; a player without a cohort counts as everyone else; coaches
-  can add walk-ins; spots, holds and waitlist places people already have stay theirs. The card and the public schedule
-  name the cohort under every rule. Players can't see their cohort anywhere else, but with "that cohort only" the message
+  can add walk-ins; spots, holds and waitlist places people already have stay theirs. The card
+  names the cohort under every rule. Players can't see their cohort anywhere else, but with "that cohort only" the message
   that turns them away names theirs, or says they have none. Setup lists the active players without a cohort (a
   membership, or a practice in the last 60 days or coming up).
 - New player waitlist (`waitlist_intake`, off until an admin turns it on; built in 20270103010000). Stages: applied,

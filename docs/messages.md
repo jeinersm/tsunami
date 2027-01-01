@@ -726,7 +726,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Nothing matches “…”. Try another word, or _(search.js)_
 - A skill shows here once 5 players have rated themselves on it. _(season-plan.js)_
 - Most players are comfortable with every skill they rated. _(season-plan.js)_
-- Nothing on the schedule for the next four weeks. Check back soon. _(sign-in-view.js)_
 - No skills in this tier yet. _(skills.js)_
 - Checking two-step sign-in… _(staff-view.js)_
 - Club tools are for the Player Development Committee (PDC) and admins. Ask an admin if you need access. _(staff-view.js)_
