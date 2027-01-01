@@ -102,6 +102,16 @@ export function signals({ soft = false, silent = false } = {}) {
       document.addEventListener("visibilitychange", back);
       document.addEventListener("click", tapped, true);
     },
+    /** A recording, such as a whistle (whistle-sound.js). @param {(audio: AudioContext) => Promise<AudioBuffer>} make */
+    async play(make) {
+      if (!this.on || !audio) return;
+      const now = audio, [sound] = await Promise.all([make(now), now.state === "running" ? null : now.resume()]);
+      if (now !== audio) return; // closed while it loaded
+      const note = now.createBufferSource();
+      note.buffer = sound;
+      note.connect(now.destination);
+      note.start();
+    },
     /** @param {number} hertz @param {number} length */
     beep(hertz, length) {
       if (!this.on || !audio) return;

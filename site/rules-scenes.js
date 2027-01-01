@@ -5,7 +5,7 @@
 import { ballOf } from "./exercise-art.js?v=__BUILD__";
 import { blend, camera, frame, mix, out, plus, times } from "./exercise-figure.js?v=__BUILD__";
 import { show } from "./exercise-mesh.js?v=__BUILD__";
-import { CAST, headAt, player } from "./exercise-players.js?v=__BUILD__";
+import { headAt, player, swimmerOf } from "./exercise-players.js?v=__BUILD__";
 import { bonesOf, EVERYWHERE, mover, solid, stage, still, WATER } from "./guide-people.js?v=__BUILD__";
 
 /** @typedef {import("./exercise-figure.js").V} V */
@@ -30,19 +30,18 @@ const part = (a, b, q) => mix(/** @type {V} */ (a), /** @type {V} */ (b), q);
 const thrown = (a, b, q, high) => plus(part(a, b, min(1, max(0, q))), [0, sin(min(1, max(0, q)) * PI) * high, 0]);
 
 const WHITE = /** @type {Player} */ ({
-  ...CAST.rose,
+  ...swimmerOf("rose"),
+  goggles: false,
   hair: "buzz",
   color: "#f4f6f8",
-  wet: true,
   pants: "#17898b",
   trim: "#ffffff",
 });
 const BLUE = /** @type {Player} */ ({
-  ...CAST.umber,
+  ...swimmerOf("umber"),
+  goggles: false,
   hair: "buzz",
   color: "#2f5fa8",
-  wet: true,
-  pants: "#2f5fa8",
   trim: "#ffffff",
   shirt: "#2f5fa8",
 });
