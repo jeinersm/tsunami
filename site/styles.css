@@ -266,6 +266,8 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .spot .btn.primary:hover{filter:brightness(1.08)}
 .spot .btn.out{color:var(--panel-bad);border-color:var(--panel-bad)}
 .spot .msg .btn{background:var(--card);color:var(--text);border-color:var(--line)}
+/* A button with a teammate's name in it, which can be long. */
+.spot .msg .acts .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .pill{background:var(--panel2);color:var(--panel-muted);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-weight:600;align-self:flex-end}
 .pill a{color:var(--panel-text);text-decoration:underline}
 .msg{border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3);background:var(--good-bg);color:var(--good)}
