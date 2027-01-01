@@ -89,7 +89,7 @@ const POINTS = [
     steps: [
       "Stay close with your legs and hips. Keep one hand up in the passing lane and the other on the water.",
       "If your player isn't holding the ball, you can't grab, sink or pull them. Show the referee an open hand.",
-      "When they drive, turn your hips and swim with them. Reaching over their back is how most kickouts happen.",
+      "When they drive, turn your hips and swim with them. Reaching over their back can get you kicked out.",
     ],
     clips: [
       clip("Pressing outside without getting kicked out", "rewind-avoiding-exclusions-during-a-perimeter-press-2"),
