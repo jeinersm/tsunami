@@ -130,7 +130,8 @@ James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` 
   them. Keep other lists beside the page's words.
 - A team name's explanation in `team-names.js` ends with the Wikipedia article that backs it. Leave the article out when it
   doesn't.
-- Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
+- Cite only a page that somebody opened and read. `read` is the day, kept in the code and never shown (James, January 1,
+  2027). `backs` says in one plain sentence what the source
   backs on this page.
 - When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an
   opinion needs no source.

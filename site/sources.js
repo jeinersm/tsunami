@@ -4,11 +4,10 @@
 import { h } from "./view-helpers.js?v=__BUILD__";
 
 /** name is the page or book, by is who made it, date is its version, link is where to read it, and backs is what it backs here.
- * read is the day someone opened it and checked, such as "2026-12-31".
+ * read is the day someone opened it and checked, such as "2026-12-31". It's for whoever works on the page and never shows
+ * (James, January 1, 2027).
  * @typedef {{ name: string, by: string, date?: string, link?: string, backs: string, read: string }} Source */
 
-const day = (/** @type {string} */ iso) =>
-  new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 const out = { target: "_blank", rel: "noopener noreferrer" };
 
 /** @param {string} text such as "USA Water Polo, rule 22.9" @param {string} [link] */
@@ -46,7 +45,7 @@ export function whereFrom(sources, note) {
               {},
               h("b", { text: s.name }),
               h("small", { text: [s.by, s.date].filter(Boolean).join(", ") }),
-              h("small", { text: `${s.backs} We read it on ${day(s.read)}.` }),
+              h("small", { text: s.backs }),
             ),
           )
         ),
