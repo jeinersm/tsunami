@@ -694,6 +694,73 @@ def scenario_pack_refund_fails(c, rounds=25):
     check(f"{label}: each failure is undone exactly once", not wrong, "; ".join(wrong)[:300])
 
 
+def scenario_close_while_booking(c):
+    """Someone closes their account on one device while a booking for it is being saved on another. One starts and is
+    kept open until the other waits for it, each way around."""
+    label = "an account closes while it books"
+    admin = players(c, 1, 0, "closeadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    # The pack is only on sale while there is a bootcamp to come.
+    c.execute("insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) "
+              "values ('bootcamp', 'Rush closing', 'Rush test', now() + interval '9 days', "
+              "now() + interval '9 days 2 hours', 3000, 100, 0)")
+
+    def at_check_in(uid):
+        soon, before = practice(c), practice(c)
+        c.execute("update public.practices set starts_at = now() + interval '10 minutes', "
+                  "ends_at = now() + interval '2 hours', cancel_by = now() where id = %s", (soon,))
+        c.execute("update public.practices set starts_at = now() - interval '9 days', "
+                  "ends_at = now() - interval '9 days' + interval '2 hours' where id = %s", (before,))
+        c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, checked_in_at) "
+                  "values (%s, %s, 'field', 'confirmed', 'manual', now() - interval '9 days')", (before, uid))
+        return as_admin(admin, "select public.coach_add_player(%s, %s, 'field')::text", (soon, uid))
+
+    ways = {
+        "a practice": (lambda uid: tap(uid, practice(c)), "You're signed up for 1 upcoming session."),
+        "a bootcamp pack": (lambda uid: as_server("select public.start_pack_purchase(%s) ->> 'problem'", (uid,)),
+                            "You have a bootcamp pack you haven't finished paying for."),
+        "added at check-in": (at_check_in, "You're signed up for 1 upcoming session."),
+    }
+
+    def overlap(first, second):
+        """Starts second once first has done everything but commit. Returns both results, and whether second waited."""
+        with psycopg.connect(DSN) as one, psycopg.connect(DSN, autocommit=True) as two:
+            results = {"first": first(one)}
+
+            def run():
+                try:
+                    results["second"] = second(two)
+                except psycopg.Error as e:
+                    results["second"] = "refused: " + e.diag.message_primary
+            t = threading.Thread(target=run)
+            t.start()
+            deadline, waited = time.monotonic() + 5, False
+            while t.is_alive() and not waited and time.monotonic() < deadline:
+                waited = c.execute("select cardinality(pg_blocking_pids(%s)) > 0", (two.info.backend_pid,)).fetchone()[0]
+                time.sleep(0.01)
+            one.commit()
+            t.join()
+        return results, waited
+
+    for name, (way, blocker) in ways.items():
+        for closes_first in (True, False):
+            uid = players(c, 1, 0, "closing")[0]
+            book, close = way(uid), as_server("select public.close_account(%s)::text", (uid,))
+            results, waited = overlap(*((close, book) if closes_first else (book, close)))
+            closed, kept = c.execute(
+                "select p.closed_at is not null, exists (select 1 from public.signups s where s.user_id = p.id "
+                "and s.status in ('pending', 'confirmed', 'waitlist') and s.checked_in_at is null) or exists (select 1 "
+                "from public.pack_purchases k where k.user_id = p.id and k.status = 'pending') "
+                "from public.profiles p where p.id = %s", (uid,)).fetchone()
+            turn = f"{label}, {name}, " + ("closing first" if closes_first else "booking first")
+            check(f"{turn}: the second waited for the first", waited, str(results))
+            check(f"{turn}: " + ("nothing is booked" if closes_first else "the account stays open"),
+                  closed == closes_first and kept != closes_first, str(results))
+            said = str(results.get("second"))
+            check(f"{turn}: the second is told why", said.removeprefix("refused: ") in
+                  ("Sign in first.", "No account for that player.") if closes_first else blocker in said, said)
+
+
 def scenario_big(c):
     scenario_rush(c, 100, 30)
 
@@ -720,6 +787,7 @@ if __name__ == "__main__":
         scenario_failed_refund_blocks_late_recording(conn)
         scenario_refund_fails_while_recorded(conn)
         scenario_pack_refund_fails(conn)
+        scenario_close_while_booking(conn)
         scenario_big(conn)
     print()
     if failures:

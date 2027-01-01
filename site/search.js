@@ -48,11 +48,14 @@ const fresh = () => ({
 const words = (el) => (el.textContent || "").replace(/\s+/g, " ").trim();
 const HEADINGS = ":is(h2, h3, h4, b, dt, summary, summary span)";
 let going = 0;
-/** Opens the part of the page a result is about, once the page has drawn: taps the buttons that lead to it, then scrolls
- * to its heading. It stops if someone moves on or starts doing something else.
+/** @type {MutationObserver | undefined} */
+let watching;
+/** Opens the part of the page a result is about, as the page draws: taps the buttons that lead to it, then scrolls to its
+ * heading. It stops if someone moves on or starts doing something else.
  * @param {{ href: string, at?: string, press?: string[], name?: string }} to */
 function goTo({ href, at, press = [], name }) {
   clearInterval(going);
+  watching?.disconnect();
   if (name) coachMembers?.reset(); // an earlier search or filter in Club tools would hide them
   const left = [...press];
   let until = Date.now() + 10_000;
@@ -62,6 +65,7 @@ function goTo({ href, at, press = [], name }) {
   const all = (selector) => [...document.querySelectorAll("#app " + selector)].filter((x) => x instanceof HTMLElement);
   const stop = () => {
     clearInterval(going);
+    watching?.disconnect();
     for (const kind of ["pointerdown", "wheel", "keydown"]) removeEventListener(kind, stop);
   };
   const step = () => {
@@ -101,6 +105,10 @@ function goTo({ href, at, press = [], name }) {
     box.focus({ preventScroll: true });
     box.scrollIntoView({ block: "start" });
   };
+  // Right after the page draws and before anyone sees it, so nothing moves under them. The timer is for what changes
+  // without drawing, and to stop in the end.
+  watching = new MutationObserver(step);
+  watching.observe(/** @type {HTMLElement} */ (document.getElementById("app")), { childList: true, subtree: true });
   going = setInterval(step, 100);
   // After the tap that opened the result.
   setTimeout(() => {

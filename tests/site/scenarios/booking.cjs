@@ -547,7 +547,8 @@ async function testBooking({ browser, base }) {
   ok(/^sf-tsunami-.+\.ics$/.test(calendarFile.suggestedFilename()), "its Add to calendar gives the calendar file");
   const rolls = () =>
     justIn.evaluate((el) => [el, ...el.children].some((e) => getComputedStyle(e).animationName !== "none"));
-  ok(await rolls() === !process.env.DEVICE, "its wave rolls in, and not with Reduce Motion on");
+  const still = await t.p.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  ok(await rolls() === !still, "its wave rolls in, and not with Reduce Motion on");
   await t.p.waitForTimeout(1500);
   await refreshVisible(t.p);
   ok(await justIn.isVisible() && !await rolls(), "a later redraw keeps the news without rolling the wave again");

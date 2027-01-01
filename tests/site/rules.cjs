@@ -164,6 +164,12 @@ async function testRules({ browser, base, page, done, ok }) {
     await t.p.getByRole("button", { name: "Slow" }).count() === 0,
     "rules: with motion off, nothing offers to slow it down",
   );
+  // Long enough for it to be drawn, then again for it to move if it's going to.
+  const drawn = () => t.p.locator(".guide-stage canvas").first().evaluate((c) => c.toDataURL());
+  await t.p.waitForTimeout(500);
+  const before = await drawn();
+  await t.p.waitForTimeout(500);
+  ok(before === await drawn(), "rules: with motion off, the picture holds still");
   await done(t);
 }
 module.exports = { testRules };
