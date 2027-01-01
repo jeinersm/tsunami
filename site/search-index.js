@@ -140,6 +140,7 @@ export function pages() {
       ["turn", "Turn", "quarter turn spin penalty"],
       ["kickouts", "Earn the kickout", "exclusion ejection draw foul simulation faking"],
       ["fronted", "When they're in front of you", "fronting counter rotation drop double team"],
+      ["driver", "If you usually drive", "post up posting up learning set fast speed sprinter second center new to"],
     ].map(([id, title, more]) => page(title, "Center forward guide", "#center-forward/" + id, more)),
     page(
       "Center defender guide",
