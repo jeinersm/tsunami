@@ -415,6 +415,23 @@ begin
 end;
 $$;
 
+-- Entering or removing a code changes the spots someone holds. Their practices come first, in id order, before the
+-- profile and the spots: canceling, paying and closing an account do the same.
+create or replace function public.lock_my_holds(p_user uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare held uuid[];
+begin
+  held := array(select pr.id from public.practices pr where pr.id in
+    (select public.practices_to_settle(s.id, null) from public.signups s
+     where s.user_id = p_user and s.status = 'pending' and s.hold_expires_at > now()) order by pr.id for update);
+  perform public.lock_waitlists(held);
+end;
+$$;
+revoke all on function public.lock_my_holds(uuid) from public, anon, authenticated;
+grant execute on function public.lock_my_holds(uuid) to service_role;
+
 create or replace function public.reprice_my_holds(p_user uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
@@ -437,5 +454,174 @@ begin
       perform public.use_account_credit(s.id);
     end if;
   end loop;
+end;
+$$;
+
+create or replace function public.clear_my_discount_code() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  perform public.lock_my_holds(auth.uid());
+  update public.profiles set discount_code_id = null where id = auth.uid();
+  perform public.reprice_my_holds(auth.uid());
+end;
+$$;
+
+create or replace function public.set_my_discount_code(p_code text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare uid uuid := auth.uid(); c public.discount_codes;
+begin
+  if uid is null then raise exception 'Sign in first.'; end if;
+  if (select count(*) from public.discount_code_tries where user_id = uid
+    and tried_at > now() - interval '1 hour') >= 10 then
+    return jsonb_build_object('ok', false, 'message', 'Too many tries. Try again in an hour.');
+  end if;
+  select * into c from public.discount_codes where code = upper(btrim(coalesce(p_code, '')));
+  if c.id is null or not c.active or (c.ends_on is not null
+    and c.ends_on < (now() at time zone 'America/Los_Angeles')::date) then
+    insert into public.discount_code_tries (user_id) values (uid);
+    return jsonb_build_object('ok', false, 'message', 'That code isn''t valid.');
+  end if;
+  if c.max_uses is not null and public.code_uses(c.id) >= c.max_uses then
+    return jsonb_build_object('ok', false, 'message', 'That code has been used up.');
+  end if;
+  perform public.lock_my_holds(uid);
+  update public.profiles set discount_code_id = c.id where id = uid;
+  perform public.reprice_my_holds(uid);
+  return jsonb_build_object('ok', true, 'code', public.code_summary(c));
+end;
+$$;
+
+create or replace function public.reserve_coach_charge(p_signup uuid, p_actor uuid, p_customer text,
+  p_card_id text, p_card text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid;
+  t jsonb;
+  credit jsonb;
+  a public.coach_charge_attempts;
+  attempt_id uuid := gen_random_uuid();
+begin
+  -- The practice first, as everything that changes a booking does (using account credit below takes it too). Then, like
+  -- reserve_booking_checkout, the profile before the signup.
+  perform public.lock_to_settle(p_signup);
+  select user_id into v_user from public.signups where id = p_signup;
+  if v_user is not null then
+    perform 1 from public.profiles where id = v_user for share;
+  end if;
+  perform 1 from public.signups where id = p_signup for update;
+  t := public.coach_charge_terms(p_signup, p_actor);
+  if t ? 'problem' or t ? 'attempt' then return t; end if;
+  if t->>'customer' is distinct from p_customer then
+    return jsonb_build_object('problem', 'The saved customer changed. Try again.');
+  end if;
+  credit := public.use_account_credit(p_signup);
+  if (credit->>'paid')::boolean then return jsonb_build_object('credit', true); end if;
+  if p_card_id is null then
+    return jsonb_build_object('needs_card', true, 'customer', t->>'customer');
+  end if;
+  insert into public.coach_charge_attempts(id, signup_id, actor, card, idempotency_key, params)
+  values (attempt_id, p_signup, p_actor, p_card,
+    'coach-charge-' || p_signup || '-' || p_card_id || '-' || (credit->>'amount_cents') || '-' || attempt_id,
+    jsonb_build_object(
+    'amount', (credit->>'amount_cents')::int, 'currency', 'usd', 'customer', t->>'customer',
+    'payment_method', p_card_id, 'payment_method_types', jsonb_build_array('card'),
+    'off_session', true, 'confirm', true,
+    'description', 'SF Tsunami: ' || (t->>'label') || ' (added at practice)',
+    'metadata', jsonb_build_object('signup_id', p_signup, 'user_id', t->>'user_id', 'coach_attempt', attempt_id),
+    'expand', jsonb_build_array('latest_charge'))
+    || case when coalesce(t->>'email', '') <> '' then jsonb_build_object('receipt_email', t->>'email')
+            else '{}'::jsonb end)
+  returning * into a;
+  return jsonb_build_object('attempt', to_jsonb(a), 'expired', false);
+end;
+$$;
+
+-- Refunding a pack takes its session credits before the owner's account credit, as booking does.
+create or replace function public.coach_refund_pack_as_credit(p_purchase uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare pp public.pack_purchases; q jsonb; uid uuid;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  select user_id into uid from public.pack_purchases where id = p_purchase;
+  if uid is null then raise exception 'No such pack.'; end if;
+  perform 1 from public.credits where id = (select credit_id from public.pack_purchases where id = p_purchase)
+    for no key update;
+  perform public.lock_account_credit(uid);
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  if pp.status = 'paid' and pp.refund_planned_at is not null then
+    raise exception 'A card refund is already in progress. Retry that refund.';
+  end if;
+  q := public.pack_refund_quote(p_purchase);
+  if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
+  return public.pack_refund_finish(p_purchase, auth.uid(), 0, null, (q ->> 'card_cents')::int,
+                                   (q ->> 'card_cents')::int + (q ->> 'credit_cents')::int, (q ->> 'unused')::int);
+end;
+$$;
+
+create or replace function public.record_pack_refund(p_purchase uuid, p_actor uuid, p_refund text,
+  p_card integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare pp public.pack_purchases; q jsonb; uid uuid;
+begin
+  select user_id into uid from public.pack_purchases where id = p_purchase;
+  if uid is null then raise exception 'No such pack.'; end if;
+  perform 1 from public.credits where id = (select credit_id from public.pack_purchases where id = p_purchase)
+    for no key update;
+  perform public.lock_account_credit(uid);       -- the same order as buying: this lock, then the row
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  if pp.status = 'refunded' then
+    return jsonb_build_object('already', true, 'card_cents', pp.refund_cents, 'credit_cents', pp.refund_credit_cents,
+                              'sessions', pp.refunded_sessions);
+  end if;
+  if pp.refund_plan_sessions is null or p_card is distinct from pp.refund_plan_cents
+     or (p_card > 0 and p_refund is null) then
+    raise exception 'The card refund does not match the reserved pack refund.';
+  end if;
+  q := public.pack_refund_quote(p_purchase);
+  if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
+  if p_refund is not null and coalesce(p_card, 0) > 0 then
+    perform public.record_payment_refund((q ->> 'payment_id')::uuid, p_refund, p_card);
+  end if;
+  return public.pack_refund_finish(p_purchase, p_actor, coalesce(p_card, 0), p_refund, 0,
+    pp.refund_plan_credit_cents, pp.refund_plan_sessions);
+end;
+$$;
+
+create or replace function public.pack_refund_plan(p_purchase uuid, p_actor uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare q jsonb; pp public.pack_purchases;
+begin
+  if not exists (select 1 from public.profiles where id = p_actor and role = 'admin')
+    then raise exception 'Admins only.'; end if;
+  perform 1 from public.credits where id = (select credit_id from public.pack_purchases where id = p_purchase)
+    for no key update;
+  select * into pp from public.pack_purchases where id = p_purchase for update;
+  if exists (select 1 from public.stripe_disputes where payment_intent = pp.payment_intent
+    and status in ('needs_response', 'under_review', 'lost')) then
+    raise exception 'They disputed this payment with their bank, so refunding it could pay them twice.';
+  end if;
+  q := public.pack_refund_quote(p_purchase);
+  if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
+  if pp.refund_planned_at is null then
+    update public.pack_purchases set refund_plan_cents = (q ->> 'card_cents')::int,
+      refund_plan_sessions = (q ->> 'unused')::int, refund_plan_credit_cents = (q ->> 'credit_cents')::int,
+      refund_planned_at = clock_timestamp()
+    where id = pp.id returning * into pp;
+  end if;
+  return q || jsonb_build_object('card_cents', pp.refund_plan_cents,
+    'idempotency_key', 'pack-refund-' || pp.id || '-' || (extract(epoch from pp.refund_planned_at) * 1000000)::bigint);
 end;
 $$;

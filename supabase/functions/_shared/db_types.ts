@@ -369,6 +369,7 @@ export interface DbFunctions {
   lock_account_credit: { p_user: string | null };
   lock_member: { p_user: string | null };
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
+  lock_my_holds: { p_user: string | null };
   lock_recurring_checkout: { p_user: string | null };
   lock_to_settle: { p_signup: string | null; p_practice?: string | null };
   lock_waitlists: { p_practices: string[] | null };
@@ -1074,6 +1075,7 @@ export interface DbFunctionReturns {
   lock_account_credit: null;
   lock_member: null;
   lock_membership_bucket: null;
+  lock_my_holds: null;
   lock_recurring_checkout: null;
   lock_to_settle: null;
   lock_waitlists: null;

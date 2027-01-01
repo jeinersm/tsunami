@@ -3596,6 +3596,7 @@ CREATE FUNCTION public.clear_my_discount_code() RETURNS void
     AS $$
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  perform public.lock_my_holds(auth.uid());
   update public.profiles set discount_code_id = null where id = auth.uid();
   perform public.reprice_my_holds(auth.uid());
 end;
@@ -6322,12 +6323,13 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   select user_id into uid from public.pack_purchases where id = p_purchase;
   if uid is null then raise exception 'No such pack.'; end if;
+  perform 1 from public.credits where id = (select credit_id from public.pack_purchases where id = p_purchase)
+    for no key update;
   perform public.lock_account_credit(uid);
   select * into pp from public.pack_purchases where id = p_purchase for update;
   if pp.status = 'paid' and pp.refund_planned_at is not null then
     raise exception 'A card refund is already in progress. Retry that refund.';
   end if;
-  perform 1 from public.credits where id = pp.credit_id for no key update;
   q := public.pack_refund_quote(p_purchase);
   if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
   return public.pack_refund_finish(p_purchase, auth.uid(), 0, null, (q ->> 'card_cents')::int,
@@ -12314,6 +12316,23 @@ end;
 $$;
 
 --
+-- Name: lock_my_holds(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lock_my_holds(p_user uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare held uuid[];
+begin
+  held := array(select pr.id from public.practices pr where pr.id in
+    (select public.practices_to_settle(s.id, null) from public.signups s
+     where s.user_id = p_user and s.status = 'pending' and s.hold_expires_at > now()) order by pr.id for update);
+  perform public.lock_waitlists(held);
+end;
+$$;
+
+--
 -- Name: lock_recurring_checkout(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14550,9 +14569,11 @@ CREATE FUNCTION public.pack_refund_plan(p_purchase uuid, p_actor uuid) RETURNS j
     AS $$
 declare q jsonb; pp public.pack_purchases;
 begin
-  if not exists (select 1 from public.profiles where id = p_actor and role = 'admin') then raise exception 'Admins only.'; end if;
+  if not exists (select 1 from public.profiles where id = p_actor and role = 'admin')
+    then raise exception 'Admins only.'; end if;
+  perform 1 from public.credits where id = (select credit_id from public.pack_purchases where id = p_purchase)
+    for no key update;
   select * into pp from public.pack_purchases where id = p_purchase for update;
-  perform 1 from public.credits where id = pp.credit_id for no key update;
   if exists (select 1 from public.stripe_disputes where payment_intent = pp.payment_intent
     and status in ('needs_response', 'under_review', 'lost')) then
     raise exception 'They disputed this payment with their bank, so refunding it could pay them twice.';
@@ -16547,6 +16568,8 @@ declare pp public.pack_purchases; q jsonb; uid uuid;
 begin
   select user_id into uid from public.pack_purchases where id = p_purchase;
   if uid is null then raise exception 'No such pack.'; end if;
+  perform 1 from public.credits where id = (select credit_id from public.pack_purchases where id = p_purchase)
+    for no key update;
   perform public.lock_account_credit(uid);       -- the same order as buying: this lock, then the row
   select * into pp from public.pack_purchases where id = p_purchase for update;
   if pp.status = 'refunded' then
@@ -16562,7 +16585,8 @@ begin
   if p_refund is not null and coalesce(p_card, 0) > 0 then
     perform public.record_payment_refund((q ->> 'payment_id')::uuid, p_refund, p_card);
   end if;
-  return public.pack_refund_finish(p_purchase, p_actor, coalesce(p_card, 0), p_refund, 0, pp.refund_plan_credit_cents, pp.refund_plan_sessions);
+  return public.pack_refund_finish(p_purchase, p_actor, coalesce(p_card, 0), p_refund, 0,
+    pp.refund_plan_credit_cents, pp.refund_plan_sessions);
 end;
 $$;
 
@@ -17597,7 +17621,9 @@ declare
   a public.coach_charge_attempts;
   attempt_id uuid := gen_random_uuid();
 begin
-  -- Match reserve_booking_checkout lock order: profiles FOR SHARE before signups FOR UPDATE.
+  -- The practice first, as everything that changes a booking does (using account credit below takes it too). Then, like
+  -- reserve_booking_checkout, the profile before the signup.
+  perform public.lock_to_settle(p_signup);
   select user_id into v_user from public.signups where id = p_signup;
   if v_user is not null then
     perform 1 from public.profiles where id = v_user for share;
@@ -18799,17 +18825,20 @@ CREATE FUNCTION public.set_my_discount_code(p_code text) RETURNS jsonb
 declare uid uuid := auth.uid(); c public.discount_codes;
 begin
   if uid is null then raise exception 'Sign in first.'; end if;
-  if (select count(*) from public.discount_code_tries where user_id = uid and tried_at > now() - interval '1 hour') >= 10 then
+  if (select count(*) from public.discount_code_tries where user_id = uid
+    and tried_at > now() - interval '1 hour') >= 10 then
     return jsonb_build_object('ok', false, 'message', 'Too many tries. Try again in an hour.');
   end if;
   select * into c from public.discount_codes where code = upper(btrim(coalesce(p_code, '')));
-  if c.id is null or not c.active or (c.ends_on is not null and c.ends_on < (now() at time zone 'America/Los_Angeles')::date) then
+  if c.id is null or not c.active or (c.ends_on is not null
+    and c.ends_on < (now() at time zone 'America/Los_Angeles')::date) then
     insert into public.discount_code_tries (user_id) values (uid);
     return jsonb_build_object('ok', false, 'message', 'That code isn''t valid.');
   end if;
   if c.max_uses is not null and public.code_uses(c.id) >= c.max_uses then
     return jsonb_build_object('ok', false, 'message', 'That code has been used up.');
   end if;
+  perform public.lock_my_holds(uid);
   update public.profiles set discount_code_id = c.id where id = uid;
   perform public.reprice_my_holds(uid);
   return jsonb_build_object('ok', true, 'code', public.code_summary(c));
@@ -35443,6 +35472,13 @@ GRANT ALL ON FUNCTION public.lock_member(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.lock_membership_bucket(p_user uuid, p_start timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.lock_membership_bucket(p_user uuid, p_start timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION lock_my_holds(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.lock_my_holds(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.lock_my_holds(p_user uuid) TO service_role;
 
 --
 -- Name: FUNCTION lock_recurring_checkout(p_user uuid); Type: ACL; Schema: public; Owner: -
