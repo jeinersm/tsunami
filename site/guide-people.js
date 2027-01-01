@@ -229,10 +229,11 @@ export const ZONES = [
 ];
 /** Right beside the goalie, under their arms. They're places 6 and 7, after the ones in ZONES. */
 export const BESIDE = [{ at: [77, 103], name: "Close, on the left" }, { at: [123, 103], name: "Close, on the right" }];
-const zoneAt = (/** @type {number} */ zone) => (ZONES[zone] || BESIDE[zone - ZONES.length]).at;
+/** A place by its number, or a place in the picture as it is. @param {number | number[]} zone @returns {number[]} */
+const zoneAt = (zone) => Array.isArray(zone) ? zone : (ZONES[zone] || BESIDE[zone - ZONES.length]).at;
 
-/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | null} zone @param {number} time
- * @returns {Pose} */
+/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | number[] | null} zone
+ * @param {number} time @returns {Pose} */
 function saving(zone, time) {
   const bob = sin(time / 420) * 0.9, kick = time / 260;
   const T = zone === null ? null : poolAt(zoneAt(zone), 9);
@@ -442,14 +443,15 @@ function splash(m, at, t) {
 }
 
 /** The goalie in goal, seen by the shooter. onDraw runs before each picture. It gets the time and can move the ball.
- * @param {{ wear?: string, onDraw?: (time: number, goal: any) => void }} [how] */
-export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
+ * size is less than 1 to stand further back, with room around the goal. Places are still given as if it were 1.
+ * @param {{ wear?: string, size?: number, onDraw?: (time: number, goal: any) => void }} [how] */
+export function goalkeeper({ wear = "cap", size = 1, onDraw = () => {} } = {}) {
   // Under the cap it's the swimmer from Train at home. The cap follows the hairline.
-  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE, 100, LOW);
+  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE * size, 100, LOW);
   const move = mover(saving(null, 0), 15, who, 700), sun = blend("#f0cb4b", "#ffffff", 0.62);
   /** @type {{ at: V, spin: number } | null} */ let ball = null;
   /** @type {{ at: V, from: number } | null} */ let wet = null;
-  /** @type {number | null} */ let zone = null;
+  /** @type {number | number[] | null} */ let zone = null;
   /** @type {[Tell, number] | null} */ let tell = null;
   const it = {
     ...stage((page, time, ms) => {
@@ -475,7 +477,16 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
       }
       show(page, solid, cam, 0, solid.used, sun, EVERYWHERE);
     }),
-    /** Goes for a part of the goal, or back to ready. @param {number | null} to */
+    /** Lines or buttons for over the picture, moved to fit its size. @param {any[]} kids */
+    fit: (...kids) =>
+      svg("g", { transform: `translate(${100 * (1 - size)} ${LOW * (1 - size)}) scale(${size})` }, kids),
+    /** Where someone clicked, as a place. @param {MouseEvent} e @returns {number[]} */
+    clicked(e) {
+      const box = it.over.getBoundingClientRect();
+      const x = 200 * (e.clientX - box.left) / box.width, y = 160 * (e.clientY - box.top) / box.height;
+      return [100 + (x - 100) / size, LOW + (y - LOW) / size];
+    },
+    /** Goes for a part of the goal, or back to ready. @param {number | number[] | null} to */
     reach(to) {
       zone = to;
       it.wake();
@@ -504,8 +515,8 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
 }
 
 /** Where a shot is on its way to a part of the goal. t goes from 0 to 1, and past 1 it's after the goalie touched it or didn't.
- * @param {number} zone @param {number} from where it starts, across the picture @param {number} t @param {boolean} skip
- * @param {boolean} saved @returns {[number[], number, number]} where, how near, and its spin */
+ * @param {number | number[]} zone @param {number} from where it starts, across the picture @param {number} t
+ * @param {boolean} skip @param {boolean | "missed"} saved "missed" is over or wide, so there's no net to stop it @returns {[number[], number, number]} where, how near, and its spin */
 export function shotAt(zone, from, t, skip, saved) {
   const [x, y] = zoneAt(zone), start = 172, wet = 124, u = min(1, t);
   const near = 240 - (240 - 17) * u, across = from + (x - from) * u, spin = t * 700;
@@ -516,6 +527,7 @@ export function shotAt(zone, from, t, skip, saved) {
   }
   const v = t - 1;
   // Off the hands and into the water, or into the net and down.
+  if (saved === "missed") return [[x + (x - 100) * v * 0.2, y + v * v * 110], 17 - v * 220, spin];
   return saved
     ? [[x + (x - 100) * v * 0.3, y - v * 26 + v * v * 210], 17 + v * 60, spin]
     : [[x, y + v * v * 150], max(-24, 17 - v * 160), 700 + v * 200];

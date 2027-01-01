@@ -89,6 +89,12 @@ const GOALS = [
   "Goal! Somebody put that on the group chat.",
   "Goal! The net says thank you for visiting.",
 ];
+const MISSES = {
+  post: "Off the post! The goalie is taking credit for that.",
+  bar: "Off the bar! The goalie is taking credit for that.",
+  wide: "Wide. Somebody has to swim for that one.",
+  over: "Over the bar. Somebody has to swim for that one.",
+};
 const RANKS = [
   [10, "Sharpshooter", "Ten out of ten. Goalies will ask to change teams."],
   [8, "Top scorer", "You saw almost everything they gave you."],
@@ -114,7 +120,22 @@ function keepBest(pace, got) {
   } catch (_) { /* no storage: no best score */ }
 }
 
-/** The parts of the goal you can tap. @param {(zone: number) => void} pick */
+const far = (/** @type {number[]} */ a, /** @type {number[]} */ b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** What a shot at a place in the picture does: which part of the goal it goes to, or how it misses. The middle of each
+ * post is at 3 and 197, and the middle of the crossbar is at 42. @param {number[]} at
+ * @returns {{ at: number[], zone: number, miss: "" | "post" | "bar" | "wide" | "over" }} */
+export function landing([x, low]) {
+  const y = Math.min(low, 108), at = [x, y]; // a click in the water is a low shot
+  const side = Math.min(x - 3, 197 - x),
+    under = y - 42,
+    zone = PLACES.reduce(
+      (best, place, i) => far(place.at, at) < far(PLACES[best].at, at) ? i : best,
+      0,
+    );
+  const miss = side < -7 ? "wide" : under < -7 ? "over" : side < 7 ? "post" : under < 7 ? "bar" : "";
+  return { at, zone, miss };
+}
+/** The places you can reach with the keyboard. A click is caught by the whole picture. @param {(at: number[]) => void} pick */
 const targets = (pick) =>
   SPOTS.map((i) => {
     const [cx, cy] = PLACES[i].at;
@@ -129,11 +150,10 @@ const targets = (pick) =>
       "aria-label": PLACES[i].name,
       class: "guide-spot",
     });
-    spot.addEventListener("pointerdown", () => pick(i));
     spot.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
-      pick(i);
+      pick(PLACES[i].at);
     });
     return spot;
   });
@@ -145,6 +165,10 @@ function look() {
   let at = 0;
   const goal = goalkeeper();
   goal.over.setAttribute("aria-hidden", "true");
+  goal.root.addEventListener("click", () => {
+    at = (at + 1) % READS.length;
+    draw();
+  });
   const words = h("div", { role: "status", class: "beat-words" }), pick = h("div");
   function draw(focus = false) {
     const r = READS[at], open = r.id === "splash" ? [0, 2] : r.open;
@@ -189,20 +213,21 @@ export function tenShots(only) {
 }
 
 function play() {
-  let pace = "slower", at = 0, got = 0, said = Math.floor(Math.random() * GOALS.length), timer = 0;
+  let pace = "slower", at = 0, got = 0, off = 0, said = Math.floor(Math.random() * GOALS.length), timer = 0;
   /** @type {ReturnType<typeof tenShots>} */ let shots = [];
   /** @type {string[]} */ let missed = [];
   /** now is what they show. open changes when a fake moves them. */
-  /** @type {{ read: Read, side: number, now: Tell, open: number[], faked: boolean, done: boolean, zone: number | null,
-   *   scored: boolean, began: number, wet: boolean } | null} */
+  /** @type {{ read: Read, side: number, now: Tell, open: number[], faked: boolean, done: boolean, at: number[] | null,
+   *   scored: boolean, past: boolean, began: number, wet: boolean } | null} */
   let live = null;
   const goal = goalkeeper({
+    size: 0.8,
     onDraw(time, it) {
       if (!live) return;
-      if (live.zone === null || live.wet) return it.ball(null);
+      if (live.at === null || live.wet) return it.ball(null);
       live.began ||= time;
       const t = (time - live.began) / 620;
-      const now = shotAt(live.zone, 100, still() ? 1 : t, false, !live.scored);
+      const now = shotAt(live.at, 100, still() ? 1 : t, false, live.past ? "missed" : !live.scored);
       if (t > 1 && now[0][1] > 124) {
         live.wet = true;
         it.splash(now[0], now[1], time);
@@ -219,11 +244,31 @@ function play() {
   const next = h("button", { class: "btn primary", text: "Next shot", onclick: () => ++at < 10 ? ask() : finish() });
   goal.over.setAttribute("role", "group");
   goal.over.setAttribute("aria-label", "The goal, and the goalie in it");
+  goal.over.classList.add("beat-goal");
+  /** Until when a click in the goal is still the last shot, such as the second half of a double click. */
+  let settled = 0;
+  goal.over.addEventListener("click", (/** @type {MouseEvent} */ e) => {
+    // A screen reader's click has no place of its own, so it goes to the middle of what it's on.
+    const on = /** @type {Element} */ (e.target).closest(".guide-spot");
+    if (live && !live.done) {
+      shoot(on && !e.detail ? [on.getAttribute("cx"), on.getAttribute("cy")].map(Number) : goal.clicked(e));
+    } else if (live && performance.now() > settled) next.click();
+  });
+  // With a mouse, a ring the size of the ball shows where it would go.
+  const aim = svg("circle", { r: 8, class: "beat-aim", "aria-hidden": "true" });
+  goal.over.addEventListener("pointermove", (/** @type {PointerEvent} */ e) => {
+    if (e.pointerType !== "mouse" || !live || live.done) return;
+    const [cx, cy] = landing(goal.clicked(e)).at;
+    aim.setAttribute("cx", String(cx));
+    aim.setAttribute("cy", String(cy));
+    aim.classList.add("on");
+  });
+  goal.over.addEventListener("pointerleave", () => aim.classList.remove("on"));
 
   /** @param {string[]} [only] */
   function start(only) {
     shots = tenShots(only);
-    at = got = 0;
+    at = got = off = 0;
     missed = [];
     fill(root, score, where, goal.root, bar, h("div", { class: "beat-buttons" }, fake, next), says);
     ask();
@@ -252,17 +297,19 @@ function play() {
       open: facing(read.open, side),
       faked: false,
       done: false,
-      zone: null,
+      at: null,
       scored: false,
+      past: false,
       began: 0,
       wet: false,
     };
     goal.reach(null);
     goal.ball(null);
     goal.tell(id, side);
-    fill(goal.over, targets(shoot));
+    aim.classList.remove("on");
+    fill(goal.over, goal.fit(aim, targets(shoot)));
     where.textContent = `You're at ${read.from ? read.from[side > 0 ? 0 : 1] : "the point, 3"}.`;
-    fill(says, p("Look at their hands, then tap where you'd shoot."));
+    fill(says, p("Look at their hands, then tap where you want the ball to go."));
     fake.disabled = false;
     next.hidden = true;
     fake.hidden = false;
@@ -303,34 +350,43 @@ function play() {
       fill(says, p("They're on the way down."));
     }, 420);
   }
-  /** @param {number | null} zone where, or null when time ran out */
-  function shoot(zone) {
+  /** @param {number[] | null} spot where in the picture, or null when time ran out */
+  function shoot(spot) {
     const one = live;
     if (!one || one.done || !root.isConnected) return;
     one.done = true;
+    settled = performance.now() + 700;
     clock(0);
-    one.zone = zone;
+    const shot = spot && landing(spot), miss = shot?.miss || "";
+    one.at = shot && shot.at;
+    one.past = miss === "over" || miss === "wide";
     // While they're in the air, the low corners are open too: they can't come down any faster.
     const open = one.now === "jump" ? [3, 5] : one.open;
-    one.scored = zone !== null && open.includes(zone);
+    const right = !!shot && open.includes(shot.zone);
+    one.scored = right && !miss;
     if (one.scored) got++;
     else {
-      missed.push(one.read.id);
-      if (zone !== null) goal.reach(zone);
+      if (miss) off++;
+      if (!right) missed.push(one.read.id);
+      if (shot && !miss) goal.reach(shot.at);
     }
     const spoiled = one.faked && one.read.open.length > 0;
     const first = one.scored
       ? GOALS[said++ % GOALS.length]
-      : zone === null
+      : !shot
       ? "Too late. Your defender got a hand on it."
+      : miss
+      ? MISSES[miss]
       : "Saved.";
     const was = one.read.open.length ? facing(one.read.open, one.side) : [0, 2];
-    fill(goal.over, rings(was));
+    fill(goal.over, goal.fit(rings(was)));
     fill(
       says,
       h("p", {}, h("b", { text: first })),
       p(
-        one.scored || !spoiled
+        miss && right
+          ? "You read the goalie right. Aim about one ball inside the post or the bar."
+          : one.scored || !spoiled
           ? `${one.read.name}: ${one.read.do} ${one.read.why}`
           : `${one.read.name}: no fake needed. ${one.read.do}`,
       ),
@@ -359,6 +415,7 @@ function play() {
         h("small", { text: `${got} of 10` }),
         h("h3", { text: rank, tabindex: -1 }),
         p(String(line)),
+        off ? p(off === 1 ? "You missed the goal once." : `You missed the goal ${off} times.`) : null,
         best != null && got > best ? p(`That beats your best, which was ${best}.`) : null,
       ),
       weak.length
@@ -414,10 +471,10 @@ export const beatGoalie = () => [
   p("The goalie gives something away. See it, and shoot there.", "guide-lead"),
   play(),
   h("h3", { class: "guide-big", text: "Seven things to look for" }),
-  p("Tap each one. The rings are what's open."),
+  p("Choose one, or tap the picture for the next. The rings are where to shoot."),
   look(),
   whereFrom(
     [FIELD.goalie],
-    "The game scores your choice, so the right one always goes in. In the pool, a good goalie still saves some of them. How long you get is our own guess at game speed.",
+    "The ball goes exactly where you tap, and a shot to an open part of the goal always goes in. In the pool, your aim moves a little, and a good goalie still saves some of them. How long you get is our own guess at game speed.",
   ),
 ];

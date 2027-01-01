@@ -20,10 +20,15 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
   await button("Next shot").click();
   await button("Fake").click();
   ok(await button("Fake").isDisabled(), "beat the goalie: one fake for each shot");
+  // Every part of the picture takes the shot, not only the corners.
+  const picture = game.locator(".beat-goal"), dead = [];
   for (let n = 2; n <= 10; n++) {
-    await shoot("High left");
+    const box = await picture.boundingBox(), x = 0.04 + 0.115 * (n - 2), y = [0.05, 0.5, 0.95][n % 3];
+    await picture.click({ position: { x: box.width * x, y: box.height * y } });
+    if (!/^(Goal!|Saved\.|Off the|Wide|Over)/.test(await game.locator(".beat-says").innerText())) dead.push([x, y]);
     await button(n === 10 ? "See how you did" : "Next shot").click();
   }
+  ok(!dead.length, "beat the goalie: a click anywhere in the picture takes the shot " + JSON.stringify(dead));
   ok(
     /of 10/.test(await game.innerText()) && await button("Practice those").isVisible(),
     "beat the goalie: at the end you can practice what got past you",
@@ -42,6 +47,19 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
     await plan.getByRole("checkbox", { name: /Done: Swim/ }).isChecked() &&
       await plan.getByRole("heading", { name: "Week 1: Win the spot" }).isVisible(),
     "six weeks: your week and what you ticked are still there after a reload",
+  );
+  const shots = await t.p.evaluate(async () => {
+    const { landing, READS } = await import("./beat-goalie.js?v=__BUILD__");
+    const at = [[46, 62], [4, 80], [100, 42], [-15, 80], [100, 10], [20, 140], [14, 54]].map((x) => landing(x));
+    return {
+      misses: at.map((x) => x.miss).join(),
+      zones: [at[0].zone, at[5].zone, at[6].zone].join(),
+      reads: READS.length,
+    };
+  });
+  ok(
+    shots.misses === ",post,bar,wide,over,," && shots.zones === "0,3,0" && shots.reads === 7,
+    "beat the goalie: you can hit the post or the bar, shoot wide, or go over " + JSON.stringify(shots),
   );
   const links = await t.p.evaluate(async () => {
     const [{ GOALS }, { GROUPS }, { classById }] = await Promise.all([
