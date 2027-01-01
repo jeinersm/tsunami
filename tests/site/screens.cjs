@@ -109,6 +109,47 @@ async function useFonts(page) {
 // What is behind an open dialog has its own pictures. Here it would show the same change again, dimmed.
 const DIALOG_ONLY = "body>:not(#modal){visibility:hidden!important}";
 
+// An exercise is drawn (exercise-art.js) when it comes near the screen and wiped when it's gone. A picture of the whole page
+// needs all of them, and after the window changes size it was a matter of timing whether they were drawn again or stretched.
+// So this remembers what the page watches, and drawAll has each one drawn at the size it has now. Both run in the page.
+function rememberDrawings() {
+  const Real = globalThis.IntersectionObserver, watched = new Map();
+  let all = false;
+  globalThis.IntersectionObserver = class extends Real {
+    constructor(seen, options) {
+      super(
+        (list, me) =>
+          seen(
+            all ? list.map(({ target }) => ({ target, isIntersecting: true })) : list,
+            me,
+          ),
+        options,
+      );
+      this.seen = seen;
+    }
+    observe(target) {
+      watched.set(target, this.seen);
+      super.observe(target);
+    }
+    unobserve(target) {
+      watched.delete(target);
+      super.unobserve(target);
+    }
+  };
+  window.__drawAll = (on) => {
+    all = on;
+    for (const [target, seen] of on ? watched : []) {
+      if (!target.isConnected) watched.delete(target);
+      else if (target.getClientRects().length) {
+        for (const isIntersecting of [false, true]) {
+          seen([{ target, isIntersecting }]);
+        }
+      }
+    }
+  };
+}
+const drawAll = (page, on) => page.evaluate((yes) => window.__drawAll?.(yes), on);
+
 // scrolled: how far down the page to be, for a picture of what is on screen there instead of the whole page.
 async function photograph(page, folder, name, { scrolled = null } = {}) {
   fs.mkdirSync(folder, { recursive: true });
@@ -130,6 +171,7 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
   const before = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
+    await drawAll(page, true);
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme });
       // The header sticks to wherever the page is scrolled to. A long dialog scrolls by itself, and is shown from its top.
@@ -162,6 +204,7 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
       );
     }
   }
+  await drawAll(page, false);
   await page.setViewportSize(before); // the scenario may go on, at its own size
 }
 
@@ -262,7 +305,7 @@ figure{margin:0;flex:1;min-width:0}img{max-width:100%;display:block;outline:1px 
   );
 }
 
-module.exports = { FIXED_NOW, freezeClock, photograph, sameLuck, screenName };
+module.exports = { FIXED_NOW, freezeClock, photograph, rememberDrawings, sameLuck, screenName };
 
 if (require.main === module) {
   const [command, ...args] = process.argv.slice(2);

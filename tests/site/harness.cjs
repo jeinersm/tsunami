@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const zlib = require("node:zlib");
 const { checkLayout, longAnswers, watchShifts } = require("./layout.cjs");
 const { checkTaps } = require("./taps.cjs");
-const { FIXED_NOW, freezeClock, photograph, sameLuck, screenName } = require("./screens.cjs");
+const { FIXED_NOW, freezeClock, photograph, rememberDrawings, sameLuck, screenName } = require("./screens.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
 const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(ROOT, "site"); // SITE_DIR: measure another copy
@@ -130,7 +130,10 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   });
   if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
   const p = await ctx.newPage();
-  if (photographing) await p.addInitScript(sameLuck);
+  if (photographing) {
+    await p.addInitScript(sameLuck);
+    await p.addInitScript(rememberDrawings);
+  }
   if (process.env.LAYOUT) {
     await p.addInitScript(watchShifts);
     await p.addInitScript(longAnswers);

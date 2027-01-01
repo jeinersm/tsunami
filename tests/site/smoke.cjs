@@ -99,7 +99,9 @@ async function runParts(jobs) {
     for (const name of chosen) {
       newScreen(); // so a screen's name depends on its own scenario, not on what ran before it
       const [test] = Object.values(require(`./scenarios/${name}.cjs`));
+      const started = process.hrtime.bigint();
       await test({ browser, base });
+      console.log(`TIME  ${name} ${Math.round(Number(process.hrtime.bigint() - started) / 1e9)} s`);
     }
   } finally {
     await browser.close();

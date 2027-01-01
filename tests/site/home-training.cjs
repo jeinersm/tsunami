@@ -1,5 +1,5 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
-// scenarios/training.cjs.
+// scenarios/home-training.cjs.
 const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
 const { spins } = require("./exercise-turns.cjs");
