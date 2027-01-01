@@ -1,7 +1,7 @@
 // @ts-check
 // What someone can put in a swim set they make themselves (set-maker.js): the parts to pick from, and how a set is written in a
 // link. Where the ideas come from is in guide-sources.js, with the other swims for practice.
-import { KINDS } from "./team-sets.js?v=__BUILD__";
+import { EACH, KINDS } from "./team-sets.js?v=__BUILD__";
 
 /** of is how many someone can pick, and minutes is how long that many take, with the rest.
  * @typedef {{ id: string, title: string, about: string, of: number[], usual: number, line: (n: number) => string,
@@ -31,7 +31,7 @@ const sprints = (ball) =>
       k.written,
       k.race ? 30 : k.work * 2,
       (n) => `${n} × ${k.title}${id === "race" ? "" : ball ? ", with the ball" : ", no ball"}: ${k.written}`,
-      5,
+      EACH,
     )
   );
 const easy = (/** @type {string} */ id, /** @type {string} */ about) =>
@@ -86,7 +86,7 @@ export const IDEAS = [
       "Swim hard, and turn around every time you hear it",
       60,
       (n) => `${n} × :30 swim hard, and turn around every time I whistle / :30 rest`,
-      3,
+      2,
       [1, 2, 3, 4, 5, 6],
     ),
     idea(
@@ -95,7 +95,7 @@ export const IDEAS = [
       "Swim to the middle, 3 strokes on your back, then sprint to the wall",
       45,
       (n) => `${n} × 25 on :45, corkscrew: swim to the middle, 3 strokes on your back, then sprint to the wall`,
-      4,
+      2,
       LENGTHS,
     ),
     idea(
@@ -104,7 +104,7 @@ export const IDEAS = [
       "Swivel your hips, sprint 3 strokes, then go a new way",
       40,
       (n) => `${n} × :20 swivel your hips, sprint 3 strokes, then go a new way / :20 rest`,
-      4,
+      2,
     ),
     idea(
       "slam",
@@ -151,7 +151,7 @@ export const IDEAS = [
       "Start a body length behind, and tap a foot before the flags",
       30,
       (n) => `${n} × Foot tag, in pairs: start a body length behind, and tap a foot before the flags`,
-      6,
+      2,
     ),
     idea(
       "relay",
@@ -168,7 +168,7 @@ export const IDEAS = [
       "Change direction every few strokes, with a big kick",
       45,
       (n) => `${n} × 25 on :45, zigzag: change direction every few strokes, with a big kick`,
-      4,
+      2,
       LENGTHS,
     ),
     idea(
@@ -177,7 +177,7 @@ export const IDEAS = [
       "Start at opposite ends, sprint to the middle, high five, and sprint home",
       60,
       (n) => `${n} × high five: start at opposite ends, sprint to the middle, high five, and sprint home`,
-      4,
+      2,
     ),
   ]],
   ["Sprints with a ball", [
@@ -197,7 +197,7 @@ export const IDEAS = [
       "Head the ball forward, sprint to it, and do it again",
       60,
       (n) => `${n} × 25 on 1:00, header and chase: head the ball forward, sprint to it, and do it again`,
-      4,
+      2,
       LENGTHS,
     ),
     idea(

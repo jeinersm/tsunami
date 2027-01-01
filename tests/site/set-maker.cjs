@@ -18,13 +18,13 @@ exports.testSetMaker = async ({ browser, base }) => {
   await maker.getByRole("button", { name: /^\+ Handoff/ }).click();
   ok(
     await parts.count() === 2 && /100 easy/.test(await parts.nth(0).innerText()) &&
-      /5 × Handoff, with the ball/.test(await parts.nth(1).innerText()),
+      /2 × Handoff, with the ball/.test(await parts.nth(1).innerText()),
     "make a set: tapping an idea adds it",
   );
   await maker.getByRole("button", { name: "More, Handoff" }).click();
   ok(
-    /6 × Handoff/.test(await parts.nth(1).innerText()) &&
-      await maker.locator("#maker-total").innerText() === "about 6 min",
+    /3 × Handoff/.test(await parts.nth(1).innerText()) &&
+      await maker.locator("#maker-total").innerText() === "about 4 min",
     "make a set: more of something changes how long it takes",
   );
   await maker.getByText("Your own", { exact: true }).click();
@@ -45,7 +45,7 @@ exports.testSetMaker = async ({ browser, base }) => {
   await maker.getByRole("button", { name: "Copy the set" }).click();
   await maker.getByText("Copied.", { exact: false }).waitFor();
   ok(
-    /^Tuesday, about 14 minutes\n• 100 easy, any stroke\n• 6 × 25 butterfly/.test(
+    /^Tuesday, about 12 minutes\n• 100 easy, any stroke\n• 6 × 25 butterfly/.test(
       await t.p.evaluate(() => window.copied),
     ),
     "make a set: it copies as plain text",

@@ -84,7 +84,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   A check-in list opened earlier, and an emergency sheet saved with **Save offline (2h)**, still open with no signal,
   from Practices or from the page the app shows when it can't load. There they can be read, but nobody can be checked in.
 - **A set to read out** (Training, Swim sets & drills, At practice): a written set for whoever is leading. Pick 10, 15 or 20
-  minutes (it opens on 10), and sprints, Tsunami sprints, endurance or a mix. Copy it into WhatsApp, or put it in the practice's Plan.
+  minutes (it opens on 10), and sprints, Tsunami sprints, endurance or a mix. Sprints come two of each kind. Copy it into WhatsApp, or put it in the practice's Plan.
 - **Make your own set** (the button under a set to read out): pick parts from a list of ideas or write your own, change how many,
   and put them in order. Copy the set, or copy a link that opens it on someone else's phone. Sets and written ideas are kept on
   the phone they were made on, so they can't go in a practice's Plan. The ideas are in `site/set-ideas.js`.
