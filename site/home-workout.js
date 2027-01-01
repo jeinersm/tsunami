@@ -5,7 +5,7 @@ import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { GEAR, version } from "./home-gear.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
-const REST = 45, POWER_REST = 60, READY = 5;
+const REST = 60, READY = 5;
 /** @typedef {{ kind: string, id: string, title: string, part: string, amount: string, set?: number, sets?: number,
  *   seconds?: number, auto?: boolean, side?: number }} Step */
 
@@ -31,7 +31,7 @@ export function steps(plan, gear) {
           for (const side of sides) list.push({ ...base, kind: "work", set, sets: item.sets, seconds, side });
           const last = set === item.sets;
           if (part.title === "Main work" || !last) {
-            list.push({ ...base, kind: "rest", amount: "Rest", seconds: x.group === "power" ? POWER_REST : REST });
+            list.push({ ...base, kind: "rest", amount: "Rest", seconds: REST });
           }
         }
       }

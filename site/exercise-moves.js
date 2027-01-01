@@ -435,6 +435,7 @@ export const MOVES = {
   },
   wallSlide: {
     who: "sky",
+    socks: "intersex",
     cam: [4, 9],
     says: ["Forearms on the wall", "Slide up"],
     arrow: "R",
@@ -571,9 +572,17 @@ export const MOVES = {
       },
     ],
   },
-  splitSquat: { who: "deep", cam: [28, 9], says: ["Long step", "Lower straight down"], arrow: "hips", poses: SPLIT },
+  splitSquat: {
+    who: "deep",
+    socks: "bear",
+    cam: [28, 9],
+    says: ["Long step", "Lower straight down"],
+    arrow: "hips",
+    poses: SPLIT,
+  },
   lateralLunge: {
     who: "umber",
+    socks: "genderqueer",
     cam: [74, 10],
     says: ["Stand tall", "Sit back to one side"],
     arrow: "hips",
@@ -588,6 +597,7 @@ export const MOVES = {
   },
   bridge: {
     who: "axolotl",
+    socks: "agender",
     cam: [24, 14],
     says: ["Knees bent, feet flat", "Lift your hips"],
     arrow: "hips",
@@ -595,6 +605,7 @@ export const MOVES = {
   },
   hamWalkout: {
     who: "sky",
+    socks: "intersex",
     cam: [20, 14],
     says: ["Hips up, feet close", "Walk your heels out"],
     arrow: "R-foot",
@@ -761,6 +772,7 @@ export const MOVES = {
   },
   deadBug: {
     who: "otter",
+    socks: "gay",
     cam: [22, 15],
     says: ["Arms and knees up", "Opposite arm and leg out"],
     cue: [0, 1, 0, 1],
@@ -781,6 +793,7 @@ export const MOVES = {
   },
   sidePlank: {
     who: "sky",
+    socks: "intersex",
     cam: [10, 11],
     says: ["Elbow under shoulder", "Lift into a straight line"],
     arrow: "hips",
@@ -1076,6 +1089,7 @@ export const MOVES = {
   },
   tuck: {
     who: "shark",
+    socks: "aro",
     cam: [34, 9],
     says: ["Knees bent, fists forward", "Sink into a tuck"],
     arrow: "hips",
@@ -1147,6 +1161,7 @@ export const MOVES = {
   },
   run: {
     who: "umber",
+    socks: "genderqueer",
     cam: [30, 9],
     says: ["Quick knee", "Switch"],
     still: [0, 2],
@@ -1155,6 +1170,7 @@ export const MOVES = {
   },
   jacks: {
     who: "axolotl",
+    socks: "agender",
     cam: [72, 8],
     says: ["Feet together", "Jump wide, arms up"],
     still: [0, 2],
@@ -1192,6 +1208,7 @@ export const MOVES = {
   },
   sideHops: {
     who: "sky",
+    socks: "intersex",
     cam: [72, 12],
     says: ["Land soft", "Hop across"],
     still: [0, 2],
@@ -1201,6 +1218,7 @@ export const MOVES = {
   },
   ballFingers: {
     who: "otter",
+    socks: "gay",
     cam: [36, 9],
     says: ["Palm down, let go, catch", "Roll under and lift"],
     still: [0, 6],
@@ -1508,6 +1526,7 @@ export const MOVES = {
   },
   "rotation-dumbbells": {
     who: "deep",
+    socks: "bear",
     cam: [14, 16],
     says: ["Lie on your side, weight at your belly", "Lift it toward the ceiling"],
     arrow: "R",
@@ -1596,6 +1615,7 @@ export const MOVES = {
   },
   doorway: {
     who: "sky",
+    socks: "genderqueer",
     cam: [58, 9],
     says: ["Forearm on the frame", "Step through"],
     arrow: "L-foot",
@@ -1639,6 +1659,7 @@ export const MOVES = {
   },
   backReach: {
     who: "deep",
+    socks: "bear",
     cam: [-58, 9],
     near: 40,
     says: ["Reach one arm up", "Bend it down your back"],
@@ -1656,6 +1677,7 @@ export const MOVES = {
   },
   sideReach: {
     who: "otter",
+    socks: "gay",
     cam: [82, 7],
     says: ["One hand on your hip", "Reach up and over"],
     still: [0, 1],
@@ -1719,6 +1741,7 @@ export const MOVES = {
   },
   standQuad: {
     who: "sky",
+    socks: "genderqueer",
     cam: [4, 8],
     says: ["One hand on the wall", "Hold your foot behind you"],
     arrow: "R-foot",
@@ -2119,6 +2142,7 @@ export const MOVES = {
   // ---- Mobility: moving the whole time ----
   armCircles: {
     who: "shark",
+    socks: "aro",
     cam: [34, 8],
     says: ["Reach forward and up", "Circle back and down"],
     still: [1, 3],
@@ -2267,6 +2291,7 @@ export const MOVES = {
   },
   ankleRock: {
     who: "axolotl",
+    socks: "agender",
     cam: [4, 9],
     says: ["Toes a few inches from the wall", "Knee to the wall, heel down"],
     arrow: "R-knee",
@@ -2316,6 +2341,7 @@ export const MOVES = {
   },
   passOver: {
     who: "deep",
+    progress: true,
     cam: [54, 8],
     says: ["Hold a towel, hands wide", "Lift it over your head", "Down behind you"],
     still: [0, 1, 2],
@@ -2525,6 +2551,7 @@ export const MOVES = {
   },
   puppy: {
     who: "deep",
+    socks: "bear",
     cam: [24, 13],
     says: ["Hands and knees", "Walk your hands out, chest down"],
     arrow: "chest",
@@ -2664,6 +2691,7 @@ export const MOVES = {
   },
   "hinge-dumbbells": {
     who: "shark",
+    socks: "aro",
     cam: [24, 9],
     says: ["Balance on one leg", "Hips back, back flat"],
     arrow: "R-foot",

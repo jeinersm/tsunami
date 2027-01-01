@@ -27,11 +27,26 @@ const { sin, cos, min, max, abs, sqrt, atan2, hypot, exp, PI } = Math, RAD = PI 
 /** @typedef {import("./exercise-mesh.js").Ring} Ring */
 
 // Socks and trims in the colors of pride flags.
-const RAINBOW = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
+export const RAINBOW = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
+// What comes before the rainbow in the Progress Pride flag, from the left.
+export const PROGRESS = ["#ffffff", "#ffafc8", "#74d7ee", "#613915", "#2a2a2e"];
 const TRANS = ["#5bcefa", "#f5a9b8", "#ffffff", "#f5a9b8", "#5bcefa"];
 const LESBIAN = ["#d8512a", "#f3a164", "#ffffff", "#d568a5", "#a3266b"];
 const BI = ["#d6217a", "#d6217a", "#9b5aa5", "#2a53b0", "#2a53b0"];
 const NONBINARY = ["#fbe64d", "#ffffff", "#9b5fd0", "#3a3a3a"];
+const GAY = ["#078d70", "#98e8c1", "#ffffff", "#7bade2", "#3d1a78"];
+const ACE = ["#2a2a2e", "#a4a4a4", "#ffffff", "#810081"];
+const GENDERFLUID = ["#fe76a2", "#ffffff", "#bf12d7", "#2a2a2e", "#303cbe"];
+/** Pairs for some exercises: everyone here owns more than one. @type {Record<string, string[]>} */
+export const SOCKS = {
+  gay: GAY,
+  genderqueer: ["#b57edc", "#ffffff", "#4a8123"],
+  bear: ["#623804", "#d56300", "#fedd63", "#fee6b8", "#ffffff", "#777777", "#2a2a2e"],
+  aro: ["#3ba740", "#a8d47a", "#ffffff", "#ababab", "#2a2a2e"],
+  agender: ["#2a2a2e", "#bababa", "#ffffff", "#baf484", "#ffffff", "#bababa", "#2a2a2e"],
+  // A ring on yellow, so a band goes around the sock.
+  intersex: ["#ffd800", "#ffd800", "#7902aa", "#ffd800", "#ffd800"],
+};
 const PAN = ["#ff3f93", "#ffd83d", "#33b4f5"];
 const WHITE = ["#ffffff"];
 const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4", LILAC = "#7d67c4", SUN = "#f6c945";
@@ -51,7 +66,6 @@ export const CAST = {
     hair: "tail",
     color: "#d6457f",
     top: "crop",
-    legs: "shorts",
     shirt: ORANGE,
     pants: NAVY,
     trim: ORANGE,
@@ -65,7 +79,6 @@ export const CAST = {
     pale: "#f6fbf8",
     spot: "#4f8f79",
     top: "none",
-    legs: "shorts",
     shirt: ORANGE,
     pants: ORANGE,
     trim: CREAM,
@@ -80,11 +93,10 @@ export const CAST = {
     hair: "curls",
     color: "#2a1c1c",
     top: "tank",
-    legs: "shorts",
     shirt: SUN,
     pants: TEAL,
     trim: CREAM,
-    socks: WHITE,
+    socks: ACE,
     hips: 1.08,
     bust: 1.4,
     limb: 1.06,
@@ -95,7 +107,6 @@ export const CAST = {
     skin: "#a8714a",
     pale: "#f3dfc2",
     top: "none",
-    legs: "shorts",
     shirt: TEAL,
     pants: TEAL,
     trim: CREAM,
@@ -109,7 +120,6 @@ export const CAST = {
     hair: "short",
     color: "#c9572b",
     top: "none",
-    legs: "shorts",
     shirt: NAVY,
     pants: LILAC,
     trim: SUN,
@@ -124,7 +134,6 @@ export const CAST = {
     pale: "#f4f8fc",
     spot: "#5b769c",
     top: "none",
-    legs: "shorts",
     shirt: NAVY,
     pants: NAVY,
     trim: SUN,
@@ -138,7 +147,6 @@ export const CAST = {
     hair: "bun",
     color: "#4a2c1d",
     top: "tee",
-    legs: "shorts",
     shirt: TEAL,
     pants: NAVY,
     trim: CREAM,
@@ -156,7 +164,6 @@ export const CAST = {
     pale: "#ffd9cd",
     spot: "#e2587c",
     top: "none",
-    legs: "shorts",
     shirt: LILAC,
     pants: LILAC,
     trim: SUN,
@@ -171,11 +178,10 @@ export const CAST = {
     hair: "buzz",
     color: "#2b1a17",
     top: "tank",
-    legs: "shorts",
     shirt: ORANGE,
     pants: TEAL,
     trim: CREAM,
-    socks: WHITE,
+    socks: GAY,
     wide: 1.12,
     deep: 1.1,
     limb: 1.14,
@@ -187,7 +193,6 @@ export const CAST = {
     skin: "#a596d8",
     pale: "#e6dffa",
     top: "none",
-    legs: "shorts",
     shirt: SUN,
     pants: SUN,
     trim: NAVY,
@@ -202,11 +207,10 @@ export const CAST = {
     hair: "bob",
     color: "#3c3f87",
     top: "tank",
-    legs: "shorts",
     shirt: CREAM,
     pants: ORANGE,
     trim: TEAL,
-    socks: RAINBOW,
+    socks: GENDERFLUID,
     wide: 0.96,
   },
 };
@@ -303,8 +307,9 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     });
     m.tube(rings, { ref, sides: 28, round: [1, 0.05] });
   };
-  /** A sock or a wristband. @param {number} from @param {number} to @param {number} puff @param {string[]} colors */
-  const wrap = (from, to, puff, colors) => {
+  /** A sock or a wristband. @param {number} from @param {number} to @param {number} puff @param {string[]} colors
+   * @param {number} [under] how much of it a shoe covers, so the last color shows too */
+  const wrap = (from, to, puff, colors, under = 0) => {
     /** @type {Ring[]} */ const rings = [], many = colors.length, fine = max(1, Math.round(5 / many));
     rings.push({ at: at(from - 0.012), a: thick(from) - 0.4, color: colors[0] }, {
       at: at(from),
@@ -313,7 +318,7 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     });
     for (let c = 0; c < many; c++) {
       for (let i = 0; i < fine; i++) {
-        const q = from + 0.02 + (to - from - 0.04) * (c + i / fine) / many;
+        const q = from + 0.02 + (to - under - from - 0.04) * (c + i / fine) / many;
         rings.push({ at: at(q), a: thick(q) + puff, color: colors[c] });
       }
     }
@@ -332,7 +337,7 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
       shoe(m, l, who.skin, 1.02 * g, true);
     } else {
       cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
-      wrap(1.5, 1.97, 0.4, who.socks);
+      wrap(1.48, 1.97, 0.4, who.socks, 0.05);
       shoe(m, l, color, 1.1 * g);
     }
   } else {
@@ -822,8 +827,8 @@ function headOf(m, cam, b, who, color, life) {
           const on = smooth(-0.02, 0.09, jaw) * smooth(-0.3, -0.05, v[0]) * smooth(0.95, 1.2, v[0] > 0 ? mouth : 2);
           return above(plus(c, times(out(o, v), R * (0.93 + 0.13 * on))), 0.3);
         },
-        36,
-        48,
+        56,
+        112,
         hair,
       );
     }

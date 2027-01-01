@@ -25,7 +25,18 @@ import {
   trunk,
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
-import { BALL, CAST, fist, grasp, headAt, heldFrame, palmOf, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import {
+  BALL,
+  CAST,
+  fist,
+  grasp,
+  headAt,
+  heldFrame,
+  palmOf,
+  player,
+  SOCKS,
+  tidy,
+} from "./exercise-players.js?v=__BUILD__";
 import { bandsOf, drawBands, handleOf, TOWEL, wallOf } from "./exercise-bands.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
 
@@ -57,7 +68,10 @@ const BELL = "#4a3f6b",
   FRAME = "#b9cfc5",
   SHADE = "#bcd2c8";
 /** Each exercise always has the same player. */
-const playerOf = (/** @type {string} */ id) => CAST[ART[id].who];
+const playerOf = (/** @type {string} */ id) => {
+  const { who, socks } = ART[id];
+  return socks ? { ...CAST[who], socks: SOCKS[socks] } : CAST[who];
+};
 const colorOf = (/** @type {string} */ id) => COLORS[EXERCISES[id.split("-")[0]].group];
 
 // ---- From poses to a moment ----------------------------------------------------------------------------------------

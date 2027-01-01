@@ -21,6 +21,11 @@
 .ex-says li{counter-increment:says;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-pill)}
 .ex-says li:not(:only-child)::before{content:counter(says) ". "}
 .ex-says .on{background:var(--text);color:var(--card)}
+/* Where a piece of advice comes from, on its own line under it */
+.home-from{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-4);margin-block:calc(-1*var(--sp-4))}
+.home-from small{display:inline-flex;align-items:center;min-height:44px}
+.home-from .link:hover{background:none;text-decoration-thickness:2px}
+.home-from .link{padding:0;font-weight:400;color:inherit}
 .home-how{display:grid;gap:var(--sp-4);margin-bottom:var(--sp-4)}
 .ex-art{position:relative;width:100%;aspect-ratio:5/4;overflow:hidden;background:var(--water);border-radius:var(--r-1)}
 .ex-art>*{position:absolute;inset:0;width:100%;height:100%}
