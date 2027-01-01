@@ -14,10 +14,10 @@ export { styled };
 
 const panel = (...kids) => h("section", { class: "panel" }, ...kids);
 
-/** more is the series in Train at home for that part, from is where the
+/** more is the series in Train at home for that part, source is where the
  * advice comes from, and nowFrom is where the emergency advice comes from.
  * @type {Record<string, { name: string, says: string, why: string, before: string, after: string,
- *   art?: string, more?: string[], see: string, now?: string, from: () => HTMLElement | HTMLElement[],
+ *   art?: string, more?: string[], see: string, now?: string, source: () => HTMLElement | HTMLElement[],
  *   nowFrom?: () => HTMLElement | HTMLElement[] }>} */
 const PARTS = {
   shoulders: {
@@ -27,7 +27,7 @@ const PARTS = {
     before: "Do arm circles and easy passes before anyone shoots hard.",
     after: "Do two gentle stretches while you're still warm. Skip the last hard shots when your shoulder is tired.",
     art: "rotation",
-    from: () => study("injuries", "on water polo"),
+    source: () => study("injuries", "on water polo"),
     nowFrom: () => study("nhsShoulder", "on a dislocated shoulder"),
     more: ["season", "cold"],
     see:
@@ -46,7 +46,7 @@ const PARTS = {
     after:
       "If you hit your head and feel off, get out and tell whoever is leading practice. Stay out of the water for " +
       "the rest of the day, and see a doctor before you play again. Britain's health service, the NHS, says no contact sports for at least three weeks.",
-    from: () => [
+    source: () => [
       study("injuries", "on water polo"),
       study("concussion", "on concussion"),
       study("nhsHead", "on head injuries"),
@@ -65,7 +65,7 @@ const PARTS = {
     after:
       "Tilt your head each way and tug gently on your earlobe to let the water out, then dry your ears with a towel. Don't put " +
       "cotton swabs in them.",
-    from: () => study("ears", "on swimmer's ear"),
+    source: () => study("ears", "on swimmer's ear"),
     see:
       "Pain when you tug on your ear, itching inside it, fluid coming out, or a hit that leaves you with ringing or " +
       "muffled hearing.",
@@ -78,7 +78,7 @@ const PARTS = {
     after:
       "Wrap some ice in a towel and hold it on a jammed finger for 15 to 20 minutes. Taping it to the finger next to it can help.",
     art: "ballFingers",
-    from: () => study("aspetar", "on water polo injuries"),
+    source: () => study("aspetar", "on water polo injuries"),
     nowFrom: () => study("nhsFinger", "on broken fingers"),
     see:
       "A finger that's swollen and bruised, or that you can't bend or straighten. It's hard to tell a jam from a break without an " +
@@ -99,7 +99,7 @@ const PARTS = {
     after:
       "Stop throwing for the night when your elbow aches. If you've hurt it before, ask a physical therapist about tape.",
     art: "wrists",
-    from: () => study("aspetar", "on water polo injuries"),
+    source: () => study("aspetar", "on water polo injuries"),
     see:
       "Pain on the inside of your elbow when you throw, tingling in your ring finger and little finger, or an elbow you can't " +
       "bend or straighten all the way.",
@@ -114,7 +114,7 @@ const PARTS = {
     before: "Turn your upper body slowly each way a few times.",
     after: "Finish with an easy length on your back, looking at the ceiling. You've earned the ceiling.",
     art: "openBook",
-    from: () => study("injuries", "on water polo"),
+    source: () => study("injuries", "on water polo"),
     nowFrom: () => [study("neck", "on neck injuries in the pool"), study("nhsBack", "on back pain")],
     more: ["cannon"],
     see: "Pain that runs down your arm or leg, or any numbness or weakness, even with no hit.",
@@ -132,7 +132,7 @@ const PARTS = {
     before: "Do a minute of slow, wide eggbeater before you go hard.",
     after: "Kneel wide on a towel and rock back slowly for a minute.",
     art: "rockBack",
-    from: () => study("hips"),
+    source: () => study("hips"),
     more: ["hips"],
     see: "Groin pain that's still there after a week or two of taking it easy, or a bulge near your groin.",
   },
@@ -143,7 +143,7 @@ const PARTS = {
     before: "Build up your eggbeater a little each week, and stop a set early when your knees ache.",
     after: "Finish with easy flutter kick instead of more eggbeater.",
     art: "seatedEgg",
-    from: () => study("aspetar", "on water polo injuries"),
+    source: () => study("aspetar", "on water polo injuries"),
     more: ["spin"],
     see: "Swelling, a pop when it happened, or a knee that locks, gives way or won't take your weight.",
   },
@@ -207,7 +207,7 @@ function swimmer(first) {
         h("div", {}, h("b", { text: "Before you play" }), p(x.before)),
         h("div", {}, h("b", { text: "Afterward" }), p(x.after)),
       ),
-      x.from(),
+      x.source(),
       x.art ? drawing(x.art) : null,
       x.more ? [h("b", { text: "In Train at home" }), series(x.more)] : null,
       x.now ? h("div", { class: "msg err" }, h("b", { text: "Get help right away" }), x.now) : null,
