@@ -388,7 +388,6 @@ const imports = {
     "field-sources.js",
     "guide-parts.js",
     "live-challenges.js",
-    "live-defenses.js",
     "live-engine.js",
     "live-pool.js",
     "pool-svg.js",
