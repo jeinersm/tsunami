@@ -1,0 +1,116 @@
+// The center forward and center defender guides (center-guide.js), Two seconds (two-seconds.js), and your position at the
+// top of Training (my-position.js).
+async function testFieldGuides({ browser, base, page, done, ok }) {
+  const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
+  const go = async (t, hash) => {
+    await t.p.evaluate((h) => location.hash = h, hash);
+    await guide(t, hash.includes("/") ? hash : hash + "/");
+  };
+
+  // Signed out: pick a position in Training, and it's at the top from then on.
+  let t = await page(browser, base, {}, "#training");
+  const mine = t.p.locator("#my-position"), ask = t.p.locator("#ask-position");
+  await ask.getByRole("button", { name: "Goalie" }).waitFor();
+  ok(
+    await t.p.getByRole("link", { name: "Open the new player guide" }).isVisible() && await mine.isHidden() &&
+      await ask.getByRole("heading", { name: "If you've played before" }).isVisible(),
+    "Training: someone new still gets the new player guide first, and can pick a position below it",
+  );
+  await ask.getByRole("button", { name: "Center defender" }).click();
+  ok(
+    await mine.getByRole("link", { name: /Center defender guide/ }).isVisible() && await ask.isHidden() &&
+      await t.p.evaluate(() => document.activeElement.textContent === "Change your position"),
+    "Training: once you pick a position, its guide opens the page",
+  );
+  await t.p.reload();
+  await mine.getByRole("button", { name: "Change your position" }).click();
+  await mine.getByRole("button", { name: "Goalie" }).click();
+  ok(
+    await mine.getByRole("link", { name: /Goalie guide/ }).isVisible() &&
+      !await mine.getByRole("link", { name: /Center defender/ }).count(),
+    "Training: the position is kept on this device, and you can change it",
+  );
+  await mine.getByRole("button", { name: "Change your position" }).click();
+  await mine.getByRole("button", { name: "Don't show a position" }).click();
+  ok(await mine.isHidden() && await ask.isVisible(), "Training: you can take your position off again");
+
+  // Every chapter of both guides, with Next.
+  for (const [name, count] of [["center-forward", 10], ["center-defender", 10]]) {
+    await go(t, name);
+    const chapters = await t.p.locator("#guide .play-link").evaluateAll(
+      (links, own) => links.map((a) => a.hash).filter((x) => x.startsWith("#" + own + "/")),
+      name,
+    );
+    const seen = new Set();
+    let sourced = 0;
+    await t.p.locator("#guide .play-link").first().click();
+    for (const hash of chapters) {
+      await guide(t, hash.slice(1));
+      seen.add(await t.p.locator("#guide .page-title").innerText());
+      if (await t.p.locator("#guide", { hasText: "Where this comes from" }).count()) sourced++;
+      const next = t.p.locator(".guide-step", { hasText: "Next" });
+      if (await next.count()) await next.click();
+    }
+    ok(chapters.length === count && seen.size === count, name + " guide: Next goes through every chapter");
+    ok(sourced >= count - 2, name + " guide: the chapters say where they come from");
+  }
+
+  // Which shot is open, for each hand.
+  await go(t, "center-forward/shots");
+  const shot = () => t.p.locator("#guide [role=status] .guide-big").first().innerText();
+  await t.p.getByRole("button", { name: "Left shoulder" }).click();
+  const right = await shot();
+  await t.p.getByRole("button", { name: "I throw left" }).click();
+  await t.p.getByRole("button", { name: "Right shoulder" }).click();
+  ok(right === await shot(), "center forward guide: for someone who throws left, the shoulders swap");
+  await done(t);
+
+  // Two seconds: ten plays, the time running out, and the best score kept.
+  t = await page(browser, base, {}, "#two-seconds", "", (p) => p.clock.install());
+  await guide(t, "two-seconds/");
+  const game = t.p.locator(".two-seconds"), says = game.locator(".two-says");
+  await game.getByRole("button", { name: "Game speed" }).click();
+  await game.getByRole("button", { name: "Start" }).click();
+  await game.getByRole("button", { name: "Go", exact: true }).click();
+  await t.p.clock.runFor(1000);
+  await game.locator(".guide-answers button").first().waitFor();
+  for (let i = 0; i < 4; i++) await t.p.clock.fastForward(1000);
+  ok(
+    /^(Too late|Time|Too slow)/.test(await says.innerText()) && await game.locator(".guide-right").count() === 1,
+    "Two seconds: when the time runs out, it shows the right answer",
+  );
+  await t.p.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished))); // the players stop swimming
+  await done(t);
+
+  t = await page(browser, base, {}, "#two-seconds/defender");
+  await guide(t, "two-seconds/defender");
+  const lengths = await t.p.evaluate(async () => {
+    const { round } = await import("./two-seconds.js?v=__BUILD__");
+    return ["all", "forward", "defender", "outside"].flatMap((who) =>
+      Array.from({ length: 50 }, () => new Set(round(who).map((x) => x.id)).size)
+    );
+  });
+  ok(lengths.every((n) => n === 10), "Two seconds: every round has ten different plays");
+  const slow = t.p.locator(".two-seconds");
+  await slow.getByRole("button", { name: "No clock" }).click();
+  await slow.getByRole("button", { name: "Start" }).click();
+  let explained = 0, right10 = 0;
+  for (let i = 0; i < 10; i++) {
+    await slow.getByRole("button", { name: "Go", exact: true }).click();
+    await slow.locator(".guide-answers button").first().click();
+    if ((await slow.locator(".two-says p").innerText()).length > 20) explained++;
+    if (await slow.locator(".guide-wrong").count() === 0) right10++;
+    await slow.locator("button", { hasText: /Next play|See how you did/ }).click();
+  }
+  ok(
+    explained === 10 && (await slow.locator("small").innerText()).toLowerCase() === right10 + " of 10",
+    "Two seconds: ten plays, each says why, and the end says how many were right",
+  );
+  await slow.getByRole("button", { name: "Change the speed" }).click();
+  ok(
+    (await slow.innerText()).includes(`Your best is ${right10} of 10.`),
+    "Two seconds: your best score is kept on this device",
+  );
+  await done(t);
+}
+module.exports = { testFieldGuides };

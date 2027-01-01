@@ -86,6 +86,37 @@ export function pages() {
       "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack",
     ),
     page(
+      "Two seconds",
+      "A play stops, and you decide before time's up",
+      "#two-seconds",
+      "game decision quiz advanced experienced reading the defense drop press m zone counterattack",
+    ),
+    page(
+      "Center forward guide",
+      "Hold the spot, pick the shot, earn the kickout",
+      "#center-forward",
+      "hole set two meter 2 meter offense advanced experienced position",
+    ),
+    ...[
+      ["spot", "Win the spot", "hold position seal legs eggbeater 2 meter line"],
+      ["shots", "Three shots", "sweep backhand layout shooting shoulder lefty left-handed"],
+      ["turn", "Turn", "quarter turn spin penalty"],
+      ["kickouts", "Earn the kickout", "exclusion ejection draw foul simulation faking"],
+      ["fronted", "When they're in front of you", "fronting counter rotation drop double team"],
+    ].map(([id, title, more]) => page(title, "Center forward guide", "#center-forward/" + id, more)),
+    page(
+      "Center defender guide",
+      "Front, play behind, and stay in the game",
+      "#center-defender",
+      "hole d two meter 2 meter defense guard advanced experienced position",
+    ),
+    ...[
+      ["front", "Get in front", "fronting press ball side"],
+      ["behind", "Play behind", "zone drop"],
+      ["which-side", "Which side to give away", "shoulder backhand sweep post"],
+      ["kickouts", "Spend your kickouts well", "exclusion ejection fouls penalty"],
+    ].map(([id, title, more]) => page(title, "Center defender guide", "#center-defender/" + id, more)),
+    page(
       "Body care",
       "What to do for each part, and when to see a doctor",
       "#body-care",
