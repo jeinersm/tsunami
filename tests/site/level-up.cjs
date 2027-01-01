@@ -3,8 +3,95 @@
 async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
   const open = (t, id) => t.p.locator(`#guide[data-open="level-up/${id}"]`).waitFor();
 
+  // Play it live: being shown how, a shot at a corner, and what it says afterward.
+  let t = await page(browser, base, {}, "#level-up/play-it-live");
+  await open(t, "play-it-live");
+  const live = t.p.locator("#live"), press = (name) => live.getByRole("button", { name, exact: true }).click();
+  await press("Show me how");
+  await press("Next");
+  await press("Swim there for me");
+  await press("Shoot right");
+  await press("Next");
+  await press("Pass to 6");
+  await press("First challenge");
+  ok(
+    await live.getByRole("heading", { name: "Get open" }).isVisible(),
+    "play it live: being shown how goes step by step to the first challenge",
+  );
+  await press("All challenges");
+  await live.getByRole("button", { name: /Lob from the wing/ }).click();
+  await press("Start");
+  ok(
+    await live.getByRole("button", { name: "Let it go" }).count() === 1 &&
+      await live.getByRole("button", { name: /^To \d$/ }).count() === 5,
+    "play it live: you can pass to five teammates, lob, and let the ball go",
+  );
+  const water = live.locator(".live-pool"), size = await water.boundingBox();
+  await water.click({ position: { x: size.width * 0.6, y: size.height * 0.08 } });
+  await live.getByRole("button", { name: "Try again" }).waitFor();
+  ok(
+    await live.getByRole("heading", { level: 3 }).evaluate((e) => e === document.activeElement) &&
+      await live.locator("li", { hasText: "A shot from there, at that corner" }).count() === 1,
+    "play it live: a tap on one side of the goal shoots there, and afterward it says how good the shot was",
+  );
+  await live.getByText("Watch the whole play").click();
+  await live.getByRole("slider", { name: "Replay" }).fill("0");
+  await press("All challenges");
+  await live.getByText("Change the setup").click();
+  await press("Defense");
+  await press("X2");
+  await press("Play a whole play");
+  ok(
+    await live.locator(".live-acts button").count() === 1 &&
+      await live.getByRole("button", { name: /^Foul/ }).isVisible(),
+    "play it live: on defense, you swim and foul",
+  );
+  // The game without the screen: nobody wins by doing nothing, and the calls follow the rules.
+  const calls = await t.p.evaluate(async () => {
+    const [{ newGame }, { CHALLENGES }, { DEFENSES }] = await Promise.all([
+      import("./live-engine.js?v=__BUILD__"),
+      import("./live-challenges.js?v=__BUILD__"),
+      import("./live-defenses.js?v=__BUILD__"),
+    ]);
+    const idle = [];
+    for (const c of CHALLENGES.filter((x) => !x.free)) {
+      let won = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const { defense, you, by, clock, feed, slip, mover } = c, m = {};
+        const g = newGame({ defense, you, by, clock, feed, slip, mover, easy: true, seed: seed * 977 });
+        let at = 0, over = "";
+        while (!over) {
+          if (g.ball.by) c.look?.(g, m);
+          g.step();
+          while (at < g.events.length && !over) over = /^(done|lost)$/.exec(c.check(g, g.events[at++], m) || "")?.[0];
+          over ||= /^(done|lost)$/.exec(c.check(g, null, m) || "")?.[0] || (g.over ? "over" : "");
+        }
+        if (over === "done") won++;
+      }
+      if (won > 3) idle.push(c.id + " " + won);
+    }
+    const fouls = (ball, behind) => {
+      const g = newGame({ defense: "press", you: "X2", by: ball, seed: 5 });
+      g.P.X2.at = [g.P["2"].at[0] + 5, g.P["2"].at[1] + (behind ? 40 : -40)];
+      g.foul();
+      return g.over?.kind || g.events.at(-1)?.kind;
+    };
+    return {
+      idle,
+      calls: [fouls("2", false), fouls("2", true), fouls("3", false)].join(),
+      defenses: Object.values(DEFENSES).every((d) => d.at.Set && Object.keys(d.at).length > 4),
+    };
+  });
+  ok(!calls.idle.length, "play it live: you can't finish a challenge by doing nothing " + calls.idle.join(", "));
+  ok(
+    calls.calls === "foul,penalty,out" && calls.defenses,
+    "play it live: fouling the ball is a free throw, from behind a penalty, and without the ball a kickout " +
+      calls.calls,
+  );
+  await done(t);
+
   // Beat the goalie: the right answer for what the goalie shows, ten times.
-  let t = await page(browser, base, {}, "#level-up/beat-the-goalie");
+  t = await page(browser, base, {}, "#level-up/beat-the-goalie");
   await open(t, "beat-the-goalie");
   const game = t.p.locator(".beat-goalie"), button = (name) => game.getByRole("button", { name, exact: true });
   await button("No clock").click();
@@ -151,8 +238,8 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
   }
   ok(
     await numbers.getByText("5 of 5").isVisible() && await t.p.locator("#all-numbers section").count() === 5 &&
-      await t.p.locator("#sources a[href]").count() === 2,
-    "what the numbers say: you guess first, and both studies are linked",
+      await t.p.locator("#sources a[href]").count() === 3,
+    "what the numbers say: you guess first, and all three studies are linked",
   );
 
   // Signed out, the two that take a teammate ask you to sign in.

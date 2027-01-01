@@ -9,7 +9,8 @@ const UMBRELLA = { 1: "5", 5: "1", 2: "4", 4: "2" };
 const THREE_THREE = { 1: "6", 6: "1", 2: "5", 5: "2" };
 const FIVE_BACK = { X1: "X3", X3: "X1", X4: "X5", X5: "X4" };
 const SIX_BACK = { X1: "X5", X5: "X1", X2: "X4", X4: "X2" };
-const MIRROR_MAP = {
+/** @type {Record<string, Record<string, string>>} */
+export const MIRROR_MAP = {
   "6v5": { ...FOUR_TWO, ...FIVE_BACK },
   "6v6": { ...UMBRELLA, ...SIX_BACK },
   transition: { ...UMBRELLA, ...SIX_BACK },
@@ -77,7 +78,8 @@ function swapCaps(text, map) {
   });
 }
 
-const swapWords = (text, map) => swapCaps(swapSides(text), map);
+/** @param {string} text @param {Record<string, string>} map */
+export const swapWords = (text, map) => swapCaps(swapSides(text), map);
 
 /* ---------- plays ---------- */
 function mirrorWith(step, map) {

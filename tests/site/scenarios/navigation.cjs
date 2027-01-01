@@ -21,6 +21,7 @@ const PAGES = [
   ["center-defender", "Training", "Training", "Center defender guide"],
   ["two-seconds", "Training", "Training", "Two seconds"],
   ["level-up", "Training", "Training", "Level up"],
+  ["level-up/play-it-live", "Training", "Level up", "Play it live"],
   ["level-up/beat-the-goalie", "Training", "Level up", "Beat the goalie"],
   ["level-up/watch", "Training", "Level up", "Watch one thing for me"],
   ["shooting", "Training", "Training", "Shooting guide"],

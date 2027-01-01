@@ -6,7 +6,9 @@ import { FIELD, SAYS } from "./field-sources.js?v=__BUILD__";
 import { choose, confetti, p, styled } from "./guide-parts.js?v=__BUILD__";
 import { still } from "./guide-people.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { MIRROR_MAP, swapWords } from "./play-mirror.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";
+import { hand, keepHand } from "./throwing-hand.js?v=__BUILD__";
 import { PLAYS, SPOTS } from "./two-seconds-plays.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
@@ -52,10 +54,44 @@ function keepBest(key, got) {
 const mixed = (list) =>
   list.map((x) => /** @type {[number, T]} */ ([Math.random(), x])).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
-/** Ten plays, easy ones first. @param {string} who */
-export function round(who) {
+/** Who trades places in a 6-on-5 here. @type {Record<string, string>} */
+const POSTS = { 1: "6", 6: "1", 2: "3", 3: "2", 4: "5", 5: "4", X1: "X4", X4: "X1", X2: "X3", X3: "X2" };
+/** The same play from the other side of the pool, for someone who throws left. @param {Play} x @returns {Play} */
+export function mirrored(x) {
+  const map = x.on === "6v5" ? POSTS : MIRROR_MAP[x.on || "6v6"], cap = (/** @type {string} */ s) => map[s] || s;
+  const flip = (
+    /** @type {import("./two-seconds-plays.js").Point} */ [a, b],
+  ) => /** @type {import("./two-seconds-plays.js").Point} */ ([720 - a, b]);
+  const all = (/** @type {Play["at"]} */ at) =>
+    at && Object.fromEntries(Object.entries(at).map(([s, xy]) => [cap(s), flip(xy)]));
+  const has = (/** @type {Play["ball"]} */ b) => typeof b === "string" ? cap(b) : flip(b);
+  const words = (/** @type {string} */ text) => swapWords(text, map);
+  return {
+    ...x,
+    you: cap(x.you),
+    tell: words(x.tell),
+    why: words(x.why),
+    was: all(x.was),
+    at: all(x.at),
+    ball: has(x.ball),
+    from: x.from && has(x.from),
+    gone: x.gone?.map(cap),
+    options: x.options.map(([text, to]) => to ? [words(text), flip(to)] : [words(text)]),
+  };
+}
+/** The answers in a new order, so the letter gives nothing away. @param {Play} x @returns {Play} */
+export function shuffled(x) {
+  const order = mixed([0, 1, 2]);
+  return { ...x, options: order.map((i) => x.options[i]), right: order.indexOf(x.right) };
+}
+
+/** Ten plays, easy ones first. @param {string} who @param {string[]} [first] the spots to pick before the others */
+export function round(who, first = []) {
   const mine = PLAYS.filter((x) => who === "all" || x.who === who);
-  const [easy, medium, hard] = [1, 2, 3].map((n) => mixed(mine.filter((x) => x.level === n)));
+  const own = (/** @type {Play} */ x) => Number(first.includes(x.you));
+  const [easy, medium, hard] = [1, 2, 3].map((n) =>
+    mixed(mine.filter((x) => x.level === n)).sort((a, b) => own(b) - own(a))
+  );
   // Three easy and three hard with the rest from the middle, and more of either when the middle runs out.
   const most = [...easy.splice(0, 3), ...hard.splice(0, 3), ...medium.splice(0, ROUND - 6)];
   return [...most, ...medium, ...easy, ...hard].slice(0, ROUND).sort((a, b) => a.level - b.level);
@@ -89,15 +125,15 @@ export function spotsOf(x) {
 const ballAt = (ball, at) => typeof ball === "string" ? [at[ball][0] + 22, at[ball][1] - 24] : ball;
 
 /** The game. who is set when a guide has its own round. week is the weekly challenge: its plays, at game speed and once, and
- * what to do with the score. @param {{ who?: string, week?: { plays: Play[], done: (right: number) => void } }} [how] */
-export function twoSeconds({ who, week } = {}) {
+ * what to do with the score. first is the spots whose plays come first. @param {{ who?: string, first?: string[], week?: { plays: Play[], done: (right: number) => void } }} [how] */
+export function twoSeconds({ who, first, week } = {}) {
   let group = who || "all", pace = week ? "game" : "slower", at = 0, right = 0, timer = 0;
   /** @type {Play[]} */ let plays = [];
   const root = h("section", { class: "panel two-seconds" });
   const key = () => group + ":" + pace;
 
   function start() {
-    plays = week ? week.plays : round(group);
+    plays = (week ? week.plays : round(group, first)).map((x) => shuffled(hand() === "left" ? mirrored(x) : x));
     at = right = 0;
     ask();
   }
@@ -133,6 +169,14 @@ export function twoSeconds({ who, week } = {}) {
           before(true);
         },
       ),
+      h("b", { text: "The hand you throw with" }),
+      choose("The hand you throw with", [["right", "Right"], ["left", "Left"]], hand(), (to) => {
+        keepHand(to);
+        before();
+        /** @type {HTMLElement} */ (root.querySelector(`[data-k="The hand you throw with${to}"]`)).focus({
+          preventScroll: true,
+        });
+      }),
       p(
         pace === "none"
           ? "Take as long as you like."
@@ -306,9 +350,10 @@ export function twoSeconds({ who, week } = {}) {
 /** Is this option somebody swimming, not the ball going somewhere? Only a player without the ball or a drive does that.
  * @param {Play} x @param {number} i */
 export const moves = (x, i) =>
-  /^(Swim|Drive|Turn|Go |Get |Move|Take|Stay|Step|Drop|Jump|Leave|Wait|Push|Follow|Rest|Two|Straight|Front|Stop)/.test(
-    x.options[i][0],
-  );
+  /^(Swim|Drive|Turn|Go |Get |Move|Take|Stay|Step|Drop|Jump|Leave|Wait|Push|Follow|Rest|Two|Straight|Front|Stop|Foul|Arm's)/
+    .test(
+      x.options[i][0],
+    );
 
 /** @param {{ open: string }} options */
 export const view = ({ open }) => {
@@ -322,7 +367,22 @@ export const view = ({ open }) => {
     p("The play stops, and you decide: pass, shoot or swim.", "guide-lead"),
     twoSeconds({ who }),
     whereFrom(
-      ["forward", "defender", "entry", "tactics", "shots", "book", "drives", "picks", "rules"].map((id) => FIELD[id]),
+      [
+        "forward",
+        "defender",
+        "entry",
+        "tactics",
+        "shots",
+        "book",
+        "drives",
+        "picks",
+        "press",
+        "tactical",
+        "blocks",
+        "lob",
+        "hips",
+        "rules",
+      ].map((id) => FIELD[id]),
       "The answers with no name under them are how Tsunami plays it. In a real game, more than one answer can be right.",
     ),
   );

@@ -71,7 +71,7 @@ const PLACES = [
     near: [462, 36],
     far: [258, 36],
     how: [
-      "Shoot across to the far corner. The near one is the hardest shot on the team from here.",
+      "Shoot across to the far corner. If you throw right, the near one is a hard shot from here.",
       "A skip to the far side is safer than going high.",
       "If you throw left, this is your side. Read the left flat instead.",
     ],
@@ -83,7 +83,7 @@ const PLACES = [
     near: [464, 36],
     far: [258, 36],
     how: [
-      "For someone who throws right, this is the lowest percentage shot there is. Teams will leave you open here on purpose.",
+      "If you throw right, your arm is on the outside here, so you have less of the goal to shoot at. Teams may leave you open on purpose.",
       "With time left, pass to somebody who has a better one.",
       "If it has to be you, take the far corner, or lob it over a goalie who's tight to the near post.",
     ],
@@ -121,7 +121,7 @@ function fromWhere() {
         [[ball, x.far], x.id],
       ]),
       h("div", { role: "status" }, list(x.how)),
-      says(x.id === "5" ? "tactics" : "goalie"),
+      says("goalie"),
     );
     if (focus) {
       /** @type {HTMLElement} */ (root.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
@@ -168,8 +168,25 @@ const QUICK = [
   "Then start wide. Close in, they'll knock you onto your back.",
   "Get your legs and shoulders ready before the ball comes, so the catch is the start of the shot.",
   "Look like you'll shoot every time. That's what opens the pass to the post.",
-  "Don't take the shot they want you to take. For someone who throws right, that's the one from 5.",
+  "Don't take the shot they want you to take. For someone who throws right, that's the one from the top right, where 5 is in our plays.",
   "With 5 or 10 seconds left in the kickout, stop hunting and work for one good one.",
+];
+const POWER = [
+  "Point your left foot at the goal, and have your right leg straight behind you.",
+  "Turn your left shoulder toward the goal, with the ball high and your elbow by your ear.",
+  "Keep your back straight up and down. Lying back is what sends the ball over the goal.",
+  "Kick your right foot inward to start. Your hips turn first, and the arm comes last.",
+  "Pull your left hand down through the water as your hips turn, and your stomach pulls your chest forward.",
+  "Finish with your weight on your left foot.",
+];
+const WEAK = [
+  ["The ball goes over the goal", "You're lying on your back, with your weight still on your right foot."],
+  ["It always goes low and left", "Your body is flat. Get your back straight up before you throw."],
+  [
+    "It's straight, but slow",
+    "You're square to the goal. Put your left foot and shoulder in front, so there's something to turn.",
+  ],
+  ["You fall to the left", "Your legs are snapping together. Turn the right foot in and down instead."],
 ];
 const AFTER = [
   "You were fouled, and the ball is outside 6 meters: you can shoot right away.",
@@ -203,7 +220,7 @@ const SHOTS = [
     why: "From outside 6 meters, a free throw can be a shot, straight away.",
   },
   {
-    q: "You have an extra player, throw right, and you're wide open at 5 with 12 seconds left.",
+    q: "You have an extra player and you throw right. You're wide open at the top right, with 12 seconds left.",
     answers: ["Shoot, since you're open", "Pass it around", "Lob it"],
     right: 1,
     why: "You're open because that's the shot they want. There's time for a better one.",
@@ -257,6 +274,27 @@ const SHOOTING = [
         says("goalie"),
       ),
       from(["goalie"], "How many fakes to use is Tsunami's advice."),
+    ],
+  },
+  {
+    id: "power",
+    title: "Throw harder",
+    line: "Legs, then hips, then your arm",
+    words: [POWER, WEAK],
+    draw: () => [
+      p("A hard shot starts at your feet. Your arm is the last part of it.", "guide-lead"),
+      panel(
+        h("ol", { class: "set-steps" }, POWER.map((text) => h("li", { text }))),
+        p("If you throw left, switch every left and right."),
+        says("power"),
+      ),
+      panel(big("What your shot is telling you"), pairs(WEAK), says("power")),
+      panel(
+        big("See if it's working"),
+        p("Borrow a radar gun and measure ten shots now, then again in six weeks."),
+        h("a", { class: "btn", href: "#level-up/test", text: "Open Test yourself" }),
+      ),
+      from(["power"]),
     ],
   },
   {
@@ -384,6 +422,25 @@ const PRESS = [
   ["The ball is further", "An arm's length off. You don't have to touch them, but know where they are."],
   ["They get it anyway", "Make them turn their back to the goal. Then it's hard to pass in."],
 ];
+const FOUL = [
+  [
+    "A pass is about to go in to center forward, and they're open",
+    "Foul the passer while they have the ball, then drop back into the line of the pass.",
+  ],
+  [
+    "You're beaten, and it's going to be a goal",
+    "Foul before they turn to the goal. After that, behind them, it's a penalty shot.",
+  ],
+  [
+    "On a counterattack, their free player is behind the ball",
+    "Foul and drop. The free throw holds the ball up while you get back.",
+  ],
+  [
+    "On a counterattack, their free player is ahead of the ball",
+    "Don't foul, because the free throw is a free pass. Stay on the ball and make the pass hard.",
+  ],
+  ["Nothing is happening", "Don't foul. Let them use up the shot clock."],
+];
 const STOP = [
   "Keep your hips up before they move. Two strokes late is how every goal like this starts.",
   "Start when they start, even if you're faster.",
@@ -440,6 +497,31 @@ const shared = (/** @type {Point[]} */ path, /** @type {string} */ spot, passer 
         says("press"),
       ),
       from(["press"]),
+    ],
+  },
+  {
+    id: "foul",
+    title: "When to foul",
+    line: "Foul to stop something, then drop back",
+    words: FOUL,
+    draw: () => [
+      p("Only foul to stop a goal, or a pass that leads to one.", "guide-lead"),
+      panel(
+        pairs(FOUL),
+        wrong("Fouling outside 6 meters. They can shoot straight from it."),
+        says("tactical"),
+        rule("15.3"),
+      ),
+      panel(
+        big("Only with the ball"),
+        p("Hold someone who doesn't have the ball and you're kicked out. Wait until it's in their hand."),
+      ),
+      panel(
+        big("Try it"),
+        p("In Play it live, one of the challenges is to foul and then drop back in time."),
+        h("a", { class: "btn", href: "#level-up/play-it-live", text: "Open Play it live" }),
+      ),
+      from(["tactical", "rules"], "Fouling before they turn to the goal is how Tsunami plays it."),
     ],
   },
   {
@@ -505,9 +587,11 @@ const POINT_BACK = [
   "As the clock runs down, take a stroke toward your own goal before the shot, not after it.",
   "When it turns over, get between the ball and your goal, and point at who each person should take.",
 ];
+/** The plays that come first in each guide. @type {Record<string, string[]>} */
+const OWN = { 1: ["1", "5", "X1", "X5"], 2: ["2", "4", "X2", "X4"], 3: ["3", "X3"] };
 /** @param {string} name @param {Chapter[]} own @param {Point[]} path @param {string} spot
  * @param {string} places which chapters of Shooting to read @returns {Chapter[]} */
-const position = (name, own, path, spot, places) => [
+const position = (name, own, path, spot, places, first = OWN[spot]) => [
   ...own,
   ...shared(path, spot),
   {
@@ -516,8 +600,11 @@ const position = (name, own, path, spot, places) => [
     line: "Ten plays against the clock",
     words: "Ten plays from Two seconds, from the wings, the flats and the point.",
     draw: () => [
-      p("Some of these are from other positions, because players move around in a game.", "guide-lead"),
-      twoSeconds({ who: "outside" }),
+      p(
+        "Your own position comes first. Some are from other positions, because players move around in a game.",
+        "guide-lead",
+      ),
+      twoSeconds({ who: "outside", first }),
       from(["drives", "picks", "tactics", "rules"]),
     ],
   },
