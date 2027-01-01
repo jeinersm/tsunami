@@ -236,7 +236,7 @@ export function authView() {
       creating
         ? h("p", {
           class: "sub",
-          text: "Use the email you use on TeamUp. If we approved you from our form, use the one you gave us there.",
+          text: "Use your TeamUp email, or the one you gave us in our form.",
         })
         : null,
       h("p", { class: "sub" }, "New to Tsunami? ", h("a", { href: "#im-new", text: "Start here" }), "."),

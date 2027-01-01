@@ -172,10 +172,15 @@ const visiting = () => [
   title("Visiting from another club"),
   panel(
     "Come play with us",
-    p("Players from other IGLA and water polo clubs are welcome at our indoor practices. A drop-in spot is $15."),
-    h("p", {}, "Email ", mail(), " with your club, proof of your membership there and the dates you're in town."),
-    p(
-      "You need an active USA Water Polo Athlete membership, or its free 14-day trial, before you get in the water. Sign up for the trial at least two days before your first practice.",
+    p("You're welcome at our indoor practices. A drop-in spot is $15."),
+    h(
+      "ol",
+      { class: "tips" },
+      h("li", {}, "Email ", mail(), " with your club, proof of your membership there and the dates you're in town."),
+      h("li", {
+        text:
+          "Before you get in the water, you need an active USA Water Polo Athlete membership or its free 14-day trial. Sign up for the trial at least two days before your first practice.",
+      }),
     ),
     h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring" }),
   ),

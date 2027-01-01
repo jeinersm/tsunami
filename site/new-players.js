@@ -21,7 +21,7 @@ function whatNext({ stage, practice, for: to }) {
   }
   if (practice?.state === "coming") {
     return "You're invited to " + practice.title + ", " + when + ". " +
-      (S.teamup?.url ? "Sign up for it in TeamUp." : "Book it below.") + " The invitation doesn't hold a spot.";
+      (S.teamup?.url ? "Sign up for it in TeamUp." : "Book it below.");
   }
   if (stage === "tried") return null;
   return (practice?.state === "canceled" ? "The practice on " + when + " was canceled. " : "") +
@@ -36,6 +36,9 @@ function approvedCard(entry) {
     { class: "panel", id: "new-player" },
     h("h2", { text: "Welcome to Tsunami" }),
     next ? h("p", { text: next }) : null,
+    entry.practice?.state === "coming" && !entry.practice.booked && entry.for !== "bootcamp"
+      ? h("p", { text: "The invitation doesn't hold a spot." })
+      : null,
     entry.host
       ? h("p", { text: entry.host + " is your host. They'll say hello and look out for you at practice." })
       : null,

@@ -77,7 +77,7 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
   );
   for (const hash of ["#tournaments", "#team", "#training", "#search", "#practice-p-open", "#coach"]) {
     await t.p.evaluate((x) => {
-      document.querySelector("#door-title")?.remove();
+      document.querySelector("#door-title").textContent = "Old page";
       location.hash = x;
     }, hash);
     await title(t, /You're almost in\.$/);

@@ -19,7 +19,8 @@ async function testPasswordRecovery(browser, origin, backend) {
     exp: Math.floor(Date.now() / 1000) + 3600,
     aal: "aal1",
     role: user.role,
-  }].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".") + ".fixture";
+  }].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+    .join(".") + ".fixture";
   const session = {
     access_token: token,
     refresh_token: "fixture-refresh",
@@ -37,25 +38,37 @@ async function testPasswordRecovery(browser, origin, backend) {
       const url = new URL(request.url());
       if (url.origin === origin) return route.continue();
       if (url.origin === "https://api.pwnedpasswords.com") { // knows one leaked password (site/password.js)
-        const hash = createHash("sha1").update(leaked).digest("hex").toUpperCase();
+        const hash = createHash("sha1").update(leaked).digest("hex")
+          .toUpperCase();
         const body = url.pathname.endsWith("/" + hash.slice(0, 5)) ? hash.slice(5) + ":42" : "";
-        return route.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body });
+        return route.fulfill({
+          contentType: "text/plain",
+          headers: { "access-control-allow-origin": "*" },
+          body,
+        });
       }
       if (url.origin !== backend) return route.abort();
 
       const reply = (json) => route.fulfill({ json });
       if (url.pathname === "/auth/v1/recover") {
-        const { email, code_challenge, code_challenge_method } = request.postDataJSON();
+        const { email, code_challenge, code_challenge_method } = request
+          .postDataJSON();
         assert.equal(email, user.email);
         assert.equal(code_challenge_method, "s256");
         assert.ok(code_challenge);
         challenge = code_challenge;
         return reply({});
       }
-      if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
+      if (
+        url.pathname === "/auth/v1/token" &&
+        url.searchParams.get("grant_type") === "pkce"
+      ) {
         const { auth_code, code_verifier } = request.postDataJSON();
         assert.equal(auth_code, callback);
-        assert.equal(createHash("sha256").update(code_verifier).digest("base64url"), challenge);
+        assert.equal(
+          createHash("sha256").update(code_verifier).digest("base64url"),
+          challenge,
+        );
         exchanged = true;
         return reply(session);
       }
@@ -68,7 +81,9 @@ async function testPasswordRecovery(browser, origin, backend) {
         return reply(session);
       }
       if (url.pathname === "/auth/v1/user") {
-        if (request.method() === "PUT") savedPassword = request.postDataJSON().password;
+        if (request.method() === "PUT") {
+          savedPassword = request.postDataJSON().password;
+        }
         return reply(user);
       }
       return reply([]);
@@ -79,14 +94,24 @@ async function testPasswordRecovery(browser, origin, backend) {
 
   async function save(page) {
     const dialog = page.locator("#modal");
-    await dialog.getByRole("heading", { name: "Set a new password" }).waitFor({ timeout: 10000 });
+    await dialog.getByRole("heading", { name: "Set a new password" }).waitFor({
+      timeout: 10000,
+    });
     savedPassword = undefined;
     await dialog.getByLabel("New password", { exact: true }).fill(leaked);
-    await dialog.getByRole("button", { name: "Save password", exact: true }).click();
-    await page.getByText("That password has appeared in a data breach. Choose another.").waitFor();
-    assert.equal(savedPassword, undefined, "a leaked password is never sent to Supabase");
+    await dialog.getByRole("button", { name: "Save password", exact: true })
+      .click();
+    await page.getByText(
+      "That password has appeared in a data breach. Choose another.",
+    ).waitFor();
+    assert.equal(
+      savedPassword,
+      undefined,
+      "a leaked password is never sent to Supabase",
+    );
     await dialog.getByLabel("New password", { exact: true }).fill(password);
-    await dialog.getByRole("button", { name: "Save password", exact: true }).click();
+    await dialog.getByRole("button", { name: "Save password", exact: true })
+      .click();
     await page.getByText("Password saved.").waitFor();
     assert.equal(savedPassword, password);
   }
@@ -103,12 +128,14 @@ async function testPasswordRecovery(browser, origin, backend) {
 
     const otherBrowser = await createPage();
     await otherBrowser.goto(new URL("/#reset-password", origin).href);
-    await otherBrowser.getByRole("heading", { name: "Enter your reset code" }).waitFor();
+    await otherBrowser.getByRole("heading", { name: "Enter your reset code" })
+      .waitFor();
     assert.equal(verifiedCode, false);
     await otherBrowser.getByLabel("Email", { exact: true }).fill(user.email);
     await otherBrowser.getByLabel("Reset code", { exact: true }).fill("123456");
     savedPassword = undefined;
-    await otherBrowser.getByRole("button", { name: "Verify code", exact: true }).click();
+    await otherBrowser.getByRole("button", { name: "Verify code", exact: true })
+      .click();
     await save(otherBrowser);
     assert.ok(verifiedCode);
   } finally {
