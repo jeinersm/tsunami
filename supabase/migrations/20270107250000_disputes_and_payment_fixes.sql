@@ -43,20 +43,10 @@ grant execute on function public.signup_refund_disputed(uuid) to service_role;
 
 -- Saves what Stripe says about a dispute. Stripe can repeat itself or send the end before the start, so a dispute that
 -- is settled stays settled. Money the bank took back leaves the books like a refund does, once.
-create function public.save_stripe_dispute(p_details jsonb, p_closed boolean) returns void
+create function public.record_lost_dispute(d public.stripe_disputes) returns void
 language plpgsql security definer set search_path = '' as $$
-declare d public.stripe_disputes; pay public.payments; back int;
+declare pay public.payments; back int;
 begin
-  insert into public.stripe_disputes as s
-      (dispute_id, payment_intent, amount_cents, reason, status, due_by, closed_at)
-    values (p_details ->> 'dispute_id', p_details ->> 'payment_intent', (p_details ->> 'amount_cents')::int,
-      coalesce(p_details ->> 'reason', ''), p_details ->> 'status', (p_details ->> 'evidence_due_by')::timestamptz,
-      case when p_closed or p_details ->> 'status' in ('won', 'lost', 'warning_closed', 'prevented') then now() end)
-    on conflict (dispute_id) do update set status = excluded.status, due_by = coalesce(excluded.due_by, s.due_by),
-      closed_at = coalesce(s.closed_at, excluded.closed_at)
-      where s.closed_at is null or excluded.closed_at is not null
-    returning * into d;
-  if d.status is distinct from 'lost' then return; end if;
   select * into pay from public.payments
     where kind <> 'refund' and (stripe_id = d.payment_intent or payment_intent = d.payment_intent)
     order by created_at limit 1 for no key update;
@@ -72,7 +62,41 @@ begin
     where payment_intent = d.payment_intent and status = 'paid';
 end;
 $$;
+revoke all on function public.record_lost_dispute(public.stripe_disputes) from public, anon, authenticated;
+
+create function public.save_stripe_dispute(p_details jsonb, p_closed boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare d public.stripe_disputes;
+begin
+  insert into public.stripe_disputes as s
+      (dispute_id, payment_intent, amount_cents, reason, status, due_by, closed_at)
+    values (p_details ->> 'dispute_id', p_details ->> 'payment_intent', (p_details ->> 'amount_cents')::int,
+      coalesce(p_details ->> 'reason', ''), p_details ->> 'status', (p_details ->> 'evidence_due_by')::timestamptz,
+      case when p_closed or p_details ->> 'status' in ('won', 'lost', 'warning_closed', 'prevented') then now() end)
+    on conflict (dispute_id) do update set status = excluded.status, due_by = coalesce(excluded.due_by, s.due_by),
+      closed_at = coalesce(s.closed_at, excluded.closed_at)
+      where s.closed_at is null or excluded.closed_at is not null
+    returning * into d;
+  if d.status = 'lost' then perform public.record_lost_dispute(d); end if;
+end;
+$$;
 revoke all on function public.save_stripe_dispute(jsonb, boolean) from public, anon, authenticated;
+
+-- Stripe's message about a payment can arrive after the bank has already taken that payment back.
+create function public.payment_after_dispute() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare d public.stripe_disputes;
+begin
+  for d in select * from public.stripe_disputes x
+           where x.status = 'lost' and x.payment_intent in (new.stripe_id, new.payment_intent) loop
+    perform public.record_lost_dispute(d);
+  end loop;
+  return null;
+end;
+$$;
+revoke all on function public.payment_after_dispute() from public, anon, authenticated;
+create trigger payment_after_dispute after insert on public.payments
+  for each row when (new.kind <> 'refund') execute function public.payment_after_dispute();
 
 -- What an admin has to look at. Each goes once it's marked as reviewed, and a lost one is listed again under its own
 -- id, because there is something new to do.
@@ -459,3 +483,45 @@ begin
   return n;
 end;
 $$;
+
+-- ---- Settling what someone owes lets the waitlists they are on move again ----
+-- That reached a second practice after the first was already held, while giving credits or starting a membership takes
+-- every practice in id order. The two could stop each other, and one of them failed. Take them all in id order first.
+create or replace function public.lock_to_settle(p_signup uuid, p_practice uuid default null) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.practices where id in (
+      select p_practice
+      union select s.practice_id from public.signups s where s.id = p_signup
+      union select w.practice_id from public.signups o
+        join public.signups w on w.user_id = o.user_id and w.status = 'waitlist'
+        join public.practices pr on pr.id = w.practice_id and not pr.cancelled and pr.starts_at > now()
+        where (o.id = p_signup or o.practice_id = p_practice)
+          and o.status = 'confirmed' and o.owed_since is not null and o.paid_via is null)
+    order by id for update;
+end;
+$$;
+revoke all on function public.lock_to_settle(uuid, uuid) from public, anon, authenticated;
+
+do $do$
+declare
+  one record; source text;
+begin
+  for one in select * from (values
+    ('public.cancel_signup_after_checkout_check', $x$perform 1 from public.practices where id = $x$, 'p_signup'),
+    ('public.cancel_signup_with_quote', $x$perform 1 from public.practices where id=$x$, 'p_signup'),
+    ('public.cancel_signup_db', $x$perform 1 from public.practices where id = $x$, 'p_signup'),
+    ('public.use_account_credit', $x$perform 1 from public.practices where id = $x$, 'p_signup'),
+    ('public.confirm_paid', $x$select * into pr from public.practices$x$, 'p_signup'),
+    ('public.coach_mark_paid', $x$select * into pr from public.practices$x$, 'p_signup'),
+    ('public.coach_waive_owed', $x$select * into s from public.signups$x$, 'p_signup'),
+    ('practice_scheduling.cancel_practice_impl', $x$select * into pr from public.practices$x$, 'null, p_practice'),
+    ('public.coach_crisis_cancel_practice', $x$select * into pr from public.practices$x$, 'null, p_practice')
+  ) as t(name, before, args) loop
+    source := pg_get_functiondef(one.name::regproc);
+    if strpos(source, one.before) = 0 then raise exception 'The text to change in % was not found.', one.name; end if;
+    execute overlay(source placing 'perform public.lock_to_settle(' || one.args || E');\n  ' || one.before
+      from strpos(source, one.before) for length(one.before));
+  end loop;
+end;
+$do$;

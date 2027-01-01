@@ -51,7 +51,7 @@ const SEEDS = Deno.env.get("SEQUENCE_SEED")
     i + Number(Deno.env.get("SEQUENCE_FROM") ?? 1));
 // SEQUENCE_FAULTS=0.05: that share of the database calls Stripe's messages and the refund worker make are lost, half of
 // them before anything happened and half after it was saved. Stripe and the worker try again.
-const FAULTS = Number(Deno.env.get("SEQUENCE_FAULTS") ?? 0);
+const FAULTS = Deno.env.get("SEQUENCE_FAULTS");
 const ROLES = ["field", "goalie"] as const;
 type Role = typeof ROLES[number];
 const PAID_VIA = ["stripe", "membership", "credit", "credit_account"];
@@ -190,7 +190,8 @@ async function run(seed: number) {
   const refundRetried = trackRefundRetries(stripe);
   const answers: string[] = []; // what the webhook said when it did not accept a delivery
   const faults = random(seed + 7919);
-  let faultRate = FAULTS;
+  const lossRate = FAULTS === undefined ? (seed % 4 ? 0 : 0.05) : Number(FAULTS); // every fourth run loses some answers
+  let faultRate = lossRate;
   const shakyRpc = (async (fn: string, args: Record<string, unknown>) => {
     const lost = faultRate > 0 && faults.next() < faultRate;
     if (lost && faults.next() < 0.5) throw new Error(`lost before ${fn}`);
@@ -276,7 +277,7 @@ async function run(seed: number) {
     else subs.delete(who);
     const news = event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub);
     let answer = await send(news);
-    for (let again = 0; FAULTS && answer !== 200 && again < 20; again++) answer = await send(news);
+    for (let again = 0; lossRate && answer !== 200 && again < 20; again++) answer = await send(news);
     if (answer !== 200) {
       fail(`Stripe's subscription ${status} event for player ${players.indexOf(who)} was refused (${answer})`);
     }
@@ -625,6 +626,7 @@ async function run(seed: number) {
         return `${r.sessions} sessions: card ${r.card_cents}, credit ${r.credit_cents}`;
       } catch (e) {
         if (e instanceof PackRefundOpen) return e.message;
+        if (/charged back/.test((e as Error).message)) return "disputed, and the app hasn't heard yet";
         if ((e as { type?: string }).type === "StripeConnectionError") return "Stripe dropped it";
         refused(e);
       }

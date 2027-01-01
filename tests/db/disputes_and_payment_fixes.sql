@@ -101,6 +101,13 @@ select pg_temp.chk('dispute: once lost, a refund of the pack that was on its way
   (select refund_planned_at is null from public.pack_purchases where id = :'dq_pack')
   and public.refunded_so_far('pi_dq_pack') = 6500);
 
+-- The bank decides before Stripe's message about the payment gets through.
+select pg_temp.dq('dp_early', 'pi_dq_early', 1500, 'lost', true);
+insert into public.payments (user_id, kind, description, amount_cents, stripe_id)
+  values (:'DQ_P', 'drop_in', 'Practice at Dispute Pool', 1500, 'pi_dq_early');
+select pg_temp.chk('dispute: one lost before the app knew of the payment still leaves the books',
+  public.refunded_so_far('pi_dq_early') = 1500);
+
 -- A refund from Payments whose answer was lost.
 insert into public.payments (user_id, kind, description, amount_cents, stripe_id)
   values (:'DQ_P', 'drop_in', 'Practice', 1500, 'pi_dq_quiet') returning id as dq_quiet \gset

@@ -4,11 +4,16 @@ The promises the booking and payment system keeps, each with the checks that pro
 that must hold whatever order things happen in: two taps at once, Stripe sending a message twice or late, a request
 lost halfway, a worker that stops.
 
-**How they are proved.** Three kinds of test, all against the real database with only Stripe faked:
+**How they are proved.** These kinds of test, all against the real database with only Stripe faked:
 - **Generated sequences** (`tests/functions/booking_sequences_test.ts`): 40 random but repeatable runs of everything
   players, coaches, Stripe and the workers can do, with every rule checked after every step. Bugs planted on purpose
   are caught (see [booking-state-transitions.md](booking-state-transitions.md#tests)).
-- **Concurrency** (`tests/rush/rush_test.py`): up to 40 players acting at the same instant.
+- **Generated membership histories** (`tests/functions/membership_sequences_test.ts`): 60 repeatable runs of joining,
+  renewing, declining, changing plans, canceling and refunding, with Stripe's messages late, twice and in any order.
+- **Concurrency** (`tests/rush/rush_test.py`): up to 40 players acting at the same instant, and 20 doing anything at
+  random for 12 seconds.
+- **Access** (`tests/access/access_test.py`): a visitor, a player and an admin without two-step sign-in try to reach
+  someone else's data through every table and function.
 - **Examples**: one test per case in `tests/db_test.sql` and `tests/functions/`.
 
 Each proof below is written as a file and the name of a check in it. `tests/functions/invariants_doc_test.ts` fails

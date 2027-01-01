@@ -365,6 +365,7 @@ export interface DbFunctions {
   lock_member: { p_user: string | null };
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
   lock_recurring_checkout: { p_user: string | null };
+  lock_to_settle: { p_signup: string | null; p_practice?: string | null };
   log_action: { p_actor: string | null; p_action: string | null; p_subject: string | null; p_practice: string | null; p_summary: string | null; p_details?: Json | null };
   log_cohort_settings: Record<string, never>;
   log_comeback_settings: Record<string, never>;
@@ -464,6 +465,7 @@ export interface DbFunctions {
   pause_stripe_target: { p_user: string | null };
   paused_on: { p_user: string | null; p_at: string | null };
   pay_problem: { p_signup: string | null };
+  payment_after_dispute: Record<string, never>;
   payment_agreement_required: { p_user: string | null };
   payment_disputed: { p_intent: string | null };
   person_name: { p: string | null };
@@ -505,6 +507,7 @@ export interface DbFunctions {
   queue_push: { p_user: string | null; p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null };
   record_cancellation_refund_pending: { p_signup: string | null; p_intent: string | null; p_refund: string | null };
   record_discount_use: { p_user: string | null; p_customer: string | null; p_code: string | null; p_ref: string | null; p_plan: string | null };
+  record_lost_dispute: { d: unknown | null };
   record_membership_checkout_refund: { p_session: string | null; p_refund: string | null; p_state: string | null };
   record_membership_invoice: { p_user: string | null; p_customer: string | null; p_invoice: string | null; p_amount: number | null; p_receipt: string | null; p_description: string | null; p_intent?: string | null; p_period_start?: string | null; p_period_end?: string | null };
   record_membership_once: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_session: string | null; p_intent: string | null; p_amount: number | null; p_receipt: string | null };
@@ -1053,6 +1056,7 @@ export interface DbFunctionReturns {
   lock_member: null;
   lock_membership_bucket: null;
   lock_recurring_checkout: null;
+  lock_to_settle: null;
   log_action: null;
   log_cohort_settings: unknown;
   log_comeback_settings: unknown;
@@ -1152,6 +1156,7 @@ export interface DbFunctionReturns {
   pause_stripe_target: Json;
   paused_on: boolean | null;
   pay_problem: string | null;
+  payment_after_dispute: unknown;
   payment_agreement_required: boolean | null;
   payment_disputed: boolean | null;
   person_name: string | null;
@@ -1193,6 +1198,7 @@ export interface DbFunctionReturns {
   queue_push: null;
   record_cancellation_refund_pending: null;
   record_discount_use: Json;
+  record_lost_dispute: null;
   record_membership_checkout_refund: null;
   record_membership_invoice: Json;
   record_membership_once: Json;

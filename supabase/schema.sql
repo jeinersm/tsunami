@@ -76,6 +76,7 @@ CREATE FUNCTION practice_scheduling.cancel_practice_impl(p_practice uuid, p_acto
 declare pr public.practices; refunds jsonb;
 begin
   perform public.set_actor(p_actor);
+  perform public.lock_to_settle(null, p_practice);
   select * into pr from public.practices where id = p_practice for update;
   if not found then raise exception 'Practice not found.'; end if;
   update public.practices set cancelled = true where id = p_practice;
@@ -2333,6 +2334,7 @@ CREATE FUNCTION public.cancel_signup_after_checkout_check(p_signup uuid, p_actor
     SET search_path TO ''
     AS $$
 begin
+  perform public.lock_to_settle(p_signup);
   perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   perform 1 from public.signups where id = p_signup for update;
   if not public.signup_cancellation_matches(p_signup, p_actor, p_quote, p_session, p_status) then
@@ -2354,6 +2356,7 @@ declare s public.signups; pr public.practices; coach boolean; self boolean; late
   int;
 begin
   perform public.set_actor(p_actor);
+  perform public.lock_to_settle(p_signup);
   perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup for update;
   if not found then raise exception 'Signup not found.'; end if;
@@ -2401,6 +2404,7 @@ CREATE FUNCTION public.cancel_signup_with_quote(p_signup uuid, p_actor uuid, p_q
     SET search_path TO ''
     AS $$
 begin
+  perform public.lock_to_settle(p_signup);
   perform 1 from public.practices where id=(select practice_id from public.signups where id=p_signup) for update;
   perform 1 from public.signups where id=p_signup and user_id=p_actor for update;
   if not found then raise exception 'Signup not found.'; end if;
@@ -4626,6 +4630,7 @@ declare
 begin
   if not public.is_staff() then raise exception 'Staff only. Sign in with two-step verification.'; end if;
   if char_length(note) > 500 then raise exception 'Keep the pivot note to 500 characters.'; end if;
+  perform public.lock_to_settle(null, p_practice);
   select * into pr from public.practices where id = p_practice for update;
   if not found then raise exception 'Practice not found.'; end if;
   if pr.cancelled then return jsonb_build_object('already', true); end if;
@@ -5278,6 +5283,7 @@ declare s public.signups; pr public.practices; cap int; taken int; price jsonb;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   -- The practice first, then the signup (011's order).
+  perform public.lock_to_settle(p_signup);
   select * into pr from public.practices where id = (select practice_id from public.signups where id = p_signup) for
     update;
   select * into s from public.signups where id = p_signup for update;
@@ -9851,6 +9857,7 @@ CREATE FUNCTION public.coach_waive_owed(p_signup uuid) RETURNS void
 declare s public.signups;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  perform public.lock_to_settle(p_signup);
   select * into s from public.signups
     where id = p_signup and status = 'confirmed' and owed_since is not null and paid_via is null for update;
   if not found then raise exception 'Nothing is owed for that spot.'; end if;
@@ -10268,6 +10275,7 @@ CREATE FUNCTION public.confirm_paid(p_signup uuid, p_intent text, p_session text
 declare s public.signups; pr public.practices; cap int; desc_text text; reason text; has_waitlist boolean;
 begin
   -- The practice first, then the signup: the same order as signing up, so the two never wait on each other.
+  perform public.lock_to_settle(p_signup);
   select * into pr from public.practices
     where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup for update;
@@ -12154,6 +12162,27 @@ CREATE FUNCTION public.lock_recurring_checkout(p_user uuid) RETURNS void
     SET search_path TO ''
     AS $$
   select pg_advisory_xact_lock(hashtextextended('recurring_checkout:' || p_user::text, 0));
+$$;
+
+--
+-- Name: lock_to_settle(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lock_to_settle(p_signup uuid, p_practice uuid DEFAULT NULL::uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform 1 from public.practices where id in (
+      select p_practice
+      union select s.practice_id from public.signups s where s.id = p_signup
+      union select w.practice_id from public.signups o
+        join public.signups w on w.user_id = o.user_id and w.status = 'waitlist'
+        join public.practices pr on pr.id = w.practice_id and not pr.cancelled and pr.starts_at > now()
+        where (o.id = p_signup or o.practice_id = p_practice)
+          and o.status = 'confirmed' and o.owed_since is not null and o.paid_via is null)
+    order by id for update;
+end;
 $$;
 
 --
@@ -14570,6 +14599,24 @@ CREATE FUNCTION public.pay_problem(p_signup uuid) RETURNS text
 $$;
 
 --
+-- Name: payment_after_dispute(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_after_dispute() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare d public.stripe_disputes;
+begin
+  for d in select * from public.stripe_disputes x
+           where x.status = 'lost' and x.payment_intent in (new.stripe_id, new.payment_intent) loop
+    perform public.record_lost_dispute(d);
+  end loop;
+  return null;
+end;
+$$;
+
+--
 -- Name: payment_agreement_required(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16021,6 +16068,53 @@ begin
     values (c.id, uid, p_ref, pl.id, coalesce(pl.amount_cents - public.discounted(pl.amount_cents, c.percent_off), 0))
     on conflict (ref) do nothing;
   return jsonb_build_object('ok', true);
+end;
+$$;
+
+--
+-- Name: stripe_disputes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.stripe_disputes (
+    dispute_id text NOT NULL,
+    payment_intent text,
+    amount_cents integer NOT NULL,
+    reason text DEFAULT ''::text NOT NULL,
+    status text NOT NULL,
+    due_by timestamp with time zone,
+    opened_at timestamp with time zone DEFAULT now() NOT NULL,
+    closed_at timestamp with time zone
+);
+
+--
+-- Name: TABLE stripe_disputes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.stripe_disputes IS 'Payments a player disputed with their bank. Only the database''s own functions read it.';
+
+--
+-- Name: record_lost_dispute(public.stripe_disputes); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.record_lost_dispute(d public.stripe_disputes) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare pay public.payments; back int;
+begin
+  select * into pay from public.payments
+    where kind <> 'refund' and (stripe_id = d.payment_intent or payment_intent = d.payment_intent)
+    order by created_at limit 1 for no key update;
+  if not found then return; end if;
+  back := least(d.amount_cents, pay.amount_cents - public.refunded_so_far(pay.stripe_id));
+  if back <= 0 then return; end if;
+  perform public.record_refund_for_intent(d.payment_intent, d.dispute_id, back);
+  update public.payments set description = 'Taken back by the bank: ' || pay.description
+    where stripe_id = d.dispute_id and kind = 'refund';
+  -- A pack refund that was on its way can't be sent any more, and it holds the pack's sessions.
+  update public.pack_purchases set refund_planned_at = null, refund_plan_cents = null, refund_plan_sessions = null,
+      refund_plan_credit_cents = null
+    where payment_intent = d.payment_intent and status = 'paid';
 end;
 $$;
 
@@ -17971,7 +18065,7 @@ CREATE FUNCTION public.save_stripe_dispute(p_details jsonb, p_closed boolean) RE
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare d public.stripe_disputes; pay public.payments; back int;
+declare d public.stripe_disputes;
 begin
   insert into public.stripe_disputes as s
       (dispute_id, payment_intent, amount_cents, reason, status, due_by, closed_at)
@@ -17982,20 +18076,7 @@ begin
       closed_at = coalesce(s.closed_at, excluded.closed_at)
       where s.closed_at is null or excluded.closed_at is not null
     returning * into d;
-  if d.status is distinct from 'lost' then return; end if;
-  select * into pay from public.payments
-    where kind <> 'refund' and (stripe_id = d.payment_intent or payment_intent = d.payment_intent)
-    order by created_at limit 1 for no key update;
-  if not found then return; end if;
-  back := least(d.amount_cents, pay.amount_cents - public.refunded_so_far(pay.stripe_id));
-  if back <= 0 then return; end if;
-  perform public.record_refund_for_intent(d.payment_intent, d.dispute_id, back);
-  update public.payments set description = 'Taken back by the bank: ' || pay.description
-    where stripe_id = d.dispute_id and kind = 'refund';
-  -- A pack refund that was on its way can't be sent any more, and it holds the pack's sessions.
-  update public.pack_purchases set refund_planned_at = null, refund_plan_cents = null, refund_plan_sessions = null,
-      refund_plan_credit_cents = null
-    where payment_intent = d.payment_intent and status = 'paid';
+  if d.status = 'lost' then perform public.record_lost_dispute(d); end if;
 end;
 $$;
 
@@ -21323,6 +21404,7 @@ CREATE FUNCTION public.use_account_credit(p_signup uuid) RETURNS jsonb
 declare s public.signups; take int; owed boolean;
 begin
   -- The practice first, then the signup: the same order as signing up and paying, so they never wait on each other.
+  perform public.lock_to_settle(p_signup);
   perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup for update;
   if not found then raise exception 'Signup not found.'; end if;
@@ -25641,27 +25723,6 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
--- Name: stripe_disputes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.stripe_disputes (
-    dispute_id text NOT NULL,
-    payment_intent text,
-    amount_cents integer NOT NULL,
-    reason text DEFAULT ''::text NOT NULL,
-    status text NOT NULL,
-    due_by timestamp with time zone,
-    opened_at timestamp with time zone DEFAULT now() NOT NULL,
-    closed_at timestamp with time zone
-);
-
---
--- Name: TABLE stripe_disputes; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.stripe_disputes IS 'Payments a player disputed with their bank. Only the database''s own functions read it.';
-
---
 -- Name: superlative_awards; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -28931,6 +28992,12 @@ CREATE TRIGGER money_check_reviewed_case AFTER INSERT OR UPDATE ON public.money_
 --
 
 CREATE TRIGGER pack_purchases_credit_back BEFORE UPDATE OF status ON public.pack_purchases FOR EACH ROW WHEN (((old.credit_cents > 0) AND (old.status = 'pending'::text) AND (new.status = 'cancelled'::text))) EXECUTE FUNCTION public.pack_credit_back();
+
+--
+-- Name: payments payment_after_dispute; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_after_dispute AFTER INSERT ON public.payments FOR EACH ROW WHEN ((new.kind <> 'refund'::text)) EXECUTE FUNCTION public.payment_after_dispute();
 
 --
 -- Name: payment_failures payment_failures_case; Type: TRIGGER; Schema: public; Owner: -
@@ -34936,6 +35003,13 @@ REVOKE ALL ON FUNCTION public.lock_recurring_checkout(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.lock_recurring_checkout(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION lock_to_settle(p_signup uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.lock_to_settle(p_signup uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.lock_to_settle(p_signup uuid, p_practice uuid) TO service_role;
+
+--
 -- Name: FUNCTION log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35684,6 +35758,13 @@ REVOKE ALL ON FUNCTION public.pay_problem(p_signup uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.pay_problem(p_signup uuid) TO service_role;
 
 --
+-- Name: FUNCTION payment_after_dispute(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.payment_after_dispute() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payment_after_dispute() TO service_role;
+
+--
 -- Name: FUNCTION payment_agreement_required(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36145,6 +36226,19 @@ GRANT ALL ON FUNCTION public.record_cancellation_refund_pending(p_signup uuid, p
 
 REVOKE ALL ON FUNCTION public.record_discount_use(p_user uuid, p_customer text, p_code uuid, p_ref text, p_plan uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_discount_use(p_user uuid, p_customer text, p_code uuid, p_ref text, p_plan uuid) TO service_role;
+
+--
+-- Name: TABLE stripe_disputes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.stripe_disputes TO service_role;
+
+--
+-- Name: FUNCTION record_lost_dispute(d public.stripe_disputes); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.record_lost_dispute(d public.stripe_disputes) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_lost_dispute(d public.stripe_disputes) TO service_role;
 
 --
 -- Name: FUNCTION record_membership_checkout_refund(p_session text, p_refund text, p_state text); Type: ACL; Schema: public; Owner: -
@@ -38562,12 +38656,6 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.staff_notes TO service_role;
-
---
--- Name: TABLE stripe_disputes; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.stripe_disputes TO service_role;
 
 --
 -- Name: TABLE superlative_awards; Type: ACL; Schema: public; Owner: -
