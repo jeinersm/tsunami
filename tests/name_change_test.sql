@@ -31,6 +31,7 @@ insert into keeps_old_name values
   ('auth.users.raw_user_meta_data', 'what they typed at sign-up, read only when the account is made'),
   ('public.email_outbox.subject', 'an email already written'), ('public.email_outbox.body', 'an email already written'),
   ('public.push_outbox.title', 'an alert already written'), ('public.push_outbox.body', 'an alert already written'),
+  ('public.waiver_signatures.signed_name', 'their signature, as they typed it'),
   ('teamup.customers.name', 'TeamUp''s own record'), ('teamup.attendances.customer_name', 'TeamUp''s own record'),
   ('usawp.roster.first_name', 'USA Water Polo''s own record'),
   ('usawp.roster.last_name', 'USA Water Polo''s own record'),
@@ -39,7 +40,8 @@ insert into keeps_old_name values
 -- The same, for what people are shown: a view or function, and which parts of its answer (all of it if none are named).
 create temp table shows_old_name (what text primary key, parts text[], why text not null);
 insert into shows_old_name values
-  ('public.my_data', '{emails,teamup_history}', 'emails already sent, and TeamUp''s own record'),
+  ('public.my_data', '{emails,teamup_history,agreements_accepted}',
+    'emails already sent, TeamUp''s own record, and how they signed the waiver'),
   ('public.my_teamup_history', null, 'TeamUp''s own record'),
   ('public.coach_teamup_people', null, 'TeamUp''s own record'),
   ('public.coach_usawp_preview', null, 'the names in USA Water Polo''s file');
@@ -197,6 +199,8 @@ select public.coach_save_club_event(null, 'social', 'Name Party', '', now() + in
   now() + interval '220 hours', '', '', true, '[]');
 select public.coach_save_discount_code(null, 'NAMECODE2', 10, :'today', null, null, true, null, true, '');
 select public.coach_publish_agreement('privacy', 'Privacy', '', 'https://example.org/privacy');
+select id as waiver from public.coach_publish_agreement('waiver', 'Waiver', 'The text.', null, '{I agree}') \gset
+select public.sign_waiver(:'waiver', '{1}', 'Quillon Zephyrine');
 select public.admin_save_practice_cost('Name Pool', 'pool', 9000, 'hour', :'today');
 select public.staff_mark_contacted(:'QUILLON', true);
 update public.settings set default_title = 'Name Pool';

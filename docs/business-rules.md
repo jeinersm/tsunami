@@ -130,9 +130,15 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 Agreements and profile
 - Required before booking (a first spot is the exception, see Practices): the code of conduct, the
   payment agreement and a USA Water Polo / liability waiver, all versioned. Privacy policy optional. COVID and vaccine waivers retired.
+- Waiver (James, Dec 31; built in 20270107190000): an agreement of its own. Nobody sees it until an admin publishes its
+  text in Setup, Agreements, and a lawyer approves that text first. Then everyone signs before their next booking or
+  tournament, and a new player before they get in the water. Spots people already have stay. The whole text is open on the
+  Account page, and a player checks each statement and types the name they go by; it is never compared with their legal
+  name. They get the text by email. The published words can't be edited, only replaced by a new version, which asks
+  everyone to sign again unless the admin unchecks that. Only the player and admins can read a signature
+  (`waiver_signatures`), and admins can download them all. Signatures are deleted 3 years after an account closes.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
-  Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
-  still open; the USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
+  Polo number and expiry are required; an expiry before a session warns but never blocks. The USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
 
 Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
@@ -340,6 +346,7 @@ Migration from TeamUp
   start; TeamUp history counts), only people going to that one, or nobody. It covers practice rosters and cards,
   tournaments, team events and the season screen's most shared practice days. Always: players see themselves and the
   counts, coaches and admins see everyone, and players can't read the roster of a practice that is over.
+  Until someone joins, players see their TeamUp spot as "TeamUp booking"; staff see the name (20270107180000).
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
   `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).

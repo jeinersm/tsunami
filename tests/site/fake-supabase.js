@@ -268,6 +268,14 @@
       }
       return null;
     },
+    sign_waiver: (a) => {
+      F.tables.agreement_acceptances.push({
+        user_id: F.signInAs,
+        agreement_id: a.p_agreement,
+        accepted_at: new Date().toISOString(),
+      });
+      return null;
+    },
     set_my_member_status: (a) => {
       F.tables.profiles.find((x) => x.id === F.signInAs).member_status = a.p_status;
       return a.p_status;

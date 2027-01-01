@@ -1,705 +1,825 @@
 {
- "plays": [
-  {
-   "title": "6-on-5 offense: positions and stagger",
-   "kind": "steps",
-   "steps": [
+  "plays": [
     {
-     "say": "Positions! 6 has the ball. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
-     "at": {
-      "1": [
-       55,
-       162
+      "title": "6-on-5 offense: positions and stagger",
+      "kind": "steps",
+      "steps": [
+        {
+          "say": "Positions! 6 has the ball. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
+          "at": {
+            "1": [
+              55,
+              162
+            ],
+            "2": [
+              243,
+              162
+            ],
+            "3": [
+              479,
+              161
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              666,
+              162
+            ]
+          },
+          "ball": [
+            625,
+            176
+          ],
+          "jobs": {
+            "1": "Left wing.",
+            "2": "Left post.",
+            "3": "Right post.",
+            "4": "Top left.",
+            "5": "Top right.",
+            "6": "Right wing, with the ball."
+          }
+        },
+        {
+          "say": "Stagger: 6 steps in and 2 follows. 3 and 1 curl up.",
+          "at": {
+            "1": [
+              102,
+              216
+            ],
+            "2": [
+              247,
+              114
+            ],
+            "3": [
+              476,
+              226
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              589,
+              73
+            ]
+          },
+          "ball": [
+            572,
+            94
+          ],
+          "jobs": {
+            "1": "Curl up.",
+            "2": "Follow 6 in.",
+            "3": "Curl up.",
+            "4": "Hold.",
+            "5": "Hold.",
+            "6": "Step in with the ball."
+          }
+        },
+        {
+          "say": "At the same time, 4 and 5 shift to the ball.",
+          "at": {
+            "1": [
+              102,
+              216
+            ],
+            "2": [
+              247,
+              114
+            ],
+            "3": [
+              476,
+              226
+            ],
+            "4": [
+              318,
+              345
+            ],
+            "5": [
+              508,
+              333
+            ],
+            "6": [
+              589,
+              73
+            ]
+          },
+          "ball": [
+            572,
+            94
+          ],
+          "jobs": {
+            "1": "Finish your curl up and face the goal.",
+            "2": "Stop near the post with a hand up.",
+            "3": "Finish your curl up and get ready to shoot.",
+            "4": "Shift to the ball.",
+            "5": "Shift to the ball.",
+            "6": "Keep the ball up and look like you're going to shoot."
+          }
+        },
+        {
+          "say": "This opens up a quick shot for 3.",
+          "at": {
+            "1": [
+              102,
+              216
+            ],
+            "2": [
+              247,
+              114
+            ],
+            "3": [
+              476,
+              226
+            ],
+            "4": [
+              318,
+              345
+            ],
+            "5": [
+              508,
+              333
+            ],
+            "6": [
+              589,
+              73
+            ]
+          },
+          "ball": [
+            572,
+            94
+          ],
+          "line": [
+            [
+              572,
+              94
+            ],
+            [
+              476,
+              200
+            ],
+            [
+              436,
+              126
+            ]
+          ],
+          "shooter": "3",
+          "jobs": {
+            "1": "Stay wide so your defender can't help on 3.",
+            "2": "Keep a hand up at the post. You're the next pass if 3 is covered.",
+            "3": "Quick shot.",
+            "4": "Be ready to catch a pass back and shoot.",
+            "5": "Give 6 a safe pass back if nothing is open.",
+            "6": "Pass to 3."
+          }
+        },
+        {
+          "say": "Or a tip in for 2.",
+          "at": {
+            "1": [
+              102,
+              216
+            ],
+            "2": [
+              247,
+              114
+            ],
+            "3": [
+              476,
+              226
+            ],
+            "4": [
+              318,
+              345
+            ],
+            "5": [
+              508,
+              333
+            ],
+            "6": [
+              589,
+              73
+            ]
+          },
+          "ball": [
+            572,
+            94
+          ],
+          "line": [
+            [
+              572,
+              94
+            ],
+            [
+              254,
+              92
+            ],
+            [
+              254,
+              64
+            ]
+          ],
+          "shooter": "2",
+          "jobs": {
+            "1": "Stay wide. Your defender has to choose between you and 2.",
+            "2": "Tip it in.",
+            "3": "Stay high so your defender can't drop back on 2.",
+            "4": "Be ready for a rebound that comes out to you.",
+            "5": "Get ready to swim back on defense if it's saved.",
+            "6": "Pass across to 2."
+          }
+        },
+        {
+          "say": "Or a catch and shoot for 4.",
+          "at": {
+            "1": [
+              102,
+              216
+            ],
+            "2": [
+              247,
+              114
+            ],
+            "3": [
+              476,
+              226
+            ],
+            "4": [
+              318,
+              345
+            ],
+            "5": [
+              508,
+              333
+            ],
+            "6": [
+              589,
+              73
+            ]
+          },
+          "ball": [
+            572,
+            94
+          ],
+          "line": [
+            [
+              572,
+              94
+            ],
+            [
+              340,
+              328
+            ],
+            [
+              254,
+              69
+            ]
+          ],
+          "shooter": "4",
+          "jobs": {
+            "1": "Stay wide and look for a rebound on your side.",
+            "2": "Hold your defender low by the post.",
+            "3": "Call for the ball so your defender stays with you.",
+            "4": "Catch and shoot.",
+            "5": "Get ready to swim back on defense if it's saved.",
+            "6": "Pass to 4."
+          }
+        },
+        {
+          "say": "The same thing, mirrored, if 1 has the ball.",
+          "at": {
+            "1": [
+              106,
+              98
+            ],
+            "2": [
+              243,
+              215
+            ],
+            "3": [
+              477,
+              111
+            ],
+            "4": [
+              220,
+              368
+            ],
+            "5": [
+              454,
+              328
+            ],
+            "6": [
+              648,
+              195
+            ]
+          },
+          "ball": [
+            136,
+            121
+          ],
+          "jobs": {
+            "1": "Step in with the ball.",
+            "2": "Curl up.",
+            "3": "Follow 1 in.",
+            "4": "Shift to the ball.",
+            "5": "Shift to the ball.",
+            "6": "Curl up."
+          }
+        },
+        {
+          "say": "Stagger off-ball too. Wings can go inside 2 m if they stay outside the box in front of the goal. Here 5 has the ball.",
+          "at": {
+            "1": [
+              99,
+              146
+            ],
+            "2": [
+              243,
+              206
+            ],
+            "3": [
+              477,
+              146
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              658,
+              192
+            ]
+          },
+          "ball": [
+            437,
+            353
+          ],
+          "jobs": {
+            "1": "Move in a little, away from your defender, and be ready to shoot.",
+            "2": "Come up off the post so one defender can't cover you and 1.",
+            "3": "Step out toward the ball with a hand up.",
+            "4": "Be ready for the pass from 5. Face the goal before it gets to you.",
+            "5": "You have the ball.",
+            "6": "Curl up so 5 has an easy pass to you."
+          }
+        },
+        {
+          "say": "Off-ball, the other way: 4 has the ball. The same 2 m rule.",
+          "at": {
+            "1": [
+              121,
+              206
+            ],
+            "2": [
+              245,
+              149
+            ],
+            "3": [
+              479,
+              182
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              656,
+              149
+            ]
+          },
+          "ball": [
+            288,
+            360
+          ],
+          "jobs": {
+            "1": "Curl up so 4 has an easy pass to you.",
+            "2": "Step out toward the ball with a hand up.",
+            "3": "Come up off the post so one defender can't cover you and 6.",
+            "4": "You have the ball.",
+            "5": "Be ready for the pass from 4. Face the goal before it gets to you.",
+            "6": "Move in a little, away from your defender, and be ready to shoot."
+          }
+        }
       ],
-      "2": [
-       243,
-       162
-      ],
-      "3": [
-       479,
-       161
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       666,
-       162
-      ]
-     },
-     "ball": [
-      625,
-      176
-     ],
-     "jobs": {
-      "1": "Left wing.",
-      "2": "Left post.",
-      "3": "Right post.",
-      "4": "Top left.",
-      "5": "Top right.",
-      "6": "Right wing, with the ball."
-     }
+      "about": {
+        "why": "Five defenders have to cover six of us. Each of them guards at least two players, so someone is always open for a moment. Our job is to find that player before the defense shifts back.\nThe stagger makes the moment longer. 6 swims in and 2 follows, which pulls the low defenders toward the goal. 4 and 5 move toward the ball at the same time, so the top defenders have to move too. 3 and 1 curl up into the space that opens between them.\nUSA Water Polo's manual says most teams shift this way: 6 in, 5 wide, 4 to the center. It leaves two of us against one defender on the side away from the ball.\nLook for a quick pass first, before the defense is set. If it isn't there, get to your spot and keep the ball moving. Teams score more when everyone on the outside has touched it.",
+        "hope": "The center defender leans toward the ball. The side they leave is the side to attack, with three of us against two of them.\nA defender comes out to stop 6 and leaves 3 alone at the post.\nThe top defenders sink to help with the posts, and 4 or 5 gets time to shoot.\nThe goalie moves across with the ball and can't get back for a pass the other way.",
+        "stop": "Get the three low defenders back first. They stop the quick pass to a post.\nThe two outside low defenders never give a wing the near side of the goal. The goalie is counting on them for it.\nMake the shot come from the top. 4 and 5 have to shoot past the most arms, and a right-hander at 5 has the hardest shot of all.\nGo out to block, then get back to your post as soon as the ball is passed. One slow return leaves someone open.\nThe play called 6-on-5 defense by spot shows where each defender goes.",
+        "note": "The spots and the order of the shots come from Tsunami's own slides.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 54 to 56",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=54",
+            "backs": "Attacking before the defense is set, starting wide, and the 6 in, 5 wide, 4 center shift.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "Reading the center defender, working the ball around, and how to defend with five.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 95 to 99",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=95",
+            "backs": "Who passes to whom in a 4-2, and why a pass across beats the goalie.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
-     "say": "Stagger: 6 steps in and 2 follows. 3 and 1 curl up.",
-     "at": {
-      "1": [
-       102,
-       216
+      "title": "6-on-5 defense by spot",
+      "kind": "ball",
+      "steps": [
+        {
+          "name": "Set",
+          "say": "Every defender covers 2 players and shot blocks.",
+          "at": {
+            "1": [
+              55,
+              162
+            ],
+            "2": [
+              243,
+              162
+            ],
+            "3": [
+              479,
+              161
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              666,
+              162
+            ],
+            "X1": [
+              244,
+              104
+            ],
+            "X2": [
+              358,
+              159
+            ],
+            "X3": [
+              481,
+              104
+            ],
+            "X4": [
+              244,
+              283
+            ],
+            "X5": [
+              478,
+              283
+            ]
+          },
+          "jobs": {
+            "1": "Start wide to pull X1 away from 2.",
+            "2": "Keep moving so X1 can't guard you and 1 together.",
+            "3": "Keep moving so X3 can't guard you and 6 together.",
+            "4": "Look like a shooter so X4 has to stay up with you.",
+            "5": "Look like a shooter so X5 has to stay up with you.",
+            "6": "Start wide to pull X3 away from 3.",
+            "X1": "Between 2 and 1, blocking the post.",
+            "X2": "Between 2 and 3, blocking cross-cage shots.",
+            "X3": "Between 3 and 6, blocking the post.",
+            "X4": "Between 4 and 2, blocking shots and passing lanes.",
+            "X5": "Between 5 and 3, blocking shots and passing lanes."
+          }
+        },
+        {
+          "name": "6",
+          "say": "6 has the ball.",
+          "at": {
+            "1": [
+              55,
+              162
+            ],
+            "2": [
+              243,
+              162
+            ],
+            "3": [
+              479,
+              161
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              666,
+              162
+            ],
+            "X1": [
+              238,
+              130
+            ],
+            "X2": [
+              440,
+              163
+            ],
+            "X4": [
+              318,
+              253
+            ],
+            "X3": [
+              479,
+              71
+            ],
+            "X5": [
+              506,
+              256
+            ]
+          },
+          "ball": [
+            625,
+            176
+          ],
+          "jobs": {
+            "1": "Nobody is close to you. Be ready for the long pass across.",
+            "2": "Two defenders are watching you. Stay by the post so they have to.",
+            "3": "Step out toward the ball with a hand up. X2 is on your back.",
+            "4": "X4 has dropped. Move toward the middle and be ready to shoot.",
+            "5": "Shift toward 6 and give a safe pass back.",
+            "6": "Swim in with the ball. If X3 comes out to you, pass to 3.",
+            "X1": "Cover 2.",
+            "X2": "Cover 3.",
+            "X4": "Cover 2 and the passing lanes.",
+            "X3": "Cover the right side of the cage. If 6 comes in, take 6.",
+            "X5": "Cover 3 and the passing lanes."
+          }
+        },
+        {
+          "name": "5",
+          "say": "5 has the ball.",
+          "at": {
+            "1": [
+              55,
+              162
+            ],
+            "2": [
+              243,
+              162
+            ],
+            "3": [
+              479,
+              161
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              666,
+              162
+            ],
+            "X1": [
+              277,
+              139
+            ],
+            "X2": [
+              416,
+              185
+            ],
+            "X4": [
+              294,
+              275
+            ],
+            "X3": [
+              445,
+              139
+            ],
+            "X5": [
+              441,
+              248
+            ]
+          },
+          "ball": [
+            505,
+            328
+          ],
+          "jobs": {
+            "1": "Move in behind X1. A pass from 5 across the goal gets to you before the goalie does.",
+            "2": "Slide out from behind X4 so 5 can see you.",
+            "3": "X2 may go out to block. When that happens, step out for the pass.",
+            "4": "X4 has left you to block 5. Call for the ball and shoot.",
+            "5": "Fake once, then pass. Three defenders can have an arm up against you.",
+            "6": "X3 is by the goal. Swim in for a pass and a closer shot.",
+            "X1": "Cover the left side of the cage.",
+            "X2": "Block the shot.",
+            "X4": "Block the shot.",
+            "X3": "Cover the right side of the cage.",
+            "X5": "Cover 5."
+          }
+        },
+        {
+          "name": "4",
+          "say": "4 has the ball.",
+          "at": {
+            "1": [
+              55,
+              162
+            ],
+            "2": [
+              243,
+              162
+            ],
+            "3": [
+              479,
+              161
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              666,
+              162
+            ],
+            "X1": [
+              277,
+              139
+            ],
+            "X2": [
+              403,
+              156
+            ],
+            "X4": [
+              281,
+              248
+            ],
+            "X3": [
+              445,
+              139
+            ],
+            "X5": [
+              428,
+              275
+            ]
+          },
+          "ball": [
+            280,
+            353
+          ],
+          "jobs": {
+            "1": "X1 is by the goal. Swim in for a pass and a closer shot.",
+            "2": "X2 may go out to block. When that happens, step out for the pass.",
+            "3": "Slide out from behind X5 so 4 can see you.",
+            "4": "Fake once, then pass. Three defenders can have an arm up against you.",
+            "5": "X5 has left you to block 4. Call for the ball and shoot.",
+            "6": "Move in behind X3. A pass from 4 across the goal gets to you before the goalie does.",
+            "X1": "Cover the left side of the cage.",
+            "X2": "Block the shot.",
+            "X4": "Cover 4.",
+            "X3": "Cover the right side of the cage.",
+            "X5": "Block the shot."
+          }
+        },
+        {
+          "name": "1",
+          "say": "1 has the ball.",
+          "at": {
+            "1": [
+              55,
+              162
+            ],
+            "2": [
+              243,
+              162
+            ],
+            "3": [
+              479,
+              161
+            ],
+            "4": [
+              242,
+              366
+            ],
+            "5": [
+              479,
+              366
+            ],
+            "6": [
+              666,
+              162
+            ],
+            "X1": [
+              243,
+              71
+            ],
+            "X2": [
+              282,
+              163
+            ],
+            "X4": [
+              216,
+              256
+            ],
+            "X3": [
+              484,
+              130
+            ],
+            "X5": [
+              404,
+              253
+            ]
+          },
+          "ball": [
+            88,
+            188
+          ],
+          "jobs": {
+            "1": "Swim in with the ball. If X1 comes out to you, pass to 2.",
+            "2": "Step out toward the ball with a hand up. X2 is on your back.",
+            "3": "Two defenders are watching you. Stay by the post so they have to.",
+            "4": "Shift toward 1 and give a safe pass back.",
+            "5": "X5 has dropped. Move toward the middle and be ready to shoot.",
+            "6": "Nobody is close to you. Be ready for the long pass across.",
+            "X1": "Cover the left side of the cage. If 1 comes in, take 1.",
+            "X2": "Cover 2.",
+            "X4": "Cover 2 and the passing lanes.",
+            "X3": "Cover 3.",
+            "X5": "Cover 3 and the passing lanes."
+          }
+        }
       ],
-      "2": [
-       247,
-       114
-      ],
-      "3": [
-       476,
-       226
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       589,
-       73
-      ]
-     },
-     "ball": [
-      572,
-      94
-     ],
-     "jobs": {
-      "1": "Curl up.",
-      "2": "Follow 6 in.",
-      "3": "Curl up.",
-      "4": "Hold.",
-      "5": "Hold.",
-      "6": "Step in with the ball."
-     }
-    },
-    {
-     "say": "At the same time, 4 and 5 shift to the ball.",
-     "at": {
-      "1": [
-       102,
-       216
-      ],
-      "2": [
-       247,
-       114
-      ],
-      "3": [
-       476,
-       226
-      ],
-      "4": [
-       318,
-       345
-      ],
-      "5": [
-       508,
-       333
-      ],
-      "6": [
-       589,
-       73
-      ]
-     },
-     "ball": [
-      572,
-      94
-     ],
-     "jobs": {
-      "4": "Shift to the ball.",
-      "5": "Shift to the ball."
-     }
-    },
-    {
-     "say": "This opens up a quick shot for 3.",
-     "at": {
-      "1": [
-       102,
-       216
-      ],
-      "2": [
-       247,
-       114
-      ],
-      "3": [
-       476,
-       226
-      ],
-      "4": [
-       318,
-       345
-      ],
-      "5": [
-       508,
-       333
-      ],
-      "6": [
-       589,
-       73
-      ]
-     },
-     "ball": [
-      572,
-      94
-     ],
-     "line": [
-      [
-       572,
-       94
-      ],
-      [
-       476,
-       200
-      ],
-      [
-       436,
-       126
-      ]
-     ],
-     "shooter": "3",
-     "jobs": {
-      "3": "Quick shot.",
-      "6": "Pass to 3."
-     }
-    },
-    {
-     "say": "Or a tip in for 2.",
-     "at": {
-      "1": [
-       102,
-       216
-      ],
-      "2": [
-       247,
-       114
-      ],
-      "3": [
-       476,
-       226
-      ],
-      "4": [
-       318,
-       345
-      ],
-      "5": [
-       508,
-       333
-      ],
-      "6": [
-       589,
-       73
-      ]
-     },
-     "ball": [
-      572,
-      94
-     ],
-     "line": [
-      [
-       572,
-       94
-      ],
-      [
-       254,
-       92
-      ],
-      [
-       254,
-       64
-      ]
-     ],
-     "shooter": "2",
-     "jobs": {
-      "2": "Tip it in.",
-      "6": "Pass across to 2."
-     }
-    },
-    {
-     "say": "Or a catch and shoot for 4.",
-     "at": {
-      "1": [
-       102,
-       216
-      ],
-      "2": [
-       247,
-       114
-      ],
-      "3": [
-       476,
-       226
-      ],
-      "4": [
-       318,
-       345
-      ],
-      "5": [
-       508,
-       333
-      ],
-      "6": [
-       589,
-       73
-      ]
-     },
-     "ball": [
-      572,
-      94
-     ],
-     "line": [
-      [
-       572,
-       94
-      ],
-      [
-       340,
-       328
-      ],
-      [
-       254,
-       69
-      ]
-     ],
-     "shooter": "4",
-     "jobs": {
-      "4": "Catch and shoot.",
-      "6": "Pass to 4."
-     }
-    },
-    {
-     "say": "The same thing, mirrored, if 1 has the ball.",
-     "at": {
-      "1": [
-       106,
-       98
-      ],
-      "2": [
-       243,
-       215
-      ],
-      "3": [
-       477,
-       111
-      ],
-      "4": [
-       220,
-       368
-      ],
-      "5": [
-       454,
-       328
-      ],
-      "6": [
-       648,
-       195
-      ]
-     },
-     "ball": [
-      136,
-      121
-     ],
-     "jobs": {
-      "1": "Step in with the ball.",
-      "2": "Curl up.",
-      "3": "Follow 1 in.",
-      "4": "Shift to the ball.",
-      "5": "Shift to the ball.",
-      "6": "Curl up."
-     }
-    },
-    {
-     "say": "Stagger off-ball too. Wings can go inside 2 m if they stay outside the box in front of the goal. Here 5 has the ball.",
-     "at": {
-      "1": [
-       99,
-       146
-      ],
-      "2": [
-       243,
-       206
-      ],
-      "3": [
-       477,
-       146
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       658,
-       192
-      ]
-     },
-     "ball": [
-      437,
-      353
-     ],
-     "jobs": {
-      "5": "You have the ball."
-     }
-    },
-    {
-     "say": "Off-ball, the other way: 4 has the ball. The same 2 m rule.",
-     "at": {
-      "1": [
-       121,
-       206
-      ],
-      "2": [
-       245,
-       149
-      ],
-      "3": [
-       479,
-       182
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       656,
-       149
-      ]
-     },
-     "ball": [
-      288,
-      360
-     ],
-     "jobs": {
-      "4": "You have the ball."
-     }
+      "about": {
+        "why": "Five defenders can't cover six players one on one, so this is a zone. Each of you guards two or three players and one part of the goal.\nNo goalie can cover the whole goal a player down. X1 and X3 take away the near sides, X2 takes away the shot across, and the top two block from above. What's left is the middle, where the goalie is.\nIt only works if everyone goes out and comes back together. You go out to block, the ball is passed, and you get back to your post. If one person is slow, the next one has to cover two places.\nIn the first ten seconds, stop the quick pass and protect the posts. After that, make them shoot from the top.",
+        "hope": "4 or 5 takes the shot. They have the most arms to shoot past.\nA right-hander shoots from 5. Terry Schroeder calls that the lowest percentage shot in a 6-on-5.\nThey pass around the outside until our sixth player is back in.",
+        "stop": "Start wide. It pulls the defenders apart and gives the posts room.\nLook like you're going to shoot every time you have the ball. A defender who believes it has to stay with you, and that opens the pass.\nWatch X2. The side X2 leaves is the side where you have three against two.\nKeep the post players moving, so one defender can't guard both a post and a wing.\nPass across the goal and shoot as it arrives, while the goalie is still moving.",
+        "note": "Where each defender goes comes from Tsunami's own slides.",
+        "sources": [
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "What each of the five defenders does, why to force the shot from the top, and how to attack it.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "USA Water Polo Coaching Manual, pages 53 to 54",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=53",
+            "backs": "Who blocks which part of the goal, and getting back to the post after a pass.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 100 to 105",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=100",
+            "backs": "Sending shots to the middle of the goal, and each defender's job.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     }
-   ]
-  },
-  {
-   "title": "6-on-5 defense by spot",
-   "kind": "ball",
-   "steps": [
-    {
-     "name": "Set",
-     "say": "Every defender covers 2 players and shot blocks.",
-     "at": {
-      "1": [
-       55,
-       162
-      ],
-      "2": [
-       243,
-       162
-      ],
-      "3": [
-       479,
-       161
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       666,
-       162
-      ],
-      "X1": [
-       244,
-       104
-      ],
-      "X2": [
-       358,
-       159
-      ],
-      "X3": [
-       481,
-       104
-      ],
-      "X4": [
-       244,
-       283
-      ],
-      "X5": [
-       478,
-       283
-      ]
-     },
-     "jobs": {
-      "X1": "Between 2 and 1, blocking the post.",
-      "X2": "Between 2 and 3, blocking cross-cage shots.",
-      "X3": "Between 3 and 6, blocking the post.",
-      "X4": "Between 4 and 2, blocking shots and passing lanes.",
-      "X5": "Between 5 and 3, blocking shots and passing lanes."
-     }
-    },
-    {
-     "name": "6",
-     "say": "6 has the ball.",
-     "at": {
-      "1": [
-       55,
-       162
-      ],
-      "2": [
-       243,
-       162
-      ],
-      "3": [
-       479,
-       161
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       666,
-       162
-      ],
-      "X1": [
-       238,
-       130
-      ],
-      "X2": [
-       440,
-       163
-      ],
-      "X4": [
-       318,
-       253
-      ],
-      "X3": [
-       479,
-       71
-      ],
-      "X5": [
-       506,
-       256
-      ]
-     },
-     "ball": [
-      625,
-      176
-     ],
-     "jobs": {
-      "X1": "Cover 2.",
-      "X2": "Cover 3.",
-      "X4": "Cover 2 and the passing lanes.",
-      "X3": "Cover the right side of the cage. If 6 comes in, take 6.",
-      "X5": "Cover 3 and the passing lanes."
-     }
-    },
-    {
-     "name": "5",
-     "say": "5 has the ball.",
-     "at": {
-      "1": [
-       55,
-       162
-      ],
-      "2": [
-       243,
-       162
-      ],
-      "3": [
-       479,
-       161
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       666,
-       162
-      ],
-      "X1": [
-       277,
-       139
-      ],
-      "X2": [
-       416,
-       185
-      ],
-      "X4": [
-       294,
-       275
-      ],
-      "X3": [
-       445,
-       139
-      ],
-      "X5": [
-       441,
-       248
-      ]
-     },
-     "ball": [
-      505,
-      328
-     ],
-     "jobs": {
-      "X1": "Cover the left side of the cage.",
-      "X2": "Block the shot.",
-      "X4": "Block the shot.",
-      "X3": "Cover the right side of the cage.",
-      "X5": "Cover 5."
-     }
-    },
-    {
-     "name": "4",
-     "say": "4 has the ball.",
-     "at": {
-      "1": [
-       55,
-       162
-      ],
-      "2": [
-       243,
-       162
-      ],
-      "3": [
-       479,
-       161
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       666,
-       162
-      ],
-      "X1": [
-       277,
-       139
-      ],
-      "X2": [
-       403,
-       156
-      ],
-      "X4": [
-       281,
-       248
-      ],
-      "X3": [
-       445,
-       139
-      ],
-      "X5": [
-       428,
-       275
-      ]
-     },
-     "ball": [
-      280,
-      353
-     ],
-     "jobs": {
-      "X1": "Cover the left side of the cage.",
-      "X2": "Block the shot.",
-      "X4": "Cover 4.",
-      "X3": "Cover the right side of the cage.",
-      "X5": "Block the shot."
-     }
-    },
-    {
-     "name": "1",
-     "say": "1 has the ball.",
-     "at": {
-      "1": [
-       55,
-       162
-      ],
-      "2": [
-       243,
-       162
-      ],
-      "3": [
-       479,
-       161
-      ],
-      "4": [
-       242,
-       366
-      ],
-      "5": [
-       479,
-       366
-      ],
-      "6": [
-       666,
-       162
-      ],
-      "X1": [
-       243,
-       71
-      ],
-      "X2": [
-       282,
-       163
-      ],
-      "X4": [
-       216,
-       256
-      ],
-      "X3": [
-       484,
-       130
-      ],
-      "X5": [
-       404,
-       253
-      ]
-     },
-     "ball": [
-      88,
-      188
-     ],
-     "jobs": {
-      "X1": "Cover the left side of the cage. If 1 comes in, take 1.",
-      "X2": "Cover 2.",
-      "X4": "Cover 2 and the passing lanes.",
-      "X3": "Cover 3.",
-      "X5": "Cover 3 and the passing lanes."
-     }
-    }
-   ]
-  }
- ]
+  ]
 }

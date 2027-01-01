@@ -17,6 +17,7 @@ const OFFLINE_FILES = [
   "home-exercises.js?v=__BUILD__",
   "home-gear.js?v=__BUILD__",
   "home-focus.js?v=__BUILD__",
+  "home-sources.js?v=__BUILD__",
   "home-studio.js?v=__BUILD__",
   "home-posters.js?v=__BUILD__",
   "home-today.js?v=__BUILD__",

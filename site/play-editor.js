@@ -5,6 +5,7 @@
 // Saves through coach_save_play, which runs the database's play_problem checks. A player's own play goes to the Player
 // Development Committee instead (play-suggestions.js gives it `suggest`), with a note and a choice about their name.
 import { ask, busy } from "./app-state.js?v=__BUILD__";
+import { ABOUT_LIMIT, ABOUT_PARTS, cleanAbout } from "./play-about.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { handCue, mirrorPlay } from "./play-mirror.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -160,6 +161,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
     leftyWing: play?.body?.lefty_wing === true,
     note: suggest?.note || "",
     showName: suggest?.showName !== false,
+    about: clone(play?.body?.about || {}),
     mirrored: false,
     index: 0,
     selected: "1",
@@ -187,6 +189,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
     state.nudging = null;
     state.history.push({
       steps: clone(state.steps),
+      about: clone(state.about),
       index: state.index,
       selected: state.selected,
       mirrored: state.mirrored,
@@ -199,6 +202,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
     const snap = state.history.pop();
     if (!snap) return;
     state.steps = snap.steps;
+    state.about = snap.about;
     state.index = snap.index;
     state.selected = snap.selected;
     state.mirrored = snap.mirrored;
@@ -250,7 +254,11 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
   }
 
   // Mirrored, a lefty wing's play is for a right-hander on the left wing, so the copy saved isn't tagged.
-  const draftBody = (steps) => ({ steps, ...(state.leftyWing && !state.mirrored ? { lefty_wing: true } : {}) });
+  const draftBody = (steps) => ({
+    steps,
+    ...(state.leftyWing && !state.mirrored ? { lefty_wing: true } : {}),
+    ...cleanAbout(state.about),
+  });
 
   async function save() {
     const title = state.title.trim();
@@ -552,7 +560,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
     const key = active !== root && root.contains(active) ? focusKey(active) : null;
     redraw();
     if (key === null) return;
-    const next = [...root.querySelectorAll("button, input, select, [tabindex]")]
+    const next = [...root.querySelectorAll("button, input, select, textarea, [tabindex]")]
       .find((el) => !el.disabled && focusKey(el) === key);
     (next || inRoot("step:" + state.index))?.focus({ preventScroll: true });
   }
@@ -712,9 +720,10 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
           const { play: flipped, swap } = mirrorPlay({
             title: "",
             formation: state.formation,
-            body: { steps: state.steps },
+            body: { steps: state.steps, about: state.about },
           });
           state.steps = flipped.body.steps;
+          state.about = flipped.body.about;
           state.selected = swap(state.selected);
           state.mirrored = !state.mirrored;
           if (!state.steps[state.index].at[state.selected]) state.selected = firstSpot(state.steps[state.index]);
@@ -949,6 +958,58 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
         ),
       ]
       : null;
+    const aboutFields = h(
+      "section",
+      { class: "editor-about" },
+      h("h3", { text: "Explain the play (optional)" }),
+      h("p", { class: "muted editor-hint", text: "Start a new line for each point." }),
+      ABOUT_PARTS.map(([key, title]) =>
+        h(
+          "label",
+          { class: "f editor-field" },
+          h("span", { class: "eyebrow", text: title }),
+          h("textarea", {
+            "data-k": "about:" + key,
+            rows: 4,
+            maxLength: ABOUT_LIMIT,
+            value: state.about[key] || "",
+            oninput: (e) => {
+              state.about[key] = e.target.value;
+              touch();
+            },
+          }),
+        )
+      ),
+      state.about.sources?.length
+        ? h(
+          "div",
+          { class: "f editor-field" },
+          h("span", { class: "eyebrow", text: "Where it comes from" }),
+          h(
+            "div",
+            { class: "list" },
+            state.about.sources.map((source, i) =>
+              h(
+                "div",
+                { class: "li" },
+                h("span", { text: source.name }),
+                h("button", {
+                  class: "btn sm",
+                  text: "Remove",
+                  "aria-label": "Remove " + source.name,
+                  onclick: () => {
+                    pushUndo();
+                    state.about.sources.splice(i, 1);
+                    touch();
+                    draw();
+                  },
+                }),
+              )
+            ),
+          ),
+        )
+        : null,
+    );
     const boxSpot = offenseInBox(step);
     const boxHint = h("p", { class: "muted editor-hint", hidden: !boxSpot, text: boxText(boxSpot) });
 
@@ -993,6 +1054,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) 
       jobSection,
       rosterChips,
       suggestFields,
+      aboutFields,
     );
   }
 

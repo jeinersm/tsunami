@@ -4,6 +4,7 @@
 // a practice. Plays come only from the database, never from this public code. It decides who may see them (my_plays) and
 // refuses anything this file couldn't draw (play_problem).
 import { ask, busy, isStaff, S } from "./app-state.js?v=__BUILD__";
+import { aboutPlay } from "./play-about.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { suggestedPlays, suggestPlay } from "./play-suggestions.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
@@ -19,7 +20,7 @@ export function playView(play, state = { step: 0, spot: null }) {
   const spots = [...new Set(steps.flatMap((s) => Object.keys(s.at)))].sort((a, b) =>
     Number(isDefense(a)) - Number(isDefense(b)) || a.localeCompare(b)
   );
-  // A play by ball is a lesson for the side with jobs; the others are there to show where the ball is.
+  // In a play by ball, a spot without a job is only there to show where the ball is.
   const withJobs = spots.filter((spot) => steps.some((s) => s.jobs?.[spot]));
   const choices = byBall && withJobs.length ? withJobs : spots;
   if (state.step > last) state.step = 0;
@@ -125,6 +126,7 @@ export function playView(play, state = { step: 0, spot: null }) {
     spotRow,
     h("div", { class: "msg info", role: "status" }, count, said, job),
     byBall || !last ? null : h("div", { class: "play-steps" }, back, run, next),
+    aboutPlay(play.body.about),
   );
 }
 
@@ -183,7 +185,11 @@ async function addPlays(file) {
       await rpc("coach_save_play", {
         p_title: play?.title,
         p_kind: play?.kind,
-        p_body: { steps: play?.steps, ...(play?.lefty_wing === true ? { lefty_wing: true } : {}) },
+        p_body: {
+          steps: play?.steps,
+          ...(play?.lefty_wing === true ? { lefty_wing: true } : {}),
+          ...(play?.about ? { about: play.about } : {}),
+        },
         p_formation: formation,
         p_allow_replace: true,
       });

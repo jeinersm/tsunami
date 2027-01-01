@@ -583,6 +583,7 @@ export interface DbFunctions {
   shared_practices_for: { p_user: string | null; p_now: string | null };
   shift_counting: { p_at: string | null; p_minutes: number | null };
   shift_membership_end: { p_user: string | null; p_days: number | null };
+  sign_waiver: { p_agreement: string | null; p_checked: number[] | null; p_name: string | null };
   signup_cancellation_matches: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null };
   signup_credit_back: Record<string, never>;
   signup_discount_code: Record<string, never>;
@@ -1249,6 +1250,7 @@ export interface DbFunctionReturns {
   shared_practices_for: Json;
   shift_counting: string | null;
   shift_membership_end: null;
+  sign_waiver: null;
   signup_cancellation_matches: boolean | null;
   signup_credit_back: unknown;
   signup_discount_code: unknown;

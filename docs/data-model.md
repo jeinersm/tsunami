@@ -113,6 +113,7 @@ erDiagram
   public__volunteer_shifts
   public__voting_list_members
   public__voting_lists
+  public__waiver_signatures
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -312,4 +313,6 @@ erDiagram
   public__voting_lists ||--o{ public__voting_list_members : "list_id"
   public__profiles |o--o{ public__voting_list_members : "user_id"
   public__profiles |o--o{ public__voting_lists : "saved_by"
+  public__agreements ||--o{ public__waiver_signatures : "agreement_id"
+  public__profiles ||--o{ public__waiver_signatures : "user_id"
 ```

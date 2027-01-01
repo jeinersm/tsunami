@@ -221,6 +221,7 @@ public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own
 public.set_my_shared_practices(boolean) | authenticated | own
 public.set_my_skill_status(text,text) | authenticated | own
+public.sign_waiver(uuid,integer[],text) | authenticated | own
 public.staff_attendance_to_confirm() | authenticated | admin,coach,own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach

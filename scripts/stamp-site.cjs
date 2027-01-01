@@ -40,7 +40,8 @@ const imports = {
     "supabase-client.js",
     "view-helpers.js",
   ],
-  "account-details.js": ["problems.js", "supabase-client.js", "view-helpers.js"],
+  "account-details.js": ["problems.js", "supabase-client.js", "view-helpers.js", "waiver.js"],
+  "waiver.js": ["supabase-client.js", "view-helpers.js"],
   "account-membership.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-queue.js": ["saved-schedule.js"],
   "coach-checkin.js": [
@@ -167,10 +168,12 @@ const imports = {
     "swim-sets.js",
     "view-helpers.js",
   ],
+  "play-about.js": ["sources.js", "view-helpers.js"],
   "play-suggestions.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "skill-offers.js": ["supabase-client.js", "view-helpers.js"],
   "plays.js": [
     "app-state.js",
+    "play-about.js",
     "play-suggestions.js",
     "pool-svg.js",
     "supabase-client.js",
@@ -223,6 +226,7 @@ const imports = {
   "home-gear.js": ["home-exercises.js", "pool-svg.js", "view-helpers.js"],
   "home-classes.js": [],
   "home-music.js": ["view-helpers.js"],
+  "home-sources.js": ["sources.js", "view-helpers.js"],
   "home-posters.js": ["pool-svg.js"],
   "home-studio.js": [
     "exercise-art.js",
@@ -232,6 +236,7 @@ const imports = {
     "home-log.js",
     "home-music.js",
     "home-posters.js",
+    "home-sources.js",
     "home-today.js",
     "home-workout.js",
     "view-helpers.js",
@@ -270,10 +275,10 @@ const imports = {
     "home-log.js",
     "home-music.js",
     "home-posters.js",
+    "home-sources.js",
     "home-studio.js",
     "home-today.js",
     "home-workout.js",
-    "sources.js",
     "swim-sets.js",
     "view-helpers.js",
   ],
@@ -408,7 +413,14 @@ const imports = {
   "score-desk.js": ["guide-parts.js", "view-helpers.js"],
   "play-quiz.js": ["pool-svg.js", "view-helpers.js"],
   "play-mirror.js": [],
-  "play-editor.js": ["app-state.js", "play-mirror.js", "pool-svg.js", "supabase-client.js", "view-helpers.js"],
+  "play-editor.js": [
+    "app-state.js",
+    "play-about.js",
+    "play-mirror.js",
+    "pool-svg.js",
+    "supabase-client.js",
+    "view-helpers.js",
+  ],
   "styleguide.js": ["plays.js", "view-helpers.js"],
   "season-plan.js": [
     "app-state.js",
@@ -445,6 +457,7 @@ const imports = {
 // files are chosen), and so do the steps for installing, with import("./<file>?v=<build>").
 const loadedLater = {
   "account.js": ["my-picture.js", "positions.js", "team-chat.js"],
+  "coach-setup-club.js": ["waiver.js"],
   "app-state.js": ["avatar.js", "get-help.js", "notification-help.js", "password.js"],
   "app.js": [
     "account.js",
@@ -534,6 +547,11 @@ const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(
   files.map((file) => [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]),
 );
+
+// The phone keeps nothing for offline use when sw.js lists a file twice: caches.addAll refuses the whole list.
+const offline = /OFFLINE_FILES = \[([^\]]*)\]/.exec(source["sw.js"])[1].match(/"[^"]+"/g);
+const twice = offline.filter((file, i) => offline.indexOf(file) !== i);
+if (twice.length) throw new Error(`sw.js lists ${twice.join(", ")} more than once.`);
 
 if (
   !source["index.html"].includes(`<script type="module" src="app.js?v=${build}">`) ||
