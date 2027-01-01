@@ -1698,7 +1698,7 @@ async function main() {
       coachUsawp?.reset();
       activeRefresh = null;
       forgetSchedule(); // a shared device keeps nothing of the last person's
-      if (S.view === "news") $("#team-news")?.remove();
+      $("#team-news, #guide, #intro-page")?.remove();
       Object.assign(S, {
         readyScreen: null,
         err: null,

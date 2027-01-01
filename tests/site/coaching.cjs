@@ -510,6 +510,9 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
       unique: new Set(playful.map((x) => x.name)).size,
       fours: [...SETS, ...TRANS_HEROES, ...LOST_TO_AIDS].every((x) => x.length === 4),
       told: [...playful, ...remembered].every((x) => x.name && x.about),
+      // An explanation with a stray bar, or an article that lost its name, would show as a broken link.
+      sourced: [...playful, ...remembered].filter((x) => x.article?.trim()).length,
+      unsourced: remembered.filter((x) => !x.article).map((x) => x.name),
       share: colored / days,
       soonest,
       whole,
@@ -519,6 +522,10 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   ok(
     names.count >= 300 && names.unique === names.count && names.fours && names.told && names.whole,
     "teams: 300 or more names, none twice, each with a line on what it refers to",
+  );
+  ok(
+    names.sourced >= 300 && !names.unsourced.length,
+    "teams: 300 or more names say which article backs them, and so does everyone we remember",
   );
   ok(names.share > 0.5, "teams: the names play on the cap colors more than half the time");
   ok(names.soonest >= 45, "teams: no name comes back within 45 days, even with a practice every day");
@@ -541,6 +548,17 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   const camp = t.p.locator(".team-camp").first(), campWords = await camp.innerText();
   await camp.click();
   await t.p.getByRole("dialog").getByRole("heading", { name: campWords }).waitFor();
+  const backed = await t.p.evaluate(async (name) => {
+    const build = [...document.scripts].map((x) => x.src).find((x) => x.includes("app.js")).split("app.js")[1];
+    const { COLORS, SETS, TRANS_HEROES, LOST_TO_AIDS } = (await import("/team-names.js" + build)).TEAM_NAMES;
+    return [...Object.values(COLORS), ...SETS, ...TRANS_HEROES, ...LOST_TO_AIDS].flat()
+      .find((x) => name.endsWith(" " + x.name))?.article;
+  }, campWords);
+  const wiki = t.p.getByRole("dialog").locator("a[href^='https://en.wikipedia.org/wiki/']");
+  ok(
+    await wiki.count() === (backed ? 1 : 0) && (!backed || (await wiki.innerText()).includes(backed)),
+    "teams: a name's explanation links the article that backs it, when there is one",
+  );
   await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await t.p.getByText("Alex Park is in the blessing and on Blue too.", { exact: false }).waitFor();
   await t.p.getByRole("button", { name: "the blessing" }).click();

@@ -126,7 +126,10 @@ James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` 
 
 - `cite("USA Water Polo, WP 22.9", link)` goes right under a rule, a number or health advice that someone could question.
 - `whereFrom([...sources], note)` goes at the bottom of a page or chapter: a closed fold named "Where this comes from". Books
-  that more than one training page uses are in `guide-sources.js`. Keep other lists beside the page's words.
+  that more than one training page uses are in `guide-sources.js`, with what each skill, lesson and page of swim sets took from
+  them. Keep other lists beside the page's words.
+- A team name's explanation in `team-names.js` ends with the Wikipedia article that backs it. Leave the article out when it
+  doesn't.
 - Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
   backs on this page.
 - When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an

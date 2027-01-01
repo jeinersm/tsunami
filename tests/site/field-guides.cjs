@@ -103,6 +103,14 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
     (swims.match(/Harder, for/g) || []).length === 5 && swims.includes("Where this comes from"),
     "swim sets: there's a harder swim for each position, with its source",
   );
+  // A hash that only changes the group redraws the page, so each one is waited for.
+  const unsourced = [];
+  for (const group of ["rec", "int", "comp", "goalie", "solo", "drills", "scrimmage"]) {
+    await t.p.evaluate((g) => location.hash = "sets/" + g, group);
+    await t.p.locator(`#swim-sets[data-open="${group}"]`).waitFor();
+    if (await t.p.locator("#swim-sets #sources a[href^='https://']").count() < 2) unsourced.push(group);
+  }
+  ok(!unsourced.length, "swim sets: every page of sets, drills and scrimmages says where it comes from " + unsourced);
   await done(t);
 
   // Two seconds: ten plays, the time running out, and the best score kept.

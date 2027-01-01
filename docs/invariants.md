@@ -49,7 +49,7 @@ if a named check no longer exists, so this page can't point at a test that was r
 | Promise | Proved by |
 |---|---|
 | Signed-out visitors can call six functions: one returns counts only, one the TeamUp address while practice signups are there, one a visitor's letter to whoever has its link, one what a coach has read (not who), one only adds an error report, and one only adds a request for help. | `tests/db_test.sql` › "rule: signed-out visitors can run six functions" |
-| While practice signups are in TeamUp, only players an admin named can book, pay for a practice or buy a membership here. | `tests/db_test.sql` › "...a player can't take a spot"; `tests/db_test.sql` › "...so they aren't sent to TeamUp" |
+| While practice signups are in TeamUp, only players an admin named can book, pay for a practice or buy a membership here. | `tests/db_test.sql` › "...or join a waitlist"; `tests/db_test.sql` › "...and only they move off a waitlist" |
 | Coach and admin powers need two-step sign-in in that session. | `tests/db_test.sql` › "an admin without two-step reads no one" |
 | Every function players or visitors can call has been read and listed with the check it makes. | `tests/callable_functions_test.sql` › "callable_functions.txt" |
 | Players change bookings, payments and credit only through database functions. | `tests/db_test.sql` › "rule: the only write policies are a player"; `tests/functions/architecture_test.ts` › "rule: the site writes tables directly only for the staff settings it edits" |

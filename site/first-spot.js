@@ -5,6 +5,7 @@
 import { label, modal, S } from "./app-state.js?v=__BUILD__";
 import { claim } from "./booking.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
+import { trialSource } from "./usawp-trial.js?v=__BUILD__";
 import { F, h, range } from "./view-helpers.js?v=__BUILD__";
 
 const FIELDS = /** @type {const} */ ([
@@ -55,6 +56,7 @@ export function firstSpotForm(p) {
         "14-day trial. Sign up for the trial at least two days before practice. You can do all of this after you hold " +
         "your spot. You need to be 18 or older to play.",
     }),
+    h("p", {}, trialSource()),
     h(
       "div",
       { class: "row end" },

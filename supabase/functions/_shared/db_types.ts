@@ -687,6 +687,7 @@ export interface DbFunctions {
   volunteer_shifts_this_year: { p_user: string | null };
   vote_superlative: { p_award: string | null; p_choice: string | null };
   voting_list_counts: { p_list: string | null };
+  walk_is_off: Record<string, never>;
   walker_left: Record<string, never>;
   water_needs: { p_user: string | null; p_day: string | null };
   water_needs_text: { p_needs: string[] | null; p_your: string | null };
@@ -1377,6 +1378,7 @@ export interface DbFunctionReturns {
   volunteer_shifts_this_year: number | null;
   vote_superlative: null;
   voting_list_counts: Json;
+  walk_is_off: unknown;
   walker_left: unknown;
   water_needs: string[] | null;
   water_needs_text: string | null;
