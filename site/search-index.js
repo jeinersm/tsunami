@@ -124,6 +124,11 @@ export function pages() {
     page("Watch a game like a player", "One thing to look for in each quarter", "#watch", "video full game youtube"),
     page("Level up", "Games, a plan and teammates to get better with", "#level-up", "advanced experienced improve"),
     ...[
+      [
+        "play-it-live",
+        "Play it live",
+        "game simulator get open drive kickout lob press drop six on five defense foul challenges",
+      ],
       ["beat-the-goalie", "Beat the goalie", "shooting game where to shoot read hands fake corner advanced"],
       ["weekly", "Weekly challenge", "leaderboard scores ten plays this week"],
       ["test", "Test yourself", "pool tests fitness sprint jump throwing speed radar timer results progress"],

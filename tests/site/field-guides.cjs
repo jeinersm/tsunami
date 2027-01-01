@@ -35,7 +35,7 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
   ok(await mine.isHidden() && await ask.isVisible(), "Training: you can take your position off again");
 
   // Every chapter of both guides, with Next.
-  const guides = { "center-forward": 11, "center-defender": 10, shooting: 10, wing: 8, flat: 8, point: 8 };
+  const guides = { "center-forward": 11, "center-defender": 10, shooting: 11, wing: 9, flat: 9, point: 9 };
   for (const [name, count] of Object.entries(guides)) {
     await go(t, name);
     const chapters = await t.p.locator("#guide .play-link").evaluateAll(
@@ -69,7 +69,7 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
   await go(t, "shooting/where");
   await t.p.getByRole("button", { name: "Right wing, 5" }).click();
   ok(
-    (await t.p.locator("#guide [role=status]").innerText()).includes("lowest percentage") &&
+    (await t.p.locator("#guide [role=status]").innerText()).includes("less of the goal") &&
       await t.p.evaluate(() => document.activeElement.textContent === "Right wing, 5"),
     "shooting guide: picking a spot says what's open from it, and keeps the keyboard's place",
   );
@@ -129,6 +129,25 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
     );
   });
   ok(lengths.every((n) => n === 10), "Two seconds: every round has ten different plays");
+  const sides = await t.p.evaluate(async () => {
+    const [{ mirrored, round, shuffled, spotsOf }, { PLAYS }] = await Promise.all([
+      import("./two-seconds.js?v=__BUILD__"),
+      import("./two-seconds-plays.js?v=__BUILD__"),
+    ]);
+    const text = (x) => x.options[x.right][0], bad = [];
+    for (const x of PLAYS) {
+      if (text(shuffled(x)) !== text(x)) bad.push(x.id + " lost its answer");
+      if (JSON.stringify(mirrored(mirrored(x))) !== JSON.stringify(x)) bad.push(x.id + " doesn't mirror back");
+      // Mirrored, everybody stands where the other side's player stood.
+      const a = Object.values(spotsOf(x).after).map(([x1, y]) => [720 - x1, y]).sort().join(" ");
+      if (a !== Object.values(spotsOf(mirrored(x)).after).sort().join(" ")) bad.push(x.id + " moved somebody");
+    }
+    const wing = ["1", "5", "X1", "X5"], own = PLAYS.filter((x) => x.who === "outside" && wing.includes(x.you)).length;
+    const got = round("outside", wing).filter((x) => wing.includes(x.you)).length;
+    return { bad, wing: got >= Math.min(own, 5) };
+  });
+  ok(!sides.bad.length, "Two seconds: the left-handed plays are the same plays mirrored " + sides.bad.join(", "));
+  ok(sides.wing, "Two seconds: a position's own plays come first in its guide");
   const slow = t.p.locator(".two-seconds");
   await slow.getByRole("button", { name: "No clock" }).click();
   await slow.getByRole("button", { name: "Start" }).click();

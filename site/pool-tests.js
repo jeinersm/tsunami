@@ -12,7 +12,7 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
  * that could be real. noise is a percentage.
  * @typedef {{ id: string, name: string, line: string, needs: string, how: string[], tries: number, rest: number, unit: string,
  *   less: boolean, range: [number, number], noise: number, timed: boolean, others: string, better: [string, string, string][],
- *   from: "fitness" | "repeats" }} Test better is a link, its name, and what it helps */
+ *   from: "fitness" | "repeats", women?: [string, string] }} Test better is a link, its name, and what it helps */
 
 /** @type {Test[]} */
 export const TESTS = [
@@ -58,6 +58,7 @@ export const TESTS = [
     noise: 3,
     timed: true,
     others: "Boys of 15 to 17 from three top Croatian clubs averaged 11.4 seconds.",
+    women: ["Women in Greece's first division took about 14.2 seconds, swimming with their heads up.", "greece"],
     better: [
       ["#sets/comp", "Swim sets, Competitive", "“Explosive polo quickness” works on your first few strokes."],
       ["#at-home/counter", "Counterattack", "This class builds the legs for it on land."],
@@ -111,8 +112,9 @@ export const TESTS = [
     noise: 2,
     timed: false,
     others: "Boys of 15 to 17 from three top Croatian clubs averaged 42 miles per hour.",
+    women: ["Women on France's national team averaged 34 miles per hour.", "france"],
     better: [
-      ["#shooting", "Shooting guide", "How to get your legs and hips into the shot."],
+      ["#shooting/power", "Throw harder", "How to get your legs and hips into the shot."],
       ["#at-home/cannon", "Loose Cannon", "This class gets your shoulder ready to throw."],
     ],
     from: "fitness",
@@ -298,7 +300,14 @@ export function poolTests() {
             h("small", { text: "Your own last score is the one to beat" }),
           ),
         ),
-        h("div", { class: "fold-body" }, p(t.others), cite(.../** @type {[string, string]} */ (CITES[t.from]))),
+        h(
+          "div",
+          { class: "fold-body" },
+          p(t.others),
+          cite(.../** @type {[string, string]} */ (CITES[t.from])),
+          t.women && p(t.women[0]),
+          t.women && cite(.../** @type {[string, string]} */ (CITES[t.women[1]])),
+        ),
       ),
       rows.length ? past(t, rows) : null,
     );
@@ -425,7 +434,7 @@ export function poolTests() {
     ),
     h("a", { class: "link", href: "#body-care", text: "Open Body care" }),
     whereFrom(
-      [FIELD.repeats, FIELD.fitness],
+      [FIELD.repeats, FIELD.fitness, FIELD.france, FIELD.greece],
       "The studies used electronic timing and a marked board, so your numbers won't match theirs exactly. Filming the jump next to a goal is our own way to do it. The same study tried a passing test, and scores jumped around too much to mean anything, so we left it out. The totals for the eight sprints are read off a chart in the study, and 3 percent as a real change is our own estimate. What to work on is our own advice.",
     ),
   ];
@@ -433,4 +442,6 @@ export function poolTests() {
 const CITES = {
   fitness: ["Uljević and others, 2013", FIELD.fitness.link],
   repeats: ["Meckel and others, 2013", FIELD.repeats.link],
+  france: ["Olivier and Daussin, 2018", FIELD.france.link],
+  greece: ["Malliaros and others, 2025", FIELD.greece.link],
 };
