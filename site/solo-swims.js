@@ -250,7 +250,9 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
   function tsunamiSwim() {
     const now = Date.now(), day = new Date(today() + "T12:00:00Z").getUTCDay();
     const next = nextPractice(day, F(now, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
-    const site = { target: "_blank", rel: "noopener noreferrer", href: "https://www.sftsunami.org/swim" };
+    const out = (/** @type {string} */ href) => ({ target: "_blank", rel: "noopener noreferrer", href });
+    // Their public schedule, this week. Mindbody doesn't let an app read it, so the next practice comes from their usual week.
+    const schedule = "https://clients.mindbodyonline.com/classic/ws?studioid=157147&stype=-7&sTG=22&sView=week&sLoc=0";
     const practice = WITH_TSUNAMI_SWIM.find((p) => p.day === day);
     return h(
       "section",
@@ -262,7 +264,8 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
       }),
       next &&
         h("p", {}, h("small", { class: "muted", text: "Their next practice" }), h("br"), h("b", { text: next.text })),
-      h("a", { class: "btn", ...site, text: "See their schedule and sign up" }),
+      h("p", { class: "muted", text: "That's from their usual week. Mindbody has this week's practices." }),
+      h("a", { class: "btn", ...out(schedule), text: "Sign up on Mindbody" }),
       h(
         "details",
         { class: "fold" },
@@ -285,7 +288,8 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
             { class: "set-steps solo-small" },
             WITH_TSUNAMI_SWIM.map((p) => h("li", { text: `${DAYS[p.day]}, ${hour(p.start)} at ${p.pool}` })),
           ),
-          h("p", { class: "muted", text: "Times and prices can change, so check their page before you go." }),
+          h("p", { class: "muted", text: "Times and prices can change, so check before you go." }),
+          h("a", { class: "btn", ...out("https://www.sftsunami.org/swim"), text: "How to join, on their website" }),
         ),
       ),
       h("button", {

@@ -29,6 +29,10 @@ exports.testSoloSwims = async ({ browser, base }) => {
 
   const them = solo.locator("#tsunami-swim");
   ok(/Today, 9 AM at King Pool/.test(await them.innerText()), "on your own: it shows Tsunami Swim's next practice");
+  ok(
+    /studioid=157147&stype=-7/.test(await them.getByRole("link", { name: "Sign up on Mindbody" }).getAttribute("href")),
+    "on your own: the sign-up button opens their class schedule",
+  );
   await them.getByRole("button", { name: "I swam with them today" }).click();
   await them.getByText("Logged. Good work.").waitFor();
   ok((await logged())[0].minutes === 60, "on your own: a practice with Tsunami Swim counts too");
