@@ -487,6 +487,7 @@ export interface DbFunctions {
   profile_delete_guard: Record<string, never>;
   profile_missing: { p_user: string | null };
   profile_problem: { p_user: string | null };
+  profile_text_limits: Record<string, never>;
   promote_waitlist: { p_practice: string | null };
   prune_app_errors: Record<string, never>;
   prune_booking_checkout_requests: Record<string, never>;
@@ -1174,6 +1175,7 @@ export interface DbFunctionReturns {
   profile_delete_guard: unknown;
   profile_missing: string[] | null;
   profile_problem: string | null;
+  profile_text_limits: unknown;
   promote_waitlist: null;
   prune_app_errors: number | null;
   prune_booking_checkout_requests: null;

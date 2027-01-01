@@ -13627,7 +13627,7 @@ CREATE FUNCTION public.name_is_close(p_typed text, p_first text, p_last text) RE
     SET search_path TO ''
     AS $$
   with plain as (
-    select regexp_replace(normalize(lower(coalesce(p_typed, '')), nfd), '[\u0300-\u036f]', '', 'g') as typed,
+    select regexp_replace(normalize(lower(left(coalesce(p_typed, ''), 100)), nfd), '[\u0300-\u036f]', '', 'g') as typed,
       regexp_split_to_array(regexp_replace(normalize(lower(concat_ws(' ', p_first, p_last)), nfd),
         '[\u0300-\u036f]', '', 'g'), '[^[:alnum:]]+') as names
   ), words as (
@@ -15268,6 +15268,44 @@ begin
     return 'Confirm your details on your Account page first.';
   end if;
   return null;
+end;
+$$;
+
+--
+-- Name: profile_text_limits(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.profile_text_limits() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  limits constant jsonb := '{"first_name": 80, "last_name": 80, "phone": 60, "address_line1": 200, "address_line2": 200,
+    "city": 100, "region": 100, "postcode": 30, "country": 100, "emergency_name": 160, "emergency_relationship": 100,
+    "emergency_phone": 60, "marketing_preference": 200, "usaw_number": 40, "medical_notes": 4000}';
+  said jsonb := to_jsonb(new);
+  before jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else '{}' end;
+  k text; most integer;
+begin
+  for k, most in select key, value::integer from jsonb_each_text(limits) loop
+    continue when char_length(said ->> k) <= most or said ->> k is null or said ->> k = before ->> k;
+    if tg_op = 'UPDATE' then
+      raise exception '% must be % characters or fewer.', case k when 'address_line1' then 'Address'
+        when 'address_line2' then 'The second address line' when 'postcode' then 'ZIP code' when 'region' then 'State'
+        when 'usaw_number' then 'USA Water Polo number' when 'medical_notes' then 'Health notes'
+        when 'emergency_name' then 'Emergency contact' else upper(left(k, 1)) || replace(substr(k, 2), '_', ' ') end,
+        most;
+    end if;
+    said := jsonb_set(said, array[k], to_jsonb(left(said ->> k, most)));
+  end loop;
+  if tg_op = 'INSERT' then
+    new.first_name := said ->> 'first_name';
+    new.last_name := said ->> 'last_name';
+  end if;
+  -- Line breaks, and marks that turn the text around them, would change how a whole roster reads.
+  new.first_name := regexp_replace(new.first_name, '[\x01-\x1f\x7f\u2028-\u202e\u2066-\u2069]+', ' ', 'g');
+  new.last_name := regexp_replace(new.last_name, '[\x01-\x1f\x7f\u2028-\u202e\u2066-\u2069]+', ' ', 'g');
+  return new;
 end;
 $$;
 
@@ -28653,6 +28691,12 @@ CREATE INDEX usawp_runs_applied_by_idx ON usawp.runs USING btree (applied_by);
 CREATE INDEX usawp_runs_staged_by_idx ON usawp.runs USING btree (staged_by);
 
 --
+-- Name: profiles aa_profile_text_limits; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aa_profile_text_limits BEFORE INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.profile_text_limits();
+
+--
 -- Name: agreements agreements_url_check; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -35953,6 +35997,13 @@ GRANT ALL ON FUNCTION public.profile_missing(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.profile_problem(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.profile_problem(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION profile_text_limits(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.profile_text_limits() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.profile_text_limits() TO service_role;
 
 --
 -- Name: FUNCTION promote_waitlist(p_practice uuid); Type: ACL; Schema: public; Owner: -

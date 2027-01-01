@@ -147,6 +147,24 @@ select pg_temp.dq_sub('sub_dq_3', 'trialing', 200, false), pg_temp.dq_sub('sub_d
   pg_temp.dq_sub('sub_dq_3', 'canceled', 0, false);
 select pg_temp.chk('...and not when that one is over too', not public.member_covers(:'dq_next', now()));
 
+-- Very long text in a profile.
+insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'dq-long@example.test',
+  jsonb_build_object('first_name', repeat('a', 500), 'last_name', E'Two\nLines')) returning id as dq_long \gset
+select pg_temp.chk('profile: an account with a very long name still opens, with what fits, on one line',
+  (select char_length(first_name) = 80 and last_name = 'Two Lines' from public.profiles where id = :'dq_long'));
+create function pg_temp.dq_profile(p_set text) returns text language plpgsql as $$
+begin
+  execute 'update public.profiles set ' || p_set || ' where email = ''dq-long@example.test''';
+  return 'saved';
+exception when raise_exception then return sqlerrm;
+end $$;
+select pg_temp.chk('profile: text that is too long is refused, and says how long it can be',
+  pg_temp.dq_profile($q$first_name = repeat('b', 81)$q$) = 'First name must be 80 characters or fewer.'
+  and pg_temp.dq_profile($q$emergency_phone = repeat('1', 61)$q$) = 'Emergency phone must be 60 characters or fewer.'
+  and pg_temp.dq_profile($q$medical_notes = repeat('b', 4000)$q$) = 'saved');
+select pg_temp.chk('name search: a very long text finds nobody, quickly',
+  not public.name_is_close(repeat('x', 1000000), 'Xavier', 'Xu') and public.name_is_close('xaveir', 'Xavier', 'Xu'));
+
 -- The money check and a payment sent back in full.
 create function pg_temp.dq_check(p_refunded int) returns int language sql as $$
   select jsonb_array_length(public.record_money_check(now() - interval '1 hour', 1, jsonb_build_array(

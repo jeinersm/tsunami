@@ -339,3 +339,52 @@ begin
   end loop;
 end;
 $do$;
+
+-- ---- How long the text in a profile can be ----
+-- The form is not the only way in, and a name is shown to everyone on a roster. New accounts keep what fits, because
+-- signing up must not fail; a change that is too long is refused.
+create function public.profile_text_limits() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  limits constant jsonb := '{"first_name": 80, "last_name": 80, "phone": 60, "address_line1": 200, "address_line2": 200,
+    "city": 100, "region": 100, "postcode": 30, "country": 100, "emergency_name": 160, "emergency_relationship": 100,
+    "emergency_phone": 60, "marketing_preference": 200, "usaw_number": 40, "medical_notes": 4000}';
+  said jsonb := to_jsonb(new);
+  before jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else '{}' end;
+  k text; most integer;
+begin
+  for k, most in select key, value::integer from jsonb_each_text(limits) loop
+    continue when char_length(said ->> k) <= most or said ->> k is null or said ->> k = before ->> k;
+    if tg_op = 'UPDATE' then
+      raise exception '% must be % characters or fewer.', case k when 'address_line1' then 'Address'
+        when 'address_line2' then 'The second address line' when 'postcode' then 'ZIP code' when 'region' then 'State'
+        when 'usaw_number' then 'USA Water Polo number' when 'medical_notes' then 'Health notes'
+        when 'emergency_name' then 'Emergency contact' else upper(left(k, 1)) || replace(substr(k, 2), '_', ' ') end,
+        most;
+    end if;
+    said := jsonb_set(said, array[k], to_jsonb(left(said ->> k, most)));
+  end loop;
+  if tg_op = 'INSERT' then
+    new.first_name := said ->> 'first_name';
+    new.last_name := said ->> 'last_name';
+  end if;
+  -- Line breaks, and marks that turn the text around them, would change how a whole roster reads.
+  new.first_name := regexp_replace(new.first_name, '[\x01-\x1f\x7f\u2028-\u202e\u2066-\u2069]+', ' ', 'g');
+  new.last_name := regexp_replace(new.last_name, '[\x01-\x1f\x7f\u2028-\u202e\u2066-\u2069]+', ' ', 'g');
+  return new;
+end;
+$$;
+revoke all on function public.profile_text_limits() from public, anon, authenticated;
+create trigger aa_profile_text_limits before insert or update on public.profiles
+  for each row execute function public.profile_text_limits();
+
+-- Nobody's name is this long, and comparing a very long text with every name takes the database seconds.
+do $do$
+declare
+  source text := pg_get_functiondef('public.name_is_close(text, text, text)'::regprocedure);
+  old_ constant text := $x$lower(coalesce(p_typed, ''))$x$;
+begin
+  if strpos(source, old_) = 0 then raise exception 'The text to change in name_is_close was not found.'; end if;
+  execute replace(source, old_, $x$lower(left(coalesce(p_typed, ''), 100))$x$);
+end;
+$do$;
