@@ -15,6 +15,7 @@ const OFFLINE_FILES = [
   "swim-sets.js?v=__BUILD__",
   "swim-sets.css?v=__BUILD__",
   "team-sets.js?v=__BUILD__",
+  "pdc-practices.js?v=__BUILD__",
   "team-swims.js?v=__BUILD__",
   "swimmers.js?v=__BUILD__",
   "guide-people.js?v=__BUILD__",
