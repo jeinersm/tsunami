@@ -19,6 +19,7 @@ import { referee, still } from "./guide-people.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
 import { DECK, deckPage, notChecked } from "./rules-deck.js?v=__BUILD__";
 import { facingMap, playMap, whereMap } from "./rules-map.js?v=__BUILD__";
+import { afterPlay, BEFORE_CALL, EXAMPLES, signalPool } from "./signal-pool.js?v=__BUILD__";
 import { waterScene } from "./rules-scenes.js?v=__BUILD__";
 import {
   ABROAD_BOOK,
@@ -129,27 +130,39 @@ const callList = () =>
 
 /* ---------- the plays ---------- */
 /** The referee, doing one signal after another. A signal with two meanings says which: "foul:Goal throw".
- * @param {string[]} asked */
-function signalling(asked) {
+ * @param {string[]} asked @param {Play} play */
+function signalling(asked, play) {
   const names = asked.map((x) => {
     const [key, name] = x.split(":"), signal = SIGNALS.find((s) => s.key === key);
     return signal ? [name || signal.name, signal.see] : null;
   }).filter((x) => !!x);
-  const keys = asked.map((x) => x.split(":")[0]), person = referee(keys[0], true);
+  const keys = asked.map((x) => x.split(":")[0]),
+    person = referee(keys[0] + (play.whiteOut ? "-white" : ""), true, true);
   let i = 0;
   if (keys.length > 1 && !still()) {
     const turn = setInterval(() => {
       if (!person.root.isConnected) return clearInterval(turn);
-      person.show(keys[++i % keys.length]);
+      person.show(keys[++i % keys.length] + (play.whiteOut ? "-white" : ""));
     }, 2600);
   }
+  // Where the arms point, on the pool from above.
+  const back = [...play.pool || []].reverse(), last = back[0];
+  const at = play.at || back.find((f) => f.foul)?.foul || last?.ball;
+  const points = keys.find((key) => POINTS.includes(key));
+  const pool = points && at &&
+    afterPlay(points, at, play.next || last?.ball, { white: play.whiteOut, outside: !!play.next });
   const says = names.length
-    ? names.map(([name, see], n) => (n ? "Then: " : "") + name + ". " + see + ".").join(" ")
+    ? names.map(([name, see], n) =>
+      (n ? "Then: " : "") + name + ". " + (pool && n === keys.indexOf(points) ? "" : see + ".")
+    )
+      .join(" ")
     : "No whistle and no signal. The referee lets play go on.";
   person.root.setAttribute("role", "img");
   person.root.setAttribute("aria-label", "The referee. " + says);
-  return [person.root, p(says, "muted")];
+  return [h("div", { class: "signal-both" }, person.root, pool), p(says, "muted")];
 }
+/** The signals that point somewhere. */
+const POINTS = ["foul", "turnover", "exclusion", "both", "goal", "neutral"];
 
 /** @param {Level} level */
 function level({ id, intro, plays }) {
@@ -251,8 +264,10 @@ function level({ id, intro, plays }) {
           p(play.why),
           play.answers && play.signals[0] === "none"
             ? null
-            : h("div", { class: "rules-referee" }, signalling(play.signals)),
-          play.at ? h("div", {}, h("b", { text: "Where it happened" }), whereMap(play.at)) : null,
+            : h("div", { class: "rules-referee" }, signalling(play.signals, play)),
+          play.at && !play.signals.some((s) => POINTS.includes(s.split(":")[0]))
+            ? h("div", {}, h("b", { text: "Where it happened" }), whereMap(play.at))
+            : null,
           play.change ? h("div", {}, h("b", { text: "What would change it" }), p(play.change)) : null,
           play.abroad ? h("div", {}, h("b", { text: "Abroad" }), p(play.abroad)) : null,
           h("div", { class: "row" }, ruleLine(play.rule), play.isNew ? isNew() : null),
@@ -345,11 +360,15 @@ function level({ id, intro, plays }) {
 /* ---------- the signals ---------- */
 function signals() {
   let playing = false, now = SIGNALS[0];
-  const person = referee(now.key, true), below = h("div", { class: "guide-page" }), ways = h("div", {});
+  const person = referee(now.key, true, true),
+    pool = signalPool(),
+    below = h("div", { class: "guide-page" }),
+    ways = h("div", {});
   person.root.setAttribute("role", "img");
   const turn = (/** @type {typeof now} */ to) => {
     now = to;
-    person.show(to.key);
+    person.show(to.key, !playing);
+    pool.show(playing ? BEFORE_CALL : POINTS.includes(to.key) ? EXAMPLES[to.key] : null);
     person.root.setAttribute("aria-label", "The referee. " + to.see);
   };
   /** Ten to guess, each with two wrong ones from the same part. */
@@ -447,7 +466,7 @@ function signals() {
   start(false);
   return [
     ways,
-    person.root,
+    h("div", { class: "signal-both" }, person.root, pool.root),
     below,
     whereFrom([{ ...RULEBOOK, backs: "Appendix B has a drawing of every signal." }, CHANGES_LIST]),
   ];

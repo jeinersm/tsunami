@@ -37,7 +37,7 @@ export const TESTS = [
     timed: true,
     others:
       "Players on Israel's national team took about 62 seconds for all eight, and slowed down by about 9 percent. National team swimmers slowed down by about 4 percent.",
-    better: [["#sets/solo", "Swim on your own", "“Sprint & recover” is the closest set to this test."]],
+    better: [["#sets/solo-sprint", "Swim on your own", "“Sprint & recover” is the closest set to this test."]],
     from: "repeats",
   },
   {

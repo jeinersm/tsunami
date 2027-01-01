@@ -23,15 +23,15 @@
  * @typedef {{ title: string, ball: boolean, race?: boolean, work: number, words: string, written: string,
  *   move: import("./swimmers.js").Move, say: string }} Sprint */
 /** @type {Record<string, Sprint>} */
-const KINDS = {
+export const KINDS = {
   straight: {
     title: "Straight",
     ball: false,
-    work: 10,
-    words: "Head up, all out, to the far flags.",
-    written: "flags to flags",
+    work: 15,
+    words: "Head up, all out, to the other 2-meter line.",
+    written: "2 meters to 2 meters",
     move: "sprint",
-    say: "Lie flat under the flags.",
+    say: "Lie flat at the 2-meter line.",
   },
   handoff: {
     title: "Handoff",
@@ -40,16 +40,16 @@ const KINDS = {
     words: "To the middle and back, then hand it over.",
     written: "to the middle and back, then give it to your partner",
     move: "sprint",
-    say: "Get one ball for the two of you.",
+    say: "Back to the 2-meter line.",
   },
   bursts: {
     title: "Bursts",
     ball: false,
-    work: 10,
+    work: 15,
     words: "4 fast strokes, stop, then 4 more.",
     written: "4 fast strokes, stop, 4 more",
     move: "sprint",
-    say: "Put the ball on the side.",
+    say: "Lie flat at the 2-meter line.",
   },
   fake: {
     title: "Fake-out",
@@ -58,7 +58,7 @@ const KINDS = {
     words: "At the middle, pick it up and fake 3 times.",
     written: "stop in the middle, fake 3 times, swim back",
     move: "high",
-    say: "Get the ball back.",
+    say: "Back to the 2-meter line.",
   },
   turn: {
     title: "There and back",
@@ -67,7 +67,7 @@ const KINDS = {
     words: "Turn around at the middle, without the wall.",
     written: "turn around in the middle, not at the wall",
     move: "sprint",
-    say: "Put the ball on the side.",
+    say: "Lie flat at the 2-meter line.",
   },
   spin: {
     title: "Spin",
@@ -76,25 +76,25 @@ const KINDS = {
     words: "At the middle, pick it up and turn all the way around.",
     written: "stop in the middle, spin all the way around, swim back",
     move: "high",
-    say: "Get the ball back.",
+    say: "Back to the 2-meter line.",
   },
   rise: {
     title: "Pop up",
     ball: false,
-    work: 10,
+    work: 15,
     words: "Both hands out of the water, then sprint.",
     written: "both hands out of the water, then sprint",
     move: "high",
-    say: "Start in eggbeater under the flags.",
+    say: "Start in eggbeater at the 2-meter line.",
   },
   flip: {
     title: "Flip",
     ball: false,
-    work: 10,
+    work: 15,
     words: "3 strokes on your front, 3 on your back.",
     written: "3 strokes on your front, 3 on your back",
     move: "sprint",
-    say: "Lie flat under the flags.",
+    say: "Lie flat at the 2-meter line.",
   },
   race: {
     title: "Race for the ball",
@@ -110,7 +110,7 @@ const KINDS = {
     title: "Get it back",
     ball: true,
     race: true,
-    work: 10,
+    work: 15,
     words: "One swims the ball. The other chases, and taps it.",
     written: "one of you swims it, the other chases. Switch every time",
     move: "sprint",
@@ -135,20 +135,26 @@ const sprintTurns = (kinds) =>
       }];
     });
   }));
-/** each is how many of every kind, for each person. @param {string[]} kinds @param {number} each @returns {Part[]} */
-const sprintParts = (kinds, each) =>
-  kinds.map((id, i) => ({
-    title: KINDS[id].title,
-    unit: KINDS[id].race ? "pair" : "sprint",
-    turns: [id + "-a", id + "-b"],
-    work: KINDS[id].work,
-    rest: KINDS[id].race ? 20 : 0,
-    rounds: KINDS[id].race ? each / 2 : each,
-    gap: i ? 30 : undefined,
-    say: KINDS[id].say,
-  }));
-/** The ones in Lip Sprint for Your Life, in order. */
-const LIP_SPRINT = ["straight", "handoff", "bursts", "fake", "turn", "spin"];
+/** How many of each kind people do before they switch. It's how Tsunami does sprints. */
+export const EACH = 2;
+/** Two of each kind for each person, or two races for each pair. @param {string[]} kinds @returns {Part[]} */
+const sprintParts = (kinds) =>
+  kinds.map((id, i) => {
+    const k = KINDS[id], last = i ? KINDS[kinds[i - 1]].ball : false, moved = k.ball !== last;
+    return {
+      title: k.title,
+      unit: k.race ? "pair" : "sprint",
+      turns: [id + "-a", id + "-b"],
+      work: k.work,
+      rest: k.race ? 20 : 0,
+      rounds: k.race ? EACH / 2 : EACH,
+      gap: i ? moved || k.race ? 30 : 15 : undefined,
+      say: moved && !k.race ? k.ball ? "Get one ball for the two of you." : "Put the ball on the side." : k.say,
+    };
+  });
+/** The ones in Lip Sprint for Your Life, in order: five to start with, then all ten. The ball only comes out once. */
+const FIRST_FIVE = ["straight", "bursts", "handoff", "fake", "spin"];
+const ALL_TEN = ["straight", "bursts", "turn", "rise", "flip", "handoff", "fake", "spin", "race", "steal"];
 
 /** Practice plans keep these ids, so don't change one. @type {TeamSwim[]} */
 export const TEAM_SWIMS = [
@@ -216,20 +222,21 @@ export const TEAM_SWIMS = [
     sizes: { label: "Sprints each", unit: "sprints each", of: [10, 20, 30], usual: 20 },
     steps: [
       "Find a partner about your speed. One of you is in group A and the other is in group B. Share a ball.",
-      "You do 5 of each kind, and every second kind has a ball. Group A goes, then group B while A rests.",
-      "Start flat in the water under the backstroke flags. Don't hold the wall or push off it.",
-      "Without a ball: straight to the far flags, then bursts of 4 strokes, then there and back.",
-      "With a ball: a handoff to your partner, then a stop to fake 3 times, then a stop to spin around.",
-      "With 10 sprints you do the first two kinds, with 20 the first four, and with 30 all six.",
-      "There are 30 seconds between kinds, to get the ball or put it away.",
+      "You do 2 of each kind, then switch. Group A goes, then group B while A rests.",
+      "Start flat in the water at the 2-meter line, and sprint to the other one. That's about 20 yards in a 25-yard pool. Don't hold the wall or push off it.",
+      "First without a ball, such as straight to the other 2-meter line, or bursts of 4 strokes.",
+      "Then with a ball, such as a handoff to your partner, or a stop to fake 3 times.",
+      "With 10 sprints you do five kinds, and with 20 you do all ten, with two races for the ball at the end. With 30 you " +
+      "then start again.",
+      "The screen says what's next, and when to get the ball.",
     ],
     levels: {
       Easier: "Swim every other sprint, or leave out the ball and swim easy to the middle and back.",
       Standard: "Swim them all, and try to make the last one as fast as the first.",
       Harder: "Start in eggbeater with both hands out of the water.",
     },
-    turns: sprintTurns(LIP_SPRINT),
-    parts: (n) => sprintParts(LIP_SPRINT.slice(0, n / 5), 5),
+    turns: sprintTurns(ALL_TEN),
+    parts: (n) => sprintParts([...(n > 10 ? ALL_TEN : []), ...(n === 20 ? [] : FIRST_FIVE)]),
   },
   {
     id: "swim-ball-race",
@@ -239,11 +246,11 @@ export const TEAM_SWIMS = [
     cover: [{ who: "narwhal", move: "sprint", ball: true }, { who: "axolotl", move: "sprint" }],
     sizes: { label: "Races", unit: "races", of: [8, 12, 16], usual: 12 },
     steps: [
-      "Find a partner about your speed, and share a ball. Start flat in the water under the flags.",
-      "First half: float the ball in the middle. On the beep you both sprint to it, and the first hand on it wins.",
+      "Find a partner about your speed, and share a ball. Start flat in the water at the 2-meter line.",
+      "Two races: float the ball in the middle. On the beep you both sprint to it, and the first hand on it wins.",
       "The winner swims it back. Take 20 seconds to set it up again.",
-      "Second half: one of you swims the ball, and the other starts a body length behind and tries to tap it.",
-      "Switch every time. Go for the ball, not the person.",
+      "Then two chases: one of you swims the ball, and the other starts a body length behind and tries to tap it.",
+      "Switch who has it every time. Go for the ball, not the person. Then do it all again.",
     ],
     levels: {
       Easier: "The slower swimmer starts two body lengths closer to the ball.",
@@ -251,7 +258,7 @@ export const TEAM_SWIMS = [
       Harder: "Start facing away from the ball, and turn around when you hear the beep.",
     },
     turns: sprintTurns(["race", "steal"]),
-    parts: (n) => sprintParts(["race", "steal"], n / 2),
+    parts: (n) => sprintParts(Array.from({ length: n / EACH }, (_, i) => i % 2 ? "steal" : "race")),
   },
   {
     id: "swim-chase",
@@ -262,29 +269,29 @@ export const TEAM_SWIMS = [
     sizes: { label: "Chases", unit: "chases", of: [10, 16, 20], usual: 10 },
     steps: [
       "Find a partner about your speed. One of you is A and the other is B.",
-      "Lie flat in the water under the backstroke flags, with one of you a body length in front.",
-      "On the beep, you both sprint to the flags at the other end with your heads up.",
-      "The one behind wins by tapping a foot before the flags. Tap it, don't grab it.",
+      "Lie flat in the water at the 2-meter line, with one of you a body length in front.",
+      "On the beep, you both sprint to the other 2-meter line with your heads up.",
+      "The one behind wins by tapping a foot before the line. Tap it, don't grab it.",
       "Take 20 seconds to line up again, and switch who's in front every time.",
     ],
     levels: {
       Easier: "Start two body lengths ahead, or chase every other one.",
       Standard: "Start one body length ahead.",
-      Harder: "Start facing away from the far flags, and turn around when you hear the beep.",
+      Harder: "Start facing away from the other end, and turn around when you hear the beep.",
     },
     turns: {
       a: {
         name: "A is in front",
         call: "Go!",
         group: "a",
-        words: "B chases. Tap a foot before the flags.",
+        words: "B chases. Tap a foot before the line.",
         people: [{ who: "sealion", move: "sprint" }, { who: "shark", move: "sprint" }],
       },
       b: {
         name: "B is in front",
         call: "Go!",
         group: "b",
-        words: "A chases. Tap a foot before the flags.",
+        words: "A chases. Tap a foot before the line.",
         people: [{ who: "shark", move: "sprint" }, { who: "sealion", move: "sprint" }],
       },
     },
@@ -292,10 +299,10 @@ export const TEAM_SWIMS = [
       title: "Chases",
       unit: "round",
       turns: ["a", "b"],
-      work: 10,
+      work: 15,
       rest: 20,
       rounds: n / 2,
-      say: "Line up under the flags.",
+      say: "Line up at the 2-meter line.",
     }],
   },
   {
@@ -535,44 +542,59 @@ export const TEAM_SWIMS = [
 ];
 /** Written sets, for whoever leads practice to read out from the deck. Practice plans keep these ids too.
  * forCourse in swim-sets.js changes the distances for a longer pool. */
-/** Three mixes, so practices aren't all the same. Each has sprints with a ball and without. */
+/** Three mixes, so practices aren't all the same. Each has five kinds: some without a ball, then some with one. */
 const MIXES = [
-  ["straight", "handoff", "bursts", "fake"],
-  ["rise", "race", "turn", "spin"],
-  ["flip", "steal", "straight", "handoff"],
+  ["straight", "bursts", "handoff", "fake", "race"],
+  ["turn", "rise", "flip", "spin", "steal"],
+  ["straight", "rise", "flip", "handoff", "steal"],
 ];
-/** each of some kinds of sprint, to read out. @param {string[]} kinds @param {number} each */
-const SPRINTS = (kinds, each) => [
-  `${kinds.length * each} sprints each, in pairs with one ball: A, then B`,
+/** Three from a mix, for a shorter set. @param {string[]} mix */
+const three = (mix) => [mix[0], mix[2], mix[4]];
+/** Two of each kind of sprint, to read out. @param {string[]} kinds @param {boolean} [again] go through them all twice */
+const SPRINTS = (kinds, again) => [
+  `${kinds.length * EACH * (again ? 2 : 1)} sprints each, in pairs with one ball: A, then B`,
   ...kinds.map((id) =>
-    `↳ ${each} × ${KINDS[id].title}${id === "race" ? "" : KINDS[id].ball ? ", with the ball" : ", no ball"}: ${
+    `↳ ${EACH} × ${KINDS[id].title}${id === "race" ? "" : KINDS[id].ball ? ", with the ball" : ", no ball"}: ${
       KINDS[id].written
     }`
   ),
-  "↳ Heads up, all out. Start flat, not off the wall.",
+  ...(again ? ["↳ Then go through them all again"] : []),
+  "↳ Heads up, all out. Start flat at the 2-meter line, not off the wall.",
 ];
 const LEGS = "4 × :15 eggbeater with both hands out of the water / :15 rest";
 const HUNDREDS = (/** @type {number} */ n) => [
   `${n} × 100 on 2:30`,
   "↳ The same speed every time, with about 30 seconds of rest",
 ];
+/** The ones the team already knows, from its own practice plans. @param {number} n */
+const TSUNAMI = (n) => [
+  `${n} × Tsunami sprint, with 1:00 of rest after each`,
+  "↳ Start at the 2-meter line. Go to the flags and back to 2 meters, the middle and back, the far flags and back, then the far wall and back",
+];
+const WHISTLE = "2 × :30 swim hard, and turn around every time I whistle / :30 rest";
 const EASIER = {
   sprints: "Swim every other sprint, or leave out the ball.",
   endurance: "Swim 2 or 3 lengths in place of each 100.",
+  tsunami: "Leave out the far flags, so you finish closer to everyone else.",
   both: "Swim every other sprint, and 2 or 3 lengths in place of each 100.",
 };
-/** @param {string[]} mix @returns {Record<"sprints" | "endurance" | "both", Record<number, string[]>>} */
+/** @param {string[]} mix @returns {Record<"sprints" | "tsunami" | "endurance" | "both", Record<number, string[]>>} */
 const written = (mix) => ({
   sprints: {
-    10: ["100 easy", ...SPRINTS(mix.slice(0, 2), 5), LEGS, "50 easy"],
-    15: ["100 easy", ...SPRINTS(mix, 5), "50 easy"],
+    10: ["100 easy", ...SPRINTS(mix), "50 easy"],
+    15: ["100 easy", ...SPRINTS(mix, true), "50 easy"],
     20: [
       "100 easy",
       "4 × 25 on :45: start on your back, then roll onto your front halfway",
-      ...SPRINTS(mix, 5),
+      ...SPRINTS(mix, true),
       LEGS,
       "50 easy",
     ],
+  },
+  tsunami: {
+    10: ["100 easy", ...TSUNAMI(2), "50 easy"],
+    15: ["100 easy", ...TSUNAMI(2), WHISTLE, LEGS, "50 easy"],
+    20: ["100 easy", ...TSUNAMI(3), WHISTLE, LEGS, "100 easy"],
   },
   endurance: {
     10: ["100 easy", ...HUNDREDS(3)],
@@ -580,22 +602,30 @@ const written = (mix) => ({
     20: ["200 easy", ...HUNDREDS(5), "100 easy"],
   },
   both: {
-    10: ["100 easy", ...HUNDREDS(2), ...SPRINTS(mix.slice(0, 2), 3)],
-    15: ["100 easy", ...HUNDREDS(2), ...SPRINTS(mix.slice(0, 2), 5), "100 easy"],
-    20: ["200 easy", ...HUNDREDS(3), ...SPRINTS(mix.slice(0, 2), 5), LEGS, "50 easy"],
+    10: ["50 easy", ...HUNDREDS(2), ...SPRINTS(three(mix))],
+    15: ["100 easy", ...HUNDREDS(2), ...SPRINTS(mix), "50 easy"],
+    20: ["200 easy", ...HUNDREDS(3), ...SPRINTS(mix), "50 easy"],
   },
 });
-export const FOCUS = /** @type {const} */ ({ sprints: "Sprints", endurance: "Endurance", both: "Both" });
+export const FOCUS =
+  /** @type {const} */ ({ sprints: "Sprints", tsunami: "Tsunami sprints", endurance: "Endurance", both: "A mix" });
 export const WRITTEN_MINUTES = [10, 15, 20];
 /** How many different sets there are for a focus with sprints in it. */
 export const SPRINT_MIXES = MIXES.length;
+/** Endurance and Tsunami sprints have no mixes. */
+export const mixed = (/** @type {string} */ focus) => focus === "sprints" || focus === "both";
 export const writtenId = (/** @type {string} */ focus, /** @type {number} */ minutes, /** @type {number} */ mix) =>
-  `written-${focus}-${minutes}` + (mix && focus !== "endurance" ? "-" + "bc"[mix - 1] : "");
+  `written-${focus}-${minutes}` + (mix && mixed(focus) ? "-" + "bc"[mix - 1] : "");
 export const WRITTEN_SETS = MIXES.flatMap((mix, i) =>
-  Object.entries(written(mix)).filter(([focus]) => !i || focus !== "endurance").flatMap(([focus, sets]) =>
+  Object.entries(written(mix)).filter(([focus]) => !i || mixed(focus)).flatMap(([focus, sets]) =>
     Object.entries(sets).map(([minutes, steps]) => ({
       id: writtenId(focus, Number(minutes), i),
-      title: { sprints: "Sprint set", endurance: "Endurance set", both: "Sprints and endurance" }[focus] +
+      title: {
+        sprints: "Sprint set",
+        tsunami: "Tsunami sprints",
+        endurance: "Endurance set",
+        both: "Sprints and endurance",
+      }[focus] +
         (i ? ` ${i + 1}` : "") + `, ${minutes} minutes`,
       time: `${minutes} min`,
       steps,

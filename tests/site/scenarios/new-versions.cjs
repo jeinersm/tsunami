@@ -174,6 +174,40 @@ async function testNewVersions({ browser }) {
     ok(firstPaint < 2500, "slow fonts don't hold up the first draw (" + Math.round(firstPaint) + " ms)");
     await done(t);
 
+    // A phone that kept an old copy of index.html gets today's files at the old addresses. The page loads itself again,
+    // once, and if that brings back the old copy too, it asks.
+    const html = fs.readFileSync(path.join(stampedSite, "index.html"), "utf8").replaceAll(
+      "?v=" + first,
+      "?v=" + "0".repeat(12),
+    );
+    for (
+      const [stays, name] of [[1, "is replaced by itself"], [9, "that keeps coming back is reloaded once, then asks"]]
+    ) {
+      let served = 0;
+      t = await page(
+        browser,
+        stampedBase,
+        fixtures(),
+        "#account",
+        "",
+        (p) =>
+          p.route(
+            (url) => url.pathname === "/",
+            (r) => ++served > stays ? r.continue() : r.fulfill({ status: 200, contentType: "text/html", body: html }),
+          ),
+      );
+      await t.p.waitForFunction(
+        (v) =>
+          document.querySelector('script[src*="app.js"]').src.endsWith(v) &&
+          performance.getEntriesByType("resource").some((r) => /version\.txt/.test(r.name)),
+        stays === 1 ? first : "0".repeat(12),
+      );
+      if (stays > 1) await t.p.locator("#update").getByRole("button", { name: "Reload" }).waitFor();
+      await t.p.waitForTimeout(500);
+      ok(served === 2 && await t.p.locator("#update").isVisible() === stays > 1, "an old copy of the page " + name);
+      await done(t);
+    }
+
     fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
     t = await page(
       browser,

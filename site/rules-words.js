@@ -106,7 +106,7 @@ export const GRABS = {
  * @typedef {{ at: Record<string, [number, number]>, ball?: [number, number], clock?: number, time?: number, foul?: [number, number],
  *   under?: string[] }} Frame
  * @typedef {{ id: string, title: string, what: string, scene?: string, at?: [number, number], pool?: Frame[], ask?: string,
- *   answers?: string[], right: Call | number, signals: string[], why: string, change?: string, abroad?: string, isNew?: boolean,
+ *   answers?: string[], right: Call | number, whiteOut?: boolean, next?: [number, number], signals: string[], why: string, change?: string, abroad?: string, isNew?: boolean,
  *   rule: string }} Play */
 
 const GOALIE = /** @type {[number, number]} */ ([0, 0.6]);
@@ -297,7 +297,8 @@ export const LEVELS = [
         ask: "What's next?",
         answers: ["A corner throw for White", "A goal throw for Blue", "White tries again"],
         right: 1,
-        signals: ["foul:Goal throw"],
+        signals: ["turnover:Goal throw"],
+        next: [0.6, 1.2],
         why:
           "Blue starts again from within 2 m of their goal. It's the same if a Blue field player blocks the shot and it goes over the end.",
         change: "If Blue's goalie touches it last, White gets a corner throw.",
@@ -316,6 +317,7 @@ export const LEVELS = [
         answers: ["A corner throw for White", "A goal throw for Blue", "A penalty shot"],
         right: 0,
         signals: ["foul:Corner throw"],
+        next: [7.5, 2],
         why:
           "White takes it from 2 m, on the side where it went out. Everyone else on White has to be outside 2 m until it's thrown.",
         change: "It's also a corner if a Blue player sends it over the end any other way than blocking a shot.",
@@ -451,6 +453,7 @@ export const LEVELS = [
         answers: ["Yes", "No. It was too close for a direct shot", "Only if the goalie touched it"],
         right: 1,
         signals: ["turnover"],
+        next: [0.6, 1.2],
         why:
           "Inside 6 m you can't shoot straight from a free throw. Pass it, or put it in play and swim out past 6 m. After that you can shoot from anywhere.",
         change: "At 7 m it would have counted.",
@@ -927,6 +930,7 @@ export const LEVELS = [
         ],
         right: 1,
         signals: ["exclusion", "minor"],
+        whiteOut: true,
         why: "It's called a minor act of misconduct, and it's new. The referee kicks them out, then rolls one hand.",
         change: "Do it twice and you're out for the game. Something serious puts you out the first time.",
         abroad:
@@ -990,14 +994,14 @@ export const SIGNAL_PARTS = [
       {
         key: "foul",
         name: "Ordinary foul",
-        see: "One arm points the way the attack is going, and the other to where the ball is",
+        see: "One arm points straight out at the goal the attack is going to, and the other points at the ball",
         means: "A free throw. Goal throws and corner throws look the same.",
         rule: "Fig. B",
       },
       {
         key: "turnover",
         name: "Turnover",
-        see: "The same signal, pointing the other way",
+        see: "The same signal, but the straight arm points at the other goal",
         means: "The team that had the ball fouled, so the other team gets it.",
         rule: "Fig. B",
       },
@@ -1127,7 +1131,7 @@ export const SIGNAL_PARTS = [
       {
         key: "neutral",
         name: "Neutral throw",
-        see: "Both thumbs up",
+        see: "Points to the place, then puts both thumbs up",
         means: "The referee throws the ball in for both teams.",
         rule: "Fig. C",
       },

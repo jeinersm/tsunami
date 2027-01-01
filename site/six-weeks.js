@@ -336,7 +336,7 @@ export function sixWeeks() {
         w.read[1],
         w.read[0],
       ],
-      ["swim", "Swim", w.swim, "#sets/solo"],
+      ["swim", "Swim", w.swim, "#sets/solo-all"],
       ["land", "On land", c ? `${c.name}, ${classMinutes(c)} min` : "", "#at-home/" + w.land],
       ["attempt", "Try at practice", w.attempt, ""],
     ];

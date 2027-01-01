@@ -104,7 +104,7 @@ async function measure({ fast, scenes: water }) {
   const swimmers = await import("/swimmers.js?v=__BUILD__");
   for (const [move, pose] of Object.entries(swimmers.POSES)) {
     for (const name of ["rose", "honey"]) {
-      const who = swimmers.swimmerOf(name), eye = watch(`swimming ${move} ${name}`);
+      const who = players.swimmerOf(name), eye = watch(`swimming ${move} ${name}`);
       let worst = 0;
       for (let t = 0; t < 3000; t += each) {
         const b = people.bonesOf(pose(t), who);

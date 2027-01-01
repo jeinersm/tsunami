@@ -4,7 +4,7 @@
 import { ballOf } from "./exercise-art.js?v=__BUILD__";
 import { blend, camera, frame, mix, plus, times } from "./exercise-figure.js?v=__BUILD__";
 import { show } from "./exercise-mesh.js?v=__BUILD__";
-import { CAST, player, smooth } from "./exercise-players.js?v=__BUILD__";
+import { player, smooth, swimmerOf } from "./exercise-players.js?v=__BUILD__";
 import { bonesOf, solid, springy, stage, still } from "./guide-people.js?v=__BUILD__";
 import { ballNode, svg } from "./pool-svg.js?v=__BUILD__";
 
@@ -13,8 +13,8 @@ import { ballNode, svg } from "./pool-svg.js?v=__BUILD__";
 
 const { sin, cos, max, abs, PI } = Math;
 const WATER = 100, EVERYWHERE = [-999, 999, -999, 999];
-const FORWARD = { ...CAST.rose, hair: "buzz", color: "#f4f6f8" },
-  DEFENDER = { ...CAST.deep, hair: "buzz", color: "#2f5fa8", top: "none" };
+const FORWARD = { ...swimmerOf("rose"), goggles: false, hair: "buzz", color: "#f4f6f8" },
+  DEFENDER = { ...swimmerOf("deep"), goggles: false, hair: "buzz", color: "#2f5fa8" };
 
 /** Which way to look at each shot, and how long one takes. */
 const SHOTS = {

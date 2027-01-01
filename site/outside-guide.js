@@ -623,7 +623,7 @@ const position = (name, own, path, spot, places, first = OWN[spot]) => [
       panel(
         big("In the water, on your own"),
         p("There's a swim set for your position, the last ones in the list."),
-        h("a", { class: "btn", href: "#sets/solo", text: "Open Swim on your own" }),
+        h("a", { class: "btn", href: "#sets/solo-all", text: "Open Swim on your own" }),
       ),
       panel(
         big("In our plays"),

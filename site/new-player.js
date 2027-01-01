@@ -9,8 +9,10 @@ import { signals } from "./home-workout.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
 import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { BEFORE_CALL, EXAMPLES, signalPool } from "./signal-pool.js?v=__BUILD__";
 import { trialSource } from "./usawp-trial.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { getWhistle, whistleSound } from "./whistle-sound.js?v=__BUILD__";
 export { styled };
 
 const panel = (...kids) => h("section", { class: "panel" }, ...kids);
@@ -411,29 +413,29 @@ function pool() {
 /* ---------- the whistle ---------- */
 function whistles() {
   let at = 0, playing = false;
-  const person = referee(SIGNALS[0].key), host = h("div", { class: "guide-page" });
+  const person = referee(SIGNALS[0].key, true, true), pool = signalPool(), host = h("div", { class: "guide-page" });
   person.root.setAttribute("role", "img");
   const name = (words) => person.root.setAttribute("aria-label", words);
   const turn = (i) => {
     at = i;
-    person.show(SIGNALS[i].key);
+    person.show(SIGNALS[i].key, !playing);
+    pool.show(playing ? BEFORE_CALL : EXAMPLES[SIGNALS[i].key]);
     sound.textContent = "";
     name("A referee. " + (playing ? SIGNALS[i].ask.q : SIGNALS[i].hear));
   };
-  // Two tones close together flutter like the pea in a whistle. The words are for a phone on silent, and for anyone who
-  // can't hear it.
+  // The words are for a phone on silent, and for anyone who can't hear it.
   const sound = h("b", { role: "status" });
+  getWhistle().catch(() => {}); // a tap tries again, and says so if it can't
+  let quiet = () => {};
   const blow = () => {
+    quiet(); // one whistle at a time
     const cue = signals(), { blow: whistle } = SIGNALS[at];
     cue.open();
-    let wait = 150; // the sound needs a moment to start
-    for (const long of whistle) {
-      setTimeout(() => {
-        for (const hertz of [2650, 2694]) cue.beep(hertz, long);
-      }, wait);
-      wait += long * 700 + 120;
-    }
-    setTimeout(() => cue.close(), wait + 900);
+    cue.play((audio) => whistleSound(audio, whistle)).catch(() => {
+      sound.textContent = "The whistle didn't load. Try again when you have a signal.";
+    });
+    const end = setTimeout(() => quiet(), whistle.reduce((sum, long) => sum + long, 0) * 1000 + 2000);
+    quiet = () => (clearTimeout(end), cue.close(), quiet = () => {});
     sound.textContent = whistle.map((long) => long > 0.6 ? "Tweeeeeet!" : "Tweet!").join(" ");
   };
   const below = h("div", { class: "guide-page" });
@@ -505,7 +507,7 @@ function whistles() {
   return fill(
     host,
     ways,
-    person.root,
+    h("div", { class: "signal-both" }, person.root, pool.root),
     h(
       "div",
       { class: "row guide-blow" },
@@ -528,6 +530,8 @@ function whistles() {
       h("a", { href: "#rules", text: "rules and referee guide" }),
       " has every signal, and plays where you make the call. You can also watch the ",
       out("https://www.youtube.com/watch?v=uVnRwsBAwTo", "CWPA referee education video"),
+      ". The whistle you hear is real, and was ",
+      out("https://freesound.org/s/218318", "recorded in a gym by SpliceSound"),
       ".",
     ),
   );

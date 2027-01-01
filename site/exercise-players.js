@@ -23,11 +23,13 @@ import {
 import {
   bobbles,
   breastplate,
+  BRIEFS,
   covered,
   elfEars,
   headscarf,
   leotard,
   makeup,
+  SUIT,
   wig,
 } from "./exercise-outfits.js?v=__BUILD__";
 export { smooth };
@@ -70,6 +72,7 @@ const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4",
  * tee, tank, crop, leotard or none. pads are on the hips and thighs, under tights. wig is how far big hair reaches from the
  * middle of the head, so the picture has room for it.
  * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string, wet?: boolean,
+ *   suit?: "one-piece" | "briefs" | "jammers" | "leotard" | "long", goggles?: boolean,
  *   shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
  *   beard?: boolean, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
  *   bust?: number, belly?: number, scarf?: string, covered?: boolean, pads?: number, wig?: number,
@@ -296,6 +299,28 @@ export const CAST = {
   },
 };
 
+// What each swimmer wears in the pool. honey's suit has long sleeves and legs, and the sea creatures keep their shorts.
+/** @type {Record<string, Partial<Player>>} */
+const SWIMSUITS = {
+  mint: { suit: "one-piece", trim: NAVY },
+  umber: { suit: "one-piece" },
+  rose: { suit: "briefs" },
+  deep: { suit: "briefs", top: "none", pants: ORANGE },
+  honey: { suit: "long" },
+  sky: { suit: "jammers" },
+  queen: { suit: "leotard", print: undefined },
+  elf: { suit: "briefs", pants: "#e0353f", print: undefined },
+};
+/** Someone from the team ready for the pool: barefoot and in a swimsuit. @param {string} name @returns {Player} */
+export const swimmerOf = (name) => ({
+  ...CAST[name],
+  wet: true,
+  goggles: true,
+  tights: false,
+  warmers: undefined,
+  ...SWIMSUITS[name],
+});
+
 const R = 11.2;
 /** Where the middle of the head is. It's bigger than a real one, so it sits higher, and it rests on the floor.
  * @param {Bones} b @returns {V} */
@@ -353,10 +378,13 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
   // Long sleeves and leggings are the arm and the leg in another color, down to under the wristband and the sock.
   const long = leg ? (who.covered || who.tights) && 1.56 : who.covered && 1.76;
   const fill = (/** @type {number} */ q) => long && q < long ? leg ? who.pants : who.shirt : who.skin;
+  // Bare thighs are a little slimmer, so there's a clean line between them.
+  const slim = leg && who.wet && !long ? 0.09 : 0;
   const thick = (/** @type {number} */ q) =>
-    curve(table, q) * g + 0.6 * pad(q) + (who.covered ? 0.5 * smooth(1.8, 1.7, q) : 0);
+    curve(table, q) * g * (1 - slim * exp(-(((q - 0.4) / 0.26) ** 2))) + 0.6 * pad(q) +
+    (who.covered ? 0.5 * smooth(1.8, 1.7, q) : 0);
   // From front to back. Flatter at the hip under a leotard, so its edge stays in view.
-  const high = leg && who.top === "leotard";
+  const high = leg && (who.top === "leotard" || who.suit === "one-piece" || who.suit === "briefs");
   const deep = (/** @type {number} */ q) =>
     high ? curve(table, q) * g * (1 - 0.3 * smooth(0.34, 0, q)) + 0.3 * pad(q) : thick(q);
   // Two halves with a ball where they meet, so it folds cleanly however far it bends.
@@ -444,7 +472,8 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
   };
   if (leg) {
     if (who.wet) {
-      cloth(-0.02, 0.36, 0.5, 0.15, who.pants, who.trim);
+      if (!who.suit) cloth(-0.02, 0.36, 0.5, 0.15, who.pants, who.trim);
+      if (who.suit === "jammers") cloth(-0.02, 0.8, 0.4, 0.05, who.pants, who.trim);
       shoe(m, l, who.skin, 1.02 * g, true);
     } else {
       if (!long) cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
@@ -691,18 +720,24 @@ function printOf(who, tall, trunk) {
 /** @param {Maker} m @param {Bones} b @param {Player} who */
 function trunkOf(m, b, who) {
   const skin = skinOf(b, who), low = -0.2, high = 1.36;
-  if (who.top === "leotard") {
+  const suit = who.suit === "one-piece" ? SUIT : undefined;
+  if (suit || who.top === "leotard") {
     // Under it the skin stays back, so it never shows through.
     for (
       const [from, to, rows, fill, print]
-        of /** @type {const} */ ([[low, 0.33, 16, who.pants, true], [0.32, high, 32, who.skin]])
+        of /** @type {const} */ ([[low, 0.33, 16, who.wet ? who.skin : who.pants, !who.wet], [
+          0.32,
+          high,
+          32,
+          who.skin,
+        ]])
     ) {
       const at = (/** @type {number} */ r) => from + (to - from) * r;
-      m.sheet((r, c) => skin(at(r), c, covered(at(r), c) ? -1.2 : 0), rows, 48, fill, {
+      m.sheet((r, c) => skin(at(r), c, covered(at(r), c, suit) ? -1.2 : 0), rows, 48, fill, {
         print: print && printOf(who, (to - from) * 28, true),
       });
     }
-    return leotard(m, skin, who.shirt, who.trim);
+    return leotard(m, skin, who.shirt, who.trim, suit);
   }
   m.sheet((r, c) => skin(low + (high - low) * r, c), 40, 40, who.skin);
   /** Something that lies on the skin, from one height to another at each angle. @param {(c: number) => number} from
@@ -770,6 +805,10 @@ function trunkOf(m, b, who) {
   if (who.tights) {
     wear(() => -0.19, () => 0.24, 0.35, who.pants, 14, undefined, printOf(who, 12, true));
     return wear(() => 0.2, () => 0.29, 0.75, who.trim, 6);
+  }
+  if (who.suit === "briefs") {
+    wear(BRIEFS.legs, () => 0.2, 0.5, who.pants, 12);
+    return wear(() => 0.17, () => 0.23, 0.8, who.trim, 6);
   }
   // Shorts, with a waistband.
   wear(() => -0.19, () => 0.19, 0.75, who.pants, 10);
@@ -841,6 +880,40 @@ function sweatband(m, c, o, far, color, tilt = -13, mid = 0.4) {
     64,
     (r) => r > 0.4 && r < 0.6 ? "#ffffff" : color,
   );
+}
+
+/** Swim goggles pushed up on the forehead, where the sweatband would be. They take the same things as sweatband.
+ * @type {typeof sweatband} */
+function goggles(m, c, o, far, color, tilt = -13, mid = 0.4) {
+  const t = frame([tilt, 0, 0], o), dark = blend(color, INK, 0.3);
+  /** A place on the head: how far around from the front, how high and how far out. @param {number} turn @param {number} h @param {number} out1 @returns {V} */
+  const on = (turn, h, out1) => {
+    const flat = (/** @type {number} */ q) =>
+      plus(plus(times(t.f, cos(turn) * sqrt(1 - q * q)), times(t.r, sin(turn) * sqrt(1 - q * q))), times(t.u, q));
+    const way = flat(mid), local = /** @type {V} */ ([dot(way, o.f), dot(way, o.u), dot(way, o.r)]);
+    return plus(c, times(flat(h), far(local) + out1));
+  };
+  m.sheet(
+    (r, a) =>
+      on(
+        -a * 2 * PI,
+        mid + [-0.1, -0.085, 0, 0.085, 0.1][Math.round(r * 4)],
+        [-0.6, 0.5, 0.75, 0.5, -0.6][Math.round(r * 4)],
+      ),
+    4,
+    64,
+    dark,
+  );
+  for (const z of [1, -1]) {
+    const turn = z * 0.44, at = on(turn, mid, 0.9), f = unit(minus(on(turn, mid, 2), at));
+    const r = unit(cross(f, t.u)), q = { f, u: cross(r, f), r };
+    const shape = (/** @type {number} */ grow, /** @type {number} */ ahead) => (/** @type {number} */ a) =>
+      plus(plus(at, times(f, ahead)), plus(times(r, cos(a) * (3.9 + grow)), times(q.u, sin(a) * (2.75 + grow))));
+    const ring = shape(0, 0.5);
+    m.egg(plus(at, times(f, 0.2)), q, [1.1, 2.9, 4.05], "#8fdcec", 0, 20);
+    m.tube(Array.from({ length: 29 }, (_, i) => ({ at: ring(i / 14 * PI), a: 0.85, color })), { sides: 8, line: 0.35 });
+    m.egg(plus(plus(at, times(f, 1.05)), plus(times(q.u, 1), times(r, -1.1))), q, [0.35, 0.55, 1], "#ffffff", 0, 8);
+  }
 }
 
 /** Eyes, brows, cheeks and a mouth. up and apart say where the eyes are, and low where the mouth is.
@@ -947,7 +1020,8 @@ function headOf(m, cam, b, who, color, life) {
   const at = (/** @type {number[]} */ v) => plus(c, out(o, v)),
     skin = who.skin,
     pale = who.pale || "#ffffff",
-    blink = life.blink;
+    blink = life.blink,
+    band = who.goggles ? goggles : sweatband;
   const lock = (/** @type {[V, number, number?][]} */ list, /** @type {string} */ fill, sides = 12) =>
     m.tube(list.map(([p, a, z = a]) => ({ at: above(p, a), a, b: z, color: fill })), { sides, ref: o.r, fine: 4 });
 
@@ -1045,7 +1119,7 @@ function headOf(m, cam, b, who, color, life) {
       0,
       16,
     );
-    sweatband(m, c, o, (v) => max(R, far(v)), color, -13, who.scarf ? 0.52 : who.drag ? 0.57 : 0.4);
+    band(m, c, o, (v) => max(R, far(v)), color, -13, who.scarf ? 0.52 : who.drag ? 0.57 : 0.4);
     if (who.drag) return makeup(m, c, o, R, who.drag, blink, skin);
     face(m, c, o, R, {
       blink,
@@ -1138,7 +1212,7 @@ function headOf(m, cam, b, who, color, life) {
       14,
       (r, a) => cos(a * 2 * PI + r * 26) < -0.55 ? "#dba23c" : "#fbe3a0",
     );
-    sweatband(m, c, o, () => R * 1.035, color);
+    band(m, c, o, () => R * 1.035, color);
     face(m, c, o, R * 1.03, {
       eye: 2.2,
       up: -0.08,
@@ -1194,7 +1268,7 @@ function headOf(m, cam, b, who, color, life) {
         );
       }
     }
-    sweatband(m, c, o, (v) => R * (otter ? 1 + 0.06 * v[2] * v[2] : 1), color);
+    band(m, c, o, (v) => R * (otter ? 1 + 0.06 * v[2] * v[2] : 1), color);
     face(m, c, o, R * 1.02, { eye: 2.15, up: 0.04, apart: otter ? 0.46 : 0.52, blink, smile: "none" });
   }
 
@@ -1289,7 +1363,7 @@ function headOf(m, cam, b, who, color, life) {
         );
       }
     }
-    sweatband(m, at([-0.6, 0.6, 0]), o, (v) => R * (1 + 0.3 * max(0, v[0]) ** 3), color, -22, 0.46);
+    band(m, at([-0.6, 0.6, 0]), o, (v) => R * (1 + 0.3 * max(0, v[0]) ** 3), color, -22, 0.46);
   }
 
   if (who.kind === "axolotl") {
@@ -1315,7 +1389,7 @@ function headOf(m, cam, b, who, color, life) {
         m.tube([0, 0.35, 0.7, 1].map((t) => ({ at: spine(t), a: 1.9 - 0.7 * t, color: pink })), { sides: 9 });
       }
     }
-    sweatband(m, plus(c, times(o.u, -1)), o, (v) => R * (1 + 0.15 * v[2] * v[2]), color, -12);
+    band(m, plus(c, times(o.u, -1)), o, (v) => R * (1 + 0.15 * v[2] * v[2]), color, -12);
     face(m, c, { f: o.f, u: times(o.u, 0.9), r: times(o.r, 1.13) }, R * 0.99, {
       eye: 2.1,
       up: -0.04,
