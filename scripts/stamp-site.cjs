@@ -119,7 +119,7 @@ const imports = {
   "off-stripe.js": ["supabase-client.js", "view-helpers.js"],
   "referees.js": ["supabase-client.js", "view-helpers.js"],
   "positions.js": ["blessing.js", "supabase-client.js", "view-helpers.js"],
-  "team-names.js": ["view-helpers.js"],
+  "team-names.js": ["app-state.js", "view-helpers.js"],
   "team-plan.js": [],
   "team-builder.js": ["blessing.js", "supabase-client.js", "team-names.js", "team-plan.js", "view-helpers.js"],
   "csv.js": [],

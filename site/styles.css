@@ -595,7 +595,7 @@ ul.plain li{margin:var(--sp-2) 0}
 @media (prefers-reduced-motion:reduce){.tide i{display:none}.tide span{opacity:1}}
 @keyframes roll{from{-webkit-mask-position-x:-320px;mask-position-x:-320px}}
 .spot .cal{font-size:var(--fs-2);color:var(--panel-muted)}
-.spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:var(--fs-2)}
+.spot .cal a,.spot :is(.cal,.myci) .linkish{color:var(--panel-text);font-size:var(--fs-2)}
 /* Plays (plays.js). The water is the same in light and dark, as the players' colors are. */
 .play-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4);overflow-wrap:anywhere}
 .play-link{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
