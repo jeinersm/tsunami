@@ -16,8 +16,9 @@ export const cite = (text, link) =>
   h("small", { class: "muted" }, link ? h("a", { class: "link", href: link, text, ...out }) : text);
 
 /** @param {Source[]} sources @param {string} [note] what didn't come from any of them, such as Tsunami's own way of doing it */
-export const whereFrom = (sources, note) =>
-  h(
+export function whereFrom(sources, note) {
+  const who = [...new Set(sources.map((s) => s.by))].join(", ");
+  return h(
     "details",
     { class: "fold", id: "sources" },
     h(
@@ -27,7 +28,7 @@ export const whereFrom = (sources, note) =>
         "span",
         {},
         h("b", { text: "Where this comes from" }),
-        h("small", { text: [...new Set(sources.map((s) => s.by))].join(", ") }),
+        h("small", { text: who.length > 60 ? sources.length + " sources" : who }),
       ),
     ),
     h(
@@ -53,3 +54,4 @@ export const whereFrom = (sources, note) =>
       note && h("p", { class: "muted", text: note }),
     ),
   );
+}

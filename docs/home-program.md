@@ -7,7 +7,7 @@ together, for the coach who reviews it and for anyone who changes it.
 
 - Three sessions a week: legs & hips, shoulders & core, whole body. One swim a week is extra.
 - Three blocks of four weeks. Weeks 1 to 4 teach the exercises, 5 to 8 build strength, 9 to 12 add speed and jumps. The
-  number of sets goes up within a block and drops in weeks 4, 8 and 12.
+  number of sets goes from 2 to 3 and drops back in weeks 4, 8 and 12. It never goes above 3 (see "Sources").
 - Every exercise has an easier, a standard and a harder version, like the drill bank. Nothing is set by gender, age or
   weight, and the four tests compare a person only with themselves. The three versions have their own drawings, and people
   see the one they picked (James, December 31, 2026).
@@ -32,40 +32,66 @@ classes don't change.
 - The log says which version it was, and "Last time" in a workout only shows sets done with the same equipment.
 - `tests/site/home-training.cjs` fails if a version asks for something its people don't have.
 
-Read as search summaries in December 2026: a review of eight studies found bands build strength about as well as machines
-and weights (Lopes and others, SAGE Open Medicine 2019). In a study of seven exercises, turning a light weight up while
-lying on the side worked the muscles that slow a throw the most (Reinold and others, 2004, PubMed 15296366). Bands that
-snap or slip cause eye injuries (University of Utah Health), so "Before you start" says to check the band and keep your
-face out of its way. Which exercise replaces which is judgment. The coach or physical therapist who
-reads the program should read all three versions.
+A review of eight studies found people got about as strong with bands as with weights and machines (Lopes 2019). A band that
+slips or snaps can hurt an eye (Satheesh 2026), so "Before you start" says to check the band and keep your face out of its way.
+Out of seven exercises, turning a light weight up while lying on the side worked the muscles that slow a throw the most
+(Reinold 2004), which is why the dumbbell version has it. Which exercise replaces which is judgment.
 
-## Why these exercises
+## Sources
 
-Read as search summaries of the papers, not the full papers, in December 2026:
+James, December 31, 2026: "the more sourcing everywhere in this app the better". `site/home-sources.js` has every study, guide
+and handout, with what it backs and the day somebody read it, and the pages show them: a small "From" line under a piece of
+advice, "Why it's here" on a few exercises, and "Where this comes from" at the bottom of each page. Before you cite something
+new, open it and read it. When only the summary was open to us, the source says so. The tests fail if a source isn't used.
 
-- **Shoulders.** Reviews of water polo put shoulder injuries at 24% to 51% of players. A warm-up with rotation, shoulder
-  blade and upper-back work, three times a week, lowered shoulder problems in elite handball players (Andersson and
-  others, Br J Sports Med 2017, 660 players). That is why every session has band or shoulder blade work.
-- **Groin.** One inner thigh exercise with three levels, three times a week before the season, went with a 41% lower risk
-  of groin problems in soccer players (Harøy and others, Br J Sports Med 2019). Water polo players report a lot of hip
-  and groin pain, and heavy eggbeater is a likely reason. That is why the inner thigh lift is here, starting small.
-- **Strength at home.** The American College of Sports Medicine's 2026 position stand says bands, body weight and home
-  sessions work, and that training each major muscle group twice a week matters more than a complicated plan.
+None of the studies tested this program. What they back:
 
-- **Trans and nonbinary players.** A closed section covers binding, tucking, hormones and surgery, and opening it is
-  not recorded. University binding guides say not to exercise in a binder or say to use a sports bra. Top surgery
-  handouts (Kaiser Permanente, University of Washington) hold off lifting overhead for 2 to 4 weeks and swimming until
-  the incisions heal, often 4 to 6 weeks. A review of 15 studies found strength goes up or stays the same on
-  masculinizing hormones and goes down or stays the same on feminizing ones, mostly in the first year. The advice on
-  tucking and on adding weight slowly on testosterone is judgment: there is little research. Trans and nonbinary
-  teammates and a clinician should read this section.
+- **How much (ACSM 2026).** Bands, circuits and workouts at home all build strength. Two or three sets is enough, twice a week
+  or more for each big muscle group, and more sets add little. An earlier version of this program went up to 4 sets, so
+  weeks 6, 7, 10 and 11 now ask for a heavier band or a harder version instead. Power work should be fast and short, 24 reps
+  or fewer in all, and the jumps here are 15 at most on each leg.
+- **Rest (Singer 2024).** More than a minute between sets helps muscles grow a little, and more than a minute and a half adds
+  nothing. The workout counts down 60 seconds.
+- **A lighter week every fourth week** is common practice. The studies we found don't show that it's better or worse.
+- **Swimmers (Mou 2026).** In 37 studies of young competitive swimmers, core, jump and strength training on land each made
+  them a little faster.
+- **Shoulders.** Ten weeks of band and light weight exercises gave 46 water polo players steadier shoulders that moved further,
+  and only some of the strength tests went up (Asal 2026). Handball teams that did shoulder exercises had fewer shoulder problems (Andersson
+  2017), but a review that put three handball studies together found no clear drop in injuries (Yonneau 2025). So the app says
+  what the exercises work on, and never that they prevent injuries.
+- **Groin.** In a survey of 153 water polo players, 38% had shoulder pain and 33% had hip or groin pain (Girdwood 2021). Soccer
+  teams that did one inner thigh exercise three times a week before the season, and once a week during it, had 41% lower odds
+  of groin problems (Harøy 2019). In rink hockey, players who did it more often had just as many (Quintana-Cepedal 2026). The
+  inner thigh lift is here once a week, starting small. A 2025 review that is often cited for this (PMC12363431) was
+  retracted, so don't use it.
+- **Eggbeater.** In 12 players, hips that open and bend further and knees that move faster went with more lift (Oliveira 2015). In
+  22 players, the better kickers turned their feet at the right moment (Kawai 2026).
+
+**Your health.** Who should see a doctor first follows the American College of Sports Medicine (2015) and the NHS: it depends on
+how active someone is, symptoms, and heart, kidney or metabolic disease, and not on age. The emergency signs for chest pain
+are the NHS's. The two weeks before seeing someone about pain is the NHS's advice for shoulders, used here for everything. In
+contact sports a shoulder mostly slips forward with the arm out to the side and turned back (Lau 2026), which is where the
+doorway stretch puts it, so the three stretches to skip with a loose shoulder are our reading of that. The pregnancy advice is
+from the NHS and a 2024 review (Duchette).
+
+**Trans and nonbinary players.** A closed section covers binding, tucking, hormones and surgery, and opening it is not recorded.
+
+- Binding: Trans Lifeline says to exercise only in a binder made for it or a size up, and that some people wear a sports bra.
+  Callen-Lorde says no duct tape or elastic bandages, and never to go down a size. A review of 34 articles found that binding
+  hurts many people and helps many people live their lives, and trans athletes said sport in a binder hurt. So the app says what
+  is safest and then how to do it more safely, because some people won't train without one.
+- Tucking: a review of 18 studies found pain and skin problems, and very little research. The emergency advice is the NHS's.
+- Hormones: in a review, strength went up or stayed the same on testosterone and went down or stayed the same on estrogen, mostly in the
+  first year (Nørlund 2026). A higher risk of tendon injuries on testosterone is possible and not proven (Farzam 2026).
+- Top surgery: UW Medicine's handout (May 2025) gives the 4 weeks, the 8 pounds and the wait for the pool. Other surgeons differ.
+
+Trans and nonbinary teammates and a clinician should read this section.
 
 The movements were compared in December 2026 with guides from the American Academy of Orthopaedic Surgeons, Cleveland Clinic,
 UMass Memorial, the NHS, the University of Calgary, Human Kinetics, NASM, Hinge Health and others, mostly read as search
-summaries. No physical therapist has checked the drawings or the steps.
+summaries. They aren't listed in the app for that reason. No physical therapist has checked the drawings or the steps.
 
-The strength studies are about handball, soccer and general adults. None tested this program. The sets, reps and order are
-judgment, and a coach or physical therapist should read them.
+The reps, the order and which exercises go together are judgment, and a physical therapist should read them.
 
 ## Classes
 
@@ -103,18 +129,18 @@ floor work, colored light, one screen for a group), not any studio's workouts or
   for easier and harder versions go away. Nothing is logged unless that page does it.
 
 **Goalies.** Show Stopper is for goalies and open to everyone: a wide squat and seated eggbeater, short pushes to each
-side with more rest than work, then overhead strength, core and eggbeater again on tired legs. A paper on goalies calls
-eggbeater their most important skill (Nekooei and Majlesi, 2013), and a Great Britain goalie on swimming.org ties a
-flexible upper body to a wider eggbeater and higher jumps. Both were read as search summaries in December 2026. We found no
-study of a dryland program for goalies, so the choice and order are judgment. Wall blocks are left out because they need a
+side with more rest than work, then overhead strength, core and eggbeater again on tired legs. It trains what went with more
+lift in eggbeater: hips that open and bend, and fast knees (Oliveira 2015). We found no study of a dryland program for
+goalies, so the choice and order are judgment. Wall blocks are left out because they need a
 ball and an outside wall. Someone who picks Goalie in the 12 weeks gets this class on the days when others get Eggs
 Benefit. A goalie should read it too.
 
 **Skiing.** The ski classes train slow and held leg strength, hamstrings, core, one-leg balance and soft sideways landings.
-Read as search summaries in December 2026: a program of core and knee control exercises at Swedish ski high schools went
-with fewer ACL injuries (3.9% of skiers, against 8.1% before; Westin and others, Front Sports Act Living 2020). Those were
-young racers, compared with earlier seasons. A 2013 review in Sports Medicine found no training advice tested on people who
-ski for fun. So the app says the classes get legs ready, and doesn't say they prevent injuries.
+A program of core and knee control exercises at Swedish ski high schools went with fewer ACL injuries (3.9% of skiers, against
+8.1% before; Westin 2020). Those were young racers, compared with earlier seasons. A 2013 review found very little research
+on training for people who ski for fun (Hébert-Losier). So the app says the classes get legs ready, and doesn't say they
+prevent injuries. After four hours of skiing, the muscles that slow someone down were weaker for at least a day (Koller
+2015), which is what Après and its advice to stop early are for.
 
 Everyone gets a countdown to the team's trip, March 11 to 14, 2027 (`TEAM_TRIP` in `site/home-classes.js`). Someone can pick
 their own dates or say they aren't going. Until the ski plans start, everyone going does the same class each week, and it
@@ -122,7 +148,7 @@ gets harder toward the trip (`teamClass` in `site/home-today.js`). A team event 
 too, so people can train together.
 
 The ski plan counts back from the first day of skiing: a class every other day for up to four weeks, the class with no
-jumping three days before, and a stretch the day before. That spacing is judgment. The coach or physical therapist who
+jumping three days before, and a stretch the day before. That spacing is judgment. The physical therapist who
 reads the program should read the classes too.
 
 ## Stretching and mobility
@@ -145,18 +171,16 @@ turns of three. Every class cool-down has four or five.
   it takes the row away. On the day of a practice, the card on Training also offers Bend and Snap. After it, the card offers Long and Loose for the rest of that day, and the next day it takes
   turns between shoulder exercises and Shoulder Season.
 
-Read as search summaries in December 2026: water polo players lose inward rotation in the throwing shoulder (PMC9145995,
-PMC8329310), and stretching the back of the shoulder for eight weeks gave people who throw or serve more of it (PubMed
-28731885). Advice for swimmers is to stretch the chest and the sides of the back, with the elbow bent, and not to pull on
-the front of the shoulder joint. About a third of water polo players report hip or groin pain (PMC7872447). The American
-College of Sports Medicine says to hold a stretch for 10 to 30 seconds, or 30 to 60 for older adults, two or three times a
-week or more. A 2024 review of many trials found holding a stretch makes people more flexible than moving through it,
-and that more than about 4 minutes in a session, or 10 in a week, added nothing (Sports Medicine). Moving suits a warm-up
-better. Eggbeater asks for thighs that turn inward and lift to the side (a preprint on SportRxiv, 227, and advice from a
-physical therapy clinic for the sport), which is what the hip circles, hip switches and frog are for. Physical therapy
-libraries show the upper back over a rolled towel. We found no source for passing a towel overhead and behind, so that one
-is judgment. No trial shows that stretching prevents injuries, so the app doesn't say it does. Which stretch goes where,
-and the times, are judgment, for the coach or physical therapist who reads the program.
+A panel of stretching researchers (Warneke 2025) agreed on holds of 30 seconds to 2 minutes, two or three in a day, to get
+more flexible, and not to hold one for more than a minute right before sprinting or jumping. They agreed that
+it isn't a way to prevent injuries, recover faster or fix posture, so the app doesn't say it is. A review of 189 studies found gains up to about 4 minutes in a day
+and 10 minutes in a week for a muscle (Ingram 2025). So the app asks for most days rather than one long session, and keeps the long holds away from practice.
+
+Warming up in the water beats warming up only on land for water polo players (Dias 2026), so Bend and Snap says to do both.
+College athletes with a stiff shoulder who stretched the back of it every day for eight weeks could move it further (Chepeha 2018). They did it lying on
+that side, which is the harder version of the cross-body stretch. We found no study of passing a towel overhead and behind, or of
+the upper back over a rolled towel. Which stretch goes where, and the order, are judgment, for the physical therapist who reads
+the program.
 
 ## What to do today
 
@@ -207,6 +231,8 @@ number in the log.
 - The players are cartoons on purpose. A more realistic version looked uncanny (James, December 31, 2026).
 - `site/home-focus.js` says which exercises go with each skill on the checklist, for the two that match the month's focus.
   Claude chose them, so a coach should read the list. `tests/site/coach-reads.cjs` fails if a new skill isn't in it.
+- `site/home-sources.js` has the sources, which pages list them and what backs each class. `site/sources.js` draws them, and it's the
+  same file the training guides use.
 - Changing an exercise, a class or the weeks takes away "Checked by Tsunami" until someone checks it again.
 - `tests/site/home-training.cjs` fails if an exercise has no drawing, isn't used, or needs a clock it doesn't have.
 - The log, badges and jokes are in `site/home-log.js`. It is saved in the browser under `tsunami.home_program`.

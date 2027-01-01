@@ -13,7 +13,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w, c, pics, m, d, g, levels] = await Promise.all(
+    const [x, art, w, c, pics, m, d, g, levels, src] = await Promise.all(
       [
         "home-exercises",
         "exercise-art",
@@ -24,6 +24,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
         "home-today",
         "home-gear",
         "exercise-levels",
+        "home-sources",
       ]
         .map((f) => import(`/${f}.js?v=__BUILD__`)),
     );
@@ -48,6 +49,16 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
         }
       }
     }
+    // More than 3 sets adds little (the American College of Sports Medicine, 2026).
+    if (x.WEEKS.some((week) => week.sets > 3)) bad.push("more than 3 sets");
+    // Every source says what it backs and when somebody read it, and is on a page. Every class has some.
+    const shown = (/** @type {Element} */ fold) => [...fold.querySelectorAll("a")].map((a) => a.href);
+    const listed = new Set([...shown(src.programSources()), ...shown(src.classesSources())]);
+    for (const [id, s] of Object.entries(src.SOURCES)) {
+      if (!/^https:/.test(s.link || "") || !listed.has(s.link)) bad.push("source not on a page: " + id);
+      if (!/\.$/.test(s.backs) || !/^202\d-\d\d-\d\d$/.test(s.read)) bad.push("source not finished: " + id);
+    }
+    for (const cls of c.CLASSES) if (shown(src.classSources(cls)).length < 2) bad.push("no sources: " + cls.name);
     // Every class runs on the clock from start to finish, and its drawings need nothing the program doesn't explain.
     for (const cls of c.CLASSES) {
       const beats = c.timeline(cls), minutes = c.classMinutes(cls);
@@ -260,6 +271,12 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     closed && await trans.getByText("Binding:").isVisible() && await saved() === null,
     "at home: the trans and nonbinary section stays closed until tapped, and opening it saves nothing",
+  );
+  ok(
+    await trans.getByRole("link", { name: "UW Medicine, May 2025" }).getAttribute("target") === "_blank" &&
+      await home.locator("#sources").count() === 1 &&
+      await home.locator("#sources a").count() > 30 && !await home.locator("#sources a").first().isVisible(),
+    "at home: advice says where it comes from, with every source in a closed list at the bottom",
   );
   await press("Open session");
   ok(

@@ -31,11 +31,11 @@ import {
 export { putAway } from "./home-log.js?v=__BUILD__";
 import { music } from "./home-music.js?v=__BUILD__";
 import { poster } from "./home-posters.js?v=__BUILD__";
+import { from, programSources, sessionSources, whyHere } from "./home-sources.js?v=__BUILD__";
 import { share, styled } from "./home-today.js?v=__BUILD__";
 export { styled };
 import { studio } from "./home-studio.js?v=__BUILD__";
 import { beepCheck, workout } from "./home-workout.js?v=__BUILD__";
-import { cite } from "./sources.js?v=__BUILD__";
 import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
 import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -53,7 +53,12 @@ const dayText = (on) => F(on + "T12:00:00Z", { weekday: "short", month: "short",
 
 const versions = (names, levels) =>
   h("dl", { class: "set-levels" }, names.map((n) => h("div", {}, h("dt", { text: n }), h("dd", { text: levels[n] }))));
-/** The steps, for someone who has never done it. @param {import("./home-exercises.js").Exercise} x */
+/** A piece of advice, and where it comes from. @param {string | string[]} line the words, then the names of its sources */
+const advised = (line) => {
+  const [text, ...ids] = [line].flat();
+  return h("li", {}, text, ids.length ? from(...ids) : null);
+};
+/** The steps, for someone who has never done it. @param {import("./home-exercises.js").Exercise & { art?: string }} x */
 const howTo = (x) =>
   h(
     "div",
@@ -67,6 +72,7 @@ const howTo = (x) =>
       ),
     ),
     x.note ? h("p", { text: x.note }) : null,
+    whyHere(x.art || ""),
   );
 const fold = (title, small, body, props = {}) =>
   h(
@@ -113,7 +119,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     show,
     host,
     news: () => state.news ? newsCard() : null,
-    safety: () => [basics(), advice(), trans()],
+    safety: () => [basics(), advice(), health(), trans()],
     fold,
     howTo,
     pickers,
@@ -282,12 +288,18 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           { class: "home-part" },
           h("h3", { text: part.title }),
           part.title === "Main work"
-            ? h("p", { class: "muted", text: "Rest 45 to 60 seconds between sets, or longer if you need it." })
+            ? h(
+              "p",
+              { class: "muted" },
+              "Rest about a minute between sets, or a little longer if you need it.",
+              from("rest"),
+            )
             : null,
           h("div", {}, part.items.map(exerciseRow)),
         )
       ),
       plan ? log(false) : null,
+      plan ? sessionSources() : null,
     ];
   }
 
@@ -681,32 +693,79 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   const advice = () =>
     fold(
       "Before you start",
-      "Equipment, how hard to go, and when to stop",
+      "Equipment, rest days, and how hard to go",
       h(
         "ul",
         { class: "set-steps" },
         [
-          "There are three versions: bands, body weight and dumbbells. Pick the one that matches what you have, and " +
-          "change it any day. They all need a chair that won't slide, a wall and some floor. A ball helps.",
-          "Check a band for small tears before you start, and don't use one that has any. Keep your whole foot on it when " +
-          "you stand on it, and your face out of its way in case it slips. If latex bothers your skin, get a band without it.",
+          [
+            "There are three versions: bands, body weight and dumbbells. Pick the one that matches what you have, and " +
+            "change it any day. Bands make you about as strong as weights do. They all need a chair that won't slide, a wall " +
+            "and some floor. A ball helps.",
+            "bands",
+          ],
+          [
+            "Check a band for small tears before you start, and don't use one that has any. Keep your whole foot on it when " +
+            "you stand on it, and your face out of its way in case it slips. If latex bothers your skin, get a band without it.",
+            "snap",
+          ],
           "Put dumbbells down away from your feet. With only one, hold it in both hands or do one side at a time. Use " +
           "lighter ones in a class than you would on your own, because the clock keeps you moving.",
           "Every body on this team can do this program. Each exercise has an easier and a harder version, and there are no targets by " +
           "gender, age or size. The only numbers to compare are your own.",
-          "Leave a day between sessions. Monday, Wednesday and Saturday works, and so does any other three days. Two a " +
-          "week works too and just takes longer.",
+          [
+            "Leave a day between sessions. Monday, Wednesday and Saturday works, and so does any other three days. Two a " +
+            "week still makes you stronger, so a busy week is fine.",
+            "acsm",
+          ],
           "On a practice day, do your session earlier in the day or skip to the next day. Practice comes first.",
           "Do the leg session at least two days before a tournament.",
           "If you miss a week, carry on from where you stopped. If you miss more than two, go back a week.",
           "Being sore for a day or two is fine. Stop an exercise that causes sharp pain, or pain in a joint, and try an " +
           "easier version next time.",
-          "See a doctor or physical therapist about pain that lasts more than a week, numbness, or a shoulder that feels " +
-          "loose. Stop and get help right away for chest pain, fainting or trouble breathing.",
-          "Check with your doctor first if you have a heart condition, are pregnant, are coming back from an injury or " +
-          "surgery, or haven't exercised for a long time.",
           "This is general training advice. It isn't medical advice or a plan made for you.",
-        ].map((text) => h("li", { text })),
+        ].map(advised),
+      ),
+    );
+
+  const health = () =>
+    fold(
+      "Your health",
+      "When to see a doctor, loose shoulders and pregnancy",
+      h(
+        "ul",
+        { class: "set-steps" },
+        [
+          [
+            "See a doctor or physical therapist about pain that isn't better after 2 weeks, or sooner if something goes numb.",
+            "sore",
+          ],
+          [
+            "Stop if you get chest pain, faint or have trouble breathing. Call 911 for chest pain that doesn't go away, " +
+            "spreads to your arm, neck, jaw or back, or comes with sweating, feeling sick or feeling lightheaded.",
+            "chest",
+          ],
+          [
+            "Ask your doctor before you start if you have heart or kidney disease or diabetes, if being active has ever given " +
+            "you chest pain or made you dizzy, if you're coming back from an injury or surgery, or if you haven't exercised for " +
+            "a long time.",
+            "screening",
+            "adults",
+          ],
+          [
+            "If a shoulder feels loose or has ever come out, see a physical therapist before you train it. Until they say it's " +
+            "fine, skip the doorway chest stretch, the towel pass-over and the reach down your back.",
+            "dislocated",
+            "loose",
+          ],
+          [
+            "If you're pregnant, strength work is safe and good for you, and two sessions a week is plenty. Talk to your " +
+            "doctor or midwife first, and start gently if it's new to you. Skip the jumps, and anything where you might fall. " +
+            "Later on, don't lie flat on your back for more than a few minutes. Stop if you feel too hot or unwell.",
+            "pregnancy",
+            "pregnancyStrength",
+          ],
+        ].map(advised),
       ),
     );
 
@@ -721,47 +780,59 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           [
             [
               "Binding",
-              "Change out of your binder for these workouts, the stretches too. A sports bra or a looser top lets you take a full " +
-              "breath. Take a binder off right away if your ribs or chest hurt or you're short of breath.",
+              "It's safest to take your binder off for these workouts, the stretches too. A sports bra or a looser top lets you " +
+              "take a full breath. If you'd rather not train without one, that's your call. Wear one made for sports or one size up, " +
+              "pick Easier, rest for longer and take it off when you finish. Never use duct tape or elastic bandages. Take it off " +
+              "right away if your ribs or chest hurt or you're short of breath.",
+              "bindingSport",
+              "binding",
+              "bindingReview",
             ],
             [
               "In the pool",
               "Only swim in a binder made for swimming. Other binders get tighter when they're wet. You need to be able to take " +
               "a deep breath in it, so take it off if you can't. A snug swim shirt or swim shorts are good too, because loose " +
               "fabric gets grabbed. Your regular binder can stay in your bag.",
-              cite(
-                "Trans Lifeline, on binding",
-                "https://standwithtrans.org/trans-lifeline-library-healthcare-binding/",
-              ),
+              "bindingSport",
             ],
             [
               "Tucking",
-              "Wide squats and hip exercises may feel better without tape. Take breaks, and stop if anything " +
-              "hurts or goes numb.",
+              "Wide squats and hip exercises may feel better without tape. Take breaks, and stop if anything hurts or goes " +
+              "numb. Sudden, strong pain can mean a testicle has twisted. That's an emergency, so go to the emergency room " +
+              "right away.",
+              "tucking",
+              "torsion",
             ],
             [
               "Testosterone",
-              "You may get stronger quickly, most of all in the first year. Add weight a little at a time " +
-              "even when it feels easy, so your joints and tendons can keep up.",
+              "You may get stronger quickly, most of all in the first year. Add weight a little at a time even when it feels " +
+              "easy, because your tendons may need longer to catch up. That part isn't proven, and going slowly costs you nothing.",
+              "hormones",
+              "tendons",
             ],
             [
               "Estrogen or blockers",
               "Your strength may stay the same or drop, most of all in the first year. That " +
               "doesn't mean you're training wrong. Use the version that fits you now.",
+              "hormones",
             ],
             [
               "After top surgery",
-              "Wait for your surgeon's OK before you lift, push, pull or reach overhead, and before any stretch that opens your " +
-              "chest, such as the doorway stretch or lying over a rolled towel. Many people " +
-              "wait four to six weeks, and some longer. Stay out of the pool until your incisions have fully healed. Then " +
-              "start at week 1 with the easier versions.",
+              "Wait for your surgeon's OK, and go for walks until then. One hospital says that for the first 4 weeks you " +
+              "shouldn't raise your arms above your shoulders, do cardio, or lift, push or pull more than 8 pounds. It also says to " +
+              "stay out of the pool until your incisions have fully healed, which may take 4 to 6 weeks. Your surgeon may say " +
+              "something else, so go with that. Then start at week 1 with Easier, and leave the stretches that open your chest " +
+              "for last, such as the doorway stretch or lying over a rolled towel.",
+              "topSurgery",
             ],
             [
               "After other surgery",
               "Ask your surgeon when you can squat, sit on a hard chair and swim, because the " +
               "program has all three.",
             ],
-          ].map(([what, text, source]) => h("li", {}, h("b", { text: what + ": " }), text, source && " ", source)),
+          ].map(([what, text, ...ids]) =>
+            h("li", {}, h("b", { text: what + ": " }), text, ids.length ? from(...ids) : null)
+          ),
         ),
         h("p", { text: "Wear whatever you feel good in. The program is the same for everyone, and so is the team." }),
         h("p", {
@@ -874,8 +945,9 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       ),
       h("section", { class: "home-part" }, h("h3", { text: "What do you have?" }), gear()),
       focusCard(),
-      h("div", {}, setup(), basics(), advice(), trans()),
+      h("div", {}, setup(), basics(), advice(), health(), trans()),
       ...weeks(),
+      programSources(),
     ];
   }
 
