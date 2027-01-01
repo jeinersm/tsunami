@@ -5,12 +5,12 @@ import {
   busy,
   cfg,
   featureOn,
+  getHelpButton,
   isStaffRole,
   modal,
   normPractice,
   passwordProblem,
   rel,
-  reportProblemButton,
   S,
   sectionName,
 } from "./app-state.js?v=__BUILD__";
@@ -289,7 +289,7 @@ export function authView() {
       return null;
     }, (m) =>
       m, { doing: creating ? "Creating your account…" : "Signing in…" });
-  if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, reportProblemButton())];
+  if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, getHelpButton())];
   const welcome = h(
     "section",
     { class: "panel", id: "welcome" },
@@ -371,7 +371,7 @@ export function authView() {
       h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
     publicSchedule(),
-    h("div", { class: "row" }, reportProblemButton()),
+    h("div", { class: "row" }, getHelpButton()),
   ];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.

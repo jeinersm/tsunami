@@ -46,6 +46,8 @@ erDiagram
   public__feedback_passes
   public__first_practice_blessings
   public__first_practice_news
+  public__goalie_calls
+  public__going_easy
   public__invites
   public__member_feedback
   public__membership_checkout_attempts
@@ -70,6 +72,7 @@ erDiagram
   public__practice_plans
   public__practice_plays
   public__practices
+  public__problem_cases
   public__profile_photos
   public__profiles
   public__push_outbox
@@ -77,6 +80,7 @@ erDiagram
   public__recurring_checkouts
   public__referees
   public__refund_failures
+  public__refusals
   public__rejected_pack_checkouts
   public__season_months
   public__settings
@@ -179,6 +183,9 @@ erDiagram
   public__profiles ||--o{ public__first_practice_blessings : "from_user"
   public__first_practice_news ||--o{ public__first_practice_blessings : "signup_id"
   public__signups ||--o{ public__first_practice_news : "signup_id"
+  public__profiles |o--o{ public__first_practice_news : "walker"
+  public__practices ||--o{ public__goalie_calls : "practice_id"
+  public__signups ||--o{ public__going_easy : "signup_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"
@@ -220,6 +227,10 @@ erDiagram
   public__practices ||--o{ practice_scheduling__pool_closure_checklists : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
+  public__profiles |o--o{ public__problem_cases : "closed_by"
+  public__profiles |o--o{ public__problem_cases : "handled_by"
+  public__practices |o--o{ public__problem_cases : "practice_id"
+  public__profiles |o--o{ public__problem_cases : "user_id"
   public__profiles |o--o{ public__profile_photos : "added_by"
   public__profiles ||--o{ public__profile_photos : "user_id"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"

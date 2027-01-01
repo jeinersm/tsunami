@@ -1,6 +1,7 @@
 // @ts-check
 // Tournament extras: divisions, USA Water Polo Silver, volunteer shifts and travel.
 // An admin enables extras in Setup, Features.
+import { featureOn } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -38,6 +39,14 @@ export function myExtras(tournament, x, act) {
     x.note ? h("p", { text: x.note }) : null,
     x.divisions.length ? h("p", { text: "Divisions: " + x.divisions.map((d) => DIVISIONS[d]).join(", ") }) : null,
     x.divisions.includes("wtnb") ? h("p", { text: WTNB_ABOUT }) : null,
+    x.divisions.length > 1
+      ? h(
+        "p",
+        {},
+        "Not sure which team is for you? ",
+        featureOn("member_feedback") ? h("a", { href: "#feedback", text: "Ask us." }) : "Ask us.",
+      )
+      : null,
     x.wtnb_game ? h("p", { text: WTNB_GAME }) : null,
     x.silver_needed
       ? h("p", {

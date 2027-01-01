@@ -39,7 +39,7 @@ export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 
 /** Something that goes to a pose like a spring does: quickly, a little too far, then back.
  * @param {Pose} first @param {number} speed */
-function springy(first, speed) {
+export function springy(first, speed) {
   /** @type {any} */ let now = first, going = null;
   const step = (/** @type {any} */ x, /** @type {any} */ to, /** @type {any} */ v, /** @type {number} */ s) => {
     if (typeof x === "number") {

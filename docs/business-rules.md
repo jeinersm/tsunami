@@ -73,6 +73,14 @@ Practices
   when its spots open, whatever they chose here.
   - The first time someone books and has asked for no news, "You're in!" asks once whether they'd like news about
     tournaments and socials (James, Dec 31). Yes turns on tournaments and team events. The phone remembers that it asked.
+- Goalie calls (James, Dec 31; built in 20270107130000): players can ask to hear when a practice needs a goalie. From noon
+  the day before until three hours before it starts, a practice with fewer than two goalies asks once, between 9 AM and
+  9 PM Pacific. It goes to players who turned it on, can book it and have no place there.
+- Going easy (James, Dec 31; built in 20270107130000): a player with a spot can say no shooting, no contact or legs only.
+  Only they and staff see it, at check-in. The app doesn't ask why, and deletes it the night after.
+- Someone to walk in with (James, Dec 31; built in 20270107130000): a newcomer can ask, which also tells everyone going
+  that it's their first practice. One teammate who's going can offer, and the newcomer sees their name. If that teammate
+  changes their mind or gives up their spot, the newcomer hears and it opens again.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -273,7 +281,8 @@ Migration from TeamUp
   person wrote.
 - **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
   confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
-  tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
+  tapping another moves them. They see it until 4 hours after practice. Anyone else who can
+  book an open practice sees each place and how many are in until it starts, but not the details (James, Dec 31). The club's setting for names on rosters
   decides whether they see who is in or only how many. Coaches can change or remove any place. The nightly cleanup
   deletes them a week after the practice.
 - **Shared practices** (`my_season`'s `shared`, from `shared_practices_for`): when two teammates reach 10, 25 or any 50
@@ -500,6 +509,17 @@ Migration from TeamUp
     form that day, whether or not they sent anything, and is cleared the next night.
   - A message is deleted two years after it was marked done. Closing an account takes the name off.
   - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
+- Player problems (James, Jan 1, 2027; 20270107150000): a numbered case (`problem_cases`) opens when someone taps Get help,
+  when a player sends "Report a problem", when a membership payment is declined, and when a bank sends a refund back.
+  - Get help is beside an error that stopped someone joining, booking or paying, on the sign-in page and in Account. The
+    case has their account. Someone signed out has to say how to reach them. "Report a problem" stays without a name.
+  - Every five minutes, admins get one email for everything new, and a notification between 8 AM and 10 PM Pacific.
+    Neither names anyone or repeats what they wrote, because both pass through other companies.
+  - The same person stuck on the same thing is one case. A declined renewal's case closes by itself when the payment goes
+    through, and a returned refund's case closes when an admin marks it reviewed in Problems. An admin closes the others.
+  - Cases are deleted 90 days after they're closed, or after a year. Closing an account deletes that person's cases.
+  - `refusals` counts each message that stopped someone joining, booking or paying, by day, without who. It is kept for a
+    year.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - Team WhatsApp (James, Dec 30; 20270106014000): current members get the group's invite link after they pay and on their

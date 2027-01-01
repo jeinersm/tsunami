@@ -64,6 +64,50 @@ async function testBlessing({ browser, base }) {
     "blessing: a teammate sends it once",
   );
   await done(t);
+
+  // Someone to walk in with: the newcomer asks, a teammate offers, and either can change their mind.
+  ({ t, box } = await opened({ signup: "s-open", told: true, blessings: 0, wants_walk: false, walker: null }));
+  await box.getByRole("button", { name: "Yes, please" }).click();
+  await box.getByText("We're asking if someone can walk in with you.").waitFor();
+  await box.getByRole("button", { name: "Stop asking" }).click();
+  await box.getByText("Want someone to walk in with you?").waitFor();
+  ok(true, "walking in: a newcomer can ask for someone, and stop asking");
+  await done(t);
+  ({ t, box } = await opened({ signup: "s-open", told: true, blessings: 0, wants_walk: true, walker: "Sam R." }));
+  ok(
+    await box.getByText("Sam R. will walk in with you. Meet them in the lobby 15 minutes before practice.").isVisible(),
+    "walking in: the newcomer sees who, and where to meet",
+  );
+  await done(t);
+  ({ t, box } = await opened({ newcomers: [{ signup: "s-wren", name: "Wren", sent: true, walk: "open" }] }));
+  await box.getByRole("button", { name: "Walk in with Wren" }).click();
+  await box.getByText("You're walking in with Wren.").waitFor();
+  await box.getByRole("button", { name: "I can't make it" }).click();
+  await box.getByRole("button", { name: "Walk in with Wren" }).waitFor();
+  ok(
+    sent(t, "offer_to_walk_in") === '{"p_signup":"s-wren","p_on":true},{"p_signup":"s-wren","p_on":false}',
+    "walking in: a teammate can offer, and take it back",
+  );
+  await done(t);
+
+  // Going easy, from the card of a practice they have a spot at.
+  ({ t } = await opened(null));
+  const card = t.p.locator("#p-p-open"), dialog = t.p.getByRole("dialog");
+  await card.getByRole("button", { name: "Going easy?" }).click();
+  await dialog.getByRole("button", { name: /No shooting/ }).click();
+  await card.getByText("Going easy: no shooting").waitFor();
+  ok(
+    !await card.getByRole("button", { name: "Going easy?" }).count(),
+    "going easy: the card says what they're skipping",
+  );
+  await card.getByRole("button", { name: "Change going easy" }).click();
+  await dialog.getByRole("button", { name: "I'm playing as usual" }).click();
+  await card.getByRole("button", { name: "Going easy?" }).waitFor();
+  ok(
+    sent(t, "set_going_easy") === '{"p_signup":"s-open","p_how":"no_shooting"},{"p_signup":"s-open","p_how":null}',
+    "going easy: they can take it back",
+  );
+  await done(t);
 }
 
 module.exports = { testBlessing };

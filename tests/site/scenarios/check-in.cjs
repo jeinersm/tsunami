@@ -134,12 +134,17 @@ async function testCheckIn({ browser, base }) {
   // First-timers are marked at check-in, and the mark still shows from the saved offline copy.
   const firstFx = checkinFx(20);
   firstFx.firstPracticePlayers = { "p-now": [firstFx.staffRoster.find((r) => r.signup_id === "r-now").user_id] };
+  firstFx.easy = [{ signup_id: "r-now", how: "no_contact" }];
   t = await page(browser, base, firstFx, "#checkin/p-now");
   await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
   ok(
     await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
       await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: marks a first-timer with First practice and leaves returning players unmarked",
+  );
+  ok(
+    await t.p.locator('[data-k="ci:r-now"]').getByText("No contact", { exact: true }).isVisible(),
+    "check-in: shows who's going easy, and how",
   );
   const savedCopy = await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-now"));
   const savedParsed = JSON.parse(savedCopy || "null");

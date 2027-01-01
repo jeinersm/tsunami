@@ -21,6 +21,7 @@ const { testLifecycle } = require("../lifecycle.cjs");
 const { testFirstPage, testIntro } = require("../intro.cjs");
 const { testNewPlayers } = require("../new-players.cjs");
 const { testNewAccounts } = require("../new-accounts.cjs");
+const { testPlayerProblems } = require("../player-problems.cjs");
 const { testPracticeLeads } = require("../practice-leads.cjs");
 const { testRosterNames } = require("../roster-names.cjs");
 const { testSafety } = require("../safety.cjs");
@@ -50,6 +51,7 @@ async function testClub({ browser, base }) {
   await testAfterPractice({ browser, base, page, done, ok, fixtures });
   await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testPlayerProblems({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }
 module.exports = { testClub };

@@ -2,6 +2,8 @@
 // The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Thirteen chapters
 // (five of them in goalie-more.js), a tool that shows how much of the goal you cover, and a game of ten shots. Works signed
 // out, and asks the database only which chapters have been checked.
+import { S } from "./app-state.js?v=__BUILD__";
+import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { big, choose, confetti, drawing, guide, list, p, quiz, series, styled } from "./guide-parts.js?v=__BUILD__";
 import { more } from "./goalie-more.js?v=__BUILD__";
 import { fromBooks } from "./guide-sources.js?v=__BUILD__";
@@ -782,5 +784,15 @@ const CHAPTERS = [
 ];
 
 /** @param {{ open: string, mark?: import("./coach-reads.js").Mark, act?: any }} options */
-export const view = ({ open, mark }) =>
-  guide({ id: "goalie", name: "Goalie guide", cover, chapters: CHAPTERS, open, mark });
+export const view = ({ open, mark, act }) =>
+  guide({
+    id: "goalie",
+    name: "Goalie guide",
+    cover: () => [
+      ...cover(),
+      S.me && act ? newsChoice("goalies", act, "Tell me when a practice needs a goalie") : null,
+    ],
+    chapters: CHAPTERS,
+    open,
+    mark,
+  });

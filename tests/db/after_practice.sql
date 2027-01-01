@@ -69,7 +69,8 @@ select pg_temp.fails('after practice: players cannot read the tables', 'select *
 select pg_temp.chk('after practice: it is in the data download',
   public.my_club_records() @> '[{"record": "After practice", "place": "Lookout", "posted": true, "in": true}]');
 select pg_temp.as_user(:'AP_OUT');
-select pg_temp.chk('after practice: others do not see it', public.after_practice_feed() = '{}');
+select pg_temp.chk('after practice: someone without a spot sees the place and how many, not the details',
+  pg_temp.ap_feed(0) @> '{"place": "Lookout", "details": "", "count": 1, "can_join": false, "can_edit": false}');
 select pg_temp.fails('after practice: or join',
   $$select public.join_after_practice(pg_temp.ap_id('Lookout'), true)$$, 'is gone');
 reset role;

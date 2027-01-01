@@ -920,6 +920,22 @@
       }
       return null;
     },
+    set_going_easy: ({ p_signup, p_how }) => {
+      const id = F.tables.signups.find((s) => s.id === p_signup).practice_id;
+      F.hellos = { ...F.hellos, [id]: { ...F.hellos?.[id], easy: p_how || undefined } };
+      return null;
+    },
+    staff_going_easy: () => F.easy || [],
+    ask_to_walk_in: ({ p_signup, p_on }) => {
+      Object.assign(Object.values(F.hellos).find((x) => x.signup === p_signup), { told: true, wants_walk: p_on });
+      return null;
+    },
+    offer_to_walk_in: ({ p_signup, p_on }) => {
+      for (const x of Object.values(F.hellos).flatMap((x) => x.newcomers || [])) {
+        if (x.signup === p_signup) x.walk = p_on ? "me" : "open";
+      }
+      return null;
+    },
     answer_socials: (a) => {
       F.checkIn.socials = a.p_yes;
       return null;
@@ -1348,6 +1364,22 @@
     },
     coach_app_errors: () => F.appErrors || [],
     report_app_error: () => !F.reportsFull,
+    ask_for_help: () => F.helpFull ? null : 12,
+    count_refusal: () => null,
+    admin_problem_cases: () => F.cases || [],
+    admin_refusals: () => F.refusals || [],
+    admin_update_case: (a) => {
+      const c = F.cases.find((x) => x.id === a.p_case);
+      if (a.p_step === "take" || a.p_step === "leave") {
+        c.mine = a.p_step === "take";
+        c.handled_by_name = c.mine ? "Test Coach" : null;
+      } else {
+        c.closed_at = a.p_step === "close" ? "2026-12-12T20:00:00Z" : null;
+        c.closed_by_name = c.closed_at && "Test Coach";
+        c.outcome = a.p_outcome;
+      }
+      return null;
+    },
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
     coach_refunds_due: () => F.refundsDue || [],
     staff_pool_closure_checklist: () => {

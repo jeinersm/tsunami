@@ -3,6 +3,7 @@
 // Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
 import { checkToday, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
 import { sectionTitle } from "./app-state.js?v=__BUILD__";
+import { withPosition } from "./my-position.js?v=__BUILD__";
 import { h, rowLinks } from "./view-helpers.js?v=__BUILD__";
 export { checkToday, styled };
 
@@ -12,7 +13,7 @@ const later = (/** @type {string} */ desc) => isNew() ? "Opens after your first 
 export function trainingView() {
   return [
     sectionTitle("Training", "training"),
-    todayCard(),
+    withPosition(todayCard(), isNew()),
     h(
       "div",
       { class: "row-groups", id: "training-hub" },
@@ -32,9 +33,18 @@ export function trainingView() {
         { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
         { href: "#skills", title: "Skills checklist", desc: "How to do each one, and how it's going" },
         { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
+        { href: "#two-seconds", title: "Two seconds", desc: "A play stops, and you decide before time's up" },
         { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
-        { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
+      ]),
+      rowLinks("Play your position", [
+        {
+          href: "#center-forward",
+          title: "Center forward guide",
+          desc: "Hold the spot, pick the shot, earn the kickout",
+        },
+        { href: "#center-defender", title: "Center defender guide", desc: "Front, play behind, and stay in the game" },
+        { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
       ]),
     ),
   ];
