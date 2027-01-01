@@ -89,14 +89,14 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   );
   await done(t);
 
-  // The deck timer. The clock is moved forward rather than waited for.
+  // The deck timer. The clock stands still until the test moves it, so a slow computer can't miss a second.
   t = await page(browser, base, {}, "#sets");
   await t.p.getByRole("button", { name: "Deck timer" }).click();
   const timer = t.p.locator("#deck-timer"), face = timer.locator(".timer-face");
   await t.p.evaluate(() => {
-    const from = Date.now(), started = performance.now();
+    const from = Date.now();
     window.__skip = 0;
-    Date.now = () => from + performance.now() - started + window.__skip;
+    Date.now = () => from + window.__skip;
   });
   const skip = (seconds) => t.p.evaluate((s) => window.__skip += s * 1000, seconds);
   const shows = (text) => t.p.waitForFunction((x) => document.querySelector(".timer-face").textContent === x, text);
