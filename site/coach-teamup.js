@@ -862,11 +862,11 @@ export function createCoachTeamUp({
                     showProblem("Enter an email.", "tu_email");
                     return;
                   }
-                  close();
                   invalidateTeamUp();
                   act(
                     () => rpc("coach_teamup_set_email", { p_customer: x.id, p_email: v.email.trim() }),
                     "Email saved.",
+                    { close },
                   );
                 }
               },

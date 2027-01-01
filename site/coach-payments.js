@@ -398,12 +398,19 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
               showProblem("Enter an amount up to " + money(left) + ".", "r_amount");
               return;
             }
-            close();
-            act(async () => {
-              const r = await rpc("coach_refund_as_credit", { p_payment: x.id, p_cents: cents, p_note: v.note.trim() });
-              invalidatePayments();
-              return r;
-            }, () => "Refunded " + money(cents) + " as account credit.");
+            act(
+              async () => {
+                const r = await rpc("coach_refund_as_credit", {
+                  p_payment: x.id,
+                  p_cents: cents,
+                  p_note: v.note.trim(),
+                });
+                invalidatePayments();
+                return r;
+              },
+              () => "Refunded " + money(cents) + " as account credit.",
+              { close, closeIfUnsure: true },
+            );
           },
         }),
         h("button", {
@@ -415,7 +422,6 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
               showProblem("Enter an amount up to " + money(left) + ".", "r_amount");
               return;
             }
-            close();
             act(
               async () => {
                 const key = x.id + ":" + cents;
@@ -436,6 +442,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
                 r && r.pending
                   ? "Refund of " + money((r && r.amount) || cents) + " accepted by Stripe and still processing."
                   : "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.",
+              { close },
             );
           },
         }),

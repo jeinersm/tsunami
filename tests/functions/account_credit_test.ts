@@ -114,3 +114,11 @@ Deno.test("practice reservation rejects a paid signup and stale checkout amount"
     0,
   );
 });
+
+Deno.test("credit that almost covers a spot leaves what Stripe will charge", opts, async () => {
+  const p = await player(sql, "Small Change");
+  const s = await claim(sql, p, await practice(sql));
+  await give(p, 1475);
+  const r = await applyAccountCredit(rpc, s.id);
+  assertEquals([r.paid, r.amount_cents, r.used], [false, 50, 1450]);
+});

@@ -10,6 +10,9 @@ lost halfway, a worker that stops.
   are caught (see [booking-state-transitions.md](booking-state-transitions.md#tests)).
 - **Generated membership histories** (`tests/functions/membership_sequences_test.ts`): 60 repeatable runs of joining,
   renewing, declining, changing plans, canceling and refunding, with Stripe's messages late, twice and in any order.
+- **Generated registration and tournament histories** (`tests/functions/registration_sequences_test.ts`,
+  `tests/functions/tournament_sequences_test.ts`): from a new account to paying, and tournament spots and refunds. Some
+  runs lose the database's answers.
 - **Concurrency** (`tests/rush/rush_test.py`): up to 40 players acting at the same instant, and 20 doing anything at
   random for 12 seconds.
 - **Access** (`tests/access/access_test.py`): a visitor, a player and an admin without two-step sign-in try to reach

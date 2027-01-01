@@ -89,10 +89,17 @@ export const claimHeld = (s, show) =>
   act(
     async () => {
       refuseIfPaused();
-      await rpc("claim_held_spot", { p_signup: s.id });
+      try {
+        await rpc("claim_held_spot", { p_signup: s.id });
+      } catch (error) {
+        // What covered it went to another booking since it was offered: pay for it instead.
+        if (!/needs payment/.test(error.message)) throw error;
+        return await startCheckout(s.id, s.practice_id);
+      }
       youreIn(s.id, show);
+      return "You're in.";
     },
-    "You're in.",
+    (m) => m,
     { doing: "Saving your spot…" },
   );
 // In the last minutes before the start an open spot goes to whoever claims it first (settings.open_claim_minutes).
@@ -591,10 +598,10 @@ function firstRun(steps) {
 export function selfCheckIn(p) {
   const v = { code: "" };
   const go = () => {
-    close();
     act(
       () => rpc("self_check_in", { p_practice: p.id, p_code: v.code }),
       "You're checked in. Have a good " + what(p) + "!",
+      { close },
     );
   };
   const close = modal([

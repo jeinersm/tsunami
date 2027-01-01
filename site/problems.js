@@ -32,11 +32,11 @@ for (const type of ["click", "change"]) {
 }
 // A dialog that closes before its work fails hands the error to whatever opened it.
 export const dialogOpened = (sheet) => openers.set(sheet, tapped);
-export function whereTapped() {
-  let place = tapped;
+function stillThere(place) {
   while (place?.sheet && !place.sheet.isConnected) place = openers.get(place.sheet) || null;
   return place;
 }
+export const whereTapped = () => stillThere(tapped);
 
 /* ---------- showing it ---------- */
 // An error that knows its field: `field` is the input's id, its aria-label, or the words of its label.
@@ -48,6 +48,7 @@ const samePlace = (a, b) => (a?.sheet || null) === (b?.sheet || null) && (a?.key
 
 // `help` opens "Get help" for someone this stopped.
 export function showProblem(message, field, place = whereTapped(), help = null) {
+  place = stillThere(place);
   clearProblems(place);
   const problem = { place, field, input: null };
   problem.node = h(
@@ -74,6 +75,7 @@ function forget(problem) {
 }
 // With a place, what is shown there, and what lost its own place and moved to the top; without one, everything.
 export function clearProblems(...at) {
+  if (at.length) at[0] = stillThere(at[0]);
   for (const x of shown) if (!at.length || x.lost || samePlace(x.place, at[0])) forget(x);
 }
 // After the page is redrawn: put each one back, without announcing it again.
