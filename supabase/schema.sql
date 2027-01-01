@@ -207,6 +207,7 @@ CREATE FUNCTION public.account_cleared(p_user uuid) RETURNS text
     when p.role in ('admin', 'coach') then 'staff'
     when p.cleared then 'admin'
     when not p.cleared then null
+    when p.approved_for = 'practice' then 'admin'
     when exists (select 1 from teamup.customers c where c.linked_user = p.id) then 'teamup'
     when p.created_at < coalesce((select st.new_accounts_since from public.settings st where st.id = 1), 'infinity')
       then 'before'
@@ -604,6 +605,63 @@ end;
 $$;
 
 --
+-- Name: admin_approve_account(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_approve_account(p_user uuid, p_for text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare now_for text;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('waitlist_intake', 'New players');
+  if p_for is null or p_for not in ('practice', 'bootcamp') then raise exception 'Choose bootcamp or practice.'; end if;
+  select p.approved_for into now_for from public.profiles p where p.id = p_user and p.closed_at is null for update;
+  if not found then raise exception 'That account was not found.'; end if;
+  if now_for = p_for then return; end if;
+  if public.door(p_user) = 'open' then raise exception '% is already in.', public.person_name(p_user); end if;
+  perform public.approve_account(p_user, p_for, auth.uid());
+  perform public.queue_email(p_user, 'approved', case p_for when 'bootcamp' then 'You''re approved for bootcamp'
+    else 'You''re approved for practice' end, public.approval_email(p_for, true));
+end;
+$$;
+
+--
+-- Name: admin_approve_email(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_approve_email(p_email text, p_for text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare address text := lower(btrim(coalesce(p_email, ''))); account uuid;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('waitlist_intake', 'New players');
+  if p_for is null or p_for not in ('practice', 'bootcamp') then raise exception 'Choose bootcamp or practice.'; end if;
+  if char_length(address) > 200 or address !~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$' then
+    raise exception 'Enter the email from their form.';
+  end if;
+  select u.id into account from auth.users u join public.profiles p on p.id = u.id
+    where lower(u.email) = address and u.email_confirmed_at is not null and p.closed_at is null limit 1;
+  if account is not null then
+    perform public.admin_approve_account(account, p_for);
+    return true;
+  end if;
+  insert into public.approved_emails as a (email, approved_for, approved_by) values (address, p_for, auth.uid())
+    on conflict (email) do update set approved_for = excluded.approved_for, approved_by = excluded.approved_by,
+      approved_at = now();
+  insert into public.email_outbox (to_email, kind, subject, body)
+    values (address, 'approved', case p_for when 'bootcamp' then 'You''re approved for Tsunami''s bootcamp'
+      else 'You''re approved to play with Tsunami' end, public.approval_email(p_for, false));
+  perform public.log_action(auth.uid(), 'new_player', null, null,
+    'Approved someone for ' || p_for || ' before they have an account');
+  return false;
+end;
+$_$;
+
+--
 -- Name: admin_board_summary(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -689,6 +747,34 @@ begin
     coalesce(sum(u.cents), 0)::bigint
   from (values ('Annual'), ('Quarterly')) labels(label) left join unearned u using (label)
   group by labels.label order by labels.label;
+end;
+$$;
+
+--
+-- Name: admin_door(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_door() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform public.require_feature('waitlist_intake', 'New players');
+  return jsonb_build_object(
+    'waiting', coalesce((select jsonb_agg(jsonb_build_object('user_id', p.id, 'name', public.person_name(p.id),
+        'email', p.email, 'joined_on', (p.created_at at time zone 'America/Los_Angeles')::date,
+        'teamup', (select jsonb_build_object('id', c.id, 'email', c.email) from teamup.customers c
+          where c.linked_user is null and p.last_name <> ''
+            and lower(btrim(c.name)) = lower(btrim(p.first_name) || ' ' || btrim(p.last_name))
+          order by c.last_registration desc nulls last, c.id limit 1))
+        order by p.created_at, p.id)
+      from public.profiles p join auth.users u on u.id = p.id
+      where p.closed_at is null and p.role = 'player' and u.email_confirmed_at is not null
+        and public.door(p.id) = 'waiting'), '[]'),
+    'emails', coalesce((select jsonb_agg(jsonb_build_object('email', a.email, 'for', a.approved_for,
+        'approved_on', (a.approved_at at time zone 'America/Los_Angeles')::date) order by a.approved_at desc, a.email)
+      from public.approved_emails a), '[]'));
 end;
 $$;
 
@@ -955,6 +1041,24 @@ begin
   return query select r.message, sum(r.times), max(r.day) from public.refusals r
     where r.day > public.pacific_today() - least(greatest(coalesce(p_days, 30), 1), 366)
     group by r.message order by sum(r.times) desc, r.message limit 30;
+end;
+$$;
+
+--
+-- Name: admin_remove_approved_email(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_remove_approved_email(p_email text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  delete from public.approved_emails where email = lower(btrim(p_email));
+  if not found then return; end if;
+  delete from public.email_outbox where kind = 'approved' and user_id is null and sent_at is null
+    and to_email = lower(btrim(p_email));
+  perform public.log_action(auth.uid(), 'new_player', null, null, 'Took back an approval before the account was made');
 end;
 $$;
 
@@ -1674,6 +1778,46 @@ end;
 $$;
 
 --
+-- Name: approval_email(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.approval_email(p_for text, p_has_account boolean) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case p_for
+      when 'bootcamp' then 'You''re approved for bootcamp, where everyone who has never played starts.'
+      else 'You''re approved, and we''d love to see you at practice.' end
+    || chr(10) || chr(10)
+    || case when p_has_account then 'Open The Pod, our app: ' || st.site_url
+      else 'Next, make your account in The Pod, our app. Use this email address, so it knows you: '
+        || st.site_url || '/#set-up' end
+    || chr(10) || chr(10) || 'What to bring and what happens on your first day: ' || st.site_url || '/#new-player'
+    || case when p_for = 'bootcamp' then chr(10) || chr(10)
+        || 'You can also come to our socials before bootcamp starts. They''re in The Pod, under Team.' else '' end
+  from public.settings st where st.id = 1
+$$;
+
+--
+-- Name: approve_account(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.approve_account(p_user uuid, p_for text, p_by uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.profiles set approved_for = p_for where id = p_user;
+  insert into public.player_intros (user_id, experience)
+    values (p_user, case p_for when 'bootcamp' then 'new' else 'played' end)
+    on conflict (user_id) do update set removed_at = null,
+      experience = case p_for when 'bootcamp' then 'new' else 'played' end;
+  perform public.log_action(p_by, 'new_player', p_user, null,
+    'Approved ' || public.person_name(p_user) || ' for ' || p_for);
+end;
+$$;
+
+--
 -- Name: ask_for_help(text, text, text, uuid, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2224,20 +2368,6 @@ CREATE FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) RETURNS
 $$;
 
 --
--- Name: can_join_new_players(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.can_join_new_players(p_user uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  select p.closed_at is null and case public.account_cleared(p.id)
-    when 'before' then public.first_practice_at(p.id) is null
-    else public.account_cleared(p.id) is null end
-  from public.profiles p where p.id = p_user
-$$;
-
---
 -- Name: can_see_board(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2778,6 +2908,23 @@ end;
 $$;
 
 --
+-- Name: check_door(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.check_door() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null
+    or public.waiting_can_reach(btrim(regexp_replace(current_setting('request.path', true), '^/?rest/v1/', ''), '/'))
+    or public.door(me) is distinct from 'waiting' then return; end if;
+  raise exception '%', public.door_problem(me, null) using errcode = 'PT403';
+end;
+$$;
+
+--
 -- Name: check_signup_status_transition(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3002,7 +3149,9 @@ CREATE TABLE public.profiles (
     news_about text[] DEFAULT '{}'::text[] NOT NULL,
     avatar text,
     birthday_hat_off boolean DEFAULT false NOT NULL,
+    approved_for text,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
+    CONSTRAINT profiles_approved_for_check CHECK ((approved_for = ANY (ARRAY['practice'::text, 'bootcamp'::text]))),
     CONSTRAINT profiles_avatar_check CHECK ((avatar ~ '^[0-9a-z]{6}$'::text)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -3168,6 +3317,12 @@ COMMENT ON COLUMN public.profiles.avatar IS 'The avatar they picked: one letter 
 --
 
 COMMENT ON COLUMN public.profiles.birthday_hat_off IS 'The player doesn''t want a party hat on their avatar in their birthday week.';
+
+--
+-- Name: COLUMN profiles.approved_for; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.profiles.approved_for IS 'What an admin approved a new account for. Null: nobody has, so door() goes by their practices. See door().';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -5154,6 +5309,7 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   i := public.new_player_to_change(p_user);
   if i.removed_at is not null then raise exception 'Put them back on the list first.'; end if;
+  if public.door(p_user) = 'bootcamp' then raise exception 'Approve them for practice first.'; end if;
   if public.new_player_stage(p_user) = 'cleared' then
     raise exception 'They are cleared and can book any practice.';
   end if;
@@ -5623,6 +5779,7 @@ begin
   perform public.require_feature('waitlist_intake', 'New player waitlist sign-ups');
   return jsonb_build_object(
     'people', coalesce((select jsonb_agg(jsonb_build_object('user_id', i.user_id,
+        'for', case when public.door(i.user_id) = 'bootcamp' then 'bootcamp' else 'practice' end,
         'name', public.person_name(i.user_id), 'email', p.email, 'experience', i.experience,
         'swim_member', i.swim_member, 'about', i.about,
         'joined_on', (i.created_at at time zone 'America/Los_Angeles')::date,
@@ -6553,6 +6710,8 @@ begin
   else
     update public.player_intros set removed_at = null where user_id = p_user;
   end if;
+  update public.profiles set approved_for = case when not p_removed then
+    case i.experience when 'new' then 'bootcamp' else 'practice' end end where id = p_user;
   perform public.log_action(auth.uid(), 'new_player', p_user, null, case when p_removed
     then 'Took ' || public.person_name(p_user) || ' off the new player waitlist'
     else 'Put ' || public.person_name(p_user) || ' back on the new player waitlist' end);
@@ -10742,6 +10901,44 @@ CREATE FUNCTION public.dispute_problems() RETURNS TABLE(review_id text, payment_
 $$;
 
 --
+-- Name: door(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.door(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case
+    when not public.feature_enabled('waitlist_intake') then 'open'
+    when p.role in ('admin', 'coach') or p.cleared or p.approved_for = 'practice' then 'open'
+    when p.approved_for = 'bootcamp' then 'bootcamp'
+    when public.first_practice_at(p.id) is not null then 'open'
+    when exists (select 1 from public.board_members b where b.user_id = p.id)
+      or exists (select 1 from public.memberships m where m.user_id = p.id
+        and m.status in ('active', 'trialing', 'past_due')
+        and (m.current_period_end is null or m.current_period_end > now())) then 'open'
+    else 'waiting' end
+  from public.profiles p where p.id = p_user
+$$;
+
+--
+-- Name: door_problem(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.door_problem(p_user uuid, p_kind text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case public.door(p_user)
+    when 'waiting' then 'Someone from the team needs to approve your account first. We''ll email you when it''s done.'
+    when 'bootcamp' then case
+      when p_kind in ('bootcamp', 'event', 'pack') then null
+      when p_kind = 'tournament' then 'Tournaments open to you after bootcamp.'
+      when p_kind = 'membership' then 'Memberships open to you after bootcamp.'
+      else 'Regular practices open to you after bootcamp.' end end
+$$;
+
+--
 -- Name: drop_old_pauses(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11957,6 +12154,23 @@ CREATE FUNCTION public.in_quiet(p_local timestamp without time zone, p_qs time w
 $$;
 
 --
+-- Name: invite_needs_approval(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.invite_needs_approval() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if public.door(new.user_id) = 'waiting' then
+    raise exception '% is waiting for approval. Approve them first, in Club tools, Members.',
+      public.person_name(new.user_id);
+  end if;
+  return new;
+end;
+$$;
+
+--
 -- Name: is_admin(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12041,37 +12255,6 @@ end;
 $$;
 
 --
--- Name: join_new_player_waitlist(text, boolean, text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.join_new_player_waitlist(p_experience text, p_swim_member boolean, p_about text) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare me uuid := auth.uid(); words text := btrim(coalesce(p_about, ''));
-begin
-  if me is null then raise exception 'Sign in first.'; end if;
-  perform public.require_feature('waitlist_intake', 'New player waitlist sign-ups');
-  if p_experience is null or p_experience not in ('new', 'swimmer', 'played', 'club') then
-    raise exception 'Choose your experience.';
-  end if;
-  if char_length(words) > 500 then raise exception 'Keep it under 500 characters.'; end if;
-  perform public.lock_member(me);
-  update public.player_intros set experience = p_experience, swim_member = coalesce(p_swim_member, false),
-    about = words where user_id = me and removed_at is null;
-  if found then return; end if;
-  if not coalesce(public.can_join_new_players(me), false) then
-    raise exception 'You can already book practices, so you don''t need the new player waitlist.';
-  end if;
-  insert into public.player_intros (user_id, experience, swim_member, about)
-    values (me, p_experience, coalesce(p_swim_member, false), words)
-    on conflict (user_id) do update set experience = excluded.experience, swim_member = excluded.swim_member,
-      about = excluded.about, created_at = now(), removed_at = null, cleared_at = null, host_id = null,
-      practice_id = null;
-end;
-$$;
-
---
 -- Name: join_problem(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12103,6 +12286,8 @@ begin
     if now() < public.opens_for(p_user, p_practice) then return 'Signups have not opened yet.'; end if;
   end if;
   if not invited then
+    missing := public.door_problem(p_user, pr.kind);
+    if missing is not null then return missing; end if;
     missing := public.new_account_problem(p_user, pr.starts_at);
     if missing is not null then return missing; end if;
   end if;
@@ -12190,23 +12375,6 @@ begin
   delete from public.after_practice a where a.practice_id = new.practice_id and a.posted_by = new.user_id
     and not exists (select 1 from public.after_practice_people w where w.plan_id = a.id);
   return new;
-end;
-$$;
-
---
--- Name: leave_new_player_waitlist(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.leave_new_player_waitlist() RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare me uuid := auth.uid();
-begin
-  if me is null then raise exception 'Sign in first.'; end if;
-  perform public.lock_member(me);
-  perform public.withdraw_new_player_invite(me);
-  delete from public.player_intros where user_id = me and removed_at is null;
 end;
 $$;
 
@@ -13205,6 +13373,17 @@ CREATE FUNCTION public.my_discount_code() RETURNS jsonb
 $$;
 
 --
+-- Name: my_door(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_door() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce(public.door((select auth.uid())), 'open')
+$$;
+
+--
 -- Name: my_going_easy(uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13330,9 +13509,10 @@ begin
   if not public.feature_enabled('waitlist_intake') then return null; end if;
   select * into i from public.player_intros where user_id = me and removed_at is null;
   if not found then
-    return jsonb_build_object('show', coalesce(public.can_join_new_players(me), false), 'entry', null);
+    return jsonb_build_object('show', false, 'entry', null);
   end if;
   return jsonb_build_object('show', public.new_player_stage(me) <> 'cleared', 'entry', jsonb_build_object(
+    'for', case when public.door(me) = 'bootcamp' then 'bootcamp' else 'practice' end,
     'experience', i.experience, 'swim_member', i.swim_member, 'about', i.about,
     'joined_on', (i.created_at at time zone 'America/Los_Angeles')::date,
     'stage', public.new_player_stage(me), 'practice', public.new_player_practice(me),
@@ -13825,11 +14005,7 @@ declare rule text; ask text;
 begin
   select st.new_account_booking into rule from public.settings st where st.id = 1;
   if rule = 'any' or public.account_cleared(p_user) is not null then return null; end if;
-  ask := case
-    when not public.feature_enabled('waitlist_intake') then 'Ask the board to clear yours'
-    when exists (select 1 from public.player_intros i where i.user_id = p_user and i.removed_at is null)
-      then 'You''re on the new player waitlist, and an admin will clear you'
-    else 'Join the new player waitlist on the Practices page' end;
+  ask := 'Ask the board to clear yours';
   if rule = 'none' then
     return 'New accounts need the club''s OK before booking. ' || ask || '.';
   end if;
@@ -14100,6 +14276,31 @@ begin
   end if;
   update public.first_practice_news set walker = me where signup_id = p_signup;
   perform public.tell_about_walker(p_signup, true);
+end;
+$$;
+
+--
+-- Name: on_auth_user_approved(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.on_auth_user_approved() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare a public.approved_emails;
+begin
+  if new.email_confirmed_at is null then return null; end if;
+  if tg_op = 'UPDATE' and old.email_confirmed_at is not null and old.email is not distinct from new.email then
+    return null;
+  end if;
+  delete from public.approved_emails e where e.email = lower(btrim(new.email)) returning * into a;
+  if found and public.first_practice_at(new.id) is null then
+    perform public.approve_account(new.id, a.approved_for, a.approved_by);
+  end if;
+  return null;
+exception when others then
+  raise warning 'The approval waiting for this email was not used for %: %', new.id, sqlerrm;
+  return null;
 end;
 $$;
 
@@ -15683,6 +15884,8 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('watch_requests', n);
   delete from public.challenge_scores where week < current_date - 60;
   get diagnostics n = row_count; gone := gone || jsonb_build_object('challenge_scores', n);
+  delete from public.approved_emails where approved_at < now() - interval '1 year';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('approved_emails', n);
   return gone;
 end;
 $_$;
@@ -20485,6 +20688,8 @@ CREATE FUNCTION public.teamup_checkout_problem(p_kind text, p_user uuid, p_booki
     SET search_path TO ''
     AS $$
   select case
+    when p_kind in ('membership', 'pack') and public.door_problem(p_user, p_kind) is not null
+      then public.door_problem(p_user, p_kind)
     when p_kind = 'tournament' then null
     when p_kind = 'practice' and exists (select 1 from public.signups s where s.id = p_booking
       and s.status = 'confirmed') then null
@@ -21105,7 +21310,8 @@ begin
   if tier.id is not null and not tier.can_sign_up then
     return 'Your account cannot sign up right now. Contact the board.';
   end if;
-  missing := public.new_account_problem(p_user, null);
+  missing := coalesce(public.door_problem(p_user, 'tournament'),
+    public.new_account_problem(p_user, null));
   if missing is not null then return missing; end if;
   if owed is not null then return owed; end if;
   missing := public.missing_agreement(p_user);
@@ -21796,6 +22002,23 @@ CREATE FUNCTION public.voting_list_counts(p_list uuid) RETURNS jsonb
       where v.list_id = l.id and v.can_vote and v.attendance is not null),
     'voted', (select count(*) from public.voting_list_members v where v.list_id = l.id and v.voted_at is not null))
   from public.voting_lists l where l.id = p_list;
+$$;
+
+--
+-- Name: waiting_can_reach(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.waiting_can_reach(p_path text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select p_path in (
+    -- their own account, and leaving
+    'rpc/my_door', 'rpc/my_profile', 'rpc/my_membership', 'rpc/my_data', 'rpc/my_account_closing',
+    -- which features are on, and the pages they can open
+    'settings', 'rpc/coach_read_marks',
+    -- getting help, and telling us when the app breaks
+    'rpc/ask_for_help', 'rpc/report_app_error', 'rpc/bookings_paused_message')
 $$;
 
 --
@@ -23858,6 +24081,25 @@ CREATE TABLE public.app_health (
 --
 
 COMMENT ON TABLE public.app_health IS 'What check_app_health looks at: bad checks in a row, and since when admins have been told it is down.';
+
+--
+-- Name: approved_emails; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.approved_emails (
+    email text NOT NULL,
+    approved_for text NOT NULL,
+    approved_by uuid,
+    approved_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT approved_emails_approved_for_check CHECK ((approved_for = ANY (ARRAY['practice'::text, 'bootcamp'::text]))),
+    CONSTRAINT approved_emails_email_check CHECK (((email = lower(btrim(email))) AND (char_length(email) <= 200) AND (email ~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$'::text)))
+);
+
+--
+-- Name: TABLE approved_emails; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.approved_emails IS 'People an admin approved before they made an account. The row goes once the account exists, or after a year.';
 
 --
 -- Name: attendance_checks; Type: TABLE; Schema: public; Owner: -
@@ -26854,6 +27096,13 @@ ALTER TABLE ONLY public.app_health
     ADD CONSTRAINT app_health_pkey PRIMARY KEY (name);
 
 --
+-- Name: approved_emails approved_emails_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.approved_emails
+    ADD CONSTRAINT approved_emails_pkey PRIMARY KEY (email);
+
+--
 -- Name: attendance_checks attendance_checks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27990,6 +28239,12 @@ CREATE INDEX app_errors_kind_auth_first_at_idx ON public.app_errors USING btree 
 --
 
 CREATE INDEX app_errors_last_at_idx ON public.app_errors USING btree (last_at);
+
+--
+-- Name: approved_emails_approved_by_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX approved_emails_approved_by_idx ON public.approved_emails USING btree (approved_by);
 
 --
 -- Name: award_notes_author; Type: INDEX; Schema: public; Owner: -
@@ -29204,6 +29459,12 @@ CREATE TRIGGER forget_closed_referee AFTER UPDATE OF closed_at ON public.profile
 CREATE TRIGGER forget_closed_superlatives AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN ((new.closed_at IS NOT NULL)) EXECUTE FUNCTION public.forget_closed_superlatives();
 
 --
+-- Name: invites invite_needs_approval; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER invite_needs_approval BEFORE INSERT ON public.invites FOR EACH ROW EXECUTE FUNCTION public.invite_needs_approval();
+
+--
 -- Name: settings keep_new_accounts_since; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -29864,6 +30125,13 @@ ALTER TABLE ONLY public.agreement_acceptances
 
 ALTER TABLE ONLY public.agreements
     ADD CONSTRAINT agreements_published_by_fkey FOREIGN KEY (published_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: approved_emails approved_emails_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.approved_emails
+    ADD CONSTRAINT approved_emails_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
 -- Name: attendance_checks attendance_checks_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -31198,6 +31466,12 @@ ALTER TABLE public.app_errors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_health ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: approved_emails; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.approved_emails ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: attendance_checks; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -32154,6 +32428,22 @@ GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO servic
 GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO authenticated;
 
 --
+-- Name: FUNCTION admin_approve_account(p_user uuid, p_for text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_approve_account(p_user uuid, p_for text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_approve_account(p_user uuid, p_for text) TO service_role;
+GRANT ALL ON FUNCTION public.admin_approve_account(p_user uuid, p_for text) TO authenticated;
+
+--
+-- Name: FUNCTION admin_approve_email(p_email text, p_for text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_approve_email(p_email text, p_for text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_approve_email(p_email text, p_for text) TO service_role;
+GRANT ALL ON FUNCTION public.admin_approve_email(p_email text, p_for text) TO authenticated;
+
+--
 -- Name: FUNCTION admin_board_summary(p_month date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32176,6 +32466,14 @@ GRANT ALL ON FUNCTION public.admin_cases_sent() TO authenticated;
 REVOKE ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) TO service_role;
 GRANT ALL ON FUNCTION public.admin_deferred_revenue(p_as_of date) TO authenticated;
+
+--
+-- Name: FUNCTION admin_door(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_door() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_door() TO service_role;
+GRANT ALL ON FUNCTION public.admin_door() TO authenticated;
 
 --
 -- Name: FUNCTION admin_feedback(); Type: ACL; Schema: public; Owner: -
@@ -32232,6 +32530,14 @@ GRANT ALL ON FUNCTION public.admin_problem_cases() TO authenticated;
 REVOKE ALL ON FUNCTION public.admin_refusals(p_days integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_refusals(p_days integer) TO service_role;
 GRANT ALL ON FUNCTION public.admin_refusals(p_days integer) TO authenticated;
+
+--
+-- Name: FUNCTION admin_remove_approved_email(p_email text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_remove_approved_email(p_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_remove_approved_email(p_email text) TO service_role;
+GRANT ALL ON FUNCTION public.admin_remove_approved_email(p_email text) TO authenticated;
 
 --
 -- Name: FUNCTION admin_remove_board_member(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -32418,6 +32724,20 @@ REVOKE ALL ON FUNCTION public.apply_subscription(p_user uuid, p_customer text, p
 GRANT ALL ON FUNCTION public.apply_subscription(p_user uuid, p_customer text, p_plan uuid, p_sub text, p_status text, p_period_end timestamp with time zone, p_cancel_at_end boolean) TO service_role;
 
 --
+-- Name: FUNCTION approval_email(p_for text, p_has_account boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.approval_email(p_for text, p_has_account boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.approval_email(p_for text, p_has_account boolean) TO service_role;
+
+--
+-- Name: FUNCTION approve_account(p_user uuid, p_for text, p_by uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.approve_account(p_user uuid, p_for text, p_by uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.approve_account(p_user uuid, p_for text, p_by uuid) TO service_role;
+
+--
 -- Name: FUNCTION armor(bytea); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32566,13 +32886,6 @@ REVOKE ALL ON FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) 
 GRANT ALL ON FUNCTION public.can_hold_first_spot(p_user uuid, p_practice uuid) TO service_role;
 
 --
--- Name: FUNCTION can_join_new_players(p_user uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.can_join_new_players(p_user uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.can_join_new_players(p_user uuid) TO service_role;
-
---
 -- Name: FUNCTION can_see_board(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -32710,6 +33023,15 @@ REVOKE ALL ON FUNCTION public.check_app_health() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.check_board_card(p_user uuid, p_adds boolean, p_said_yes boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.check_board_card(p_user uuid, p_adds boolean, p_said_yes boolean) TO service_role;
+
+--
+-- Name: FUNCTION check_door(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.check_door() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.check_door() TO service_role;
+GRANT ALL ON FUNCTION public.check_door() TO anon;
+GRANT ALL ON FUNCTION public.check_door() TO authenticated;
 
 --
 -- Name: FUNCTION check_signup_status_transition(); Type: ACL; Schema: public; Owner: -
@@ -34724,6 +35046,20 @@ REVOKE ALL ON FUNCTION public.dispute_problems() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.dispute_problems() TO service_role;
 
 --
+-- Name: FUNCTION door(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.door(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.door(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION door_problem(p_user uuid, p_kind text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.door_problem(p_user uuid, p_kind text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.door_problem(p_user uuid, p_kind text) TO service_role;
+
+--
 -- Name: FUNCTION drop_old_pauses(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35224,6 +35560,13 @@ REVOKE ALL ON FUNCTION public.in_quiet(p_local timestamp without time zone, p_qs
 GRANT ALL ON FUNCTION public.in_quiet(p_local timestamp without time zone, p_qs time without time zone, p_qe time without time zone) TO service_role;
 
 --
+-- Name: FUNCTION invite_needs_approval(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.invite_needs_approval() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_needs_approval() TO service_role;
+
+--
 -- Name: FUNCTION is_admin(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35269,14 +35612,6 @@ GRANT ALL ON FUNCTION public.join_after_practice(p_plan uuid, p_in boolean) TO s
 GRANT ALL ON FUNCTION public.join_after_practice(p_plan uuid, p_in boolean) TO authenticated;
 
 --
--- Name: FUNCTION join_new_player_waitlist(p_experience text, p_swim_member boolean, p_about text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.join_new_player_waitlist(p_experience text, p_swim_member boolean, p_about text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.join_new_player_waitlist(p_experience text, p_swim_member boolean, p_about text) TO service_role;
-GRANT ALL ON FUNCTION public.join_new_player_waitlist(p_experience text, p_swim_member boolean, p_about text) TO authenticated;
-
---
 -- Name: FUNCTION join_problem(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35303,14 +35638,6 @@ GRANT ALL ON FUNCTION public.keep_new_accounts_since() TO service_role;
 
 REVOKE ALL ON FUNCTION public.leave_after_practice() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.leave_after_practice() TO service_role;
-
---
--- Name: FUNCTION leave_new_player_waitlist(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.leave_new_player_waitlist() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.leave_new_player_waitlist() TO service_role;
-GRANT ALL ON FUNCTION public.leave_new_player_waitlist() TO authenticated;
 
 --
 -- Name: FUNCTION link_checkout_invoice(p_invoice text, p_subscription text); Type: ACL; Schema: public; Owner: -
@@ -35608,6 +35935,14 @@ GRANT ALL ON FUNCTION public.my_data() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_discount_code() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_discount_code() TO service_role;
 GRANT ALL ON FUNCTION public.my_discount_code() TO authenticated;
+
+--
+-- Name: FUNCTION my_door(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_door() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_door() TO service_role;
+GRANT ALL ON FUNCTION public.my_door() TO authenticated;
 
 --
 -- Name: FUNCTION my_going_easy(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
@@ -35917,6 +36252,13 @@ GRANT ALL ON FUNCTION public.offer_skill(p_practice uuid, p_skill text) TO authe
 REVOKE ALL ON FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) TO service_role;
 GRANT ALL ON FUNCTION public.offer_to_walk_in(p_signup uuid, p_on boolean) TO authenticated;
+
+--
+-- Name: FUNCTION on_auth_user_approved(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.on_auth_user_approved() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.on_auth_user_approved() TO service_role;
 
 --
 -- Name: FUNCTION on_auth_user_board_invite(); Type: ACL; Schema: public; Owner: -
@@ -38105,6 +38447,13 @@ REVOKE ALL ON FUNCTION public.voting_list_counts(p_list uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.voting_list_counts(p_list uuid) TO service_role;
 
 --
+-- Name: FUNCTION waiting_can_reach(p_path text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.waiting_can_reach(p_path text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.waiting_can_reach(p_path text) TO service_role;
+
+--
 -- Name: FUNCTION walk_is_off(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -38524,6 +38873,12 @@ GRANT ALL ON SEQUENCE public.app_errors_id_seq TO service_role;
 --
 
 GRANT ALL ON TABLE public.app_health TO service_role;
+
+--
+-- Name: TABLE approved_emails; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.approved_emails TO service_role;
 
 --
 -- Name: TABLE attendance_checks; Type: ACL; Schema: public; Owner: -

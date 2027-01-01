@@ -277,4 +277,7 @@ rollback;
 -- ---- Practice signups in TeamUp (20270107260000) ----
 \ir db/teamup_signups.sql
 
+-- ---- The door: waiting for an admin's approval (20270107300000) ----
+\ir db/approval_door.sql
+
 \echo ALL DB TESTS PASSED

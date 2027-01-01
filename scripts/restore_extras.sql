@@ -1,5 +1,5 @@
 -- Run once after restoring a nightly backup into a new Supabase project (README.md, "Backups").
--- `supabase db dump` leaves out Supabase's own schemas, so two things the app adds there are not in a backup:
+-- `supabase db dump` leaves out Supabase's own schemas, so what the app adds there is not in a backup:
 --   * the three triggers on auth.users: profile creation, TeamUp history linking, and pending staff invites;
 --   * the scheduled jobs (pg_cron), which must be registered again after restoring.
 -- The functions they call are in the backup. Safe to run more than once.
@@ -23,6 +23,17 @@ begin
     drop trigger if exists zzzz_board_invite on auth.users;
     create trigger zzzz_board_invite after insert or update of email, email_confirmed_at on auth.users
       for each row execute function public.on_auth_user_board_invite();
+  end if;
+  if to_regprocedure('public.on_auth_user_approved()') is not null then
+    drop trigger if exists zzzzz_approved_email on auth.users;
+    create trigger zzzzz_approved_email after insert or update of email, email_confirmed_at on auth.users
+      for each row execute function public.on_auth_user_approved();
+  end if;
+  -- Roles' settings aren't in a backup either. Without this one, accounts waiting for approval can read the API.
+  if to_regprocedure('public.check_door()') is not null
+      and exists (select 1 from pg_catalog.pg_roles where rolname = 'authenticator') then
+    alter role authenticator set pgrst.db_pre_request = 'public.check_door';
+    notify pgrst, 'reload config';
   end if;
 end;
 $$;

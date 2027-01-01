@@ -284,8 +284,6 @@ public.coach_log_voting_list_download(uuid) | authenticated | admin,own
 public.coach_new_players() | authenticated | admin
 public.coach_remove_new_player(uuid,boolean) | authenticated | admin,own
 public.coach_set_new_player_host(uuid,uuid) | authenticated | admin,own
-public.join_new_player_waitlist(text,boolean,text) | authenticated | own
-public.leave_new_player_waitlist() | authenticated | own
 public.my_new_player_waitlist() | authenticated | own
 public.my_new_players() | authenticated | own
 public.set_my_no_check_ins(boolean) | authenticated | own
@@ -374,3 +372,10 @@ public.teamup_signup_url() | anon | own
 public.coach_teamup_signups() | authenticated | admin
 public.coach_set_teamup_exception(uuid,boolean) | authenticated | admin,own
 public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own
+public.my_door() | authenticated | own
+# Runs before every request (20270107300000); returns nothing.
+public.check_door() | anon | own
+public.admin_door() | authenticated | admin
+public.admin_approve_account(uuid,text) | authenticated | admin,own
+public.admin_approve_email(text,text) | authenticated | admin,own
+public.admin_remove_approved_email(text) | authenticated | admin,own

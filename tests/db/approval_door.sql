@@ -1,0 +1,183 @@
+-- ---- The door: waiting for an admin's approval (20270107300000) ----
+begin;
+\set AD_ADMIN 'f8100000-0000-0000-0000-000000000001'
+\set AD_NEW 'f8100000-0000-0000-0000-000000000002'
+\set AD_PLAYED 'f8100000-0000-0000-0000-000000000003'
+\set AD_NEVER 'f8100000-0000-0000-0000-000000000004'
+\set AD_MEMBER 'f8100000-0000-0000-0000-000000000005'
+\set AD_FORM 'f8100000-0000-0000-0000-000000000006'
+\set AD_PRACTICE 'f8100000-0000-0000-0000-000000000011'
+\set AD_CAMP 'f8100000-0000-0000-0000-000000000012'
+\set AD_OLDCAMP 'f8100000-0000-0000-0000-000000000014'
+\set AD_OLD 'f8100000-0000-0000-0000-000000000013'
+select pg_temp.acct(:'AD_ADMIN', 'Ada', 'Door', date '1990-01-01');
+select pg_temp.acct(:'AD_NEW', 'Nico', 'Newcomer', date '1990-01-01');
+select pg_temp.acct(:'AD_PLAYED', 'Pat', 'Played', date '1990-01-01');
+select pg_temp.acct(:'AD_NEVER', 'Nell', 'Never', date '1990-01-01');
+select pg_temp.acct(:'AD_MEMBER', 'Mo', 'Member', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'AD_ADMIN';
+update public.settings set opens_hours = 24 * 60, new_account_booking = 'any', site_url = 'https://app.example.test';
+insert into public.practices (id, title, kind, starts_at, ends_at, opens_at, fee_cents) values
+  (:'AD_PRACTICE', 'Door Pool', 'practice', now() + interval '9 days', now() + interval '9 days 2 hours',
+    now() - interval '1 day', 0),
+  (:'AD_CAMP', 'Door Pool', 'bootcamp', now() + interval '8 days', now() + interval '8 days 2 hours',
+    now() - interval '1 day', 0),
+  (:'AD_OLDCAMP', 'Door Pool', 'bootcamp', now() - interval '8 days', now() - interval '8 days' + interval '2 hours',
+    now() - interval '20 days', 0),
+  (:'AD_OLD', 'Door Pool', 'practice', now() - interval '9 days', now() - interval '9 days' + interval '2 hours',
+    now() - interval '20 days', 0);
+-- Pat came in TeamUp, Nell only ever made an account there, and Nico plays under another email.
+insert into teamup.customers (email, name, linked_user) values ('pat@door.example', 'Pat Played', :'AD_PLAYED'),
+  ('nell@door.example', 'Nell Never', :'AD_NEVER'), ('other@door.example', 'Nico Newcomer', null);
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  values (:'AD_OLD', :'AD_PLAYED', 'field', 'confirmed', 'free');
+insert into public.memberships (user_id, status, current_period_end, source)
+  values (:'AD_MEMBER', 'active', now() + interval '20 days', 'teamup');
+
+-- What a request to the API gets: null when it goes through, and what it says otherwise.
+create function pg_temp.asks(p_user uuid, p_path text) returns text language plpgsql as $$
+begin
+  perform pg_temp.as_user(p_user::text);
+  perform set_config('request.path', p_path, true);
+  perform public.check_door();
+  return null;
+exception when sqlstate 'PT403' then return sqlerrm;
+end $$;
+
+select pg_temp.chk('door: open to everyone while the feature is off',
+  public.door(:'AD_NEW') = 'open' and pg_temp.asks(:'AD_NEW', '/practices') is null
+  and public.door_problem(:'AD_NEW', 'practice') is null);
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select public.coach_set_features('{"waitlist_intake": true}');
+reset role;
+select pg_temp.chk('door: staff, anyone who has been to a practice and members go straight in',
+  public.door(:'AD_ADMIN') = 'open' and public.door(:'AD_PLAYED') = 'open' and public.door(:'AD_MEMBER') = 'open');
+select pg_temp.chk('door: a new account waits, and so does a TeamUp account that never came',
+  public.door(:'AD_NEW') = 'waiting' and public.door(:'AD_NEVER') = 'waiting');
+
+-- Every request, whatever page it comes from.
+select pg_temp.chk('door: someone waiting can''t read or book anything of the club''s',
+  (select bool_and(pg_temp.asks(:'AD_NEW', path) like 'Someone from the team needs to approve%')
+   from unnest(array['/practices', '/club_alerts', '/rpc/claim_spot', '/rpc/my_plays', '/rpc/club_events',
+     '/rpc/graphql', '/rpc/board', '/rpc/practice_card_summaries', '/rest/v1/practices', '/', '/settingsx', '/tiers']) path));
+select pg_temp.chk('door: ...but reaches their own account, help and leaving',
+  (select bool_and(pg_temp.asks(:'AD_NEW', path) is null)
+   from unnest(array['/rpc/my_profile', '/rpc/my_door', '/settings', '/rpc/my_data', '/rpc/my_account_closing',
+     '/rpc/ask_for_help', '/rest/v1/rpc/my_profile', '/rpc/report_app_error']) path));
+select pg_temp.chk('door: players, and people who haven''t signed in, are asked nothing',
+  pg_temp.asks(:'AD_PLAYED', '/practices') is null and pg_temp.asks(null, '/rpc/public_schedule') is null);
+select pg_temp.chk('door: every address the list names exists', (select bool_and(case when path like 'rpc/%'
+    then exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = substr(path, 5))
+    else to_regclass('public.' || path) is not null end)
+  from (select (regexp_matches(prosrc, '''([a-z_/]+)''', 'g'))[1] as path from pg_proc
+    where oid = 'public.waiting_can_reach(text)'::regprocedure) x));
+select pg_temp.chk('door: the database refuses the booking too, and the tournament, membership and pack',
+  public.join_problem(:'AD_NEW', :'AD_CAMP') like 'Someone from the team needs to approve%'
+  and public.tournament_join_problem(:'AD_NEW') like 'Someone from the team%'
+  and public.teamup_checkout_problem('membership', :'AD_NEW', null) like 'Someone from the team%'
+  and public.teamup_checkout_problem('pack', :'AD_NEW', null) like 'Someone from the team%'
+  and public.teamup_checkout_problem('membership', :'AD_PLAYED', null) is null);
+select pg_temp.fails('door: someone waiting can''t be invited to a practice they couldn''t open',
+  format('insert into public.invites (practice_id, user_id) values (%L, %L)', :'AD_PRACTICE', :'AD_NEW'),
+  'Nico Newcomer is waiting for approval');
+
+set role authenticated;
+select pg_temp.as_user(:'AD_NEW');
+select pg_temp.chk('door: they can ask where they stand', public.my_door() = 'waiting');
+select pg_temp.fails('door: nobody approves themselves',
+  format('select public.admin_approve_account(%L, ''practice'')', :'AD_NEW'), 'Admins only');
+select pg_temp.fails('door: ...or an email',
+  'select public.admin_approve_email(''a@b.co'', ''practice'')', 'Admins only');
+select pg_temp.fails('door: ...or takes one back',
+  'select public.admin_remove_approved_email(''a@b.co'')', 'Admins only');
+select pg_temp.fails('door: ...or sees who is waiting', 'select public.admin_door()', 'Admins only');
+select pg_temp.fails('door: ...or reads the approved emails',
+  'select * from public.approved_emails', 'permission denied');
+select pg_temp.fails('door: ...or changes their profile to get in',
+  format('update public.profiles set approved_for = ''practice'' where id = %L', :'AD_NEW'), 'permission denied');
+
+select pg_temp.as_user(:'AD_ADMIN');
+select pg_temp.chk('door: an admin sees who is waiting, and their likely TeamUp account',
+  (select count(*) = 2 and bool_or(x ->> 'name' = 'Nico Newcomer' and x #>> '{teamup,email}' = 'other@door.example')
+     and bool_or(x ->> 'name' = 'Nell Never' and x -> 'teamup' = 'null')
+   from jsonb_array_elements(public.admin_door() -> 'waiting') x where x ->> 'user_id' like 'f8100000%'));
+select pg_temp.fails('door: an approval is for bootcamp or practice',
+  format('select public.admin_approve_account(%L, ''both'')', :'AD_NEW'), 'Choose bootcamp or practice');
+select pg_temp.fails('door: someone who plays here needs no approval',
+  format('select public.admin_approve_account(%L, ''practice'')', :'AD_PLAYED'), 'Pat Played is already in');
+
+-- Bootcamp first.
+select public.admin_approve_account(:'AD_NEW', 'bootcamp');
+select public.admin_approve_account(:'AD_NEW', 'bootcamp');
+reset role;
+select pg_temp.chk('door: approved for bootcamp, they get in and can book bootcamp but not a practice',
+  public.door(:'AD_NEW') = 'bootcamp' and pg_temp.asks(:'AD_NEW', '/practices') is null
+  and coalesce(public.join_problem(:'AD_NEW', :'AD_CAMP'), '') not like '%bootcamp%'
+  and public.join_problem(:'AD_NEW', :'AD_PRACTICE') = 'Regular practices open to you after bootcamp.'
+  and public.tournament_join_problem(:'AD_NEW') = 'Tournaments open to you after bootcamp.'
+  and public.teamup_checkout_problem('membership', :'AD_NEW', null) = 'Memberships open to you after bootcamp.'
+  and public.teamup_checkout_problem('pack', :'AD_NEW', null) is null);
+select pg_temp.chk('door: they get one email about it',
+  (select count(*) = 1 and bool_and(subject = 'You''re approved for bootcamp' 
+      and body like '%https://app.example.test/#new-player%' and body like '%socials%')
+  from public.email_outbox where user_id = :'AD_NEW' and kind = 'approved'));
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  values (:'AD_OLDCAMP', :'AD_NEW', 'field', 'confirmed', 'free');
+select pg_temp.chk('door: a bootcamp session alone doesn''t open regular practices',
+  public.door(:'AD_NEW') = 'bootcamp');
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select pg_temp.fails('door: an admin approves them for practice before inviting them to one',
+  format('select public.coach_invite_new_player(%L, %L)', :'AD_NEW', :'AD_PRACTICE'),
+  'Approve them for practice first');
+select public.admin_approve_account(:'AD_NEW', 'practice');
+update public.settings set new_account_booking = 'none';
+reset role;
+select pg_temp.chk('door: after bootcamp, an admin opens practices, which also counts as cleared to book',
+  public.door(:'AD_NEW') = 'open' and public.account_cleared(:'AD_NEW') = 'admin'
+  and public.new_account_problem(:'AD_NEW', now()) is null);
+
+-- Taking someone off the list closes the door, and putting them back opens it again.
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select public.admin_approve_account(:'AD_NEVER', 'practice');
+select public.coach_remove_new_player(:'AD_NEVER', true);
+reset role;
+select pg_temp.chk('door: taken off the list, they wait again', public.door(:'AD_NEVER') = 'waiting');
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select public.coach_remove_new_player(:'AD_NEVER', false);
+reset role;
+select pg_temp.chk('door: put back, they''re in', public.door(:'AD_NEVER') = 'open');
+
+-- An email approved before its account.
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select pg_temp.fails('door: an approval needs an email', 'select public.admin_approve_email(''nobody'', ''practice'')',
+  'Enter the email from their form');
+select pg_temp.chk('door: approving an email says there''s no account yet',
+  not public.admin_approve_email('  Fern@Door.example ', 'bootcamp'));
+select pg_temp.chk('door: ...and lists it until the account is made', public.admin_door() -> 'emails' @> '[{"email": "fern@door.example", "for": "bootcamp"}]');
+select public.admin_approve_email('gone@door.example', 'practice');
+select public.admin_remove_approved_email('gone@door.example');
+reset role;
+select pg_temp.chk('door: they''re told how to make the account, unless the approval was taken back first',
+  (select count(*) = 1 and bool_and(to_email = 'fern@door.example' and body like '%https://app.example.test/#set-up%')
+   from public.email_outbox where to_email in ('fern@door.example', 'gone@door.example')));
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+  values (:'AD_FORM', 'Fern@door.example', null, '{"full_name": "Fern Form"}');
+select pg_temp.chk('door: an address nobody has confirmed gets nobody in',
+  public.door(:'AD_FORM') = 'waiting' and exists (select 1 from public.approved_emails));
+update auth.users set email_confirmed_at = now() where id = :'AD_FORM';
+select pg_temp.chk('door: once confirmed, they''re in and on the new players list, and the email is forgotten',
+  public.door(:'AD_FORM') = 'bootcamp' and not exists (select 1 from public.approved_emails)
+  and exists (select 1 from public.player_intros where user_id = :'AD_FORM' and experience = 'new'));
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select pg_temp.chk('door: approving the email of someone with an account approves the account',
+  public.admin_approve_email('fern@door.example', 'practice'));
+reset role;
+select pg_temp.chk('door: ...for practice now', public.door(:'AD_FORM') = 'open');
+select pg_temp.as_user(null);
+rollback;

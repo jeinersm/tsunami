@@ -52,7 +52,7 @@ insert into no_names values ('public.discount_code_tries'), ('public.booking_che
   ('public.coach_charge_attempts'), ('public.coach_refund_attempts'), ('public.membership_checkout_attempts'),
   ('public.recurring_checkouts'), ('public.carried_terms'),
   ('teamup.aliases'), ('teamup.import_runs'), ('teamup.imports'),
-  ('teamup.not_same');
+  ('teamup.not_same'), ('public.approved_emails');
 
 -- ---- Everyone in the test, and every switch on ----
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -75,11 +75,10 @@ update public.settings set roster_names = 'signed_in', new_account_booking = 'an
 select public.coach_set_teamup_exception(:'QUILLON', true);
 select (now() at time zone 'America/Los_Angeles')::date as today \gset
 
--- ---- Quillon uses everything as a player, starting on the new player waitlist ----
-select pg_temp.act_as(:'QUILLON');
-select public.join_new_player_waitlist('played', false, 'I like polo');
-select pg_temp.act_as(:'NEWT');
-select public.join_new_player_waitlist('new', false, '');
+-- ---- Quillon uses everything as a player, starting with an admin's approval ----
+select public.admin_approve_account(:'QUILLON', 'practice');
+select public.admin_approve_account(:'NEWT', 'bootcamp');
+select public.admin_approve_email('waiting@door.example', 'practice');
 insert into public.practices (id, title, starts_at, ends_at, opens_at, cancel_by) values
   (:'NEXT', 'Name Pool', now() + interval '3 days', now() + interval '74 hours', now() - interval '1 day',
     now() + interval '2 days'),
