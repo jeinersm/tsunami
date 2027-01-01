@@ -16,47 +16,48 @@ const sets = (text) => text.trim().split("\n\n").map(lines);
 const COLORS = Object.fromEntries(
   Object.entries({
     white: `
-Ghosts | Guys who stop answering on Grindr.
-Prices of Salt | The 1952 lesbian novel that became "Carol".
-Cricket Whites | From the match in E. M. Forster's "Maurice".
+Storms | The white-haired weather goddess of the X-Men.
 Cloud Nines | Caryl Churchill's play where men play women.
+Prices of Salt | The 1952 lesbian novel that became "Carol".
 White Hankies | One color in the 1970s hanky code.
-Bianca Del Rios | The "Drag Race" winner. "Bianca" means white.
+Frost Fairs | Where Virginia Woolf's Orlando falls in love.
 White Tanks | The ribbed tank top.
-Gandalfs | Gandalf the White, played by Ian McKellen.
-Like a Virgins | Madonna sang it in a wedding dress in 1984.
-Two Brides | A lesbian wedding.
-Powdered Wigs | The look in London's 18th-century molly houses.
-Lilies | One of Oscar Wilde's favorite flowers.
-Foam Parties | The nightclub kind.
-White Diamonds | Elizabeth Taylor's perfume.
 Harvey Milks | The San Francisco supervisor elected in 1977.
+Elsas | Her "Let It Go" became a coming-out song.
+Cricket Whites | From the match in E. M. Forster's "Maurice".
+Snowbirds | Northerners who winter in Palm Springs.
+Gandalfs | Gandalf the White, played by Ian McKellen.
+White Diamonds | Elizabeth Taylor's perfume.
+Angels | Tony Kushner's "Angels in America".
+Sailor Suits | From Charles Demuth's paintings of sailors.
+Lilies | One of Oscar Wilde's favorite flowers.
+Heated Rivals | "Heated Rivalry", the gay hockey romance.
 Vanillas | The opposite of kinky.
+Like a Virgins | Madonna sang it in a wedding dress in 1984.
 Polar Bears | In bear slang, a bear whose hair has gone white.
 Tighty-Whities | White briefs.
-Elsas | Her "Let It Go" became a coming-out song.
-Unicorns | The bi woman every couple is looking for.
+Unicorns | White in the old tapestries.
+Powdered Wigs | The look in London's 18th-century molly houses.
+Two Brides | A lesbian wedding.
 Marilyns | The white dress over the subway grate.
-Antinouses | The young man Emperor Hadrian loved.
-Pierrots | David Bowie's clown in "Ashes to Ashes".
-Snowbirds | Northerners who winter in Palm Springs.
+Bianca Del Rios | The "Drag Race" winner.
+Club Tropicanas | The Wham! video with the white Speedos.
 White Tuxedos | Blues singer Gladys Bentley's famous outfit.
-Frost Fairs | Where Virginia Woolf's Orlando falls in love.
+Ghosts | Guys who stop answering on Grindr.
 Switches | Switch wears white in "The Matrix".
-Sailor Suits | From Charles Demuth's paintings of sailors.
+Antinouses | The young man Emperor Hadrian loved.
 Betty Whites | Rose on "The Golden Girls".
-Angels | Tony Kushner's "Angels in America".
-Storms | The white-haired weather goddess of the X-Men.
 White Stripes | The middle of the trans flag.
+Pierrots | David Bowie's clown in "Ashes to Ashes".
 Edmund Whites | The author of "A Boy's Own Story".
-Heated Rivals | "Heated Rivalry", the gay hockey romance.
+Ice Queens | Figure skaters.
 Warhol Wigs | Andy Warhol's silver-white wigs.
 Candy Darlings | The platinum-blond trans actress and Warhol star.
 White Swans | The male swans in Matthew Bourne's "Swan Lake".
 White Parties | The all-white circuit party in Palm Springs.
 Tennis Whites | What Billie Jean King and Martina Navratilova wore.
 Calla Lilies | Robert Mapplethorpe's famous flower photos.
-Ice Queens | Figure skaters.
+Foam Parties | The nightclub kind.
 Second Stripes | White is the nonbinary flag's second stripe.
 Silver Foxes | Older gay men with gray hair.
 White Ties | Marlene Dietrich wore one in "Morocco" in 1930.
@@ -69,46 +70,45 @@ White Towels | What you wear at a bathhouse.
 Snow Whites | The princess who lived with seven men.
 `,
     blue: `
-Never Nudes | Tobias Fünke of "Arrested Development".
+Poseidons | The Greek sea god, who loved Pelops.
 Little Mermaids | The Hans Christian Andersen story.
-Blue Pawprints | From the Pride parade on "Blue's Clues & You!"
+Never Nudes | Tobias Fünke of "Arrested Development".
 Bigger Splashes | David Hockney's 1967 pool painting.
-Springboards | For diver Greg Louganis.
-Ocean Vuongs | The author of "On Earth We're Briefly Gorgeous".
-Dorys | The blue fish voiced by Ellen DeGeneres.
 Blue Crushes | The 2002 surfing movie.
-Tiny Dancers | Elton John's "blue jean baby".
-Serenities | What blue stood for on the 1978 rainbow flag.
+Springboards | For diver Greg Louganis.
+Blue Pawprints | From the Pride parade on "Blue's Clues & You!"
+Navy Hankies | A color in the hanky code.
+Blue Hairs | Dyed hair, popular with queer people.
+Blue Angels | The film that made Marlene Dietrich a star.
 Blueboys | A gay magazine that started in 1974.
 Double Denims | A denim shirt with jeans.
 Indigo Girls | Amy Ray and Emily Saliers, who sing "Closer to Fine".
-Club Tropicanas | The Wham! video with the white Speedos.
-Waves | Virginia Woolf's 1931 novel.
-Sapphires | Ruby's wife on "Steven Universe".
+Blue Neighbourhoods | Troye Sivan's first album, from 2015.
+Serenities | What blue stood for on the 1978 rainbow flag.
+Daxes | Jadzia Dax, in blue on "Deep Space Nine".
 Stone Butches | Leslie Feinberg's novel "Stone Butch Blues".
 Bluebirds | They fly over the rainbow.
-Friends of Dorothy | An old code for gay. Dorothy wore blue.
-Village Sailors | The Village People's "In the Navy".
-Daxes | Jadzia Dax, in blue on "Deep Space Nine".
+Friends of Dorothy | An old code for gay.
+Mystiques | The blue X-Men shape-shifter.
+Sailor Neptunes | Half of a couple in "Sailor Moon".
 Ma Raineys | The blues star who sang "Prove It on Me Blues".
-Navy Hankies | A color in the hanky code.
-Blue Hairs | Dyed hair, popular with queer people.
+Village Sailors | The Village People's "In the Navy".
+Bi Lights | Pink, purple and blue lighting.
 Blue Stars | A tattoo some lesbians wore in 1950s Buffalo.
 Bluestockings | A queer feminist bookstore in New York.
 Warmest Colors | "Blue Is the Warmest Color".
 501s | The Levi's of 1970s Castro Street.
-Sailor Neptunes | Half of a couple in "Sailor Moon".
+Blue Boxes | The TARDIS from "Doctor Who".
 Smalltown Boys | Bronski Beat's 1984 song about leaving home.
 Royal Blues | "Red, White & Royal Blue".
-Blue Neighbourhoods | Troye Sivan's first album, from 2015.
-Mystiques | The blue X-Men shape-shifter.
-Blue Boxes | The TARDIS from "Doctor Who".
+Tiny Dancers | Elton John's "blue jean baby".
+Sapphires | Ruby's wife on "Steven Universe".
+Dorys | The blue fish voiced by Ellen DeGeneres.
 A Trains | Billy Strayhorn wrote "Take the 'A' Train".
 Empresses of the Blues | Blues singer Bessie Smith's title.
+Ocean Vuongs | The author of "On Earth We're Briefly Gorgeous".
 Moonlights | The 2016 Best Picture winner.
-Poseidons | The Greek sea god, who loved Pelops.
-Blue Angels | The film that made Marlene Dietrich a star.
-Bi Lights | Pink, purple and blue lighting in movies.
+Waves | Virginia Woolf's 1931 novel.
 `,
     orange: `
 Orange Hankies | In the hanky code, it means anything goes.
