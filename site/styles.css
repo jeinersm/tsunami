@@ -116,6 +116,8 @@ div.section-top.practices{border:1px solid var(--line)}
 /* On phones the header scrolls away so it cannot cover tap targets. relative, not static: z-index does nothing on a
    static header, and anything on the page that moves, fades or is positioned then covers the open menu. */
 @media (max-width:560px){header.top{position:relative}.brand b:not(.app-name){font:600 var(--fs-2)/1.15 var(--body)}.top:has(.mebtn) .polo{display:none}.mebtn{max-width:50vw}}
+/* The same on a phone held sideways: with check-in's buttons, a header that stays would cover half the screen. */
+@media (max-height:500px){header.top{position:relative}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
 .mebtn{display:flex;min-width:0;min-height:44px;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 /* Search: a magnifying glass, drawn so that it takes the header's color. */
@@ -308,7 +310,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .row.between{justify-content:space-between}
 .back{animation:appear .2s ease-out;position:fixed;inset:0;background:var(--veil);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:600px){.back{align-items:center;padding:var(--sp-7)}}
-.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
+.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;max-height:92dvh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
 /* On a short screen the dialog scrolls; its parts keep their height instead of squashing on top of each other. */
 .sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:var(--r-3)}}
@@ -664,7 +666,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .deck-timer{background:var(--clock);color:var(--white);border-radius:var(--r-2);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
 .deck-timer.timer-zero{background:var(--white);color:var(--clock);outline:4px solid var(--clock)}
 .timer-top{justify-content:space-between}
-.timer-face{font:800 min(38vw,220px)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
+.timer-face{font:800 min(38vw,220px,45vh)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
 .timer-low .timer-face{text-decoration:underline;text-decoration-thickness:6px;text-underline-offset:.08em}
 .deck-timer .muted{color:inherit;text-align:center}
 .timer-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4)}

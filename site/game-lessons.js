@@ -4,6 +4,7 @@
 // signed out; signed in, the lessons that go with the next practice's plan come first, and each has its skill's mark.
 import { S } from "./app-state.js?v=__BUILD__";
 import { choose, confetti, guide, p, quiz, readDone, saveDone, styled as styles } from "./guide-parts.js?v=__BUILD__";
+import { fromBooks, LESSON_FROM } from "./guide-sources.js?v=__BUILD__";
 import { DESK, LESSONS } from "./lessons.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
 import { nextPlan } from "./next-plan.js?v=__BUILD__";
@@ -156,6 +157,8 @@ function skillMark(skill, act) {
   return host;
 }
 
+/** @param {string} id */
+const sources = (id) => fromBooks(LESSON_FROM[id].from, LESSON_FROM[id].note);
 /** @param {Lesson} lesson @param {any} act */
 const lessonPage = (lesson, act) => [
   p(lesson.line + ".", "guide-lead"),
@@ -170,6 +173,7 @@ const lessonPage = (lesson, act) => [
     if (right) saveDone(STORE, lesson.id);
   }),
   skillMark(lesson.skill, act),
+  sources(lesson.id),
 ];
 
 /** @param {any} act @returns {import("./guide-parts.js").Chapter[]} */
@@ -181,7 +185,11 @@ const chapters = (act) => [
     words: lesson,
     draw: () => lessonPage(lesson, act),
   })),
-  { ...DESK, words: "", draw: () => [deskLesson(() => saveDone(STORE, DESK.id)), skillMark(DESK.skill, act)] },
+  {
+    ...DESK,
+    words: "",
+    draw: () => [deskLesson(() => saveDone(STORE, DESK.id)), skillMark(DESK.skill, act), sources(DESK.id)],
+  },
 ];
 
 /* ---------- the list ---------- */

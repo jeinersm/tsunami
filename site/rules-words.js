@@ -1661,15 +1661,7 @@ export const ASKED = [
 ];
 
 const USAWP = "USA Water Polo", READ = "2026-12-31";
-/** Where the rules come from. */
-export const RULEBOOK = {
-  name: "USA Water Polo Rules 2027-2028",
-  by: USAWP,
-  date: "posted December 21, 2026",
-  link: "https://usawaterpolo.org/documents/2026/12/21/LevonUSAWPRulesEdit2027.pdf",
-  backs: "Every call, signal and number marked WP.",
-  read: READ,
-};
+/** Where the rules come from, after the rulebook itself (RULEBOOK in guide-sources.js). */
 export const CHANGES_LIST = {
   name: "New USA Water Polo Rules & Interpretations",
   by: USAWP,

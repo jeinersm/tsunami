@@ -94,12 +94,17 @@ export function pages() {
       "binding binder tucking hormones testosterone estrogen surgery top surgery transgender enby nb queer lgbtq",
       "For trans and nonbinary players",
     ),
-    page("Goalie guide", "Where to stand, what to shout, and a game", "#goalie", "goalkeeper keeper saves lob penalty"),
+    page(
+      "Goalie guide",
+      "Where to stand, what to shout, and a game",
+      "#goalie",
+      "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack",
+    ),
     page(
       "Body care",
       "What to do for each part, and when to see a doctor",
       "#body-care",
-      "injury sore pain hurt shoulder knee back neck ears swimmer's ear concussion head fingers hips cramps eat drink",
+      "injury sore pain hurt shoulder knee back neck ears swimmer's ear concussion head elbow fingers hips throwing shots physical therapist cramps eat drink",
     ),
     page(
       "New player guide",

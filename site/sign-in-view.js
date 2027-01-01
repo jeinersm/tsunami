@@ -26,7 +26,9 @@ const act = (...a) => getAppCtx().act(...a);
 const render = (...a) => getAppCtx().render(...a);
 
 /* ---------- what the app is for ---------- */
-const PITCH = "SF Tsunami is an LGBTQ+ water polo team in San Francisco, and allies are welcome. " + APP_NAME +
+const PITCH =
+  "SF Tsunami is an LGBTQ+ water polo team in San Francisco. Trans and nonbinary players belong here, and allies are " +
+  "welcome. " + APP_NAME +
   " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
 const GOALS = [
   ["Practices", "Pick a day, book your spot and pay online."],

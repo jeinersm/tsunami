@@ -15,6 +15,7 @@ ICONS = Path(__file__).resolve().parents[1] / "site" / "icons"
 TEAL, WAVE, STEM = (0x43, 0x6E, 0x5B), (255, 255, 255), (0xA3, 0xCD, 0xBD)
 # Width and height in points, and pixels per point.
 SCREENS = [
+    (669, 951, 3), (466, 678, 3),  # iPhone Duo, open and closed
     (440, 956, 3), (430, 932, 3), (428, 926, 3), (420, 912, 3), (414, 896, 3), (414, 896, 2), (414, 736, 3),
     (402, 874, 3), (393, 852, 3), (390, 844, 3), (375, 812, 3), (375, 667, 2),
 ]

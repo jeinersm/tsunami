@@ -3,6 +3,7 @@
 // a referee who shows the signals, word cards, and what people wonder. Works signed out and never asks the database.
 import { featureOn } from "./app-state.js?v=__BUILD__";
 import { big, choose, confetti, guide, p, quiz, readDone, saveDone, styled } from "./guide-parts.js?v=__BUILD__";
+import { fromBooks } from "./guide-sources.js?v=__BUILD__";
 import { referee, welcome } from "./guide-people.js?v=__BUILD__";
 import { signals } from "./home-workout.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
@@ -614,11 +615,22 @@ const WONDER = [
   ["Do I have to be LGBTQ+?", "Tsunami is an LGBTQ+ team first, and allies are welcome."],
   ["Which locker room do I use?", "The one you're comfortable in."],
   [
+    "I'm trans or nonbinary. Is there a place for me?",
+    "Yes. Trans and nonbinary players belong on this team. We go by the name and pronouns you give us, and there's a section " +
+    "on binding, tucking, hormones and surgery.",
+    ["#at-home/trans", "For trans and nonbinary players"],
+  ],
+  [
     "What name will people call me?",
     "The one you go by. Put it in your account, with your pronouns if you'd like teammates to see them.",
     ["#account", "Open your account"],
   ],
   ["What if I get tired?", "Hold the wall or sit one out whenever you like. Everyone does."],
+  [
+    "How good is everyone?",
+    "It's a real range. Some of us played in college, and some of us are still working out eggbeater. You'll find people at " +
+    "your level.",
+  ],
   [
     "What if I'm the worst one there?",
     "Somebody has to be, and next month it'll be somebody else. We were all new once.",
@@ -694,26 +706,45 @@ const CHAPTERS = [
     title: "The pool",
     line: "Tap a position or a line to see what it's for",
     words: [LINES, FORMATIONS],
-    draw: () => [pool()],
+    draw: () => [
+      pool(),
+      fromBooks([
+        ["rules", "WP 15.3, 21.8, 21.10 and 24.1", "What each line is for, and who can use two hands."],
+        ["manual", "pages 47 and 53", "The numbers, where each one goes, and why left-handed players go on the right."],
+        ["snyder", "pages 59 to 63, and 95", "What the hole set does, and the spots on a 6-on-5."],
+      ], "Which position to try first is our advice."),
+    ],
   },
   {
     id: "whistles",
     title: "Whistles",
     line: "Watch the referee and guess the call",
     words: [SIGNALS, MORE_CALLS],
-    draw: () => [whistles()],
+    draw: () => [
+      whistles(),
+      fromBooks(
+        [["rules", "WP 13.1, 21, 22 and 23, and Appendix B", "What each call means, and a drawing of every signal."]],
+        "The rules don't say how many times to blow the whistle. The numbers here are what referees usually do.",
+      ),
+    ],
   },
   {
     id: "words",
     title: "Words you'll hear",
     line: "Eighteen cards to flip",
     words: GLOSSARY,
-    draw: words,
+    draw: () => [
+      words(),
+      fromBooks([
+        ["rules", "WP 17.1, 20.4, 21.14 and 22.3", "The end line, the free throw, the shot clock and the kickout."],
+        ["snyder", "pages 51, 59, 65, 66 and 69 to 77", "Passes, picks, V-outs, ball side and the drop."],
+      ]),
+    ],
   },
   {
     id: "wonder",
     title: "Things people wonder",
-    line: "Locker rooms, getting tired, and who's welcome",
+    line: "Who's welcome, locker rooms, and how good everyone is",
     words: WONDER,
     draw: wonder,
   },

@@ -6,7 +6,7 @@ import { ballOf } from "./exercise-art.js?v=__BUILD__";
 import { blend, camera, frame, mix, out, plus, times } from "./exercise-figure.js?v=__BUILD__";
 import { show } from "./exercise-mesh.js?v=__BUILD__";
 import { CAST, headAt, player } from "./exercise-players.js?v=__BUILD__";
-import { bonesOf, EVERYWHERE, solid, springy, stage, still, WATER } from "./guide-people.js?v=__BUILD__";
+import { bonesOf, EVERYWHERE, mover, solid, stage, still, WATER } from "./guide-people.js?v=__BUILD__";
 
 /** @typedef {import("./exercise-figure.js").V} V */
 /** @typedef {import("./exercise-figure.js").Bones} Bones */
@@ -523,7 +523,7 @@ export function waterScene(kind, onEnd = () => {}) {
     (MOMENTS[kind]);
   let cam = camera([24, 5], 1.55, 96, 210);
   const sun = blend("#f0cb4b", "#ffffff", 0.62), first = moment.at(0, 0);
-  const white = springy(first.white, 17), blue = springy(first.blue(bonesOf(first.white, WHITE)), 17);
+  const white = mover(first.white, 17, WHITE), blue = mover(first.blue(bonesOf(first.white, WHITE)), 17, BLUE);
   let from = -1, speed = 1, t = 0, low = 0, under = false, ended = false;
   /** A sheet of water that faces the viewer. @param {number} d how near @param {number} drop @param {string} color
    * @param {number} time */
@@ -547,8 +547,8 @@ export function waterScene(kind, onEnd = () => {}) {
       low += ((under ? 1 : 0) - low) * min(1, ms / 260 || 1);
       cam = camera([24, 5], 1.55 - low * 0.12, 96, 210 - low * 66);
       const now = moment.at(t, time),
-        W = bonesOf(white.go(now.white, ms), WHITE),
-        B = bonesOf(blue.go(now.blue(W), ms), BLUE);
+        W = white(now.white, ms),
+        B = blue(now.blue(W), ms);
       solid.clear();
       water(-40, 0, blend("#a5dde0", "#d3eef0", low), time);
       if (moment.wall) poolWall();

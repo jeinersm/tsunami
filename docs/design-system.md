@@ -24,6 +24,8 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
 - A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
 - Everything you tap is at least 44 by 44 px, except links inside a sentence. The team picker, where 2 to 4 teams share a
   phone's width, and the caps in the play editor may go down to 24.
+- Short screens count as much as narrow ones. An iPhone Duo leaves Safari 382 by 580 px closed, 594 by 368 closed and on
+  its side, and 385 by 571 for each of two windows. What stays on screen while you scroll takes a third of that at most.
 - Color never carries a meaning alone. On a pool diagram offense is a ringed circle, a player in front of the goal has a
   double ring, defense is a dashed square and the goalie a plain square (`capNode` in `site/pool-svg.js`).
 - Everything works from a keyboard. Buttons that share a word ("Edit") get an `aria-label` that says which one ("Edit
@@ -112,8 +114,8 @@ For everything people read: screens, emails, notifications and database error me
 James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` is the one way to show it.
 
 - `cite("USA Water Polo, WP 22.9", link)` goes right under a rule, a number or health advice that someone could question.
-- `whereFrom([...sources], note)` goes at the bottom of a page or chapter: a closed fold named "Where this comes from". Keep
-  the list beside the page's words, such as `RULEBOOK` in `rules-words.js`.
+- `whereFrom([...sources], note)` goes at the bottom of a page or chapter: a closed fold named "Where this comes from". Books
+  that more than one training page uses are in `guide-sources.js`. Keep other lists beside the page's words.
 - Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
   backs on this page.
 - When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an

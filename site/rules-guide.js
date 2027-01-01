@@ -30,10 +30,10 @@ import {
   GRABS,
   LEVELS,
   QUESTIONS,
-  RULEBOOK,
   SIGNAL_PARTS,
   WHO_PLAYS,
 } from "./rules-words.js?v=__BUILD__";
+import { RULEBOOK } from "./guide-sources.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
