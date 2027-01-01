@@ -69,8 +69,8 @@ select pg_temp.chk('new players: approved for practice, they can book; anyone el
   and public.new_account_problem(:'NP_NEW', now()) is null);
 set role authenticated;
 select pg_temp.as_user(:'NP_ADMIN');
-select pg_temp.chk('new players: people on the list aren''t also under accounts to clear',
-  (select array_agg(x ->> 'name') = '{Oak Other}' from jsonb_array_elements(public.coach_accounts_to_clear()) x
+select pg_temp.chk('new players: nobody on the list or waiting for approval is also under accounts to clear',
+  (select count(*) = 0 from jsonb_array_elements(public.coach_accounts_to_clear()) x
    where x ->> 'user_id' like 'f7100000%'));
 
 select pg_temp.fails('new players: a host is someone else',

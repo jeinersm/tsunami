@@ -65,7 +65,7 @@ select pg_temp.chk('door: someone waiting can read and book nothing',
 select pg_temp.chk('door: ...but reaches their own account, help and leaving',
   (select bool_and(pg_temp.asks(:'AD_NEW', path) is null)
    from unnest(array['/rpc/my_profile', '/rpc/my_door', '/settings', '/rpc/my_data', '/rpc/my_account_closing',
-     '/rpc/ask_for_help', '/rest/v1/rpc/my_profile', '/rpc/report_app_error']) path));
+     '/rpc/ask_for_help', '/rpc/visitor_letter', '/rest/v1/rpc/my_profile', '/rpc/report_app_error']) path));
 select pg_temp.chk('door: players, and people who haven''t signed in, are asked nothing',
   pg_temp.asks(:'AD_PLAYED', '/practices') is null and pg_temp.asks(null, '/rpc/public_schedule') is null);
 select pg_temp.chk('door: every address the list names exists', (select bool_and(case when path like 'rpc/%'
@@ -79,6 +79,16 @@ select pg_temp.chk('door: the database refuses the booking too, and the tourname
   and public.teamup_checkout_problem('membership', :'AD_NEW', null) like 'Someone from the team%'
   and public.teamup_checkout_problem('pack', :'AD_NEW', null) like 'Someone from the team%'
   and public.teamup_checkout_problem('membership', :'AD_PLAYED', null) is null);
+-- create-checkout asks teamup_checkout_problem() first, and doesn't go through check_door().
+insert into public.signups (practice_id, user_id, role, status, hold_expires_at)
+  values (:'AD_CAMP', :'AD_NEW', 'field', 'pending', now() + interval '5 minutes') returning id as ad_held \gset
+select pg_temp.chk('door: ...and paying for a spot held earlier or a tournament',
+  public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') like 'Someone from the team%'
+  and public.teamup_checkout_problem('tournament', :'AD_NEW', null) like 'Someone from the team%');
+update public.signups set status = 'confirmed', hold_expires_at = null, paid_via = 'manual' where id = :'ad_held';
+select pg_temp.chk('door: ...but what they owe can still be paid',
+  public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') is null);
+delete from public.signups where id = :'ad_held';
 select pg_temp.fails('door: someone waiting can''t be invited to a practice they couldn''t open',
   format('insert into public.invites (practice_id, user_id) values (%L, %L)', :'AD_PRACTICE', :'AD_NEW'),
   'Nico Newcomer is waiting for approval');
@@ -127,8 +137,21 @@ insert into public.signups (practice_id, user_id, role, status, paid_via)
   values (:'AD_OLDCAMP', :'AD_NEW', 'field', 'confirmed', 'free');
 select pg_temp.chk('door: a bootcamp session alone doesn''t open regular practices',
   public.door(:'AD_NEW') = 'bootcamp');
+update public.settings set new_account_booking = 'none';
+select pg_temp.chk('door: they can book bootcamp even while new accounts can''t book by themselves',
+  coalesce(public.join_problem(:'AD_NEW', :'AD_CAMP'), '') not like '%new account%'
+  and public.new_account_problem(:'AD_NEW', now()) is not null);
+update public.settings set new_account_booking = 'any';
 select pg_temp.as_user(:'AD_ADMIN');
 set role authenticated;
+select public.coach_remove_new_player(:'AD_NEW', true);
+reset role;
+select pg_temp.chk('door: taken off after a bootcamp session, they wait instead of getting everything',
+  public.door(:'AD_NEW') = 'waiting');
+update public.profiles set cleared = false where id = :'AD_NEW';
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select public.coach_remove_new_player(:'AD_NEW', false);
 select pg_temp.fails('door: an admin approves them for practice before inviting them to one',
   format('select public.coach_invite_new_player(%L, %L)', :'AD_NEW', :'AD_PRACTICE'),
   'Approve them for practice first');
@@ -151,6 +174,18 @@ set role authenticated;
 select public.coach_remove_new_player(:'AD_NEVER', false);
 reset role;
 select pg_temp.chk('door: put back, they''re in', public.door(:'AD_NEVER') = 'open');
+
+-- Someone who has been to a practice and isn't cleared to book is on that list, and someone at the door isn't.
+update public.settings set new_account_booking = 'none', new_accounts_since = now() - interval '1 year';
+update public.profiles set approved_for = null where id in (:'AD_NEW', :'AD_NEVER');
+update public.player_intros set removed_at = now() where user_id in (:'AD_NEW', :'AD_NEVER');
+delete from teamup.customers where linked_user in (:'AD_PLAYED', :'AD_NEVER');
+select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+select pg_temp.chk('door: the list of accounts to clear leaves out who is waiting',
+  (select bool_or(x ->> 'user_id' = :'AD_PLAYED') and not bool_or(x ->> 'user_id' = :'AD_NEVER')
+   from jsonb_array_elements(public.coach_accounts_to_clear()) x));
+reset role;
 
 -- An email approved before its account.
 select pg_temp.as_user(:'AD_ADMIN');

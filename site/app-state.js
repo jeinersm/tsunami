@@ -193,6 +193,22 @@ const OPEN_TO = {
   waiting: OPEN,
   signedIn: null,
 };
+// Remembered on this device, so someone waiting doesn't see other pages for a moment each time, or with no connection.
+const WAITING = "tsunami.waiting";
+export function keepDoor() {
+  try {
+    if (S.session && S.door === "waiting") localStorage.setItem(WAITING, S.session.user.id);
+    else localStorage.removeItem(WAITING);
+  } catch (_) { /* no storage: my_door says so again */ }
+}
+/** @param {any} session */
+export function lastDoor(session) {
+  try {
+    return session && localStorage.getItem(WAITING) === session.user.id ? "waiting" : null;
+  } catch (_) {
+    return null;
+  }
+}
 export const isWaiting = () => !!S.session && S.door === "waiting" && !S.me?.closed_at;
 const visitor = () => isWaiting() ? "waiting" : S.session || savedSignIn() ? "signedIn" : "signedOut";
 export function canOpen(address = location.hash.slice(1)) {

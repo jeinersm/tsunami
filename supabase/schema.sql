@@ -643,6 +643,8 @@ begin
   if char_length(address) > 200 or address !~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$' then
     raise exception 'Enter the email from their form.';
   end if;
+  -- on_auth_user_approved() takes the same lock, so an address confirmed at this moment isn't missed.
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.approved_email:' || address, 0));
   select u.id into account from auth.users u join public.profiles p on p.id = u.id
     where lower(u.email) = address and u.email_confirmed_at is not null and p.closed_at is null limit 1;
   if account is not null then
@@ -1807,7 +1809,9 @@ CREATE FUNCTION public.approve_account(p_user uuid, p_for text, p_by uuid) RETUR
     SET search_path TO ''
     AS $$
 begin
-  update public.profiles set approved_for = p_for where id = p_user;
+  -- Approved for practice also ends an earlier "not cleared to book".
+  update public.profiles set approved_for = p_for,
+    cleared = case when p_for = 'practice' and not cleared then null else cleared end where id = p_user;
   insert into public.player_intros (user_id, experience)
     values (p_user, case p_for when 'bootcamp' then 'new' else 'played' end)
     on conflict (user_id) do update set removed_at = null,
@@ -3151,7 +3155,7 @@ CREATE TABLE public.profiles (
     birthday_hat_off boolean DEFAULT false NOT NULL,
     approved_for text,
     CONSTRAINT profiles_allergies_check CHECK ((char_length(allergies) <= 1000)),
-    CONSTRAINT profiles_approved_for_check CHECK ((approved_for = ANY (ARRAY['practice'::text, 'bootcamp'::text]))),
+    CONSTRAINT profiles_approved_for_check CHECK ((approved_for = ANY (ARRAY['practice'::text, 'bootcamp'::text, 'removed'::text]))),
     CONSTRAINT profiles_avatar_check CHECK ((avatar ~ '^[0-9a-z]{6}$'::text)),
     CONSTRAINT profiles_cap_numbers_added_check CHECK (((cap_numbers IS NULL) = (cap_numbers_added IS NULL))),
     CONSTRAINT profiles_cap_numbers_check CHECK (((array_ndims(cap_numbers) = 1) AND (array_lower(cap_numbers, 1) = 1) AND ((cardinality(cap_numbers) >= 1) AND (cardinality(cap_numbers) <= 3)) AND (array_position(cap_numbers, NULL::text) IS NULL) AND (cap_numbers <@ ARRAY['1'::text, '1A'::text, '2'::text, '3'::text, '4'::text, '5'::text, '6'::text, '7'::text, '8'::text, '9'::text, '10'::text, '11'::text, '12'::text, '13'::text, '14'::text, '15'::text]) AND ((cardinality(cap_numbers) < 2) OR (cap_numbers[1] <> cap_numbers[2])) AND ((cardinality(cap_numbers) < 3) OR ((cap_numbers[1] <> cap_numbers[3]) AND (cap_numbers[2] <> cap_numbers[3]))))),
@@ -3322,7 +3326,7 @@ COMMENT ON COLUMN public.profiles.birthday_hat_off IS 'The player doesn''t want 
 -- Name: COLUMN profiles.approved_for; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.approved_for IS 'What an admin approved a new account for. Null: nobody has, so door() goes by their practices. See door().';
+COMMENT ON COLUMN public.profiles.approved_for IS 'What an admin approved a new account for. removed: an admin took back an approval for bootcamp, so they wait even after a bootcamp session. Null: nobody has decided, so door() goes by their practices. See door().';
 
 --
 -- Name: choose_usawp_membership(text); Type: FUNCTION; Schema: public; Owner: -
@@ -4127,6 +4131,7 @@ begin
       'came', public.practices_attended(p.id, now())) order by p.created_at, p.id)
     from public.profiles p
     where p.closed_at is null and p.cleared is null and public.account_cleared(p.id) is null
+      and public.door(p.id) <> 'waiting'
       and not (public.feature_enabled('waitlist_intake') and exists (
         select 1 from public.player_intros i where i.user_id = p.id and i.removed_at is null))), '[]'::jsonb);
 end;
@@ -5790,7 +5795,8 @@ begin
         order by i.swim_member desc, i.created_at, i.user_id)
       from public.player_intros i join public.profiles p on p.id = i.user_id
       where case when i.removed_at is not null then i.removed_at > now() - interval '30 days'
-        when p.cleared then i.cleared_at > now() - interval '30 days' else true end), '[]'),
+        when p.cleared then i.cleared_at > now() - interval '30 days'
+          else public.door(i.user_id) <> 'waiting' end), '[]'),
     'practices', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'starts_at', n.starts_at,
         'title', coalesce(nullif(n.name, ''), n.title), 'full', c.field_taken >= n.field_cap)
         order by n.starts_at, n.id)
@@ -6702,6 +6708,7 @@ CREATE FUNCTION public.coach_remove_new_player(p_user uuid, p_removed boolean) R
 declare i public.player_intros;
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform 1 from public.profiles where id = p_user for update;
   i := public.new_player_to_change(p_user);
   if (i.removed_at is not null) = coalesce(p_removed, false) then return; end if;
   if p_removed then
@@ -6710,8 +6717,9 @@ begin
   else
     update public.player_intros set removed_at = null where user_id = p_user;
   end if;
-  update public.profiles set approved_for = case when not p_removed then
-    case i.experience when 'new' then 'bootcamp' else 'practice' end end where id = p_user;
+  update public.profiles set approved_for = case
+    when p_removed then case when approved_for = 'bootcamp' then 'removed' end
+    when i.experience = 'new' then 'bootcamp' else 'practice' end where id = p_user;
   perform public.log_action(auth.uid(), 'new_player', p_user, null, case when p_removed
     then 'Took ' || public.person_name(p_user) || ' off the new player waitlist'
     else 'Put ' || public.person_name(p_user) || ' back on the new player waitlist' end);
@@ -10912,6 +10920,7 @@ CREATE FUNCTION public.door(p_user uuid) RETURNS text
     when not public.feature_enabled('waitlist_intake') then 'open'
     when p.role in ('admin', 'coach') or p.cleared or p.approved_for = 'practice' then 'open'
     when p.approved_for = 'bootcamp' then 'bootcamp'
+    when p.approved_for = 'removed' then 'waiting'
     when public.first_practice_at(p.id) is not null then 'open'
     when exists (select 1 from public.board_members b where b.user_id = p.id)
       or exists (select 1 from public.memberships m where m.user_id = p.id
@@ -12288,7 +12297,8 @@ begin
   if not invited then
     missing := public.door_problem(p_user, pr.kind);
     if missing is not null then return missing; end if;
-    missing := public.new_account_problem(p_user, pr.starts_at);
+    missing := case when public.door(p_user) is distinct from 'bootcamp' then
+      public.new_account_problem(p_user, pr.starts_at) end;
     if missing is not null then return missing; end if;
   end if;
   owed := public.owed_problem(p_user);   -- Keep the block from 022 for unpaid sessions.
@@ -14293,6 +14303,7 @@ begin
   if tg_op = 'UPDATE' and old.email_confirmed_at is not null and old.email is not distinct from new.email then
     return null;
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.approved_email:' || lower(btrim(new.email)), 0));
   delete from public.approved_emails e where e.email = lower(btrim(new.email)) returning * into a;
   if found and public.first_practice_at(new.id) is null then
     perform public.approve_account(new.id, a.approved_for, a.approved_by);
@@ -20662,11 +20673,13 @@ CREATE FUNCTION public.teamup_checkout_problem(p_kind text, p_user uuid, p_booki
     SET search_path TO ''
     AS $$
   select case
-    when p_kind in ('membership', 'pack') and public.door_problem(p_user, p_kind) is not null
+    when p_kind in ('membership', 'pack', 'tournament')
+      and public.door_problem(p_user, p_kind) is not null
       then public.door_problem(p_user, p_kind)
     when p_kind = 'tournament' then null
     when p_kind = 'practice' and exists (select 1 from public.signups s where s.id = p_booking
       and s.status = 'confirmed') then null
+    when p_kind = 'practice' and public.door(p_user) = 'waiting' then public.door_problem(p_user, null)
     when p_kind = 'practice' then public.teamup_signup_message(p_user)
     else 'Memberships and packs are sold in TeamUp right now: ' || public.teamup_url_for(p_user)
   end;
@@ -21992,7 +22005,9 @@ CREATE FUNCTION public.waiting_can_reach(p_path text) RETURNS boolean
     -- which features are on
     'settings',
     -- getting help, and telling us when the app breaks
-    'rpc/ask_for_help', 'rpc/report_app_error', 'rpc/bookings_paused_message')
+    'rpc/ask_for_help', 'rpc/report_app_error', 'rpc/bookings_paused_message',
+    -- a visitor's letter, for whoever has its link
+    'rpc/visitor_letter')
 $$;
 
 --

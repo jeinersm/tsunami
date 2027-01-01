@@ -25,7 +25,9 @@ import {
   isStaffRole,
   isStandalone,
   isWaiting,
+  keepDoor,
   keepWanted,
+  lastDoor,
   lateOpen,
   leaveFor,
   LEAVING,
@@ -695,9 +697,11 @@ function readWhoFirst() {
   if (readingWho === revision) return;
   readingWho = revision;
   Promise.all([readIdentity(), S.settings || readSettings().catch(() => null)]).then(([identity, settings]) => {
-    if (revision !== sessionRevision || S.me) return;
+    const waited = isWaiting();
+    if (revision !== sessionRevision || (S.me && !waited)) return;
     Object.assign(S, identity, { settings: S.settings || settings });
-    if (isWaiting()) return render();
+    keepDoor();
+    if (waited || isWaiting()) return render();
     drawMe();
     const bar = $(".primary-nav");
     if (bar) bar.replaceWith(...[primaryNav()].filter(Boolean));
@@ -715,7 +719,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
     S.view === "visit" || GUIDES.includes(S.view) || DOOR_PAGES.includes(S.view)
   ) {
     render();
-    if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
+    if (sb && S.authKnown && S.session && (!S.me || isWaiting())) readWhoFirst();
     // A kept sign-in the server hasn't confirmed yet. Once it does, onAuthStateChange in main() loads the page.
     if (sb && S.authKnown && !S.session && savedSignIn()) sb.auth.getSession().catch(() => {});
     return Promise.resolve();
@@ -746,6 +750,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
       const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
+      keepDoor();
       if (isWaiting()) {
         const settings = await readSettings();
         if (view === "account") await loadAccount();
@@ -1101,7 +1106,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "training") {
-    import("./training.js?v=__BUILD__").then((tr) => tr.show(app, top));
+    import("./training.js?v=__BUILD__").then((tr) => canOpen() && tr.show(app, top));
     return;
   }
   if (S.view === "intro") {
@@ -1368,9 +1373,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
 // The page an account sees until an admin approves it, and its short Account page.
 function renderWaiting(app) {
   const mine = S.view === "account";
-  if (mine && !accountInst) {
+  if (mine && (!accountInst || !S.me)) {
     fill(app, loadingPage("Loading your account…"));
-    loadAccount().then(() => render(), () => {});
+    if (!accountInst) loadAccount().then(() => render(), () => {});
     return;
   }
   frontDoor().then((door) => {
@@ -1767,7 +1772,7 @@ async function main() {
       Object.assign(S, {
         readyScreen: null,
         err: null,
-        door: null,
+        door: lastDoor(session),
         me: null,
         came: null,
         openCards: {},
@@ -1836,6 +1841,7 @@ async function main() {
   });
   const { data } = await sb.auth.getSession();
   S.session = data.session;
+  S.door = lastDoor(data.session);
   S.authKnown = true;
   if (S.session) goWhereWanted();
   showRecovery();

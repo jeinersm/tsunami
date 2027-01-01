@@ -1108,7 +1108,7 @@ export function coachView() {
   }
   const body = S.coachTab === "members"
     ? !coachMembers ? [loading("Loading…")] : [
-      isAdmin() && (S.settings?.new_account_booking || "any") !== "any" && !featureOn("waitlist_intake")
+      isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
         ? coachData.later((m) => m.accountsToClear(act))
         : null,
       isAdmin() && featureOn("waitlist_intake")

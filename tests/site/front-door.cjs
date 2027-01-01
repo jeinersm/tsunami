@@ -83,6 +83,22 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
     await title(t, /You're almost in\.$/);
   }
   ok(true, "waiting: a link to any other page shows the same page");
+  // Approved while the app is open on a page that reads nothing by itself.
+  await t.p.evaluate(() => {
+    location.hash = "#training";
+  });
+  await title(t, /You're almost in\.$/);
+  await t.p.evaluate(() => {
+    window.__FIXTURES.door = "open";
+    location.hash = "#training/learn";
+  });
+  await t.p.locator(".primary-nav").waitFor();
+  ok(await t.p.locator("#door-title").count() === 0, "waiting: once approved, the next page they open is the real one");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.door = "waiting";
+    location.hash = "#practices";
+  });
+  await title(t, /You're almost in\.$/);
   await t.p.evaluate(() => {
     location.hash = "";
   });

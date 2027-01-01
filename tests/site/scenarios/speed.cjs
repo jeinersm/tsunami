@@ -84,7 +84,8 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // Jan 1: what the practices show while signups are in TeamUp. Its code loads only while that setting is on, but the
 // places that ask for it took both just past: 166 and 194.
 // Also Jan 1: who waits for an admin's approval. Its pages load only when they show, but asking who waits, and "After
-// bootcamp" on a card, took booking just past 166, now 167.
+// bootcamp" on a card, took booking just past 166, now 167,
+// and Club tools just past 194, now 195.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -103,7 +104,7 @@ const BUDGETS = [
     ready: "nav[aria-label='Club tools']",
     coach: true,
     files: 25,
-    kb: 194,
+    kb: 195,
     ms: 1800,
   },
 ];

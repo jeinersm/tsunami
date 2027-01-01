@@ -595,7 +595,9 @@ Migration from TeamUp
   practice still works before that. Approving for practice also clears them under the new-account setting.
   After approval: approved, invited (a practice to come), been to a practice, settled in (`profiles.cleared`). A new
   invitation replaces the old one; a canceled or missed practice puts them back to approved; a host is staff or someone
-  who has been to a practice. Removing someone closes the door again unless they have been to a practice.
+  who has been to a practice. Removing someone closes the door again unless they have been to a practice. A
+  bootcamp session doesn't count for that if they were approved for bootcamp. Accounts that had a spot or an invitation
+  to come when this started are approved.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or team events, whatever "Who sees names" says. They can still sign in and pay what they owe. The

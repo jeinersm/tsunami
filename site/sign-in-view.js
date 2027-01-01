@@ -227,7 +227,7 @@ export function authView() {
       m, { doing: creating ? "Creating your account…" : "Signing in…" });
   if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, getHelpButton())];
   return [
-    h("a", { class: "link", href: "#", text: "← Back" }),
+    h("a", { class: "link", href: "#", text: "← Back", onclick: () => void takeWanted() }),
     h(
       "section",
       { class: "panel auth", id: "auth" },

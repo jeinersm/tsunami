@@ -183,6 +183,18 @@ try:
     ok(any(r["id"] == PAY for r in rows(at, "payments")), "admin: sees the player's payment")
     ok(any(r.get("user_id") == P and r.get("cohort") == "B" for r in rows(at, "player_cohorts")), "admin: sees practice cohorts")
     ok(rpc(at, "staff_roster", {"p_practices": [PR]})[0] == 200, "admin: gets the roster")
+
+    # ---- a player waiting for approval (20270107300000_approval_door.sql): PostgREST refuses before the page's own query
+    was = one("select public.feature_enabled('waitlist_intake') as f")["f"]
+    try:
+        A.sql(REF, f"update public.profiles set approved_for = 'removed' where id = '{P}'")
+        on = rpc(at, "coach_set_features", {"p_features": {"waitlist_intake": True}})[0]
+        status, _ = req("GET", "/rest/v1/practices?select=id&limit=1", pt)
+        ok(on == 200 and status == 403 and rpc(pt, "my_door", {}) == (200, "waiting"),
+           "player waiting for approval: the API refuses the practices and says where they stand")
+    finally:
+        A.sql(REF, f"update public.profiles set approved_for = null where id = '{P}'")
+        rpc(at, "coach_set_features", {"p_features": {"waitlist_intake": was}})
 finally:
     A.sql(REF, f"delete from public.player_cohorts where user_id = '{P}'; delete from public.payments where id = '{PAY}'; "
                f"update public.profiles set medical_notes = '' where id = '{P}'; delete from public.signups where id = '{SU}'; "

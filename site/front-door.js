@@ -2,7 +2,7 @@
 // The front door: the first page a signed-out person sees, the pages behind its links (I'm new, I used to play here,
 // Visiting from another club, How bootcamp works), and the page an account sees until an admin approves it. The
 // database decides who waits (20270107300000_approval_door.sql, door()); these pages only show it.
-import { $, getHelpButton, S } from "./app-state.js?v=__BUILD__";
+import { $, getHelpButton, S, takeWanted } from "./app-state.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 // Where new people tell us about themselves. The one place to change it.
@@ -18,7 +18,12 @@ const mail = () => h("a", { href: "mailto:" + CLUB_EMAIL, text: CLUB_EMAIL });
 const title = (text) => h("h2", { class: "page-title", id: "door-title", tabIndex: -1, text });
 // A signed-out person goes back to the first page, someone waiting to theirs, and anyone else to Practices.
 const back = () =>
-  h("a", { class: "link", href: "#", text: S.session && S.door !== "waiting" ? "← Practices" : "← Back" });
+  h("a", {
+    class: "link",
+    href: "#",
+    text: S.session && S.door !== "waiting" ? "← Practices" : "← Back",
+    onclick: () => void takeWanted(),
+  });
 const form = () =>
   h("a", {
     class: "btn primary block",
@@ -39,7 +44,7 @@ const kindOfTeam = () =>
 
 // Draws one of these pages once, so drawing the app again doesn't lose a tap or the keyboard's place.
 export function show(app, page, drawn = () => {}, also = false) {
-  const view = [S.view, S.session?.user.id, S.door, S.closedNotice, also].join();
+  const view = [S.view, S.session?.user.id, S.door, S.me?.first_name, S.closedNotice, also].join();
   if ($("#welcome, #door-title")?.dataset.view === view) return;
   fill(app, ...page().filter(Boolean));
   $("#welcome, #door-title").dataset.view = view;

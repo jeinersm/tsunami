@@ -99,6 +99,15 @@ async function testBehindSignIn({ browser, base }) {
   ok(await wanted(t) === undefined, "behind sign-in: but not a day later");
   await done(t);
 
+  // Back from the sign-in form means they no longer want that page.
+  t = await page(browser, base, visitor(), "#rules/scrimmage");
+  await t.p.locator("#auth").waitFor();
+  const asked = await wanted(t);
+  await t.p.getByRole("link", { name: "← Back" }).click();
+  await t.p.locator("#welcome").waitFor();
+  ok(asked === "#rules/scrimmage" && await wanted(t) === undefined, "behind sign-in: Back forgets the page asked for");
+  await done(t);
+
   // What stays open.
   t = await page(browser, base, visitor(), "#at-home/trans");
   await t.p.getByRole("heading", { name: "For trans and nonbinary players" }).waitFor();

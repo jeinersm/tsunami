@@ -4,9 +4,10 @@
 -- email address before its account exists. The Google form takes the place of the questions the waitlist asked here.
 
 -- ---- Who is approved ----
-alter table public.profiles add column approved_for text check (approved_for in ('practice', 'bootcamp'));
+alter table public.profiles add column approved_for text check (approved_for in ('practice', 'bootcamp', 'removed'));
 comment on column public.profiles.approved_for is
-  'What an admin approved a new account for. Null: nobody has, so door() goes by their practices. See door().';
+  'What an admin approved a new account for. removed: an admin took back an approval for bootcamp, so they wait even '
+  'after a bootcamp session. Null: nobody has decided, so door() goes by their practices. See door().';
 revoke select (approved_for), insert (approved_for), update (approved_for) on public.profiles from anon, authenticated;
 
 create table public.approved_emails (
@@ -31,6 +32,7 @@ language sql stable security definer set search_path = '' as $$
     when not public.feature_enabled('waitlist_intake') then 'open'
     when p.role in ('admin', 'coach') or p.cleared or p.approved_for = 'practice' then 'open'
     when p.approved_for = 'bootcamp' then 'bootcamp'
+    when p.approved_for = 'removed' then 'waiting'
     when public.first_practice_at(p.id) is not null then 'open'
     when exists (select 1 from public.board_members b where b.user_id = p.id)
       or exists (select 1 from public.memberships m where m.user_id = p.id
@@ -73,7 +75,9 @@ language sql immutable set search_path = '' as $$
     -- which features are on
     'settings',
     -- getting help, and telling us when the app breaks
-    'rpc/ask_for_help', 'rpc/report_app_error', 'rpc/bookings_paused_message')
+    'rpc/ask_for_help', 'rpc/report_app_error', 'rpc/bookings_paused_message',
+    -- a visitor's letter, for whoever has its link
+    'rpc/visitor_letter')
 $$;
 revoke all on function public.waiting_can_reach(text) from public, anon, authenticated;
 grant execute on function public.waiting_can_reach(text) to service_role;
@@ -112,16 +116,24 @@ begin
      E'  if not invited then\n    missing := public.new_account_problem(p_user, pr.starts_at);\n',
      E'  if not invited then\n    missing := public.door_problem(p_user, pr.kind);\n'
        || E'    if missing is not null then return missing; end if;\n'
-       || E'    missing := public.new_account_problem(p_user, pr.starts_at);\n'),
+       -- Approved for bootcamp, they can book it whatever the setting for new accounts says.
+       || E'    missing := case when public.door(p_user) is distinct from ''bootcamp'' then\n'
+       || E'      public.new_account_problem(p_user, pr.starts_at) end;\n'),
     ('public.tournament_join_problem(uuid)',
      E'  missing := public.new_account_problem(p_user, null);\n',
      E'  missing := coalesce(public.door_problem(p_user, ''tournament''),\n'
        || E'    public.new_account_problem(p_user, null));\n'),
     ('public.teamup_checkout_problem(text, uuid, uuid)',
      E'    when p_kind = ''tournament'' then null\n',
-     E'    when p_kind in (''membership'', ''pack'') and public.door_problem(p_user, p_kind) is not null\n'
+     E'    when p_kind in (''membership'', ''pack'', ''tournament'')\n'
+       || E'      and public.door_problem(p_user, p_kind) is not null\n'
        || E'      then public.door_problem(p_user, p_kind)\n'
        || E'    when p_kind = ''tournament'' then null\n'),
+    -- A practice they owe for can still be paid. A spot held before the door closed can't.
+    ('public.teamup_checkout_problem(text, uuid, uuid)',
+     E'    when p_kind = ''practice'' then public.teamup_signup_message(p_user)\n',
+     E'    when p_kind = ''practice'' and public.door(p_user) = ''waiting'' then public.door_problem(p_user, null)\n'
+       || E'    when p_kind = ''practice'' then public.teamup_signup_message(p_user)\n'),
     -- Approved for practice is as good as cleared.
     ('public.account_cleared(uuid)',
      E'    when not p.cleared then null\n',
@@ -133,10 +145,16 @@ begin
        || E'    else ''Join the new player waitlist on the Practices page'' end;\n',
      E'  ask := ''Ask the board to clear yours'';\n'),
     -- Taking someone off the list closes the door again, and putting them back opens it.
+    -- The profile is locked first, as approving does.
+    ('public.coach_remove_new_player(uuid, boolean)',
+     E'  i := public.new_player_to_change(p_user);\n',
+     E'  perform 1 from public.profiles where id = p_user for update;\n'
+       || E'  i := public.new_player_to_change(p_user);\n'),
     ('public.coach_remove_new_player(uuid, boolean)',
      E'  perform public.log_action(',
-     E'  update public.profiles set approved_for = case when not p_removed then\n'
-       || E'    case i.experience when ''new'' then ''bootcamp'' else ''practice'' end end where id = p_user;\n'
+     E'  update public.profiles set approved_for = case\n'
+       || E'    when p_removed then case when approved_for = ''bootcamp'' then ''removed'' end\n'
+       || E'    when i.experience = ''new'' then ''bootcamp'' else ''practice'' end where id = p_user;\n'
        || E'  perform public.log_action('),
     ('public.coach_invite_new_player(uuid, uuid)',
      E'  if public.new_player_stage(p_user) = ''cleared'' then\n',
@@ -153,6 +171,13 @@ begin
      E'        ''name'', public.person_name(i.user_id), ''email'', p.email,',
      E'        ''for'', case when public.door(i.user_id) = ''bootcamp'' then ''bootcamp'' else ''practice'' end,\n'
        || E'        ''name'', public.person_name(i.user_id), ''email'', p.email,'),
+    ('public.coach_new_players()',
+     E'i.cleared_at > now() - interval ''30 days'' else true end)',
+     E'i.cleared_at > now() - interval ''30 days''\n          else public.door(i.user_id) <> ''waiting'' end)'),
+    -- People at the door are in admin_door() instead.
+    ('public.coach_accounts_to_clear()',
+     E'public.account_cleared(p.id) is null\n',
+     E'public.account_cleared(p.id) is null\n      and public.door(p.id) <> ''waiting''\n'),
     ('public.prune_old_records()',
      E'  return gone;\n',
      E'  delete from public.approved_emails where approved_at < now() - interval ''1 year'';\n'
@@ -165,6 +190,15 @@ begin
   end loop;
 end;
 $do$;
+
+-- Accounts with a spot or an invitation still to come keep them: whoever gave them one has let them in already.
+update public.profiles p set approved_for = case when x.only_bootcamp then 'bootcamp' else 'practice' end
+from (select b.user_id, bool_and(pr.kind = 'bootcamp') as only_bootcamp
+  from (select s.user_id, s.practice_id from public.signups s where s.status in ('pending', 'confirmed', 'waitlist')
+    union select v.user_id, v.practice_id from public.invites v) b
+  join public.practices pr on pr.id = b.practice_id
+  where pr.ends_at > now() and not pr.cancelled group by b.user_id) x
+where x.user_id = p.id and p.role = 'player' and p.closed_at is null and public.first_practice_at(p.id) is null;
 
 -- The form asks these now.
 drop function public.join_new_player_waitlist(text, boolean, text);
@@ -206,7 +240,9 @@ revoke all on function public.approval_email(text, boolean) from public, anon, a
 create function public.approve_account(p_user uuid, p_for text, p_by uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.profiles set approved_for = p_for where id = p_user;
+  -- Approved for practice also ends an earlier "not cleared to book".
+  update public.profiles set approved_for = p_for,
+    cleared = case when p_for = 'practice' and not cleared then null else cleared end where id = p_user;
   insert into public.player_intros (user_id, experience)
     values (p_user, case p_for when 'bootcamp' then 'new' else 'played' end)
     on conflict (user_id) do update set removed_at = null,
@@ -247,6 +283,8 @@ begin
   if char_length(address) > 200 or address !~ '^[^@[:space:]?&]+@[^@[:space:]?&]+[.][^@[:space:]?&]+$' then
     raise exception 'Enter the email from their form.';
   end if;
+  -- on_auth_user_approved() takes the same lock, so an address confirmed at this moment isn't missed.
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.approved_email:' || address, 0));
   select u.id into account from auth.users u join public.profiles p on p.id = u.id
     where lower(u.email) = address and u.email_confirmed_at is not null and p.closed_at is null limit 1;
   if account is not null then
@@ -317,6 +355,7 @@ begin
   if tg_op = 'UPDATE' and old.email_confirmed_at is not null and old.email is not distinct from new.email then
     return null;
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.approved_email:' || lower(btrim(new.email)), 0));
   delete from public.approved_emails e where e.email = lower(btrim(new.email)) returning * into a;
   if found and public.first_practice_at(new.id) is null then
     perform public.approve_account(new.id, a.approved_for, a.approved_by);
