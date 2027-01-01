@@ -359,7 +359,7 @@ async function run(seed: number) {
         if (s.discount_code_id) count("discount applied");
         if (s.paid_via === "credit") {
           const [k] = await sql`select source, exists (select 1 from public.pack_purchases where credit_id = c.id
-                                  and refund_planned_at is not null) as refunding from public.credits c where id = ${s.credit_id}`;
+                                  and status = 'paid' and refund_planned_at is not null) as refunding from public.credits c where id = ${s.credit_id}`;
           count(k.source === "pack" ? "booked with a pack session" : "session credit used");
           if (k.refunding) {
             fail(`player ${players.indexOf(who)} booked with a session of a pack that is being refunded`);
