@@ -67,11 +67,12 @@ const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4",
 
 /** Skin, hair, build and clothes are mixed on purpose, so nobody has to look one way to be on the team. wide and hips are
  * the shoulders and hips, deep is the trunk from front to back, limb is how thick the arms and legs are. top is clothes:
- * tee, tank, crop, leotard or none. pads are on the hips and thighs, under tights.
+ * tee, tank, crop, leotard or none. pads are on the hips and thighs, under tights. wig is how far big hair reaches from the
+ * middle of the head, so the picture has room for it.
  * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string, wet?: boolean,
  *   shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
  *   beard?: boolean, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
- *   bust?: number, belly?: number, scarf?: string, covered?: boolean, pads?: number,
+ *   bust?: number, belly?: number, scarf?: string, covered?: boolean, pads?: number, wig?: number,
  *   tights?: boolean, warmers?: string[], print?: ["leopard" | "zebra", string, string], shoes?: string, elf?: string,
  *   drag?: import("./exercise-outfits.js").Drag }} Player */
 /** @type {Record<string, Player>} */
@@ -181,6 +182,7 @@ export const CAST = {
     kind: "swimmer",
     skin: "#f2bd98",
     hair: "set",
+    wig: 24,
     color: "#f4c566",
     top: "leotard",
     shirt: "#ff5aa5",
@@ -209,6 +211,7 @@ export const CAST = {
     kind: "swimmer",
     skin: "#b9d9f2",
     hair: "pigtails",
+    wig: 25,
     color: "#f7dc92",
     top: "crop",
     shirt: "#e0353f",
