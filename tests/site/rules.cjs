@@ -23,6 +23,10 @@ async function testRules({ browser, base, page, done, ok }) {
     !wrong.length && plays.length === 45,
     `rules: 45 plays each have an answer, a reason, a rule and a signal ${wrong}`,
   );
+  // White has the ball in every play, so a foul by Blue points one way and a foul by White the other.
+  const shown = { blue: "foul", white: "turnover", out: "exclusion", pen: "penalty" };
+  const other = plays.filter((p) => shown[p.right] && !p.signals.some((s) => s.split(":")[0] === shown[p.right]));
+  ok(!other.length, `rules: the referee's signal is the one for the call ${other.map((p) => p.id)}`);
   ok(new Set(plays.map((p) => p.level + p.id)).size === plays.length, "rules: no two plays share an address");
   ok(
     Object.values(GRABS).every((g) => CALLS[g.call] && g.rule) && ASKED.every((q) => q.a && q.rule) &&

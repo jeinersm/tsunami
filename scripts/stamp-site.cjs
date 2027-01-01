@@ -321,8 +321,10 @@ const imports = {
     "narwhal-lane.js",
     "new-player-words.js",
     "pool-svg.js",
+    "signal-pool.js",
     "usawp-trial.js",
     "view-helpers.js",
+    "whistle-sound.js",
   ],
   "guide-parts.js": [
     "exercise-art.js",
@@ -458,6 +460,8 @@ const imports = {
   "sources.js": ["view-helpers.js"],
   "rules-words.js": [],
   "rules-deck.js": ["guide-parts.js", "view-helpers.js"],
+  "signal-pool.js": ["pool-svg.js", "view-helpers.js"],
+  "whistle-sound.js": [],
   "rules-map.js": ["guide-people.js", "pool-svg.js"],
   "rules-scenes.js": [
     "exercise-art.js",
@@ -476,6 +480,7 @@ const imports = {
     "rules-map.js",
     "rules-scenes.js",
     "rules-words.js",
+    "signal-pool.js",
     "sources.js",
     "view-helpers.js",
   ],

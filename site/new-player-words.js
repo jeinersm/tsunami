@@ -9,13 +9,13 @@ export const SIGNALS = [
   {
     key: "foul",
     name: "Ordinary foul",
-    hear: "1 short whistle, and an arm out toward the goal that team is attacking",
-    blow: [0.35],
+    hear: "1 short whistle. One arm points straight out, and the other points down at the ball",
+    blow: [0.28],
     means:
       "Something small, such as pushing a player who isn't holding the ball. The other team gets a quick free pass.",
     you: "If it was you who got fouled, pass right away. If you did the fouling, give them room to throw.",
     ask: {
-      q: "One short whistle and an arm straight out.",
+      q: "One short whistle, and an arm straight out toward the goal White is attacking.",
       wrong: ["Everyone swim that way", "Time for a snack"],
       why: "A free pass for the player who was fouled. It happens all game long, so keep moving.",
     },
@@ -23,13 +23,13 @@ export const SIGNALS = [
   {
     key: "turnover",
     name: "Turnover",
-    hear: "2 short whistles, and an arm out the other way",
-    blow: [0.3, 0.3],
+    hear: "2 short whistles. The arms do the same thing, but toward the other goal",
+    blow: [0.24, 0.24],
     means: "The team with the ball did something wrong, such as pushing off a defender or going into the 2 m box too " +
       "early. The other team gets the ball.",
     you: "If your team had it, turn around and swim back. If they had it, go.",
     ask: {
-      q: "Two short whistles and an arm pointing the other way.",
+      q: "Two short whistles, and an arm straight out toward the goal Blue is attacking.",
       wrong: ["The referee changed their mind", "Penalty shot"],
       why: "The ball changes hands, so everyone changes direction. The quick ones are already gone.",
     },
@@ -38,7 +38,7 @@ export const SIGNALS = [
     key: "exclusion",
     name: "Exclusion",
     hear: "2 short whistles and 1 long one. They point at a player, then out to the side, then show the cap number",
-    blow: [0.3, 0.3, 1.1],
+    blow: [0.24, 0.24, 1.1],
     means:
       "Also called a kickout. That player is out for 20 seconds, or less if someone scores or their team gets the ball " +
       "back. After three personal fouls (exclusions or penalties), you're out for the game.",
@@ -56,7 +56,7 @@ export const SIGNALS = [
     key: "penalty",
     name: "Penalty",
     hear: "The whistle, and an open hand held up with all five fingers",
-    blow: [0.3, 0.3, 0.9],
+    blow: [0.24, 0.24, 0.9],
     means:
       "A free shot from the 5 m line, with only the goalie in the way. It's for a foul that stopped a likely goal, such as " +
       "grabbing someone from behind inside 6 m as they go to shoot. It also counts as a personal foul.",
