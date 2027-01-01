@@ -1,6 +1,6 @@
 // @ts-check
-// News a player asks for: tournaments, team events and changes to the usual schedule. All off until they turn one on.
-// The database writes and sends it (queue_club_news).
+// News a player asks for: tournaments, team events, changes to the usual schedule, and a practice that needs a goalie.
+// All off until they turn one on. The database writes and sends it (queue_club_news and queue_goalie_calls).
 import { featureOn, notificationHelpButton, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
@@ -9,6 +9,7 @@ const TOPICS = {
   tournaments: ["Tournaments: a new one, or spots opening", "You'll hear about tournaments."],
   events: ["Team events: socials, fundraisers and meetings", "You'll hear about new team events."],
   schedule: ["Schedule changes: extra practices, new times and cancellations", "You'll hear about schedule changes."],
+  goalies: ["Goalies: when a practice needs one", "You'll hear when a practice needs a goalie."],
 };
 const chosen = (topic) => !!S.me?.news_about?.includes(topic);
 

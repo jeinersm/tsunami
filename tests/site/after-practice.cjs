@@ -84,12 +84,23 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
   );
   await done(t);
 
+  // Without a spot: where and how many, and what to do to join.
+  const looking = going({ after: { "p-open": [{ ...two[0], names: null, can_join: false }] } });
+  looking.tables.signups = [];
+  t = await page(browser, base, looking);
+  await lineOf(t).waitFor();
+  ok(
+    await flat(lineOf(t)) === "After practice Lookout 2 in Book a spot to see the details and say you're in.",
+    "after practice: before booking, a player sees where people are going and how many",
+  );
+  await done(t);
+
   t = await page(browser, base, going({ asRows: true, after: { "p-member": two, "p-free": [two[0]] } }));
   const row = (id) => t.p.locator(`#p-${id}.row-card`);
   await row("p-member").waitFor();
   ok(
-    await row("p-member").getByText("After practice: 2 places").count() === 1 &&
-      await row("p-free").getByText("After practice: Lookout").count() === 1,
+    await row("p-member").getByText("After practice: 2 places, 3 in").count() === 1 &&
+      await row("p-free").getByText("After practice: Lookout, 2 in").count() === 1,
     "after practice: a practice in the list stays a short row, with a line about the places",
   );
   await row("p-free").getByRole("button").click();

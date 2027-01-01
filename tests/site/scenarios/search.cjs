@@ -176,9 +176,17 @@ async function testSearch({ browser, base }) {
     await look(t, typed);
     await results(t).filter({ has: t.p.getByText(title, { exact: true }) }).first().click();
     await arrived(t).waitFor();
+    // The page opens, then scrolls to what was found. It can draw once more and scroll again, so look it up each time.
+    const inView = await t.p.waitForFunction(
+      () => {
+        const el = document.querySelector(".found");
+        return el instanceof HTMLElement && el.getBoundingClientRect().top < innerHeight && !!el.offsetParent;
+      },
+      null,
+      { timeout: 5000 },
+    ).then(() => true, () => false);
     ok(
-      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) &&
-        await arrived(t).evaluate((el) => el.getBoundingClientRect().top < innerHeight && !!el.offsetParent),
+      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) && inView,
       "search: “" + typed + "” opens " + page + " at " + title,
     );
     await t.p.goBack();
@@ -210,6 +218,22 @@ async function testSearch({ browser, base }) {
   ok(
     !(await titles(t)).includes("Discount codes") && !t.calls.some((c) => c.name === "staff_find_players"),
     "search: a player finds no other players and nothing in Club tools",
+  );
+  await done(t);
+
+  // On a slow connection the page opens a while after the tap, and still goes to what was found.
+  t = await page(browser, base, filled(fixtures()), "#search");
+  await t.p.locator("#search_box").waitFor();
+  await t.p.route(/new-player\.js/, async (r) => {
+    await new Promise((done) => setTimeout(done, 2500));
+    await r.continue();
+  });
+  await look(t, "shot clock");
+  await results(t).filter({ has: t.p.getByText("Shot clock", { exact: true }) }).first().click();
+  await t.p.locator("dt.found").waitFor();
+  ok(
+    await t.p.locator("dt.found").evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+    "search: a page that is slow to open still goes to what was found",
   );
   await done(t);
 

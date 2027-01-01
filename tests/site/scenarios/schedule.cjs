@@ -60,7 +60,8 @@ async function testSchedule({ browser, base }) {
   });
   ok(
     welcomeAboveAuth &&
-      /LGBTQ\+ water polo team.*allies are welcome\. The Pod is our app, where we sign up/i.test(welcomeText),
+      /LGBTQ\+ water polo team.*Trans and nonbinary players belong here.*allies are welcome\. The Pod is our app, where we sign up/i
+        .test(welcomeText),
     "sign-in screen says who the team is and what the app is for, above the form",
   );
   // At iPhone 13 size (390x844), the Sign in heading stays on the first screen.

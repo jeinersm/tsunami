@@ -141,6 +141,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     withOn(
       fixtures({ tournaments: [cup], tournamentExtras: extras(null) }),
       "tournaments_igla",
+      "member_feedback",
     ),
     "#tournaments",
   );
@@ -150,6 +151,11 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     await t.p.getByText("You have a Tsunami spot as a field player.").isVisible() &&
       !(await t.p.getByText(registrationCopy).count()),
     "tournament: a player sees their Tsunami spot without a host status, even with a legacy registration mark",
+  );
+  ok(
+    await flat(t.p.locator("article p", { hasText: "Not sure" })) === "Not sure which team is for you? Ask us." &&
+      await t.p.getByRole("link", { name: "Ask us." }).getAttribute("href") === "#feedback",
+    "tournament extras: someone unsure which division is theirs can ask the board",
   );
   await t.p.getByText("Your choices").click();
   await t.p.getByLabel("Division").selectOption("wtnb");

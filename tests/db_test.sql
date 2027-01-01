@@ -249,4 +249,10 @@ rollback;
 -- ---- Who came, confirmed after practice (20270107120000) ----
 \ir db/confirm_attendance.sql
 
+-- ---- Goalie calls, going easy, walking in together, and after practice before you book (20270107130000) ----
+\ir db/looking_after_each_other.sql
+
+-- ---- Problems players run into (20270107150000) ----
+\ir db/player_problems.sql
+
 \echo ALL DB TESTS PASSED

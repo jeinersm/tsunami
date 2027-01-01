@@ -13,6 +13,7 @@ import {
   DIRECTORY_COLUMNS,
   doneWorking,
   featureOn,
+  getHelp,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -185,6 +186,13 @@ async function signOutHere(scope) {
   await signOut(scope);
 }
 
+// Someone joining, booking or paying was told no. The reason is counted, without who, and the error offers help.
+function stopped(message, place) {
+  if (!message || !["practices", "account", "tournaments", "events"].includes(S.view)) return null;
+  if (S.session) rpc("count_refusal", { p_message: message }).catch(() => {});
+  return () => getHelp(message, place);
+}
+
 async function act(work, ok, { updateRoster = false, doing = null } = {}) {
   if (busy) return;
   const place = whereTapped();
@@ -197,7 +205,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
     if (r === LEAVING) return;
     doneWorking();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
-    if (t?.err) showProblem(t.text, null, place);
+    if (t?.err) showProblem(t.text, null, place, stopped(t.text, place));
     else if (t) toast(t.text || t);
   } catch (e) {
     doneWorking();
@@ -209,6 +217,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
         : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
+      !e.field && !noAnswer(e.message) && stopped(e.message, place),
     );
   } finally {
     setBusy(false);
@@ -697,7 +706,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view === "body-care" ||
+    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view.startsWith("center-") ||
+    S.view === "two-seconds" || S.view === "body-care" ||
     S.view === "lessons"
   ) {
     render();
@@ -910,7 +920,21 @@ function primaryNav() {
     [
       "#training",
       "Training",
-      ["training", "plays", "past-plans", "skills", "sets", "at-home", "goalie", "body-care", "lessons", "new-player"]
+      [
+        "training",
+        "plays",
+        "past-plans",
+        "skills",
+        "sets",
+        "at-home",
+        "goalie",
+        "center-forward",
+        "center-defender",
+        "two-seconds",
+        "body-care",
+        "lessons",
+        "new-player",
+      ]
         .includes(
           S.view,
         ),
@@ -979,6 +1003,9 @@ const PRIDE_SCREENS = new Set([
   "sets",
   "at-home",
   "goalie",
+  "center-forward",
+  "center-defender",
+  "two-seconds",
   "body-care",
   "lessons",
   "new-player",
@@ -1070,9 +1097,16 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
-  if (["goalie", "body-care", "new-player"].includes(S.view) || (S.view === "lessons" && S.authKnown)) {
+  if (
+    ["goalie", "center-forward", "center-defender", "two-seconds", "body-care", "new-player"].includes(S.view) ||
+    (S.view === "lessons" && S.authKnown)
+  ) {
     const guide = S.view === "goalie"
       ? import("./goalie-guide.js?v=__BUILD__")
+      : S.view.startsWith("center-")
+      ? import("./center-guide.js?v=__BUILD__")
+      : S.view === "two-seconds"
+      ? import("./two-seconds.js?v=__BUILD__")
       : S.view === "new-player"
       ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
@@ -1556,6 +1590,9 @@ function route() {
       "sets",
       "at-home",
       "goalie",
+      "center-forward",
+      "center-defender",
+      "two-seconds",
       "body-care",
       "lessons",
       "news",

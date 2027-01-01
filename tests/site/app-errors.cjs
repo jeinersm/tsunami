@@ -4,16 +4,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-// The note, from the sign-in page and from an account, and the coaches' list.
+// The note, from an account, and the admins' list of errors. Notes are cases in player-problems.cjs.
 async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures }) {
-  let t = await page(browser, base, fixtures({ session: null }), "#practices");
-  await t.p.getByRole("button", { name: "Report a problem" }).click();
-  await t.p.getByRole("button", { name: "Send", exact: true }).click();
-  await t.p.getByText("Say what went wrong first.").waitFor();
-  ok(true, "someone who can't sign in can report a problem, and an empty note asks what went wrong");
-  await done(t);
-
-  t = await page(browser, base, fixtures(), "#practices");
+  let t = await page(browser, base, fixtures(), "#practices");
   await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
   await t.p.evaluate(() => location.hash = "account");
   await t.p.getByRole("button", { name: "Report a problem" }).click();
@@ -38,22 +31,11 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.getByLabel("What went wrong?").fill("Again");
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   await t.p.getByText("Too many reports today. Try again tomorrow.").waitFor();
-  ok(true, "past the daily limit, the player is told to ask a coach");
+  ok(true, "past the daily limit, the player is told so");
   await done(t);
 
   const row = { build: "0aa53cb12345", first_at: "2026-12-12T11:00:00Z", last_at: "2026-12-12T12:00:00Z" };
   const appErrors = [
-    {
-      ...row,
-      id: 2,
-      kind: "note",
-      message: "The pay button does nothing. Dana",
-      place: "",
-      screen: "#account",
-      browser: "iPhone iOS 26, Safari 26, from the Home Screen",
-      details: "12:00:01 #account opened",
-      times: 1,
-    },
     {
       ...row,
       id: 1,
@@ -68,13 +50,13 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
   ];
   t = await page(browser, base, coachFixtures({ appErrors }), "#coach/reports");
   const list = t.p.locator("#app-errors");
-  await list.getByText("The pay button does nothing. Dana").waitFor();
+  await list.getByText("TypeError: p.start is not a function").waitFor();
   ok(
     await list.getByText(/7 times · Android 16, Chrome 159 · #practices/).isVisible() &&
       !(await list.getByText(/practices-view\.js:640/).isVisible()),
     "coaches see each error with how often and on what phone, and the code is folded away",
   );
-  await list.getByText("Technical details").nth(1).click();
+  await list.getByText("Technical details").click();
   ok(
     await list.getByText(/practices-view\.js:640:12 < app\.js:1100:3\s+version 0aa53cb12345/).isVisible(),
     "...until someone opens the details",

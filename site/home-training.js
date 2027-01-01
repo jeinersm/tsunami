@@ -35,6 +35,7 @@ import { share, styled } from "./home-today.js?v=__BUILD__";
 export { styled };
 import { studio } from "./home-studio.js?v=__BUILD__";
 import { beepCheck, workout } from "./home-workout.js?v=__BUILD__";
+import { cite } from "./sources.js?v=__BUILD__";
 import { setCard, SOLO_SWIMS } from "./swim-sets.js?v=__BUILD__";
 import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -724,6 +725,16 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
               "breath. Take a binder off right away if your ribs or chest hurt or you're short of breath.",
             ],
             [
+              "In the pool",
+              "Only swim in a binder made for swimming. Other binders get tighter when they're wet. You need to be able to take " +
+              "a deep breath in it, so take it off if you can't. A snug swim shirt or swim shorts are good too, because loose " +
+              "fabric gets grabbed. Your regular binder can stay in your bag.",
+              cite(
+                "Trans Lifeline, on binding",
+                "https://standwithtrans.org/trans-lifeline-library-healthcare-binding/",
+              ),
+            ],
+            [
               "Tucking",
               "Wide squats and hip exercises may feel better without tape. Take breaks, and stop if anything " +
               "hurts or goes numb.",
@@ -750,7 +761,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
               "Ask your surgeon when you can squat, sit on a hard chair and swim, because the " +
               "program has all three.",
             ],
-          ].map(([what, text]) => h("li", {}, h("b", { text: what + ": " }), text)),
+          ].map(([what, text, source]) => h("li", {}, h("b", { text: what + ": " }), text, source && " ", source)),
         ),
         h("p", { text: "Wear whatever you feel good in. The program is the same for everyone, and so is the team." }),
         h("p", {

@@ -128,6 +128,30 @@
 .home-says{font-size:var(--fs-3)}
 .home-class[open]:has(.home-stations){grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:1fr auto}
 }
+/* Clocks such as 2:00 stay on one line, in half of a wide screen too. */
+.home-class .home-clock{white-space:nowrap}
+@media (min-width:900px),(orientation:landscape) and (max-height:600px){
+.home-class:not(:has(.home-stations)) .home-clock{font-size:min(19vw,38vh)}
+}
+/* Short screens, such as an iPhone Duo closed: it all fits above the buttons. svh is what Safari's own bars leave. */
+@media (orientation:portrait) and (max-height:620px),(orientation:landscape) and (max-height:460px){
+.home-class .home-acts{padding-block:var(--sp-3) max(var(--sp-3),env(safe-area-inset-bottom))}
+.home-class .home-says,.home-class .ex-says{min-height:0}
+.home-class :is(.home-board,.home-stage){gap:var(--sp-3)}
+.home-class .home-stage h3{font-size:var(--fs-4)}
+}
+@media (orientation:portrait) and (max-height:620px){
+.home-class .home-stage>.ex .ex-art{max-width:min(100%,21svh)}
+.home-class .home-go{min-height:48px}
+/* what to do right now sits beside the clock */
+.home-class .home-board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+.home-class .home-board>:not(.home-beat,.home-clock:not(.words)){grid-column:1/-1}
+}
+@media (orientation:landscape) and (max-height:460px){
+.home-class .home-clock.home-clock{font-size:min(18vw,20svh)}
+.home-class .home-stage>.ex .ex-art{max-width:min(100%,29svh)}
+.home-class .home-go{min-height:44px}
+}
 .home-pic{display:block;width:100%;height:auto}
 .home-poster{background:var(--room);color:var(--white);border-radius:var(--r-2);padding:0 0 var(--sp-6);overflow:hidden;overflow-wrap:anywhere;display:grid;gap:var(--sp-3)}
 .home-poster>:not(svg){margin-inline:var(--sp-6)}

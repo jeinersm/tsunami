@@ -4,6 +4,7 @@
 // sees how many did and never who. Loaded with the cards when one of them has something to show (app.js); what each
 // person sees is decided in the database (first_practice_hellos in 20270107100000_blessings_and_birthday_hats.sql).
 import { modal, S } from "./app-state.js?v=__BUILD__";
+import { easyLine } from "./going-easy.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { getAppCtx, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -47,10 +48,61 @@ function newcomer(hello) {
     hello.blessings
       ? h("p", {}, blessed(hello.blessings), explained("their blessing"), ".")
       : h("p", { text: "Everyone who's going can see it's your first practice." }),
+    ...walkIn(hello),
     h("button", { class: "linkish", text: "Stop telling them", onclick: tell(false, "They won't see it anymore.") }),
   ];
 }
-const teammate = ({ signup, name, sent }) =>
+// Someone to walk in with, for a newcomer who would rather not walk in alone.
+function walkIn(hello) {
+  const ask = (p_on, ok) => () => act(() => rpc("ask_to_walk_in", { p_signup: hello.signup, p_on }), ok);
+  if (hello.walker) {
+    return [
+      h(
+        "p",
+        {},
+        h("b", { text: hello.walker + " will walk in with you." }),
+        " Meet them in the lobby 15 minutes before practice.",
+      ),
+    ];
+  }
+  if (hello.wants_walk) {
+    return [
+      h("p", { text: "We're asking if someone can walk in with you. You'll get a message when a teammate says yes." }),
+      h("button", { class: "linkish", text: "Stop asking", onclick: ask(false, "OK, we stopped asking.") }),
+    ];
+  }
+  return [
+    h("p", { text: "Want someone to walk in with you?" }),
+    h(
+      "div",
+      { class: "acts" },
+      h("button", { class: "btn sm", text: "Yes, please", onclick: ask(true, "We're asking everyone who's going.") }),
+    ),
+  ];
+}
+function walkOffer({ signup, name, walk }) {
+  const offer = (p_on, ok) => () => act(() => rpc("offer_to_walk_in", { p_signup: signup, p_on }), ok);
+  if (walk === "me") {
+    return [
+      h("p", { text: "You're walking in with " + name + ". Be in the lobby 15 minutes before practice." }),
+      h("button", { class: "linkish", text: "I can't make it", onclick: offer(false, "We let them know.") }),
+    ];
+  }
+  if (walk !== "open") return [];
+  return [
+    h("p", { text: name + " would like someone to walk in with. You'd meet in the lobby 15 minutes before practice." }),
+    h(
+      "div",
+      { class: "acts" },
+      h("button", {
+        class: "btn sm",
+        text: "Walk in with " + name,
+        onclick: offer(true, "Thank you. They'll see your name."),
+      }),
+    ),
+  ];
+}
+const teammate = ({ signup, name, sent, walk }) =>
   h(
     "div",
     { "data-k": "bless:" + signup },
@@ -67,15 +119,16 @@ const teammate = ({ signup, name, sent }) =>
         }),
       ),
     ],
+    walkOffer({ signup, name, walk }),
   );
 
 /** @param {{ id: string }} p */
 export function hellos(p) {
   const hello = S.counts[p.id]?.hello;
   if (!hello) return null;
-  return h(
-    "div",
-    { class: "msg info", "data-k": "hello:" + p.id },
-    hello.newcomers ? hello.newcomers.map(teammate) : newcomer(hello),
-  );
+  const says = hello.newcomers ? hello.newcomers.map(teammate) : hello.signup ? newcomer(hello) : null;
+  return [
+    says && h("div", { class: "msg info", "data-k": "hello:" + p.id }, says),
+    hello.easy && S.mine[p.id] ? easyLine(S.mine[p.id].id, hello.easy) : null,
+  ];
 }

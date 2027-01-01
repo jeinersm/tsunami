@@ -63,3 +63,27 @@
 .guide-card.open b{font-size:var(--fs-5)}
 .guide-card small{color:var(--panel-muted)}
 .guide-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Two seconds */
+.two-seconds{scroll-margin-top:var(--sp-5)}
+.two-seconds .guide-lead:focus{outline:none}
+.two-you{fill:none;stroke:var(--buoy);stroke-width:7}
+.two-tag{fill:#ffffff;stroke:#111111;stroke-width:2}
+.pool .two-tag-text{font-size:22px;fill:#111111}
+.two-clock{height:10px;border-radius:var(--r-pill);background:var(--line);overflow:hidden}
+.two-clock i{display:block;height:100%;background:var(--buoy);transform-origin:left;transform:scaleX(0)}
+.two-clock.on i{animation:two-clock var(--two-time) linear both}
+@keyframes two-clock{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.two-count{margin:0;font-weight:700}
+.two-ask{display:grid}
+.two-ask>*{grid-area:1/1;align-self:start}
+.two-wait{visibility:hidden}
+.two-count{min-height:1.5em}
+.two-letter{margin-right:var(--sp-3)}
+.two-says p{margin:0}
+.two-seconds .guide-right{background:var(--good-bg);color:var(--good);border-color:var(--good)}
+.two-seconds .guide-wrong{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+/* From above, in the center forward and center defender guides */
+.above-water{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.guide-scene .above-mark{font-size:22px}
+.guide-flip{transform:scaleX(-1)}
+.guide-flip .above-mark{transform:scaleX(-1);transform-box:fill-box;transform-origin:center}

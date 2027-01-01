@@ -381,7 +381,8 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           id: "legal-name-help",
           class: "muted",
           text:
-            "Used to match your USA Water Polo membership and receipts. Your chosen name above appears on rosters and check-in.",
+            "Used to match your USA Water Polo membership and receipts. Only app admins can see it. Your chosen name above appears on " +
+            "rosters and check-in.",
         }),
         multiField(
           "Gender",

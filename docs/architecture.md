@@ -94,8 +94,9 @@ older than 2 days and sends at most 400 emails a day.
 
 ## Who can do what
 
-- **Signed-out visitors** can call three functions: `public_schedule`, which returns counts only, `report_app_error`,
-  which only adds an error report, up to a daily limit, and `visitor_letter`, which returns one letter to whoever has its
+- **Signed-out visitors** can call five functions: `public_schedule`, which returns counts only, `report_app_error`,
+  which only adds an error report, up to a daily limit, `ask_for_help`, which only adds a request for help, up to a daily
+  limit, `coach_read_marks`, which returns what a coach has read, and `visitor_letter`, which returns one letter to whoever has its
   random link.
 - **Players** read and change their own rows. Row policies limit reads; changes go through functions that check
   `auth.uid()`.

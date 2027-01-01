@@ -116,6 +116,8 @@ div.section-top.practices{border:1px solid var(--line)}
 /* On phones the header scrolls away so it cannot cover tap targets. relative, not static: z-index does nothing on a
    static header, and anything on the page that moves, fades or is positioned then covers the open menu. */
 @media (max-width:560px){header.top{position:relative}.brand b:not(.app-name){font:600 var(--fs-2)/1.15 var(--body)}.top:has(.mebtn) .polo{display:none}.mebtn{max-width:50vw}}
+/* The same on a phone held sideways: with check-in's buttons, a header that stays would cover half the screen. */
+@media (max-height:500px){header.top{position:relative}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
 .mebtn{display:flex;min-width:0;min-height:44px;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 /* Search: a magnifying glass, drawn so that it takes the header's color. */
@@ -264,6 +266,8 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .spot .btn.primary:hover{filter:brightness(1.08)}
 .spot .btn.out{color:var(--panel-bad);border-color:var(--panel-bad)}
 .spot .msg .btn{background:var(--card);color:var(--text);border-color:var(--line)}
+/* A button with a teammate's name in it, which can be long. */
+.spot .msg .acts .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .pill{background:var(--panel2);color:var(--panel-muted);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-weight:600;align-self:flex-end}
 .pill a{color:var(--panel-text);text-decoration:underline}
 .msg{border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3);background:var(--good-bg);color:var(--good)}
@@ -307,7 +311,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .row.between{justify-content:space-between}
 .back{animation:appear .2s ease-out;position:fixed;inset:0;background:var(--veil);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:600px){.back{align-items:center;padding:var(--sp-7)}}
-.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
+.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;max-height:92dvh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
 /* On a short screen the dialog scrolls; its parts keep their height instead of squashing on top of each other. */
 .sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:var(--r-3)}}
@@ -348,11 +352,15 @@ label.f textarea{min-height:80px;resize:vertical}
 .btn.google{gap:var(--sp-5)}
 /* On its own, a link is as tall as a button. Inside a sentence it stays as tall as the line. */
 :is(.row,.msg,.cal)>:is(.linkish,a:not(.btn,.link)),.ci-more a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+.easy-list{display:grid;gap:var(--sp-4)}
+.easy-list .play-link{text-align:left;cursor:pointer;font:inherit;color:inherit}
+.easy-list [aria-pressed=true]{border-color:var(--wave);background:var(--foam)}
 .linkish{border:0;background:none;padding:0;color:var(--wave);font-weight:600;text-decoration:underline;cursor:pointer}
 .banner{display:flex;flex-direction:column;gap:var(--sp-5)}
 .fault{flex-direction:row;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0;padding-top:0;padding-bottom:0;font-size:var(--fs-2);scroll-margin:100px 0 var(--sp-6);overflow-wrap:anywhere}
 .fault span{flex:1;min-width:0;padding:var(--sp-5) 0}
 .fault button{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:inherit;font:400 var(--fs-4)/1 var(--body);cursor:pointer}
+.fault .help{font:600 var(--fs-2)/1.2 var(--body);text-decoration:underline}
 .banner .row{gap:var(--sp-4)}
 .banner.ok{background:var(--good-bg);color:var(--good)}
 .banner.info{background:var(--foam);color:var(--text)}
@@ -663,7 +671,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .deck-timer{background:var(--clock);color:var(--white);border-radius:var(--r-2);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
 .deck-timer.timer-zero{background:var(--white);color:var(--clock);outline:4px solid var(--clock)}
 .timer-top{justify-content:space-between}
-.timer-face{font:800 min(38vw,220px)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
+.timer-face{font:800 min(38vw,220px,45vh)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
 .timer-low .timer-face{text-decoration:underline;text-decoration-thickness:6px;text-underline-offset:.08em}
 .deck-timer .muted{color:inherit;text-align:center}
 .timer-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4)}
