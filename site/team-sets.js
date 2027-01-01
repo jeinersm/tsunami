@@ -10,8 +10,8 @@
  * call is the big word on the screen, and words say what to do.
  * @typedef {{ name: string, words: string, call?: string, group?: "a" | "b", seconds?: number,
  *   people: import("./swimmers.js").Swimmer[] }} Turn */
-/** before is how long everyone rests before this part starts.
- * @typedef {{ title: string, turns: string[], work: number, rest: number, rounds: number, before?: number, say?: string,
+/** gap is how long everyone rests before this part starts.
+ * @typedef {{ title: string, turns: string[], work: number, rest: number, rounds: number, gap?: number, say?: string,
  *   unit?: string }} Part */
 /** sizes is what someone can pick, such as how many sprints, and parts makes the clock for it.
  * @typedef {{ id: string, title: string, kind: string, steps: string[], levels?: Record<string, string>, light: string,
@@ -144,7 +144,7 @@ const sprintParts = (kinds, each) =>
     work: KINDS[id].work,
     rest: KINDS[id].race ? 20 : 0,
     rounds: KINDS[id].race ? each / 2 : each,
-    before: i ? 30 : undefined,
+    gap: i ? 30 : undefined,
     say: KINDS[id].say,
   }));
 /** The ones in Lip Sprint for Your Life, in order. */
@@ -370,7 +370,7 @@ export const TEAM_SWIMS = [
         work: 15,
         rest: 0,
         rounds: n,
-        before: i ? 60 : undefined,
+        gap: i ? 60 : undefined,
         say: [
           "Face your partner.",
           "Get a ball. Everyone rests for a minute.",
@@ -610,7 +610,7 @@ const READY = 10;
 export const swimSeconds = (swim, size = swim.sizes?.usual ?? 1) =>
   swim.parts(size).reduce((sum, part, i) => {
     const turns = part.turns.reduce((s, id) => s + (swim.turns[id].seconds || part.work), 0) * part.rounds;
-    return sum + turns + part.rest * (part.turns.length * part.rounds - 1) + (i ? part.before ?? part.rest : READY);
+    return sum + turns + part.rest * (part.turns.length * part.rounds - 1) + (i ? part.gap ?? part.rest : READY);
   }, 0);
 /** @param {TeamSwim} swim @param {number} [size] */
 export const swimMinutes = (swim, size) => Math.max(1, Math.round(swimSeconds(swim, size) / 60));
