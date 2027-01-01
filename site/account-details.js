@@ -17,6 +17,7 @@ import {
   usawPrompting,
   usawStatusText,
 } from "./view-helpers.js?v=__BUILD__";
+import { waiverRow } from "./waiver.js?v=__BUILD__";
 
 // The USA Water Polo agreement's choice (James's wording, Dec 22 2026): true means a trial.
 const TRIAL_CHOICES = [[false, "I have a USA Water Polo membership"], [true, "I'm using a USA Water Polo trial"]];
@@ -677,6 +678,17 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         "div",
         { class: "list" },
         agreements.map((a) => {
+          if (a.kind === "waiver") {
+            return waiverRow(a, accepted[a.id], {
+              draft: ui().waiver,
+              primary: a === next,
+              act,
+              onSigned: (at) => {
+                accepted[a.id] = at;
+                render();
+              },
+            });
+          }
           const done = accepted[a.id], earlier = done && done.accepted_version < a.version;
           // The USA Water Polo agreement can ask whether the player has a membership or a trial; each has its own
           // statements.

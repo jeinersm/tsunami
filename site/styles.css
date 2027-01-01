@@ -410,6 +410,9 @@ table.board-table td,table.board-table thead th{text-align:right;font-variant-nu
 .tags{display:flex;gap:var(--sp-3);flex-wrap:wrap}
 .tiles.one{grid-template-columns:1fr}
 .agreement-text{white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--bg);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-2)}
+.li.waiver{flex-direction:column;align-items:stretch}
+.waiver-text h4{margin:var(--sp-6) 0 var(--sp-3)}
+.waiver-text p{margin:0 0 var(--sp-4)}
 .tabs.four{grid-template-columns:repeat(4,1fr)}
 .tabs a{display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;border-radius:var(--r-1);padding:var(--sp-5) var(--sp-2);font-weight:600;color:var(--muted);text-decoration:none}
 .tabs a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}

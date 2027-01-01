@@ -397,6 +397,40 @@ async function testAccountsFromTeamUp({ browser, base }) {
   );
   await done(t);
 
+  // 20w. The waiver, once an admin has published one: the whole text is open, and signing takes every box and a name.
+  const waiver = {
+    id: "ag-waiver1",
+    kind: "waiver",
+    version: 1,
+    title: "Waiver",
+    body: "Please read this.\n\nWhat you give up\n\nI give up my right to sue.",
+    url: null,
+    published_at: "2026-12-20T00:00:00Z",
+    statements: ["I know the risks.", "I give up my right to sue Tsunami."],
+    trial_statements: [],
+    counts_from: 1,
+  };
+  t = await page(
+    browser,
+    base,
+    fixtures({ tables: { current_agreements: [...fixtures().tables.current_agreements, waiver] } }),
+    "#account",
+  );
+  const waiverLi = t.p.locator("#agreements .waiver");
+  await waiverLi.getByRole("heading", { name: "What you give up" }).waitFor();
+  const sign = t.p.getByRole("button", { name: "Sign the waiver" });
+  for (const x of waiver.statements) await waiverLi.getByLabel(x).check();
+  ok(await sign.isDisabled(), "waiver: the boxes alone don't sign it");
+  await t.p.getByLabel(/Type your name to sign/).fill("Jamie R");
+  await sign.click();
+  await t.p.locator("#agreements").getByText(/^Signed /).waitFor();
+  const signed = t.calls.find((c) => c.type === "rpc" && c.name === "sign_waiver");
+  ok(
+    signed.values.p_name === "Jamie R" && JSON.stringify(signed.values.p_checked) === "[1,2]",
+    "waiver: the name they typed and the boxes they checked are sent",
+  );
+  await done(t);
+
   // 20b. A new player agrees to both in one go, on a slow phone network: the code of conduct shows "Agreed" straight
   // away, and the USA Water Polo boxes and button work while the page is still reloading (the row used to keep a
   // greyed-out "I agree" while they were ticking, so it looked like the first agreement hadn't saved).

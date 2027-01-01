@@ -262,4 +262,7 @@ rollback;
 -- ---- Names on bookings carried over from TeamUp (20270107180000) ----
 \ir db/teamup_booking_names.sql
 
+-- ---- The waiver (20270107190000) ----
+\ir db/waiver.sql
+
 \echo ALL DB TESTS PASSED

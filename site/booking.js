@@ -542,7 +542,7 @@ function setupSteps() {
     },
     ...S.agreements.filter(mustAgree).map((a) => ({
       section: "agreements",
-      name: "Agree to the " + agreementName(a),
+      name: a.kind === "waiver" ? "Sign the waiver" : "Agree to the " + agreementName(a),
       done: !missing.includes(a),
       button: () => toAccount("agreements", "Read", agreementName(a)),
     })),
