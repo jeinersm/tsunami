@@ -13,6 +13,7 @@ export interface DbFunctions {
   activity_trigger: Record<string, never>;
   add_award_note: { p_note: string | null; p_title: string | null };
   admin_board_summary: { p_month: string | null };
+  admin_cases_sent: Record<string, never>;
   admin_deferred_revenue: { p_as_of: string | null };
   admin_feedback: Record<string, never>;
   admin_grants_by_reason: { p_start: string | null; p_end: string | null };
@@ -70,6 +71,7 @@ export interface DbFunctions {
   cancel_signup_with_quote: { p_signup: string | null; p_actor: string | null; p_quote: Json | null };
   cancellation_quote_for: { p_signup: string | null; p_user: string | null };
   cancellation_refund_status: { p_signup: string | null; p_refund?: string | null };
+  case_for_claude: { p_case: number | null };
   case_for_failed_renewal: Record<string, never>;
   case_for_note: Record<string, never>;
   case_for_returned_refund: Record<string, never>;
@@ -551,6 +553,7 @@ export interface DbFunctions {
   sees_after_practice: { p_practice: string | null; p_user: string | null };
   self_check_in: { p_practice: string | null; p_code: string | null };
   self_pauses_used: { p_user: string | null };
+  send_cases_to_claude: Record<string, never>;
   send_feedback: { p_kind: string | null; p_body: string | null; p_named: boolean | null; p_kept_from?: string[] | null; p_pass?: string | null };
   session_label: { p_practice: string | null };
   set_actor: { p_actor: string | null };
@@ -668,6 +671,7 @@ export interface DbFunctionReturns {
   activity_trigger: unknown;
   add_award_note: null;
   admin_board_summary: Json;
+  admin_cases_sent: { case_id: number | null; asked_at: string | null; failed: boolean | null; words: string | null }[];
   admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
   admin_feedback: { id: string | null; kind: string | null; body: string | null; sent_on: string | null; name: string | null; email: string | null; kept_from_names: string[] | null; done_on: string | null; done_by_name: string | null }[];
   admin_grants_by_reason: { reason: string | null; source: string | null; players: number | null; uses: number | null; value_cents: number | null }[];
@@ -725,6 +729,7 @@ export interface DbFunctionReturns {
   cancel_signup_with_quote: Json;
   cancellation_quote_for: Json;
   cancellation_refund_status: Json;
+  case_for_claude: string | null;
   case_for_failed_renewal: unknown;
   case_for_note: unknown;
   case_for_returned_refund: unknown;
@@ -1206,6 +1211,7 @@ export interface DbFunctionReturns {
   sees_after_practice: boolean | null;
   self_check_in: string | null;
   self_pauses_used: number | null;
+  send_cases_to_claude: number | null;
   send_feedback: null;
   session_label: string | null;
   set_actor: null;

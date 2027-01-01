@@ -141,7 +141,8 @@ so that nobody else starts on the same one.
 - **Reported:** there's no name unless they typed one. If it's a fault in the app, open a GitHub issue about the fault and
   leave the player out of it, because the repository is public.
 
-Close the case with a few words on what was done.
+Close the case with a few words on what was done. If [Claude gets the cases](claude-cases.md), its answer is advice: check it
+before you act on it.
 
 ## Other alerts
 

@@ -1368,6 +1368,7 @@
     count_refusal: () => null,
     admin_problem_cases: () => F.cases || [],
     admin_refusals: () => F.refusals || [],
+    admin_cases_sent: () => F.casesSent || [],
     admin_update_case: (a) => {
       const c = F.cases.find((x) => x.id === a.p_case);
       if (a.p_step === "take" || a.p_step === "leave") {

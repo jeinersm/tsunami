@@ -520,6 +520,8 @@ Migration from TeamUp
   - Cases are deleted 90 days after they're closed, or after a year. Closing an account deletes that person's cases.
   - `refusals` counts each message that stopped someone joining, booking or paying, by day, without who. It is kept for a
     year.
+  - New cases can also go to Claude, without who it is, to find the cause (`cases_to_claude`, off; 20270107170000). It only
+    advises. [claude-cases.md](claude-cases.md) has what is sent and how it's set up.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - Team WhatsApp (James, Dec 30; 20270106014000): current members get the group's invite link after they pay and on their
