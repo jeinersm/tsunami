@@ -581,7 +581,8 @@ export const MOVES = {
     poses: SPLIT,
   },
   lateralLunge: {
-    who: "olive",
+    who: "umber",
+    socks: "genderqueer",
     cam: [74, 10],
     says: ["Stand tall", "Sit back to one side"],
     arrow: "hips",
@@ -621,7 +622,7 @@ export const MOVES = {
     ],
   },
   adductor: {
-    who: "olive",
+    who: "deep",
     cam: [10, 12],
     says: ["Top knee on the chair", "Press down, hips up"],
     arrow: "hips",
@@ -696,7 +697,7 @@ export const MOVES = {
     poses: [{ ...PLANK, ms: 800, hold: 350 }, { ...LOW, ms: 1200, hold: 250 }],
   },
   press: {
-    who: "olive",
+    who: "honey",
     cam: [64, 8],
     says: ["Stand on the band, hands at your shoulders", "Press straight up"],
     arrow: "R",
@@ -1159,7 +1160,8 @@ export const MOVES = {
     ],
   },
   run: {
-    who: "olive",
+    who: "umber",
+    socks: "genderqueer",
     cam: [30, 9],
     says: ["Quick knee", "Switch"],
     still: [0, 2],
@@ -1293,7 +1295,7 @@ export const MOVES = {
     })(),
   },
   ballWall: {
-    who: "olive",
+    who: "mint",
     cam: [-13, 10],
     says: ["Elbow high, ball back", "Turn and throw"],
     cue: [0, 1, 1, 1, 1, 0, 0],
@@ -1612,7 +1614,8 @@ export const MOVES = {
     ],
   },
   doorway: {
-    who: "olive",
+    who: "sky",
+    socks: "genderqueer",
     cam: [58, 9],
     says: ["Forearm on the frame", "Step through"],
     arrow: "L-foot",
@@ -1737,7 +1740,8 @@ export const MOVES = {
     })(),
   },
   standQuad: {
-    who: "olive",
+    who: "sky",
+    socks: "genderqueer",
     cam: [4, 8],
     says: ["One hand on the wall", "Hold your foot behind you"],
     arrow: "R-foot",
@@ -1821,7 +1825,7 @@ export const MOVES = {
     })(),
   },
   seatHam: {
-    who: "olive",
+    who: "deep",
     cam: [30, 11],
     says: ["One leg out, toes up", "Lean from your hips"],
     arrow: "chest",
@@ -1844,7 +1848,7 @@ export const MOVES = {
     })(),
   },
   butterfly: {
-    who: "olive",
+    who: "mint",
     cam: [66, 15],
     says: ["Soles together, sit tall", "Let your knees drop"],
     arrow: "R-knee",
@@ -2222,7 +2226,6 @@ export const MOVES = {
     says: ["Hand on the wall, swing forward", "Let it swing back"],
     arrow: "L-foot",
     side: 25,
-    towel: [-46, 88],
     poses: (() => {
       const hand = { at: [17, 70, 21.6], way: [-0.6, -0.8, 0.3], end: [0.3, 1, 0], palm: [0, 0, 1] },
         stand = { on: [0, 7], yaw: 4 };

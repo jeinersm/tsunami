@@ -36,11 +36,11 @@ const BI = ["#d6217a", "#d6217a", "#9b5aa5", "#2a53b0", "#2a53b0"];
 const NONBINARY = ["#fbe64d", "#ffffff", "#9b5fd0", "#3a3a3a"];
 const GAY = ["#078d70", "#98e8c1", "#ffffff", "#7bade2", "#3d1a78"];
 const ACE = ["#2a2a2e", "#a4a4a4", "#ffffff", "#810081"];
-const GENDERQUEER = ["#b57edc", "#ffffff", "#4a8123"];
 const GENDERFLUID = ["#fe76a2", "#ffffff", "#bf12d7", "#2a2a2e", "#303cbe"];
 /** Pairs for some exercises: everyone here owns more than one. @type {Record<string, string[]>} */
 export const SOCKS = {
   gay: GAY,
+  genderqueer: ["#b57edc", "#ffffff", "#4a8123"],
   bear: ["#623804", "#d56300", "#fedd63", "#fee6b8", "#ffffff", "#777777", "#2a2a2e"],
   aro: ["#3ba740", "#a8d47a", "#ffffff", "#ababab", "#2a2a2e"],
   agender: ["#2a2a2e", "#bababa", "#ffffff", "#baf484", "#ffffff", "#bababa", "#2a2a2e"],
@@ -53,10 +53,10 @@ const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4",
 
 /** Skin, hair, build and clothes are mixed on purpose, so nobody has to look one way to be on the team. wide and hips are
  * the shoulders and hips, deep is the trunk from front to back, limb is how thick the arms and legs are. top is clothes:
- * tee, tank, crop, suit (a one-piece swimsuit) or none.
+ * tee, tank, crop or none.
  * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string,
  *   shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
- *   beard?: "full" | "short", hoops?: string, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
+ *   beard?: boolean, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
  *   bust?: number, belly?: number }} Player */
 /** @type {Record<string, Player>} */
 export const CAST = {
@@ -186,21 +186,7 @@ export const CAST = {
     deep: 1.1,
     limb: 1.14,
     belly: 1,
-    beard: "full",
-  },
-  olive: {
-    kind: "swimmer",
-    skin: "#dfac82",
-    hair: "tail",
-    color: "#3b2430",
-    top: "suit",
-    shirt: "#8e2f6b",
-    pants: "#8e2f6b",
-    trim: "#f5a9b8",
-    socks: GENDERQUEER,
-    waist: 0.96,
-    beard: "short",
-    hoops: "#e9b949",
+    beard: true,
   },
   sealion: {
     kind: "sealion",
@@ -346,7 +332,7 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     m.tube(rings, { ref, sides: 26, round: [0.05, 0.05] });
   };
   if (leg) {
-    if (who.top !== "suit") cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
+    cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
     wrap(1.48, 1.97, 0.4, who.socks, 0.05);
     shoe(m, l, color, 1.1 * g);
   } else {
@@ -568,13 +554,7 @@ function trunkOf(m, b, who) {
     );
   // How far around to the front (1) or the back (-1) an angle is.
   const front = (/** @type {number} */ c) => sin(c * 2 * PI);
-  if (who.top === "suit") {
-    // Cut high on the leg, with a low neck and back, so what's left over the shoulders is two straps.
-    const side = (/** @type {number} */ c) => smooth(0.85, 0.1, abs(front(c)));
-    const leg = (/** @type {number} */ c) => -0.19 + 0.25 * side(c);
-    const neck = (/** @type {number} */ c) => 1.045 - (front(c) > 0 ? 0.2 : 0.3) * smooth(0.5, 0.8, abs(front(c)));
-    wear(leg, neck, 0.55, (r) => r > 0.96 ? who.trim : who.shirt, 26);
-  } else if (who.top !== "none") {
+  if (who.top !== "none") {
     const crop = who.top === "crop", neck = who.top === "tee" ? 0.045 : 0.13;
     const collar = (/** @type {number} */ c) =>
       1.045 - neck * smooth(0.45, 1, abs(front(c))) * (front(c) > 0 ? 1.15 : 0.6);
@@ -603,7 +583,6 @@ function trunkOf(m, b, who) {
       m.tube(row, { sides: 6, line: 0 });
     }
   }
-  if (who.top === "suit") return;
   // Shorts, with a waistband.
   wear(() => -0.19, () => 0.19, 0.75, who.pants, 10);
   wear(() => 0.15, () => 0.235, 1, who.trim, 6);
@@ -822,18 +801,17 @@ function headOf(m, cam, b, who, color, life) {
       lock([[at([-R * 0.5, R * 0.8, 0]), 3.6], [at([-R * 0.54, R * 0.9, 0]), 3.7]], who.trim);
     }
     if (who.beard) {
-      const long = who.beard === "full" ? 0.13 : 0.085;
       m.sheet(
         (r, a) => {
           const p = r * PI, q = -a * 2 * PI, v = /** @type {V} */ ([sin(p) * cos(q), -cos(p), sin(p) * sin(q)]);
           const mouth = hypot((v[1] + 0.42) / 0.2, v[2] / 0.36),
             jaw = -v[1] - 0.12 - 0.42 * max(0, v[0]) * (1 - abs(v[2]));
           const on = smooth(-0.02, 0.09, jaw) * smooth(-0.3, -0.05, v[0]) * smooth(0.95, 1.2, v[0] > 0 ? mouth : 2);
-          return above(plus(c, times(out(o, v), R * (0.93 + long * on))), 0.3);
+          return above(plus(c, times(out(o, v), R * (0.93 + 0.13 * on))), 0.3);
         },
         56,
         112,
-        long > 0.1 ? hair : blend(hair, skin, 0.2),
+        hair,
       );
     }
     if (!covered) {
@@ -847,30 +825,13 @@ function headOf(m, cam, b, who, color, life) {
             blend(skin, "#b0405a", 0.34),
             0,
           );
-        if (who.hoops) {
-          // It hangs from the ear, against the side of the head.
-          const side = times(o.r, z), into = min(0, -side[1]);
-          const down = unit(minus(plus([0, -1, 0], times(o.u, -0.3)), times(side, into)));
-          const along = cross(side, down), top = plus(ear, plus(times(side, 1.1), times(o.u, -2.4)));
-          m.tube(
-            Array.from({ length: 15 }, (_, i) => {
-              const q = i * 2 * PI / 14, low = (1 - cos(q)) * 1.9;
-              return {
-                at: above(plus(top, plus(times(along, sin(q) * 1.9), times(down, low + 0.4))), 0.5),
-                a: 0.5,
-                color: who.hoops,
-              };
-            }),
-            { sides: 7, line: 0.45 },
-          );
-        }
       }
     }
     m.egg(at([R * 0.99, -1.9, 0]), o, [1.35, 1.15, 1.5], blend(skin, "#2b2a72", 0.12), 0, 12);
     sweatband(m, c, o, (v) => max(R, far(v)), color);
     face(m, c, o, R, {
       blink,
-      smile: who.beard === "full" ? "grin" : who.smile,
+      smile: who.beard ? "grin" : who.smile,
       cheeks: blend(skin, "#e2506a", 0.36),
       brow: blend(hair, skin, 0.12),
       low: -0.46,

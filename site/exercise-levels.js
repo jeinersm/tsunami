@@ -1840,7 +1840,6 @@ export const LEVELS = {
         cam: [-66, 9],
         wall: 27,
         side: undefined,
-        towel: undefined,
         arrow: "R-foot",
         poses: [pose(11, -39, -20, 3), pose(3, -38, 25, -5)],
       };
