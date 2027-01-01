@@ -331,7 +331,6 @@ export function createSetupClub({ act, modal, pname, typed }) {
                 showProblem("Enter an email address.", "Email");
                 return;
               }
-              close();
               act(
                 () => rpc("coach_invite_staff", { p_email: email, p_role: v.role }),
                 (r) =>
@@ -339,6 +338,7 @@ export function createSetupClub({ act, modal, pname, typed }) {
                     ? "Done. They see their tools after a refresh and two-step sign-in."
                     : "Added. " + email + " gets " + (v.role === "admin" ? "admin" : "PDC") + " access" +
                       " after signing up and confirming that email.",
+                { close },
               );
             },
           }),

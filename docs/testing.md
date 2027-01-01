@@ -138,6 +138,8 @@ The [practice booking transitions](booking-state-transitions.md) list the bookin
 after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run). In every
 fourth run some of the database's answers to Stripe's messages are lost (`SEQUENCE_FAULTS=0.06` does it in every run).
 `membership_sequences_test.ts` does the same for memberships: renewals, declines, plan changes and refunds in any order.
+`registration_sequences_test.ts` follows people from a new account to paying, with lost database answers in a third of
+the runs, and `tournament_sequences_test.ts` does tournament spots and refunds.
 The Database job also checks the [bounded TLA+ booking model](formal/README.md) for every ordering
 of the modeled practice and Checkout operations.
 

@@ -493,8 +493,7 @@ export function recoveryDialog() {
             showProblem(problem, "New password");
             return;
           }
-          close();
-          act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved.");
+          act(() => q(sb.auth.updateUser({ password: v.pw })), "Password saved.", { close });
         },
       }),
     ),

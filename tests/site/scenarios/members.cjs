@@ -349,6 +349,19 @@ async function testMembers({ browser, base }) {
     .click();
   await t.p.getByText("Add a note saying why.").waitFor();
   await t.p.locator("#ac_note").fill("Pool closed early");
+  await t.p.evaluate(() => {
+    (window.__FIXTURES.rpcErrors ||= {}).coach_change_account_credit = "That would take their credit below $0.";
+  });
+  await t.p.getByRole("dialog").getByRole("button", { name: "Add credit" }).click();
+  await t.p.getByText("That would take their credit below $0.").first().waitFor();
+  ok(
+    await t.p.locator("#ac_amount").inputValue() === "5" &&
+      await t.p.locator("#ac_note").inputValue() === "Pool closed early",
+    "a refused save keeps the window open, with what was typed",
+  );
+  await t.p.evaluate(() => {
+    delete window.__FIXTURES.rpcErrors.coach_change_account_credit;
+  });
   await t.p.getByRole("dialog").getByRole("button", { name: "Add credit" })
     .click();
   await t.p.getByText("Their account credit is now $25.").waitFor();

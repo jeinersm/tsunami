@@ -97,6 +97,7 @@ Do everything under [A database rule](#a-database-rule), and also:
    the line it expects.
 4. Call it from the site with `rpc("your_function", { p_name: value })`. If the call changes something, wrap it in
    `act(() => rpc(...), "Saved.")`, which shows that it is working, then the message, or the error beside the button.
+   From a window, pass `{ close }` too: it closes once the save works, so a failed one keeps what was typed.
 5. Give the fake database in `tests/site/fake-supabase.js` an answer for it, so the browser tests can use the screen.
 
 ## A feature switch

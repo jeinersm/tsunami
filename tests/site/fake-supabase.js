@@ -321,6 +321,7 @@
     coach_member_history: (a) =>
       (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
     claim_held_spot: (a) => {
+      if (F.heldSpot?.error) return { error: { message: F.heldSpot.error } };
       const s = F.tables.signups.find((x) => x.id === a.p_signup);
       Object.assign(s, { status: "confirmed", paid_via: "membership", hold_expires_at: null });
       return s;

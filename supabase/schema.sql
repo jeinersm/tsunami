@@ -1225,6 +1225,8 @@ CREATE FUNCTION public.after_owed_settled() RETURNS trigger
 declare p uuid;
 begin
   if public.owes(new.user_id) then return null; end if;
+  perform public.lock_waitlists(array(select s.practice_id from public.signups s
+    where s.user_id = new.user_id and s.status = 'waitlist'));
   for p in select s.practice_id from public.signups s join public.practices pr on pr.id = s.practice_id
            where s.user_id = new.user_id and s.status = 'waitlist' and not pr.cancelled and pr.starts_at > now()
            order by s.practice_id loop
@@ -3384,10 +3386,17 @@ begin
   owed := public.owed_problem(s.user_id);   -- 027: a tab must be paid before claiming a held spot
   if owed is not null then raise exception '%', owed; end if;
   price := public.pricing_for(s.user_id, s.practice_id);
-  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Contact the board.'; end if;
+  if price ->> 'via' = 'blocked' then
+    raise exception 'Your account cannot sign up right now. Contact the board.';
+  end if;
   if price ->> 'via' = 'stripe' then raise exception 'This one needs payment. Use Pay to claim.'; end if;
-  update public.signups set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, hold_expires_at = null,
-    credit_id = (price ->> 'credit_id')::uuid
+  -- Account credit already put toward this hold isn't needed now: give it back, as membership_activated does.
+  if s.credit_cents > 0 then
+    insert into public.account_credit (user_id, cents, reason, signup_id, note)
+      values (s.user_id, s.credit_cents, 'returned', s.id, 'Now covered: ' || public.session_label(s.practice_id));
+  end if;
+  update public.signups set status = 'confirmed', paid_via = price ->> 'via', amount_cents = 0, credit_cents = 0,
+    hold_expires_at = null, credit_id = (price ->> 'credit_id')::uuid
   where id = s.id returning * into s;
   return s;
 end;
@@ -7790,9 +7799,13 @@ begin
     perform set_config('tsunami.pause_switch', '', true);
     raise exception 'Bookings are not paused.';
   end if;
-  update public.settings set bookings_paused_at = null, bookings_paused_note = null, bookings_paused_by = null where id = 1;
+  update public.settings set bookings_paused_at = null, bookings_paused_note = null, bookings_paused_by = null
+    where id = 1;
   perform set_config('tsunami.pause_switch', '', true);
   lost := now() - st.bookings_paused_at;
+  -- Everything this can touch, in id order (see expire_holds).
+  perform 1 from public.practices where not cancelled and ends_at > now() order by id for update;
+  perform public.lock_waitlists(array(select id from public.practices where not cancelled and starts_at > now()));
 
   -- Holds live when the pause began get back the time they lost, oldest first, while their spot is still free.
   for h in
@@ -7803,7 +7816,8 @@ begin
     select * into pr from public.practices where id = h.practice_id for update;
     if pr.cancelled or pr.starts_at <= now() then continue; end if;
     if h.hold_expires_at <= now()
-       and public.spots_taken(h.practice_id, h.role) >= (case h.role when 'goalie' then pr.goalie_cap else pr.field_cap end) then
+       and public.spots_taken(h.practice_id, h.role)
+         >= (case h.role when 'goalie' then pr.goalie_cap else pr.field_cap end) then
       continue;   -- someone a coach added took the spot while paused; expire_holds releases this hold as usual
     end if;
     update public.signups set hold_expires_at = least(h.hold_expires_at + lost, pr.starts_at) where id = h.id;
@@ -10563,6 +10577,17 @@ CREATE FUNCTION public.credit_for(p_user uuid, p_kind text, p_start timestamp wi
 $$;
 
 --
+-- Name: credit_to_use(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_to_use(p_balance integer, p_due integer) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select case when p_due - p_balance between 1 and 49 then greatest(p_due - 50, 0) else least(p_balance, p_due) end;
+$$;
+
+--
 -- Name: credit_toward(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10570,7 +10595,8 @@ CREATE FUNCTION public.credit_toward(p_user uuid, p_practice uuid) RETURNS integ
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select case when p.price ->> 'via' = 'stripe' then least(public.account_balance(p_user), (p.price ->> 'amount')::int) else 0 end
+  select case when p.price ->> 'via' = 'stripe' then
+      public.credit_to_use(public.account_balance(p_user), (p.price ->> 'amount')::int) else 0 end
   from (select public.pricing_for(p_user, p_practice) as price) p;
 $$;
 
@@ -10948,15 +10974,17 @@ CREATE FUNCTION public.expire_holds_signups() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare n int := 0; p uuid;
+declare n int := 0; p uuid; places uuid[];
 begin
   -- Lock the practices first, in id order, so this never waits on a signup that is waiting on it.
-  perform 1 from public.practices
+  places := array(select id from public.practices
     where id in (select practice_id from public.signups where status = 'pending' and hold_expires_at <= now())
-    order by id for update;
+    order by id for update);
+  perform public.lock_waitlists(places);
   for p in
     with gone as (
-      update public.signups set status = 'cancelled', cancelled_at = now(), hold_expires_at = null, cancel_reason = 'expired'
+      update public.signups
+      set status = 'cancelled', cancelled_at = now(), hold_expires_at = null, cancel_reason = 'expired'
       where status = 'pending' and hold_expires_at <= now() returning practice_id
     ) select distinct practice_id from gone
   loop
@@ -12304,16 +12332,49 @@ CREATE FUNCTION public.lock_to_settle(p_signup uuid, p_practice uuid DEFAULT NUL
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare held uuid[]; needed uuid[];
 begin
-  perform 1 from public.practices where id in (
-      select p_practice
-      union select s.practice_id from public.signups s where s.id = p_signup
-      union select w.practice_id from public.signups o
-        join public.signups w on w.user_id = o.user_id and w.status = 'waitlist'
-        join public.practices pr on pr.id = w.practice_id and not pr.cancelled and pr.starts_at > now()
-        where (o.id = p_signup or o.practice_id = p_practice)
-          and o.status = 'confirmed' and o.owed_since is not null and o.paid_via is null)
-    order by id for update;
+  -- While this waits its turn, the list can grow: a held spot becomes an owed one, or they join another waitlist.
+  -- Locking the new one on top of the rest would be out of order, and two people could then wait for each other. So let
+  -- go of everything (leaving the inner block with an error does that) and start again with the longer list.
+  for attempt in 1..20 loop
+    begin
+      held := array(select pr.id from public.practices pr
+        where pr.id in (select public.practices_to_settle(p_signup, p_practice)) order by pr.id for update);
+      needed := array(select public.practices_to_settle(p_signup, p_practice));
+      if needed <@ held or attempt = 20 then
+        perform public.lock_waitlists(held);
+        return;
+      end if;
+      raise exception using errcode = 'TS001';
+    exception when sqlstate 'TS001' then null;
+    end;
+  end loop;
+end;
+$$;
+
+--
+-- Name: lock_waitlists(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lock_waitlists(p_practices uuid[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare bucket bigint; waiting uuid[];
+begin
+  for bucket in
+    select distinct hashtextextended(
+      s.user_id::text || ':' || to_char(pr.starts_at at time zone 'America/Los_Angeles', 'YYYY-MM'), 0)
+    from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.practice_id = any (p_practices) and s.status = 'waitlist' and not pr.cancelled and pr.starts_at > now()
+    order by 1
+  loop
+    perform pg_advisory_xact_lock(bucket);
+  end loop;
+  waiting := array(select distinct s.user_id from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.practice_id = any (p_practices) and s.status = 'waitlist' and not pr.cancelled and pr.starts_at > now());
+  perform 1 from public.credits where user_id = any (waiting) order by id for no key update;
 end;
 $$;
 
@@ -12653,8 +12714,10 @@ declare s record; price jsonb; n int := 0; p uuid;
 begin
   -- Every future practice may get a waitlist promotion below: lock them in id order first (see expire_holds).
   perform 1 from public.practices where not cancelled and ends_at > now() order by id for update;
+  perform public.lock_waitlists(array(select id from public.practices where not cancelled and starts_at > now()));
   for s in
-    select si.id, si.practice_id, si.credit_cents from public.signups si join public.practices pr on pr.id = si.practice_id
+    select si.id, si.practice_id, si.credit_cents
+    from public.signups si join public.practices pr on pr.id = si.practice_id
     where si.user_id = p_user and si.status = 'pending' and si.hold_expires_at > now()
       and not pr.cancelled and pr.ends_at > now()
     order by pr.starts_at
@@ -15241,6 +15304,23 @@ CREATE FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time
 $$;
 
 --
+-- Name: practices_to_settle(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.practices_to_settle(p_signup uuid, p_practice uuid) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select p_practice where p_practice is not null
+  union select s.practice_id from public.signups s where s.id = p_signup
+  union select w.practice_id from public.signups o
+    join public.signups w on w.user_id = o.user_id and w.status = 'waitlist'
+    join public.practices pr on pr.id = w.practice_id and not pr.cancelled and pr.starts_at > now()
+    where (o.id = p_signup or o.practice_id = p_practice)
+      and o.status = 'confirmed' and o.owed_since is not null and o.paid_via is null;
+$$;
+
+--
 -- Name: prevent_signup_practice_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -17294,10 +17374,11 @@ begin
     price := public.pricing_for(p_user, s.practice_id);
     p := (price ->> 'amount')::int;
     if price ->> 'via' = 'stripe' and p <> s.amount_cents + s.credit_cents then
-      keep := least(s.credit_cents, p);
+      keep := public.credit_to_use(s.credit_cents, p);
       if s.credit_cents > keep then
         insert into public.account_credit (user_id, cents, reason, signup_id, note)
-          values (s.user_id, s.credit_cents - keep, 'returned', s.id, 'Price changed: ' || public.session_label(s.practice_id));
+          values (s.user_id, s.credit_cents - keep, 'returned', s.id,
+            'Price changed: ' || public.session_label(s.practice_id));
       end if;
       update public.signups set amount_cents = p - keep, credit_cents = keep where id = s.id;
       perform public.use_account_credit(s.id);
@@ -20171,7 +20252,7 @@ begin
     values (p_user, st.pack_bootcamp, st.pack_sessions, st.pack_price_cents, st.pack_price_cents,
             now() + make_interval(mins => st.hold_minutes))
     returning * into pp;
-  take := least(public.account_balance(p_user), pp.price_cents);
+  take := public.credit_to_use(public.account_balance(p_user), pp.price_cents);
   if take > 0 then
     insert into public.account_credit (user_id, cents, reason, pack_purchase_id, note)
       values (p_user, -take, 'used', pp.id, public.pack_label(pp.sessions, pp.bootcamp));
@@ -21637,7 +21718,7 @@ CREATE FUNCTION public.use_account_credit(p_signup uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare s public.signups; take int; owed boolean;
+declare s public.signups; take int; owed boolean; price jsonb;
 begin
   -- The practice first, then the signup: the same order as signing up and paying, so they never wait on each other.
   perform public.lock_to_settle(p_signup);
@@ -21657,10 +21738,19 @@ begin
     return jsonb_build_object('paid', false, 'amount_cents', s.amount_cents, 'credit_cents', s.credit_cents,
       'used', 0, 'checkout_in_flight', true);
   end if;
+  -- Offered as covered, but the free practice or membership practice has since gone to another booking: it costs the
+  -- usual price now. Without this the spot could be neither claimed nor paid for.
+  if s.status = 'pending' and coalesce(s.amount_cents, 0) = 0 and s.credit_cents = 0 then
+    price := public.pricing_for(s.user_id, s.practice_id);
+    if price ->> 'via' = 'stripe' then
+      update public.signups set amount_cents = (price ->> 'amount')::int, discount_code_id = (price ->> 'code_id')::uuid
+        where id = s.id returning * into s;
+    end if;
+  end if;
   take := 0;
   if coalesce(s.amount_cents, 0) > 0 then
     perform public.lock_account_credit(s.user_id);
-    take := least(public.account_balance(s.user_id), s.amount_cents);
+    take := public.credit_to_use(public.account_balance(s.user_id), s.amount_cents);
     if take > 0 then
       insert into public.account_credit (user_id, cents, reason, signup_id, note)
         values (s.user_id, -take, 'used', s.id, public.session_label(s.practice_id));
@@ -34613,6 +34703,13 @@ REVOKE ALL ON FUNCTION public.credit_for(p_user uuid, p_kind text, p_start times
 GRANT ALL ON FUNCTION public.credit_for(p_user uuid, p_kind text, p_start timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION credit_to_use(p_balance integer, p_due integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.credit_to_use(p_balance integer, p_due integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.credit_to_use(p_balance integer, p_due integer) TO service_role;
+
+--
 -- Name: FUNCTION credit_toward(p_user uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35360,6 +35457,13 @@ GRANT ALL ON FUNCTION public.lock_recurring_checkout(p_user uuid) TO service_rol
 
 REVOKE ALL ON FUNCTION public.lock_to_settle(p_signup uuid, p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.lock_to_settle(p_signup uuid, p_practice uuid) TO service_role;
+
+--
+-- Name: FUNCTION lock_waitlists(p_practices uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.lock_waitlists(p_practices uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.lock_waitlists(p_practices uuid[]) TO service_role;
 
 --
 -- Name: FUNCTION log_action(p_actor uuid, p_action text, p_subject uuid, p_practice uuid, p_summary text, p_details jsonb); Type: ACL; Schema: public; Owner: -
@@ -36390,6 +36494,13 @@ GRANT ALL ON FUNCTION public.practice_to_push() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.practices_attended(p_user uuid, p_now timestamp with time zone) FROM PUBLIC;
+
+--
+-- Name: FUNCTION practices_to_settle(p_signup uuid, p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.practices_to_settle(p_signup uuid, p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.practices_to_settle(p_signup uuid, p_practice uuid) TO service_role;
 
 --
 -- Name: FUNCTION prevent_signup_practice_change(); Type: ACL; Schema: public; Owner: -

@@ -346,6 +346,8 @@ Migration from TeamUp
 - A player can't cancel a spot they still owe for. They pay it, or a coach takes them off or waives it.
 - Account credit put toward a spot counts when staff settle it: the player owes, or is marked paid for, only the rest.
   Credit that isn't needed goes back to their balance, and canceling a spot marked paid returns it by the rules above.
+- Account credit pays first, but never leaves less than 50 cents to pay by card, because Stripe refuses smaller charges
+  (`credit_to_use`). The rest stays on their balance.
 - A practice the club cancels stays on the schedule of each player who had a spot or waitlist place, until it would have
   ended or their card refund arrives. It says where that player's own payment is: on its way, refunded, not through yet,
   given as account credit, or back on their membership. Nobody else sees it, and it never speaks for other players.
