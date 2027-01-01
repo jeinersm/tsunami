@@ -500,6 +500,17 @@ Migration from TeamUp
     form that day, whether or not they sent anything, and is cleared the next night.
   - A message is deleted two years after it was marked done. Closing an account takes the name off.
   - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
+- Player problems (James, Jan 1, 2027; 20270107150000): a numbered case (`problem_cases`) opens when someone taps Get help,
+  when a player sends "Report a problem", when a membership payment is declined, and when a bank sends a refund back.
+  - Get help is beside an error that stopped someone joining, booking or paying, on the sign-in page and in Account. The
+    case has their account. Someone signed out has to say how to reach them. "Report a problem" stays without a name.
+  - Every five minutes, admins get one email for everything new, and a notification between 8 AM and 10 PM Pacific.
+    Neither names anyone or repeats what they wrote, because both pass through other companies.
+  - The same person stuck on the same thing is one case. A declined renewal's case closes by itself when the payment goes
+    through, and a returned refund's case closes when an admin marks it reviewed in Problems. An admin closes the others.
+  - Cases are deleted 90 days after they're closed, or after a year. Closing an account deletes that person's cases.
+  - `refusals` counts each message that stopped someone joining, booking or paying, by day, without who. It is kept for a
+    year.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - Team WhatsApp (James, Dec 30; 20270106014000): current members get the group's invite link after they pay and on their

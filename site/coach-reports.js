@@ -20,6 +20,7 @@ import {
 
 const REPORTS = [
   ["problems", "Problems", "Items to review and payment sync"],
+  ["cases", "Player problems", "People who need help, and why people were stopped"],
   ["money", "Money", "Revenue and refunds"],
   ["treasurer", "Treasurer (501c3)", "Financial aid, deferred revenue and practice costs"],
   ["board", "Board summary", "One month of attendance, money and new players, to share with the board"],
@@ -77,6 +78,7 @@ export function createCoachReports(
     radar,
     volunteers,
     feedback,
+    cases,
     offStripe,
     failedMoneyCheckAt = 0;
 
@@ -137,6 +139,10 @@ export function createCoachReports(
       feedback ||= await import("./feedback.js?v=__BUILD__");
       return { rows: await feedback.readFeedback() };
     }
+    if (view === "cases") {
+      cases ||= await import("./player-problems.js?v=__BUILD__");
+      return cases.readPlayerProblems();
+    }
     if (view === "treasurer") {
       treasurer ||= await import("./treasurer-reports.js?v=__BUILD__");
       return treasurer.readTreasurer(...moneyRange(now));
@@ -174,11 +180,12 @@ export function createCoachReports(
       });
       return { rows, more: rows.length === 100 };
     }
-    const [problems, checks, packHolds, appErrors, messages] = await Promise.all([
+    const [problems, checks, packHolds, appErrors, waiting, messages] = await Promise.all([
       rpc("coach_problems"),
       rpc("coach_money_checks", { p_limit: 100 }).catch(() => null),
       rpc("coach_pack_checkout_holds").catch(() => null),
       rpc("coach_app_errors"),
+      rpc("admin_problem_cases").catch(() => null),
       featureOn("member_feedback") ? rpc("admin_feedback").catch(() => null) : null,
     ]);
     return {
@@ -186,7 +193,9 @@ export function createCoachReports(
       checks,
       checkAsOf: now,
       packHolds,
-      appErrors: appErrors || [],
+      // Reports from players are cases now, with the people who asked for help.
+      appErrors: (appErrors || []).filter((e) => e.kind !== "note"),
+      waiting: (waiting || []).filter((c) => !c.closed_at).length,
       unread: (messages || []).filter((f) => !f.done_on).length,
     };
   }
@@ -306,10 +315,10 @@ export function createCoachReports(
     return h(
       "section",
       { class: "panel", id: "app-errors" },
-      h("h2", { text: "App errors & bug reports" }),
+      h("h2", { text: "App errors" }),
       explain(
-        "App errors on players' phones, and problems players reported.",
-        `Players send these with "Report a problem". You won't see a name unless the player typed one. Errors and reports are deleted after 90 days.`,
+        "When part of the app breaks on someone's phone.",
+        "The app sends these by itself, without a name. They're deleted after 90 days.",
       ),
       errors.length
         ? h(
@@ -323,14 +332,14 @@ export function createCoachReports(
                 "div",
                 {},
                 h("span", {
-                  class: "chip " + (e.kind === "note" ? "warn" : "bad"),
-                  text: e.kind === "note" ? "Reported" : "Error",
+                  class: "chip bad",
+                  text: "Error",
                 }),
                 h("p", { text: e.message }),
                 h("small", {
                   text: [
                     dt(ms(e.last_at)),
-                    e.kind === "note" ? null : plural(e.times, "time"),
+                    plural(e.times, "time"),
                     e.browser,
                     e.screen === "#" ? null : e.screen,
                   ].filter(Boolean).join(" · "),
@@ -347,11 +356,26 @@ export function createCoachReports(
             )
           ),
         )
-        : h("div", { class: "empty", text: "No errors or reports." }),
+        : h("div", { class: "empty", text: "No errors." }),
     );
   }
-  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors, unread }) {
+  function problemsReport({ problems: ps, checks, checkAsOf, packHolds, appErrors, waiting, unread }) {
     return [
+      waiting
+        ? h(
+          "div",
+          { class: "banner bad", id: "cases-waiting" },
+          h("span", { text: plural(waiting, "player problem") + " to look at" }),
+          h("button", {
+            class: "btn sm",
+            text: "Open",
+            onclick: () => {
+              selectedView = "cases";
+              reload();
+            },
+          }),
+        )
+        : null,
       unread
         ? h(
           "div",
@@ -1175,6 +1199,7 @@ export function createCoachReports(
         period = next;
         reload();
       }),
+    cases: (report) => cases.playerProblemsReport(report, act),
     feedback: (report) => feedback.feedbackReport(report.rows || [], act),
     activity: activityReport,
   };

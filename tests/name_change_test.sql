@@ -201,7 +201,8 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
   pg_temp.has('public.hundredth_caps') as hundredth_cap, pg_temp.has('public.comeback_practices') as comeback,
   pg_temp.has('public.member_feedback') as feedback, pg_temp.has('public.board_summary_notes') as board_summary,
   pg_temp.has('public.visitor_letters') as visitor_letters, pg_temp.has('public.calendar_links') as calendar_link,
-  pg_temp.has('public.board_members') as board_page, pg_temp.has('public.board_invites') as board_invites \gset
+  pg_temp.has('public.board_members') as board_page, pg_temp.has('public.board_invites') as board_invites,
+  pg_temp.has('public.problem_cases') as player_problems \gset
 \set letter ''
 \if :voting_lists
   select public.coach_save_voting_list('Name meeting', :'today', '');
@@ -230,6 +231,9 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
 \if :feedback
   select public.send_feedback('question', 'Where do I park?', true, '{}');
   select public.feedback_pass();
+\endif
+\if :player_problems
+  select public.ask_for_help('I can''t book', '', '', null, '#practices', '', '', '');
 \endif
 \if :board_summary
   select public.admin_save_good_thing(date_trunc('month', :'today'::date)::date, 'We won.');

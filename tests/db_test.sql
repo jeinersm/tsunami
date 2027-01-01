@@ -249,4 +249,7 @@ rollback;
 -- ---- Who came, confirmed after practice (20270107120000) ----
 \ir db/confirm_attendance.sql
 
+-- ---- Problems players run into (20270107150000) ----
+\ir db/player_problems.sql
+
 \echo ALL DB TESTS PASSED
