@@ -3,13 +3,14 @@
 import { copyText, label, modal, S } from "./app-state.js?v=__BUILD__";
 import { F, h, whenText } from "./view-helpers.js?v=__BUILD__";
 
-/** A play is walked through before the scrimmage, so everything else comes first. Scrimmages start with "scrim-".
+/** A play is walked through before the scrimmage, so with plays the scrimmages go last. Without plays the order stays as
+ * it was chosen, as on the plan page. Scrimmages start with "scrim-".
  * @template {{ id: string }} A @template {{ id: string }} B @param {A[]} items @param {B[]} plays @returns {(A | B)[]} */
-export const inOrder = (items, plays) => [
-  ...items.filter((x) => !x.id.startsWith("scrim-")),
-  ...plays,
-  ...items.filter((x) => x.id.startsWith("scrim-")),
-];
+export function inOrder(items, plays) {
+  if (!plays.length) return items;
+  const last = items.filter((x) => x.id.startsWith("scrim-"));
+  return [...items.filter((x) => !last.includes(x)), ...plays, ...last];
+}
 
 /** @param {any} p the practice @param {{ note?: string, skills?: any[] } | undefined} session
  * @param {{ id: string, title: string, clips?: [string, string][] }[]} items @param {{ id: string, title: string }[]} plays

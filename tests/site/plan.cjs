@@ -291,6 +291,27 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     "plan times: saving keeps what was tapped, with the planned time for the rest",
   );
   await done(t);
+  // Without plays, a scrimmage chosen before a drill stays before it, everywhere the plan is listed.
+  const sets = ["scrim-set", "drill-monkey"];
+  ran.plans = {};
+  ran.sessions = { "p-ran": { sets, note: "", skills: [], check: false, minutes: {} } };
+  ran.planTimes = { "p-ran": { sets, plays: [], minutes: {}, took: {} } };
+  t = await page(browser, base, ran, "#plan/p-ran");
+  await t.p.locator("#plan-times").waitFor();
+  const listed = [
+    (await t.p.locator("#plan-sets h3").allInnerTexts()).join("\n"),
+    await t.p.locator("#plan-times").innerText(),
+  ];
+  await t.p.getByRole("button", { name: "Write the WhatsApp message" }).click();
+  listed.push(await t.p.getByRole("textbox", { name: "Message" }).inputValue());
+  ok(
+    listed.every((text) =>
+      text.includes("No shot until set") && text.indexOf("No shot until set") < text.indexOf("Monkey in the middle")
+    ),
+    "plan: without plays, the page, the times and the message keep the chosen order",
+  );
+  await t.p.getByRole("button", { name: "Close" }).click();
+  await done(t);
   const again = {
     ...reuse,
     otherPlans: [{
