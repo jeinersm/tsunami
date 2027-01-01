@@ -237,6 +237,10 @@ const imports = {
   "pdc-practices.js": [],
   "plan-message.js": ["app-state.js", "view-helpers.js"],
   "team-sets.js": [],
+  "solo-sets.js": [],
+  "set-ideas.js": ["team-sets.js"],
+  "set-maker.js": ["set-ideas.js", "view-helpers.js"],
+  "solo-swims.js": ["home-log.js", "my-position.js", "solo-sets.js", "team-sets.js", "view-helpers.js"],
   "team-swims.js": ["home-class.js", "home-today.js", "swimmers.js", "team-sets.js", "view-helpers.js"],
   "swimmers.js": [
     "exercise-art.js",
@@ -630,7 +634,8 @@ const loadedLater = {
   "practice-scheduling.js": ["pool-closure-dialog.js"],
   "seasonal.js": ["milestone-art.js"],
   "skills.js": ["skill-guide.js"],
-  "swim-sets.js": ["team-swims.js"],
+  "swim-sets.js": ["set-maker.js", "solo-swims.js", "team-swims.js"],
+  "solo-swims.js": ["team-swims.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(

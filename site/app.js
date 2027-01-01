@@ -1060,7 +1060,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     if (drawn()) return;
     Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(async ([sets, mark]) => {
       await sets.styled();
-      if (S.view === "sets" && !drawn()) fill(app, ...top(), ...sets.swimSetsView({ mark, open: link() }));
+      if (S.view === "sets" && !drawn()) {
+        fill(app, ...top(), ...sets.swimSetsView({ mark, open: link(), who: S.session?.user.id }));
+      }
     });
     return;
   }
