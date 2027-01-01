@@ -74,10 +74,10 @@ export const IDEAS = [
     idea(
       "tsunami",
       "Tsunami sprints",
-      "From 2 meters: flags and back, middle and back, far flags and back, then the far wall",
-      150,
+      "From 2 meters: flags and back, middle and back, far flags and back, far wall and back",
+      180,
       (n) =>
-        `${n} × Tsunami sprint: from 2 meters to the flags, the middle and the far flags, back to 2 meters after each, then to the far wall. Rest 1:00`,
+        `${n} × Tsunami sprint: from 2 meters to the flags, the middle, the far flags and the far wall, back to 2 meters after each. Rest 1:00`,
       2,
       [1, 2, 3, 4, 5, 6],
     ),
