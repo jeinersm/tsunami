@@ -368,7 +368,7 @@ export function playLive() {
     fill(
       acts,
       ["left", "right"].map((side) =>
-        button(`${word} ${side}`, () => aimAt(side), { "data-k": "penalty", class: "btn primary live-half" })
+        button(`${word} ${side}`, () => aimAt(side), { "data-k": "penalty", class: "btn live-half live-shot" })
       ),
     );
     keys.textContent = `On a keyboard, A and S ${word === "Jump" ? "jump" : "shoot"} left and right.`;
@@ -439,8 +439,8 @@ export function playLive() {
           })
         ),
         ...extra,
-        button("Shoot left", () => shoot("left"), { "data-k": "shoot", class: "btn primary live-half" }),
-        button("Shoot right", () => shoot("right"), { "data-k": "shoot", class: "btn primary live-half" }),
+        button("Shoot left", () => shoot("left"), { "data-k": "shoot", class: "btn live-half live-shot" }),
+        button("Shoot right", () => shoot("right"), { "data-k": "shoot", class: "btn live-half live-shot" }),
       ],
     );
     if (g.pen) penaltyButtons();

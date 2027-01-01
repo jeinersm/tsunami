@@ -213,6 +213,7 @@
 .live-acts{display:grid;gap:var(--sp-3);grid-template-columns:repeat(30,minmax(0,1fr))}
 .live-acts .btn{grid-column:span 6;margin:0;padding-inline:var(--sp-1)}
 .live-acts .live-half{grid-column:span 15}
+.live-acts .live-shot{border:2px solid var(--wave);font-weight:700}
 .live-acts .live-wide{grid-column:1/-1}
 .live-acts .live-third{grid-column:span 10}
 .live-pair{display:grid;gap:var(--sp-4);grid-template-columns:1fr 1fr}

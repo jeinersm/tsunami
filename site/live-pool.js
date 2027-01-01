@@ -228,6 +228,8 @@ export function makePool(svg, names, you) {
     p.foam.setAttribute("transform", `translate(0 ${(Math.sin(a * 2) * 3).toFixed(1)})`);
     p.body.setAttribute("transform", `rotate(${(p.face * 180 / Math.PI).toFixed(1)})`);
     put(p.all, xy);
+    // On a counterattack, help comes from below the picture. Nobody shows until all of their cap does.
+    p.all.setAttribute("visibility", xy[1] > 403 ? "hidden" : "visible");
   }
   return {
     lines,
