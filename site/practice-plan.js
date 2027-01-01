@@ -6,7 +6,7 @@ import { ask, featureOn, isPast, isStaff, label, modal, S, typeNames } from "./a
 import { readMarks } from "./coach-reads.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { lastUsed, STARTERS } from "./pdc-practices.js?v=__BUILD__";
-import { planMessage, writeMessage } from "./plan-message.js?v=__BUILD__";
+import { inOrder, planMessage, writeMessage } from "./plan-message.js?v=__BUILD__";
 import { STATUSES } from "./skills.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { helpersAt, readHelpers } from "./skill-offers.js?v=__BUILD__";
@@ -60,6 +60,10 @@ export function planPage(act) {
   }
   const skills = session?.skills || [], plays = playsOf(data, p);
   const items = (session?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean);
+  // With plays, the scrimmage has its own part below them.
+  const last = plays.length ? items.filter((x) => x.id.startsWith("scrim-")) : [];
+  const first = items.filter((x) => !last.includes(x));
+  const cards = (/** @type {any[]} */ list) => list.map((s) => setCard(s, undefined, minutes[s.id], mark, false));
   const edit = isStaff() && !isPast(p) && !p.cancelled && featureOn("practice_plans");
   const took = isStaff() && !p.cancelled && p.start <= S.now ? timesPanel(p, act) : null;
   const empty = !session && !plays.length && !took;
@@ -109,12 +113,12 @@ export function planPage(act) {
         skills.map((s) => focusCard(s, p, act)),
       )
       : null,
-    items.length
+    first.length
       ? h(
         "section",
         { class: "panel sets-panel", id: "plan-sets" },
         h("h2", { text: "Sets and drills" }),
-        items.map((s) => setCard(s, undefined, minutes[s.id], mark, false)),
+        cards(first),
       )
       : null,
     plays.length
@@ -134,6 +138,14 @@ export function planPage(act) {
             )
           ),
         ),
+      )
+      : null,
+    last.length
+      ? h(
+        "section",
+        { class: "panel sets-panel", id: "plan-scrimmage" },
+        h("h2", { text: "Scrimmage" }),
+        cards(last),
       )
       : null,
     isPast(p) ? null : helpersAt(p.id, helpers),
@@ -181,10 +193,10 @@ const focusCard = (s, p, act) =>
 let marks = null;
 const STEP = 5;
 function timesPanel(p, act) {
-  const parts = [
-    ...(times?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean),
-    ...(times?.plays || []),
-  ];
+  const parts = inOrder(
+    (times?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean),
+    times?.plays || [],
+  );
   if (!parts.length) return null;
   if (marks?.practice !== p.id) marks = { practice: p.id, changed: {} };
   const changed = marks.changed;

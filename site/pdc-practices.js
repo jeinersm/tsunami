@@ -65,7 +65,8 @@ const POINTS = [
     title: "Blocking shots",
     steps: [
       "Match hands. If the shooter is right-handed, put up your left arm. Get height from your legs, and move toward them.",
-      "Cover about 1 foot inside one post, and leave the rest to your goalie. A block in the middle hides the ball from them.",
+      "Cover about 1 foot inside one post, and leave the rest to your goalie. A block in the middle hides the ball from them. " +
+      "If the shot misses on your side, or goes to the goalie, your block worked.",
       "If you're between a shooter and the goal, have a hand up. Look back quickly if you aren't sure where the goal is.",
     ],
     clips: [clip("How to block a shot", "rewind-shot-blocking-tips")],
@@ -100,8 +101,8 @@ const POINTS = [
     title: "Passing under pressure",
     steps: [
       "Leave the ball on the water, and put your hip and shoulder between it and your defender.",
-      "Kick away first to make room. Then pick the ball up and pass in one movement.",
-      "If you have no pass, swim at your defender to draw the foul. Then take the free throw quickly.",
+      "Go toward your defender, not away. A half turn into them makes room or draws the foul.",
+      "Pick the ball up and pass in one movement. If you draw the foul, take the free throw quickly.",
     ],
     clips: [
       clip("Drawing a foul against a press", "rewind-drawing-a-foul-on-a-press"),
@@ -139,7 +140,8 @@ const POINTS = [
     title: "Driving offense",
     steps: [
       "Drive when your defender looks at the ball or reaches for you, and the passer is ready to throw.",
-      "If the pass doesn't come, swim out to the wing so set has room. The next player slides into the spot you left.",
+      "If the pass doesn't come and you have inside water, stop and keep it. If you don't, swim out to the wing so set has " +
+      "room, and the next player fills your spot.",
       "One drive at a time. Everyone else moves the ball and watches for the defender who helps.",
     ],
     clips: [
@@ -151,11 +153,12 @@ const POINTS = [
     id: "talk-beat-press",
     title: "Beat the press",
     steps: [
-      "Defense: commit to it. Be in the passing lane with your hips to the ball and a hand up. When they drive, spin and " +
-      "match their strokes, without grabbing.",
+      "Defense: commit to it. Be in the passing lane with your hips to the ball and a hand up, so nobody can pass " +
+      "across. When they drive, spin and match their strokes, without grabbing.",
       "Offense: go toward your defender. Take two strokes and jump back, or turn halfway to draw the foul. Righties, pass " +
       "to your right and then drive. Lefties, do the opposite.",
-      'A drive should get you the ball, a kickout or inside water. Tell a teammate "hold" or "wait" if you aren\'t ready.',
+      'Drive right after the passer draws a foul. Expect the ball, a kickout or inside water. Say "hold" or "wait" if you ' +
+      "aren't ready.",
     ],
     clips: [
       clip("Drawing a foul against a press", "rewind-drawing-a-foul-on-a-press"),
@@ -173,6 +176,7 @@ export const PDC_DRILLS = [
     steps: [
       "Make teams A, B and C. A attacks B 6-on-5 for four rounds. A round ends with a shot, unless A gets the ball right back.",
       "After round 4, B swims across and attacks C. Then C attacks A. That swim into the 6-on-5 is round 1 of the next four.",
+      "You need 18 field players. With fewer, make two teams and trade jobs after four rounds.",
     ],
     levels: {
       Easier: "Start every round with everyone already in their spots.",
@@ -230,7 +234,8 @@ export const PDC_DRILLS = [
     title: "Drive for a wet shot",
     time: "Driving and shooting",
     steps: [
-      "One passer is at 2 and one driver at 3. Everyone else lines up behind 3 with the balls.",
+      "One passer is at 2 and one driver at 3. Everyone else lines up behind 3 with the balls. Use both goals with more than " +
+      "10 players.",
       "The driver passes to 2 and drives to the post. The pass back lands on the water in front of them, and they shoot.",
       "The driver gets their ball and becomes the passer. Take at least three shots each: one T, one pop and one screw shot.",
     ],
@@ -289,14 +294,14 @@ export const PDC_DRILLS = [
     title: "Penalty shots, tired",
     time: "Shooting",
     steps: [
-      "Swim to half and back, then go straight to 5 m. Say your corner to the person leading the drill, quietly.",
+      "Use both goals. Swim to half and back, then go straight to 5 m. Say your corner to the person leading the drill, quietly.",
       "On the whistle, shoot in one movement. Two players outside 6 m go for the rebound.",
-      "Keep score by team, five shots each. Switch goalies halfway.",
+      "Keep score by team, three shots each. Switch goalies halfway.",
     ],
     levels: {
       Easier: "Leave out the swim. Practice getting up on your legs with the ball in your hand.",
       Standard: "Swim first, then shoot within 10 seconds of getting there.",
-      Harder: "Your team needs four goals out of five, or you start over.",
+      Harder: "Sprint the swim, and shoot within 5 seconds of getting there.",
     },
   },
   {
@@ -351,7 +356,8 @@ export const PDC_DRILLS = [
     time: "Driving",
     steps: [
       "Put three attackers on one side at 1, 2 and 3, with the ball at 3. 2 drives to the post.",
-      "3 looks at the driver first. If the pass isn't there, 2 swims out to the wing, and 1 slides up to where 2 was.",
+      "3 looks at the driver first. If 2 isn't open and doesn't have inside water, 2 swims out to the wing and 1 " +
+      "slides up to where 2 was.",
       "Pass to 1, who shoots. Run it on both sides.",
     ],
     levels: {
@@ -447,7 +453,8 @@ export const PDC_RULES = [
     title: "Games by level",
     time: "Works on playing people near your own level",
     steps: [
-      "Split the group by level, then make even teams in each half. With enough players, run two games across the pool.",
+      "Split the group by level, then make even teams in each half. With enough players and four goals, run two games across " +
+      "the pool.",
       "With one game, each level plays 7 minutes and then switches.",
       "Let people choose their level, and let them switch.",
     ],
@@ -455,10 +462,10 @@ export const PDC_RULES = [
   {
     id: "scrim-half-court",
     title: "Half-court 3-on-3",
-    time: "For 6 to 9 players",
+    time: "For 6 to 14 players",
     steps: [
       "Play 3-on-3 at one goal. After a steal or a save, pass out past 6 m before you attack.",
-      "With 7 to 9 players, whoever scores stays in and the next three come in on defense.",
+      "With 7 to 11 players, whoever scores stays in and the next three come in on defense. With 12 or more, play at both goals.",
       "No goalie? Aim for the corners, and count only the goals that go in off a pass.",
     ],
   },
@@ -597,7 +604,7 @@ export const STARTERS = [
     true,
   ),
   plan(
-    "Small turnout, 6 to 9 players",
+    "Small turnout, under 15 players",
     ["int-pressure-pass", "int-drives"],
     [[SWIM, 10], ["drill-monkey", 20], ["drill-pass-and-go", 20], ["drill-counter", 20], ["scrim-half-court", 30]],
     "It's a small group tonight, so everyone gets a lot of time with the ball.",

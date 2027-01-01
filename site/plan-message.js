@@ -3,6 +3,14 @@
 import { copyText, label, modal, S } from "./app-state.js?v=__BUILD__";
 import { F, h, whenText } from "./view-helpers.js?v=__BUILD__";
 
+/** A play is walked through before the scrimmage, so everything else comes first. Scrimmages start with "scrim-".
+ * @template {{ id: string }} A @template {{ id: string }} B @param {A[]} items @param {B[]} plays @returns {(A | B)[]} */
+export const inOrder = (items, plays) => [
+  ...items.filter((x) => !x.id.startsWith("scrim-")),
+  ...plays,
+  ...items.filter((x) => x.id.startsWith("scrim-")),
+];
+
 /** @param {any} p the practice @param {{ note?: string, skills?: any[] } | undefined} session
  * @param {{ id: string, title: string, clips?: [string, string][] }[]} items @param {{ id: string, title: string }[]} plays
  * @param {Record<string, number>} minutes */
@@ -16,7 +24,7 @@ export function planMessage(p, session, items, plays, minutes) {
     whenText(p) +
     " at " + label(p) + ".",
     session?.note,
-    items.length || plays.length ? ["What we'll do:", ...[...items, ...plays].map(part)].join("\n") : "",
+    items.length || plays.length ? ["What we'll do:", ...inOrder(items, plays).map(part)].join("\n") : "",
     clips.length ? ["Watch before practice:", ...clips.map(([text, url]) => "• " + text + ": " + url)].join("\n") : "",
     "The whole plan is in the app: " + link,
   ].filter(Boolean).join("\n\n");

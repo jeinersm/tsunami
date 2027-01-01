@@ -235,7 +235,13 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     plays: reuse.plays,
     plans: { "p-ran": ["zone"] },
     sessions: {
-      "p-ran": { sets: ["rec-warm-up", "drill-monkey"], note: "", skills: [], check: false, minutes: { zone: 20 } },
+      "p-ran": {
+        sets: ["rec-warm-up", "drill-monkey", "scrim-set"],
+        note: "",
+        skills: [],
+        check: false,
+        minutes: { zone: 20 },
+      },
     },
     planTimes: {
       "p-ran": {
@@ -249,6 +255,15 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   t = await page(browser, base, ran, "#plan/p-ran");
   const timed = t.p.locator("#plan-times");
   await timed.waitFor();
+  const order = await t.p.locator("#plan-sets h3, #plan-plays b, #plan-scrimmage h3").allInnerTexts();
+  await t.p.getByRole("button", { name: "Write the WhatsApp message" }).click();
+  const sent = await t.p.getByRole("textbox", { name: "Message" }).inputValue();
+  await t.p.getByRole("button", { name: "Close" }).click();
+  ok(
+    order.length === 4 && /M Zone/.test(order[2]) && /No shot until set/.test(order[3]) &&
+      sent.indexOf("M Zone") > 0 && sent.indexOf("M Zone") < sent.indexOf("No shot until set"),
+    "plan: a play comes before the scrimmage, on the page and in the message " + order.join(" / "),
+  );
   const save = timed.getByRole("button", { name: "Save times" });
   ok(!await save.isVisible(), "plan times: nothing to save until something is tapped");
   const more = (name) => timed.getByRole("button", { name: "5 minutes more: " + name });
