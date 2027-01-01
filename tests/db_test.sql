@@ -16,7 +16,7 @@
 \ir db/permissions_and_capacity_fixes.sql
 \ir db/player_history_and_owed_bookings.sql
 \ir db/staff_levels_and_check_in.sql
-\ir db/membership_locks_and_public_schedule.sql
+\ir db/membership_locks.sql
 \ir db/teamup_merges_and_attendance.sql
 \ir db/medical_notes_and_late_booking.sql
 \ir db/account_credit_and_membership_pauses.sql
@@ -273,5 +273,8 @@ rollback;
 
 -- ---- Practice signups in TeamUp (20270107260000) ----
 \ir db/teamup_signups.sql
+
+-- ---- Behind sign-in (20270107290000) ----
+\ir db/behind_sign_in.sql
 
 \echo ALL DB TESTS PASSED

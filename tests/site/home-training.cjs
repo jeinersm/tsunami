@@ -1,5 +1,6 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
 // scenarios/training.cjs.
+const { keepSignIn } = require("./harness.cjs");
 const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
 const { spins } = require("./exercise-turns.cjs");
@@ -954,6 +955,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // With no signal, from the page the app shows then.
   const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await keepSignIn(off);
   await off.goto(base + "/offline.html#at-home");
   await off.locator("#at-home").waitFor();
   ok(

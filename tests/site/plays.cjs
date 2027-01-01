@@ -1,3 +1,4 @@
+const { keepSignIn } = require("./harness.cjs");
 const starterPlays = require("../../docs/plays/tsunami-plays-batches-1-2.json");
 
 // Plays: the plan on a practice, the Plays page, following a spot, and the coaches' tools. The plays here are made up:
@@ -419,6 +420,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
 
   // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
   const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await keepSignIn(off);
   await off.goto(base + "/offline.html#sets");
   await off.locator("#swim-sets").waitFor();
   ok(

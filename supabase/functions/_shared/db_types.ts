@@ -491,7 +491,6 @@ export interface DbFunctions {
   prune_app_errors: Record<string, never>;
   prune_booking_checkout_requests: Record<string, never>;
   prune_teamup_imports: Record<string, never>;
-  public_schedule: { p_days?: number | null };
   push_batch: { p_limit?: number | null };
   push_done: { p_id: number | null; p_ok: boolean | null; p_error: string | null; p_gone_endpoints: string[] | null };
   queue_club_news: Record<string, never>;
@@ -1182,7 +1181,6 @@ export interface DbFunctionReturns {
   prune_app_errors: number | null;
   prune_booking_checkout_requests: null;
   prune_teamup_imports: number | null;
-  public_schedule: { id: string | null; kind: string | null; name: string | null; title: string | null; address: string | null; starts_at: string | null; ends_at: string | null; opens_at: string | null; fee_cents: number | null; field_cap: number | null; goalie_cap: number | null; field_taken: number | null; goalie_taken: number | null; waiting: number | null; cancelled: boolean | null; types: string[] | null; cohort: string | null; cohort_limit: string | null }[];
   push_batch: Json;
   push_done: null;
   queue_club_news: number | null;

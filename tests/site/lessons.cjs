@@ -1,5 +1,6 @@
 // Game lessons (game-lessons.js), keeping score at the desk (score-desk.js), and how to do each skill in the checklist
 // (skill-guide.js). Called by scenarios/training.cjs.
+const { keepSignIn } = require("./harness.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const migrations = path.join(__dirname, "../../supabase/migrations");
@@ -189,6 +190,7 @@ async function testLessons({ browser, base, page, done, ok, coachOnly, fixtures,
   );
   await done(t);
   const off = await browser.newPage();
+  await keepSignIn(off);
   await off.goto(base + "/offline.html#lessons/score-desk");
   await off.locator("#score-sheet").getByRole("button", { name: "Next" }).click();
   await off.getByRole("button", { name: "← Back to schedule" }).click();

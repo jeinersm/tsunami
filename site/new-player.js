@@ -1,7 +1,7 @@
 // @ts-check
 // New player guide (#new-player): what to pack, how the first night goes, what to do in the scrimmage, the pool to tap,
 // a referee who shows the signals, word cards, and what people wonder. Works signed out and never asks the database.
-import { featureOn } from "./app-state.js?v=__BUILD__";
+import { featureOn, S } from "./app-state.js?v=__BUILD__";
 import { big, choose, confetti, guide, p, quiz, readDone, saveDone, styled } from "./guide-parts.js?v=__BUILD__";
 import { fromBooks } from "./guide-sources.js?v=__BUILD__";
 import { referee, welcome } from "./guide-people.js?v=__BUILD__";
@@ -15,6 +15,10 @@ export { styled };
 
 const panel = (...kids) => h("section", { class: "panel" }, ...kids);
 const out = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer", text });
+// The guide opens without signing in, but most of what it links to doesn't, so those links say so.
+const practices = (/** @type {string} */ cls) =>
+  h("a", { class: cls, href: "#practices", text: S.session ? "See practices" : "Sign in to see practices" });
+const signInFirst = () => S.session ? "" : " (sign in first)";
 const RED = "#c9362c", GOLD = "#f6c945";
 
 /* ---------- what to bring ---------- */
@@ -79,7 +83,7 @@ function packing() {
     panel(
       big("What it costs"),
       p("It's $15 to drop in at a regular indoor practice, at MLK Jr. Pool or CCSF. Sign up and pay from the Practices page."),
-      h("a", { class: "link", href: "#practices", text: "See practices" }),
+      practices("link"),
     ),
     panel(
       big("If you've never played before"),
@@ -133,7 +137,7 @@ const night = () => [
     NIGHT.map(([when, what, words]) => h("li", {}, h("small", { text: when }), h("h3", { text: what }), p(words))),
   ),
   p("These times are for a Tuesday or Thursday at MLK Jr. Pool. Every practice in the app lists its own.", "muted"),
-  featureOn("board_page")
+  S.session && featureOn("board_page")
     ? h(
       "p",
       {},
@@ -143,7 +147,7 @@ const night = () => [
     )
     : null,
   p("After your first practice, Plays & quizzes opens in Training."),
-  h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
+  practices("btn primary"),
 ];
 
 /* ---------- lost in the scrimmage ---------- */
@@ -525,7 +529,7 @@ function whistles() {
       "p",
       { class: "muted" },
       "Want more? The ",
-      h("a", { href: "#rules", text: "rules and referee guide" }),
+      h("a", { href: "#rules", text: "rules and referee guide" + signInFirst() }),
       " has every signal, and plays where you make the call. You can also watch the ",
       out("https://www.youtube.com/watch?v=uVnRwsBAwTo", "CWPA referee education video"),
       ".",
@@ -650,7 +654,12 @@ const wonder = () => [
         "details",
         { class: "fold", open: !i },
         h("summary", { text: ask }),
-        h("div", { class: "fold-body" }, p(answer), to ? h("a", { class: "link", href: to[0], text: to[1] }) : null),
+        h(
+          "div",
+          { class: "fold-body" },
+          p(answer),
+          to ? h("a", { class: "link", href: to[0], text: to[1] + (to[0] === "#account" ? signInFirst() : "") }) : null,
+        ),
       )
     ),
   ),
@@ -663,7 +672,7 @@ const wonder = () => [
       " says who to tell.",
     )
     : null,
-  h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
+  practices("btn primary"),
 ];
 
 /* ---------- the guide ---------- */
@@ -761,5 +770,10 @@ export const view = ({ open, mark }) =>
     chapters: CHAPTERS,
     open,
     mark,
-    more: [{ title: "Game lessons", line: "Next: watch a play move and make the call", href: "#lessons" }],
+    back: S.session ? undefined : h("a", { href: "#practices", class: "link", text: "← Sign in" }),
+    more: [{
+      title: "Game lessons" + signInFirst(),
+      line: "Next: watch a play move and make the call",
+      href: "#lessons",
+    }],
   });

@@ -429,6 +429,7 @@ export const programSources = () =>
     [...PROGRAM, ...SHOULDERS, ...HIPS, ...STRETCH, ...HEALTH, ...TRANS],
     OURS + "The order of the 12 weeks, the number of reps and which exercises go together are our own choices.",
   );
+export const transSources = () => list(TRANS, OURS.trim());
 export const sessionSources = () =>
   list(
     [...PROGRAM, ...SHOULDERS, ...HIPS, "stretching"],

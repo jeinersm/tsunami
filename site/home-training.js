@@ -1,6 +1,6 @@
 // @ts-check
-// Train at home (#at-home): a 12-week program with a guided workout, a log and every exercise drawn. Anyone can open
-// it, signed in or not. sw.js keeps it for days with no signal. app.js reads the month's focus and what coaches have
+// Train at home (#at-home): a 12-week program with a guided workout, a log and every exercise drawn. Only
+// #at-home/trans opens without signing in. sw.js keeps it for days with no signal. app.js reads the month's focus and what coaches have
 // read, and it works without them.
 import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
@@ -31,7 +31,7 @@ import {
 export { putAway } from "./home-log.js?v=__BUILD__";
 import { music } from "./home-music.js?v=__BUILD__";
 import { poster } from "./home-posters.js?v=__BUILD__";
-import { from, programSources, sessionSources, whyHere } from "./home-sources.js?v=__BUILD__";
+import { from, programSources, sessionSources, transSources, whyHere } from "./home-sources.js?v=__BUILD__";
 import { share, styled } from "./home-today.js?v=__BUILD__";
 export { styled };
 import { studio } from "./home-studio.js?v=__BUILD__";
@@ -81,6 +81,79 @@ const fold = (title, small, body, props = {}) =>
     h("summary", {}, h("span", {}, title, h("small", { text: small }))),
     h("div", { class: "fold-body" }, body),
   );
+
+const transAdvice = () => [
+  h(
+    "ul",
+    { class: "set-steps" },
+    [
+      [
+        "Binding",
+        "It's safest to take your binder off for these workouts, the stretches too. A sports bra or a looser top lets you " +
+        "take a full breath. If you'd rather not train without one, that's your call. Wear one made for sports or one size up, " +
+        "pick Easier, rest for longer and take it off when you finish. Never use duct tape or elastic bandages. Take it off " +
+        "right away if your ribs or chest hurt or you're short of breath.",
+        "bindingSport",
+        "binding",
+        "bindingReview",
+      ],
+      [
+        "In the pool",
+        "Only swim in a binder made for swimming. Other binders get tighter when they're wet. You need to be able to take " +
+        "a deep breath in it, so take it off if you can't. A snug swim shirt or swim shorts are good too, because loose " +
+        "fabric gets grabbed. Your regular binder can stay in your bag.",
+        "bindingSport",
+      ],
+      [
+        "Tucking",
+        "Wide squats and hip exercises may feel better without tape. Take breaks, and stop if anything hurts or goes " +
+        "numb. Sudden, strong pain can mean a testicle has twisted. That's an emergency, so go to the emergency room " +
+        "right away.",
+        "tucking",
+        "torsion",
+      ],
+      [
+        "Testosterone",
+        "You may get stronger quickly, most of all in the first year. Add weight a little at a time even when it feels " +
+        "easy, because your tendons may need longer to catch up. That part isn't proven, and going slowly costs you nothing.",
+        "hormones",
+        "tendons",
+      ],
+      [
+        "Estrogen or blockers",
+        "Your strength may stay the same or drop, most of all in the first year. That " +
+        "doesn't mean you're training wrong. Use the version that fits you now.",
+        "hormones",
+      ],
+      [
+        "After top surgery",
+        "Wait for your surgeon's OK, and go for walks until then. One hospital says that for the first 4 weeks you " +
+        "shouldn't raise your arms above your shoulders, do cardio, or lift, push or pull more than 8 pounds. It also says to " +
+        "stay out of the pool until your incisions have fully healed, which may take 4 to 6 weeks. Your surgeon may say " +
+        "something else, so go with that. Then start at week 1 with Easier, and leave the stretches that open your chest " +
+        "for last, such as the doorway stretch or lying over a rolled towel.",
+        "topSurgery",
+      ],
+      [
+        "After other surgery",
+        "Ask your surgeon when you can squat, sit on a hard chair and swim, because the " +
+        "program has all three.",
+      ],
+    ].map(([what, text, ...ids]) => h("li", {}, h("b", { text: what + ": " }), text, ids.length ? from(...ids) : null)),
+  ),
+  h("p", { text: "Wear whatever you feel good in. The program is the same for everyone, and so is the team." }),
+  h("p", {
+    class: "muted",
+    text: "This is general advice, so go with what your own doctor or surgeon says.",
+  }),
+];
+/** That section on a page of its own, for someone who hasn't signed in: the rest of Train at home is behind sign-in. */
+export const transPage = () => [
+  h("a", { href: "#new-player", class: "link", text: "← New player guide" }),
+  h("h2", { class: "page-title", text: "For trans and nonbinary players" }),
+  h("p", { class: "sub", text: "Binding, tucking, hormones and surgery, for swimming and for our workouts at home." }),
+  h("section", { class: "panel", id: "trans-page" }, transAdvice(), transSources()),
+];
 
 /** @param {{ offline?: boolean, who?: string, open?: string, mark?: import("./coach-reads.js").Mark,
  *   month?: { month: string, focus: string, skills: string[] } | null }} [options] who is the person signed in. open is
@@ -770,78 +843,9 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
     );
 
   const trans = () =>
-    fold(
-      "For trans and nonbinary players",
-      "Binding, tucking, hormones and surgery",
-      [
-        h(
-          "ul",
-          { class: "set-steps" },
-          [
-            [
-              "Binding",
-              "It's safest to take your binder off for these workouts, the stretches too. A sports bra or a looser top lets you " +
-              "take a full breath. If you'd rather not train without one, that's your call. Wear one made for sports or one size up, " +
-              "pick Easier, rest for longer and take it off when you finish. Never use duct tape or elastic bandages. Take it off " +
-              "right away if your ribs or chest hurt or you're short of breath.",
-              "bindingSport",
-              "binding",
-              "bindingReview",
-            ],
-            [
-              "In the pool",
-              "Only swim in a binder made for swimming. Other binders get tighter when they're wet. You need to be able to take " +
-              "a deep breath in it, so take it off if you can't. A snug swim shirt or swim shorts are good too, because loose " +
-              "fabric gets grabbed. Your regular binder can stay in your bag.",
-              "bindingSport",
-            ],
-            [
-              "Tucking",
-              "Wide squats and hip exercises may feel better without tape. Take breaks, and stop if anything hurts or goes " +
-              "numb. Sudden, strong pain can mean a testicle has twisted. That's an emergency, so go to the emergency room " +
-              "right away.",
-              "tucking",
-              "torsion",
-            ],
-            [
-              "Testosterone",
-              "You may get stronger quickly, most of all in the first year. Add weight a little at a time even when it feels " +
-              "easy, because your tendons may need longer to catch up. That part isn't proven, and going slowly costs you nothing.",
-              "hormones",
-              "tendons",
-            ],
-            [
-              "Estrogen or blockers",
-              "Your strength may stay the same or drop, most of all in the first year. That " +
-              "doesn't mean you're training wrong. Use the version that fits you now.",
-              "hormones",
-            ],
-            [
-              "After top surgery",
-              "Wait for your surgeon's OK, and go for walks until then. One hospital says that for the first 4 weeks you " +
-              "shouldn't raise your arms above your shoulders, do cardio, or lift, push or pull more than 8 pounds. It also says to " +
-              "stay out of the pool until your incisions have fully healed, which may take 4 to 6 weeks. Your surgeon may say " +
-              "something else, so go with that. Then start at week 1 with Easier, and leave the stretches that open your chest " +
-              "for last, such as the doorway stretch or lying over a rolled towel.",
-              "topSurgery",
-            ],
-            [
-              "After other surgery",
-              "Ask your surgeon when you can squat, sit on a hard chair and swim, because the " +
-              "program has all three.",
-            ],
-          ].map(([what, text, ...ids]) =>
-            h("li", {}, h("b", { text: what + ": " }), text, ids.length ? from(...ids) : null)
-          ),
-        ),
-        h("p", { text: "Wear whatever you feel good in. The program is the same for everyone, and so is the team." }),
-        h("p", {
-          class: "muted",
-          text: "This is general advice, so go with what your own doctor or surgeon says.",
-        }),
-      ],
-      { id: "home-trans" },
-    );
+    fold("For trans and nonbinary players", "Binding, tucking, hormones and surgery", transAdvice(), {
+      id: "home-trans",
+    });
 
   /** Two exercises for what the team works on this month. */
   function focusCard() {

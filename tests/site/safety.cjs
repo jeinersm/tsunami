@@ -62,7 +62,8 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   await t.p.getByRole("heading", { name: "Safety and conduct" }).waitFor();
   ok(
     await t.p.getByRole("link", { name: "Report to the Center for SafeSport" }).isVisible() &&
-      await t.p.getByText("Sign in to see the club's report form").isVisible(),
+      await t.p.getByText("Sign in to see the club's report form").isVisible() &&
+      await t.p.getByRole("link", { name: "← Sign in" }).isVisible() && !t.calls.some((c) => c.type !== "auth"),
     "safety: a visitor sees where to report outside the club",
   );
   await done(t);

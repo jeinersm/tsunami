@@ -189,7 +189,6 @@ public.my_video_clips() | authenticated | coach,own
 public.play_details(uuid) | authenticated | own
 public.practice_card_summaries(uuid[]) | authenticated | own
 # The public practice list for the signed-out home page: times, places, fees and spot counts, no names.
-public.public_schedule(integer) | anon | public
 # Errors and "Report a problem" notes from the app, the sign-in page included. Only adds, up to a daily limit, and
 # returns whether it was kept.
 # Accepts both callers. auth.uid() chooses the reporting quota and alert tally.
@@ -327,7 +326,7 @@ public.my_host_questions() | authenticated | own
 public.answer_host_question(uuid,text) | authenticated | own
 public.staff_thank_visitors(uuid,text,uuid) | authenticated | coach,own
 # What a coach has read, by the item's id. The items are public, and it doesn't say who read them.
-public.coach_read_marks() | anon | coach
+public.coach_read_marks() | authenticated | coach
 public.coach_set_read(text,text,text) | authenticated | coach,own
 public.month_focus() | authenticated | own
 public.board() | authenticated | admin,own
@@ -369,8 +368,8 @@ public.save_challenge(date,integer,boolean) | authenticated | own
 public.show_challenge(boolean) | authenticated | own
 public.stop_asking(uuid) | authenticated | own
 public.tell_watched(uuid,text) | authenticated | own
-# Practice signups in TeamUp (20270107260000). Signed-out visitors need the address too.
-public.teamup_signup_url() | anon | own
+# Practice signups in TeamUp (20270107260000).
+public.teamup_signup_url() | authenticated | own
 public.coach_teamup_signups() | authenticated | admin
 public.coach_set_teamup_exception(uuid,boolean) | authenticated | admin,own
 public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own
