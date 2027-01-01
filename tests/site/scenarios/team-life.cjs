@@ -16,89 +16,15 @@ const { testPlayerProblems } = require("../player-problems.cjs");
 const { testAppErrors } = require("../app-errors.cjs");
 
 async function testTeamLife({ browser, base }) {
-  await testClubEvents({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testSuperlatives({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testAwardJar({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testBoard({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    ME,
-  });
-  await testPictures({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    ME,
-  });
+  await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAwardJar({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testBoard({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
+  await testPictures({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
   await testAfterPractice({ browser, base, page, done, ok, fixtures });
-  await testLifecycle({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testFreePractice({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testPlayerProblems({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testAppErrors({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
+  await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testPlayerProblems({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }
 module.exports = { testTeamLife };

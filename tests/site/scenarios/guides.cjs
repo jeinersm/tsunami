@@ -15,16 +15,7 @@ async function testGuidesPages({ browser, base }) {
   await testRules({ browser, base, page, done, ok });
   await testFieldGuides({ browser, base, page, done, ok, fixtures });
   await testPlayerHelp({ browser, base, page, done, ok, fixtures, practice });
-  await testLessons({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    coachOnly,
-    fixtures,
-    practice,
-  });
+  await testLessons({ browser, base, page, done, ok, coachOnly, fixtures, practice });
   await testNewPlayerGuide({ browser, base, page, done, ok, coachOnly });
 }
 module.exports = { testGuidesPages };
