@@ -63,6 +63,8 @@ function draw(slot, pool) {
       ),
     );
   }
+  // On a phone the picture is a strip, so the buttons below fit on the screen (home-training.css).
+  slot.querySelector(":scope svg")?.setAttribute("preserveAspectRatio", "xMidYMid slice");
   return slot;
 }
 export const todayCard = () => draw(h("div", { id: "training-today" }), poolDays(S.practices, S.myHistory));

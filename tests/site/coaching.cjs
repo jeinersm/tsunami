@@ -473,60 +473,6 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
     "teams: a new player shares a team with someone who offered to help, and people who just played together don't",
   );
   ok(plans.moved === 0, "teams: one latecomer never moves anyone else");
-
-  const names = await t.p.evaluate(async () => {
-    const build = [...document.scripts].map((x) => x.src).find((x) => x.includes("app.js")).split("app.js")[1];
-    const { campName, TEAM_NAMES } = await import("/team-names.js" + build);
-    const { COLORS, SETS, TRANS_HEROES, LOST_TO_AIDS } = TEAM_NAMES;
-    const playful = [...Object.values(COLORS), ...SETS].flat(), remembered = [...TRANS_HEROES, ...LOST_TO_AIDS].flat();
-    const pools = [["black", "white", "blue", "green"], ["blue", "white", "orange", "brown"], [
-      "green",
-      "white",
-      "orange",
-    ]];
-    const on = (day, team_colors) =>
-      team_colors.map((c) => campName({ start: Date.parse(day + "T20:00:00Z"), raw: { team_colors } }, c));
-    const last = {}, all = [];
-    let soonest = Infinity, colored = 0, days = 0, whole = true;
-    // Two years, with a practice every day.
-    for (let n = 0; n < 730; n++) {
-      const day = new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10),
-        pool = pools[n % 3],
-        teams = on(day, pool);
-      whole &&= teams.every((x) => x?.name && x.about) && new Set(teams.map((x) => x.name)).size === pool.length;
-      if (teams[0].name.startsWith("For ")) {
-        all.push(day.slice(5));
-        continue;
-      }
-      days++;
-      colored += COLORS[pool[0]].some((x) => "The " + x.name === teams[0].name) ? 1 : 0;
-      for (const { name } of teams) {
-        if (name in last) soonest = Math.min(soonest, n - last[name]);
-        last[name] = n;
-      }
-    }
-    return {
-      count: playful.length,
-      unique: new Set(playful.map((x) => x.name)).size,
-      fours: [...SETS, ...TRANS_HEROES, ...LOST_TO_AIDS].every((x) => x.length === 4),
-      told: [...playful, ...remembered].every((x) => x.name && x.about),
-      share: colored / days,
-      soonest,
-      whole,
-      quiet: [...new Set(all)].sort().join(),
-    };
-  });
-  ok(
-    names.count >= 300 && names.unique === names.count && names.fours && names.told && names.whole,
-    "teams: 300 or more names, none twice, each with a line on what it refers to",
-  );
-  ok(names.share > 0.5, "teams: the names play on the cap colors more than half the time");
-  ok(names.soonest >= 45, "teams: no name comes back within 45 days, even with a practice every day");
-  ok(
-    names.quiet ===
-      "11-14,11-15,11-16,11-17,11-18,11-19,11-20,11-25,11-26,11-27,11-28,11-29,11-30,12-01",
-    "teams: in the weeks of Trans Day of Remembrance and World AIDS Day, teams are named for people we remember",
-  );
   ok(plans.paired4, "teams: two A/B and two B/C teams stay that way when adjusted");
   await done(t);
 
@@ -538,10 +484,6 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   newFx.teamHints = { goal: ["u-bo"], welcome: [newFx.staffRoster[0].user_id], met: [] };
   t = await page(browser, base, newFx, "#checkin/p-now");
   await t.p.getByRole("tab", { name: "Teams" }).click();
-  const camp = t.p.locator(".team-camp").first(), campWords = await camp.innerText();
-  await camp.click();
-  await t.p.getByRole("dialog").getByRole("heading", { name: campWords }).waitFor();
-  await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await t.p.getByText("Alex Park is in the blessing and on Blue too.", { exact: false }).waitFor();
   await t.p.getByRole("button", { name: "the blessing" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();

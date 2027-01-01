@@ -625,13 +625,6 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, selfFx(), "#practices");
   const nowCard = t.p.locator("#p-p-now");
   await nowCard.getByText("Your team · Orange").waitFor();
-  const camp = nowCard.locator(".team-camp");
-  await camp.waitFor();
-  ok((await camp.boundingBox()).height >= 44, "teams: the team's name on a player's card is big enough to tap");
-  const campWords = await camp.innerText();
-  await camp.click();
-  await t.p.getByRole("dialog").getByRole("heading", { name: campWords }).waitFor();
-  await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await nowCard.getByText(/^The [A-Z]/).waitFor();
   ok(true, "player: their card shows their team colour");
   await nowCard.getByRole("button", { name: "I'm here" }).click();

@@ -62,8 +62,12 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 
 - The bar is on every page once someone is signed in: Practices, Training, Tournaments, Team, and Club for staff. It marks
   the section the page is in.
-- Each section's own page starts with its drawing and its name, and has no back link. Practices has a low one
-  (`.low`), so the first practice is near the top.
+- Each section's own page starts with its drawing and its name, and has no back link. Practices and
+  Training have a low one (`.low`), so what people come for is near the top.
+- Training is what to do today and five buttons, and it fits on one phone screen. A new page goes behind a button
+  (`PARTS` in `site/training.js`, or Level up), not on Training itself. Its back link goes to the page that lists it
+  (`LISTED` in `site/guide-parts.js`). Someone new has Learn the game first, and a position someone picked opens its
+  guide from the button.
 - Every other page has one link back, first on the page, to the page above it. That page is in the section the bar marks.
   Its title has no drawing.
 - A page is called the same thing in its title, in the row that opens it and in the menu.
