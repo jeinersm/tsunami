@@ -123,10 +123,10 @@ class OutsideTests(unittest.TestCase):
         for status in (0, 401, 404, 503):
             self.assertFalse(alerts.functions_work(ROOT, probe(status)), status)
 
-    def test_players_can_read_the_schedule(self):
-        self.assertTrue(alerts.schedule_works(ROOT, lambda url, key: 200))
+    def test_the_app_can_read_from_the_database(self):
+        self.assertTrue(alerts.database_answers(ROOT, lambda url, key: 200))
         for status in (0, 402, 503):
-            self.assertFalse(alerts.schedule_works(ROOT, lambda url, key: status), status)
+            self.assertFalse(alerts.database_answers(ROOT, lambda url, key: status), status)
 
     def test_one_bad_moment_is_not_a_problem(self):
         answers = iter([False, True])

@@ -61,6 +61,7 @@ const render = (...a) => getAppCtx().render(...a);
 
 let clubAlerts = [], alertRefreshAt = 0, alertRequest = 0;
 export async function syncClubAlerts(force = false) {
+  if (!S.session) return void (clubAlerts = []); // for people who have signed in
   if (!sb || (!force && Date.now() < alertRefreshAt)) return;
   alertRefreshAt = Date.now() + 15_000;
   const request = ++alertRequest;

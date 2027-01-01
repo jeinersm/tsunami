@@ -10,7 +10,6 @@ const REACHES = [
   "my_membership",
   "my_data",
   "my_account_closing",
-  "coach_read_marks",
   "ask_for_help",
   "report_app_error",
 ];

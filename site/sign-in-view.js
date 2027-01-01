@@ -1,5 +1,5 @@
 // @ts-check
-// What the app is for, for visitors and new players, and the signed-out screens: sign-in and sign-up, the emailed code, the public schedule, two-step codes and a new password.
+// What the app is for, for visitors and new players, and the signed-out screens: sign-in and sign-up, the emailed code, two-step codes and a new password.
 import {
   APP_NAME,
   busy,
@@ -8,14 +8,14 @@ import {
   getHelpButton,
   isStaffRole,
   modal,
-  normPractice,
   passwordProblem,
   S,
   sectionName,
+  takeWanted,
+  wantsPage,
 } from "./app-state.js?v=__BUILD__";
 import { installButton } from "./practices-view.js?v=__BUILD__";
 import { clearProblems, fieldError, showProblem } from "./problems.js?v=__BUILD__";
-import { noAnswer, saveSchedule } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
 import { getAppCtx, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -272,6 +272,7 @@ export function authView() {
       "section",
       { class: "panel auth", id: "auth" },
       h("h2", { text: creating ? "Set up your account" : "Sign in" }),
+      wantsPage() ? h("p", { class: "sub", text: "Sign in to open this page." }) : null,
       creating
         ? h("p", {
           class: "sub",
@@ -321,29 +322,10 @@ export function authView() {
           })
           : null,
       ),
-      // Nobody found it below the schedule.
       h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
     ),
   ];
-}
-// What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
-export async function loadPublic(current) {
-  try {
-    const [{ data, error }, teamup] = await Promise.all([
-      sb.rpc("public_schedule", { p_days: 28 }),
-      sb.rpc("teamup_signup_url").then((r) => r.data, () => null),
-    ]);
-    const there = teamup && await import("./teamup-signups.js?v=__BUILD__").catch(() => null);
-    if (!current()) return;
-    S.teamup = there ? there.teamup(teamup, teamup) : null;
-    S.pubOffline = noAnswer(error?.message);
-    if (!error && Array.isArray(data)) {
-      S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
-      S.pubAt = S.now;
-      saveSchedule(S.pub);
-    }
-  } catch (_) { /* keep what we had; the sign-in box works either way */ }
 }
 export function recoveryCodeView() {
   const email = h("input", { type: "email", autocomplete: "email", required: true });
@@ -355,7 +337,7 @@ export function recoveryCodeView() {
     act(async () => {
       if (!/^\d{6,10}$/.test(token)) throw fieldError("Enter the code from your newest reset email.", "Reset code");
       await q(sb.auth.verifyOtp({ email: address, token, type: "recovery" }));
-      location.hash = "";
+      location.hash = takeWanted();
     });
   };
   return h(

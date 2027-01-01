@@ -70,8 +70,8 @@ language sql immutable set search_path = '' as $$
   select p_path in (
     -- their own account, and leaving
     'rpc/my_door', 'rpc/my_profile', 'rpc/my_membership', 'rpc/my_data', 'rpc/my_account_closing',
-    -- which features are on, and the pages they can open
-    'settings', 'rpc/coach_read_marks',
+    -- which features are on
+    'settings',
     -- getting help, and telling us when the app breaks
     'rpc/ask_for_help', 'rpc/report_app_error', 'rpc/bookings_paused_message')
 $$;

@@ -2,11 +2,10 @@
 -- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
 -- tests/functions/architecture_test.ts.
 select pg_temp.chk(
-  'rule: signed-out visitors can run seven functions: schedule, letter, read marks, error, help, TeamUp, door',
+  'rule: signed-out visitors can run four functions: app errors, help, a visitor''s letter and the door''s check',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
-  = array['ask_for_help', 'check_door', 'coach_read_marks', 'public_schedule', 'report_app_error',
-    'teamup_signup_url', 'visitor_letter']);
+  = array['ask_for_help', 'check_door', 'report_app_error', 'visitor_letter']);
 select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef

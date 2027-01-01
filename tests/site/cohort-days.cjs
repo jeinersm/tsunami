@@ -45,25 +45,6 @@ async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFi
   );
   await done(t);
 
-  const { cancel_by: _by, note: _note, created_at: _at, ...pub } = otters();
-  const row = {
-    kind: "practice",
-    name: null,
-    fee_cents: 1500,
-    field_taken: 3,
-    goalie_taken: 1,
-    waiting: 0,
-    opens_at: opens,
-    cohort_limit: "first",
-  };
-  t = await page(browser, base, fixtures({ session: null, publicSchedule: [{ ...pub, ...row }] }));
-  await t.p.locator("#schedule .card").waitFor();
-  ok(
-    /Otters first/.test(await t.p.locator("#schedule .card").innerText()),
-    "cohort days: a visitor sees whose day it is",
-  );
-  await done(t);
-
   t = await page(
     browser,
     base,

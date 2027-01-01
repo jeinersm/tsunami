@@ -1,0 +1,146 @@
+// What opens without signing in (OPEN_TO in app-state.js), and where signing in goes. Called by smoke.cjs.
+const { done, keepSignIn, ok, page } = require("../harness.cjs");
+const { fixtures } = require("../fixtures.cjs");
+
+const CLOSED = [
+  "practices",
+  "practice-p-open",
+  "training",
+  "training/learn",
+  "plays",
+  "skills",
+  "sets",
+  "at-home",
+  "at-home/bunny",
+  "goalie",
+  "body-care",
+  "lessons",
+  "lessons/score-desk",
+  "rules",
+  "level-up",
+  "two-seconds",
+  "watch",
+  "plan/p-open",
+  "past-plans",
+  "season-plan",
+  "news",
+  "past-news",
+  "tournaments",
+  "events",
+  "team",
+  "board",
+  "superlatives",
+  "award-jar",
+  "feedback",
+  "hello",
+  "intro",
+  "search",
+  "account",
+  "coach",
+  "checkin/p-open",
+  "styleguide",
+  "new-player-words",
+];
+
+async function testBehindSignIn({ browser, base }) {
+  const visitor = () => fixtures({ session: null });
+  const go = (t, hash) => t.p.evaluate((h) => location.hash = h, hash);
+  const wanted = (t) => t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.wanted") || "{}").hash);
+
+  let t = await page(browser, base, visitor(), "#practices");
+  await t.p.locator("#auth").waitFor();
+  const open = [];
+  for (const hash of CLOSED) {
+    await go(t, hash);
+    await t.p.waitForTimeout(60); // a page that got past this would draw once its file arrives
+    if (await t.p.locator("#app > *").count() !== await t.p.locator("#app > :is(.banner, .panel)").count()) {
+      open.push(hash);
+    } else if (!await t.p.locator("#auth").isVisible()) open.push(hash);
+  }
+  ok(!open.length, "behind sign-in: every page asks a visitor to sign in " + open.join(" "));
+  ok(!t.calls.some((c) => !["auth", "client"].includes(c.type)), "behind sign-in: and asks the database for nothing");
+  await go(t, "rules/scrimmage");
+  await t.p.getByText("Sign in to open this page. New here?").waitFor();
+  await t.p.getByLabel("Email").fill("me@example.test");
+  await t.p.getByLabel("Password").fill("secret123");
+  await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await t.p.getByRole("heading", { name: "Before you referee a scrimmage" }).waitFor();
+  ok(await wanted(t) === undefined, "behind sign-in: signing in opens the page the link was for");
+  await done(t);
+
+  // A new account: the link in the confirmation email opens the app at its front door, already signed in.
+  const front = async (hash, at) => {
+    t = await page(browser, base, fixtures(), "", "", (p) =>
+      p.addInitScript(([hash, at]) => {
+        if (!sessionStorage.seeded) {
+          localStorage.setItem("tsunami.wanted", JSON.stringify({ hash, at: Date.now() - at }));
+        }
+        sessionStorage.seeded = 1;
+      }, [hash, at]));
+  };
+  t = await page(browser, base, visitor(), "#goalie/first");
+  await t.p.locator("#auth").waitFor();
+  const kept = await wanted(t);
+  await go(t, "new-player");
+  await t.p.locator("#guide").waitFor();
+  const still = await wanted(t);
+  await go(t, "practices");
+  await t.p.locator("#auth").waitFor();
+  ok(
+    kept === "#goalie/first" && still === kept && await wanted(t) === undefined,
+    "behind sign-in: the page asked for is kept until someone goes to the sign-in page itself",
+  );
+  await done(t);
+  await front("#goalie/first", 60_000);
+  await t.p.locator('#guide[data-open="goalie/first"]').waitFor();
+  ok(await wanted(t) === undefined, "behind sign-in: coming back from the confirmation email opens the page asked for");
+  await done(t);
+  await front("#goalie/first", 25 * 36e5);
+  await t.p.locator("#p-p-open").waitFor();
+  ok(await wanted(t) === undefined, "behind sign-in: but not a day later");
+  await done(t);
+
+  // What stays open.
+  t = await page(browser, base, visitor(), "#at-home/trans");
+  await t.p.getByRole("heading", { name: "For trans and nonbinary players" }).waitFor();
+  ok(
+    await t.p.getByText("Only swim in a binder made for swimming").isVisible() &&
+      !(await t.p.getByText("12 weeks").count()) && !(await t.p.locator("#at-home, .primary-nav").count()) &&
+      !t.calls.some((c) => !["auth", "client"].includes(c.type)),
+    "behind sign-in: the section for trans and nonbinary players opens on its own, without the program",
+  );
+  await t.p.getByRole("link", { name: "← New player guide" }).click();
+  await t.p.locator('#guide[data-open="new-player/"]').waitFor();
+  ok(
+    await t.p.getByRole("link", { name: "← Back" }).isVisible() &&
+      await t.p.getByRole("link", { name: /^Game lessons \(sign in first\)/ }).isVisible(),
+    "behind sign-in: the new player guide says what needs signing in",
+  );
+  const quiet = [];
+  for (const chapter of ["bring", "night", "whistles", "wonder"]) {
+    await go(t, "new-player/" + chapter);
+    await t.p.locator(`#guide[data-open="new-player/${chapter}"]`).waitFor();
+    quiet.push(
+      ...await t.p.locator("#guide a[href^='#']").evaluateAll((all) =>
+        all.filter((a) => !/^#(new-player|safety|at-home\/trans)/.test(a.hash) && !/sign in/i.test(a.textContent))
+          .map((a) => a.hash)
+      ),
+    );
+  }
+  ok(!quiet.length, "behind sign-in: ...on every link in its chapters that does " + quiet.join(" "));
+  await done(t);
+
+  // With no connection, the page saved on the phone opens training only where someone has signed in.
+  const off = await browser.newPage();
+  await off.goto(base + "/offline.html#sets");
+  await off.getByText("Once you've signed in here").waitFor();
+  ok(
+    !await off.locator("button", { hasText: /^Open/ }).count(),
+    "behind sign-in: with no signal, a visitor gets no training",
+  );
+  await keepSignIn(off);
+  await off.reload();
+  ok(await off.locator("#swim-sets").waitFor().then(() => true), "behind sign-in: ...and a player does");
+  await off.close();
+}
+module.exports = { testBehindSignIn };

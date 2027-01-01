@@ -6,7 +6,7 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testTwoStepSignIn({ browser, base }) {
   let t;
-  // 34b. The style guide: every part in light and in dark, whichever the phone is set to, and nobody has to sign in.
+  // 34b. The style guide: every part in light and in dark, whichever the phone is set to.
   t = await page(browser, base, {}, "#styleguide");
   await t.p.locator(".guide-side").first().waitFor();
   const guide = await t.p.evaluate(() =>

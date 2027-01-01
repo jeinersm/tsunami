@@ -175,10 +175,8 @@ select pg_temp.fails('player cannot call coach_mark_paid', 'select public.coach_
   'Coaches only');
 select pg_temp.fails('player cannot call confirm_paid',
   'select public.confirm_paid(gen_random_uuid(), ''x'', ''x'', 1, null)', 'permission denied');
-set role anon;
-select pg_temp.chk('signed-out visitors see no practices',
-  (select count(*) = 0 from public.practices) and (select count(*) = 0 from public.signups));
-reset role;
+select pg_temp.fails('signed-out visitors can''t read signups', 'select * from public.signups', 'permission denied',
+  'anon');
 
 -- ---- Coach ----------------------------------------------------------------
 select pg_temp.as_user('d0000000-0000-0000-0000-00000000000d');

@@ -55,11 +55,6 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
   ok(!(await t.p.locator(".coach-read").count()), "coach reads: a player sees nothing on what no coach has read");
   await done(t);
 
-  t = await page(browser, base, { monthFocus }, "#at-home");
-  await t.p.locator("#at-home").waitFor();
-  ok(!(await t.p.locator("#home-focus").count()), "at home: signed out, there is no focus card");
-  await done(t);
-
   // A coach marks a set. The mark stays after opening the page again, and a changed text loses it.
   t = await page(browser, base, { ...coachOnly(), canMark: true }, "#sets");
   const first = t.p.locator(".set-card").first();
