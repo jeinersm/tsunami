@@ -46,7 +46,7 @@ Switches | Switch wears white in "The Matrix". The Wachowskis first planned a ma
 Sailor Suits | Gay painter Charles Demuth made watercolors of sailors dancing together, and kept them private.
 Betty Whites | Rose on "The Golden Girls", and a friend to gay fans for decades.
 Angels | Tony Kushner's "Angels in America", where one comes through the ceiling.
-Storms | The white-haired weather goddess of the X-Men, comics that many queer readers saw themselves in.
+Storms | The white-haired weather goddess of the X-Men.
 White Stripes | The middle of the trans flag, which Monica Helms designed in 1999.
 Edmund Whites | The author of "A Boy's Own Story", a classic gay coming-of-age novel from 1982.
 Heated Rivals | "Heated Rivalry", the hockey romance about two rivals who can't stay away from each other.
