@@ -27,7 +27,7 @@ const PLANS = {
     {
       title: "Watch the center forward only",
       look: [
-        "Don't follow the ball. It's hard, and it's the point.",
+        "Keep your eyes on the center forward, even when the ball is somewhere else.",
         "Each time down, see which shoulder the defender is on.",
         "Count how often the ball goes in, and how often it comes straight back out.",
       ],
@@ -175,7 +175,7 @@ export const view = ({ open }) => {
       h("p", { class: "muted", text: "After the quarter, answer this one." }),
       quiz(
         [quarter.ask],
-        () => at === 3 ? "That's the game. Next time, watch the other side of it." : "Now watch the next quarter.",
+        () => at === 3 ? "That's all four. Next time, try the other list." : "Now watch the next quarter.",
         () => saveDone(STORE, plan + at),
       ),
     );
@@ -186,7 +186,7 @@ export const view = ({ open }) => {
     root,
     h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Watch a game like a player", tabindex: -1 }),
-    p("One thing to look for each quarter. Snacks are allowed.", "guide-lead"),
+    p("Look for one thing in each quarter, then answer a question about it.", "guide-lead"),
     h(
       "section",
       { class: "panel" },

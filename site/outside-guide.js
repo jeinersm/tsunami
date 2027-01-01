@@ -69,7 +69,7 @@ const PLACES = [
     near: [258, 36],
     far: [462, 36],
     how: [
-      "You can reach both corners, so you get to choose late. That's the good part.",
+      "You can reach both corners, so you can wait and choose late.",
       "If the goalie leans to your side, the far corner is open.",
       "If they hold the middle, go up as if for the high corner, and skip it at the near one.",
     ],
@@ -95,7 +95,7 @@ const PLACES = [
     how: [
       "Shoot across to the far corner. The near one is the hardest shot on the team from here.",
       "A skip to the far side is safer than going high.",
-      "If you throw left, this is your side. Read the left flat instead, and enjoy it.",
+      "If you throw left, this is your side. Read the left flat instead.",
     ],
   },
   {
@@ -182,7 +182,7 @@ const SKIP = [
 const LOB = [
   "Take it when the goalie is tight to the near post and the far corner is empty.",
   "Kick up as hard as you would for your best shot. Slow legs tell them what's coming.",
-  "Then slow only your arm. Hard legs, soft arm.",
+  "Then slow only your arm.",
   "Aim about 2 feet above the crossbar. Aim at the corner and it lands in front of the goal.",
 ];
 const QUICK = [
@@ -242,14 +242,14 @@ const SHOOTING = [
   {
     id: "goalie",
     title: "Read the goalie's hands",
-    line: "They tell you before the goalie does",
+    line: "Six positions, and where to shoot for each",
     words: HANDS,
     draw: () => [
-      p("Half of a shot is throwing it. The other half is looking.", "guide-lead"),
+      p("Look at the goalie's hands before you choose a corner.", "guide-lead"),
       panel(
         big("Where their hands are"),
         pairs(HANDS),
-        wrong("Shooting as hard as you can at the person in the middle. They're very easy to see."),
+        wrong("Shooting as hard as you can at the middle, where the goalie is."),
         says("goalie"),
       ),
       from(["goalie"], PDC),
@@ -261,7 +261,7 @@ const SHOOTING = [
     line: "What's open from each of the five spots",
     words: PLACES.map(({ name, how }) => [name, how]),
     draw: () => [
-      p("Most people shoot at the near corner. The goalie knows that.", "guide-lead"),
+      p("Most people shoot at the near corner, so goalies cover it first.", "guide-lead"),
       fromWhere(),
       from(["goalie", "tactics"], "These are for someone who throws right. If you throw left, swap the sides."),
     ],
@@ -269,13 +269,13 @@ const SHOOTING = [
   {
     id: "fakes",
     title: "Fakes",
-    line: "One good one, then look",
+    line: "How to fake, and when to shoot after it",
     words: FAKES,
     draw: () => [
-      p("You aren't trying to be faster than the goalie. You want them to go first.", "guide-lead"),
+      p("A fake works when the goalie moves before you shoot.", "guide-lead"),
       panel(
         list(FAKES),
-        wrong("Three fakes in a row. By the third one you're the one who's sinking."),
+        wrong("Three fakes in a row. Your legs tire, and you sink before you shoot."),
         says("goalie"),
       ),
       from(["goalie"], "How many fakes to use is Tsunami's advice."),
@@ -284,10 +284,10 @@ const SHOOTING = [
   {
     id: "block",
     title: "Around the block",
-    line: "Look at their hand, and shoot where it isn't",
+    line: "Where to shoot when a defender has a hand up",
     words: BLOCK,
     draw: () => [
-      p("Their arm is only in one place. You have all the others.", "guide-lead"),
+      p("Look at the blocker's hand first, then choose where to shoot.", "guide-lead"),
       panel(
         pairs(BLOCK),
         wrong("Aiming at the hand because you're looking at it."),
@@ -302,7 +302,7 @@ const SHOOTING = [
     line: "Aim at the water, 3 meters out",
     words: SKIP,
     draw: () => [
-      p("Goalies hate this one. That's the whole recommendation.", "guide-lead"),
+      p("A skip shot bounces off the water and rises past the goalie's hands.", "guide-lead"),
       panel(
         h("ol", { class: "set-steps" }, SKIP.map((text) => h("li", { text }))),
         wrong("It goes over the goal. Hit the water a little closer to the goal, so it has less room to rise."),
@@ -314,13 +314,13 @@ const SHOOTING = [
   {
     id: "lob",
     title: "Lob",
-    line: "Hard legs, soft arm",
+    line: "When to lob, and how high to aim",
     words: LOB,
     draw: () => [
-      p("It's the slowest shot in the game, and the most annoying.", "guide-lead"),
+      p("A lob goes over a goalie who has come too close to one post.", "guide-lead"),
       panel(
         h("ol", { class: "set-steps" }, LOB.map((text) => h("li", { text }))),
-        wrong("Doing everything slowly. The goalie has time to get there and wave."),
+        wrong("Doing everything slowly. The goalie has time to get across."),
         says("lob"),
       ),
       from(["lob", "goalie"]),
@@ -329,10 +329,10 @@ const SHOOTING = [
   {
     id: "extra",
     title: "With an extra player",
-    line: "Six against five, and 20 seconds",
+    line: "When to shoot during a kickout, and from where",
     words: QUICK,
     draw: () => [
-      p("Somebody is open. The ball has to find them before the goalie does.", "guide-lead"),
+      p("With six against five, somebody is always open.", "guide-lead"),
       panel(list(QUICK), says("tactics")),
       from(["tactics"]),
     ],
@@ -343,7 +343,7 @@ const SHOOTING = [
     line: "Outside 6 meters, you can shoot",
     words: AFTER,
     draw: () => [
-      p("It's the ball that has to be outside 6 meters.", "guide-lead"),
+      p("What counts is where the ball is, not where you are.", "guide-lead"),
       panel(list(AFTER), rule("15.3")),
       from(["rules"]),
     ],
@@ -351,16 +351,16 @@ const SHOOTING = [
   {
     id: "your-turn",
     title: "Your turn",
-    line: "Five shots, and no water up your nose",
+    line: "Five situations, and you pick the shot",
     words: SHOTS.map(({ q, answers, why }) => [q, answers, why]),
     draw: () => [
-      p("Pick the shot. The goalie has already picked you.", "guide-lead"),
+      p("Pick the best shot for each one.", "guide-lead"),
       panel(quiz(
         SHOTS,
         (n) =>
           n === SHOTS.length
-            ? "All five. Now do it with someone pulling your suit."
-            : "The chapters are still there, and so is the goalie.",
+            ? "All five right. Try them at practice next."
+            : "The chapters above explain the ones you missed.",
       )),
       from(["goalie", "lob", "tactics", "rules"]),
     ],
@@ -371,7 +371,7 @@ const SHOOTING = [
     line: "Four things to do with one goalie",
     words: SHOOT_TRAIN,
     draw: () => [
-      p("Warm up with easy passes first. Then ask your goalie nicely.", "guide-lead"),
+      p("Warm up with easy passes first, and ask the goalie before you start.", "guide-lead"),
       panel(list(SHOOT_TRAIN), says("goalie")),
       panel(
         big("How much is too much"),
@@ -427,7 +427,7 @@ const shared = (/** @type {Point[]} */ path, /** @type {string} */ spot, passer 
     line: "Look at their hips before you go",
     words: [DRIVES, DRIVE_DONE],
     draw: () => [
-      p("The drive is decided before you've moved.", "guide-lead"),
+      p("Your defender's position tells you which drive will work.", "guide-lead"),
       panel(
         pool(
           `From above: ${spot} drives past X${spot} toward the goal.`,
@@ -455,7 +455,7 @@ const shared = (/** @type {Point[]} */ path, /** @type {string} */ spot, passer 
     line: "Where to be depends on the ball",
     words: PRESS,
     draw: () => [
-      p("Every pass moves you, even when your player hasn't moved at all.", "guide-lead"),
+      p("Change your position on every pass, even if your player stays still.", "guide-lead"),
       panel(
         pairs(PRESS),
         wrong("Watching only your player. The ball arrives, and you find out last."),
@@ -470,7 +470,7 @@ const shared = (/** @type {Point[]} */ path, /** @type {string} */ spot, passer 
     line: "Hips up, and start on time",
     words: STOP,
     draw: () => [
-      p("It's a swimming race, and you can choose where it goes.", "guide-lead"),
+      p("Stay beside the driver, and push them toward a worse shot.", "guide-lead"),
       panel(list(STOP), says("hips")),
       panel(
         big("If they're past you"),
@@ -486,7 +486,7 @@ const shared = (/** @type {Point[]} */ path, /** @type {string} */ spot, passer 
     line: "Your own lane, and decide early",
     words: COUNTER,
     draw: () => [
-      p("The fastest team isn't always the one that swims fastest.", "guide-lead"),
+      p("Where you swim, and when you decide, matter as much as speed.", "guide-lead"),
       panel(list(COUNTER), says("counter")),
       from(["counter"]),
     ],
@@ -497,8 +497,8 @@ const shared = (/** @type {Point[]} */ path, /** @type {string} */ spot, passer 
 const WING_JOB = [
   "You're close to the goal and far from the middle, so you get the rebounds. Turn toward every shot.",
   "Stay wide. If you drift in, your defender can guard you and help on center forward.",
-  "When your defender drops to help, slide up and get your hand in the air. They left you for a reason, so make it a bad one.",
-  "When the shot goes up from the other side, one of you goes for the rebound and everybody else goes home.",
+  "When your defender drops to help, slide up and get your hand in the air. A pass to you is then a good shot.",
+  "When the shot goes up from the other side, one of you goes for the rebound and everybody else swims back.",
 ];
 const WING_PASS = [
   "From the wing, pass in when your center forward's hand on your side is open.",
@@ -507,7 +507,7 @@ const WING_PASS = [
 ];
 const FLAT_JOB = [
   "You have a pass in every direction, so you're who the defense worries about first.",
-  "Be a shooter before you're a passer. A defender who's watching your arm isn't helping on center forward.",
+  "Look to shoot first. A defender who's watching your arm isn't helping on center forward.",
   "When your defender drops, get your legs under you and shoot, or swim in until they come back.",
   "You and the point work together. A pick between you two is the easiest way to get somebody loose.",
 ];
@@ -520,7 +520,7 @@ const POINT_JOB = [
   "You see the whole pool. Say what you see: who's open, who's dropping, and how long is left.",
   "Keep the ball moving from one side to the other. The defense has to move further than the ball does.",
   "Know the clock. At 10 seconds, it goes to center forward or to your best shooter.",
-  "When you have the ball and your defender drops, you're the shot they've decided to live with. Prove them wrong.",
+  "When you have the ball and your defender drops, they've chosen to leave you the shot. Take it.",
 ];
 const POINT_BACK = [
   "You're the last one in and the first one back. When somebody else drives, you stay.",
@@ -538,7 +538,7 @@ const position = (name, own, path, spot, places) => [
     line: "Ten plays against the clock",
     words: "Ten plays from Two seconds, from the wings, the flats and the point.",
     draw: () => [
-      p("Some of these are somebody else's spot. You'll be there by the second quarter.", "guide-lead"),
+      p("Some of these are from other positions, because players move around in a game.", "guide-lead"),
       twoSeconds({ who: "outside" }),
       from(["drives", "picks", "tactics", "rules"]),
     ],
@@ -577,7 +577,7 @@ const WING = position(
       line: "Stay wide, and get the rebound",
       words: WING_JOB,
       draw: () => [
-        p("It looks quiet out there. It isn't.", "guide-lead"),
+        p("Wings keep the defense spread out and go for rebounds.", "guide-lead"),
         panel(
           pool(
             "From above: X1 drops to help on center forward, and 1 slides up, open.",
@@ -600,7 +600,7 @@ const WING = position(
       line: "When to, and when to move it on",
       words: WING_PASS,
       draw: () => [
-        p("You have the shortest pass in the pool, and the worst angle.", "guide-lead"),
+        p("The pass from the wing is short, but the angle is tight.", "guide-lead"),
         panel(list(WING_PASS), says("entry")),
         from(["entry", "forward"], PASSES),
       ],
@@ -616,10 +616,10 @@ const FLAT = position(
     {
       id: "job",
       title: "What a flat is for",
-      line: "Shoot first, and keep them honest",
+      line: "Shooting, passing in, and working with the point",
       words: FLAT_JOB,
       draw: () => [
-        p("Everything good on offense goes through one of you two.", "guide-lead"),
+        p("The two flats can shoot, drive, or pass to anyone.", "guide-lead"),
         panel(list(FLAT_JOB), says("tactics")),
         from(["tactics"], "Some of this is how Tsunami plays it. " + PDC),
       ],
@@ -627,10 +627,10 @@ const FLAT = position(
     {
       id: "pick",
       title: "Set a pick",
-      line: "Get somebody loose, and it might be you",
+      line: "How to free a teammate, and get free yourself",
       words: FLAT_PICK,
       draw: () => [
-        p("Two of you against two of them, and you know what's coming.", "guide-lead"),
+        p("A pick makes your teammate's defender swim around you.", "guide-lead"),
         panel(
           pool(
             "From above: 3 stops beside X2, and 2 swims past toward the goal.",
@@ -642,7 +642,7 @@ const FLAT = position(
             [[[usual[3], [300, 285]], "3"], [[usual[2], [245, 215], [300, 120]], "2"]],
           ),
           h("ol", { class: "set-steps" }, FLAT_PICK.map((text) => h("li", { text }))),
-          wrong("Holding their defender. A pick is where you are, not what your hands do."),
+          wrong("Holding their defender. Keep your hands off them."),
           says("picks"),
         ),
         from(["picks"]),
@@ -659,10 +659,10 @@ const POINT = position(
     {
       id: "job",
       title: "What the point is for",
-      line: "See everything, and say it out loud",
+      line: "Talking, moving the ball, and watching the clock",
       words: POINT_JOB,
       draw: () => [
-        p("You're the one person who can see everybody. Use it.", "guide-lead"),
+        p("The point can see the whole pool, so the point does most of the talking.", "guide-lead"),
         panel(list(POINT_JOB), says("tactics")),
         from(["tactics"], "Some of this is how Tsunami plays it. " + PDC),
       ],
@@ -673,7 +673,7 @@ const POINT = position(
       line: "Start before the shot, not after it",
       words: POINT_BACK,
       draw: () => [
-        p("Nobody claps for this. It's worth a goal a game.", "guide-lead"),
+        p("The point is the first defender back after every attack.", "guide-lead"),
         panel(
           pool(
             "From above: as 2 drives, 3 stays back.",
@@ -689,7 +689,7 @@ const POINT = position(
         ),
         from(
           ["tactics"],
-          'Some of this is how Tsunami plays it, and "a goal a game" is a guess. Somebody should count.',
+          "Some of this is how Tsunami plays it.",
         ),
       ],
     },
@@ -702,13 +702,13 @@ const POINT = position(
 const PAGES = {
   shooting: {
     name: "Shooting guide",
-    line: "For people who can already throw, and would like it to go in.",
-    note: "From any position. It's about choosing the shot, so it works for every kind of arm.",
+    line: "How to choose the right shot, for people who already play.",
+    note: "It works from any position and for every kind of arm.",
     chapters: SHOOTING,
   },
-  wing: { name: "Wing guide", line: "For 1 and 5, the two people nobody passes to enough.", note: "", chapters: WING },
-  flat: { name: "Flat guide", line: "For 2 and 4, who shoot, drive and swim the most.", note: "", chapters: FLAT },
-  point: { name: "Point guide", line: "For 3, who sees it all and has to swim back.", note: "", chapters: POINT },
+  wing: { name: "Wing guide", line: "How to play 1 and 5, for people who already play.", note: "", chapters: WING },
+  flat: { name: "Flat guide", line: "How to play 2 and 4, for people who already play.", note: "", chapters: FLAT },
+  point: { name: "Point guide", line: "How to play 3, for people who already play.", note: "", chapters: POINT },
 };
 /** Everybody on offense, with the ones this guide is for filled with the ball. @param {string} page */
 const coverPool = (page) => {

@@ -52,7 +52,7 @@ export const POSITIONS = [
     id: "wing",
     name: "Wing",
     rows: [
-      { href: "#wing", title: "Wing guide", desc: "Rebounds, far corners and long swims" },
+      { href: "#wing", title: "Wing guide", desc: "How to get rebounds, pass in and shoot" },
       ...outside,
       plays("You're 1 or 5 in these"),
       sets,
@@ -62,7 +62,7 @@ export const POSITIONS = [
     id: "flat",
     name: "Flat",
     rows: [
-      { href: "#flat", title: "Flat guide", desc: "Drive, set a pick, and shoot first" },
+      { href: "#flat", title: "Flat guide", desc: "How to shoot, drive and set a pick" },
       ...outside,
       plays("You're 2 or 4 in these"),
       sets,
@@ -72,7 +72,7 @@ export const POSITIONS = [
     id: "point",
     name: "Point",
     rows: [
-      { href: "#point", title: "Point guide", desc: "See everything, and be the first one back" },
+      { href: "#point", title: "Point guide", desc: "How to run the offense and get back first" },
       ...outside,
       plays("You're 3 in these"),
       sets,

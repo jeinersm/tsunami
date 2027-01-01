@@ -83,7 +83,7 @@ function mineList({ rows, act, playView, onDraw }) {
     "section",
     { class: "panel", id: "suggest-play" },
     h("h2", { text: "Draw a play" }),
-    h("p", { text: "The Player Development Committee (PDC) reads each one and answers you." }),
+    h("p", { text: "The Player Development Committee (PDC) answers each one." }),
     h("button", { class: "btn primary", text: "Draw a play", onclick: () => onDraw(null) }),
     rows.map((sent) =>
       opened(

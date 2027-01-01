@@ -85,9 +85,9 @@ export function pages() {
       "#goalie",
       "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack",
     ),
-    page("Wing guide", "Rebounds, far corners and long swims", "#wing", "1 5 position outside perimeter advanced"),
-    page("Flat guide", "Drive, set a pick, and shoot first", "#flat", "2 4 driver position outside perimeter advanced"),
-    page("Point guide", "See everything, and be the first one back", "#point", "3 position outside perimeter advanced"),
+    page("Wing guide", "How to get rebounds, pass in and shoot", "#wing", "1 5 position outside perimeter advanced"),
+    page("Flat guide", "How to shoot, drive and set a pick", "#flat", "2 4 driver position outside perimeter advanced"),
+    page("Point guide", "How to run the offense and get back first", "#point", "3 position outside perimeter advanced"),
     ...[
       ["drive", "Drive", "driving get free inside water ball side"],
       ["press", "Press", "pressing defense passing lane"],

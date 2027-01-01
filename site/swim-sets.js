@@ -300,7 +300,7 @@ export const GROUPS = [
           "4 × 25 on :45: start easy and finish fast",
           "16 × 25 on :30: hard, with your head up for the first 6 strokes",
           "Rest 2 minutes",
-          "6 × 25 on 2:00: as fast as you can. The long rest is what makes them fast, so take it.",
+          "6 × 25 on 2:00: as fast as you can. Take the whole rest.",
           "4 × :20 eggbeater with your hands out of the water / :40 rest",
           "200 easy",
         ],
