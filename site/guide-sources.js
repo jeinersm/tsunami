@@ -335,6 +335,7 @@ export const SET_FROM = {
       ],
       ["snyder", "page 41", "Eggbeater in four directions, and sideways lunges."],
       ["wilson", "", "The ready position, lunges and outlet passes."],
+      ["bowen", "", "Lobs, in the order you learn them, and coming out for the ball."],
     ],
     note: "The times and the number of rounds are Tsunami's own.",
   },

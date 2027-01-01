@@ -200,6 +200,26 @@ export const GROUPS = [
           "4 × 25 on 1:00: come out of the cage on a call, sprint to half, backstroke home with your eyes on the ball",
         ],
       },
+      {
+        id: "goalie-lobs",
+        title: "Lobs",
+        time: "10 min · 2 balls, 1 partner",
+        steps: [
+          "5 each way without a ball / :10 rest. Push your hips toward the far post first, and reach last.",
+          "6 each way with a partner throwing high and slow. Go for every one, even the ones that are over you.",
+          "4 each way after a fake. Come up for the fake, then go back for the lob.",
+        ],
+      },
+      {
+        id: "goalie-out",
+        title: "Coming out",
+        time: "10 min · 1 ball, 2 partners",
+        steps: [
+          "4 each side / :20 rest. A player on the wing throws a slow pass to a player at 7 m. Swim out and get there first.",
+          "4 each side / :20 rest. Get there first, turn your body between them and the ball, and pass out to the wing.",
+          "4 each side / :30 rest. Do all of that, get back to your line, and stop a shot from 7 m.",
+        ],
+      },
     ],
   },
   {

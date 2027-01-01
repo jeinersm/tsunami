@@ -1,12 +1,13 @@
 // @ts-check
-// The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Thirteen chapters
-// (five of them in goalie-more.js), a tool that shows how much of the goal you cover, and a game of ten shots. Works signed
+// The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Fifteen chapters
+// (five in goalie-more.js, two in goalie-practice.js), a tool that shows how much of the goal you cover, and a game of ten shots. Works signed
 // out, and asks the database only which chapters have been checked.
 import { yourPosition } from "./my-position.js?v=__BUILD__";
 import { S } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { big, choose, confetti, drawing, guide, list, p, quiz, series, styled } from "./guide-parts.js?v=__BUILD__";
 import { more } from "./goalie-more.js?v=__BUILD__";
+import { practice } from "./goalie-practice.js?v=__BUILD__";
 import { fromBooks } from "./guide-sources.js?v=__BUILD__";
 import { goalkeeper, savesDemo, shotAt, still, ZONES } from "./guide-people.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
@@ -660,7 +661,7 @@ const CHAPTERS = [
       ),
       panel(
         big("Practice it in the water"),
-        p("Swim sets has four sets for goalies: legs, a warm-up swim, jumps and passes. Add a little more each week."),
+        p("Swim sets has six sets for goalies: legs, a warm-up swim, jumps, passes, lobs and coming out. Add a little more each week."),
         p("Sore muscles are fine. Stop if your knees or hips hurt."),
         h("a", { class: "btn", href: "#sets/goalie", text: "Open Swim sets" }),
       ),
@@ -782,6 +783,7 @@ const CHAPTERS = [
       warmUp(),
     ],
   },
+  ...practice,
 ];
 
 /** @param {{ open: string, mark?: import("./coach-reads.js").Mark, act?: any }} options */
