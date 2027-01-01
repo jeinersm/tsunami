@@ -398,13 +398,16 @@ export function palmOf(l, i, inward = [0, 0, i ? 1 : -1]) {
   };
   /** @type {V} */ let thumb = AHEAD;
   if (l.bar) thumb = across(l.bar);
+  else if (l.thumb) thumb = across(l.thumb);
   else {
-    thumb = minus(AHEAD, times(plus(LOW, way), dot(AHEAD, way) / max(0.02, 1 + dot(LOW, way))));
+    thumb = across(minus(AHEAD, times(plus(LOW, way), dot(AHEAD, way) / max(0.02, 1 + dot(LOW, way)))));
     // On the floor the palm is down, and the thumbs point at each other.
     const flat = max(l.flat, smooth(9, 6, l.to[1]) * smooth(0.6, 0.4, abs(way[1])));
     if (flat) thumb = turned(thumb, across(inward), flat);
   }
-  if (l.palm) thumb = turned(thumb, times(cross(across(l.palm.way), way), i ? 1 : -1), l.palm.much);
+  if (l.palm && (l.bar || !l.thumb)) {
+    thumb = turned(thumb, times(cross(across(l.palm.way), way), i ? 1 : -1), l.palm.much);
+  }
   return { way, across: thumb, thin: times(cross(way, thumb), i ? 1 : -1) };
 }
 /** An arm that points ahead and down, and its thumb. @type {V} */
@@ -1144,23 +1147,10 @@ function tailOf(m, b, who) {
     at(-13.4, -7.2, 0, 0.6),
     1.9,
   ]];
-  if (who.kind === "narwhal" || who.kind === "shark") {
+  if (who.kind === "shark") {
     m.tube(stem.map(([p, a]) => ({ at: /** @type {V} */ (p), a: /** @type {number} */ (a) * seen, color: skin })), {
       fine: 3,
     });
-  }
-  if (who.kind === "narwhal") {
-    const root = at(-13, -7, 0, 0.6), flat = unit(plus(times(o.f, 0.8), times(o.u, 0.5)));
-    for (const z of [1, -1]) {
-      fin(
-        [[root, 1.4], [at(-15.4, -7.4, z * 3.4, 0.7), 2.9], [at(-18, -7.2, z * 7.4, 0.9), 2.5], [
-          at(-20.6, -6, z * 10.4, 1.1),
-          0.8,
-        ]],
-        flat,
-        spot,
-      );
-    }
   }
   if (who.kind === "shark") {
     const up = unit(plus(times(o.f, 0.75), times(o.u, 0.4)));
@@ -1258,7 +1248,10 @@ export function tidy(b, who) {
       const low = away(mix(a.mid, a.to, 0.5), 2.9 * g),
         elbow = away(a.mid, 3 * g),
         high = away(mix(a.from, a.mid, 0.72), 3.3 * g);
-      const push = plus(plus(elbow, times(low, 0.8)), times(high, 1.2));
+      // An arm that's nearly straight has no elbow to move out of the way. Turning it would only make it twitch.
+      const line = unit(minus(a.to, a.from)), bend = minus(a.mid, a.from);
+      const bent = size(minus(bend, times(line, dot(bend, line))));
+      const push = times(plus(plus(elbow, times(low, 0.8)), times(high, 1.2)), smooth(1.5, 7, bent));
       if (!a.fixed) to = plus(to, times(low, 0.5));
       if (!size(push) && !size(minus(to, a.to))) break;
       // The elbow goes from where it would be to where it's pushed, so a light push is a small move.

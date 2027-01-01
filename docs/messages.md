@@ -219,8 +219,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Got it, thank you! That one's paid. _(practices-view.js)_
 - No payment taken. We'll hold your spot a little longer: tap Pay when you're ready. _(practices-view.js)_
 - Nothing to pay here. It's already paid, or the link was for another account. _(practices-view.js)_
-- Still confirming your membership. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
-- Still confirming your pack. Refresh in a minute; you won't be charged twice. _(practices-view.js)_
+- Still confirming your membership. Refresh in a minute. You won't be charged twice. _(practices-view.js)_
+- Still confirming your pack. Refresh in a minute. You won't be charged twice. _(practices-view.js)_
 - That link is too old to confirm a payment. Your Account page shows what you've paid. _(practices-view.js)_
 - That pack was gone by the time your payment arrived, so we refunded it. You can still book sessions one at a time. _(practices-view.js)_
 - That spot was gone by the time your payment arrived, so we refunded you in full. Pick another practice, or join the waitlist. _(practices-view.js)_
@@ -234,7 +234,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Your membership is on. Welcome! Go book a practice. _(practices-view.js)_
 - Your membership payment didn't go through. Try again from your Account page. _(practices-view.js)_
 - Your pack didn't go through. Try again from your Account page. _(practices-view.js)_
-- Still confirming your payment. Refresh in a minute; you won't be charged twice. _(practices-view.js, tournaments.js)_
+- Still confirming your payment. Refresh in a minute. You won't be charged twice. _(practices-view.js, tournaments.js)_
 - Couldn't build the image on this device. Take a screenshot instead. _(season.js)_
 - Couldn't open sharing. Try again, or take a screenshot. _(season.js)_
 - Copied … email _(staff-view.js)_
@@ -356,9 +356,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Refunded …. Stripe emails the receipt. _(coach-payments.js)_
 - refund… sent. _(coach-practices.js)_
 - they… will be tried again. _(coach-practices.js)_
+- … awaiting Stripe. _(coach-practices.js)_
 - … didn't go through; _(coach-practices.js)_
 - … failed; check Reports. _(coach-practices.js)_
-- … awaiting Stripe. _(coach-practices.js, pool-closure-dialog.js)_
 - Mark taken away. _(coach-reads.js)_
 - Players now see that Tsunami has checked this. _(coach-reads.js)_
 - : everything matches. _(coach-reports.js)_
@@ -438,12 +438,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Play removed. _(plays.js)_
 - Canceled. … refund _(pool-closure-dialog.js)_
 - Pool call recorded. _(pool-closure-dialog.js)_
-- Pool closure sent to the notification queue. _(pool-closure-dialog.js)_
 - Pool closure sent. … refund _(pool-closure-dialog.js)_
+- Practice canceled. Everyone signed up is being told. _(pool-closure-dialog.js)_
 - This practice is already canceled. _(pool-closure-dialog.js)_
-- s… queued and will go out within the hour. _(pool-closure-dialog.js)_
 - s… sent. _(pool-closure-dialog.js)_
-- … failed; check Practices or Reports. _(pool-closure-dialog.js)_
+- s… will go out within the hour. _(pool-closure-dialog.js)_
+- … failed. Check Practices or Reports. _(pool-closure-dialog.js)_
+- … waiting on Stripe. _(pool-closure-dialog.js)_
 - Your positions are saved. _(positions.js)_
 - Cost removed. _(practice-costs.js)_
 - Cost saved. _(practice-costs.js)_

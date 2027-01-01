@@ -526,7 +526,7 @@ function spotPanel(p, b) {
     else if (p.start <= S.now) {
       once(
         "It has started. " + which + " to book it" + how +
-          (full(b, "field") || full(b, "goalie") ? "; a full list takes no waitlist now." : "."),
+          (full(b, "field") || full(b, "goalie") ? ". If a spot list is full, you can't join a waitlist now." : "."),
       );
     } else {once(
         which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") +
@@ -560,7 +560,7 @@ function waitlistRules(p) {
   const auto = autoH
     ? "If a spot opens more than " + plural(autoH, "hour") +
       " before the start and your membership, Complimentary or a credit covers it, you are signed up automatically. Otherwise you get "
-    : "If a spot opens, members are signed up automatically; everyone else gets ";
+    : "If a spot opens, members are signed up automatically. Everyone else gets ";
   const late = lateH ? " In the last " + plural(lateH, "hour") + ", you get " + lateMins + "." : "";
   return auto + (st.promo_hold_minutes || 30) + " minutes to claim it (and pay, if it is not covered)." + quiet + late +
     last + " Check back here.";

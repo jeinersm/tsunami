@@ -41,9 +41,13 @@ export function trainingView() {
         {
           href: "#center-forward",
           title: "Center forward guide",
-          desc: "Hold the spot, pick the shot, earn the kickout",
+          desc: "How to hold your position, pick a shot and earn a kickout",
         },
-        { href: "#center-defender", title: "Center defender guide", desc: "Front, play behind, and stay in the game" },
+        {
+          href: "#center-defender",
+          title: "Center defender guide",
+          desc: "How to guard center forward without getting kicked out",
+        },
         { href: "#wing", title: "Wing guide", desc: "How to get rebounds, pass in and shoot" },
         { href: "#flat", title: "Flat guide", desc: "How to shoot, drive and set a pick" },
         { href: "#point", title: "Point guide", desc: "How to run the offense and get back first" },

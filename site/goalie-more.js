@@ -121,7 +121,7 @@ export const more = ({ pass }) => [
   {
     id: "five-six",
     title: "One player down",
-    line: "Six of them, five of you, and you're in charge",
+    line: "How to run your defense when you're a player down",
     words: FIVE_SIX,
     draw: () => [
       p("Get your defense to leave you the shots you can reach.", "guide-lead"),
@@ -170,10 +170,10 @@ export const more = ({ pass }) => [
   {
     id: "alone",
     title: "One on one, and penalties",
-    line: "Nobody else is coming to help",
+    line: "What to do when it's only you and the shooter",
     words: [ALONE, PENALTY],
     draw: () => [
-      p("They have a whole goal to hit, and they still have to beat you.", "guide-lead"),
+      p("The shooter has the advantage here, but you can make the shot harder.", "guide-lead"),
       panel(big("They're swimming at you"), list(ALONE), fromWilson()),
       panel(big("Penalty shot"), list(PENALTY), fromWilson()),
       panel(

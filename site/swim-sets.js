@@ -45,9 +45,9 @@ export const GROUPS = [
         time: "15 min · 400 yd / m",
         steps: [
           "200 easy freestyle (every 4th length head-up polo swim)",
-          "4 × 25 on :45 — start on back, hip-pivot to stomach at mid-pool",
-          "4 × 25 on :45 — head-up dribble (or eyes-up freestyle) easy to strong",
-          "4 × :30 eggbeater / :15 rest — hands at surface, focus on steady hips",
+          "4 × 25 on :45: start on back, hip-pivot to stomach at mid-pool",
+          "4 × 25 on :45: head-up dribble (or eyes-up freestyle) easy to strong",
+          "4 × :30 eggbeater / :15 rest: hands at surface, focus on steady hips",
         ],
       },
       {
@@ -65,7 +65,7 @@ export const GROUPS = [
         title: "Base leg & short sprint set",
         time: "12 min · 250 yd / m",
         steps: [
-          "6 × 25 on :45 — odd: fast first half into easy finish; even: easy out, fast last half",
+          "6 × 25 on :45: odd: fast first half into easy finish, even: easy out, fast last half",
           "3 rounds: :20 easy eggbeater → :10 hands-up high eggbeater → :20 rest",
           "100 easy cool-down",
         ],
@@ -82,9 +82,9 @@ export const GROUPS = [
         time: "20–22 min · 800 yd / m",
         steps: [
           "200 swim + 100 breaststroke/eggbeater kick warm-up",
-          "8 × 25 on :35 — sprint head-up to mid-pool, stop into eggbeater for 3 s, sprint to wall",
-          "6 × 50 on 1:05 — 25 polo freestyle + 25 back-to-stomach hip pivots every 5 strokes",
-          "4 × :40 eggbeater / :20 rest — wrists out, 3 quick lunges on the last 10 s",
+          "8 × 25 on :35: sprint head-up to mid-pool, stop into eggbeater for 3 s, sprint to wall",
+          "6 × 50 on 1:05: 25 polo freestyle + 25 back-to-stomach hip pivots every 5 strokes",
+          "4 × :40 eggbeater / :20 rest: wrists out, 3 quick lunges on the last 10 s",
         ],
       },
       {
@@ -93,8 +93,8 @@ export const GROUPS = [
         time: "15 min · 550 yd / m",
         steps: [
           "3 rounds (30 s rest between rounds):",
-          "↳ 2 × 50 on :55 — strong counter pace",
-          "↳ 2 × 25 on :30 — all-out sprint, head up into the wall",
+          "↳ 2 × 50 on :55: strong counter pace",
+          "↳ 2 × 25 on :30: all-out sprint, head up into the wall",
           "100 easy choice cool-down",
         ],
       },
@@ -110,10 +110,10 @@ export const GROUPS = [
         time: "22 min · 950 yd / m",
         steps: [
           "300 warm-up (mix free, back, head-up)",
-          "8 × 25 on :30 — Bursts of 4: 4 explosive head-up strokes, 4 easy, repeat to wall",
-          "6 × 25 on :35 — High Elbows: start in eggbeater, pop up and sprint past midpoint, hold 5 s",
-          "6 × 50 on :55 — odd: fast length / controlled length; even: controlled length / fast length",
-          "5 × :30 eggbeater / :15 rest — elbows out, 3 explosive jumps per round",
+          "8 × 25 on :30: 4 explosive head-up strokes, 4 easy, repeat to wall",
+          "6 × 25 on :35: start in eggbeater with your elbows high, pop up and sprint past midpoint, hold 5 s",
+          "6 × 50 on :55: odd: fast length / controlled length, even: controlled length / fast length",
+          "5 × :30 eggbeater / :15 rest: elbows out, 3 explosive jumps per round",
         ],
       },
       {
@@ -151,9 +151,9 @@ export const GROUPS = [
         time: "12 min · 400 yd / m",
         steps: [
           "200 easy, alternating a length of freestyle and a length of breaststroke kick on your back",
-          "4 × 25 on :50 — breaststroke kick, head up, hands sculling in front",
-          "4 × 25 on :45 — lunge out of your ready position, sprint to mid-pool, easy to the wall",
-          "2 × :30 eggbeater / :15 rest — hands sculling at the surface",
+          "4 × 25 on :50: breaststroke kick, head up, hands sculling in front",
+          "4 × 25 on :45: lunge out of your ready position, sprint to mid-pool, easy to the wall",
+          "2 × :30 eggbeater / :15 rest: hands sculling at the surface",
         ],
       },
       {
@@ -174,7 +174,7 @@ export const GROUPS = [
         steps: [
           "10 outlet passes to each side. Pick the ball up, get your legs under you, and lead a partner who is swimming.",
           "6 save-and-go reps / :30 rest. Block a shot, control the rebound, and pass within 3 s.",
-          "4 × 25 on 1:00 — come out of the cage on a call, sprint to half, backstroke home with your eyes on the ball",
+          "4 × 25 on 1:00: come out of the cage on a call, sprint to half, backstroke home with your eyes on the ball",
         ],
       },
     ],
@@ -341,14 +341,14 @@ export const GROUPS = [
     sets: [
       {
         id: "dry-amrap",
-        title: "12-minute pool-deck AMRAP (no gear)",
+        title: "12-minute pool-deck circuit (no gear)",
         time: "12 min · bodyweight",
         steps: [
           "10 squat jumps (soft landing, chest up)",
           "10 push-ups (or incline push-ups on bench)",
           "20 Russian twists (or dead bugs for low-back friendly core)",
           "10 reverse lunges per leg",
-          "30 s hollow body hold — repeat for 12 minutes, rest as needed",
+          "30 s hollow body hold. Repeat for 12 minutes, and rest as needed.",
         ],
       },
       {

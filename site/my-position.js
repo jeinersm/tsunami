@@ -31,7 +31,7 @@ export const POSITIONS = [
       {
         href: "#center-forward",
         title: "Center forward guide",
-        desc: "Hold the spot, pick the shot, earn the kickout",
+        desc: "How to hold your position, pick a shot and earn a kickout",
       },
       two("forward", "Ten plays at center forward, against the clock"),
       plays("You're 6 in these"),
@@ -42,7 +42,11 @@ export const POSITIONS = [
     id: "defender",
     name: "Center defender",
     rows: [
-      { href: "#center-defender", title: "Center defender guide", desc: "Front, play behind, and stay in the game" },
+      {
+        href: "#center-defender",
+        title: "Center defender guide",
+        desc: "How to guard center forward without getting kicked out",
+      },
       two("defender", "Ten plays at center defender, against the clock"),
       plays("You're X6 in these"),
       sets,

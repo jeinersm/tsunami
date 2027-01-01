@@ -2,7 +2,7 @@
 // Train at home (#at-home): a 12-week program with a guided workout, a log and every exercise drawn. Anyone can open
 // it, signed in or not. sw.js keeps it for days with no signal. app.js reads the month's focus and what coaches have
 // read, and it works without them.
-import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { amount, forFocus } from "./home-focus.js?v=__BUILD__";
 import { DAYS, EXERCISES, GROUPS, PHASES, session, TESTS, WEEKS, weekSwim } from "./home-exercises.js?v=__BUILD__";
@@ -185,7 +185,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       }),
       h("p", {
         class: "muted",
-        text: "Sets which version of each exercise you see. Mix them as you like. The drawings show the standard one.",
+        text: "Sets which version you see in the words and drawings. Mix them as you like.",
       }),
     );
   /** What to choose before a session or a class. @param {{ kit?: string }[]} exercises
@@ -216,7 +216,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   function exerciseRow(item) {
     const x = exercise(item.id), amount = item.sets > 1 ? item.sets + " × " + item.amount : item.amount;
     return fold(x.name, amount + ". " + x.levels[saved.level], [
-      exerciseArt(x.art, x.name),
+      pictureOf(x, saved.level),
       howTo(x),
       versions(LEVELS.filter((n) => n !== saved.level), x.levels),
     ]);
@@ -302,6 +302,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
       gear: saved.gear,
       light: DAYS[live.day].light,
       silent: saved.silent,
+      level: () => saved.level,
       levels: () =>
         levelButtons((level) => {
           const now = host.querySelector("#home-workout");
@@ -670,7 +671,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           ],
           [
             "Easier, Standard and Harder",
-            "The drawings show Standard. Start with Easier if you haven't worked out in a while, and move up whenever you " +
+            "The drawings show the one you pick. Start with Easier if you haven't worked out in a while, and move up whenever you " +
             "like.",
           ],
         ].map(([dt, dd]) => h("div", {}, h("dt", { text: dt }), h("dd", { text: dd }))),
@@ -792,7 +793,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
         {},
         ids.map((id) => {
           const x = exercise(id);
-          return fold(x.name, [amount(id), x.kit].filter(Boolean).join(" · "), [exerciseArt(x.art, x.name), words(id)]);
+          return fold(x.name, [amount(id), x.kit].filter(Boolean).join(" · "), [pictureOf(x, saved.level), words(id)]);
         }),
       ),
     );
@@ -1081,6 +1082,21 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   }
 
   // ---- every exercise ----
+  /** Easier, Standard and Harder, to look at one after another. @param {ReturnType<typeof version>} x */
+  function threeVersions(x) {
+    const shown = h("div");
+    const see = (level) => {
+      for (const b of buttons.children) b.setAttribute("aria-pressed", String(b.textContent === level));
+      fill(shown, h("p", { text: x.levels[level] }), pictureOf(x, level));
+    };
+    const buttons = h(
+      "div",
+      { class: "seg three", role: "group", "aria-label": "Version of " + x.name },
+      LEVELS.map((level) => h("button", { text: level, onclick: () => see(level) })),
+    );
+    see(saved.level);
+    return h("div", { class: "home-versions" }, buttons, shown);
+  }
   const library = () => [
     h("h3", { tabIndex: -1, text: "Every exercise" }),
     gear(),
@@ -1097,9 +1113,8 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
             // Each version that says something else is read and marked by itself.
             const own = SWAPS[saved.gear][id] ? id + "-" + saved.gear : id;
             return fold(x.name, x.kit || "No equipment", [
-              exerciseArt(x.art, x.name),
+              threeVersions(x),
               howTo(x),
-              versions(LEVELS, x.levels),
               mark("exercise:" + own, x.name, x),
             ]);
           }),

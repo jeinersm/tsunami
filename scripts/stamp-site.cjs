@@ -247,8 +247,8 @@ const imports = {
   "exercise-art.js": [
     "exercise-bands.js",
     "exercise-figure.js",
+    "exercise-levels.js",
     "exercise-mesh.js",
-    "exercise-moves.js",
     "exercise-players.js",
     "home-exercises.js",
     "pool-svg.js",
@@ -256,6 +256,7 @@ const imports = {
   ],
   "exercise-bands.js": ["exercise-figure.js", "exercise-players.js"],
   "exercise-figure.js": [],
+  "exercise-levels.js": ["exercise-moves.js"],
   "exercise-mesh.js": ["exercise-figure.js"],
   "exercise-moves.js": [],
   "exercise-players.js": ["exercise-figure.js"],

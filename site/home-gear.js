@@ -357,13 +357,14 @@ export const SWAPS = {
   },
 };
 
-/** An exercise as someone does it with what they have. art is its drawing.
+/** An exercise as someone does it with what they have. art is its standard drawing. gear is empty when it's done the usual
+ * way.
  * @param {string} id @param {string} [gear] @param {boolean} [timed] in a class
- * @returns {import("./home-exercises.js").Exercise & { art: string }} */
+ * @returns {import("./home-exercises.js").Exercise & { id: string, gear: string, art: string }} */
 export function version(id, gear = "bands", timed = false) {
   const x = EXERCISES[id], swap = SWAPS[gear]?.[id];
-  if (!swap || (timed && swap.program)) return { ...x, art: id };
-  return { ...x, ...swap, levels: { ...x.levels, ...swap.levels }, art: swap.name ? id + "-" + gear : id };
+  if (!swap || (timed && swap.program)) return { ...x, id, gear: "", art: id };
+  return { ...x, ...swap, levels: { ...x.levels, ...swap.levels }, id, gear, art: swap.name ? id + "-" + gear : id };
 }
 
 /** An exercise in a class. Nobody warms up or cools down with a weight, so those parts are body weight then, and stretches

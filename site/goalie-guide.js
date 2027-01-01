@@ -330,7 +330,7 @@ function saves() {
       ? "On a lob, kick back first and reach late."
       : one.zone === 3 || one.zone === 5
       ? "Start with your hands at the surface and low shots are easier."
-      : "Your legs get you up there. Your arms only finish it.";
+      : "Your legs get you up there, so kick before you reach.";
     says.textContent = stopped(one)
       ? SAVED[said++ % SAVED.length]
       : `Goal, ${ZONES[one.zone].name.toLowerCase()}. ${tip}`;
@@ -512,7 +512,7 @@ const QUESTIONS = [
   },
 ];
 const AFTER = [
-  "Get the ball under control first. A calm second is worth more than a wild throw.",
+  "Get the ball under control first. Take a second before you throw.",
   "Look far, then near. The best pass goes to someone swimming away from their defender.",
   "Throw it onto the water about an arm's length ahead of them, so they can keep swimming. If nobody can reach them, throw " +
   "it to their hand.",
@@ -647,7 +647,7 @@ const CHAPTERS = [
     line: "Your legs do most of the work",
     words: READY,
     draw: () => [
-      p("Goalies look like they save with their hands. It's mostly legs.", "guide-lead"),
+      p("It looks like goalies save with their hands, but your legs do most of it.", "guide-lead"),
       panel(list(READY)),
       panel(
         big("Practice it at home"),
@@ -725,12 +725,12 @@ const CHAPTERS = [
     title: "Ten shots",
     line: "A game. Save enough and your goalie gets a boa",
     words: "A game of ten shots, with a tip after each goal.",
-    draw: () => [p("This one trains your eyes. Your legs will have to come to practice.", "guide-lead"), saves()],
+    draw: () => [p("This game trains your eyes. For your legs, come to practice.", "guide-lead"), saves()],
   },
   {
     id: "shout",
     title: "What to shout",
-    line: "You see everything, so say it",
+    line: "What to tell your defenders, and when",
     words: [CALLS, QUESTIONS],
     draw: () => [
       p("Say it early and say it loud. Use a name if you know it.", "guide-lead"),
@@ -762,7 +762,7 @@ const CHAPTERS = [
     line: "What to do with a save, and with a goal",
     words: [AFTER, LET_IN],
     draw: () => [
-      p("Your save is the start of your team's next attack.", "guide-lead"),
+      p("After a save, you start your team's next attack.", "guide-lead"),
       panel(big("You stopped it"), list(AFTER)),
       panel(big("It went in"), list(LET_IN)),
       fromBooks([

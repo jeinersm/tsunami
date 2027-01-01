@@ -115,7 +115,7 @@ export function pages() {
     ),
     page(
       "Center forward guide",
-      "Hold the spot, pick the shot, earn the kickout",
+      "How to hold your position, pick a shot and earn a kickout",
       "#center-forward",
       "hole set two meter 2 meter offense advanced experienced position",
     ),
@@ -128,7 +128,7 @@ export function pages() {
     ].map(([id, title, more]) => page(title, "Center forward guide", "#center-forward/" + id, more)),
     page(
       "Center defender guide",
-      "Front, play behind, and stay in the game",
+      "How to guard center forward without getting kicked out",
       "#center-defender",
       "hole d two meter 2 meter defense guard advanced experienced position",
     ),

@@ -1,7 +1,7 @@
 // @ts-check
 // The guided workout on Train at home: one exercise at a time with its drawing moving, the sets counted, and a clock
 // for holds and rests.
-import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { GEAR, version } from "./home-gear.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -171,9 +171,9 @@ export const clock = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60)
 
 /** One session of the 12 weeks, on the same full screen as a class (home-class.js).
  * @param {{ plan: any, live: import("./home-log.js").Live, gear: import("./home-gear.js").Gear, light: string, silent?: boolean,
- *   levels: () => Element, words: (id: string) => any[], last: (id: string) => string, onChange: () => void,
+ *   level: () => string, levels: () => Element, words: (id: string) => any[], last: (id: string) => string, onChange: () => void,
  *   onDone: () => void, onStop: () => void }} options */
-export function workout({ plan, live, gear, light, silent, levels, words, last, onChange, onDone, onStop }) {
+export function workout({ plan, live, gear, light, silent, level, levels, words, last, onChange, onDone, onStop }) {
   const list = steps(plan, gear);
   live.step = Math.min(Math.max(0, live.step | 0), list.length - 1);
   const name = (step) => step.part + step.id, moves = [...new Set(list.map(name))];
@@ -375,7 +375,7 @@ export function workout({ plan, live, gear, light, silent, levels, words, last, 
           { class: "home-stage" },
           h("h3", { tabIndex: -1, text: shown.title }),
           h("p", { class: "home-soon", text: rest ? "Up next. Just watch for now." : "Don't start yet." }),
-          exerciseArt(version(shown.id, gear).art, shown.title, { moving: true }),
+          pictureOf(version(shown.id, gear), level(), { moving: true }),
           words(shown.id),
           reps
             ? h(

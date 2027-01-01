@@ -29,8 +29,8 @@ const LATE = [
 const RANKS = [
   [10, "You saw it before they did", "Ten out of ten. Please come to every tournament."],
   [8, "Dangerous", "The other team is asking who's guarding you."],
-  [5, "Getting there", "You're reading it. Now read it sooner."],
-  [0, "Beautiful cap, though", "Go again. The answers don't move, only the players do."],
+  [5, "Getting there", "You're choosing well. Now try to do it faster."],
+  [0, "Beautiful cap, though", "Have another go. The right answers stay the same."],
 ];
 
 /** The best score for who and how fast. @returns {Record<string, number>} */
