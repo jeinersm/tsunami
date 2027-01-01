@@ -35,7 +35,7 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
   ok(await mine.isHidden() && await ask.isVisible(), "Training: you can take your position off again");
 
   // Every chapter of both guides, with Next.
-  const guides = { "center-forward": 10, "center-defender": 10, shooting: 10, wing: 8, flat: 8, point: 8 };
+  const guides = { "center-forward": 11, "center-defender": 10, shooting: 10, wing: 8, flat: 8, point: 8 };
   for (const [name, count] of Object.entries(guides)) {
     await go(t, name);
     const chapters = await t.p.locator("#guide .play-link").evaluateAll(
