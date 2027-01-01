@@ -318,6 +318,7 @@ export function playLive() {
     hinted = -9;
     seen = g.events.length;
     pool = makePool(water, Object.keys(g.P), me());
+    stage.classList.remove("live-teach");
     fill(root, stage);
     fill(aim, task && h("b", { text: task.title + ". " }), task && task.goal);
     fill(lesson);
@@ -822,6 +823,7 @@ export function playLive() {
     fill(acts);
     clock.hidden = true;
     fill(root, stage);
+    stage.classList.add("live-teach");
     const ghost = (/** @type {string} */ to) => pool.ghost.setAttribute("visibility", to);
     const six = (/** @type {number} */ to) => pool.people[6].all.setAttribute("opacity", to);
     six(0.25);

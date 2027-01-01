@@ -197,7 +197,7 @@
 .live-list .play-link{width:100%;height:100%;text-align:left;font:inherit;cursor:pointer}
 .live-list small{display:block}
 .live-stage{gap:var(--sp-4);scroll-margin-top:var(--sp-4)}
-.live-bar{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-5);min-height:3.4em}
+.live-bar{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-5);min-height:3.4em}
 .live-say{font-size:var(--fs-4);line-height:1.25}
 .live-clock{flex:none;font-size:var(--fs-5);font-weight:700;font-variant-numeric:tabular-nums}
 .live-aim:empty,.live-keys:empty,.live-acts:empty,.live-steps:empty{display:none}
@@ -216,6 +216,7 @@
 .live-acts .live-wide{grid-column:1/-1}
 .live-acts .btn[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--solid-ink)}
 .live-steps{display:flex;flex-wrap:wrap;gap:var(--sp-4)}
+.live-teach .live-steps{display:flex;min-height:50px}
 .live-steps .btn{flex:1}
 .live-keys{display:none}
 @media(hover:hover) and (pointer:fine){.live-keys{display:block}}
