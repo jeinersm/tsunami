@@ -142,7 +142,7 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
         class: "btn",
         "data-log": s.id,
         text: "I swam it without the timer",
-        "aria-label": `I swam ${s.title} without the timer`,
+        "aria-label": `I swam it without the timer, ${s.title}`,
         onclick: () => log(entry),
       }),
       problem,
