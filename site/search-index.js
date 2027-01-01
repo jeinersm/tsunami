@@ -122,6 +122,19 @@ export function pages() {
       ["fouled", "Right after a foul", "direct shot free throw 6 meters"],
     ].map(([id, title, more]) => page(title, "Shooting guide", "#shooting/" + id, more)),
     page("Watch a game like a player", "One thing to look for in each quarter", "#watch", "video full game youtube"),
+    page("Level up", "Games, a plan and teammates to get better with", "#level-up", "advanced experienced improve"),
+    ...[
+      ["beat-the-goalie", "Beat the goalie", "shooting game where to shoot read hands fake corner advanced"],
+      ["weekly", "Weekly challenge", "leaderboard scores ten plays this week"],
+      ["test", "Test yourself", "pool tests fitness sprint jump throwing speed radar timer results progress"],
+      ["numbers", "What the numbers say", "statistics stats studies percent goals shots kickouts counterattack"],
+      [
+        "six-weeks",
+        "Six weeks to one goal",
+        "training plan program beat a press center forward shooting defense counterattack",
+      ],
+      ["watch", "Watch one thing for me", "feedback advice ask a teammate coach me"],
+    ].map(([id, title, more]) => page(title, "Level up", "#level-up/" + id, more)),
     page(
       "Two seconds",
       "A play stops, and you decide before time's up",
@@ -140,6 +153,7 @@ export function pages() {
       ["turn", "Turn", "quarter turn spin penalty"],
       ["kickouts", "Earn the kickout", "exclusion ejection draw foul simulation faking"],
       ["fronted", "When they're in front of you", "fronting counter rotation drop double team"],
+      ["driver", "If you usually drive", "post up posting up learning set fast speed sprinter second center new to"],
     ].map(([id, title, more]) => page(title, "Center forward guide", "#center-forward/" + id, more)),
     page(
       "Center defender guide",

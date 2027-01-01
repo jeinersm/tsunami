@@ -38,6 +38,22 @@ export function trainingView() {
         { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
       ]),
+      rowLinks("Level up", [
+        {
+          href: "#level-up/beat-the-goalie",
+          title: "Beat the goalie",
+          desc: "Read their hands, then choose your corner",
+        },
+        { href: "#level-up/weekly", title: "Weekly challenge", desc: later("The same ten plays for the whole team") },
+        { href: "#level-up/test", title: "Test yourself", desc: "Four pool tests that studies of top players use" },
+        {
+          href: "#level-up/six-weeks",
+          title: "Six weeks to one goal",
+          desc: "Pick one thing, and get a plan for each week",
+        },
+        { href: "#level-up/watch", title: "Watch one thing for me", desc: "Ask a teammate what they see you do" },
+        { href: "#level-up/numbers", title: "What the numbers say", desc: "Guess where goals come from, then see" },
+      ]),
       rowLinks("Play your position", [
         {
           href: "#center-forward",

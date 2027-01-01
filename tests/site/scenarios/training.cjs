@@ -7,6 +7,7 @@ const { testCapNumbers } = require("../cap-numbers.cjs");
 const { testCoaching } = require("../coaching.cjs");
 const { testCoachReads } = require("../coach-reads.cjs");
 const { testFieldGuides } = require("../field-guides.cjs");
+const { testLevelUp } = require("../level-up.cjs");
 const { testPlayerHelp } = require("../player-help.cjs");
 const { testGuides } = require("../guides.cjs");
 const { testHomeTraining } = require("../home-training.cjs");
@@ -33,6 +34,7 @@ async function testTraining({ browser, base }) {
   await testGuides({ browser, base, page, done, ok, coachOnly });
   await testRules({ browser, base, page, done, ok });
   await testFieldGuides({ browser, base, page, done, ok });
+  await testLevelUp({ browser, base, page, done, ok, fixtures });
   await testPlayerHelp({ browser, base, page, done, ok, fixtures, practice });
   await testLessons({ browser, base, page, done, ok, coachOnly, fixtures, practice });
   await testNewPlayerGuide({ browser, base, page, done, ok, coachOnly });

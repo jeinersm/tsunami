@@ -988,21 +988,24 @@ const testNotice = () =>
     ),
   );
 // Training's guides and games.
-const GUIDES = [
-  "goalie",
-  "center-forward",
-  "center-defender",
-  "shooting",
-  "wing",
-  "flat",
-  "point",
-  "watch",
-  "two-seconds",
-  "body-care",
-  "lessons",
-  "rules",
-  "new-player",
-];
+const outside = () => import("./outside-guide.js?v=__BUILD__"), center = () => import("./center-guide.js?v=__BUILD__");
+const GUIDE = {
+  goalie: () => import("./goalie-guide.js?v=__BUILD__"),
+  "center-forward": center,
+  "center-defender": center,
+  shooting: outside,
+  wing: outside,
+  flat: outside,
+  point: outside,
+  watch: () => import("./watch-game.js?v=__BUILD__"),
+  "two-seconds": () => import("./two-seconds.js?v=__BUILD__"),
+  "level-up": () => import("./level-up.js?v=__BUILD__"),
+  "body-care": () => import("./body-care.js?v=__BUILD__"),
+  lessons: () => import("./game-lessons.js?v=__BUILD__"),
+  rules: () => import("./rules-guide.js?v=__BUILD__"),
+  "new-player": () => import("./new-player.js?v=__BUILD__"),
+};
+const GUIDES = Object.keys(GUIDE);
 const PRIDE_SCREENS = new Set([
   "practices",
   "training",
@@ -1102,26 +1105,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (
-    GUIDES.includes(S.view) && (S.view !== "lessons" || S.authKnown)
+    GUIDES.includes(S.view) && (!/^le/.test(S.view) || S.authKnown) // lessons and level-up differ when signed in
   ) {
-    const guide = S.view === "goalie"
-      ? import("./goalie-guide.js?v=__BUILD__")
-      : S.view.startsWith("center-")
-      ? import("./center-guide.js?v=__BUILD__")
-      : S.view === "two-seconds"
-      ? import("./two-seconds.js?v=__BUILD__")
-      : S.view === "watch"
-      ? import("./watch-game.js?v=__BUILD__")
-      : S.view === "new-player"
-      ? import("./new-player.js?v=__BUILD__")
-      : S.view === "lessons"
-      ? import("./game-lessons.js?v=__BUILD__")
-      : S.view === "rules"
-      ? import("./rules-guide.js?v=__BUILD__")
-      : S.view === "body-care"
-      ? import("./body-care.js?v=__BUILD__")
-      : import("./outside-guide.js?v=__BUILD__");
-    Promise.all([guide, readCoachMarks()]).then(async ([page, mark]) => {
+    Promise.all([GUIDE[S.view](), readCoachMarks()]).then(async ([page, mark]) => {
       await page.styled();
       const [view, open = ""] = location.hash.slice(1).split("/");
       if (S.view !== view || $("#guide")?.dataset.open === view + "/" + open) return;

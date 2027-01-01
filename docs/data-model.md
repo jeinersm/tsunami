@@ -24,6 +24,7 @@ erDiagram
   public__booking_checkout_reservations
   public__calendar_links
   public__carried_terms
+  public__challenge_scores
   public__checkin_codes
   public__checkout_refund_states
   public__club_alerts
@@ -114,6 +115,7 @@ erDiagram
   public__voting_list_members
   public__voting_lists
   public__waiver_signatures
+  public__watch_requests
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -152,6 +154,7 @@ erDiagram
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
   public__profiles ||--o{ public__calendar_links : "user_id"
   public__profiles ||--o{ public__carried_terms : "user_id"
+  public__profiles ||--o{ public__challenge_scores : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__practices ||--o{ public__club_alerts : "practice_id"
   public__profiles |o--o{ public__club_compliance : "person_id"
@@ -315,4 +318,7 @@ erDiagram
   public__profiles |o--o{ public__voting_lists : "saved_by"
   public__agreements ||--o{ public__waiver_signatures : "agreement_id"
   public__profiles ||--o{ public__waiver_signatures : "user_id"
+  public__practices ||--o{ public__watch_requests : "practice_id"
+  public__profiles ||--o{ public__watch_requests : "user_id"
+  public__profiles ||--o{ public__watch_requests : "watcher_id"
 ```

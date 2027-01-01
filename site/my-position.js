@@ -21,6 +21,7 @@ const shoot = { href: "#shooting", title: "Shooting guide", desc: "What's open f
 const outside = [
   two("outside", "Plays from the wings, the flats and the point"),
   shoot,
+  { href: "#level-up/beat-the-goalie", title: "Beat the goalie", desc: "Read their hands, then choose your corner" },
 ];
 /** @type {Position[]} */
 export const POSITIONS = [

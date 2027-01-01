@@ -227,12 +227,16 @@ export const ZONES = [
   { at: [100, 98], name: "Middle" },
   { at: [156, 106], name: "Low right" },
 ];
+/** Right beside the goalie, under their arms. They're places 6 and 7, after the ones in ZONES. */
+export const BESIDE = [{ at: [77, 103], name: "Close, on the left" }, { at: [123, 103], name: "Close, on the right" }];
+/** A place by its number, or a place in the picture as it is. @param {number | number[]} zone @returns {number[]} */
+const zoneAt = (zone) => Array.isArray(zone) ? zone : (ZONES[zone] || BESIDE[zone - ZONES.length]).at;
 
-/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | null} zone @param {number} time
- * @returns {Pose} */
+/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | number[] | null} zone
+ * @param {number} time @returns {Pose} */
 function saving(zone, time) {
   const bob = sin(time / 420) * 0.9, kick = time / 260;
-  const T = zone === null ? null : poolAt(ZONES[zone].at, 9);
+  const T = zone === null ? null : poolAt(zoneAt(zone), 9);
   const side = T && abs(T[2]) > 12 ? Math.sign(T[2]) : 0, high = T ? max(0, T[1] - WATER) : 0, lift = high > 25;
   const z = T && side ? T[2] * (lift ? 0.34 : 0.12) : 0;
   const y = WATER - 24 + bob + (T ? lift ? high * (side ? 0.36 : 0.44) : side ? 15 : 6 : 0);
@@ -271,6 +275,45 @@ function saving(zone, time) {
     shrug: [0, lift ? 2 : 0],
     arms: [arm(0), arm(1)],
     legs: [leg(0), leg(1)],
+  };
+}
+
+/** What a goalie gives away before the shot (beat-goalie.js). side is 1 when they're over to the left of the picture, and -1 to
+ * the right.
+ * @typedef {"light" | "deep" | "close" | "wide" | "splash" | "up" | "post" | "jump" | "sink"} Tell
+ * @param {Tell} kind @param {number} side @param {number} time @returns {Pose} */
+function telling(kind, side, time) {
+  const body = saving(null, time), bob = sin(time / 420) * 0.9;
+  /** How far over, how high their body is, how high the hands are over the water, how far apart, and how far in front. */
+  const [over, lift, hands, apart, front] = {
+    light: [0, 0, 4, 25, 9],
+    deep: [0, -9, -26, 30, 4],
+    close: [0, 7, 3, 7, 17],
+    wide: [0, 0, 5, 47, 4],
+    splash: [0, 2, 3, 15, 19],
+    up: [side * 12, 11, 49, 15, 6],
+    post: [side * 44, 0, 5, 22, 9],
+    jump: [0, 25, 61, 17, 4],
+    sink: [0, -7, 9, 24, 13],
+  }[kind];
+  const raised = hands > 30;
+  /** @param {any[]} limb moved across with the body */
+  const across = ([at, ...rest], up = 0) => [[at[0], at[1] + up, at[2] + over], ...rest];
+  const arms = [1, -1].map((s, i) => {
+    const beat = kind === "splash" ? sin(time / 55 + i * PI) * 4 : bob;
+    return [
+      [front, WATER + hands + beat, over + s * apart],
+      raised ? [-0.3, -0.5, s] : [-0.4, -0.6, s],
+      raised ? [0.15, 1, s * 0.15] : [0.5, 0.35, kind === "close" ? 0 : s * 0.8],
+      raised ? [1, 0, 0] : [0.9, -0.3, 0],
+    ];
+  });
+  return {
+    ...body,
+    p: [body.p[0], body.p[1] + lift, over],
+    root: [raised ? 3 : kind === "deep" ? 20 : 13, 0, 0, 0],
+    arms: /** @type {any} */ (arms),
+    legs: /** @type {any} */ (body.legs.map((l) => across(l, lift))),
   };
 }
 
@@ -400,18 +443,20 @@ function splash(m, at, t) {
 }
 
 /** The goalie in goal, seen by the shooter. onDraw runs before each picture. It gets the time and can move the ball.
- * @param {{ wear?: string, onDraw?: (time: number, goal: any) => void }} [how] */
-export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
+ * size is less than 1 to stand further back, with room around the goal. Places are still given as if it were 1.
+ * @param {{ wear?: string, size?: number, onDraw?: (time: number, goal: any) => void }} [how] */
+export function goalkeeper({ wear = "cap", size = 1, onDraw = () => {} } = {}) {
   // Under the cap it's the swimmer from Train at home. The cap follows the hairline.
-  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE, 100, LOW);
+  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE * size, 100, LOW);
   const move = mover(saving(null, 0), 15, who, 700), sun = blend("#f0cb4b", "#ffffff", 0.62);
   /** @type {{ at: V, spin: number } | null} */ let ball = null;
   /** @type {{ at: V, from: number } | null} */ let wet = null;
-  /** @type {number | null} */ let zone = null;
+  /** @type {number | number[] | null} */ let zone = null;
+  /** @type {[Tell, number] | null} */ let tell = null;
   const it = {
     ...stage((page, time, ms) => {
       onDraw(time, it);
-      const b = move(saving(zone, time), ms);
+      const b = move(tell && zone === null ? telling(...tell, time) : saving(zone, time), ms);
       solid.clear();
       goal(solid);
       player(solid, cam, b, who, RED, { blink: (time + 900) % 3700 > 3580 ? 1 : 0, time });
@@ -420,6 +465,11 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
       waves(solid, 30, 9, "#56b2bd", time * 1.2 + 900);
       waves(solid, 46, 21, "#3997a6", time * 1.4 + 400);
       if (ball) ballOf(solid, ball.at, frame([ball.spin, 24, 30]));
+      if (tell?.[0] === "splash" && zone === null) {
+        for (const s of [1, -1]) {
+          splash(solid, [20, WATER, s * 15], still() ? 0.4 : (time / 420 + (s > 0 ? 0.5 : 0)) % 1);
+        }
+      }
       if (wet) {
         const t = (time - wet.from) / 620;
         if (t < 1) splash(solid, wet.at, t);
@@ -427,9 +477,23 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
       }
       show(page, solid, cam, 0, solid.used, sun, EVERYWHERE);
     }),
-    /** Goes for a part of the goal, or back to ready. @param {number | null} to */
+    /** Lines or buttons for over the picture, moved to fit its size. @param {any[]} kids */
+    fit: (...kids) =>
+      svg("g", { transform: `translate(${100 * (1 - size)} ${LOW * (1 - size)}) scale(${size})` }, kids),
+    /** Where someone clicked, as a place. @param {MouseEvent} e @returns {number[]} */
+    clicked(e) {
+      const box = it.over.getBoundingClientRect();
+      const x = 200 * (e.clientX - box.left) / box.width, y = 160 * (e.clientY - box.top) / box.height;
+      return [100 + (x - 100) / size, LOW + (y - LOW) / size];
+    },
+    /** Goes for a part of the goal, or back to ready. @param {number | number[] | null} to */
     reach(to) {
       zone = to;
+      it.wake();
+    },
+    /** Shows what they give away, or nothing. @param {Tell | null} kind @param {number} [side] */
+    tell(kind, side = 1) {
+      tell = kind && [kind, side];
       it.wake();
     },
     /** @param {number[] | null} spot where in the picture @param {number} [near] @param {number} [spin] */
@@ -451,10 +515,10 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
 }
 
 /** Where a shot is on its way to a part of the goal. t goes from 0 to 1, and past 1 it's after the goalie touched it or didn't.
- * @param {number} zone @param {number} from where it starts, across the picture @param {number} t @param {boolean} skip
- * @param {boolean} saved @returns {[number[], number, number]} where, how near, and its spin */
+ * @param {number | number[]} zone @param {number} from where it starts, across the picture @param {number} t
+ * @param {boolean} skip @param {boolean | "missed"} saved "missed" is over or wide, so there's no net to stop it @returns {[number[], number, number]} where, how near, and its spin */
 export function shotAt(zone, from, t, skip, saved) {
-  const [x, y] = ZONES[zone].at, start = 172, wet = 124, u = min(1, t);
+  const [x, y] = zoneAt(zone), start = 172, wet = 124, u = min(1, t);
   const near = 240 - (240 - 17) * u, across = from + (x - from) * u, spin = t * 700;
   if (t <= 1) {
     const flat = start + (y - start) * u - sin(u * PI) * (zone === 1 ? 34 : 5);
@@ -463,6 +527,7 @@ export function shotAt(zone, from, t, skip, saved) {
   }
   const v = t - 1;
   // Off the hands and into the water, or into the net and down.
+  if (saved === "missed") return [[x + (x - 100) * v * 0.2, y + v * v * 110], 17 - v * 220, spin];
   return saved
     ? [[x + (x - 100) * v * 0.3, y - v * 26 + v * v * 210], 17 + v * 60, spin]
     : [[x, y + v * v * 150], max(-24, 17 - v * 160), 700 + v * 200];

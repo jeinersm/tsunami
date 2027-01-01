@@ -124,3 +124,68 @@
 .guide-scene .above-mark{font-size:22px}
 .guide-flip{transform:scaleX(-1)}
 .guide-flip .above-mark{transform:scaleX(-1);transform-box:fill-box;transform-origin:center}
+/* Beat the goalie */
+.beat-open{fill:#ffffff;fill-opacity:.25;stroke:#f6c945;stroke-width:3}
+.beat-words{min-height:8.5em;display:grid;gap:var(--sp-3);align-content:start}
+.beat-words p,.beat-where{margin:0}
+.beat-words b{font-size:var(--fs-4)}
+.beat-buttons{display:grid;min-height:44px}
+.beat-says{min-height:8.5em;display:grid;gap:var(--sp-3);align-content:start}
+.beat-goalie,.beat-missed{display:grid;gap:var(--sp-5)}
+/* Six weeks to one goal */
+.six-goal{width:100%;text-align:left;font:inherit;cursor:pointer}
+.six-bar{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-3)}
+.six-bar button{width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);font:700 var(--fs-3)/1 var(--body);cursor:pointer}
+.six-bar [data-full=true]{background:var(--good-bg);color:var(--good);border-color:var(--good)}
+.six-bar [aria-current]{outline:3px solid var(--primary);outline-offset:-1px}
+.six-list{display:grid;gap:0}
+.six-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:var(--sp-4);padding:var(--sp-4) 0;border-top:1px solid var(--line)}
+.six-row:first-child{border-top:0}
+.six-row>div{display:grid;gap:var(--sp-2);justify-items:start}
+.six-tick{display:grid;place-items:center;min-width:44px;min-height:44px;cursor:pointer}
+.six-tick input{width:24px;height:24px;margin:0}
+.six-row .link{padding-inline:0}
+/* Watch one thing for me, and the weekly challenge */
+.watch-one{display:grid;gap:var(--sp-4);padding:var(--sp-5) 0;border-top:1px solid var(--line)}
+.watch-one:first-of-type{border-top:0}
+.watch-one p{margin:0}
+.watch-one blockquote{margin:0;padding:var(--sp-5);border-radius:var(--r-2);background:var(--foam);display:grid;gap:var(--sp-3)}
+.week-list{list-style:none;counter-reset:n;margin:0;padding:0}
+.week-list li{counter-increment:n;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:var(--sp-4);padding:var(--sp-4) 0;border-top:1px solid var(--line)}
+.week-list li::before{content:counter(n);color:var(--muted);font-weight:700}
+.week-list li:first-child{border-top:0}
+.week-list .me span{font-weight:700}
+/* What the numbers say */
+.num-game,.num-all,.num-bars{display:grid;gap:var(--sp-5)}
+.num-game p,.num-all p,.num-all h3{margin:0}
+.num-right,.num-wrong{font-weight:700}
+.num-right{color:var(--good)}
+.num-bars dl{margin:0;display:grid;gap:var(--sp-4)}
+.num-bars dl>div{display:grid;gap:var(--sp-1)}
+.num-bars dt{font-size:var(--fs-2)}
+.num-bars dd{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 2.5em;align-items:center;gap:var(--sp-4)}
+.num-bars i{height:14px;width:var(--part);min-width:3px;background:var(--chart);border-radius:var(--r-1)}
+.num-bars .num{font-weight:700}
+.num-all section{padding-top:var(--sp-5);border-top:1px solid var(--line);display:grid;gap:var(--sp-4)}
+.num-all section:first-child{border-top:0}
+/* Test yourself */
+.test-page,.test-form,.test-go{display:grid;gap:var(--sp-5)}
+.test-page p,.test-page ol{margin:0}
+.test-go{text-align:center}
+.test-clock{font:700 var(--fs-6)/1.1 var(--body);font-variant-numeric:tabular-nums}
+.test-times{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4)}
+.test-times label,.test-form label{display:grid;gap:var(--sp-2);font-size:var(--fs-2)}
+.test-times input{min-width:0;width:100%}
+.test-line{display:block;width:100%;height:auto;overflow:visible}
+.test-line path{fill:none;stroke:var(--chart);stroke-width:2}
+.test-line circle{fill:var(--chart);stroke:var(--card);stroke-width:2}
+.test-line text{font:700 var(--fs-2) var(--body);fill:var(--text)}
+.test-list{list-style:none;margin:0;padding:0}
+.test-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--sp-4);border-top:1px solid var(--line)}
+.test-list li:first-child{border-top:0}
+.test-times input{min-height:44px;padding:var(--sp-4);border:1px solid var(--muted);border-radius:var(--r-1);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-3)}
+#pool-tests li .link{padding-inline:0}
+.beat-goal{cursor:crosshair}
+.beat-goal .guide-spot{cursor:inherit}
+.beat-aim{display:none;fill:none;stroke:#111111;stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}
+.beat-aim.on{display:block}
