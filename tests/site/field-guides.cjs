@@ -1,5 +1,5 @@
-// The center forward and center defender guides (center-guide.js), Two seconds (two-seconds.js), and your position at the
-// top of Training (my-position.js).
+// The center forward and center defender guides (center-guide.js), Two seconds (two-seconds.js), and your position
+// in Training (my-position.js).
 async function testFieldGuides({ browser, base, page, done, ok }) {
   const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
   const go = async (t, hash) => {
@@ -7,32 +7,42 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
     await guide(t, hash.includes("/") ? hash : hash + "/");
   };
 
-  // Signed out: pick a position in Training, and it's at the top from then on.
+  // Signed out: pick a position, and Training's button opens its guide from then on.
   let t = await page(browser, base, {}, "#training");
-  const mine = t.p.locator("#my-position"), ask = t.p.locator("#ask-position");
-  await ask.getByRole("button", { name: "Goalie" }).waitFor();
+  const hub = t.p.locator("#training-hub"), mine = t.p.locator("#my-position"), others = t.p.locator("#positions");
+  await hub.getByRole("link", { name: "Your position" }).click();
+  await mine.getByRole("button", { name: "Goalie" }).waitFor();
+  ok(await others.getByRole("link").count() === 7, "Your position: every guide is there before you pick one");
+  await mine.getByRole("button", { name: "Center defender" }).click();
   ok(
-    await t.p.getByRole("link", { name: "Open the new player guide" }).isVisible() && await mine.isHidden() &&
-      await ask.getByRole("heading", { name: "If you've played before" }).isVisible(),
-    "Training: someone new still gets the new player guide first, and can pick a position below it",
-  );
-  await ask.getByRole("button", { name: "Center defender" }).click();
-  ok(
-    await mine.getByRole("link", { name: /Center defender guide/ }).isVisible() && await ask.isHidden() &&
+    await mine.getByRole("link", { name: /Center defender guide/ }).isVisible() &&
+      !await others.getByRole("link", { name: /Center defender/ }).count() &&
       await t.p.evaluate(() => document.activeElement.textContent === "Change your position"),
-    "Training: once you pick a position, its guide opens the page",
+    "Your position: once you pick one, its guide opens the page",
   );
+  await t.p.evaluate(() => location.hash = "#training");
   await t.p.reload();
-  await mine.getByRole("button", { name: "Change your position" }).click();
+  await hub.getByRole("link", { name: "Center defender guide Your position" }).click();
+  await guide(t, "center-defender/");
+  await t.p.getByRole("link", { name: "This is your position. Change it" }).click();
   await mine.getByRole("button", { name: "Goalie" }).click();
   ok(
-    await mine.getByRole("link", { name: /Goalie guide/ }).isVisible() &&
-      !await mine.getByRole("link", { name: /Center defender/ }).count(),
-    "Training: the position is kept on this device, and you can change it",
+    await mine.getByRole("link", { name: /Goalie guide/ }).isVisible(),
+    "Training: your position is kept on this device, its button opens the guide, and the guide lets you change it",
   );
+  await go(t, "center-defender");
+  ok(
+    !await t.p.getByRole("link", { name: /This is your position/ }).count(),
+    "a guide for another position doesn't say it's yours",
+  );
+  await t.p.evaluate(() => location.hash = "#training/position");
   await mine.getByRole("button", { name: "Change your position" }).click();
   await mine.getByRole("button", { name: "Don't show a position" }).click();
-  ok(await mine.isHidden() && await ask.isVisible(), "Training: you can take your position off again");
+  await t.p.evaluate(() => location.hash = "#training");
+  ok(
+    await hub.getByRole("link", { name: "Your position A guide for each one" }).isVisible(),
+    "Training: you can take your position off again",
+  );
 
   // Every chapter of both guides, with Next.
   const guides = { "center-forward": 11, "center-defender": 10, shooting: 11, wing: 9, flat: 9, point: 9 };

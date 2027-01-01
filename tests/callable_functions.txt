@@ -206,6 +206,7 @@ public.admin_update_case(bigint,text,text) | authenticated | admin,own
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
 public.save_my_drag_name(text) | authenticated | own
+public.my_past_teams() | authenticated | own
 public.my_positions() | authenticated | own
 public.save_my_positions(boolean,boolean,boolean,boolean,boolean) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own
@@ -234,7 +235,7 @@ public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
 public.staff_roster(uuid[]) | authenticated | coach
-public.staff_set_teams(jsonb,jsonb) | authenticated | coach
+public.staff_set_teams(jsonb,jsonb,jsonb) | authenticated | coach
 public.staff_team_hints(uuid) | authenticated | coach
 public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | coach,own

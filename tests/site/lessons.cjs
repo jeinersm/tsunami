@@ -17,8 +17,8 @@ async function testLessons({ browser, base, page, done, ok, coachOnly, fixtures,
   const press = (t, name) => t.p.getByRole("button", { name, exact: true }).click();
 
   // Signed out, from Training: one lesson, step by step, then its question.
-  let t = await page(browser, base, {}, "#training");
-  await t.p.locator("#training-hub").getByRole("link", { name: /Game lessons/ }).click();
+  let t = await page(browser, base, {}, "#training/learn");
+  await t.p.locator("#training-part").getByRole("link", { name: /Game lessons/ }).click();
   await guide(t, "lessons/");
   ok(await t.p.locator("#guide .lesson-link").count() === 13, "lessons: thirteen of them, signed out too");
   await t.p.getByRole("link", { name: /^Drive and replace/ }).click();

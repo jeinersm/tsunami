@@ -676,17 +676,35 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await cap("5").focus(); // photographed with its ring showing
   await done(t);
 
-  // Wave 2 PR 4: #training hub accessible signed-out with all 4 training links.
+  // Training opens for someone who isn't signed in: five buttons, and a short page behind each.
   t = await page(browser, base, {}, "#training");
-  const hub = t.p.locator("#training-hub");
+  const hub = t.p.locator("#training-hub"), part = t.p.locator("#training-part");
   await hub.waitFor();
+  const names = () => hub.locator("b").allInnerTexts();
   ok(
-    await hub.getByRole("link", { name: /Plays & quizzes/ }).isVisible() &&
-      await hub.getByRole("link", { name: /Skills checklist/ }).isVisible() &&
-      await hub.getByRole("link", { name: /Swim sets & drills/ }).isVisible() &&
-      await hub.getByRole("link", { name: /New player guide/ }).isVisible(),
-    "training: #training hub opens signed-out and links to all four training tools",
+    (await names()).join() === "Learn the game,In the water,On land,Your position,Level up",
+    "training: someone new has five buttons, with Learn the game first",
   );
+  for (
+    const [button, pages] of [
+      ["In the water", ["Swim sets & drills", "Past practice plans"]],
+      ["On land", ["Train at home", "Body care"]],
+      ["Learn the game", [
+        "New player guide",
+        "Skills checklist",
+        "Game lessons",
+        "Rules guide",
+        "Plays & quizzes",
+        "Watch a game like a player",
+      ]],
+    ]
+  ) {
+    await hub.getByRole("link", { name: button }).click();
+    await t.p.getByRole("heading", { name: button, exact: true }).waitFor();
+    ok((await part.locator("b").allInnerTexts()).join() === pages.join(), "training: what is in " + button);
+    await t.p.getByRole("link", { name: "← Training" }).click();
+    await hub.waitFor();
+  }
   await done(t);
 }
 module.exports = { testPlays };

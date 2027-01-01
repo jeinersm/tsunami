@@ -39,13 +39,13 @@ async function testRules({ browser, base, page, done, ok }) {
   );
 
   // Signed out, from Training, through every chapter with Next.
-  let t = await page(browser, base, {}, "#training");
+  let t = await page(browser, base, {}, "#training/learn");
   const guide = (open) => t.p.locator(`#guide[data-open="rules/${open}"]`).waitFor();
   const go = async (hash) => {
     await t.p.evaluate((h) => location.hash = h, "rules/" + hash);
     await guide(hash.split("/")[0]);
   };
-  await t.p.locator("#training-hub").getByRole("link", { name: /Rules guide/ }).click();
+  await t.p.locator("#training-part").getByRole("link", { name: /Rules guide/ }).click();
   await guide("");
   const chapters = await t.p.locator("#guide .play-link").evaluateAll((links) => links.map((a) => a.hash));
   await t.p.locator("#guide .play-link").first().click();

@@ -317,6 +317,7 @@
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
     my_history: () => F.hist || null,
+    my_past_teams: () => F.pastTeams || [],
     coach_member_history: (a) =>
       (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
     claim_held_spot: (a) => {

@@ -1,76 +1,129 @@
 // @ts-check
-// Training hub (Wave 2 PR 4): single entry point for Plays, Skills, Swim sets, and New player guide.
-// Loaded only when opened (#training). Accessible signed-out; deep links (#plays, #skills, #sets, #new-player) still work directly.
-import { checkToday, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
-import { sectionTitle } from "./app-state.js?v=__BUILD__";
-import { withPosition } from "./my-position.js?v=__BUILD__";
-import { h, rowLinks } from "./view-helpers.js?v=__BUILD__";
-export { checkToday, styled };
+// Training (#training): what to do today, then five buttons. Level up is a page of its own (level-up.js), and the other four
+// open a short page here: #training/water, /land, /learn and /position. Loaded only when opened, and open to someone who
+// isn't signed in. Every page they lead to keeps its own address (#plays, #sets), and its back link goes to the one of these
+// pages that lists it.
+import { checkToday as checkCard, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
+import { S, sectionTitle } from "./app-state.js?v=__BUILD__";
+import { myPosition, positionPage } from "./my-position.js?v=__BUILD__";
+import { svg } from "./pool-svg.js?v=__BUILD__";
+import { fill, h, rowLinks } from "./view-helpers.js?v=__BUILD__";
 
-// Someone who hasn't been to a practice yet sees the new player guide first (today-card.js), and which pages wait for one.
+// Which pages wait for someone's first practice.
 const later = (/** @type {string} */ desc) => isNew() ? "Opens after your first practice" : desc;
 
-export function trainingView() {
-  return [
-    sectionTitle("Training", "training"),
-    withPosition(todayCard(), isNew()),
-    h(
-      "div",
-      { class: "row-groups", id: "training-hub" },
+/** @type {Record<string, { title: string, draw: (open: string) => unknown[] }>} */
+const PARTS = {
+  water: {
+    title: "In the water",
+    draw: () =>
       rowLinks("In the water", [
-        {
-          href: "#sets",
-          title: "Swim sets & drills",
-          desc: "For the team or on your own, with a deck timer",
-        },
+        { href: "#sets", title: "Swim sets & drills", desc: "For the team or on your own, with a deck timer" },
         { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
-      ]),
-      rowLinks("Strength and body care", [
+      ]).slice(1),
+  },
+  land: {
+    title: "On land",
+    draw: () =>
+      rowLinks("On land", [
         { href: "#at-home", title: "Train at home", desc: "Classes and a 12-week program, with drawings" },
         { href: "#body-care", title: "Body care", desc: "How to look after each part of you" },
-      ]),
-      rowLinks("Learn the game", [
-        { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
+      ]).slice(1),
+  },
+  learn: {
+    title: "Learn the game",
+    draw: () => [
+      ...rowLinks("Start here", [
+        { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
         { href: "#skills", title: "Skills checklist", desc: "How to do each one, and how it's going" },
         { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
-        { href: "#two-seconds", title: "Two seconds", desc: "A play stops, and you decide before time's up" },
-        { href: "#watch", title: "Watch a game like a player", desc: "One thing to look for in each quarter" },
+      ]),
+      ...rowLinks("Go further", [
         { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
-        { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
+        { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
+        { href: "#watch", title: "Watch a game like a player", desc: "One thing to look for in each quarter" },
       ]),
-      rowLinks("Level up", [
-        {
-          href: "#level-up/beat-the-goalie",
-          title: "Beat the goalie",
-          desc: "Read their hands, then choose your corner",
-        },
-        { href: "#level-up/weekly", title: "Weekly challenge", desc: later("The same ten plays for the whole team") },
-        { href: "#level-up/test", title: "Test yourself", desc: "Four pool tests that studies of top players use" },
-        {
-          href: "#level-up/six-weeks",
-          title: "Six weeks to one goal",
-          desc: "Pick one thing, and get a plan for each week",
-        },
-        { href: "#level-up/watch", title: "Watch one thing for me", desc: "Ask a teammate what they see you do" },
-        { href: "#level-up/numbers", title: "What the numbers say", desc: "Guess where goals come from, then see" },
-      ]),
-      rowLinks("Play your position", [
-        {
-          href: "#center-forward",
-          title: "Center forward guide",
-          desc: "How to hold your position, pick a shot and earn a kickout",
-        },
-        {
-          href: "#center-defender",
-          title: "Center defender guide",
-          desc: "How to guard center forward without getting kicked out",
-        },
-        { href: "#wing", title: "Wing guide", desc: "How to get rebounds, pass in and shoot" },
-        { href: "#flat", title: "Flat guide", desc: "How to shoot, drive and set a pick" },
-        { href: "#point", title: "Point guide", desc: "How to run the offense and get back first" },
-        { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
-        { href: "#shooting", title: "Shooting guide", desc: "What's open from where you are" },
-      ]),
+    ],
+  },
+  position: { title: "Your position", draw: (open) => [positionPage(isNew(), open === "position/change")] },
+};
+
+/** The little drawing on a button. @param {string} d */
+const icon = (d) => svg("svg", { viewBox: "0 0 24 24", class: "door-icon", "aria-hidden": "true" }, svg("path", { d }));
+/** @param {string} href @param {string} title @param {string} about @param {string} d */
+const door = (href, title, about, d) =>
+  h("a", { class: "door", href }, icon(d), h("b", { text: title }), h("small", { text: about }));
+
+/** The five buttons. Someone new has Learn the game first, and a position someone picked opens its guide. */
+function doors() {
+  const mine = myPosition()?.rows[0];
+  const learn = door(
+    "#training/learn",
+    "Learn the game",
+    "Skills, rules and plays",
+    "M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14",
+  );
+  return [
+    isNew() && learn,
+    door(
+      "#training/water",
+      "In the water",
+      "Sets, drills and plans",
+      "M2 7q2.5-3 5 0t5 0 5 0 5 0M2 13q2.5-3 5 0t5 0 5 0 5 0M2 19q2.5-3 5 0t5 0 5 0 5 0",
     ),
+    door("#training/land", "On land", "Workouts and body care", "M2 12h20M6 6v12M18 6v12M3 9v6M21 9v6"),
+    !isNew() && learn,
+    door(
+      mine?.href || "#training/position",
+      mine?.title || "Your position",
+      mine ? "Your position" : "A guide for each one",
+      "M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM9.5 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
+    ),
+    door("#level-up", "Level up", "Play it live, pool tests and a six-week plan", "M3 20h5v-5h5v-5h5V5h3M14 5h7v7"),
   ];
+}
+const fillDoors = (/** @type {HTMLElement} */ hub) => {
+  hub.dataset.isNew = String(isNew());
+  return fill(hub, doors());
+};
+
+/** Today's card again, and the buttons too if they now know it's someone new. */
+async function checkToday() {
+  await checkCard();
+  const hub = document.getElementById("training-hub");
+  if (hub && hub.dataset.isNew !== String(isNew())) fillDoors(hub);
+}
+
+/** @param {string} open which of the pages, or nothing for Training itself */
+function trainingView(open = "") {
+  const name = open.split("/")[0], part = Object.hasOwn(PARTS, name) ? PARTS[name] : null;
+  if (part) {
+    return [
+      h("a", { href: "#training", class: "link", text: "← Training" }),
+      h("h2", { class: "page-title", text: part.title, tabindex: -1 }),
+      h("div", { class: "row-groups", id: "training-part" }, part.draw(open)),
+    ];
+  }
+  const title = sectionTitle("Training", "training");
+  title.classList.add("low");
+  return [
+    title,
+    todayCard(),
+    fillDoors(h("nav", { class: "doors", id: "training-hub", "aria-label": "Training" })),
+  ];
+}
+
+/** Draws the page the address asks for, unless it's already there.
+ * @param {HTMLElement} app @param {() => unknown[]} top what every page has above it */
+export async function show(app, top) {
+  await styled();
+  if (S.view !== "training") return;
+  const open = location.hash.split("/").slice(1).join("/"), before = app.querySelector("#training-hub, #training-part");
+  if (!before || app.dataset.training !== open) {
+    app.dataset.training = open;
+    fill(app, ...top(), ...trainingView(open));
+    scrollTo(0, 0);
+    if (before) /** @type {HTMLElement | null} */ (app.querySelector("h2"))?.focus({ preventScroll: true });
+  }
+  if (document.getElementById("training-hub")) await checkToday();
 }

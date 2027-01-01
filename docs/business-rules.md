@@ -416,6 +416,9 @@ Migration from TeamUp
 - Each team has an LGBTQ+ name beside its cap color, the same for everyone at a practice (`site/team-names.js`). A tap says
   what it refers to, and links the Wikipedia article that backs it when there is one. Two days in three the names play on the cap colors, and on the third they come from one matching set
   (James, Dec 31). In the weeks of Trans Day of Remembrance and World AIDS Day, teams are named for people we remember. There are no scores or win records (James, Dec 31).
+- Practice history on Account shows which team someone was on, its name and their teammates (James, Jan 1, 2027;
+  `my_past_teams`). It leaves out no-shows and closed accounts, and names nobody to someone who can't see the roster. The
+  name is kept as it was that day. Goalies have no team, so theirs shows none.
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept

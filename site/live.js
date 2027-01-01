@@ -858,7 +858,7 @@ export function playLive() {
         });
       },
       () => {
-        tell("The goalie is on the left. Tap the right side of the goal to shoot there.");
+        tell("The goalie is on the left. Tap the right side of the goal.");
         actions(big("Shoot right", () => T.goal()));
       },
       () => {

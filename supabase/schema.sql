@@ -3214,6 +3214,7 @@ CREATE TABLE public.signups (
     aid_source text,
     aid_reason text,
     first_message_at timestamp with time zone,
+    team_name text,
     CONSTRAINT signups_aid_source_check CHECK ((aid_source = ANY (ARRAY['complimentary'::text, 'credits'::text, 'practice_discounts'::text]))),
     CONSTRAINT signups_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['self'::text, 'withdrew'::text, 'coach'::text, 'expired'::text, 'practice_cancelled'::text, 'blocked'::text]))),
     CONSTRAINT signups_credit_cents_check CHECK ((credit_cents >= 0)),
@@ -3278,6 +3279,12 @@ COMMENT ON COLUMN public.signups.aid_reason IS 'Why this spot was free or cheape
 --
 
 COMMENT ON COLUMN public.signups.first_message_at IS 'When the email about someone''s first practice was written. Empty: not a first practice, or not sent yet.';
+
+--
+-- Name: COLUMN signups.team_name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.signups.team_name IS 'What the team was called that day (site/team-names.js), saved with the team. Null without a team.';
 
 --
 -- Name: claim_held_spot(uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -12752,7 +12759,7 @@ begin
                'place', pr.address, 'session_cancelled', pr.cancelled, 'role', s.role, 'status', s.status,
                'paid_with', s.paid_via, 'amount_cents', s.amount_cents, 'signed_up_at', s.created_at,
                'cancelled_at', s.cancelled_at, 'late_cancel', s.late_cancel, 'refund_percent', s.refund_pct,
-               'refunded_at', s.refunded_at, 'no_show', s.no_show, 'from_teamup', s.from_teamup)
+               'refunded_at', s.refunded_at, 'no_show', s.no_show, 'team', s.team, 'team_name', s.team_name, 'from_teamup', s.from_teamup)
              order by pr.starts_at desc)
       from public.signups s join public.practices pr on pr.id = s.practice_id where s.user_id = me), '[]'::jsonb),
     'memberships', coalesce((
@@ -13058,6 +13065,34 @@ CREATE FUNCTION public.my_pack() RETURNS jsonb
                             'paid_at', (select paid_at from public.pack_purchases
                                         where user_id = auth.uid() and status = 'paid' and bootcamp = st.pack_bootcamp))
   from public.settings st where auth.uid() is not null;
+$$;
+
+--
+-- Name: my_past_teams(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_past_teams() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); hidden boolean := public.roster_access() = 'own';
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('starts_at', pr.starts_at, 'venue', pr.title, 'team', mine.team,
+      'name', mine.team_name, 'with', case when not hidden then coalesce((
+        select jsonb_agg(t.display_name order by t.display_name)
+        from (select coalesce(nullif(trim(p.first_name
+                || case when p.last_name <> '' then ' ' || left(p.last_name, 1) || '.' else '' end), ''), 'Player')
+                as display_name
+              from public.signups s join public.profiles p on p.id = s.user_id
+              where s.practice_id = mine.practice_id and s.team = mine.team and s.user_id <> me
+                and s.status = 'confirmed' and not s.no_show and p.closed_at is null) t), '[]'::jsonb) end)
+      order by pr.starts_at desc)
+    from public.signups mine join public.practices pr on pr.id = mine.practice_id
+    where mine.user_id = me and mine.team is not null and mine.status = 'confirmed' and not mine.no_show
+      and not pr.cancelled and pr.starts_at <= now()), '[]'::jsonb);
+end;
 $$;
 
 --
@@ -18758,6 +18793,7 @@ CREATE FUNCTION public.signups_goalie_no_team() RETURNS trigger
     AS $$
 begin
   if new.role = 'goalie' or new.status <> 'confirmed' then new.team := null; end if;
+  if new.team is null then new.team_name := null; end if;
   return new;
 end;
 $$;
@@ -19320,10 +19356,10 @@ end;
 $$;
 
 --
--- Name: staff_set_teams(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
+-- Name: staff_set_teams(jsonb, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb DEFAULT NULL::jsonb) RETURNS integer
+CREATE FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb DEFAULT NULL::jsonb, p_names jsonb DEFAULT NULL::jsonb) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -19353,7 +19389,7 @@ begin
     if v is not null and not (v = any(pr.team_colors)) then
       raise exception 'That cap color is unavailable at this pool.';
     end if;
-    update public.signups set team = v where id = s.id;
+    update public.signups set team = v, team_name = left(nullif(btrim(p_names ->> v), ''), 80) where id = s.id;
     n := n + 1;
   end loop;
   return n;
@@ -34703,6 +34739,14 @@ GRANT ALL ON FUNCTION public.my_pack() TO service_role;
 GRANT ALL ON FUNCTION public.my_pack() TO authenticated;
 
 --
+-- Name: FUNCTION my_past_teams(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_past_teams() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_past_teams() TO service_role;
+GRANT ALL ON FUNCTION public.my_past_teams() TO authenticated;
+
+--
 -- Name: FUNCTION my_pause_options(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36507,12 +36551,12 @@ GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO ser
 GRANT ALL ON FUNCTION public.staff_set_referee(p_user uuid, p_level text) TO authenticated;
 
 --
--- Name: FUNCTION staff_set_teams(p_teams jsonb, p_expected jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION staff_set_teams(p_teams jsonb, p_expected jsonb, p_names jsonb); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) TO service_role;
-GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb, p_names jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb, p_names jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.staff_set_teams(p_teams jsonb, p_expected jsonb, p_names jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION staff_share_superlatives(p_awards uuid[]); Type: ACL; Schema: public; Owner: -
