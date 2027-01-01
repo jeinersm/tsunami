@@ -151,6 +151,7 @@ export function createAccount({
     detailsStep: 0,
     ticks: {},
     trialChoice: {},
+    waiver: { name: "", ticks: new Set() },
     codeOpen: false,
     histView: { filter: "all", shown: 25 },
     payFilter: "all",

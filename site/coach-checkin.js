@@ -785,6 +785,7 @@ export function createCoachCheckin({
     age: "to be 18 or older",
     code_of_conduct: "the code of conduct",
     usa_water_polo: "the USA Water Polo agreement",
+    waiver: "the waiver",
     membership: "a USA Water Polo membership or trial",
     details: "their details",
   };

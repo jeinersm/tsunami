@@ -12,6 +12,7 @@ const AGREEMENT_KINDS = [
     "USA Water Polo membership",
   ],
   ["payment", "Payment agreement"],
+  ["waiver", "Waiver"],
   ["team_culture_pledge", "Team culture pledge"],
 ];
 
@@ -19,7 +20,7 @@ export function createSetupClub({ act, modal, pname, typed }) {
   function agreementsAdminPanel(agreements, settings) {
     let payFrom = typed.payFrom ?? settings.payment_agreement_all_from ?? "";
     const form = (kind, a, fix) => {
-      const usaw = kind === "usa_water_polo";
+      const usaw = kind === "usa_water_polo", waiver = kind === "waiver";
       const statements = (a && a.statements) || [], trial = (a && a.trial_statements) || [];
       const v = {
         title: a ? a.title : AGREEMENT_KINDS.find((k) => k[0] === kind)[1],
@@ -98,6 +99,8 @@ export function createSetupClub({ act, modal, pname, typed }) {
             ? "For typos and small fixes. Players won't be asked to agree again."
             : !requiredAgreement({ kind })
             ? "Optional: players see it on their Account page and can sign up without agreeing."
+            : waiver
+            ? "Have a lawyer approve the text before you publish it. Everyone then signs before their next signup."
             : "Players are asked to agree to the new version before their next signup.",
         }),
         h(
@@ -125,7 +128,7 @@ export function createSetupClub({ act, modal, pname, typed }) {
             },
           }),
         ),
-        h(
+        waiver ? null : h(
           "label",
           { class: "f" },
           "Or a link to it",
@@ -211,13 +214,25 @@ export function createSetupClub({ act, modal, pname, typed }) {
             h(
               "span",
               { class: "row" },
-              // The database keeps the payment agreement's words as players agreed to them: only a new version changes them.
-              a && kind !== "payment"
+              // The database keeps the payment agreement's and the waiver's words as players agreed to them: only a new
+              // version changes them.
+              a && kind !== "payment" && kind !== "waiver"
                 ? h("button", {
                   class: "btn sm",
                   text: "Fix text",
                   "aria-label": "Fix text: " + a.title,
                   onclick: () => form(kind, a, true),
+                })
+                : null,
+              a && kind === "waiver"
+                ? h("button", {
+                  class: "btn sm",
+                  text: "Download signatures",
+                  onclick: () =>
+                    act(
+                      () => import("./waiver.js?v=__BUILD__").then((m) => m.downloadSignatures()),
+                      "Downloaded. Keep the file private.",
+                    ),
                 })
                 : null,
               h("button", {

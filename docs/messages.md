@@ -361,6 +361,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - problem… to look at. _(coach-reports.js)_
 - Added. … gets _(coach-setup-club.js)_
 - Canceled. _(coach-setup-club.js)_
+- Downloaded. Keep the file private. _(coach-setup-club.js)_
 - PDC… access after signing up and confirming that email. _(coach-setup-club.js)_
 - Pool removed. _(coach-setup-club.js)_
 - Pool saved. _(coach-setup-club.js)_
@@ -506,6 +507,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Date saved. _(volunteers.js)_
 - Shift added. _(volunteers.js)_
 - Shift removed. _(volunteers.js)_
+- Signed. We're emailing you a copy. _(waiver.js)_
 - Invited …. They see it next time they open the app. _(walk-in.js)_
 - Link copied. Send it to the visitor. _(walk-in.js)_
 - Link copied. Send it to the visitors. _(walk-in.js)_

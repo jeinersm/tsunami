@@ -252,4 +252,7 @@ rollback;
 -- ---- Goalie calls, going easy, walking in together, and after practice before you book (20270107130000) ----
 \ir db/looking_after_each_other.sql
 
+-- ---- The waiver (20270107190000) ----
+\ir db/waiver.sql
+
 \echo ALL DB TESTS PASSED

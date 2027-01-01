@@ -231,6 +231,17 @@ async function testSetup({ browser, base }) {
     t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
     "coach publishes a privacy policy",
   );
+  // The waiver isn't used until an admin publishes its text, and takes no link.
+  const waiverSetup = t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({
+    hasText: "Waiver",
+  });
+  ok(await waiverSetup.getByText("Not used yet").isVisible(), "waiver: off until an admin publishes one");
+  await waiverSetup.getByRole("button", { name: "Publish" }).click();
+  ok(
+    await t.p.getByText(/Have a lawyer approve the text/).isVisible() && !(await t.p.locator("#ag_url").count()),
+    "waiver: the form says to ask a lawyer first and has no link",
+  );
+  await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   // The USA Water Polo agreement is two statements to tick and no text: a new version keeps them unless the coach
   // edits them.
   const agreementRow = t.p.locator("section").filter({
