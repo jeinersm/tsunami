@@ -655,17 +655,27 @@ export function breastplate(s, x) {
   return (half(1) ** 6 + half(-1) ** 6) ** (1 / 6);
 }
 
-// Where the leotard starts and ends at each angle: high on the legs, and low at the neck.
 const front = (/** @type {number} */ q) => sin(q * 2 * PI);
-const legs = (/** @type {number} */ q) =>
-  -0.19 +
-  (front(q) > 0 ? 0.42 * min(1, 1.06 * abs(cos(q * 2 * PI))) ** 0.9 : 0.4 * smooth(0.94, 0.05, -front(q)));
-const neck = (/** @type {number} */ q) => 1.045 - (front(q) > 0 ? 0.25 : 0.3) * smooth(0.35, 0.9, abs(front(q)));
-/** True where the leotard covers the skin. @param {number} s @param {number} q */
-export const covered = (s, q) => s > legs(q) + 0.03 && s < neck(q) - 0.03;
+/** Where something in one piece starts and ends at each angle around the trunk.
+ * @typedef {{ legs: (q: number) => number, neck: (q: number) => number }} Cut */
+/** high and back are how far up the legs are cut in front and behind, chest and spine how low the neck is.
+ * @param {number} high @param {number} back @param {number} chest @param {number} spine @returns {Cut} */
+const cut = (high, back, chest, spine) => ({
+  legs: (q) =>
+    -0.19 +
+    (front(q) > 0 ? high * min(1, 1.06 * abs(cos(q * 2 * PI))) ** 0.9 : back * smooth(0.94, 0.05, -front(q))),
+  neck: (q) => 1.045 - (front(q) > 0 ? chest : spine) * smooth(0.35, 0.9, abs(front(q))),
+});
+// The leotard is high on the legs and low at the neck. A water polo suit is higher in front, so nobody can grab it.
+const LEOTARD = cut(0.42, 0.4, 0.25, 0.3);
+export const SUIT = cut(0.3, 0.27, 0.13, 0.3), BRIEFS = cut(0.15, 0.12, 0, 0);
+/** True where it covers the skin. @param {number} s @param {number} q @param {Cut} [on] */
+export const covered = (s, q, on = LEOTARD) => s > on.legs(q) + 0.03 && s < on.neck(q) - 0.03;
 
-/** A leotard with piping and a wide belt. @param {Maker} m @param {Skin} skin @param {string} color @param {string} trim */
-export function leotard(m, skin, color, trim) {
+/** A leotard with piping and a wide belt, or a swimsuit with just the piping. @param {Maker} m @param {Skin} skin
+ * @param {string} color @param {string} trim @param {Cut} [suit] */
+export function leotard(m, skin, color, trim, suit) {
+  const { legs, neck } = suit || LEOTARD;
   /** A point this far out from the skin. @param {number} s @param {number} q @param {number} far */
   const off = (s, q, far) => {
     const along = minus(skin(s, q + 0.004), skin(s, q - 0.004)), up = minus(skin(s + 0.006, q), skin(s - 0.006, q));
@@ -700,7 +710,9 @@ export function leotard(m, skin, color, trim) {
       rows,
       cols,
       fill,
-      { folds: 30, once, hem: true, print: { kind: "glitter", round: 60, long: rows > 9 ? 34 : 4 } },
+      suit
+        ? { hem: true }
+        : { folds: 30, once, hem: true, print: { kind: "glitter", round: 60, long: rows > 9 ? 34 : 4 } },
     );
   };
   const pipe = (/** @type {typeof legs} */ at, /** @type {number} */ a, /** @type {string} */ fill) =>
@@ -708,7 +720,8 @@ export function leotard(m, skin, color, trim) {
       sides: 8,
       line: 0.14,
     });
-  wear(legs, neck, 0.55, color, 72, FOLDS.top);
-  pipe(neck, 0.62, trim), pipe(legs, 0.62, trim);
+  wear(legs, neck, 0.55, color, suit ? 40 : 72, FOLDS.top);
+  pipe(neck, suit ? 0.5 : 0.62, trim), pipe(legs, suit ? 0.5 : 0.62, trim);
+  if (suit) return;
   wear(() => 0.295, () => 0.385, 1.05, trim, 7, FOLDS.belt);
 }

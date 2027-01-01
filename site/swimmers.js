@@ -4,7 +4,7 @@
 import { ballOf } from "./exercise-art.js?v=__BUILD__";
 import { camera, frame } from "./exercise-figure.js?v=__BUILD__";
 import { show } from "./exercise-mesh.js?v=__BUILD__";
-import { CAST, player } from "./exercise-players.js?v=__BUILD__";
+import { player, swimmerOf } from "./exercise-players.js?v=__BUILD__";
 import { bonesOf, EVERYWHERE, solid, stage, still, WATER } from "./guide-people.js?v=__BUILD__";
 
 /** @typedef {import("./guide-people.js").Pose} Pose */
@@ -148,12 +148,6 @@ function treading(time, hands, lift = 0) {
     }),
   };
 }
-
-/** Ready for the pool: no socks, warmers or tights. @param {string} name */
-export const swimmerOf = (name) => {
-  const who = CAST[name];
-  return { ...who, wet: true, covered: who.covered, tights: false, warmers: undefined, shoes: who.skin };
-};
 
 /** The same pose somewhere else along the pool. Someone who's turned around has their own forward the other way.
  * @param {Pose} pose @param {number} x @returns {Pose} */

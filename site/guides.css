@@ -226,3 +226,14 @@
 .live-keys{display:none}
 @media(hover:hover) and (pointer:fine){.live-keys{display:block}}
 .live input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--wave)}
+/* the pool under a referee, and the signs on their hands (signal-pool.js, guide-people.js) */
+.guide-sign{opacity:0;transition:opacity .15s}
+.guide-sign.showing{opacity:1}
+.guide-sign text{font:700 8.5px var(--body);text-anchor:middle;dominant-baseline:central;fill:#1d2b36}
+.signal-both,.signal-below{display:grid;gap:var(--sp-4)}
+.signal-below p{margin:0;max-width:560px;margin-inline:auto;width:100%}
+.signal-pool{display:block;width:100%;max-width:560px;margin-inline:auto}
+.signal-tip{stroke:#ffffff;stroke-width:4;stroke-linejoin:round}
+.pool.signal-pool text{font-size:25px;font-weight:700;fill:var(--water-ink);text-anchor:start;dominant-baseline:auto}
+.pool.signal-pool .signal-end{text-anchor:end}
+.pool.signal-pool .signal-who{text-anchor:middle;fill:#1d2b36}

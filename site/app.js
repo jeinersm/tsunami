@@ -5,7 +5,6 @@
 // this file only shows data and calls them.
 import {
   $,
-  BUILD,
   busy,
   byId,
   cfg,
@@ -956,25 +955,8 @@ function primaryNav() {
   );
 }
 const top = () => [...clubAlertsBanner(), primaryNav()].filter(Boolean);
-let newVersionShown = false, versionCheckedAt = 0;
-async function checkVersion(minAgeMs) {
-  if (!STAMPED || newVersionShown || Date.now() - versionCheckedAt < minAgeMs) return;
-  versionCheckedAt = Date.now();
-  try {
-    const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
-    const v = r.ok ? (await r.text()).trim() : "";
-    if (/^[0-9a-f]{7,40}$/.test(v) && v !== BUILD) {
-      newVersionShown = true;
-      const bar = $("#update");
-      fill(
-        bar,
-        h("span", { text: "A new version of the app is available." }),
-        h("button", { class: "btn sm", text: "Reload", onclick: () => location.reload() }),
-      );
-      bar.hidden = false;
-    }
-  } catch (_) { /* offline: try again next time */ }
-}
+const checkVersion = (/** @type {number} */ minAgeMs) =>
+  STAMPED && import("./new-version.js?v=__BUILD__").then((m) => m.checkVersion(minAgeMs)).catch(() => {});
 // While Stripe is in test mode (testers before launch), say so on every page and give the test card.
 const testNotice = () =>
   cfg.stripeMode !== "test" ? null : h(
@@ -1078,7 +1060,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     if (drawn()) return;
     Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(async ([sets, mark]) => {
       await sets.styled();
-      if (S.view === "sets" && !drawn()) fill(app, ...top(), ...sets.swimSetsView({ mark, open: link() }));
+      if (S.view === "sets" && !drawn()) {
+        fill(app, ...top(), ...sets.swimSetsView({ mark, open: link(), who: S.session?.user.id }));
+      }
     });
     return;
   }

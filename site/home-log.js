@@ -14,10 +14,11 @@ export const FEELS = { easy: "Too easy", right: "About right", hard: "Too hard" 
 const DAY_MS = 864e5;
 
 /** @typedef {{ id: string, on: string, title: string, minutes: number, week?: number, day?: string, level?: string, gear?: string,
- *   round?: number, feel?: string, note?: string, class?: string, count?: number, sets?: Record<string, string> }} Entry */
+ *   round?: number, feel?: string, note?: string, class?: string, count?: number, swim?: boolean, yards?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
 /** @typedef {{ level: string, gear: import("./home-gear.js").Gear, ball: boolean, goalie: boolean, silent: boolean, log: Entry[], numbers: Record<string, string>,
- *   live: Live | null, trip: string, round: number }} Saved round is which time through the 12 weeks they're on */
+ *   live: Live | null, trip: string, round: number, swims: { week: number, done: string[] } }} Saved round is which time through the 12 weeks they're on, and
+ *   swims is the six weeks in solo-swims.js: the week from 0, and what's done, such as "0-sprint" */
 
 /** The log that was put away when this person signed out here, if there is one (signOutHere in app.js).
  * @param {string} [who] */
@@ -69,6 +70,10 @@ export function read(who) {
       : null,
     trip: /^(\d{4}-\d\d-\d\d|none)$/.test(saved?.trip) ? saved.trip : "",
     round: saved?.round > 1 ? Math.floor(saved.round) : 1,
+    swims: {
+      week: Math.min(5, Math.max(0, Math.floor(Number(saved?.swims?.week) || 0))),
+      done: Array.isArray(saved?.swims?.done) ? saved.swims.done : [],
+    },
   };
 }
 /** @param {Saved} data */

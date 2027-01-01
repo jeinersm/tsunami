@@ -100,6 +100,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - That didn't work. Try again in a minute. _(supabase-client.js)_
 - We couldn't confirm that went through. The page has been refreshed, so check it before trying again. _(supabase-client.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
+- The whistle didn't load _(whistle-sound.js)_
 
 ## Banners
 

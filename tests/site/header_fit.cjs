@@ -34,9 +34,13 @@ const srv = http.createServer((req, res) => {
   const b = await chromium.launch();
   let bad = 0;
   for (const dark of [false, true]) {
-    for (const w of [320, 360, 375, 390, 414, 430, 600, 768, 1280]) {
+    for (const w of [320, 360, 375, 390, 402, 414, 430, 440, 480, 600, 768, 1280]) {
       for (
-        const [name, tag, coach] of [["Jamie R.", "PDC", true], ["Alexandria M.", "Drop In", false], [
+        const [name, tag, coach] of [["Jamie R.", "PDC", true], ["Jo B.", "Admin", true], [
+          "Alexandria M.",
+          "Drop In",
+          false,
+        ], [
           "Jamie R.",
           "Member",
           false,
@@ -77,19 +81,22 @@ const srv = http.createServer((req, res) => {
             titleCut: t.scrollWidth > t.clientWidth + 1,
             nameCut: n.scrollWidth > n.clientWidth + 1,
             headH: Math.round(hd.getBoundingClientRect().height),
+            spills: [...document.querySelectorAll(".mebtn > *")].some((x) =>
+              x.getBoundingClientRect().right > document.querySelector(".mebtn").getBoundingClientRect().right
+            ),
             overflow: document.documentElement.scrollWidth > innerWidth,
             fonts: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, ""))
               .filter((v, i, a) => a.indexOf(v) === i).join(","),
           };
         });
-        const problem = covered || r.titleCut || r.overflow || (r.nameCut && w >= 375);
+        const problem = covered || r.spills || r.titleCut || r.overflow || (r.nameCut && w >= 375);
         if (problem) bad++;
         console.log(
           `${dark ? "dark " : "light"} ${String(w).padStart(4)} ${name.padEnd(14)} ${tag.padEnd(7)} | "${r.title}" ${
             r.titleCut ? "TITLE CUT" : ""
           } ${r.nameCut ? "name cut" : ""} ${r.overflow ? "PAGE OVERFLOW" : ""} ${
-            covered ? "MENU COVERED: " + covered : ""
-          } h=${r.headH} ${problem ? " <-- problem" : ""}`,
+            r.spills ? "SPILLS OUT OF THE BUTTON" : ""
+          } ${covered ? "MENU COVERED: " + covered : ""} h=${r.headH} ${problem ? " <-- problem" : ""}`,
         );
         if (OUT && name === "Jamie R." && tag === "PDC" && [320, 390, 1280].includes(w)) {
           await p.screenshot({

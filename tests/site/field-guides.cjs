@@ -130,11 +130,11 @@ async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
   );
 
   // A harder swim for each position, and what they rest on.
-  await t.p.evaluate(() => location.hash = "sets/solo");
-  await t.p.locator("#swim-sets").waitFor();
+  await t.p.evaluate(() => location.hash = "sets/solo-all");
+  await t.p.locator("#swim-sets #solo-goalie").waitFor();
   const swims = await t.p.locator("#swim-sets").innerText();
   ok(
-    (swims.match(/Harder, for/g) || []).length === 5 && swims.includes("Where this comes from"),
+    (swims.match(/Harder, for/g) || []).length === 6 && swims.includes("Where this comes from"),
     "swim sets: there's a harder swim for each position, with its source",
   );
   // A hash that only changes the group redraws the page, so each one is waited for.

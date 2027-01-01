@@ -266,7 +266,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     where.textContent = block.title +
       (block.rounds > 1
         ? ", " + (block.unit || "round") + " " + beat.round + " of " + block.rounds
-        : spread
+        : spread || block.stations.length === 1
         ? ""
         : ", " + (beat.station + 1) + " of " + block.stations.length);
     // With friends the stations don't change within a block, so the drawings stay up and only the words change.
@@ -300,7 +300,11 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     if (after?.kind === "work") return "Next, " + lower(exercise(after.id, after.block).name) + ".";
     if (cls.stretch) return (beat.half ? "First side. " : "") + "Ease into it.";
     return (beat.half ? "First side, then switch. " : "") +
-      (beat.count ? "Go, and count your reps." : "Go for " + beat.seconds + " seconds.");
+      (beat.count
+        ? "Go, and count your reps."
+        : beat.seconds > 90 && beat.seconds % 30 === 0
+        ? `Go for ${beat.seconds / 60} minutes.`
+        : "Go for " + beat.seconds + " seconds.");
   }
   /** @param {number} i @param {import("./home-classes.js").Block} block @param {boolean} spread
    * @returns {[string, string?]} */

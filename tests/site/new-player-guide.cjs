@@ -85,6 +85,57 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
   );
 
   await go(t, "whistles");
+  // The straight arm, the sign on it and the arrow in the pool all go to the goal that team is attacking.
+  const ways = [];
+  for (const name of ["Ordinary foul", "Turnover"]) {
+    await press(t, name);
+    await t.p.waitForTimeout(700);
+    ways.push(
+      await t.p.evaluate(() => {
+        const middle = (e) => e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2;
+        const find = (q, words) => [...document.querySelectorAll("#guide " + q)].find((e) => e.textContent === words);
+        const stage = document.querySelector("#guide .guide-stage"),
+          pool = document.querySelector("#guide .signal-pool");
+        const ball = pool.querySelector("circle[r='12']"), tip = pool.querySelector(".signal-tip");
+        return [
+          Math.sign(middle(find(".guide-sign", "Attack")) - middle(stage)),
+          Math.sign(middle(tip) - middle(ball)),
+          Math.sign(middle(stage) - middle(find(".guide-sign", "Ball"))),
+          /at the goal (White|Blue) is attacking/.exec(pool.parentNode.textContent)[1],
+        ].join(" ");
+      }),
+    );
+  }
+  ok(
+    ways.join() === "-1 -1 -1 White,1 1 1 Blue",
+    "new player guide: an arm, its sign and the arrow in the pool point at the same goal " + ways,
+  );
+  const blasts = await t.p.evaluate(async () => {
+    const [{ whistleSound }, { SIGNALS }] = await Promise.all(
+      ["whistle-sound", "new-player-words"].map((f) => import(`/${f}.js?v=__BUILD__`)),
+    );
+    // How many times it gets loud, and for how long in all, next to what the signal asks for.
+    const audio = new OfflineAudioContext(1, 1, 44100);
+    const heard = await Promise.all(SIGNALS.map(async ({ key, blow }) => {
+      const sound = (await whistleSound(audio, blow)).getChannelData(0), step = 441;
+      let times = 0, loud = 0, was = false;
+      for (let i = 0; i + step < sound.length; i += step) {
+        const on = Math.sqrt(sound.slice(i, i + step).reduce((sum, x) => sum + x * x, 0) / step) > 0.09;
+        if (on && !was) times++;
+        if (on) loud++;
+        was = on;
+      }
+      const long = blow.reduce((sum, x) => sum + x, 0);
+      return times === blow.length && Math.abs(loud / 100 - long) < 0.08 ? "" : `${key}: ${times}, ${loud / 100} s`;
+    }));
+    return heard.filter(Boolean);
+  });
+  ok(!blasts.length, "new player guide: each whistle blows as many times, and as long, as its signal says " + blasts);
+  const bare = await t.p.evaluate(async () => {
+    const { CAST, swimmerOf } = await import("/exercise-players.js?v=__BUILD__");
+    return Object.keys(CAST).filter((name) => CAST[name].kind === "swimmer" && !swimmerOf(name).suit);
+  });
+  ok(!bare.length, "new player guide: everyone on the team has a swimsuit " + bare);
   await press(t, "Exclusion");
   await press(t, "Hear the whistle");
   ok(

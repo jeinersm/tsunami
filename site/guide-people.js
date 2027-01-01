@@ -19,9 +19,9 @@ import {
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
-import { CAST, headAt, palmOf, player, smooth, tidy } from "./exercise-players.js?v=__BUILD__";
+import { CAST, headAt, palmOf, player, smooth, swimmerOf, tidy } from "./exercise-players.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
-import { h } from "./view-helpers.js?v=__BUILD__";
+import { add, h } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {import("./exercise-figure.js").V} V */
 /** @typedef {import("./exercise-figure.js").Bones} Bones */
@@ -447,7 +447,8 @@ function splash(m, at, t) {
  * @param {{ wear?: string, size?: number, onDraw?: (time: number, goal: any) => void }} [how] */
 export function goalkeeper({ wear = "cap", size = 1, onDraw = () => {} } = {}) {
   // Under the cap it's the swimmer from Train at home. The cap follows the hairline.
-  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE * size, 100, LOW);
+  const who = { ...swimmerOf("mint"), goggles: false, hair: "buzz", color: RED },
+    cam = camera([90, 0], SCALE * size, 100, LOW);
   const move = mover(saving(null, 0), 15, who, 700), sun = blend("#f0cb4b", "#ffffff", 0.62);
   /** @type {{ at: V, spin: number } | null} */ let ball = null;
   /** @type {{ at: V, from: number } | null} */ let wet = null;
@@ -662,7 +663,7 @@ function showing(part, time) {
 /** The swimmer in Body care, and a function to call with the part to show. @param {string} first
  * @param {(places: Record<string, number[] | null>) => void} onMove gets where each part is in the picture */
 export function bodySwimmer(first, onMove) {
-  const who = CAST.rose, cam = camera([66, 7], 1.14, 100, 106), move = mover(showing(first, 0), 9, who);
+  const who = swimmerOf("rose"), cam = camera([66, 7], 1.14, 100, 106), move = mover(showing(first, 0), 9, who);
   let part = first, /** @type {V | null} */ before = null;
   /** The mat they stand on. @param {number} grow @param {number} y @param {string} color */
   const mat = (grow, y, color) =>
@@ -737,9 +738,17 @@ const FIST = [1, 1, 1, 1];
 /** Signals that follow a kickout. */
 const AFTER_KICKOUT = ["minor", "misconduct", "brutality"];
 
-/** What the referee's arms do, over and over. They're the drawings in Appendix B of USA Water Polo's rules.
+/** The same with the other arm. @param {Pose} pose @returns {Pose} */
+const mirrored = (pose) => {
+  const other = (/** @type {number[][]} */ [fold, ...rest]) => [...rest.map(([x, y, z]) => [x, y, -z]), fold];
+  const [right, left] = pose.arms.map((arm) => other([arm[4], ...arm.slice(0, 4)]));
+  return { ...pose, arms: [left, right] };
+};
+
+/** What the referee's arms do, over and over. One that ends in -white is for a player on White, whose own goal is the other way. They're the drawings in Appendix B of USA Water Polo's rules.
  * @param {string} signal @param {number} time @returns {Pose} */
 function signalling(signal, time) {
+  if (signal.endsWith("-white")) return mirrored(signalling(signal.slice(0, -6), time));
   const beat = sin(time / 260), go = still() ? 1 : min(1, max(0, (time % 2600) / 700 - 0.5));
   const round = time % 4200;
   // Hands that go around each other or cross start apart and end apart, so neither arm goes through the other or the body.
@@ -766,7 +775,8 @@ function signalling(signal, time) {
         0,
       ], [0, 0, 0, 0, 0.45]);
     }
-    case "neutral": // Fig. C
+    case "neutral": // Fig. C, at the place first and then both thumbs
+      if (!still() && time % 3600 < 1300) return one([23, 73 + beat, 6], [-0.4, -1, 0.3], [1, -0.35, 0], [0, -1, 0]);
       return two((s) => [[21, 76 + beat, s * 15], [-0.4, -0.9, s], [1, 0.1, -s * 0.3], [0.2, 0, -s], [1, 1, 1, 0]]);
     case "exclusion": // Fig. D, at the player and then out to the side
       return one(mix([24, 74, 6], [5, 88, 43], go), [-0.4, -1, 0.3], mix([1, -0.3, 0], [0.1, 0.1, 1], go), [0, -1, 0]);
@@ -800,8 +810,8 @@ function signalling(signal, time) {
       return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [0, 0, 0, 0, 1]);
     case "two": // Fig. T
       return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [1, 0, 0, 1]);
-    case "goal": // Fig. I, to the middle of the pool, which is out past the picture's left
-      return one([25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]);
+    case "goal": // Fig. I, to the middle of the pool. White scored on the left, so it's out past the picture's right
+      return mirrored(one([25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]));
     case "timeout":
       return standing(
         (s) =>
@@ -918,9 +928,74 @@ const blinking = (/** @type {number} */ time, /** @type {number} */ from) => ({
   time,
 });
 
-/** The referee, and a function to call with the name of another signal. near comes closer, except when a foot
- * does the signal. @param {string} first @param {boolean} [near] */
-export function referee(first, near = false) {
+const ORANGE = "#f4682e", SIGN = "#1d2b36";
+/** What each hand points at: the right (0) or left one, what it says, its color, and -1 or 1 for a sign that points to a side of
+ * the picture. @param {string} signal @param {Bones} b @returns {[number, string, string, number][]} */
+function pointing(signal, b) {
+  const wide = (/** @type {number} */ i) => abs(b.arms[i].to[2] - b.arms[i].from[2]) > 17;
+  const out = (
+    /** @type {number} */ i,
+  ) => /** @type {[number, string, string, number]} */ (wide(i)
+    ? [i, "Out", ORANGE, i ? 1 : -1]
+    : [i, "Player", GOLD, 0]);
+  switch (signal) {
+    case "foul":
+      return [[0, "Attack", ORANGE, -1], [1, "Ball", GOLD, 0]];
+    case "turnover":
+      return [[1, "Attack", ORANGE, 1], [0, "Ball", GOLD, 0]];
+    case "exclusion":
+      return [out(0)];
+    case "exclusion-white":
+      return [out(1)];
+    case "both":
+      return [out(0), out(1)];
+    case "goal":
+      return [[1, "Middle", ORANGE, 1]];
+    case "neutral":
+      return b.arms[0].to[0] > 19 && b.arms[1].to[1] < 62 ? [[0, "Here", GOLD, 0]] : [];
+  }
+  return [];
+}
+/** Signs that follow the referee's hands. @param {SVGElement} over */
+function signs(over) {
+  const two = [0, 1].map(() => {
+    const board = svg("path", { stroke: SIGN, "stroke-width": 1.2, "stroke-linejoin": "round" }),
+      text = svg("text", {});
+    const root = svg("g", { class: "guide-sign" }, board, text);
+    add(over, root);
+    return { root, board, text };
+  });
+  return (
+    /** @type {import("./exercise-figure.js").Camera} */ cam,
+    /** @type {Bones} */ b,
+    /** @type {string} */ signal,
+  ) => {
+    const all = pointing(signal, b);
+    for (const [i, { root, board, text }] of two.entries()) {
+      const sign = all.find(([hand]) => hand === i);
+      root.classList.toggle("showing", !!sign);
+      if (!sign) continue;
+      const [, words, color, way] = sign, wide = words.length * 2.6 + 6, l = b.arms[i];
+      const [x, y] = cam.see(plus(l.to, times(unit(l.end), 5)));
+      const at = [min(197 - wide, max(3 + wide, x)), min(150, max(10, way ? y - 15 : y + 17))];
+      root.setAttribute("transform", `translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`);
+      if (text.textContent === words) continue;
+      text.textContent = words;
+      text.setAttribute("x", way * -1.5 + "");
+      board.setAttribute("fill", color);
+      board.setAttribute(
+        "d",
+        way
+          ? `M${-way * wide} -7.5H${way * (wide - 7)}L${way * wide} 0L${way * (wide - 7)} 7.5H${-way * wide}z`
+          : `M${-wide} -7.5H${wide}V7.5H${-wide}z`,
+      );
+    }
+  };
+}
+
+/** The referee, and a function to call with the name of another signal. With signs, each hand says what it points at. near comes closer, except when a foot
+ * does the signal. @param {string} first @param {boolean} [near] @param {boolean} [signed] */
+export function referee(first, near = false, signed = false) {
   const who = { ...CAST.honey, shirt: "#ffffff", pants: "#ffffff", trim: "#2c3870", socks: ["#ffffff"] };
   const move = mover(signalling(first, 0), 11, who), pose = signals(first);
   let signal = first;
@@ -930,26 +1005,29 @@ export function referee(first, near = false) {
   const it = {
     ...deck("#f0cb4b", closer, (cam, time, ms) => {
       const b = move(pose(signal, time, ms), ms), c = headAt(b), o = b.skull;
+      label(cam, b, signed ? signal : "");
       player(solid, cam, b, who, "#2c3870", blinking(time, 900));
       // The whistle, in their mouth the whole time.
       const at = (/** @type {number[]} */ v) => plus(c, out(o, v));
       solid.egg(at([12.6, -4.6, 0]), o, [2.6, 1.7, 1.5], GOLD, undefined, 14);
       solid.egg(at([14.2, -5.4, 0]), o, [1.7, 1.7, 1.4], GOLD, undefined, 14);
     }),
-    /** @param {string} to */
-    show(to) {
+    /** @param {string} to @param {boolean} [labels] */
+    show(to, labels = signed) {
       signal = to;
+      signed = labels;
       it.wake();
     },
   };
+  const label = signs(it.over);
   return it;
 }
 
 /** Two of the team saying hello. A third wouldn't fit in one picture: exercise-mesh.js holds 60,000 corners. */
 export function welcome() {
   const team = /** @type {[Player, string, number, number][]} */ ([
-    [CAST.umber, "#f0cb4b", 25, 1],
-    [CAST.deep, "#f4682e", -25, -1],
+    [swimmerOf("umber"), "#f0cb4b", 25, 1],
+    [swimmerOf("deep"), "#f4682e", -25, -1],
   ]);
   return deck("#f07ab0", () => 0, (cam, time) => {
     team.forEach(([who, color, at, side], n) => {

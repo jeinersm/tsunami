@@ -5,6 +5,8 @@
 import { ask, featureOn, isPast, isStaff, label, modal, S, typeNames } from "./app-state.js?v=__BUILD__";
 import { readMarks } from "./coach-reads.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
+import { lastUsed, STARTERS } from "./pdc-practices.js?v=__BUILD__";
+import { inOrder, planMessage, writeMessage } from "./plan-message.js?v=__BUILD__";
 import { STATUSES } from "./skills.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { helpersAt, readHelpers } from "./skill-offers.js?v=__BUILD__";
@@ -15,33 +17,6 @@ import { F, fill, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } 
 const day = (p) => F(p.start, { weekday: "long", month: "short", day: "numeric" });
 const playsOf = (data, p) => (data.plans[p.id] || []).map((id) => data.plays.find((x) => x.id === id)).filter(Boolean);
 
-// Plans to start from, for what the team works on most. Copying one fills in the coach's dialog, where it can be
-// changed. A play is found by its name in the club's playbook, and left out if it isn't there.
-const STARTERS = [
-  {
-    name: "6-on-5",
-    skills: ["int-drop-manup", "comp-6on5"],
-    sets: ["swim-warm-up", "swim-sprint", "drill-triangle", "drill-post-to-post"],
-    plays: ["6 on 5: 6 in", "6 on 5: 1 in"],
-    minutes: {
-      "swim-warm-up": 7,
-      "swim-sprint": 10,
-      "drill-triangle": 10,
-      "drill-post-to-post": 15,
-      "6 on 5: 6 in": 20,
-      "6 on 5: 1 in": 20,
-    },
-    note: "6-on-5 today. Know your spot in the 4-2 before you get in.",
-  },
-  {
-    name: "Passing under pressure",
-    skills: ["int-pressure-pass", "int-contact-legs"],
-    sets: ["swim-legs", "drill-3s", "drill-monkey", "drill-counter"],
-    plays: [],
-    minutes: { "swim-legs": 10, "drill-3s": 10, "drill-monkey": 20, "drill-counter": 20 },
-    note: "Passing under pressure today. Change partners each round so you face different defenders.",
-  },
-];
 const total = (minutes) => Object.values(minutes || {}).reduce((sum, n) => sum + n, 0);
 
 /* ---------- the page ---------- */
@@ -85,6 +60,10 @@ export function planPage(act) {
   }
   const skills = session?.skills || [], plays = playsOf(data, p);
   const items = (session?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean);
+  // With plays, the scrimmage has its own part below them.
+  const last = plays.length ? items.filter((x) => x.id.startsWith("scrim-")) : [];
+  const first = items.filter((x) => !last.includes(x));
+  const cards = (/** @type {any[]} */ list) => list.map((s) => setCard(s, undefined, minutes[s.id], mark, false));
   const edit = isStaff() && !isPast(p) && !p.cancelled && featureOn("practice_plans");
   const took = isStaff() && !p.cancelled && p.start <= S.now ? timesPanel(p, act) : null;
   const empty = !session && !plays.length && !took;
@@ -108,6 +87,13 @@ export function planPage(act) {
         onclick: () => choosePlan(p, act),
       })
       : null,
+    edit && !empty
+      ? h("button", {
+        class: "btn",
+        text: "Write the WhatsApp message",
+        onclick: () => writeMessage(planMessage(p, session, items, plays, minutes)),
+      })
+      : null,
     !empty ? null : isPast(p) && !p.cancelled && featureOn("practice_plans")
       ? h(
         "div",
@@ -127,12 +113,12 @@ export function planPage(act) {
         skills.map((s) => focusCard(s, p, act)),
       )
       : null,
-    items.length
+    first.length
       ? h(
         "section",
         { class: "panel sets-panel", id: "plan-sets" },
         h("h2", { text: "Sets and drills" }),
-        items.map((s) => setCard(s, undefined, minutes[s.id], mark, false)),
+        cards(first),
       )
       : null,
     plays.length
@@ -152,6 +138,14 @@ export function planPage(act) {
             )
           ),
         ),
+      )
+      : null,
+    last.length
+      ? h(
+        "section",
+        { class: "panel sets-panel", id: "plan-scrimmage" },
+        h("h2", { text: "Scrimmage" }),
+        cards(last),
       )
       : null,
     isPast(p) ? null : helpersAt(p.id, helpers),
@@ -199,10 +193,10 @@ const focusCard = (s, p, act) =>
 let marks = null;
 const STEP = 5;
 function timesPanel(p, act) {
-  const parts = [
-    ...(times?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean),
-    ...(times?.plays || []),
-  ];
+  const parts = inOrder(
+    (times?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean),
+    times?.plays || [],
+  );
   if (!parts.length) return null;
   if (marks?.practice !== p.id) marks = { practice: p.id, changed: {} };
   const changed = marks.changed;
@@ -351,8 +345,11 @@ export function picker(name, list, chosen, opts = {}) {
 const starterId = (x) => "plan:" + x.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 // The starter plans and the plans of other practices, with a button that copies the chosen one into the dialog.
 function copyFrom(others, use, mark) {
+  const starters = (/** @type {boolean} */ draft) =>
+    STARTERS.filter((x) => !!x.draft === draft).map((x) => ({ ...x, text: x.name, starter: true }));
   const groups = {
-    "Starter plans": STARTERS.map((x) => ({ ...x, text: x.name, starter: true })),
+    "From the PDC's practices": starters(false),
+    "Drafts for the PDC to check": starters(true),
     "Other practices": others.map((x) => ({
       ...x,
       text: F(ms(x.starts_at), { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + ", " + label(x),
@@ -363,7 +360,22 @@ function copyFrom(others, use, mark) {
   const chosen = () => plans[Number(select.value)];
   const showRead = () => {
     const x = chosen();
-    fill(read, x.starter ? mark(starterId(x), x.name, [x.skills, x.sets, x.plays, x.minutes, x.note]) : null);
+    const last = x.starter && lastUsed(x, others);
+    fill(
+      read,
+      x.starter
+        ? h("p", {
+          class: "muted",
+          text: (x.draft
+            ? "This one is a draft. The Player Development Committee (PDC) hasn't checked it yet."
+            : "This one is built around a practice from the Player Development Committee (PDC).") +
+            (last
+              ? " It was last planned for " + F(ms(last), { weekday: "long", month: "short", day: "numeric" }) + "."
+              : ""),
+        })
+        : null,
+      x.starter ? mark(starterId(x), x.name, [x.skills, x.sets, x.plays, x.minutes, x.note]) : null,
+    );
   };
   const select = h(
     "select",

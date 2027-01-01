@@ -6,6 +6,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   const sets = t.p.locator("#swim-sets");
   await sets.waitFor();
   await sets.getByRole("button", { name: "On your own" }).click();
+  await sets.getByRole("button", { name: "All the swims" }).click();
   const first = () => sets.locator(".set-card").first().innerText();
   const yards = await first();
   await sets.getByRole("button", { name: "25 m", exact: true }).click();
@@ -28,24 +29,24 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
     "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",
   );
   // Every drill comes in three versions, on the same card.
-  await sets.getByRole("button", { name: "Drills" }).click();
+  await sets.getByRole("button", { name: "Drills" }).first().click();
   const drills = sets.locator(".set-card");
   const versions = await drills.evaluateAll((cards) =>
     cards.map((c) => [...c.querySelectorAll("dt")].map((x) => x.textContent).join())
   );
   ok(
-    versions.length === 7 && versions.every((v) => v === "Easier,Standard,Harder") &&
+    versions.length === 21 && versions.every((v) => v === "Easier,Standard,Harder") &&
       await sets.getByText("Each drill has three versions").isVisible() &&
       !await sets.getByRole("group", { name: "Pool length" }).count(),
-    "drill bank: seven drills, each with an easier, standard and harder version",
+    "drill bank: 21 drills, each with an easier, standard and harder version",
   );
   await sets.getByRole("button", { name: "Scrimmages" }).click();
   ok(
-    await sets.locator(".set-card").count() === 10 &&
+    await sets.locator(".set-card").count() === 19 &&
       await sets.getByRole("heading", { name: "Skip pass goals count double" }).isVisible() &&
       await sets.getByText("Pick one rule and tell both teams").isVisible() &&
       !await sets.getByRole("group", { name: "Pool length" }).count(),
-    "scrimmage rules: ten cards, with no pool length to choose",
+    "scrimmage rules: 19 cards, with no pool length to choose",
   );
   await done(t);
 
@@ -94,6 +95,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   await t.p.getByRole("button", { name: "Deck timer" }).click();
   const timer = t.p.locator("#deck-timer"), face = timer.locator(".timer-face");
   await t.p.evaluate(() => {
+    // It moves only when the test moves it, so a slow computer can't miss the second a test waits for.
     const from = Date.now();
     window.__skip = 0;
     Date.now = () => from + window.__skip;
