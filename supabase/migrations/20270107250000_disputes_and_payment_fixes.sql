@@ -1,0 +1,249 @@
+-- Fixes from the test of Stripe payments. An admin is told about a payment a player disputes with their bank,
+-- and the club's books follow when the bank takes the money back. An admin is told when someone has two memberships
+-- that both renew. The money check no longer reports a payment that was refunded in full. And a refund whose answer
+-- from Stripe was lost no longer blocks the next one.
+
+-- ---- Disputes ----
+-- Until now a dispute was only a line in the activity log. No player here: the payment says whose it is.
+create table public.stripe_disputes (
+  dispute_id text primary key,
+  payment_intent text,
+  amount_cents integer not null,
+  reason text not null default '',
+  status text not null,
+  due_by timestamptz,
+  opened_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+comment on table public.stripe_disputes is
+  'Payments a player disputed with their bank. Only the database''s own functions read it.';
+create index stripe_disputes_payment_intent on public.stripe_disputes (payment_intent);
+alter table public.stripe_disputes enable row level security;
+revoke all on public.stripe_disputes from public, anon, authenticated;
+
+-- While the bank decides, the club must not send the money back another way: the player could get it twice. An inquiry
+-- (Stripe's "warning" statuses) is only a question, and a refund settles it.
+create function public.payment_disputed(p_intent text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.stripe_disputes
+                 where payment_intent = p_intent and status in ('needs_response', 'under_review'));
+$$;
+revoke all on function public.payment_disputed(text) from public, anon, authenticated;
+
+-- For refund_core.ts: a canceled spot whose refund waits because of a dispute.
+create function public.signup_refund_disputed(p_signup uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.signups s
+                 where s.id = p_signup and s.status = 'cancelled' and s.refunded_at is null
+                   and s.refund_owed_cents > public.refunded_so_far(s.stripe_payment_intent)
+                   and public.payment_disputed(s.stripe_payment_intent));
+$$;
+revoke all on function public.signup_refund_disputed(uuid) from public, anon, authenticated;
+grant execute on function public.signup_refund_disputed(uuid) to service_role;
+
+-- Saves what Stripe says about a dispute. Stripe can repeat itself or send the end before the start, so a dispute that
+-- is settled stays settled. Money the bank took back leaves the books like a refund does, once.
+create function public.save_stripe_dispute(p_details jsonb, p_closed boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare d public.stripe_disputes; pay public.payments; back int;
+begin
+  insert into public.stripe_disputes as s
+      (dispute_id, payment_intent, amount_cents, reason, status, due_by, closed_at)
+    values (p_details ->> 'dispute_id', p_details ->> 'payment_intent', (p_details ->> 'amount_cents')::int,
+      coalesce(p_details ->> 'reason', ''), p_details ->> 'status', (p_details ->> 'evidence_due_by')::timestamptz,
+      case when p_closed or p_details ->> 'status' in ('won', 'lost', 'warning_closed', 'prevented') then now() end)
+    on conflict (dispute_id) do update set status = excluded.status, due_by = coalesce(excluded.due_by, s.due_by),
+      closed_at = coalesce(s.closed_at, excluded.closed_at)
+      where s.closed_at is null or excluded.closed_at is not null
+    returning * into d;
+  if d.status is distinct from 'lost' then return; end if;
+  select * into pay from public.payments
+    where kind <> 'refund' and (stripe_id = d.payment_intent or payment_intent = d.payment_intent)
+    order by created_at limit 1 for no key update;
+  if not found then return; end if;
+  back := least(d.amount_cents, pay.amount_cents - public.refunded_so_far(pay.stripe_id));
+  if back <= 0 then return; end if;
+  perform public.record_refund_for_intent(d.payment_intent, d.dispute_id, back);
+  update public.payments set description = 'Taken back by the bank: ' || pay.description
+    where stripe_id = d.dispute_id and kind = 'refund';
+  -- A pack refund that was on its way can't be sent any more, and it holds the pack's sessions.
+  update public.pack_purchases set refund_planned_at = null, refund_plan_cents = null, refund_plan_sessions = null,
+      refund_plan_credit_cents = null
+    where payment_intent = d.payment_intent and status = 'paid';
+end;
+$$;
+revoke all on function public.save_stripe_dispute(jsonb, boolean) from public, anon, authenticated;
+
+-- What an admin has to look at. Each goes once it's marked as reviewed, and a lost one is listed again under its own
+-- id, because there is something new to do.
+create function public.dispute_problems() returns table (review_id text, payment_intent text, message text)
+language sql stable security definer set search_path = '' as $$
+  select r.id, d.payment_intent,
+    case when d.status = 'lost' then
+      'The bank took back ' || public.fmt_money(d.amount_cents) || ' from the club: '
+        || coalesce(public.person_name(p.user_id) || ' had disputed "' || p.description || '".',
+                    'a disputed payment the app has no record of.')
+        || case when p.kind = 'membership' and public.member_covers(p.user_id, now())
+                  then ' Their membership is still on. End it from their page in Members, or ask them to pay again.'
+                when p.kind = 'pack' then ' They may still have sessions from that pack.'
+                else '' end
+    when d.status = 'won' then
+      'The club won ' || public.person_name(p.user_id) || '''s dispute, but their '
+        || public.fmt_money(p.amount_cents - public.refunded_so_far(p.stripe_id))
+        || ' paid for a spot that was gone. Refund it from Payments.'
+    else
+      coalesce(public.person_name(p.user_id) || ' disputed "' || p.description || '" ('
+                 || public.fmt_money(d.amount_cents) || ') with their bank.',
+               'Someone disputed a ' || public.fmt_money(d.amount_cents)
+                 || ' payment with their bank. The app has no record of that payment.')
+        || ' Answer it in Stripe'
+        || coalesce(' by ' || to_char(d.due_by at time zone 'America/Los_Angeles', 'FMMonth FMDD'), '')
+        || ', or the club loses the money.'
+        || case when public.payment_disputed(d.payment_intent)
+                  then ' Don''t pay them back another way meanwhile, or they could get the money twice.'
+                else ' You can also settle it by refunding the payment.' end
+    end
+  from public.stripe_disputes d
+  cross join lateral (select d.dispute_id || case when d.status in ('won', 'lost') then ':' || d.status else '' end
+    as id) r
+  left join lateral (select x.* from public.payments x
+                     where x.kind <> 'refund'
+                       and (x.stripe_id = d.payment_intent or x.payment_intent = d.payment_intent)
+                     order by x.created_at limit 1) p on true
+  where (d.closed_at is null or d.status = 'lost'
+      -- A late payment the app was about to send back when it was disputed.
+      or (d.status = 'won' and p.kind = 'drop_in' and public.refunded_so_far(p.stripe_id) < p.amount_cents
+          and not exists (select 1 from public.signups s where s.stripe_payment_intent = p.stripe_id)))
+    and not exists (select 1 from public.money_check_reviewed v where v.stripe_id = r.id)
+  order by d.due_by nulls last, d.dispute_id;
+$$;
+revoke all on function public.dispute_problems() from public, anon, authenticated;
+
+-- ---- Refunds from Payments that never got an answer ----
+-- Each try holds its amount until Stripe answers. These have waited so long that the try is over: refund_core.ts asks
+-- Stripe whether the refund was made, and then records it or lets it go.
+create function public.coach_refunds_unanswered(p_payment uuid)
+returns table (request_id text, stripe_id text, payment_intent text)
+language sql stable security definer set search_path = '' as $$
+  select a.request_id, p.stripe_id,
+    coalesce(p.payment_intent, case when p.stripe_id like 'pi\_%' then p.stripe_id end)
+  from public.coach_refund_attempts a join public.payments p on p.id = a.payment_id
+  where a.payment_id = p_payment and a.status = 'reserved' and a.updated_at < now() - interval '10 minutes'
+  order by a.created_at;
+$$;
+revoke all on function public.coach_refunds_unanswered(uuid) from public, anon, authenticated;
+grant execute on function public.coach_refunds_unanswered(uuid) to service_role;
+
+-- ---- Two memberships that both renew ----
+-- Someone can turn an old one back on in Stripe after buying another. The app keeps the one in use.
+create table public.extra_subscriptions (
+  stripe_subscription_id text primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  noticed_at timestamptz not null default now()
+);
+comment on table public.extra_subscriptions is
+  'A second Stripe subscription that renews beside the membership in use. Only the database''s own functions read it.';
+create index extra_subscriptions_user_id on public.extra_subscriptions (user_id);
+alter table public.extra_subscriptions enable row level security;
+revoke all on public.extra_subscriptions from public, anon, authenticated;
+
+-- ---- Changes to functions that stay as they are otherwise ----
+do $do$
+declare source text; fix record; disputed constant text := $x$
+  if public.payment_disputed(coalesce(pay.payment_intent, pay.stripe_id)) then
+    raise exception 'They disputed this payment with their bank. Wait for the answer, or they could be paid twice.';
+  end if;$x$;
+begin
+  for fix in select * from (values
+    ('public.log_stripe_dispute(text, text, text, jsonb)', $x$  if exists ($x$,
+      $x$  perform public.save_stripe_dispute(p_details, p_action = 'stripe_dispute_closed');
+  if exists ($x$),
+    ('public.refunds_due(uuid)', $x$    and (p_signup is null or s.id = p_signup)$x$,
+      $x$    and (p_signup is null or s.id = p_signup)
+    and not public.payment_disputed(s.stripe_payment_intent)$x$),
+    ('public.tournament_refunds_due(uuid)',
+      $x$  where tp.status = 'refund' and (p_payment is null or tp.id = p_payment)$x$,
+      $x$  where tp.status = 'refund' and (p_payment is null or tp.id = p_payment)
+    and not public.payment_disputed(tp.payment_intent)$x$),
+    ('public.coach_refund_as_credit(uuid, integer, text)', $x$raise exception 'Payment not found.'; end if;$x$,
+      $x$raise exception 'Payment not found.'; end if;$x$ || disputed),
+    ('public.coach_refund_plan(uuid, uuid, integer)', $x$raise exception 'Payment not found.'; end if;$x$,
+      $x$raise exception 'Payment not found.'; end if;$x$ || disputed),
+    ('public.coach_refund_reserve(uuid, uuid, integer, text)', $x$raise exception 'Payment not found.'; end if;$x$,
+      $x$raise exception 'Payment not found.'; end if;$x$ || disputed),
+    -- A pack has its own refund, which can also be given as credit.
+    ('public.pack_refund_plan(uuid, uuid)', $x$  q := public.pack_refund_quote(p_purchase);$x$,
+      $x$  if exists (select 1 from public.stripe_disputes where payment_intent = pp.payment_intent
+    and status in ('needs_response', 'under_review', 'lost')) then
+    raise exception 'They disputed this payment with their bank, so refunding it could pay them twice.';
+  end if;
+  q := public.pack_refund_quote(p_purchase);$x$),
+    -- Money the bank took back isn't among Stripe's refunds.
+    ('public.record_money_check(timestamp with time zone, integer, jsonb, jsonb, uuid)',
+      $x$where kind = 'refund' and refund_for = pay.stripe_id;$x$,
+      $x$where kind = 'refund' and refund_for = pay.stripe_id
+      and not exists (select 1 from public.stripe_disputes d where d.dispute_id = stripe_id);$x$),
+    -- A payment the app turned down and sent back, such as one for an account that had closed.
+    ('public.record_money_check(timestamp with time zone, integer, jsonb, jsonb, uuid)',
+      $x$      if not exists (select 1 from public.money_check_reviewed where stripe_id = sid) then
+        problems := problems || jsonb_build_object('kind', 'missing_in_app'$x$,
+      $x$      if coalesce((c ->> 'refunded')::int, 0) < (c ->> 'amount')::int
+        and not exists (select 1 from public.money_check_reviewed where stripe_id = sid) then
+        problems := problems || jsonb_build_object('kind', 'missing_in_app'$x$),
+    ('public.apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean)',
+      $x$  select * into cur from public.memberships where user_id = uid for update;$x$,
+      $x$  delete from public.extra_subscriptions where stripe_subscription_id = p_sub;
+  select * into cur from public.memberships where user_id = uid for update;$x$),
+    ('public.apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean)',
+      $x$    return jsonb_build_object('ok', false, 'reason',
+      case when p_status in ('active', 'trialing', 'incomplete')$x$,
+      $x$    if p_status in ('active', 'trialing', 'past_due') and not coalesce(p_cancel_at_end, false) then
+      insert into public.extra_subscriptions (stripe_subscription_id, user_id) values (p_sub, uid);
+    end if;
+    return jsonb_build_object('ok', false, 'reason',
+      case when p_status in ('active', 'trialing', 'incomplete')$x$),
+    ('public.app_problems()', $x$    ('money_late', $x$,
+      $x$    ('disputes', exists (select 1 from public.dispute_problems())),
+    ('money_late', $x$),
+    ('public.check_app_health()', $x$array['emails', 'errors', $x$, $x$array['disputes', 'emails', 'errors', $x$),
+    ('public.check_app_health()', $x$      when 'space' then 'The database$x$,
+      $x$      when 'disputes' then 'A player disputed a payment with their bank. See Club tools, Reports.'
+      when 'space' then 'The database$x$),
+    ('public.check_app_health()', $x$      when 'space' then 'database space'$x$,
+      $x$      when 'disputes' then 'disputed payments' when 'space' then 'database space'$x$),
+    ('public.coach_problems()', $x$  select count(*) into n from public.payment_failures where status = 'retrying';$x$,
+      $x$  out := out || coalesce((select jsonb_agg(jsonb_build_object('level', 'bad', 'kind', 'dispute',
+      'stripe_id', d.review_id, 'payment_intent', d.payment_intent, 'message', d.message))
+    from public.dispute_problems() d), '[]'::jsonb);
+
+  out := out || coalesce((select jsonb_agg(jsonb_build_object('level', 'bad', 'kind', 'two_memberships',
+      'stripe_id', e.stripe_subscription_id, 'message', public.person_name(e.user_id)
+        || ' has a second membership in Stripe that also renews, so they could be charged twice. Ask which one they '
+        || 'want, and cancel the other in Stripe.') order by e.noticed_at)
+    from public.extra_subscriptions e
+    where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = e.stripe_subscription_id)),
+    '[]'::jsonb);
+
+  select count(*) into n from public.payment_failures where status = 'retrying';$x$)
+  ) as v(name, old_, new_)
+  loop
+    source := pg_get_functiondef(fix.name::regprocedure);
+    if strpos(source, fix.old_) = 0 then raise exception 'The text to change in % was not found.', fix.name; end if;
+    execute replace(source, fix.old_, fix.new_);
+  end loop;
+end;
+$do$;
+
+-- Disputes from before this, in the order they came.
+do $do$
+declare r record;
+begin
+  for r in select action, details from public.activity_log
+    where action in ('stripe_dispute_created', 'stripe_dispute_closed') and details ->> 'dispute_id' is not null
+      and details ->> 'amount_cents' is not null and details ->> 'status' is not null
+    order by id
+  loop
+    perform public.save_stripe_dispute(r.details, r.action = 'stripe_dispute_closed');
+  end loop;
+end;
+$do$;

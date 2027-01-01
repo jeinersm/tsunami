@@ -36,7 +36,7 @@ export const recordRefundFailed = (rpc: Rpc, r: Stripe.Refund) =>
     p_meta: r.metadata ?? {},
   });
 
-type CancellationRefundResult = { ok: boolean; pending?: boolean; needsReview?: boolean };
+type CancellationRefundResult = { ok: boolean; pending?: boolean; needsReview?: boolean; disputed?: boolean };
 
 // Sends what a cancelled signup is still owed, if anything. Safe to repeat at any time, after any interruption:
 // Reconcile settled Stripe refunds first and wait for any in-flight refund before creating another.
@@ -45,7 +45,11 @@ export async function refundSignupWith(deps: RefundDeps, signupId: string): Prom
   let attempt: number | null = null; // set once the refund is being asked for
   try {
     const owed = await due();
-    if (!owed) return { ok: true };
+    if (!owed) {
+      // Nothing is sent while the player's bank looks at a dispute: they could get the money twice.
+      const disputed = await deps.rpc<boolean>("signup_refund_disputed", { p_signup: signupId });
+      return disputed ? { ok: false, disputed: true } : { ok: true };
+    }
     // A refund whose reply was lost, or one made by hand in Stripe, may not be recorded here yet. Stripe forgets
     // idempotency keys after a day, so its own list is what stops a second refund.
     const listParams = { payment_intent: owed.payment_intent, limit: 100 };
@@ -139,29 +143,82 @@ export async function sendOwedRefunds(
 // Thrown when another manual refund reservation is already in flight against the same payment (HTTP 409).
 export class CoachRefundConflict extends Error {}
 
+type RefundPlan = {
+  stripe_id: string;
+  payment_intent: string | null;
+  amount: number;
+  remaining: number;
+  already_succeeded?: boolean;
+  stripe_refund_id?: string | null;
+};
+
+// Membership invoices recorded before payment intents were saved: ask Stripe which payment paid the invoice.
+// Supports both pre-2025-03-31 invoice.payment_intent and 2025-03-31+ invoice.payments.data[].payment.payment_intent.
+async function intentOf(deps: RefundDeps, pay: Pick<RefundPlan, "stripe_id" | "payment_intent">) {
+  if (pay.payment_intent || !pay.stripe_id.startsWith("in_")) return pay.payment_intent;
+  const inv = await deps.stripe.invoices.retrieve(pay.stripe_id, {
+    expand: ["payments.data.payment.payment_intent"],
+  }) as unknown as {
+    payment_intent?: string | { id: string } | null;
+    payments?: { data?: { payment?: { payment_intent?: string | { id: string } } }[] };
+  };
+  return idOf(inv.payment_intent) ?? idOf(inv.payments?.data?.[0]?.payment?.payment_intent) ?? null;
+}
+
+// Earlier tries whose answer was lost hold their amount, and only the browser that made one can repeat it. Once one is
+// clearly over, Stripe's own list says whether it was made. Returns how many were settled.
+async function settleUnanswered(deps: RefundDeps, paymentId: string): Promise<number> {
+  const waiting = await deps.rpc<{ request_id: string; stripe_id: string; payment_intent: string | null }[]>(
+    "coach_refunds_unanswered",
+    { p_payment: paymentId },
+  );
+  let settled = 0;
+  for (const w of waiting) {
+    const intent = await intentOf(deps, w);
+    if (!intent) continue;
+    const { data, has_more } = await deps.stripe.refunds.list({ payment_intent: intent, limit: 100 });
+    const made = data.find((r) => r.metadata?.request_id === w.request_id);
+    if (!made && has_more) continue;
+    if (!made || refundFailed(made)) {
+      await deps.rpc("coach_refund_release", {
+        p_request_id: w.request_id,
+        p_error: made ? made.failure_reason ?? made.status ?? "failed" : "Stripe never got this refund.",
+        ...(made ? { p_refund: made.id } : {}),
+      });
+    } else if (made.status === "succeeded") {
+      await deps.rpc("record_payment_refund", {
+        p_payment: paymentId,
+        p_refund: made.id,
+        p_amount: made.amount,
+        p_request_id: w.request_id,
+      });
+    } else await deps.rpc("coach_refund_mark_pending", { p_request_id: w.request_id, p_refund: made.id });
+    settled++;
+  }
+  return settled;
+}
+
 // A coach refunds some or all of any payment from the Payments screen. request_id comes from the browser, one per
 // click, so a retried request returns the same refund and two concurrent clicks cannot over-refund.
 export async function coachRefund(
   deps: RefundDeps,
   args: { paymentId: string; amount: number; requestId: string; actor: string },
 ): Promise<{ refund: string; amount: number; remaining: number; pending?: boolean }> {
-  let plan: {
-    stripe_id: string;
-    payment_intent: string | null;
-    amount: number;
-    remaining: number;
-    already_succeeded?: boolean;
-    stripe_refund_id?: string | null;
-  };
-  try {
-    plan = await deps.rpc(
+  const reserve = () =>
+    deps.rpc<RefundPlan>(
       "coach_refund_reserve",
       { p_payment: args.paymentId, p_actor: args.actor, p_amount: args.amount, p_request_id: args.requestId },
     );
+  const inProgress = (e: unknown) => ((e as Error).message ?? "").includes("already in progress");
+  let plan: RefundPlan;
+  try {
+    plan = await reserve().catch(async (e) => {
+      if (!inProgress(e) || !await settleUnanswered(deps, args.paymentId)) throw e;
+      return await reserve();
+    });
   } catch (e) {
-    const msg = (e as Error).message ?? "";
-    if (msg.includes("already in progress")) {
-      throw new CoachRefundConflict(msg.replace(/^coach_refund_reserve:\s*/, ""));
+    if (inProgress(e)) {
+      throw new CoachRefundConflict((e as Error).message.replace(/^coach_refund_reserve:\s*/, ""));
     }
     throw e;
   }
@@ -170,18 +227,7 @@ export async function coachRefund(
     return { refund: plan.stripe_refund_id, amount: plan.amount, remaining: plan.remaining };
   }
 
-  let intent = plan.payment_intent;
-  if (!intent && plan.stripe_id.startsWith("in_")) {
-    // Membership invoices recorded before payment intents were saved: ask Stripe which payment paid the invoice.
-    // Supports both pre-2025-03-31 invoice.payment_intent and 2025-03-31+ invoice.payments.data[].payment.payment_intent.
-    const inv = await deps.stripe.invoices.retrieve(plan.stripe_id, {
-      expand: ["payments.data.payment.payment_intent"],
-    }) as unknown as {
-      payment_intent?: string | { id: string } | null;
-      payments?: { data?: { payment?: { payment_intent?: string | { id: string } } }[] };
-    };
-    intent = idOf(inv.payment_intent) ?? idOf(inv.payments?.data?.[0]?.payment?.payment_intent) ?? null;
-  }
+  const intent = await intentOf(deps, plan);
   if (!intent) {
     await deps.rpc("coach_refund_release", {
       p_request_id: args.requestId,

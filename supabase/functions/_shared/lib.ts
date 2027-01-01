@@ -88,22 +88,34 @@ export async function profileOf(userId: string) {
 export const customerName = (profile: { first_name: string; last_name: string }) =>
   `${profile.first_name} ${profile.last_name}`.trim() || undefined;
 
-// One Stripe customer per player, created the first time they pay.
+// Whether Stripe still has this customer. Someone can delete one in Stripe, and then every payment with it fails. If
+// Stripe doesn't answer, the payment itself will say so.
+async function customerExists(id: string) {
+  try {
+    return !(await stripe.customers.retrieve(id)).deleted;
+  } catch (e) {
+    return (e as { code?: string }).code !== "resource_missing";
+  }
+}
+
+// One Stripe customer per player, created the first time they pay, and again if it was deleted in Stripe.
 export async function ensureCustomer(profile: NonNullable<Awaited<ReturnType<typeof profileOf>>>) {
-  if (profile.stripe_customer_id) return profile.stripe_customer_id;
+  const gone = profile.stripe_customer_id;
+  if (gone && await customerExists(gone)) return gone;
   // The keyed request holds only the player's id, so it never changes: a retry after a lost reply or a failed save gets
   // the same customer back, even if they changed their name or email meanwhile (Stripe refuses a key reused with other
   // details). Their details are set separately, before the customer is saved. v2: the earlier key also sent the
   // details.
   const customer = await stripe.customers.create({ metadata: { user_id: profile.id } }, {
-    idempotencyKey: `tsunami-customer-v2-${profile.id}`,
+    idempotencyKey: `tsunami-customer-v2-${profile.id}${gone ? `-after-${gone}` : ""}`,
   });
   await stripe.customers.update(customer.id, {
     email: profile.email,
     name: customerName(profile),
   });
-  const { data, error } = await admin.from("profiles").update({ stripe_customer_id: customer.id })
-    .eq("id", profile.id).is("stripe_customer_id", null).select("stripe_customer_id").maybeSingle();
+  const mine = admin.from("profiles").update({ stripe_customer_id: customer.id }).eq("id", profile.id);
+  const { data, error } = await (gone ? mine.eq("stripe_customer_id", gone) : mine.is("stripe_customer_id", null))
+    .select("stripe_customer_id").maybeSingle();
   if (error) throw error;
   const saved = data?.stripe_customer_id ?? (await profileOf(profile.id))?.stripe_customer_id;
   if (!saved) throw new Error("Could not save the Stripe customer.");

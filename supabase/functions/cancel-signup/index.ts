@@ -89,6 +89,17 @@ async function handle(req: Request): Promise<Response> {
       message: "Your spot is canceled. Stripe is still processing your refund.",
     });
   }
+  if (outcome.disputed) {
+    return json({
+      ok: true,
+      late: res.late,
+      refunded: false,
+      refunded_cents: 0,
+      pct: res.pct,
+      message:
+        "Your spot is canceled. You disputed this payment with your bank, so your bank decides whether you get the money back.",
+    });
+  }
   if (outcome.needsReview) {
     return json({
       ok: true,

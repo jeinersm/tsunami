@@ -1,5 +1,6 @@
 // POST /functions/v1/billing-portal   Returns {url} for the Stripe Billing Portal, where members change or cancel.
 import {
+  ensureCustomer,
   fail,
   json,
   preflight,
@@ -24,7 +25,7 @@ async function handle(req: Request): Promise<Response> {
   }
   try {
     const session = await stripe.billingPortal.sessions.create({
-      customer: profile.stripe_customer_id,
+      customer: await ensureCustomer(profile),
       return_url: `${returnUrlFor(req)}/#account`,
     });
     return json({ url: session.url });

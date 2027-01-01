@@ -65,7 +65,14 @@ export async function handleEvent(event: Stripe.Event, deps: Deps): Promise<Reco
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
-      return await checkoutCompleted(event.data.object as Stripe.Checkout.Session, deps);
+      try {
+        return await checkoutCompleted(event.data.object as Stripe.Checkout.Session, deps);
+      } catch (e) {
+        // A payment the app can't use, which the player has disputed: their bank decides, so trying again is no use.
+        // If the club wins, Problems in Club tools lists it.
+        if ((e as { code?: string }).code !== "charge_disputed") throw e;
+        return { disputed: idOf((event.data.object as Stripe.Checkout.Session).payment_intent) };
+      }
     case "checkout.session.async_payment_failed": {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.metadata?.kind !== "membership_once") return { ignored: "not an annual membership" };

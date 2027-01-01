@@ -43,6 +43,7 @@ erDiagram
   public__event_rsvps
   public__event_shift_people
   public__event_shifts
+  public__extra_subscriptions
   public__feedback_openings
   public__feedback_passes
   public__first_practice_blessings
@@ -93,6 +94,7 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__stripe_disputes
   public__superlative_awards
   public__superlative_players
   public__superlative_seasons
@@ -185,6 +187,7 @@ erDiagram
   public__event_shifts ||--o{ public__event_shift_people : "shift_id"
   public__profiles ||--o{ public__event_shift_people : "user_id"
   public__club_events ||--o{ public__event_shifts : "event_id"
+  public__profiles ||--o{ public__extra_subscriptions : "user_id"
   public__profiles ||--o{ public__feedback_openings : "user_id"
   public__profiles ||--o{ public__first_practice_blessings : "from_user"
   public__first_practice_news ||--o{ public__first_practice_blessings : "signup_id"

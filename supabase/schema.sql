@@ -1563,6 +1563,7 @@ CREATE FUNCTION public.app_problems() RETURNS text[]
       select 1 from (select problems from public.money_checks order by id desc limit 1) m,
         jsonb_array_elements(m.problems) p
       where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = p ->> 'stripe_id'))),
+    ('disputes', exists (select 1 from public.dispute_problems())),
     ('money_late', not exists (
       select 1 from public.money_checks where ran_at > now() - interval '26 hours')),
     -- Signed-in error bursts page at 15 hits/hour; unauthenticated errors require >= 5 distinct fingerprints and
@@ -1596,11 +1597,15 @@ begin
     where stripe_subscription_id = p_sub and status = 'retrying';
   end if;
   if plan is not null and not exists (select 1 from public.plans where id = plan) then plan := null; end if;
+  delete from public.extra_subscriptions where stripe_subscription_id = p_sub;
   select * into cur from public.memberships where user_id = uid for update;
   -- Keep the subscription this player is already using if an old Checkout completes after deployment.
   -- A planned switch is still valid once the existing subscription is set to end.
   if found and cur.stripe_subscription_id is not null and cur.stripe_subscription_id <> p_sub
      and cur.status in ('active', 'trialing', 'past_due', 'incomplete', 'unpaid') and not cur.cancel_at_period_end then
+    if p_status in ('active', 'trialing', 'past_due') and not coalesce(p_cancel_at_end, false) then
+      insert into public.extra_subscriptions (stripe_subscription_id, user_id) values (p_sub, uid);
+    end if;
     return jsonb_build_object('ok', false, 'reason',
       case when p_status in ('active', 'trialing', 'incomplete') then 'other_recurring_subscription'
         else 'superseded' end);
@@ -2676,7 +2681,7 @@ begin
 
   insert into public.app_health as h (name, failing)
     select n, case when n = any (wrong) then 2 else 0 end
-    from public.app_problems() wrong, unnest(array['emails', 'errors', 'money', 'money_late', 'space']) n
+    from public.app_problems() wrong, unnest(array['disputes', 'emails', 'errors', 'money', 'money_late', 'space']) n
     on conflict (name) do update set failing = excluded.failing, checked_at = now();
 
   with new as (
@@ -2689,6 +2694,7 @@ begin
       when 'errors' then 'The app is failing on people''s phones: a burst of new errors in the last hour. '
         'See Club tools, '
         'Reports.'
+      when 'disputes' then 'A player disputed a payment with their bank. See Club tools, Reports.'
       when 'space' then 'The database is over 80% full. At 500 MB Supabase may stop the app.'
       when 'money' then 'The money check found a difference between Stripe and the app. See Club tools, Reports.'
       else 'The nightly money check hasn''t run for over a day.' end, ' ' order by name)
@@ -2698,7 +2704,7 @@ begin
   )
   select string_agg(case name when 'site' then 'the site' when 'functions' then 'the server functions'
       when 'emails' then 'emails' when 'errors' then 'the app on phones'
-      when 'space' then 'database space' when 'money' then 'the money check' else 'the nightly money check' end,
+      when 'disputes' then 'disputed payments' when 'space' then 'database space' when 'money' then 'the money check' else 'the nightly money check' end,
       ', ' order by name),
     coalesce(bool_or(name = 'emails'), false)
     into over, emails_fixed from fixed;
@@ -5979,6 +5985,18 @@ begin
                   end);
   end loop;
 
+  out := out || coalesce((select jsonb_agg(jsonb_build_object('level', 'bad', 'kind', 'dispute',
+      'stripe_id', d.review_id, 'payment_intent', d.payment_intent, 'message', d.message))
+    from public.dispute_problems() d), '[]'::jsonb);
+
+  out := out || coalesce((select jsonb_agg(jsonb_build_object('level', 'bad', 'kind', 'two_memberships',
+      'stripe_id', e.stripe_subscription_id, 'message', public.person_name(e.user_id)
+        || ' has a second membership in Stripe that also renews, so they could be charged twice. Ask which one they '
+        || 'want, and cancel the other in Stripe.') order by e.noticed_at)
+    from public.extra_subscriptions e
+    where not exists (select 1 from public.money_check_reviewed v where v.stripe_id = e.stripe_subscription_id)),
+    '[]'::jsonb);
+
   select count(*) into n from public.payment_failures where status = 'retrying';
   if n > 0 then
     out := out || jsonb_build_object('level', 'warn', 'kind', 'membership_failed', 'count', n,
@@ -6181,6 +6199,9 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   select * into pay from public.payments where id = p_payment for update;
   if not found or pay.kind = 'refund' then raise exception 'Payment not found.'; end if;
+  if public.payment_disputed(coalesce(pay.payment_intent, pay.stripe_id)) then
+    raise exception 'They disputed this payment with their bank. Wait for the answer, or they could be paid twice.';
+  end if;
   if exists (select 1 from public.signups s where s.id = pay.signup_id
     and s.stripe_payment_intent = pay.stripe_id and s.refund_status = 'pending') then
     raise exception 'Stripe is still processing the cancellation refund for this payment.';
@@ -6265,6 +6286,9 @@ begin
   if not exists (select 1 from public.profiles where id = p_actor and role = 'admin') then raise exception 'Coaches only.'; end if;
   select * into pay from public.payments where id = p_payment for update;
   if not found or pay.kind = 'refund' then raise exception 'Payment not found.'; end if;
+  if public.payment_disputed(coalesce(pay.payment_intent, pay.stripe_id)) then
+    raise exception 'They disputed this payment with their bank. Wait for the answer, or they could be paid twice.';
+  end if;
   if exists (select 1 from public.signups s where s.id = pay.signup_id
     and s.stripe_payment_intent = pay.stripe_id and s.refund_status = 'pending') then
     raise exception 'Stripe is still processing the cancellation refund for this payment.';
@@ -6324,6 +6348,9 @@ begin
 
   select * into pay from public.payments where id = p_payment for update;
   if not found or pay.kind = 'refund' then raise exception 'Payment not found.'; end if;
+  if public.payment_disputed(coalesce(pay.payment_intent, pay.stripe_id)) then
+    raise exception 'They disputed this payment with their bank. Wait for the answer, or they could be paid twice.';
+  end if;
   if exists (select 1 from public.signups s where s.id = pay.signup_id
     and s.stripe_payment_intent = pay.stripe_id and s.refund_status = 'pending') then
     raise exception 'Stripe is still processing the cancellation refund for this payment.';
@@ -6415,6 +6442,21 @@ begin
     from public.refunds_due() d join public.signups s on s.id = d.signup_id join public.practices p on p.id = s.practice_id
     order by d.cancelled_at;
 end;
+$$;
+
+--
+-- Name: coach_refunds_unanswered(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_refunds_unanswered(p_payment uuid) RETURNS TABLE(request_id text, stripe_id text, payment_intent text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select a.request_id, p.stripe_id,
+    coalesce(p.payment_intent, case when p.stripe_id like 'pi\_%' then p.stripe_id end)
+  from public.coach_refund_attempts a join public.payments p on p.id = a.payment_id
+  where a.payment_id = p_payment and a.status = 'reserved' and a.updated_at < now() - interval '10 minutes'
+  order by a.created_at;
 $$;
 
 --
@@ -10502,6 +10544,54 @@ CREATE FUNCTION public.discounted(p_amount integer, p_percent integer) RETURNS i
 $$;
 
 --
+-- Name: dispute_problems(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.dispute_problems() RETURNS TABLE(review_id text, payment_intent text, message text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select r.id, d.payment_intent,
+    case when d.status = 'lost' then
+      'The bank took back ' || public.fmt_money(d.amount_cents) || ' from the club: '
+        || coalesce(public.person_name(p.user_id) || ' had disputed "' || p.description || '".',
+                    'a disputed payment the app has no record of.')
+        || case when p.kind = 'membership' and public.member_covers(p.user_id, now())
+                  then ' Their membership is still on. End it from their page in Members, or ask them to pay again.'
+                when p.kind = 'pack' then ' They may still have sessions from that pack.'
+                else '' end
+    when d.status = 'won' then
+      'The club won ' || public.person_name(p.user_id) || '''s dispute, but their '
+        || public.fmt_money(p.amount_cents - public.refunded_so_far(p.stripe_id))
+        || ' paid for a spot that was gone. Refund it from Payments.'
+    else
+      coalesce(public.person_name(p.user_id) || ' disputed "' || p.description || '" ('
+                 || public.fmt_money(d.amount_cents) || ') with their bank.',
+               'Someone disputed a ' || public.fmt_money(d.amount_cents)
+                 || ' payment with their bank. The app has no record of that payment.')
+        || ' Answer it in Stripe'
+        || coalesce(' by ' || to_char(d.due_by at time zone 'America/Los_Angeles', 'FMMonth FMDD'), '')
+        || ', or the club loses the money.'
+        || case when public.payment_disputed(d.payment_intent)
+                  then ' Don''t pay them back another way meanwhile, or they could get the money twice.'
+                else ' You can also settle it by refunding the payment.' end
+    end
+  from public.stripe_disputes d
+  cross join lateral (select d.dispute_id || case when d.status in ('won', 'lost') then ':' || d.status else '' end
+    as id) r
+  left join lateral (select x.* from public.payments x
+                     where x.kind <> 'refund'
+                       and (x.stripe_id = d.payment_intent or x.payment_intent = d.payment_intent)
+                     order by x.created_at limit 1) p on true
+  where (d.closed_at is null or d.status = 'lost'
+      -- A late payment the app was about to send back when it was disputed.
+      or (d.status = 'won' and p.kind = 'drop_in' and public.refunded_so_far(p.stripe_id) < p.amount_cents
+          and not exists (select 1 from public.signups s where s.stripe_payment_intent = p.stripe_id)))
+    and not exists (select 1 from public.money_check_reviewed v where v.stripe_id = r.id)
+  order by d.due_by nulls last, d.dispute_id;
+$$;
+
+--
 -- Name: drop_old_pauses(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12233,6 +12323,7 @@ CREATE FUNCTION public.log_stripe_dispute(p_action text, p_dispute_id text, p_su
 begin
   perform pg_advisory_xact_lock(hashtextextended('stripe_dispute:' || coalesce(p_action, '') || ':'
     || coalesce(p_dispute_id, ''), 0));
+  perform public.save_stripe_dispute(p_details, p_action = 'stripe_dispute_closed');
   if exists (
     select 1 from public.activity_log
     where action = p_action and details ->> 'dispute_id' = p_dispute_id
@@ -14180,6 +14271,10 @@ begin
   if not exists (select 1 from public.profiles where id = p_actor and role = 'admin') then raise exception 'Admins only.'; end if;
   select * into pp from public.pack_purchases where id = p_purchase for update;
   perform 1 from public.credits where id = pp.credit_id for no key update;
+  if exists (select 1 from public.stripe_disputes where payment_intent = pp.payment_intent
+    and status in ('needs_response', 'under_review', 'lost')) then
+    raise exception 'They disputed this payment with their bank, so refunding it could pay them twice.';
+  end if;
   q := public.pack_refund_quote(p_purchase);
   if q ->> 'problem' is not null then raise exception '%', q ->> 'problem'; end if;
   if pp.refund_planned_at is null then
@@ -14433,6 +14528,18 @@ CREATE FUNCTION public.payment_agreement_required(p_user uuid) RETURNS boolean
       p.new_player is false
       or p.created_at < (select min(a.published_at) from public.agreements a where a.kind = 'payment')
       or exists (select 1 from teamup.customers c where c.linked_user = p.id)));
+$$;
+
+--
+-- Name: payment_disputed(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_disputed(p_intent text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.stripe_disputes
+                 where payment_intent = p_intent and status in ('needs_response', 'under_review'));
 $$;
 
 --
@@ -15962,7 +16069,8 @@ begin
         and (p.stripe_id in (c ->> 'payment_intent', c ->> 'invoice', c ->> 'id') or p.payment_intent = c ->> 'payment_intent')
       order by p.created_at limit 1;
     if not found then
-      if not exists (select 1 from public.money_check_reviewed where stripe_id = sid) then
+      if coalesce((c ->> 'refunded')::int, 0) < (c ->> 'amount')::int
+        and not exists (select 1 from public.money_check_reviewed where stripe_id = sid) then
         problems := problems || jsonb_build_object('kind', 'missing_in_app', 'stripe_id', sid, 'amount', (c ->> 'amount')::int,
           'message', 'Stripe took ' || public.fmt_money((c ->> 'amount')::int)
             || coalesce(' from ' || nullif(c ->> 'email', ''), '') || ' on ' || day_of
@@ -15976,7 +16084,8 @@ begin
         'message', 'Stripe took ' || public.fmt_money((c ->> 'amount')::int) || ' for "' || pay.description || '" on ' || day_of
           || ', but the app recorded ' || public.fmt_money(pay.amount_cents) || '.');
     end if;
-    select coalesce(-sum(amount_cents), 0) into app_refunded from public.payments where kind = 'refund' and refund_for = pay.stripe_id;
+    select coalesce(-sum(amount_cents), 0) into app_refunded from public.payments where kind = 'refund' and refund_for = pay.stripe_id
+      and not exists (select 1 from public.stripe_disputes d where d.dispute_id = stripe_id);
     if app_refunded <> coalesce((c ->> 'refunded')::int, 0) and not exists (select 1 from public.money_check_reviewed where stripe_id = sid) then
       problems := problems || jsonb_build_object('kind', 'refund_differs', 'stripe_id', sid, 'payment_id', pay.id,
         'message', 'Stripe has refunded ' || public.fmt_money(coalesce((c ->> 'refunded')::int, 0)) || ' of "' || pay.description
@@ -16424,6 +16533,7 @@ CREATE FUNCTION public.refunds_due(p_signup uuid DEFAULT NULL::uuid) RETURNS TAB
   from public.signups s cross join lateral (select public.refunded_so_far(s.stripe_payment_intent) as back) r
   where s.status = 'cancelled' and s.refunded_at is null and s.refund_owed_cents > r.back
     and (p_signup is null or s.id = p_signup)
+    and not public.payment_disputed(s.stripe_payment_intent)
     and not exists (select 1 from public.payments p join public.refund_failures f on f.payment_id = p.id
                     where p.stripe_id = s.stripe_payment_intent and f.failed_at >= s.cancelled_at)
   order by s.pending_cancellation_refund_checked_at nulls first, 4, 5, s.id;
@@ -17739,6 +17849,42 @@ end;
 $$;
 
 --
+-- Name: save_stripe_dispute(jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_stripe_dispute(p_details jsonb, p_closed boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare d public.stripe_disputes; pay public.payments; back int;
+begin
+  insert into public.stripe_disputes as s
+      (dispute_id, payment_intent, amount_cents, reason, status, due_by, closed_at)
+    values (p_details ->> 'dispute_id', p_details ->> 'payment_intent', (p_details ->> 'amount_cents')::int,
+      coalesce(p_details ->> 'reason', ''), p_details ->> 'status', (p_details ->> 'evidence_due_by')::timestamptz,
+      case when p_closed or p_details ->> 'status' in ('won', 'lost', 'warning_closed', 'prevented') then now() end)
+    on conflict (dispute_id) do update set status = excluded.status, due_by = coalesce(excluded.due_by, s.due_by),
+      closed_at = coalesce(s.closed_at, excluded.closed_at)
+      where s.closed_at is null or excluded.closed_at is not null
+    returning * into d;
+  if d.status is distinct from 'lost' then return; end if;
+  select * into pay from public.payments
+    where kind <> 'refund' and (stripe_id = d.payment_intent or payment_intent = d.payment_intent)
+    order by created_at limit 1 for no key update;
+  if not found then return; end if;
+  back := least(d.amount_cents, pay.amount_cents - public.refunded_so_far(pay.stripe_id));
+  if back <= 0 then return; end if;
+  perform public.record_refund_for_intent(d.payment_intent, d.dispute_id, back);
+  update public.payments set description = 'Taken back by the bank: ' || pay.description
+    where stripe_id = d.dispute_id and kind = 'refund';
+  -- A pack refund that was on its way can't be sent any more, and it holds the pack's sessions.
+  update public.pack_purchases set refund_planned_at = null, refund_plan_cents = null, refund_plan_sessions = null,
+      refund_plan_credit_cents = null
+    where payment_intent = d.payment_intent and status = 'paid';
+end;
+$$;
+
+--
 -- Name: saves_card(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18746,6 +18892,20 @@ begin
   end if;
   return new;
 end;
+$$;
+
+--
+-- Name: signup_refund_disputed(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.signup_refund_disputed(p_signup uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.signups s
+                 where s.id = p_signup and s.status = 'cancelled' and s.refunded_at is null
+                   and s.refund_owed_cents > public.refunded_so_far(s.stripe_payment_intent)
+                   and public.payment_disputed(s.stripe_payment_intent));
 $$;
 
 --
@@ -20732,6 +20892,7 @@ CREATE FUNCTION public.tournament_refunds_due(p_payment uuid DEFAULT NULL::uuid)
     tp.refund_tries
   from public.tournament_payments tp
   where tp.status = 'refund' and (p_payment is null or tp.id = p_payment)
+    and not public.payment_disputed(tp.payment_intent)
     and tp.amount_cents > public.refunded_so_far(tp.payment_intent)
     and not exists (select 1 from public.payments p join public.refund_failures f on f.payment_id = p.id
                     where p.stripe_id = tp.payment_intent and f.failed_at >= tp.refund_owed_at)
@@ -23762,6 +23923,22 @@ CREATE TABLE public.event_shifts (
 );
 
 --
+-- Name: extra_subscriptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.extra_subscriptions (
+    stripe_subscription_id text NOT NULL,
+    user_id uuid NOT NULL,
+    noticed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE extra_subscriptions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.extra_subscriptions IS 'A second Stripe subscription that renews beside the membership in use. Only the database''s own functions read it.';
+
+--
 -- Name: feedback_openings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -25320,6 +25497,27 @@ CREATE TABLE public.staff_notes (
 COMMENT ON TABLE public.staff_notes IS 'A staff-only general note about a person. Read through staff_roster and coach_member_note only.';
 
 --
+-- Name: stripe_disputes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.stripe_disputes (
+    dispute_id text NOT NULL,
+    payment_intent text,
+    amount_cents integer NOT NULL,
+    reason text DEFAULT ''::text NOT NULL,
+    status text NOT NULL,
+    due_by timestamp with time zone,
+    opened_at timestamp with time zone DEFAULT now() NOT NULL,
+    closed_at timestamp with time zone
+);
+
+--
+-- Name: TABLE stripe_disputes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.stripe_disputes IS 'Payments a player disputed with their bank. Only the database''s own functions read it.';
+
+--
 -- Name: superlative_awards; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -26427,6 +26625,13 @@ ALTER TABLE ONLY public.event_shifts
     ADD CONSTRAINT event_shifts_pkey PRIMARY KEY (id);
 
 --
+-- Name: extra_subscriptions extra_subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.extra_subscriptions
+    ADD CONSTRAINT extra_subscriptions_pkey PRIMARY KEY (stripe_subscription_id);
+
+--
 -- Name: feedback_openings feedback_openings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26838,6 +27043,13 @@ ALTER TABLE ONLY public.staff_invites
 
 ALTER TABLE ONLY public.staff_notes
     ADD CONSTRAINT staff_notes_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: stripe_disputes stripe_disputes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stripe_disputes
+    ADD CONSTRAINT stripe_disputes_pkey PRIMARY KEY (dispute_id);
 
 --
 -- Name: superlative_awards superlative_awards_id_season_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -27508,6 +27720,12 @@ CREATE INDEX event_shift_people_user_id_idx ON public.event_shift_people USING b
 CREATE INDEX event_shifts_event_id_idx ON public.event_shifts USING btree (event_id);
 
 --
+-- Name: extra_subscriptions_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX extra_subscriptions_user_id ON public.extra_subscriptions USING btree (user_id);
+
+--
 -- Name: first_practice_blessings_from_user_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27986,6 +28204,12 @@ CREATE INDEX skill_offers_user ON public.skill_offers USING btree (user_id);
 --
 
 CREATE INDEX staff_notes_updated_by_idx ON public.staff_notes USING btree (updated_by);
+
+--
+-- Name: stripe_disputes_payment_intent; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX stripe_disputes_payment_intent ON public.stripe_disputes USING btree (payment_intent);
 
 --
 -- Name: superlative_awards_season; Type: INDEX; Schema: public; Owner: -
@@ -29391,6 +29615,13 @@ ALTER TABLE ONLY public.event_shifts
     ADD CONSTRAINT event_shifts_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.club_events(id) ON DELETE CASCADE;
 
 --
+-- Name: extra_subscriptions extra_subscriptions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.extra_subscriptions
+    ADD CONSTRAINT extra_subscriptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: feedback_openings feedback_openings_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30596,6 +30827,12 @@ ALTER TABLE public.event_shift_people ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.event_shifts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: extra_subscriptions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.extra_subscriptions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: feedback_openings; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -31002,6 +31239,12 @@ ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.staff_notes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: stripe_disputes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.stripe_disputes ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: superlative_awards; Type: ROW SECURITY; Schema: public; Owner: -
@@ -32953,6 +33196,13 @@ GRANT ALL ON FUNCTION public.coach_refunds_due() TO service_role;
 GRANT ALL ON FUNCTION public.coach_refunds_due() TO authenticated;
 
 --
+-- Name: FUNCTION coach_refunds_unanswered(p_payment uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_refunds_unanswered(p_payment uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_refunds_unanswered(p_payment uuid) TO service_role;
+
+--
 -- Name: FUNCTION coach_remove_compliance(p_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33870,6 +34120,13 @@ GRANT ALL ON FUNCTION public.discount_use_reason() TO service_role;
 
 REVOKE ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.discounted(p_amount integer, p_percent integer) TO service_role;
+
+--
+-- Name: FUNCTION dispute_problems(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dispute_problems() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dispute_problems() TO service_role;
 
 --
 -- Name: FUNCTION drop_old_pauses(); Type: ACL; Schema: public; Owner: -
@@ -35244,6 +35501,13 @@ REVOKE ALL ON FUNCTION public.payment_agreement_required(p_user uuid) FROM PUBLI
 GRANT ALL ON FUNCTION public.payment_agreement_required(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION payment_disputed(p_intent text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.payment_disputed(p_intent text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payment_disputed(p_intent text) TO service_role;
+
+--
 -- Name: FUNCTION person_name(p uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36144,6 +36408,13 @@ REVOKE ALL ON FUNCTION public.save_signup_checkout(p_signup uuid, p_session text
 GRANT ALL ON FUNCTION public.save_signup_checkout(p_signup uuid, p_session text, p_intent text) TO service_role;
 
 --
+-- Name: FUNCTION save_stripe_dispute(p_details jsonb, p_closed boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_stripe_dispute(p_details jsonb, p_closed boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_stripe_dispute(p_details jsonb, p_closed boolean) TO service_role;
+
+--
 -- Name: FUNCTION saves_card(p_user uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36432,6 +36703,13 @@ GRANT ALL ON FUNCTION public.signup_credit_back() TO service_role;
 
 REVOKE ALL ON FUNCTION public.signup_discount_code() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.signup_discount_code() TO service_role;
+
+--
+-- Name: FUNCTION signup_refund_disputed(p_signup uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.signup_refund_disputed(p_signup uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.signup_refund_disputed(p_signup uuid) TO service_role;
 
 --
 -- Name: FUNCTION signup_refund_owed(); Type: ACL; Schema: public; Owner: -
@@ -37733,6 +38011,12 @@ GRANT ALL ON TABLE public.event_shift_people TO service_role;
 GRANT ALL ON TABLE public.event_shifts TO service_role;
 
 --
+-- Name: TABLE extra_subscriptions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.extra_subscriptions TO service_role;
+
+--
 -- Name: TABLE feedback_openings; Type: ACL; Schema: public; Owner: -
 --
 
@@ -38068,6 +38352,12 @@ GRANT ALL ON TABLE public.staff_invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.staff_notes TO service_role;
+
+--
+-- Name: TABLE stripe_disputes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.stripe_disputes TO service_role;
 
 --
 -- Name: TABLE superlative_awards; Type: ACL; Schema: public; Owner: -
