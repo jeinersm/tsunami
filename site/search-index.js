@@ -323,6 +323,15 @@ function training() {
     item("Training", "Make your own swim set", "Swim sets & drills, for whoever is leading practice", "#sets/make", {
       more: "build create custom write own sprints list ideas coach",
     }),
+    item(
+      "Training",
+      "Photo Finish",
+      "Swim sets & drills, a race where everyone finishes together",
+      "#sets/photo-finish",
+      {
+        more: "handicap head start sprint race relay fun game speed",
+      },
+    ),
     item("Training", "I missed practice", "Swim sets & drills, one swim with a bit of everything", "#sets/solo", {
       more: "makeup make up missed swim alone on my own laps",
     }),

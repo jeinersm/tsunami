@@ -19,6 +19,7 @@ const OFFLINE_FILES = [
   "solo-sets.js?v=__BUILD__",
   "set-ideas.js?v=__BUILD__",
   "set-maker.js?v=__BUILD__",
+  "photo-finish.js?v=__BUILD__",
   "solo-swims.js?v=__BUILD__",
   "team-swims.js?v=__BUILD__",
   "swimmers.js?v=__BUILD__",
