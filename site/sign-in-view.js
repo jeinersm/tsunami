@@ -351,7 +351,7 @@ export function authView() {
           })
           : null,
       ),
-      // In the box, not at the foot of the page: below the schedule nobody found it (James, Dec 31 2026).
+      // Nobody found it below the schedule.
       h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
     ),
