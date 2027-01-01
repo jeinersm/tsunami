@@ -315,7 +315,7 @@ Valley Dolls | "Valley of the Dolls".
 
 Cockettes | Midnight at the Palace in North Beach.
 Sisters | Easter in Dolores Park with Hunky Jesus.
-Finocchios | Upstairs at 506 Broadway.
+Finocchios | Upstairs at 506 Broadway until 1999.
 Imperial Courts | José's court, still crowning empresses.
 
 Marshas | Marsha P. Johnson, of the Stonewall uprising.
@@ -420,7 +420,7 @@ Danas | The tennis player on "The L Word".
 
 Mauds | On Cole Street until 1989.
 Amelias | On Valencia, before it was the Elbo Room.
-Pegs | Out on Geary, in the Richmond.
+Pegs | Out on Geary until 1988.
 Wild Side Wests | On Cortland, with the toilets in the garden.
 
 Sally Rides | The first American woman in space.
