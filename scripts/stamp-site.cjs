@@ -333,7 +333,16 @@ const imports = {
     "guide-people.js",
     "pool-svg.js",
   ],
+  "pool-above.js": ["pool-svg.js", "two-seconds-plays.js"],
+  "center-driver.js": [
+    "field-sources.js",
+    "guide-parts.js",
+    "pool-above.js",
+    "sources.js",
+    "view-helpers.js",
+  ],
   "center-guide.js": [
+    "center-driver.js",
     "field-sources.js",
     "guide-center.js",
     "guide-parts.js",
@@ -344,9 +353,8 @@ const imports = {
   "outside-guide.js": [
     "field-sources.js",
     "guide-parts.js",
-    "pool-svg.js",
+    "pool-above.js",
     "sources.js",
-    "two-seconds-plays.js",
     "two-seconds.js",
     "view-helpers.js",
   ],

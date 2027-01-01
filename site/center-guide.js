@@ -2,6 +2,7 @@
 // The center forward guide (#center-forward) and the center defender guide (#center-defender), for people who already play.
 // Two sides of the same few meters, so they share their drawings (guide-center.js) and their sources (field-sources.js).
 // Each ends with a round of Two seconds and what to train. They work signed out.
+import { DRIVER } from "./center-driver.js?v=__BUILD__";
 import { FIELD, SAYS } from "./field-sources.js?v=__BUILD__";
 import { above, centerShot } from "./guide-center.js?v=__BUILD__";
 import { big, choose, drawing, guide, list, p, series, styled } from "./guide-parts.js?v=__BUILD__";
@@ -407,6 +408,7 @@ const FORWARD = [
       from(["forward"]),
     ],
   },
+  DRIVER,
   {
     id: "your-turn",
     title: "Your turn",

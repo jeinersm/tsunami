@@ -4,9 +4,8 @@
 // its own shots and its own plays. They work signed out.
 import { FIELD, SAYS } from "./field-sources.js?v=__BUILD__";
 import { big, guide, list, p, quiz, styled } from "./guide-parts.js?v=__BUILD__";
-import { arrowNodes, ballNode, capNode, place, poolSvg } from "./pool-svg.js?v=__BUILD__";
+import { only, pool, usual } from "./pool-above.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";
-import { SPOTS } from "./two-seconds-plays.js?v=__BUILD__";
 import { twoSeconds } from "./two-seconds.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
@@ -24,27 +23,6 @@ const pairs = (/** @type {string[][]} */ rows) =>
   h("dl", { class: "np-dl" }, rows.flatMap(([a, b]) => [h("dt", { text: a }), h("dd", { text: b })]));
 const PDC =
   "If you do something differently and it works, tell the Player Development Committee (PDC), and we'll add it.";
-
-/** The pool from above, with only the players that matter. @param {string} label @param {Record<string, Point>} at
- * @param {Point | null} ball @param {[Point[], string][]} [arrows] the points each goes through, and whose color it is */
-function pool(label, at, ball, arrows = []) {
-  const put = (/** @type {SVGElement} */ node, /** @type {Point} */ xy) => {
-    node.setAttribute("style", place(xy));
-    return node;
-  };
-  return poolSvg(
-    { ariaLabel: label, className: "pool" },
-    ...Object.entries(at).map(([spot, xy]) => put(capNode(spot), xy)),
-    ...arrows.flatMap(([[a, b, ...rest], spot]) => {
-      // It starts beside the cap, so it doesn't cross out the number.
-      const far = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(0.5, 34 / far);
-      return arrowNodes([[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], b, ...rest], spot);
-    }),
-    ball && put(ballNode({ className: "" }), ball),
-  );
-}
-const usual = SPOTS["6v6"];
-const only = (/** @type {string[]} */ ...spots) => Object.fromEntries(spots.map((s) => [s, usual[s]]));
 
 /* ---------- shooting ---------- */
 /** Where you can shoot from. near is the corner the goalie is covering and far is the other one.
