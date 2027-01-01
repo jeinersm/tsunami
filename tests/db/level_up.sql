@@ -57,7 +57,8 @@ select pg_temp.fails('watch me: nobody else can take it back', format('select pu
 select pg_temp.as_user(:'LU_EYE');
 select pg_temp.chk('watch me: the teammate sees who asked, and the note',
   public.my_watches() -> 'watching' -> 0 @> '{"name": "Asa A.", "note": "I think I sink.", "started": false}');
-select pg_temp.fails('watch me: they say yes before they write', format('select public.tell_watched(%L, ''Hi'')', :'ask'),
+select pg_temp.fails('watch me: they say yes before they write',
+  format('select public.tell_watched(%L, ''Hi'')', :'ask'),
   'already answered');
 select public.answer_watch(:'ask', true);
 select pg_temp.fails('watch me: what they saw waits for practice',
@@ -76,7 +77,8 @@ select pg_temp.as_user(:'LU_ASK');
 select pg_temp.chk('watch me: the player reads what they saw, and it is in their own data',
   public.my_watches() -> 'asked' -> 0 @> '{"status": "told", "saw": "Your hips drop when you pass."}'
   and public.my_data() #>> '{asked_to_watch,0,saw}' = 'Your hips drop when you pass.');
-select pg_temp.fails('watch me: what somebody wrote can''t be taken back', format('select public.stop_asking(%L)', :'ask'),
+select pg_temp.fails('watch me: what somebody wrote can''t be taken back',
+  format('select public.stop_asking(%L)', :'ask'),
   'already told');
 reset role;
 select pg_temp.chk('watch me: an alert and an email when asked, and an email that leaves out what they saw',

@@ -411,6 +411,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Saved to your skills checklist. _(game-lessons.js)_
 - Answer sent. _(hello.js, new-players.js)_
 - You'll hear about tournaments and socials. You can change this on your Account page. _(just-booked.js)_
+- Your name is on the list. _(level-up-team.js)_
+- Your name is off the list. _(level-up-team.js, superlatives.js)_
 - Added. It covers the next practice you sign up for. _(lifecycle.js)_
 - Enter 1 to 100 practices. _(lifecycle.js)_
 - Enter 1 to 60 months. _(lifecycle.js)_
@@ -496,7 +498,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Vote saved. _(superlatives.js)_
 - Voting has ended. _(superlatives.js)_
 - Voting is open. _(superlatives.js)_
-- Your name is off the list. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
 - Choices saved. _(tournament-extras.js)_

@@ -118,7 +118,7 @@ const bars = (f, top) =>
       {},
       (f.bars || f.rows).map(([name, n]) => {
         const bar = h("i", { "aria-hidden": "true" });
-        bar.style.width = `${100 * n / top}%`;
+        bar.style.setProperty("--part", `${100 * n / top}%`);
         return h("div", {}, h("dt", { text: name }), h("dd", {}, bar, h("span", { class: "num", text: String(n) })));
       }),
     ),

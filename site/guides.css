@@ -164,7 +164,7 @@
 .num-bars dl>div{display:grid;gap:var(--sp-1)}
 .num-bars dt{font-size:var(--fs-2)}
 .num-bars dd{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 2.5em;align-items:center;gap:var(--sp-4)}
-.num-bars i{height:14px;min-width:3px;background:var(--chart);border-radius:0 4px 4px 0}
+.num-bars i{height:14px;width:var(--part);min-width:3px;background:var(--chart);border-radius:var(--r-1)}
 .num-bars .num{font-weight:700}
 .num-all section{padding-top:var(--sp-5);border-top:1px solid var(--line);display:grid;gap:var(--sp-4)}
 .num-all section:first-child{border-top:0}
@@ -179,7 +179,7 @@
 .test-line{display:block;width:100%;height:auto;overflow:visible}
 .test-line path{fill:none;stroke:var(--chart);stroke-width:2}
 .test-line circle{fill:var(--chart);stroke:var(--card);stroke-width:2}
-.test-line text{font:700 14px var(--body);fill:var(--text)}
+.test-line text{font:700 var(--fs-2) var(--body);fill:var(--text)}
 .test-list{list-style:none;margin:0;padding:0}
 .test-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--sp-4);border-top:1px solid var(--line)}
 .test-list li:first-child{border-top:0}

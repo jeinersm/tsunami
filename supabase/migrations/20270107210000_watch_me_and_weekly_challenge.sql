@@ -19,7 +19,8 @@ create table public.watch_requests (
   check ((status = 'told') = (told_at is not null))
 );
 comment on table public.watch_requests is
-  'What a player asked one teammate to watch at a practice, and what they saw. Only the two of them can read it (my_watches).';
+  'What a player asked one teammate to watch at a practice, and what they saw. '
+  'Only the two of them can read it (my_watches).';
 create index watch_requests_user on public.watch_requests (user_id);
 create index watch_requests_watcher on public.watch_requests (watcher_id);
 alter table public.watch_requests enable row level security;
@@ -29,7 +30,8 @@ grant all on table public.watch_requests to service_role;
 -- A name the way a roster shows it. Nobody outside the database can call this.
 create function public.short_name(p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
-  select coalesce(nullif(btrim(p.first_name || case when p.last_name <> '' then ' ' || left(p.last_name, 1) || '.' else ''
+  select coalesce(nullif(btrim(p.first_name || case when p.last_name <> ''
+    then ' ' || left(p.last_name, 1) || '.' else ''
     end), ''), 'Player') from public.profiles p where p.id = p_user;
 $$;
 
@@ -56,7 +58,9 @@ begin
   -- One at a time for each practice, so two people asking at once can't get past the limit.
   perform pg_advisory_xact_lock(hashtextextended('tsunami.watch_requests:' || p_practice, 0));
   select w.status into before from public.watch_requests w where w.practice_id = p_practice and w.user_id = me;
-  if before in ('watching', 'told') then raise exception 'Someone is already watching for you at that practice.'; end if;
+  if before in ('watching', 'told') then
+    raise exception 'Someone is already watching for you at that practice.';
+  end if;
   if (select count(*) from public.watch_requests w where w.practice_id = p_practice and w.watcher_id = p_watcher
       and w.user_id <> me and w.status <> 'not_now') >= 2 then
     raise exception 'They''re already watching two people at that practice. Ask someone else.';
@@ -70,7 +74,8 @@ begin
     public.short_name(me) || ' would like you to watch one thing at practice on '
       || to_char(starts at time zone 'America/Los_Angeles', 'FMDay, FMMonth FMDD') || ': ' || what || E'.\n\n'
       || case when words <> '' then 'They wrote: ' || words || E'\n\n' else '' end
-      || E'Say yes, or not this time:\n' || (select st.site_url from public.settings st where st.id = 1) || '/#level-up/watch', p_practice);
+      || E'Say yes, or not this time:\n' || (select st.site_url from public.settings st where st.id = 1)
+      || '/#level-up/watch', p_practice);
 end;
 $$;
 
@@ -117,7 +122,8 @@ begin
   perform public.queue_push(w.user_id, 'watch_answer', public.short_name(me) || ' wrote what they saw', w.topic,
     '/#level-up/watch');
   perform public.queue_email(w.user_id, 'watch_answer', public.short_name(me) || ' wrote what they saw',
-    'You asked them to watch: ' || w.topic || E'.\n\nRead it here:\n' || (select st.site_url from public.settings st where st.id = 1) || '/#level-up/watch',
+    'You asked them to watch: ' || w.topic || E'.\n\nRead it here:\n'
+      || (select st.site_url from public.settings st where st.id = 1) || '/#level-up/watch',
     w.practice_id);
 end;
 $$;
@@ -159,7 +165,8 @@ create table public.challenge_scores (
   primary key (week, user_id)
 );
 comment on table public.challenge_scores is
-  'How many of the week''s ten plays a player got right the first time. The app counts them, so it''s for fun. Others see '
+  'How many of the week''s ten plays a player got right the first time. '
+  'The app counts them, so it''s for fun. Others see '
   'a score only when shown is true (challenge_board).';
 create index challenge_scores_user on public.challenge_scores (user_id);
 alter table public.challenge_scores enable row level security;
@@ -259,7 +266,8 @@ begin
     'asked_to_watch', public.my_watches() -> 'asked',
     'watched_for_others', public.my_watches() -> 'watching',
     'weekly_challenges', coalesce((select jsonb_agg(jsonb_build_object('week', c.week, 'score', c.score,
-        'on_the_list', c.shown) order by c.week) from public.challenge_scores c where c.user_id = me), '[]'::jsonb),$sql$);
+        'on_the_list', c.shown) order by c.week)
+      from public.challenge_scores c where c.user_id = me), '[]'::jsonb),$sql$);
   if strpos(cleanup, last) = 0 then raise exception 'The end of prune_old_records was not found.'; end if;
   execute replace(cleanup, last, $sql$delete from public.watch_requests w using public.practices p
     where p.id = w.practice_id and p.ends_at < now() - case when w.status = 'told' then interval '1 year'
