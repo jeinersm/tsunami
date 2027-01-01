@@ -419,7 +419,6 @@ const imports = {
     "view-helpers.js",
   ],
   "my-position.js": ["kept-as.js", "view-helpers.js"],
-  "kept-as.js": ["app-state.js"],
   "body-care.js": [
     "body-comeback.js",
     "guide-parts.js",
