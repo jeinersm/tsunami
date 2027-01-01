@@ -8,7 +8,7 @@ import { still } from "./guide-people.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";
 import { PLAYS, SPOTS } from "./two-seconds-plays.js?v=__BUILD__";
-import { fill, h } from "./view-helpers.js?v=__BUILD__";
+import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
 
 /** @typedef {import("./two-seconds-plays.js").Play} Play */
@@ -238,7 +238,7 @@ export function twoSeconds({ who } = {}) {
         text: at + 1 === plays.length ? "See how you did" : "Next play",
         onclick: () => ++at < plays.length ? ask() : finish(),
       });
-      root.append(next);
+      add(root, next);
       next.focus({ preventScroll: true });
     }
     fill(

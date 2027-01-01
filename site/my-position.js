@@ -2,7 +2,7 @@
 // Your position, at the top of Training: someone says once what they play, and Training opens with the guide, the plays
 // and the sets for it. Kept on this device, and changed or taken off right there. It isn't the list in Account that helps
 // make teams (positions.js).
-import { h, rowLinks } from "./view-helpers.js?v=__BUILD__";
+import { fill, h, rowLinks } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {{ id: string, name: string, rows: import("./view-helpers.js").RowLink[] }} Position */
 
@@ -111,8 +111,9 @@ export function withPosition(today, isNew) {
       ),
     );
   function draw() {
-    top.replaceChildren(
-      ...(!now ? [] : asking ? [question()] : [h(
+    fill(
+      top,
+      !now ? null : asking ? question() : h(
         "section",
         { class: "row-groups" },
         ...rowLinks("Your position: " + now.name.toLowerCase(), now.rows),
@@ -125,11 +126,11 @@ export function withPosition(today, isNew) {
             /** @type {HTMLElement} */ (top.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
           },
         }),
-      )]),
+      ),
     );
     top.hidden = !now;
     ask.hidden = !!now;
-    ask.replaceChildren(...(now ? [] : [question()]));
+    fill(ask, now ? null : question());
   }
   draw();
   return root;
