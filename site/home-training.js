@@ -670,7 +670,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
           ],
           [
             "Easier, Standard and Harder",
-            "The drawings show Standard. Start with Easier if you haven't worked out in a while, and move up whenever you " +
+            "The drawings show the one you pick. Start with Easier if you haven't worked out in a while, and move up whenever you " +
             "like.",
           ],
         ].map(([dt, dd]) => h("div", {}, h("dt", { text: dt }), h("dd", { text: dd }))),
