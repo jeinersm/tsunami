@@ -63,6 +63,24 @@ select pg_temp.fails('watch me: they say yes before they write',
 select public.answer_watch(:'ask', true);
 select pg_temp.fails('watch me: what they saw waits for practice',
   format('select public.tell_watched(%L, ''Hi'')', :'ask'), 'once practice starts');
+reset role;
+savepoint spots;
+update public.signups set status = 'cancelled', cancelled_at = now()
+  where practice_id = :'LU_SOON' and user_id = :'LU_EYE';
+set role authenticated;
+select pg_temp.fails('watch me: without a spot they can''t say yes',
+  format('select public.answer_watch(%L, true)', :'ask'), 'Book a spot');
+select pg_temp.as_user(:'LU_ASK');
+select pg_temp.chk('watch me: when they give up their spot, the player sees they can''t and can ask someone else',
+  public.my_watches() #>> '{asked,0,status}' = 'not_now');
+select public.ask_to_watch(:'LU_SOON', :'LU_NEW', 'My legs', '');
+reset role;
+update public.signups set status = 'cancelled', cancelled_at = now()
+  where practice_id = :'LU_SOON' and user_id = :'LU_ASK';
+select pg_temp.chk('watch me: and when the player isn''t coming, nobody is left to watch',
+  not exists (select 1 from public.watch_requests where practice_id = :'LU_SOON'));
+rollback to spots;
+set role authenticated;
 select pg_temp.as_user(:'LU_ASK');
 select pg_temp.fails('watch me: once they said yes, nobody else is asked',
   format('select public.ask_to_watch(%L, %L, ''My legs'', '''')', :'LU_SOON', :'LU_NEW'), 'already watching');
