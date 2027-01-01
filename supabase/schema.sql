@@ -157,6 +157,7 @@ begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   select * into a from public.current_agreements where id = p_agreement;
   if not found then raise exception 'That is not the current version. Reload the page.'; end if;
+  if a.kind = 'waiver' then raise exception 'Reload the page, then type your name to sign the waiver.'; end if;
   if cardinality(a.trial_statements) > 0 then
     if p_on_trial is null then
       raise exception 'Choose whether you have a USA Water Polo membership or a trial.';
@@ -289,6 +290,10 @@ begin
   left_n := public.account_balance(p_user);
   if left_n > 0 then
     warnings := warnings || format('Your %s of account credit will be lost.', public.fmt_money(left_n));
+  end if;
+
+  if exists (select 1 from public.waiver_signatures w where w.user_id = p_user) then
+    warnings := warnings || 'You signed the waiver, so the club keeps the name you signed with for 3 years.'::text;
   end if;
 
   return jsonb_build_object('closed', false, 'blockers', to_jsonb(blockers), 'warnings', to_jsonb(warnings));
@@ -4545,6 +4550,10 @@ begin
     raise exception 'The payment agreement can''t be edited, because players agreed to these exact words. '
     'Publish a new version instead.';
   end if;
+  if exists (select 1 from public.agreements where id = p_agreement and kind = 'waiver') then
+    raise exception 'The waiver can''t be edited, because players signed these exact words. '
+    'Publish a new version instead.';
+  end if;
   update public.agreements set title = coalesce(nullif(trim(p_title), ''), title), body = coalesce(p_body, ''),
     url = nullif(trim(coalesce(p_url, '')), '')
   where id = p_agreement;
@@ -5885,10 +5894,11 @@ CREATE TABLE public.agreements (
     trial_statements text[] DEFAULT '{}'::text[] NOT NULL,
     counts_from integer NOT NULL,
     CONSTRAINT agreements_counts_from_check CHECK (((counts_from >= 1) AND (counts_from <= version))),
-    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text, 'payment'::text]))),
+    CONSTRAINT agreements_kind_check CHECK ((kind = ANY (ARRAY['code_of_conduct'::text, 'usa_water_polo'::text, 'privacy'::text, 'team_culture_pledge'::text, 'payment'::text, 'waiver'::text]))),
     CONSTRAINT agreements_trial_statements_check CHECK (((cardinality(trial_statements) = 0) OR ((kind = 'usa_water_polo'::text) AND (cardinality(statements) > 0)))),
     CONSTRAINT agreements_url_https CHECK (((url IS NULL) OR (url ~* '^https://[^[:space:]]+$'::text))),
-    CONSTRAINT agreements_version_check CHECK ((version > 0))
+    CONSTRAINT agreements_version_check CHECK ((version > 0)),
+    CONSTRAINT agreements_waiver_text_check CHECK (((kind <> 'waiver'::text) OR ((btrim(body) <> ''::text) AND (url IS NULL) AND (cardinality(statements) > 0))))
 );
 
 --
@@ -5922,6 +5932,10 @@ begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   st := array(select trim(x) from unnest(coalesce(p_statements, '{}')) x where trim(x) <> '');
   tst := array(select trim(x) from unnest(coalesce(p_trial_statements, '{}')) x where trim(x) <> '');
+  if p_kind = 'waiver' and (coalesce(trim(p_body), '') = ''
+      or coalesce(trim(p_url), '') <> '' or cardinality(st) = 0) then
+    raise exception 'The waiver needs its full text and the statements to check, and no link.';
+  end if;
   if cardinality(tst) > 0 and p_kind <> 'usa_water_polo' then
     raise exception 'Only the USA Water Polo agreement has statements for players on a trial.';
   end if;
@@ -5940,6 +5954,7 @@ begin
                                                           when 'team_culture_pledge' then 'Team culture pledge'
                                                           when 'usa_water_polo' then 'USA Water Polo membership'
                                                           when 'payment' then 'Payment agreement'
+                                                          when 'waiver' then 'Waiver'
                                                           else 'Team code of conduct' end),
           coalesce(p_body, ''), nullif(trim(coalesce(p_url, '')), ''), st, tst,
           case when coalesce(p_ask_again, true) or prev.id is null then v else prev.counts_from end, auth.uid())
@@ -11685,6 +11700,7 @@ begin
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
   if missing = 'payment' then return 'Agree to the payment agreement on your Account page first.'; end if;
+  if missing = 'waiver' then return 'Sign the waiver on your Account page first.'; end if;
   missing := public.profile_problem(p_user);
   if missing is not null then return missing; end if;
   -- An admin's invite gets a new player into that practice past the drop-in limit.
@@ -12355,7 +12371,7 @@ CREATE FUNCTION public.missing_agreement(p_user uuid) RETURNS text
     SET search_path TO 'public'
     AS $$
   select a.kind from public.current_agreements a
-  where a.kind in ('code_of_conduct', 'payment', 'usa_water_polo')
+  where a.kind in ('code_of_conduct', 'payment', 'usa_water_polo', 'waiver')
     and not exists (select 1 from public.agreement_acceptances x join public.agreements b on b.id = x.agreement_id
                     where x.user_id = p_user and b.kind = a.kind and b.version between a.counts_from and a.version)
     and (a.kind <> 'payment' or public.payment_agreement_required(p_user))
@@ -12630,7 +12646,9 @@ begin
              order by c.created_at desc)
       from public.credits c where c.user_id = me), '[]'::jsonb),
     'agreements_accepted', coalesce((
-      select jsonb_agg(jsonb_build_object('agreement', a.title, 'version', a.version, 'accepted_at', aa.accepted_at)
+      select jsonb_agg(jsonb_build_object('agreement', a.title, 'version', a.version, 'accepted_at', aa.accepted_at,
+                                          'signed_as', (select w.signed_name from public.waiver_signatures w
+                                            where w.user_id = me and w.agreement_id = a.id))
              order by aa.accepted_at)
       from public.agreement_acceptances aa join public.agreements a on a.id = aa.agreement_id
       where aa.user_id = me), '[]'::jsonb),
@@ -14235,7 +14253,7 @@ CREATE FUNCTION public.play_problem(p_body jsonb) RETURNS text
     LANGUAGE plpgsql IMMUTABLE
     SET search_path TO 'public'
     AS $_$
-declare step jsonb; n int := 0; part record; point jsonb;
+declare step jsonb; n int := 0; part record; point jsonb; about jsonb := p_body -> 'about'; source jsonb;
   spot constant text := '^(X?[1-6]|G)$';
 begin
   if jsonb_typeof(p_body) is distinct from 'object' or jsonb_typeof(p_body -> 'steps') is distinct from 'array' then
@@ -14243,6 +14261,38 @@ begin
   end if;
   if length(p_body::text) > 60000 then return 'This play is too big.'; end if;
   if jsonb_array_length(p_body -> 'steps') not between 1 and 40 then return 'A play needs 1 to 40 steps.'; end if;
+  if p_body ? 'about' then
+    if jsonb_typeof(about) <> 'object' then
+      return 'The explanation of this play isn''t written in a way this app can read.';
+    end if;
+    for part in select key, value from jsonb_each(about) loop
+      if part.key in ('why', 'hope', 'stop', 'note') then
+        if jsonb_typeof(part.value) <> 'string' or length(part.value #>> '{}') > 1500 then
+          return 'The explanation of this play has text that is too long or isn''t text.';
+        end if;
+      elsif part.key = 'sources' then
+        if jsonb_typeof(part.value) <> 'array' or jsonb_array_length(part.value) > 8 then
+          return 'A play can list up to 8 sources.';
+        end if;
+      else
+        return format('The explanation of this play has something this app doesn''t know: %s.', left(part.key, 20));
+      end if;
+    end loop;
+    for source in select jsonb_array_elements(about -> 'sources') where about ? 'sources' loop
+      if jsonb_typeof(source) <> 'object' or not source ?& array['name', 'by', 'backs', 'read']
+        or exists (select 1 from jsonb_each(source) s where s.key not in ('name', 'by', 'date', 'link', 'backs', 'read')
+          or jsonb_typeof(s.value) <> 'string' or length(s.value #>> '{}') not between 1 and 300) then
+        return 'Each source needs a name, who made it, what it backs and the day it was read.';
+      end if;
+      if source ->> 'read' !~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$' then
+        return 'The day a source was read is written like 2027-01-31.';
+      end if;
+      -- The link opens from the play's page, so nothing but a web address is kept.
+      if source ? 'link' and source ->> 'link' !~* '^https?://[^\s]+$' then
+        return 'A source''s link has to start with https://.';
+      end if;
+    end loop;
+  end if;
   for step in select jsonb_array_elements(p_body -> 'steps') loop
     n := n + 1;
     if jsonb_typeof(step) <> 'object' or jsonb_typeof(step -> 'at') is distinct from 'object'
@@ -15016,6 +15066,9 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('skill_offers', n);
   delete from public.play_suggestions where answered_at < now() - interval '1 year';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('play_suggestions', n);
+  delete from public.waiver_signatures w using public.profiles p
+    where p.id = w.user_id and p.closed_at < now() - interval '3 years';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('waiver_signatures', n);
   return gone;
 end;
 $_$;
@@ -18288,6 +18341,42 @@ CREATE FUNCTION public.shift_membership_end(p_user uuid, p_days integer) RETURNS
 $$;
 
 --
+-- Name: sign_waiver(uuid, integer[], text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sign_waiver(p_agreement uuid, p_checked integer[], p_name text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  a public.agreements; me uuid := auth.uid();
+  typed text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  br constant text := chr(10) || chr(10);
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not exists (select 1 from public.profiles where id = me and closed_at is null) then
+    raise exception 'This account is closed.';
+  end if;
+  select * into a from public.current_agreements where id = p_agreement and kind = 'waiver';
+  if not found then raise exception 'That is not the current version. Reload the page.'; end if;
+  if not (array(select generate_series(1, cardinality(a.statements))) <@ coalesce(p_checked, '{}')) then
+    raise exception 'Check each statement before you sign.';
+  end if;
+  if length(typed) not between 2 and 120 then raise exception 'Type your name to sign.'; end if;
+  insert into public.agreement_acceptances (user_id, agreement_id) values (me, a.id) on conflict do nothing;
+  insert into public.waiver_signatures (user_id, agreement_id, signed_name) values (me, a.id, typed)
+    on conflict do nothing;
+  if not found then return; end if;
+  perform public.queue_email(me, 'waiver_copy', 'Your copy of the Tsunami waiver',
+    'You signed this as ' || typed || ' on '
+    || to_char(now() at time zone 'America/Los_Angeles', 'FMMonth FMDD, YYYY "at" FMHH12:MI AM')
+    || ' Pacific time. It''s version ' || a.version || '. Keep this email as your copy.' || br
+    || a.title || br || a.body || br || 'You checked:' || chr(10)
+    || (select string_agg('- ' || s, chr(10) order by i) from unnest(a.statements) with ordinality x(s, i)));
+end;
+$$;
+
+--
 -- Name: signup_adults_only(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -20100,6 +20189,7 @@ begin
   if missing = 'code_of_conduct' then return 'Accept the code of conduct on your Account page first.'; end if;
   if missing = 'usa_water_polo' then return 'Accept the USA Water Polo agreement on your Account page first.'; end if;
   if missing = 'payment' then return 'Agree to the payment agreement on your Account page first.'; end if;
+  if missing = 'waiver' then return 'Sign the waiver on your Account page first.'; end if;
   return public.profile_problem(p_user);
 end;
 $$;
@@ -20831,6 +20921,8 @@ begin
         and not public.agreement_done(p_user, a.kind)) then 'code_of_conduct' end,
     case when exists (select 1 from public.current_agreements a where a.kind = 'usa_water_polo'
         and not public.agreement_done(p_user, a.kind)) then 'usa_water_polo' end,
+    case when exists (select 1 from public.current_agreements a where a.kind = 'waiver'
+        and not public.agreement_done(p_user, a.kind)) then 'waiver' end,
     case when exists (select 1 from unnest(missing) m where m like 'USA Water Polo%')
         or f.usaw_expires < p_day then 'membership' end,
     case when f.profile_confirmed_at is null
@@ -20850,6 +20942,7 @@ CREATE FUNCTION public.water_needs_text(p_needs text[], p_your text) RETURNS tex
   with named as (
     select n.i, case n.need when 'age' then 'to be 18 or older' when 'code_of_conduct' then 'the code of conduct'
       when 'usa_water_polo' then 'the USA Water Polo agreement'
+      when 'waiver' then 'the waiver'
       when 'membership' then 'a USA Water Polo membership or free trial' else p_your || ' details' end as name,
       cardinality(p_needs) as total
     from unnest(p_needs) with ordinality n(need, i)
@@ -25247,6 +25340,24 @@ CREATE TABLE public.voting_lists (
 COMMENT ON TABLE public.voting_lists IS 'Who could vote at a meeting, saved by an admin. rules holds the settings used. Admins only.';
 
 --
+-- Name: waiver_signatures; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.waiver_signatures (
+    user_id uuid NOT NULL,
+    agreement_id uuid NOT NULL,
+    signed_name text NOT NULL,
+    signed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT waiver_signatures_signed_name_check CHECK (((length(signed_name) >= 2) AND (length(signed_name) <= 120)))
+);
+
+--
+-- Name: TABLE waiver_signatures; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.waiver_signatures IS 'The name each player typed to sign the waiver. Kept for 3 years after an account closes, then deleted.';
+
+--
 -- Name: account_credits; Type: TABLE; Schema: teamup; Owner: -
 --
 
@@ -26489,6 +26600,13 @@ ALTER TABLE ONLY public.voting_lists
     ADD CONSTRAINT voting_lists_pkey PRIMARY KEY (id);
 
 --
+-- Name: waiver_signatures waiver_signatures_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.waiver_signatures
+    ADD CONSTRAINT waiver_signatures_pkey PRIMARY KEY (user_id, agreement_id);
+
+--
 -- Name: account_credits account_credits_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -27605,6 +27723,12 @@ CREATE INDEX voting_list_members_user_idx ON public.voting_list_members USING bt
 --
 
 CREATE INDEX voting_lists_saved_by_idx ON public.voting_lists USING btree (saved_by);
+
+--
+-- Name: waiver_signatures_agreement_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX waiver_signatures_agreement_id_idx ON public.waiver_signatures USING btree (agreement_id);
 
 --
 -- Name: customers_linked_by_idx; Type: INDEX; Schema: teamup; Owner: -
@@ -29557,6 +29681,20 @@ ALTER TABLE ONLY public.voting_lists
     ADD CONSTRAINT voting_lists_saved_by_fkey FOREIGN KEY (saved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: waiver_signatures waiver_signatures_agreement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.waiver_signatures
+    ADD CONSTRAINT waiver_signatures_agreement_id_fkey FOREIGN KEY (agreement_id) REFERENCES public.agreements(id) ON DELETE RESTRICT;
+
+--
+-- Name: waiver_signatures waiver_signatures_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.waiver_signatures
+    ADD CONSTRAINT waiver_signatures_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE RESTRICT;
+
+--
 -- Name: aliases aliases_added_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -30531,6 +30669,18 @@ ALTER TABLE public.voting_list_members ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.voting_lists ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: waiver_signatures; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.waiver_signatures ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: waiver_signatures waiver_signatures_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY waiver_signatures_read ON public.waiver_signatures FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_admin() AS is_admin)));
 
 --
 -- Name: aliases; Type: ROW SECURITY; Schema: teamup; Owner: -
@@ -35659,6 +35809,14 @@ REVOKE ALL ON FUNCTION public.shift_membership_end(p_user uuid, p_days integer) 
 GRANT ALL ON FUNCTION public.shift_membership_end(p_user uuid, p_days integer) TO service_role;
 
 --
+-- Name: FUNCTION sign_waiver(p_agreement uuid, p_checked integer[], p_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sign_waiver(p_agreement uuid, p_checked integer[], p_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sign_waiver(p_agreement uuid, p_checked integer[], p_name text) TO service_role;
+GRANT ALL ON FUNCTION public.sign_waiver(p_agreement uuid, p_checked integer[], p_name text) TO authenticated;
+
+--
 -- Name: FUNCTION signup_adults_only(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -37401,6 +37559,13 @@ GRANT ALL ON TABLE public.voting_list_members TO service_role;
 --
 
 GRANT ALL ON TABLE public.voting_lists TO service_role;
+
+--
+-- Name: TABLE waiver_signatures; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.waiver_signatures TO service_role;
+GRANT SELECT ON TABLE public.waiver_signatures TO authenticated;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -

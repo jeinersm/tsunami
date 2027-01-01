@@ -168,10 +168,12 @@ const imports = {
     "swim-sets.js",
     "view-helpers.js",
   ],
+  "play-about.js": ["sources.js", "view-helpers.js"],
   "play-suggestions.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "skill-offers.js": ["supabase-client.js", "view-helpers.js"],
   "plays.js": [
     "app-state.js",
+    "play-about.js",
     "play-suggestions.js",
     "pool-svg.js",
     "supabase-client.js",
@@ -411,7 +413,14 @@ const imports = {
   "score-desk.js": ["guide-parts.js", "view-helpers.js"],
   "play-quiz.js": ["pool-svg.js", "view-helpers.js"],
   "play-mirror.js": [],
-  "play-editor.js": ["app-state.js", "play-mirror.js", "pool-svg.js", "supabase-client.js", "view-helpers.js"],
+  "play-editor.js": [
+    "app-state.js",
+    "play-about.js",
+    "play-mirror.js",
+    "pool-svg.js",
+    "supabase-client.js",
+    "view-helpers.js",
+  ],
   "styleguide.js": ["plays.js", "view-helpers.js"],
   "season-plan.js": [
     "app-state.js",

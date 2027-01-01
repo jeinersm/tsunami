@@ -9,6 +9,7 @@ const ROUND_SIZE = 5;
 const TAP_RADIUS = 80; // ~11% of the 720px pool width
 const norm = (text) => String(text || "").trim().toLowerCase().replace(/\.+$/, "");
 const isHold = (text) => norm(text) === "hold";
+const sameSide = (a, b) => isDefense(a) === isDefense(b);
 
 function formationLabel(play) {
   if (play.formation === "6v5") return "6-on-5";
@@ -72,7 +73,7 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
   const steps = play.body.steps || [];
   const byBall = play.kind === "ball";
   const namedBallSteps = byBall ? steps.filter((s) => norm(s.name) !== "set") : [];
-  const allJobs = uniqueJobs(steps.flatMap((s) => Object.values(s.jobs || {})));
+  const everyJob = steps.flatMap((s) => Object.entries(s.jobs || {}));
   const items = [];
 
   for (let i = 0; i < steps.length; i++) {
@@ -82,10 +83,13 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
       if (spotFilter && spot !== spotFilter) continue;
       const answer = String(rawJob || "").trim();
       if (!answer) continue;
-      // Pull distractors: same spot in other steps -> other spots in this step -> anywhere in play.
+      // Wrong answers come from the same spot in other steps, then that side in this step, then that side in the play.
+      // The other side's jobs come last: an attacker's job is easy to rule out for a defender.
       const sameSpotOther = steps.filter((_, j) => j !== i).map((s) => s.jobs?.[spot]).filter(Boolean);
-      const sameStepOther = Object.entries(step.jobs || {}).filter(([k]) => k !== spot).map(([, v]) => v);
-      const pool = uniqueJobs([...sameSpotOther, ...sameStepOther, ...allJobs])
+      const sameStepOther = Object.entries(step.jobs || {}).filter(([k]) => k !== spot && sameSide(k, spot))
+        .map(([, v]) => v);
+      const sideJobs = everyJob.filter(([k]) => sameSide(k, spot)).map(([, v]) => v);
+      const pool = uniqueJobs([...sameSpotOther, ...sameStepOther, ...sideJobs, ...everyJob.map(([, v]) => v)])
         .filter((opt) => norm(opt) !== norm(answer))
         .slice(0, 3);
       if (!pool.length) continue;
@@ -112,13 +116,13 @@ function buildChoiceQuestions(play, spotFilter, shuffle = false) {
     }
   }
 
-  // Reverse questions on ball plays: ask which cap challenges/blocks the shot or drops to set.
+  // Reverse questions on ball plays: ask which defender challenges/blocks the shot or drops to set.
   if (byBall && !spotFilter) {
-    const allJobSpots = [...new Set(steps.flatMap((s) => Object.keys(s.jobs || {})))];
+    const allJobSpots = [...new Set(everyJob.map(([spot]) => spot))].filter((spot) => spot[0] === "X");
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       if (namedBallSteps.length >= 2 && norm(step.name) === "set") continue;
-      const entries = Object.entries(step.jobs || {});
+      const entries = Object.entries(step.jobs || {}).filter(([spot]) => spot[0] === "X");
       /** @type {[RegExp, string][]} */
       const rules = [
         [/\b(challenge|block|shot\s*block|press|close\s*out)\b/i, "Who challenges or blocks the shot?"],

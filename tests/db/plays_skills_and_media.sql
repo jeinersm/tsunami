@@ -73,6 +73,23 @@ select pg_temp.chk('plays: a file the site couldn''t draw is refused, with the s
   ('{"steps": [{"at": {"1": [1, 2]}, "shooter": "Bob"}]}', '%names a player%'),
   ('{"steps": [{"at": {"1": [1, 2]}, "jobs": {"1": 7}}]}', '%text%'),
   ('{"steps": [{"at": {"1": [1, 2]}, "html": "x"}]}', '%doesn''t know: html%')) t(body, want);
+select pg_temp.chk('plays: an explanation the site couldn''t show is refused, and so is a link that isn''t an address',
+  bool_and(coalesce(public.play_problem(
+    jsonb_build_object('steps', '[{"at": {"1": [1, 2]}}]'::jsonb, 'about', about::jsonb)) like want, false)))
+from (values
+  ('"text"', '%can read%'), ('null', '%can read%'), ('{"why": 7}', '%text%'),
+  ('{"html": "x"}', '%doesn''t know: html%'),
+  (json_build_object('stop', repeat('a', 1501))::text, '%too long%'),
+  ('{"sources": {}}', '%up to 8%'), ('{"sources": ["book"]}', '%needs a name%'),
+  ('{"sources": [{"name": "Book"}]}', '%needs a name%'),
+  ('{"sources": [{"name": "Book", "by": "Someone", "backs": "It.", "read": "today"}]}', '%2027-01-31%'),
+  ('{"sources": [{"name": "Book", "by": "Someone", "backs": "It.", "read": "2027-01-01",
+    "link": "javascript:alert(1)"}]}', '%https%')
+  ) t(about, want);
+select pg_temp.chk('plays: a play with a full explanation is fine', public.play_problem('{
+  "steps": [{"at": {"1": [1, 2]}}], "about": {"why": "One.", "hope": "Two.", "stop": "Three.", "note": "Four.",
+  "sources": [{"name": "Book", "by": "Someone", "date": "2021", "backs": "It.", "read": "2027-01-01",
+  "link": "https://example.org/book"}]}}'::jsonb) is null);
 
 select pg_temp.as_user(:'PL_COACH', 'aal1');
 select pg_temp.fails('plays: a coach without two-step sign-in can''t change them',

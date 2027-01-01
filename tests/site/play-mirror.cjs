@@ -6,11 +6,11 @@ const clubPlays = [
 ];
 const demoPlays = require("../../docs/plays/demo-playbook.json").plays;
 
-const asSaved = ({ steps, lefty_wing, ...play }, id) => ({
+const asSaved = ({ steps, lefty_wing, about, ...play }, id) => ({
   id,
   formation: "6v6",
   ...play,
-  body: { steps, ...(lefty_wing ? { lefty_wing } : {}) },
+  body: { steps, ...(lefty_wing ? { lefty_wing } : {}), ...(about ? { about } : {}) },
 });
 
 // The goal area reaches 2 m past each post. An attacker may be inside 2 m only outside it.
@@ -35,12 +35,28 @@ function demoProblems(play) {
   });
 }
 
+// Everyone in the drawing has something to do at every step, and the play explains itself to both sides, with sources.
+const unexplained = (play) => [
+  ...play.steps.flatMap((step, i) =>
+    Object.keys(step.at).filter((spot) => !step.jobs?.[spot]).map((spot) => `${play.title}, step ${i + 1}: ${spot}`)
+  ),
+  ...["why", "hope", "stop"].filter((part) => !play.about?.[part]).map((part) => play.title + ": " + part),
+  ...(play.about?.sources?.length ? [] : [play.title + ": sources"]),
+];
+
 async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
   const problems = demoPlays.flatMap(demoProblems);
   ok(
     demoPlays.length === 6 && !problems.length,
     "play mirror: every demo play has both full teams, and no attacker in the goal area" +
       problems.map((p) => "\n    " + p).join(""),
+  );
+
+  const gaps = clubPlays.flatMap(unexplained);
+  ok(
+    clubPlays.length === 15 && !gaps.length,
+    "plays: every club play says what each spot does on both sides, why it works and how to stop it" +
+      gaps.map((p) => "\n    " + p).join(""),
   );
 
   const wing = asSaved(demoPlays.find((p) => p.lefty_wing), "demo-wing");
@@ -86,8 +102,9 @@ async function testPlayMirror({ browser, base, page, done, ok, fixtures }) {
   const six = byTitle("6 on 5: 6 in"), one = clubPlays.find((p) => p.title === "6 on 5: 1 in");
   ok(
     six.title === one.title &&
-      six.body.steps.every((step, i) => step.say === one.steps[i].say && step.shooter === one.steps[i].shooter),
-    "play mirror: 6 in, mirrored, says word for word what 1 in says",
+      six.body.steps.every((step, i) => step.say === one.steps[i].say && step.shooter === one.steps[i].shooter) &&
+      ["why", "hope", "stop"].every((part) => six.body.about[part] === one.about[part]),
+    "play mirror: 6 in, mirrored, says word for word what 1 in says, and why it works",
   );
   const threeThree = byTitle("6 on 5: 3-3 Man-Up").body.steps[0].at;
   ok(
