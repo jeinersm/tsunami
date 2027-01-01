@@ -250,8 +250,8 @@ export const SKILL_FROM = {
 const SPRINTS = [
   "manual",
   "page 37",
-  "Sprints of 5 to 15 seconds with your head up, started without the wall, and as much rest as swimming. With hard " +
-  "drills, counterattacks and a scrimmage, a practice needs no other swim training.",
+  "Short sprints with your head up. It asks for 5 to 15 seconds at a time, no push off the wall, and as much rest as " +
+  "swimming.",
 ];
 /** Each page of swim sets, drills and scrimmages.
  * @type {Record<string, { from: From, note: string }>} */
@@ -302,9 +302,8 @@ export const SET_FROM = {
       ],
     ],
     note:
-      "The first one backs the harder sets, one for each position. The distances and times are Tsunami's own. The manual's " +
-      "sample workouts (pages 82 to 84) also have long swims, up to 4,400 yards. They're much longer than ours, so we " +
-      "followed its advice to sprint.",
+      "The first one backs the harder sets, one for each position. The distances, the rests and the other sets are " +
+      "Tsunami's own. Steady 100s is the one distance swim here, so do the sprint sets more often.",
   },
   drills: {
     from: [
