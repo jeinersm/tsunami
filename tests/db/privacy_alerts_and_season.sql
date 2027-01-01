@@ -1,10 +1,10 @@
 -- Architecture rules. These hold for every table
 -- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
 -- tests/functions/architecture_test.ts.
-select pg_temp.chk('rule: signed-out visitors can run four functions: schedule, letter, coach marks, app errors',
+select pg_temp.chk('rule: signed-out visitors can run five functions: schedule, letter, coach marks, app errors, help',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
-  = array['coach_read_marks', 'public_schedule', 'report_app_error', 'visitor_letter']);
+  = array['ask_for_help', 'coach_read_marks', 'public_schedule', 'report_app_error', 'visitor_letter']);
 select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef
@@ -235,7 +235,7 @@ insert into public.payments (user_id, kind, amount_cents, description, created_a
 select pg_temp.chk('retention: it says how many of each it deleted',
   public.prune_old_records() = '{"emails": 2, "phone_alerts": 2, "discount_code_tries": 1, "activity_log": 1,
     "member_feedback": 0, "after_practice": 0, "check_ins": 1, "first_practice_news": 0,
-    "going_easy": 0, "waiver_signatures": 0}');
+    "going_easy": 0, "problem_cases": 0, "refusals": 0, "waiver_signatures": 0}');
 select pg_temp.chk('retention: emails go after 90 days, sent or not, and newer ones stay',
   (select array_agg(subject order by subject) from public.email_outbox) = array['kept', 'waiting']);
 select pg_temp.chk('retention: phone alerts go after 90 days, sent or not, and newer ones stay',
@@ -251,7 +251,7 @@ select pg_temp.chk('retention: check-in answers go after a year, and newer ones 
 select pg_temp.chk('retention: a second run finds nothing more',
   public.prune_old_records() = '{"emails": 0, "phone_alerts": 0, "discount_code_tries": 0, "activity_log": 0,
     "member_feedback": 0, "after_practice": 0, "check_ins": 0, "first_practice_news": 0,
-    "going_easy": 0, "waiver_signatures": 0}');
+    "going_easy": 0, "problem_cases": 0, "refusals": 0, "waiver_signatures": 0}');
 select pg_temp.chk('retention: nobody can call it but the scheduled job',
   not has_function_privilege('anon', 'public.prune_old_records()', 'execute')
   and not has_function_privilege('authenticated', 'public.prune_old_records()', 'execute')

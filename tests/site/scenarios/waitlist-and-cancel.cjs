@@ -84,7 +84,7 @@ async function testWaitlistAndCancel({ browser, base }) {
     "sign-in: the next try moves the error to the field that is still missing",
   );
   // In a dialog: under the field, tied to it, and the cursor goes there.
-  await t.p.getByRole("button", { name: "Report a problem" }).click();
+  await t.p.getByRole("button", { name: "Get help" }).click();
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   const box = t.p.locator("#modal textarea");
   ok(

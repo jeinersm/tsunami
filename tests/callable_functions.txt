@@ -194,6 +194,14 @@ public.public_schedule(integer) | anon | public
 # returns whether it was kept.
 # Accepts both callers. auth.uid() chooses the reporting quota and alert tally.
 public.report_app_error(text,text,text,text,text,text,text) | anon | own
+# "Get help", the sign-in page included. Only adds, up to a daily limit, and returns the case's number. Signed out, it
+# needs an email or phone number to answer.
+public.ask_for_help(text,text,text,uuid,text,text,text,text) | anon | own
+# Adds one to a count that says nothing about who.
+public.count_refusal(text) | authenticated | own
+public.admin_problem_cases() | authenticated | admin,own
+public.admin_refusals(integer) | authenticated | admin
+public.admin_update_case(bigint,text,text) | authenticated | admin,own
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
 public.save_my_drag_name(text) | authenticated | own

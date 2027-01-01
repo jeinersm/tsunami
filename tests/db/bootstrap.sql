@@ -5,6 +5,7 @@
 \i supabase/migrations/20270107110000_team_builder.sql
 \i supabase/migrations/20270107120000_confirm_attendance.sql
 \i supabase/migrations/20270107130000_looking_after_each_other.sql
+\i supabase/migrations/20270107150000_player_problems.sql
 \i supabase/migrations/20270107190000_waiver.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).

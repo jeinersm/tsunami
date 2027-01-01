@@ -62,6 +62,8 @@ const imports = {
   "hello.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "visitor-letter.js": ["supabase-client.js", "view-helpers.js"],
   "first-spot.js": ["app-state.js", "booking.js", "supabase-client.js", "view-helpers.js"],
+  "get-help.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "player-problems.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "feedback.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "board-summary.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "practice-costs.js": ["supabase-client.js", "view-helpers.js"],
@@ -399,7 +401,7 @@ const imports = {
 const loadedLater = {
   "account.js": ["my-picture.js", "positions.js", "team-chat.js"],
   "coach-setup-club.js": ["waiver.js"],
-  "app-state.js": ["avatar.js", "notification-help.js", "password.js"],
+  "app-state.js": ["avatar.js", "get-help.js", "notification-help.js", "password.js"],
   "app.js": [
     "account.js",
     "award-jar.js",
@@ -471,6 +473,7 @@ const loadedLater = {
     "checkin-radar.js",
     "feedback.js",
     "off-stripe.js",
+    "player-problems.js",
     "treasurer-reports.js",
     "volunteers.js",
   ],

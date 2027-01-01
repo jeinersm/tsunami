@@ -13,6 +13,7 @@ import {
   DIRECTORY_COLUMNS,
   doneWorking,
   featureOn,
+  getHelp,
   isActive,
   isAdmin,
   isCoachOnly,
@@ -185,6 +186,13 @@ async function signOutHere(scope) {
   await signOut(scope);
 }
 
+// Someone joining, booking or paying was told no. The reason is counted, without who, and the error offers help.
+function stopped(message, place) {
+  if (!message || !["practices", "account", "tournaments", "events"].includes(S.view)) return null;
+  if (S.session) rpc("count_refusal", { p_message: message }).catch(() => {});
+  return () => getHelp(message, place);
+}
+
 async function act(work, ok, { updateRoster = false, doing = null } = {}) {
   if (busy) return;
   const place = whereTapped();
@@ -197,7 +205,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
     if (r === LEAVING) return;
     doneWorking();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
-    if (t?.err) showProblem(t.text, null, place);
+    if (t?.err) showProblem(t.text, null, place, stopped(t.text, place));
     else if (t) toast(t.text || t);
   } catch (e) {
     doneWorking();
@@ -209,6 +217,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
         : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
+      !e.field && !noAnswer(e.message) && stopped(e.message, place),
     );
   } finally {
     setBusy(false);

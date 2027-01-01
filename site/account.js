@@ -2,7 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
-import { APP_NAME, ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
+import { APP_NAME, ask, getHelpButton, notificationHelpButton } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { newsPanel } from "./club-news.js?v=__BUILD__";
@@ -765,6 +765,7 @@ export function createAccount({
       h(
         "div",
         { class: "row" },
+        getHelpButton(),
         reportProblemButton(),
         safety ? h("a", { class: "btn ghost", href: "#safety", text: "Safety and conduct" }) : null,
       ),

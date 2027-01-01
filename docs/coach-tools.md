@@ -190,6 +190,11 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
 discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
 
+**Player problems.** Reports, Player problems lists everyone who tapped Get help or Report a problem, each declined
+membership payment and each refund a bank sent back. Admins get an email within five minutes, and a notification in the
+daytime. Tap I'm on it to put your name on a case, and Close case when it's done. Below the list is how often each message
+stopped someone from joining, booking or paying. The [runbook](runbook.md#a-player-has-a-problem) says what to do for each kind.
+
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses
 new changes to it. Nothing is deleted, and rules saved earlier, such as an event limited to a tier, still apply. A switch

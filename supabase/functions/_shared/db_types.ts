@@ -19,6 +19,8 @@ export interface DbFunctions {
   admin_order_board: { p_users: string[] | null };
   admin_pool_permit_roi: { p_start: string | null; p_end: string | null };
   admin_practice_costs: { p_start: string | null; p_end: string | null };
+  admin_problem_cases: Record<string, never>;
+  admin_refusals: { p_days: number | null };
   admin_remove_board_member: { p_user: string | null };
   admin_remove_photo: { p_user: string | null };
   admin_remove_practice_cost: { p_id: string | null };
@@ -28,6 +30,7 @@ export interface DbFunctions {
   admin_save_practice_cost: { p_pool: string | null; p_what: string | null; p_cents: number | null; p_per: string | null; p_starts_on: string | null };
   admin_set_feedback_done: { p_id: string | null; p_done: boolean | null };
   admin_treasurer_summary: { p_start: string | null; p_end: string | null };
+  admin_update_case: { p_case: number | null; p_step: string | null; p_outcome?: string | null };
   after_owed_settled: Record<string, never>;
   after_practice_feed: Record<string, never>;
   agreement_done: { p_user: string | null; p_kind: string | null };
@@ -40,6 +43,7 @@ export interface DbFunctions {
   answer_tournament: { p_tournament: string | null; p_answer: string | null; p_role?: string | null };
   app_error_clean: { p_text: string | null; p_max: number | null };
   apply_subscription: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_sub: string | null; p_status: string | null; p_period_end: string | null; p_cancel_at_end: boolean | null };
+  ask_for_help: { p_message: string | null; p_what_happened: string | null; p_contact: string | null; p_practice: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
   ask_to_walk_in: { p_signup: string | null; p_on: boolean | null };
   attendance_sessions: { p_from: string | null };
   award_jar_dates: { p_season: number | null };
@@ -66,6 +70,10 @@ export interface DbFunctions {
   cancel_signup_with_quote: { p_signup: string | null; p_actor: string | null; p_quote: Json | null };
   cancellation_quote_for: { p_signup: string | null; p_user: string | null };
   cancellation_refund_status: { p_signup: string | null; p_refund?: string | null };
+  case_for_failed_renewal: Record<string, never>;
+  case_for_note: Record<string, never>;
+  case_for_returned_refund: Record<string, never>;
+  case_for_reviewed_refund: Record<string, never>;
   check_board_card: { p_user: string | null; p_adds: boolean | null; p_said_yes: boolean | null };
   checkin_closes: { p_end: string | null };
   checkin_opens: { p_start: string | null };
@@ -257,6 +265,7 @@ export interface DbFunctions {
   confirm_my_profile: { p: Json | null };
   confirm_paid: { p_signup: string | null; p_intent: string | null; p_session: string | null; p_amount: number | null; p_receipt: string | null };
   connect_board_invite: { p_user: string | null; p_email: string | null };
+  count_refusal: { p_message: string | null };
   counting_minutes: { p_from: string | null; p_to: string | null };
   credit_for: { p_user: string | null; p_kind: string | null; p_start: string | null };
   credit_toward: { p_user: string | null; p_practice: string | null };
@@ -610,6 +619,7 @@ export interface DbFunctions {
   teamup_credit_cents: { p_user: string | null };
   tell_about_walker: { p_signup: string | null; p_found: boolean | null };
   tell_first_practice: { p_signup: string | null; p_on: boolean | null };
+  tell_new_cases: Record<string, never>;
   tell_tournament_spot: { p_tournament: string | null; p_user: string | null };
   term_start: { p_plan: unknown | null; p_ends: string | null };
   tier_of: { p_user: string | null; p_at?: string | null };
@@ -665,6 +675,8 @@ export interface DbFunctionReturns {
   admin_order_board: null;
   admin_pool_permit_roi: { pool: string | null; practices_held: number | null; checkins: number | null; average_attendance: number | null; revenue_cents: number | null }[];
   admin_practice_costs: Json;
+  admin_problem_cases: { id: number | null; kind: string | null; name: string | null; email: string | null; phone: string | null; contact: string | null; practice: string | null; what_happened: string | null; message: string | null; screen: string | null; build: string | null; browser: string | null; details: string | null; times: number | null; created_at: string | null; last_at: string | null; handled_by_name: string | null; mine: boolean | null; closed_at: string | null; closed_by_name: string | null; outcome: string | null }[];
+  admin_refusals: { message: string | null; times: number | null; last_day: string | null }[];
   admin_remove_board_member: null;
   admin_remove_photo: null;
   admin_remove_practice_cost: null;
@@ -674,6 +686,7 @@ export interface DbFunctionReturns {
   admin_save_practice_cost: null;
   admin_set_feedback_done: null;
   admin_treasurer_summary: Json;
+  admin_update_case: null;
   after_owed_settled: unknown;
   after_practice_feed: Json;
   agreement_done: boolean | null;
@@ -686,6 +699,7 @@ export interface DbFunctionReturns {
   answer_tournament: Json;
   app_error_clean: string | null;
   apply_subscription: Json;
+  ask_for_help: number | null;
   ask_to_walk_in: null;
   attendance_sessions: { session_key: string | null; source: string | null; starts_at: string | null; kind: string | null; place: string | null; came: number | null; goalies: number | null; no_shows: number | null; late_cancels: number | null; waitlisted: number | null; spots: number | null; people: string[] | null }[];
   award_jar_dates: { opens: string | null; ends: string | null }[];
@@ -712,6 +726,10 @@ export interface DbFunctionReturns {
   cancel_signup_with_quote: Json;
   cancellation_quote_for: Json;
   cancellation_refund_status: Json;
+  case_for_failed_renewal: unknown;
+  case_for_note: unknown;
+  case_for_returned_refund: unknown;
+  case_for_reviewed_refund: unknown;
   check_board_card: null;
   checkin_closes: string | null;
   checkin_opens: string | null;
@@ -903,6 +921,7 @@ export interface DbFunctionReturns {
   confirm_my_profile: unknown;
   confirm_paid: Json;
   connect_board_invite: boolean | null;
+  count_refusal: null;
   counting_minutes: number | null;
   credit_for: string | null;
   credit_toward: number | null;
@@ -1256,6 +1275,7 @@ export interface DbFunctionReturns {
   teamup_credit_cents: number | null;
   tell_about_walker: null;
   tell_first_practice: null;
+  tell_new_cases: number | null;
   tell_tournament_spot: null;
   term_start: string | null;
   tier_of: unknown;
