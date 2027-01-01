@@ -586,7 +586,7 @@ async function testSchedule({ browser, base }) {
   });
   copied.tables.signups = copied.tables.signups.filter((s) => s.practice_id !== "p-free");
   copied.teamupCopied = [
-    there("p-open", "field", { is_full: true, waiting: 2 }),
+    there("p-open", "field", { is_full: true, waiting: 2, spots: 20, taken: 20 }),
     there("p-open", "goalie"),
     there("p-member", "field"),
     there("p-free", "field", { is_full: true, waiting: 4, my_place: 3, on_waitlist: true }),
@@ -598,10 +598,11 @@ async function testSchedule({ browser, base }) {
   ok(
     await fieldLink.getAttribute("href") === TEAMUP + "/p-open-field" &&
       await copiedCard.getByRole("link", { name: /^Goalie spot/ }).getAttribute("href") === TEAMUP + "/p-open-goalie" &&
-      await copiedCard.locator(".tiles").isVisible() &&
+      await copiedCard.locator(".tiles").getByText("20/20").isVisible() &&
+      await copiedCard.locator(".tiles").getByText("2 waiting").isVisible() &&
       await copiedCard.getByText("Signups are in TeamUp").count() === 0 &&
       await copiedCard.getByRole("button", { name: /Reserve a|Join the/ }).count() === 0,
-    "copied from TeamUp: a practice shows its counts, and opens its own page in TeamUp for field and goalie",
+    "copied from TeamUp: a practice shows its counts with TeamUp's limits and waitlist, and opens its own page in TeamUp for field and goalie",
   );
   ok(
     await t.p.locator("#p-p-free").getByText("You're number 3 on TeamUp's waitlist").isVisible() &&

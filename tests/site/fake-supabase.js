@@ -1541,6 +1541,7 @@
       missing: [],
       cancel: [],
       moved: [],
+      still_on: [],
       ...F.teamupCopy,
     }),
     coach_set_teamup_copy: (a) => {

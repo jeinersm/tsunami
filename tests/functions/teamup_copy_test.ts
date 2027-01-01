@@ -125,3 +125,17 @@ Deno.test("an answer that can't be trusted changes nothing and says why in Setup
   assertStringIncludes(await failure(), "isn't saved in Supabase");
   assertEquals([...await sql`select teamup_id, status from teamup.attendances order by 1`], [...before]);
 });
+
+Deno.test("an answer that arrives after a newer copy began, or after it was stopped, is dropped", opts, async () => {
+  const before = await sql`select teamup_id, status from teamup.attendances order by 1`;
+  for (const change of [() => sql`update teamup.copy set tried_at = clock_timestamp()`, () => again()]) {
+    await again();
+    const t = teamup([event(1)], [attendance(77, "late@example.test")], same);
+    const slow = async (url: string, init: RequestInit) => {
+      if (url.includes("/attendances")) await change();
+      return t.fetcher(url, init);
+    };
+    assertEquals(await copyTeamup({ rpc, token: "key", fetcher: slow }), null);
+  }
+  assertEquals([...await sql`select teamup_id, status from teamup.attendances order by 1`], [...before]);
+});

@@ -37,8 +37,24 @@ export function teamup(url, address, copied = []) {
   const page = (id, role) => at(id).find((x) => x.role === role)?.url || address;
   return {
     url,
-    // The counts here include TeamUp's people.
-    live: copied.length > 0,
+    // Whether the counts here include TeamUp's people. They don't for one TeamUp doesn't have, or too far ahead to copy.
+    live: (/** @type {string} */ id) => at(id).length > 0,
+    // The counts with TeamUp's limits and waitlists, since that's where the spots are.
+    counts: (id, b) => {
+      const there = at(id), out = { ...b };
+      for (const role of ["field", "goalie"]) {
+        const rows = there.filter((x) => x.role === role);
+        if (!rows.length || rows.some((x) => x.spots == null)) continue;
+        const sum = (/** @type {string} */ k) => rows.reduce((n, x) => n + (x[k] || 0), 0);
+        out[role] = {
+          ...b[role],
+          taken: Math.max(b[role].taken, sum("taken")),
+          cap: sum("spots"),
+          waiting: sum("waiting"),
+        };
+      }
+      return out;
+    },
     chip: (id) => {
       const there = at(id), wait = there.find((x) => x.on_waitlist);
       if (wait) return [wait.my_place ? "Waitlist #" + wait.my_place : "Waitlist", "warn"];
@@ -126,16 +142,31 @@ export function teamup(url, address, copied = []) {
 
 /* ----- Setup, for admins ----- */
 // Copying TeamUp's practices and signups here every 2 minutes (20270107270000_teamup_copy.sql).
+let lastCopy = /** @type {any} */ (null);
 export function copyPanel({ act, ask }) {
-  const box = h("section", { class: "panel", id: "teamup-copy" }, h("h2", { text: "Copy from TeamUp" }));
+  const box = h("section", { class: "panel", id: "teamup-copy" });
+  const draw = (c) => {
+    lastCopy = c;
+    fill(box, h("h2", { text: "Copy from TeamUp" }));
+    drawCopy(box, c, { act, ask });
+  };
+  // What it said last shows right away, so nothing below moves when Setup redraws.
+  if (lastCopy) draw(lastCopy);
+  else add(box, h("h2", { text: "Copy from TeamUp" }));
   rpc("coach_teamup_copy").then(
-    (c) => drawCopy(box, c, { act, ask }),
-    () => add(box, h("p", { class: "muted", text: "Couldn't load this. Open Setup again to retry." })),
+    (c) => {
+      if (JSON.stringify(c) !== JSON.stringify(lastCopy)) draw(c);
+    },
+    () => lastCopy || add(box, h("p", { class: "muted", text: "Couldn't load this. Open Setup again to retry." })),
   );
   return box;
 }
 function drawCopy(box, c, { act, ask }) {
   const when = (x) => dt(ms(x.starts_at));
+  const practice = (x) => [
+    h("a", { class: "link", href: "#practice-" + x.id, text: when(x) }),
+    h("small", { text: x.title }),
+  ];
   const rows = (title, about, list, line, button) =>
     list.length
       ? [
@@ -165,7 +196,7 @@ function drawCopy(box, c, { act, ask }) {
     said ? h("p", { class: "banner " + said[0], text: said[1] }) : null,
     explain(
       "TeamUp's practices and signups show here, a few minutes behind.",
-      "Who's going, check-in, teams and practice history then include everyone who signed up in TeamUp. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Nothing here changes anything in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
+      "Who's going, check-in, teams and practice history then include players who signed up in TeamUp and have an account here. Anyone else is only counted. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Nothing here changes anything in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
     ),
     c.on && c.no_email
       ? h("p", {
@@ -177,7 +208,7 @@ function drawCopy(box, c, { act, ask }) {
       "In TeamUp but not here",
       "Players can't see these in The Pod yet.",
       c.missing,
-      (x) => [h("b", { text: when(x) }), h("span", { text: [x.name, x.venue].filter(Boolean).join(", ") })],
+      (x) => [h("b", { text: when(x) }), h("small", { text: [x.name, x.venue].filter(Boolean).join(", ") })],
       canAdd
         ? h("button", {
           class: "btn",
@@ -191,14 +222,20 @@ function drawCopy(box, c, { act, ask }) {
       "Canceled in TeamUp, still on here",
       "Someone booked these here. Cancel them on the Practices page to send refunds.",
       c.cancel,
-      (x) => h("a", { href: "#practice-" + x.id, text: when(x) + ", " + x.title }),
+      practice,
+    ),
+    rows(
+      "Canceled here, still on in TeamUp",
+      "People can still sign up for these in TeamUp. Cancel them there too.",
+      c.still_on || [],
+      practice,
     ),
     rows(
       "Different times",
       "Change the one that's wrong.",
       c.moved,
       (x) => [
-        h("a", { href: "#practice-" + x.id, text: when(x) + ", " + x.title }),
+        ...practice(x),
         h("span", { text: "TeamUp says " + dt(ms(x.teamup_starts_at)) }),
       ],
     ),

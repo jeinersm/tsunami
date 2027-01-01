@@ -660,9 +660,9 @@ export interface DbFunctions {
   team_news_feed: Record<string, never>;
   teamup_cancel_url: { p_signup: string | null };
   teamup_checkout_problem: { p_kind: string | null; p_user: string | null; p_booking: string | null };
-  teamup_copy_apply: { p_from: string | null; p_to: string | null; p_events: Json | null; p_attendances: Json | null };
+  teamup_copy_apply: { p_run: string | null; p_from: string | null; p_to: string | null; p_events: Json | null; p_attendances: Json | null };
   teamup_copy_begin: Record<string, never>;
-  teamup_copy_failed: { p_why: string | null };
+  teamup_copy_failed: { p_run: string | null; p_why: string | null };
   teamup_credit_cents: { p_user: string | null };
   teamup_practices: Record<string, never>;
   teamup_signup_message: { p_user: string | null };
@@ -1374,7 +1374,7 @@ export interface DbFunctionReturns {
   teamup_copy_begin: Json;
   teamup_copy_failed: null;
   teamup_credit_cents: number | null;
-  teamup_practices: { practice_id: string | null; role: string | null; url: string | null; is_full: boolean | null; waiting: number | null; my_place: number | null; on_waitlist: boolean | null }[];
+  teamup_practices: { practice_id: string | null; role: string | null; url: string | null; is_full: boolean | null; waiting: number | null; my_place: number | null; on_waitlist: boolean | null; spots: number | null; taken: number | null }[];
   teamup_signup_message: string | null;
   teamup_signup_url: string | null;
   teamup_url_for: string | null;

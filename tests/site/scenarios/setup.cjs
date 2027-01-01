@@ -76,10 +76,12 @@ async function testSetup({ browser, base }) {
       practices: 12,
       signups: 90,
       missing: [{ starts_at: new Date().toISOString(), venue: "Test Pool", name: "Extra practice", can_add: true }],
+      still_on: [{ id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }],
     };
   });
   await copyBox.getByRole("button", { name: "Start copying" }).click();
   await copyBox.getByText(/^Last copied .*: 12 upcoming practices and 90 signups\.$/).waitFor();
+  await copyBox.getByText("Canceled here, still on in TeamUp").waitFor();
   await copyBox.getByRole("button", { name: "Add 1 practice" }).click();
   await copyBox.getByText("In TeamUp but not here").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "Stop copying" }).click();

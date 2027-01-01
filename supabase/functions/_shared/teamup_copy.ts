@@ -135,14 +135,15 @@ export async function readTeamup(from: string, to: string, token: string, fetche
   return { events: events.map(event), attendances: attendances.map(attendance).filter((a) => a !== null) };
 }
 
-/** One copy: null when it's off or one just ran. A failure is saved for Setup, and the next try is in 2 minutes. */
+/** One copy: null when it's off, or one just ran or is still going. A failure is saved for Setup, and the next try is in 2 minutes. */
 export async function copyTeamup(deps: { rpc: Rpc; token: string; fetcher?: Fetch }) {
-  const span = await deps.rpc("teamup_copy_begin", {}) as { from: string; to: string } | null;
+  const span = await deps.rpc("teamup_copy_begin", {}) as { run: string; from: string; to: string } | null;
   if (!span) return null;
   try {
     if (!deps.token) throw new TeamupProblem("The key for TeamUp isn't saved in Supabase (TEAMUP_API_TOKEN).");
     const { events, attendances } = await readTeamup(span.from, span.to, deps.token, deps.fetcher);
     return await deps.rpc("teamup_copy_apply", {
+      p_run: span.run,
       p_from: span.from,
       p_to: span.to,
       p_events: events,
@@ -152,7 +153,7 @@ export async function copyTeamup(deps: { rpc: Rpc; token: string; fetcher?: Fetc
     // P0001 is a rule the database raised, with a message for people. Anything else stays in the log.
     const told = e instanceof TeamupProblem || (e as { code?: string }).code === "P0001";
     const why = told ? (e as Error).message.replace(/^teamup_copy_apply: /, "") : "Something went wrong here.";
-    await deps.rpc("teamup_copy_failed", { p_why: why });
+    await deps.rpc("teamup_copy_failed", { p_run: span.run, p_why: why });
     throw e;
   }
 }
