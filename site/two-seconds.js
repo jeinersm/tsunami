@@ -61,6 +61,22 @@ export function round(who) {
   return [...most, ...medium, ...easy, ...hard].slice(0, ROUND).sort((a, b) => a.level - b.level);
 }
 
+/** The ten plays for one week, the same for everyone. @param {string} week the Monday it starts on, such as "2027-01-04" */
+export function weekPlays(week) {
+  // The same date always gives the same numbers.
+  let seed = [...week].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 0x01000193) >>> 0, 0x811c9dc5);
+  const next = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  const order = PLAYS.map((x) => /** @type {[number, Play]} */ ([next(), x])).sort((a, b) => a[0] - b[0]);
+  const some = (/** @type {number} */ level, /** @type {number} */ n) =>
+    order.filter(([, x]) => x.level === level).slice(0, n).map(([, x]) => x);
+  return [...some(1, 3), ...some(2, 4), ...some(3, 3)];
+}
+
 /** Where everybody in a play is, before and after. @param {Play} x */
 export function spotsOf(x) {
   const usual = SPOTS[x.on || "6v6"], after = { ...usual, ...x.was, ...x.at }, before = { ...usual, ...x.at, ...x.was };
@@ -72,15 +88,16 @@ export function spotsOf(x) {
  * @returns {[number, number]} */
 const ballAt = (ball, at) => typeof ball === "string" ? [at[ball][0] + 22, at[ball][1] - 24] : ball;
 
-/** The game. who is set when a guide has its own round. @param {{ who?: string }} [how] */
-export function twoSeconds({ who } = {}) {
-  let group = who || "all", pace = "slower", at = 0, right = 0, timer = 0;
+/** The game. who is set when a guide has its own round. week is the weekly challenge: its plays, at game speed and once, and
+ * what to do with the score. @param {{ who?: string, week?: { plays: Play[], done: (right: number) => void } }} [how] */
+export function twoSeconds({ who, week } = {}) {
+  let group = who || "all", pace = week ? "game" : "slower", at = 0, right = 0, timer = 0;
   /** @type {Play[]} */ let plays = [];
   const root = h("section", { class: "panel two-seconds" });
   const key = () => group + ":" + pace;
 
   function start() {
-    plays = round(group);
+    plays = week ? week.plays : round(group);
     at = right = 0;
     ask();
   }
@@ -260,6 +277,7 @@ export function twoSeconds({ who } = {}) {
     if (at) root.scrollIntoView({ block: "start" });
   }
   function finish() {
+    if (week) return week.done(right);
     const best = readBest()[key()], [, rank, line] = RANKS.find(([least]) => right >= Number(least)) || RANKS[3];
     if (best == null || right > best) keepBest(key(), right);
     fill(
@@ -282,7 +300,7 @@ export function twoSeconds({ who } = {}) {
     );
     root.querySelector("h3")?.focus({ preventScroll: true });
   }
-  before();
+  week ? start() : before();
   return root;
 }
 /** Is this option somebody swimming, not the ball going somewhere? Only a player without the ball or a drive does that.

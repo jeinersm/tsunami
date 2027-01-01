@@ -359,3 +359,12 @@ public.offer_skill(uuid,text) | authenticated | own
 public.skill_helpers() | authenticated | own
 public.suggest_play(text,text,jsonb,text,text,boolean,uuid) | authenticated | own
 public.withdraw_play_suggestion(uuid) | authenticated | own
+# Watch one thing for me and the weekly challenge (20270107210000). Only the two people in a request can read it.
+public.answer_watch(uuid,boolean) | authenticated | own
+public.ask_to_watch(uuid,uuid,text,text) | authenticated | own
+public.challenge_board() | authenticated | own
+public.my_watches() | authenticated | own
+public.save_challenge(date,integer,boolean) | authenticated | own
+public.show_challenge(boolean) | authenticated | own
+public.stop_asking(uuid) | authenticated | own
+public.tell_watched(uuid,text) | authenticated | own

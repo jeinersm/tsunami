@@ -1,0 +1,154 @@
+// Level up (level-up.js): the shooting game, six weeks to one goal, asking a teammate to watch, and the weekly challenge.
+// Who may ask whom, and whose score shows, is in tests/db/level_up.sql.
+async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
+  const open = (t, id) => t.p.locator(`#guide[data-open="level-up/${id}"]`).waitFor();
+
+  // Beat the goalie: the right answer for what the goalie shows, ten times.
+  let t = await page(browser, base, {}, "#level-up/beat-the-goalie");
+  await open(t, "beat-the-goalie");
+  const game = t.p.locator(".beat-goalie"), button = (name) => game.getByRole("button", { name, exact: true });
+  await button("No clock").click();
+  await button("Start").click();
+  const shoot = (name) => game.locator(`.guide-spot[aria-label="${name}"]`).press("Enter");
+  await shoot("Low left");
+  const first = await game.locator(".beat-says").innerText();
+  ok(
+    /^(Goal!|Saved\.)/.test(first) && await game.locator(".beat-open").count() > 0 &&
+      await t.p.evaluate(() => document.activeElement.textContent === "Next shot"),
+    "beat the goalie: after a shot it says why, rings what was open, and moves on to the next one",
+  );
+  await button("Next shot").click();
+  await button("Fake").click();
+  ok(await button("Fake").isDisabled(), "beat the goalie: one fake for each shot");
+  for (let n = 2; n <= 10; n++) {
+    await shoot("High left");
+    await button(n === 10 ? "See how you did" : "Next shot").click();
+  }
+  ok(
+    /of 10/.test(await game.innerText()) && await button("Practice those").isVisible(),
+    "beat the goalie: at the end you can practice what got past you",
+  );
+
+  // Six weeks: the plan is kept, and the last week looks back at the first.
+  await t.p.evaluate(() => location.hash = "#level-up/six-weeks");
+  await open(t, "six-weeks");
+  const plan = t.p.locator("#six-weeks");
+  await plan.getByRole("button", { name: /Hold center forward/ }).click();
+  await plan.getByRole("checkbox", { name: /Done: Swim/ }).check();
+  await plan.getByRole("button", { name: "Not yet" }).click();
+  await t.p.reload();
+  await open(t, "six-weeks");
+  ok(
+    await plan.getByRole("checkbox", { name: /Done: Swim/ }).isChecked() &&
+      await plan.getByRole("heading", { name: "Week 1: Win the spot" }).isVisible(),
+    "six weeks: your week and what you ticked are still there after a reload",
+  );
+  const links = await t.p.evaluate(async () => {
+    const [{ GOALS }, { GROUPS }, { classById }] = await Promise.all([
+      import("./six-weeks.js?v=__BUILD__"),
+      import("./swim-sets.js?v=__BUILD__"),
+      import("./home-classes.js?v=__BUILD__"),
+    ]);
+    const swims = GROUPS.find((g) => g.id === "solo").sets.map((s) => s.title);
+    const weeks = GOALS.flatMap((g) => g.weeks);
+    return {
+      six: GOALS.every((g) => g.weeks.length === 6),
+      bad: weeks.filter((w) => !swims.includes(w.swim) || !classById(w.land)).map((w) => w.name),
+      pages: [...new Set(weeks.map((w) => w.read[0]))],
+    };
+  });
+  ok(links.six && !links.bad.length, "six weeks: every swim and class it names is one we have " + links.bad.join());
+  const lost = [];
+  for (const href of links.pages) {
+    await t.p.evaluate((to) => location.hash = to, href);
+    const [view, part = ""] = href.slice(1).split("/");
+    await t.p.locator(`#guide[data-open="${view}/${part}"]`).waitFor();
+    if (view !== "two-seconds" && part && !await t.p.locator("#guide .guide-steps").count()) lost.push(href);
+  }
+  ok(!lost.length, "six weeks: every page it sends you to is there " + lost.join());
+  await t.p.evaluate(() => location.hash = "#level-up/six-weeks");
+  await plan.getByRole("button", { name: "Week 6: Put it together" }).click();
+  await plan.getByRole("button", { name: "Most of the time" }).click();
+  ok(
+    await plan.getByText('In week 1 you said "not yet". Now you say "most of the time".').isVisible(),
+    "six weeks: the last week compares your answers",
+  );
+
+  // Signed out, the two that take a teammate ask you to sign in.
+  await t.p.evaluate(() => location.hash = "#level-up/weekly");
+  await t.p.locator("#guide").getByRole("link", { name: "Sign in" }).waitFor();
+  await done(t);
+
+  // Asking a teammate, and watching for one.
+  const at = "2099-06-15T01:45:00Z";
+  const row = { starts_at: at, topic: "My legs", note: "", saw: "" };
+  const fx = fixtures({
+    watches: {
+      practices: [{
+        id: "p1",
+        starts_at: at,
+        going: [{ id: "u2", name: "Robin R.", pronouns: "They/Them" }, { id: "u3", name: "Sam S.", pronouns: null }],
+      }],
+      asked: [],
+      watching: [{ ...row, id: "w1", name: "Alex A.", status: "asked", started: true }],
+    },
+    challenge: {
+      week: "2026-12-28",
+      can_play: true,
+      mine: null,
+      shown_before: false,
+      players: 1,
+      list: [{ name: "Robin R.", score: 9, me: false }],
+      last: ["Sam S."],
+    },
+  });
+  t = await page(browser, base, fx, "#level-up/watch");
+  const watch = t.p.locator("#watch-me");
+  await watch.getByRole("button", { name: "Yes, I'll watch for Alex A." }).click();
+  await watch.getByLabel("What you saw").fill("Great hips. Look up sooner.");
+  await watch.getByRole("button", { name: "Send it to Alex A." }).click();
+  ok(
+    await watch.getByText("You wrote: Great hips. Look up sooner.").waitFor().then(() => true),
+    "watch me: you say yes, and write what you saw",
+  );
+  await watch.getByLabel("Who").selectOption({ label: "Robin R. (They/Them)" });
+  await watch.getByLabel("What to watch").selectOption("Whether I move after I pass");
+  await watch.getByLabel("Anything else (optional)").fill("Second half");
+  await watch.getByRole("button", { name: "Ask them" }).click();
+  await watch.getByText("Waiting for Robin R. to answer.").waitFor();
+  await watch.getByRole("button", { name: "Take it back" }).click();
+  await watch.getByText("Waiting for Robin R. to answer.").waitFor({ state: "detached" });
+  ok(true, "watch me: you ask one teammate about one thing, and can take it back");
+
+  // The weekly challenge: one try, and your name only if you say so.
+  await t.p.evaluate(() => location.hash = "#level-up/weekly");
+  const week = t.p.locator("#weekly");
+  await week.getByText("Last week's best: Sam S.").waitFor();
+  ok(
+    !await week.getByLabel("Show my name and score to the team").isChecked(),
+    "weekly challenge: your name stays off the list unless you choose to show it",
+  );
+  await week.getByRole("button", { name: "Start" }).click();
+  for (let n = 1; n <= 10; n++) {
+    await week.getByRole("button", { name: "Go", exact: true }).click();
+    await week.locator(".guide-answers .btn:not([disabled])").first().click();
+    await week.getByRole("button", { name: n === 10 ? "See how you did" : "Next play" }).click();
+  }
+  await week.getByText("Ten new plays on Monday.").waitFor();
+  ok(
+    !await week.getByRole("button", { name: "Start" }).count() &&
+      await week.getByText("2 people have played this week.").isVisible() &&
+      await week.locator(".week-list li").count() === 1,
+    "weekly challenge: you play once, and it counts you without naming you",
+  );
+  await week.getByLabel("Show my name and score to the team").check();
+  await week.locator(".week-list .me").waitFor();
+  const same = await t.p.evaluate(async () => {
+    const { weekPlays } = await import("./two-seconds.js?v=__BUILD__");
+    const [a, b, c] = ["2026-12-28", "2026-12-28", "2027-01-04"].map((w) => JSON.stringify(weekPlays(w)));
+    return a === b && a !== c && weekPlays("2027-01-04").length === 10;
+  });
+  ok(same, "weekly challenge: everyone gets the same ten plays, and new ones the week after");
+  await done(t);
+}
+module.exports = { testLevelUp };

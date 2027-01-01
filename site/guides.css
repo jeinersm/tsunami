@@ -124,3 +124,34 @@
 .guide-scene .above-mark{font-size:22px}
 .guide-flip{transform:scaleX(-1)}
 .guide-flip .above-mark{transform:scaleX(-1);transform-box:fill-box;transform-origin:center}
+/* Beat the goalie */
+.beat-open{fill:#ffffff;fill-opacity:.25;stroke:#f6c945;stroke-width:3}
+.beat-words{min-height:8.5em;display:grid;gap:var(--sp-3);align-content:start}
+.beat-words p,.beat-where{margin:0}
+.beat-words b{font-size:var(--fs-4)}
+.beat-buttons{display:grid;min-height:44px}
+.beat-says{min-height:8.5em;display:grid;gap:var(--sp-3);align-content:start}
+.beat-goalie,.beat-missed{display:grid;gap:var(--sp-5)}
+/* Six weeks to one goal */
+.six-goal{width:100%;text-align:left;font:inherit;cursor:pointer}
+.six-bar{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-3)}
+.six-bar button{width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);font:700 var(--fs-3)/1 var(--body);cursor:pointer}
+.six-bar [data-full=true]{background:var(--good-bg);color:var(--good);border-color:var(--good)}
+.six-bar [aria-current]{outline:3px solid var(--primary);outline-offset:-1px}
+.six-list{display:grid;gap:0}
+.six-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:var(--sp-4);padding:var(--sp-4) 0;border-top:1px solid var(--line)}
+.six-row:first-child{border-top:0}
+.six-row>div{display:grid;gap:var(--sp-2);justify-items:start}
+.six-tick{display:grid;place-items:center;min-width:44px;min-height:44px;cursor:pointer}
+.six-tick input{width:24px;height:24px;margin:0}
+.six-row .link{padding-inline:0}
+/* Watch one thing for me, and the weekly challenge */
+.watch-one{display:grid;gap:var(--sp-4);padding:var(--sp-5) 0;border-top:1px solid var(--line)}
+.watch-one:first-of-type{border-top:0}
+.watch-one p{margin:0}
+.watch-one blockquote{margin:0;padding:var(--sp-5);border-radius:var(--r-2);background:var(--foam);display:grid;gap:var(--sp-3)}
+.week-list{list-style:none;counter-reset:n;margin:0;padding:0}
+.week-list li{counter-increment:n;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:var(--sp-4);padding:var(--sp-4) 0;border-top:1px solid var(--line)}
+.week-list li::before{content:counter(n);color:var(--muted);font-weight:700}
+.week-list li:first-child{border-top:0}
+.week-list .me span{font-weight:700}
