@@ -199,6 +199,7 @@ public.report_app_error(text,text,text,text,text,text,text) | anon | own
 public.ask_for_help(text,text,text,uuid,text,text,text,text) | anon | own
 # Adds one to a count that says nothing about who.
 public.count_refusal(text) | authenticated | own
+public.admin_cases_sent() | authenticated | admin
 public.admin_problem_cases() | authenticated | admin,own
 public.admin_refusals(integer) | authenticated | admin
 public.admin_update_case(bigint,text,text) | authenticated | admin,own
@@ -350,3 +351,10 @@ public.my_going_easy(uuid[]) | authenticated | own
 public.staff_going_easy(uuid) | authenticated | coach
 public.ask_to_walk_in(uuid,boolean) | authenticated | own
 public.offer_to_walk_in(uuid,boolean) | authenticated | own
+public.coach_answer_play(uuid,boolean,text,text) | authenticated | coach,own
+public.coach_play_suggestions() | authenticated | coach
+public.my_play_suggestions() | authenticated | own
+public.offer_skill(uuid,text) | authenticated | own
+public.skill_helpers() | authenticated | own
+public.suggest_play(text,text,jsonb,text,text,boolean,uuid) | authenticated | own
+public.withdraw_play_suggestion(uuid) | authenticated | own

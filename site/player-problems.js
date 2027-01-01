@@ -2,7 +2,7 @@
 // Club tools, Reports, Player problems: everyone who asked for help, reported a problem, or had a renewal declined or a
 // refund sent back, and which admin is on it. Below that, why people were stopped. The rules are in the database
 // (admin_problem_cases).
-import { modal } from "./app-state.js?v=__BUILD__";
+import { featureOn, modal } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -20,10 +20,12 @@ const NEXT = {
 const DAYS = 30;
 
 export const readPlayerProblems = async () => {
-  const [cases, refusals] = await Promise.all([
+  const [cases, refusals, sent] = await Promise.all([
     rpc("admin_problem_cases"),
     rpc("admin_refusals", { p_days: DAYS }).catch(() => null),
+    featureOn("cases_to_claude") ? rpc("admin_cases_sent").catch(() => []) : [],
   ]);
+  for (const c of cases || []) c.sent = (sent || []).find((s) => s.case_id === c.id);
   return { cases: cases || [], refusals };
 };
 
@@ -84,6 +86,17 @@ function caseRow(c, act) {
         ].filter(Boolean).join(" · "),
       }),
       c.outcome ? h("p", { text: "What was done: " + c.outcome }) : null,
+      c.sent
+        ? h(
+          "details",
+          {},
+          h("summary", {
+            "data-k": "case-sent:" + c.id,
+            text: c.sent.failed ? "Claude didn't get this case" : "What Claude got",
+          }),
+          h("pre", { text: c.sent.words }),
+        )
+        : null,
       details
         ? h(
           "details",

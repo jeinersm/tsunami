@@ -70,6 +70,8 @@ advertising.
 
 - **Supabase** stores the app's data and handles sign-in.
 - **Stripe** handles payments.
+- **Anthropic**, which makes the AI service Claude, helps find the cause when something goes wrong. It gets the error, what
+  you wrote, and what your phone showed, without your name, email or phone number.
 - **Google** sends the app's emails through the club's Gmail account, and provides the app's fonts.
 - **Cloudflare** hosts the website.
 - **GitHub** stores encrypted backups that can't be opened without the club's passphrase.

@@ -7,6 +7,7 @@ import { readMarks } from "./coach-reads.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { STATUSES } from "./skills.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
+import { helpersAt, readHelpers } from "./skill-offers.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
 import { F, fill, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
@@ -46,16 +47,19 @@ const total = (minutes) => Object.values(minutes || {}).reduce((sum, n) => sum +
 let clock = null; // the open deck timer, kept while the page redraws around it
 let info = null; // who leads it, the pool's notes and the month's focus
 let mark = null; // which sets and drills a coach has read
+let helpers = null; // who offered to help with a skill
 let times = null; // what a coach reads to mark how long each part took
 export async function readPlan(practice, settings, summaries) {
-  const [plays, planPractice, saved, rows, marked, reads] = await Promise.all([
+  const [plays, planPractice, saved, rows, marked, reads, offers] = await Promise.all([
     rpc("my_plays"),
     practice,
     settings,
     summaries,
     isStaff() ? rpc("coach_plan_times", { p_practice: S.planId }).catch(() => null) : null,
     readMarks(null),
+    readHelpers(),
   ]);
+  helpers = offers;
   mark = reads;
   info = rows?.[0];
   times = marked;
@@ -149,6 +153,7 @@ export function planPage(act) {
         ),
       )
       : null,
+    isPast(p) ? null : helpersAt(p.id, helpers),
     took,
     clock?.el || (empty ? null : h("button", {
       class: "btn",

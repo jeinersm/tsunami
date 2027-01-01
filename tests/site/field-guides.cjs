@@ -35,7 +35,8 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
   ok(await mine.isHidden() && await ask.isVisible(), "Training: you can take your position off again");
 
   // Every chapter of both guides, with Next.
-  for (const [name, count] of [["center-forward", 10], ["center-defender", 10]]) {
+  const guides = { "center-forward": 10, "center-defender": 10, shooting: 10, wing: 8, flat: 8, point: 8 };
+  for (const [name, count] of Object.entries(guides)) {
     await go(t, name);
     const chapters = await t.p.locator("#guide .play-link").evaluateAll(
       (links, own) => links.map((a) => a.hash).filter((x) => x.startsWith("#" + own + "/")),
@@ -63,6 +64,35 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
   await t.p.getByRole("button", { name: "I throw left" }).click();
   await t.p.getByRole("button", { name: "Right shoulder" }).click();
   ok(right === await shot(), "center forward guide: for someone who throws left, the shoulders swap");
+
+  // The shooting guide says what's open from each spot.
+  await go(t, "shooting/where");
+  await t.p.getByRole("button", { name: "Right wing, 5" }).click();
+  ok(
+    (await t.p.locator("#guide [role=status]").innerText()).includes("lowest percentage") &&
+      await t.p.evaluate(() => document.activeElement.textContent === "Right wing, 5"),
+    "shooting guide: picking a spot says what's open from it, and keeps the keyboard's place",
+  );
+
+  // Watch a game: a quarter's question, and it's remembered.
+  await go(t, "watch");
+  await t.p.getByRole("button", { name: "The sweep is open" }).click();
+  await t.p.locator(".guide-next").click();
+  await t.p.getByRole("button", { name: "Without it" }).click();
+  await t.p.getByRole("button", { name: "With the ball" }).click();
+  ok(
+    await t.p.getByRole("button", { name: "✓ Q1" }).count() === 1,
+    "watch a game: a quarter you answered is marked as done",
+  );
+
+  // A harder swim for each position, and what they rest on.
+  await t.p.evaluate(() => location.hash = "sets/solo");
+  await t.p.locator("#swim-sets").waitFor();
+  const swims = await t.p.locator("#swim-sets").innerText();
+  ok(
+    (swims.match(/Harder, for/g) || []).length === 5 && swims.includes("Where this comes from"),
+    "swim sets: there's a harder swim for each position, with its source",
+  );
   await done(t);
 
   // Two seconds: ten plays, the time running out, and the best score kept.

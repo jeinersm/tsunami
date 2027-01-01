@@ -301,8 +301,8 @@ function rememberGate(practices) {
     localStorage.setItem(GATE, JSON.stringify(gateDays));
   } catch { /* as above */ }
 }
-// Pride, Splish, Montreal, holidays, lifetime milestones, a birthday week and a first practice: their code and styles load only while one of
-// them is on. HOLIDAYS is the days a holiday can fall on, Pacific time; seasonal.js knows which of them it is.
+// seasonal.js and its styles load only while a holiday, a milestone, a birthday week or a first practice is on.
+// HOLIDAYS is the days a holiday can fall on, Pacific time; seasonal.js knows which of them it is.
 const HOLIDAYS =
   /^(03-(1[6-9]|2.|3.)|04-..|05-([01].|2[0-8])|06-..|07-(19|2.|3.)|09-(1[7-9]|2.|3.)|10-(0.|1[0-4]|2[5-9]|3.)|11-(1[4-9]|2[05-9]|30)|12-01)$/;
 let dressing;
@@ -314,6 +314,8 @@ function dressUp(gate) {
       HOLIDAYS.test(isoDay(S.now).slice(5)) ||
       S.tournaments?.some((t) => /montr[eé]al/i.test(t.name + t.pool_name)))
   ) return;
+  // Room for the icing.
+  if (isMyBirthdayWeek()) document.documentElement.classList.add("iced");
   dressing = import("./seasonal.js?v=__BUILD__").then(async (m) => {
     await m.styled();
     S.seasonal = m;
@@ -706,9 +708,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view.startsWith("center-") ||
-    S.view === "two-seconds" || S.view === "body-care" ||
-    S.view === "lessons"
+    S.view === "visit" || GUIDES.includes(S.view)
   ) {
     render();
     if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
@@ -922,18 +922,12 @@ function primaryNav() {
       "Training",
       [
         "training",
-        "plays",
         "past-plans",
+        "plays",
         "skills",
         "sets",
         "at-home",
-        "goalie",
-        "center-forward",
-        "center-defender",
-        "two-seconds",
-        "body-care",
-        "lessons",
-        "new-player",
+        ...GUIDES,
       ]
         .includes(
           S.view,
@@ -993,6 +987,22 @@ const testNotice = () =>
       "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code.",
     ),
   );
+// Training's guides and games.
+const GUIDES = [
+  "goalie",
+  "center-forward",
+  "center-defender",
+  "shooting",
+  "wing",
+  "flat",
+  "point",
+  "watch",
+  "two-seconds",
+  "body-care",
+  "lessons",
+  "rules",
+  "new-player",
+];
 const PRIDE_SCREENS = new Set([
   "practices",
   "training",
@@ -1002,13 +1012,7 @@ const PRIDE_SCREENS = new Set([
   "skills",
   "sets",
   "at-home",
-  "goalie",
-  "center-forward",
-  "center-defender",
-  "two-seconds",
-  "body-care",
-  "lessons",
-  "new-player",
+  ...GUIDES,
   "news",
   "tournaments",
   "events",
@@ -1066,7 +1070,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "intro") {
-    // Drawn again only when a switch changes what it links to, so that a tap or the keyboard's place isn't lost.
+    // Redrawn only when its links change, so a tap or the keyboard's place isn't lost.
     const on = [featureOn("club_events"), featureOn("board_page")].join();
     if ($("#intro-page")?.dataset.on === on) return;
     fill(app, ...[...clubAlertsBanner(), primaryNav(), ...introPage()].filter(Boolean));
@@ -1098,8 +1102,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (
-    ["goalie", "center-forward", "center-defender", "two-seconds", "body-care", "new-player"].includes(S.view) ||
-    (S.view === "lessons" && S.authKnown)
+    GUIDES.includes(S.view) && (S.view !== "lessons" || S.authKnown)
   ) {
     const guide = S.view === "goalie"
       ? import("./goalie-guide.js?v=__BUILD__")
@@ -1107,11 +1110,17 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       ? import("./center-guide.js?v=__BUILD__")
       : S.view === "two-seconds"
       ? import("./two-seconds.js?v=__BUILD__")
+      : S.view === "watch"
+      ? import("./watch-game.js?v=__BUILD__")
       : S.view === "new-player"
       ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
       ? import("./game-lessons.js?v=__BUILD__")
-      : import("./body-care.js?v=__BUILD__");
+      : S.view === "rules"
+      ? import("./rules-guide.js?v=__BUILD__")
+      : S.view === "body-care"
+      ? import("./body-care.js?v=__BUILD__")
+      : import("./outside-guide.js?v=__BUILD__");
     Promise.all([guide, readCoachMarks()]).then(async ([page, mark]) => {
       await page.styled();
       const [view, open = ""] = location.hash.slice(1).split("/");
@@ -1586,15 +1595,9 @@ function route() {
       "season-plan",
       "plays",
       "skills",
-      "new-player",
       "sets",
       "at-home",
-      "goalie",
-      "center-forward",
-      "center-defender",
-      "two-seconds",
-      "body-care",
-      "lessons",
+      ...GUIDES,
       "news",
       "past-news",
       "tournaments",

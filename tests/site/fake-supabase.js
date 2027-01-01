@@ -652,6 +652,38 @@
         ? { allowed: false, plays: [], plans: {}, sessions: F.sessions || {} }
         : { allowed: true, plays: all, plans: F.plans || {}, sessions: F.sessions || {} };
     },
+    my_play_suggestions: () => F.suggested || [],
+    coach_play_suggestions: () => (F.suggested || []).filter((x) => x.status === "waiting"),
+    suggest_play: (a) => {
+      const id = a.p_id || "sent-" + a.p_title;
+      const row = { id, title: a.p_title, kind: a.p_kind, formation: a.p_formation, body: a.p_body, note: a.p_note };
+      F.suggested = [{
+        ...row,
+        show_name: a.p_show_name,
+        status: "waiting",
+        answer: "",
+        play_id: null,
+        sent_at: "2026-12-31T20:00:00Z",
+      }, ...(F.suggested || []).filter((x) => x.id !== id)];
+      return id;
+    },
+    withdraw_play_suggestion: ({ p_id }) => {
+      F.suggested = F.suggested.filter((x) => x.id !== p_id);
+      return null;
+    },
+    coach_answer_play: ({ p_id, p_add, p_title, p_answer }) => {
+      const sent = F.suggested.find((x) => x.id === p_id);
+      if (!p_add && !p_answer.trim()) return { error: { message: "Tell the player why, in a sentence or two." } };
+      Object.assign(sent, { status: p_add ? "added" : "not_now", answer: p_answer });
+      if (p_add) F.plays = [...(F.plays || []), { ...sent, id: "play-" + p_title, title: p_title }];
+      return p_add ? "play-" + p_title : null;
+    },
+    skill_helpers: () => F.helpers || { can_offer: false, mine: {}, practices: [], helpers: [] },
+    offer_skill: ({ p_practice, p_skill }) => {
+      if (p_skill) F.helpers.mine[p_practice] = p_skill;
+      else delete F.helpers.mine[p_practice];
+      return null;
+    },
     play_details: ({ p_play }) => (F.plays || []).find((p) => p.id === p_play),
     coach_save_play: ({ p_title, p_kind, p_body, p_formation, p_id, p_allow_replace = true }) => {
       const formation = p_formation || "6v6";
@@ -1368,6 +1400,7 @@
     count_refusal: () => null,
     admin_problem_cases: () => F.cases || [],
     admin_refusals: () => F.refusals || [],
+    admin_cases_sent: () => F.casesSent || [],
     admin_update_case: (a) => {
       const c = F.cases.find((x) => x.id === a.p_case);
       if (a.p_step === "take" || a.p_step === "leave") {

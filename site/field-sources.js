@@ -1,10 +1,10 @@
 // @ts-check
-// What the pages for field players rest on: the center forward and center defender guides and Two seconds. Someone opened and
+// What the pages for field players rest on: the guides for each position, the shooting guide, Two seconds and the swim sets. Someone opened and
 // read every one of these. A page picks the ones it uses, and sources.js shows them.
 
 /** @typedef {import("./sources.js").Source} Source */
 
-const PLANET = "https://www.waterpoloplanet.com/", read = "2026-12-31";
+const PLANET = "https://www.waterpoloplanet.com/", read = "2026-12-31", later = "2027-01-01";
 /** @type {Record<string, Source>} */
 export const FIELD = {
   forward: {
@@ -71,6 +71,69 @@ export const FIELD = {
     backs: "What to do when the defenders switch.",
     read,
   },
+  goalie: {
+    name: "Reading the Goalie",
+    by: "Jim Solum",
+    date: "2014",
+    link: PLANET + "reading-the-goalie/",
+    backs: "What the goalie's hands tell you, and which corner to shoot at from each spot.",
+    read: later,
+  },
+  skip: {
+    name: "The Skip Shot, parts 1 and 3",
+    by: "Jim Solum",
+    date: "2008",
+    link: PLANET + "the-skip-shot-part-1/",
+    backs: "Where a skip shot has to hit the water, and shooting around a blocker's hand.",
+    read: later,
+  },
+  lob: {
+    name: "Water Polo Lob Mechanics",
+    by: "Jim Solum",
+    link: PLANET + "water-polo-lob-mechanics/",
+    backs: "Hard legs and a soft arm, and where to aim a lob.",
+    read: later,
+  },
+  why: {
+    name: "The Three W's of Offensive Driving",
+    by: "Richard Hunkler",
+    date: "2004",
+    link: PLANET + "three-ws-offensive-driving/",
+    backs: "Three kinds of drive, and which defender each one is for.",
+    read: later,
+  },
+  hips: {
+    name: "Be Hip on Defending the Driver",
+    by: "Richard Hunkler",
+    date: "2004",
+    link: PLANET + "hip-defending-driver/",
+    backs: "Keeping your hips up, how far away to be, and which way to send a driver.",
+    read: later,
+  },
+  press: {
+    name: "Pressure Defense: Technical Component",
+    by: "Guy Baker, US women's national team coach",
+    date: "2007",
+    link: PLANET + "pressure-defense-technical-component/",
+    backs: "Where to be in a press when the ball is one, two or three players away.",
+    read: later,
+  },
+  counter: {
+    name: "Counter Attack: Tactical Component",
+    by: "Guy Baker, US women's national team coach",
+    date: "2007",
+    link: PLANET + "counter-attack-tactical-component/",
+    backs: "Lanes, spacing, and deciding before you get there.",
+    read: later,
+  },
+  sets: {
+    name: "Applying the Research: Specific Swim Sets for Water Polo",
+    by: "Michael Reid, strength and conditioning coach",
+    date: "2010",
+    link: PLANET + "applying-the-research-specific-swim-sets-for-water-polo/",
+    backs: "Short, fast swims with enough rest, some of them started without the wall.",
+    read: later,
+  },
   rules: {
     name: "USA Water Polo Rules 2027-2028",
     by: "USA Water Polo",
@@ -90,4 +153,11 @@ export const SAYS = {
   book: "Pete Snyder, Water Polo for Players and Teachers",
   drives: "Dante Dettamanti, Driving 101",
   picks: "Dante Dettamanti, Pick and Screen Attack",
+  goalie: "Jim Solum, Reading the Goalie",
+  skip: "Jim Solum, The Skip Shot",
+  lob: "Jim Solum, Water Polo Lob Mechanics",
+  why: "Richard Hunkler, The Three W's of Offensive Driving",
+  hips: "Richard Hunkler, Be Hip on Defending the Driver",
+  press: "Guy Baker, Pressure Defense",
+  counter: "Guy Baker, Counter Attack",
 };

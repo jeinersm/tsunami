@@ -34,6 +34,8 @@ export function trainingView() {
         { href: "#skills", title: "Skills checklist", desc: "How to do each one, and how it's going" },
         { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
         { href: "#two-seconds", title: "Two seconds", desc: "A play stops, and you decide before time's up" },
+        { href: "#watch", title: "Watch a game like a player", desc: "One thing to look for in each quarter" },
+        { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
       ]),
       rowLinks("Play your position", [
@@ -47,7 +49,11 @@ export function trainingView() {
           title: "Center defender guide",
           desc: "How to guard center forward without getting kicked out",
         },
+        { href: "#wing", title: "Wing guide", desc: "How to get rebounds, pass in and shoot" },
+        { href: "#flat", title: "Flat guide", desc: "How to shoot, drive and set a pick" },
+        { href: "#point", title: "Point guide", desc: "How to run the offense and get back first" },
         { href: "#goalie", title: "Goalie guide", desc: "Where to stand, and ten shots to save" },
+        { href: "#shooting", title: "Shooting guide", desc: "What's open from where you are" },
       ]),
     ),
   ];

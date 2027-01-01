@@ -254,5 +254,9 @@ rollback;
 
 -- ---- Problems players run into (20270107150000) ----
 \ir db/player_problems.sql
+\ir db/cases_for_claude.sql
+
+-- ---- Suggesting a play, and teaching one thing (20270107160000) ----
+\ir db/player_help.sql
 
 \echo ALL DB TESTS PASSED

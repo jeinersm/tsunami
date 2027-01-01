@@ -235,7 +235,8 @@ export const LESSONS = [
     q: "Your team gets its own rebound. How long do you have now?",
     answers: ["What was left before", "20 seconds", "30 seconds"],
     right: 1,
-    why: "It's 20 seconds after you get your own rebound, a corner throw, or an exclusion. A new possession is 30.",
+    why:
+      "It's 20 seconds after you get your own rebound, a corner throw, or an exclusion with less than 20 left. A new possession is 30.",
   },
   {
     id: "pick",

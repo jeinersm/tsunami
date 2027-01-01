@@ -150,6 +150,7 @@ export function dress(gate = false) {
   const day = shown && !show ? holiday() : null, on = day && !(gate && day.bar) ? day : null;
   for (const look of LOOKS) list.toggle(look, on?.look === look);
   list.toggle("birthday", shown && icing());
+  list.remove("iced");
   list.toggle("solemn", !!on?.solemn);
   statusBar(on?.bar);
 }

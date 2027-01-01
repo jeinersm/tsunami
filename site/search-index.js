@@ -17,6 +17,7 @@ import { CLASSES, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { DESK, LESSONS } from "./lessons.js?v=__BUILD__";
 import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
+import { ASKED, CHANGES, LEVELS, SIGNAL_PARTS } from "./rules-words.js?v=__BUILD__";
 import { searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { GROUPS } from "./swim-sets.js?v=__BUILD__";
@@ -70,6 +71,20 @@ export function pages() {
     page("Past practice plans", "Search what we worked on at earlier practices", "#past-plans", "archive"),
     page("Skills checklist", "How to do each skill, and how it's going", "#skills", "progress levels goalie learn"),
     page("Game lessons", "Watch a play move, then make the call", "#lessons", "tactics strategy fundamentals quiz"),
+    page(
+      "Rules guide",
+      "Watch a play and make the call",
+      "#rules",
+      "referee ref foul exclusion penalty whistle official",
+    ),
+    page("New for 2027", "Rules guide", "#rules/2027", "rule changes new rules"),
+    page(
+      "When we play abroad",
+      "Rules guide",
+      "#rules/abroad",
+      "world aquatics fina international igla masters travel",
+    ),
+    page("Before you referee a scrimmage", "Rules guide", "#rules/scrimmage", "ref whistle how to referee"),
     page("Train at home", "Home workouts and a 12-week program", "#at-home", "gym strength fitness exercise ski"),
     page("Swim sets & drills", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
     page(
@@ -85,6 +100,28 @@ export function pages() {
       "#goalie",
       "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack",
     ),
+    page("Wing guide", "How to get rebounds, pass in and shoot", "#wing", "1 5 position outside perimeter advanced"),
+    page("Flat guide", "How to shoot, drive and set a pick", "#flat", "2 4 driver position outside perimeter advanced"),
+    page("Point guide", "How to run the offense and get back first", "#point", "3 position outside perimeter advanced"),
+    ...[
+      ["drive", "Drive", "driving get free inside water ball side"],
+      ["press", "Press", "pressing defense passing lane"],
+      ["stop", "Stop a driver", "defend drive defense"],
+      ["counter", "Counterattack", "fast break transition"],
+    ].map(([id, title, more]) => page(title, "Flat guide", "#flat/" + id, more)),
+    page("Set a pick", "Flat guide", "#flat/pick", "screen switch"),
+    page("Shooting guide", "What's open from where you are", "#shooting", "shot shoot score goal corner advanced"),
+    ...[
+      ["goalie", "Read the goalie's hands", "where to shoot"],
+      ["where", "From where you are", "far corner near corner angle"],
+      ["fakes", "Fakes", "pump fake hesitation"],
+      ["block", "Around the block", "blocker shot block hand"],
+      ["skip", "Skip shot", "bounce"],
+      ["lob", "Lob", "lobbing"],
+      ["extra", "With an extra player", "6 on 5 power play man up kickout"],
+      ["fouled", "Right after a foul", "direct shot free throw 6 meters"],
+    ].map(([id, title, more]) => page(title, "Shooting guide", "#shooting/" + id, more)),
+    page("Watch a game like a player", "One thing to look for in each quarter", "#watch", "video full game youtube"),
     page(
       "Two seconds",
       "A play stops, and you decide before time's up",
@@ -272,6 +309,21 @@ function training() {
         item("Training", term, "New player guide: " + meaning, "#new-player/" + chapter, { at: term })
       )
     ),
+    // After the word cards, so a search for a word finds what it means first.
+    ...LEVELS.flatMap((l) =>
+      l.plays.map((x) =>
+        item("Training", x.title, "Rules guide: " + x.what, `#rules/${l.id}/${x.id}`, { more: x.why + " " + x.rule })
+      )
+    ),
+    ...SIGNAL_PARTS.flatMap((x) => x.signals).map((x) =>
+      item("Training", x.name, "Referee signal: " + x.see, "#rules/signals", {
+        press: [x.name],
+        at: x.name,
+        more: "whistle referee " + x.means,
+      })
+    ),
+    ...ASKED.map((x) => item("Training", x.q, "Ask the referee: " + x.a, "#rules/ask", { at: x.q })),
+    ...CHANGES.map((x) => item("Training", x.title, "New for 2027: " + x.text, "#rules/2027", { at: x.title })),
   ];
 }
 

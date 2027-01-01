@@ -630,6 +630,21 @@ end;
 $$;
 
 --
+-- Name: admin_cases_sent(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_cases_sent() RETURNS TABLE(case_id bigint, asked_at timestamp with time zone, failed boolean, words text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return query select c.id, c.claude_asked_at, c.claude_failed, c.claude_words from public.problem_cases c
+    where c.claude_asked_at is not null order by c.id desc limit 200;
+end;
+$$;
+
+--
 -- Name: admin_deferred_revenue(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2378,6 +2393,43 @@ CREATE FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text D
 $$;
 
 --
+-- Name: case_for_claude(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.case_for_claude(p_case bigint) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare c public.problem_cases; who text[]; said text; n text;
+begin
+  select * into c from public.problem_cases where id = p_case;
+  if not found then return null; end if;
+  said := concat_ws(E'\n',
+    'Case ' || c.id,
+    'Kind: ' || case c.kind when 'help' then 'asked for help' when 'note' then 'reported a problem with the app'
+      when 'renewal' then 'membership payment declined' else 'refund sent back by the bank' end,
+    'Signed in: ' || case when c.kind = 'note' then 'not recorded' when c.user_id is null then 'no' else 'yes' end,
+    'What the app showed or recorded: ' || nullif(public.app_error_clean(c.what_happened, 500), ''),
+    'What they wrote: ' || nullif(public.app_error_clean(c.message, 2000), ''),
+    'Practice: ' || case when c.practice_id is not null then public.session_label(c.practice_id) end,
+    'Times: ' || c.times,
+    'First and last: ' || public.fmt_when(c.created_at) || ', ' || public.fmt_when(c.last_at) || ' Pacific',
+    'Screen: ' || nullif(c.screen, ''), 'App version: ' || nullif(c.build, ''), 'Phone: ' || nullif(c.browser, ''),
+    'Steps before it:' || E'\n' || nullif(c.details, ''));
+  select array[p.first_name, p.last_name, p.drag_name] || regexp_split_to_array(
+      concat_ws(' ', p.first_name, p.last_name, p.drag_name), '[^[:alnum:]]+')
+    into who from public.profiles p where p.id = c.user_id;
+  -- The longest first, so a part of a name isn't left behind.
+  for n in select btrim(x) from unnest(who) x where char_length(btrim(x)) > 1
+    group by 1 order by max(char_length(btrim(x))) desc loop
+    said := regexp_replace(said, '(^|\W)' || regexp_replace(n, '([^[:alnum:][:space:]])', '\\\1', 'g') || '(?=\W|$)',
+      '\1<name>', 'gi');
+  end loop;
+  return said;
+end;
+$_$;
+
+--
 -- Name: case_for_failed_renewal(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3980,6 +4032,50 @@ end;
 $$;
 
 --
+-- Name: coach_answer_play(uuid, boolean, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_answer_play(p_id uuid, p_add boolean, p_title text, p_answer text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare s public.play_suggestions; name text := btrim(coalesce(p_title, '')); saved uuid;
+  words text := btrim(coalesce(p_answer, ''));
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if p_add is null then raise exception 'Choose whether to add the play.'; end if;
+  if length(words) > 500 then raise exception 'Keep the answer to 500 characters.'; end if;
+  select * into s from public.play_suggestions where id = p_id for update;
+  if not found then raise exception 'The player took this play back. Reload the page.'; end if;
+  if s.status <> 'waiting' then raise exception 'Someone has already answered this. Reload the page.'; end if;
+  if p_add then
+    if length(name) not between 1 and 80 then raise exception 'Give the play a name of up to 80 letters.'; end if;
+    insert into public.plays (title, kind, formation, body, suggested_by)
+      values (name, s.kind, s.formation, s.body, case when s.show_name then s.user_id end)
+      on conflict (lower(title)) where removed_at is null do nothing
+      returning id into saved;
+    if saved is null then raise exception 'Another play already has that name.'; end if;
+  elsif words = '' then
+    raise exception 'Tell the player why, in a sentence or two.';
+  end if;
+  update public.play_suggestions set status = case when p_add then 'added' else 'not_now' end, answer = words,
+      play_id = saved, answered_at = now(), answered_by = auth.uid()
+    where id = s.id;
+  perform public.log_action(auth.uid(), 'play_answer', s.user_id, null,
+    case when p_add then 'Added the suggested play ' || name else 'Answered the suggested play ' || s.title end);
+  perform public.queue_email(s.user_id, 'play_answer',
+    case when p_add then 'Your play is in the playbook' else 'About the play you suggested' end,
+    case when p_add then 'The Player Development Committee (PDC) added your play, ' || name || '. Everyone who can see '
+        || 'plays can open it now.'
+      else 'Thanks for sending ' || s.title || '. The Player Development Committee (PDC) isn''t adding it right now.'
+      end || case when words <> '' then E'\n\nThey wrote: ' || words else '' end
+      || E'\n\nYou can see it, and draw another, on the Plays page: '
+      || (select st.site_url from public.settings st where st.id = 1) || '/#plays');
+  return saved;
+end;
+$$;
+
+--
 -- Name: coach_app_errors(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5499,6 +5595,23 @@ begin
       'minutes', coalesce(pl.minutes, '{}'::jsonb), 'took', coalesce(pl.took, '{}'::jsonb))
     from public.practices pr left join public.practice_plans pl on pl.practice_id = pr.id
     where pr.id = p_practice);
+end;
+$$;
+
+--
+-- Name: coach_play_suggestions(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_play_suggestions() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'kind', s.kind,
+      'formation', s.formation, 'body', s.body, 'note', s.note, 'show_name', s.show_name,
+      'name', public.person_name(s.user_id), 'sent_at', s.created_at) order by s.created_at, s.id), '[]'::jsonb)
+    from public.play_suggestions s where s.status = 'waiting');
 end;
 $$;
 
@@ -10471,7 +10584,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "superlatives": false,
     "award_jar": false,
     "after_practice": false,
-    "board_page": false}'::jsonb
+    "board_page": false,
+    "cases_to_claude": false}'::jsonb
 $$;
 
 --
@@ -11064,6 +11178,22 @@ begin
   delete from public.player_intros where user_id = new.id;
   update public.player_intros set host_id = null where host_id = new.id;
   delete from public.tournament_player_extras where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
+-- Name: forget_closed_player_help(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_player_help() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.play_suggestions where user_id = new.id;
+  delete from public.skill_offers where user_id = new.id;
+  update public.plays set suggested_by = null where suggested_by = new.id;
   return new;
 end;
 $$;
@@ -12533,6 +12663,11 @@ begin
                                           'started_at', c.created_at, 'closed_at', c.closed_at) order by c.id desc)
       from public.problem_cases c where c.user_id = me), '[]'::jsonb),
     'positions', public.my_positions(),
+    'suggested_plays', public.my_play_suggestions(),
+    'skills_offered', coalesce((select jsonb_agg(jsonb_build_object('practice_starts_at', pr.starts_at,
+        'skill', sk.title) order by pr.starts_at)
+      from public.skill_offers o join public.practices pr on pr.id = o.practice_id
+      join public.skills sk on sk.id = o.skill_id where o.user_id = me), '[]'::jsonb),
     'photo', (select 'data:image/jpeg;base64,' || translate(encode(f.photo, 'base64'), E'\n', '')
       from public.profile_photos f where f.user_id = me),
     'board_page', (select jsonb_build_object('role', b.role, 'email', b.email, 'pronouns_shown', b.show_pronouns)
@@ -12805,6 +12940,24 @@ CREATE FUNCTION public.my_payment_agreement_required() RETURNS boolean
     SET search_path TO ''
     AS $$
   select public.payment_agreement_required((select auth.uid()));
+$$;
+
+--
+-- Name: my_play_suggestions(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_play_suggestions() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'kind', s.kind,
+      'formation', s.formation, 'body', s.body, 'note', s.note, 'show_name', s.show_name, 'status', s.status,
+      'answer', s.answer, 'play_id', p.id, 'sent_at', s.created_at) order by s.created_at desc, s.id), '[]'::jsonb)
+    from public.play_suggestions s left join public.plays p on p.id = s.play_id and p.removed_at is null
+    where s.user_id = auth.uid());
+end;
 $$;
 
 --
@@ -13326,6 +13479,39 @@ begin
     insert into public.club_news (what, tournament_id) values ('open', new.id);
   end if;
   return null;
+end;
+$$;
+
+--
+-- Name: offer_skill(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.offer_skill(p_practice uuid, p_skill text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_skill is null then
+    delete from public.skill_offers where practice_id = p_practice and user_id = me;
+    return;
+  end if;
+  if not exists (select 1 from public.practices p where p.id = p_practice and p.kind <> 'event' and not p.cancelled
+      and p.ends_at > now()) then
+    raise exception 'That practice is over or was canceled.';
+  end if;
+  if not exists (select 1 from public.signups s where s.practice_id = p_practice and s.user_id = me
+      and s.status = 'confirmed') then
+    raise exception 'Book a spot in that practice first.';
+  end if;
+  if not public.been_to_practice(me) then raise exception 'You can offer this after your first practice.'; end if;
+  if not exists (select 1 from public.player_skill_status st where st.user_id = me and st.skill_id = p_skill
+      and st.status = 'comfortable') then
+    raise exception 'Mark this skill Comfortable first.';
+  end if;
+  insert into public.skill_offers (practice_id, user_id, skill_id) values (p_practice, me, p_skill)
+    on conflict (practice_id, user_id) do update set skill_id = excluded.skill_id, created_at = now();
 end;
 $$;
 
@@ -14030,8 +14216,12 @@ declare found jsonb;
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
   if not public.can_see_plays() then raise exception 'Plays open up after your first practice.'; end if;
-  select jsonb_build_object('id', id, 'title', title, 'kind', kind, 'formation', formation, 'body', body) into found
-  from public.plays where id = p_play and removed_at is null;
+  select jsonb_build_object('id', p.id, 'title', p.title, 'kind', p.kind, 'formation', p.formation, 'body', p.body)
+    || case when w.first_name <> '' then jsonb_build_object('suggested_by',
+         btrim(w.first_name || coalesce(' ' || left(nullif(w.last_name, ''), 1) || '.', ''))) else '{}'::jsonb end
+    into found
+  from public.plays p left join public.profiles w on w.id = p.suggested_by and w.closed_at is null
+  where p.id = p_play and p.removed_at is null;
   if found is null then raise exception 'That play isn''t here any more.'; end if;
   return found;
 end;
@@ -14821,6 +15011,11 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('problem_cases', n);
   delete from public.refusals where day < public.pacific_today() - 366;
   get diagnostics n = row_count; gone := gone || jsonb_build_object('refusals', n);
+  delete from public.skill_offers o using public.practices p
+    where p.id = o.practice_id and p.ends_at < now() - interval '7 days';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('skill_offers', n);
+  delete from public.play_suggestions where answered_at < now() - interval '1 year';
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('play_suggestions', n);
   return gone;
 end;
 $_$;
@@ -17455,6 +17650,42 @@ CREATE FUNCTION public.self_pauses_used(p_user uuid) RETURNS integer
 $$;
 
 --
+-- Name: send_cases_to_claude(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.send_cases_to_claude() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare url text; token text; words text; c record; sent integer := 0; today integer; req bigint;
+begin
+  if not public.feature_enabled('cases_to_claude') or to_regclass('vault.decrypted_secrets') is null then
+    return 0;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('send_cases_to_claude'));
+  -- The last round's answers, so that the list says when Claude didn't get one.
+  update public.problem_cases p set claude_failed = true from net._http_response r
+    where r.id = p.claude_request and p.claude_asked_at > now() - interval '6 hours' and not p.claude_failed
+      and coalesce(r.status_code, 0) not between 200 and 299;
+  select decrypted_secret into url from vault.decrypted_secrets where name = 'case_task_url';
+  select decrypted_secret into token from vault.decrypted_secrets where name = 'case_task_token';
+  if url is null or token is null or url not like 'https://api.anthropic.com/%' then return 0; end if;
+  select count(*) into today from public.problem_cases where claude_asked_at > now() - interval '24 hours';
+  for c in select id from public.problem_cases where claude_asked_at is null and closed_at is null
+      and created_at > now() - interval '24 hours' order by id limit least(5, greatest(20 - today, 0)) loop
+    words := public.case_for_claude(c.id);
+    select net.http_post(url := url, headers := jsonb_build_object('Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || token, 'anthropic-version', '2023-06-01',
+        'anthropic-beta', 'experimental-cc-routine-2026-04-01'),
+      body := jsonb_build_object('text', words), timeout_milliseconds := 30000) into req;
+    update public.problem_cases set claude_asked_at = now(), claude_request = req, claude_words = words where id = c.id;
+    sent := sent + 1;
+  end loop;
+  return sent;
+end;
+$$;
+
+--
 -- Name: send_feedback(text, text, boolean, uuid[], uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18212,6 +18443,44 @@ CREATE FUNCTION public.signups_goalie_no_team() RETURNS trigger
 begin
   if new.role = 'goalie' or new.status <> 'confirmed' then new.team := null; end if;
   return new;
+end;
+$$;
+
+--
+-- Name: skill_helpers(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.skill_helpers() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  return (
+    with offers as (
+      select o.practice_id, o.user_id, o.skill_id, k.title, p.starts_at
+      from public.skill_offers o
+      join public.practices p on p.id = o.practice_id and p.ends_at > now() and not p.cancelled
+      join public.signups s on s.practice_id = o.practice_id and s.user_id = o.user_id and s.status = 'confirmed'
+      join public.skills k on k.id = o.skill_id
+      join public.player_skill_status st on st.user_id = o.user_id and st.skill_id = o.skill_id
+        and st.status = 'comfortable'
+    )
+    select jsonb_build_object(
+      'can_offer', public.been_to_practice(me),
+      'mine', (select coalesce(jsonb_object_agg(o.practice_id, o.skill_id), '{}'::jsonb) from offers o
+        where o.user_id = me),
+      'practices', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'starts_at', p.starts_at)
+          order by p.starts_at, p.id), '[]'::jsonb)
+        from public.signups s join public.practices p on p.id = s.practice_id
+        where s.user_id = me and s.status = 'confirmed' and p.kind <> 'event' and not p.cancelled
+          and p.ends_at > now()),
+      'helpers', (select coalesce(jsonb_agg(jsonb_build_object('practice', o.practice_id, 'starts_at', o.starts_at,
+          'skill', o.skill_id, 'title', o.title, 'name', r.display_name, 'pronouns', r.pronouns)
+          order by o.starts_at, r.display_name, o.skill_id), '[]'::jsonb)
+        from offers o left join public.practice_roster r on r.practice_id = o.practice_id and r.user_id = o.user_id
+        where o.user_id <> me)));
 end;
 $$;
 
@@ -19053,6 +19322,47 @@ $$;
 --
 
 COMMENT ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) IS 'For create-checkout: the payment to open Checkout for, or why this player can''t pay now.';
+
+--
+-- Name: suggest_play(text, text, jsonb, text, text, boolean, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.suggest_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_note text, p_show_name boolean, p_id uuid DEFAULT NULL::uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); name text := btrim(coalesce(p_title, '')); words text := btrim(coalesce(p_note, ''));
+  why text; saved uuid;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not public.can_see_plays() then raise exception 'Plays open up after your first practice.'; end if;
+  if length(name) not between 1 and 80 then raise exception 'Give the play a name of up to 80 letters.'; end if;
+  if p_kind is null or p_kind not in ('steps', 'ball') then raise exception 'This isn''t a play file.'; end if;
+  if p_formation is null or p_formation not in ('6v5', '6v6', 'transition') then
+    raise exception 'Formation must be 6v5, 6v6, or transition.';
+  end if;
+  if length(words) > 500 then raise exception 'Keep the note to 500 characters.'; end if;
+  why := public.play_problem(p_body);
+  if why is not null then raise exception '%', why; end if;
+  if p_id is not null then
+    update public.play_suggestions set title = name, kind = p_kind, formation = p_formation, body = p_body,
+        note = words, show_name = coalesce(p_show_name, true)
+      where id = p_id and user_id = me and status = 'waiting' returning id into saved;
+    if saved is null then raise exception 'This play has already been answered. Reload the page.'; end if;
+    return saved;
+  end if;
+  -- One at a time for each player, so two taps can't get past the limit.
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.play_suggestions:' || me, 0));
+  if (select count(*) from public.play_suggestions where user_id = me and status = 'waiting') >= 5 then
+    raise exception 'You have 5 plays waiting for an answer. Take one back to send another.';
+  end if;
+  insert into public.play_suggestions (user_id, title, kind, formation, body, note, show_name)
+    values (me, name, p_kind, p_formation, p_body, words, coalesce(p_show_name, true)) returning id into saved;
+  perform public.queue_push(p.id, 'play_suggestion', 'A player suggested a play', name, '/#plays')
+    from public.profiles p where p.role in ('admin', 'coach') and p.closed_at is null and p.id <> me;
+  return saved;
+end;
+$$;
 
 --
 -- Name: superlative_leaders(integer); Type: FUNCTION; Schema: public; Owner: -
@@ -20560,6 +20870,21 @@ CREATE FUNCTION public.withdraw_new_player_invite(p_user uuid) RETURNS void
   where i.user_id = p_user and v.user_id = p_user and v.practice_id = i.practice_id and v.from_new_player_waitlist
     and not exists (select 1 from public.signups g where g.user_id = p_user and g.practice_id = v.practice_id
                       and g.status in ('pending', 'confirmed', 'waitlist'))
+$$;
+
+--
+-- Name: withdraw_play_suggestion(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.withdraw_play_suggestion(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  delete from public.play_suggestions where id = p_id and user_id = auth.uid() and status = 'waiting';
+  if not found then raise exception 'This play has already been answered. Reload the page.'; end if;
+end;
 $$;
 
 --
@@ -23503,6 +23828,40 @@ ALTER TABLE public.payments ALTER COLUMN receipt_no ADD GENERATED BY DEFAULT AS 
 );
 
 --
+-- Name: play_suggestions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.play_suggestions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    title text NOT NULL,
+    kind text NOT NULL,
+    formation text NOT NULL,
+    body jsonb NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    show_name boolean DEFAULT true NOT NULL,
+    status text DEFAULT 'waiting'::text NOT NULL,
+    answer text DEFAULT ''::text NOT NULL,
+    play_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    answered_at timestamp with time zone,
+    answered_by uuid,
+    CONSTRAINT play_suggestions_answer_check CHECK ((length(answer) <= 500)),
+    CONSTRAINT play_suggestions_check CHECK (((status = 'waiting'::text) = (answered_at IS NULL))),
+    CONSTRAINT play_suggestions_formation_check CHECK ((formation = ANY (ARRAY['6v5'::text, '6v6'::text, 'transition'::text]))),
+    CONSTRAINT play_suggestions_kind_check CHECK ((kind = ANY (ARRAY['steps'::text, 'ball'::text]))),
+    CONSTRAINT play_suggestions_note_check CHECK ((length(note) <= 500)),
+    CONSTRAINT play_suggestions_status_check CHECK ((status = ANY (ARRAY['waiting'::text, 'added'::text, 'not_now'::text]))),
+    CONSTRAINT play_suggestions_title_check CHECK (((length(title) >= 1) AND (length(title) <= 80)))
+);
+
+--
+-- Name: TABLE play_suggestions; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.play_suggestions IS 'Plays players drew and sent in. Read only by the player who sent one and by staff, through my_play_suggestions and coach_play_suggestions.';
+
+--
 -- Name: player_cohorts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -23573,6 +23932,7 @@ CREATE TABLE public.plays (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     formation text DEFAULT '6v6'::text NOT NULL,
+    suggested_by uuid,
     CONSTRAINT plays_formation_check CHECK ((formation = ANY (ARRAY['6v5'::text, '6v6'::text, 'transition'::text]))),
     CONSTRAINT plays_kind_check CHECK ((kind = ANY (ARRAY['steps'::text, 'ball'::text]))),
     CONSTRAINT plays_title_check CHECK (((length(title) >= 1) AND (length(title) <= 80)))
@@ -23583,6 +23943,12 @@ CREATE TABLE public.plays (
 --
 
 COMMENT ON TABLE public.plays IS 'Plays the site draws. Private to the club: read only through my_plays and play_details.';
+
+--
+-- Name: COLUMN plays.suggested_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.plays.suggested_by IS 'Who suggested the play, if they said their name can be shown with it.';
 
 --
 -- Name: practice_costs; Type: TABLE; Schema: public; Owner: -
@@ -24155,6 +24521,10 @@ CREATE TABLE public.problem_cases (
     closed_at timestamp with time zone,
     closed_by uuid,
     outcome text DEFAULT ''::text NOT NULL,
+    claude_asked_at timestamp with time zone,
+    claude_request bigint,
+    claude_failed boolean DEFAULT false NOT NULL,
+    claude_words text DEFAULT ''::text NOT NULL,
     CONSTRAINT problem_cases_contact_check CHECK ((char_length(contact) <= 200)),
     CONSTRAINT problem_cases_kind_check CHECK ((kind = ANY (ARRAY['help'::text, 'note'::text, 'renewal'::text, 'refund'::text]))),
     CONSTRAINT problem_cases_message_check CHECK ((char_length(message) <= 4000)),
@@ -24167,6 +24537,12 @@ CREATE TABLE public.problem_cases (
 --
 
 COMMENT ON TABLE public.problem_cases IS 'Problems players ran into: asked for help, reported, a declined renewal or a refund the bank sent back.';
+
+--
+-- Name: COLUMN problem_cases.claude_words; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.problem_cases.claude_words IS 'Exactly what was sent to Claude about the case.';
 
 --
 -- Name: problem_cases_id_seq; Type: SEQUENCE; Schema: public; Owner: -
@@ -24380,6 +24756,23 @@ CREATE TABLE public.signup_status_transitions (
 --
 
 COMMENT ON TABLE public.signup_status_transitions IS 'Allowed (from_status, to_status) edges for public.signups.status (docs/booking-state-transitions.md).';
+
+--
+-- Name: skill_offers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.skill_offers (
+    practice_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    skill_id text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE skill_offers; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.skill_offers IS 'The one skill a player offered to help with at a practice. Read through skill_helpers, which leaves out anyone who no longer has a spot or no longer marks the skill Comfortable.';
 
 --
 -- Name: skills; Type: TABLE; Schema: public; Owner: -
@@ -25658,6 +26051,13 @@ ALTER TABLE ONLY public.plans
     ADD CONSTRAINT plans_pkey PRIMARY KEY (id);
 
 --
+-- Name: play_suggestions play_suggestions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.play_suggestions
+    ADD CONSTRAINT play_suggestions_pkey PRIMARY KEY (id);
+
+--
 -- Name: player_cohorts player_cohorts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25866,6 +26266,13 @@ ALTER TABLE ONLY public.signup_status_transitions
 
 ALTER TABLE ONLY public.signups
     ADD CONSTRAINT signups_pkey PRIMARY KEY (id);
+
+--
+-- Name: skill_offers skill_offers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.skill_offers
+    ADD CONSTRAINT skill_offers_pkey PRIMARY KEY (practice_id, user_id);
 
 --
 -- Name: skills skills_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -26716,6 +27123,30 @@ CREATE INDEX payments_signup_id_idx ON public.payments USING btree (signup_id);
 CREATE INDEX payments_user_idx ON public.payments USING btree (user_id, created_at DESC);
 
 --
+-- Name: play_suggestions_answered_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX play_suggestions_answered_by ON public.play_suggestions USING btree (answered_by);
+
+--
+-- Name: play_suggestions_play; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX play_suggestions_play ON public.play_suggestions USING btree (play_id);
+
+--
+-- Name: play_suggestions_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX play_suggestions_user ON public.play_suggestions USING btree (user_id);
+
+--
+-- Name: play_suggestions_waiting; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX play_suggestions_waiting ON public.play_suggestions USING btree (created_at) WHERE (status = 'waiting'::text);
+
+--
 -- Name: player_contacts_contacted_by_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -26756,6 +27187,12 @@ CREATE INDEX player_skill_notes_skill_idx ON public.player_skill_notes USING btr
 --
 
 CREATE INDEX player_skill_status_skill_idx ON public.player_skill_status USING btree (skill_id);
+
+--
+-- Name: plays_suggested_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX plays_suggested_by ON public.plays USING btree (suggested_by);
 
 --
 -- Name: plays_title; Type: INDEX; Schema: public; Owner: -
@@ -26960,6 +27397,18 @@ CREATE INDEX signups_refund_owed_idx ON public.signups USING btree (cancelled_at
 --
 
 CREATE INDEX signups_user_idx ON public.signups USING btree (user_id);
+
+--
+-- Name: skill_offers_skill; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX skill_offers_skill ON public.skill_offers USING btree (skill_id);
+
+--
+-- Name: skill_offers_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX skill_offers_user ON public.skill_offers USING btree (user_id);
 
 --
 -- Name: staff_notes_updated_by_idx; Type: INDEX; Schema: public; Owner: -
@@ -27644,6 +28093,12 @@ CREATE TRIGGER profiles_closed_feedback BEFORE UPDATE OF closed_at ON public.pro
 --
 
 CREATE TRIGGER profiles_closed_letters AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_letters();
+
+--
+-- Name: profiles profiles_closed_player_help; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_player_help BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_player_help();
 
 --
 -- Name: profiles profiles_closed_recurring_checkout; Type: TRIGGER; Schema: public; Owner: -
@@ -28531,6 +28986,27 @@ ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE RESTRICT;
 
 --
+-- Name: play_suggestions play_suggestions_answered_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.play_suggestions
+    ADD CONSTRAINT play_suggestions_answered_by_fkey FOREIGN KEY (answered_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: play_suggestions play_suggestions_play_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.play_suggestions
+    ADD CONSTRAINT play_suggestions_play_id_fkey FOREIGN KEY (play_id) REFERENCES public.plays(id) ON DELETE SET NULL;
+
+--
+-- Name: play_suggestions play_suggestions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.play_suggestions
+    ADD CONSTRAINT play_suggestions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: player_cohorts player_cohorts_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28606,6 +29082,13 @@ ALTER TABLE ONLY public.player_skill_status
 
 ALTER TABLE ONLY public.player_skill_status
     ADD CONSTRAINT player_skill_status_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: plays plays_suggested_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.plays
+    ADD CONSTRAINT plays_suggested_by_fkey FOREIGN KEY (suggested_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
 -- Name: practice_costs practice_costs_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -28823,6 +29306,27 @@ ALTER TABLE ONLY public.signups
 
 ALTER TABLE ONLY public.signups
     ADD CONSTRAINT signups_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: skill_offers skill_offers_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.skill_offers
+    ADD CONSTRAINT skill_offers_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
+-- Name: skill_offers skill_offers_skill_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.skill_offers
+    ADD CONSTRAINT skill_offers_skill_id_fkey FOREIGN KEY (skill_id) REFERENCES public.skills(id) ON DELETE CASCADE;
+
+--
+-- Name: skill_offers skill_offers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.skill_offers
+    ADD CONSTRAINT skill_offers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: staff_notes staff_notes_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -29617,6 +30121,12 @@ CREATE POLICY plans_read ON public.plans FOR SELECT TO authenticated USING (((ac
 CREATE POLICY plans_update ON public.plans FOR UPDATE TO authenticated USING (( SELECT public.is_coach() AS is_coach)) WITH CHECK (( SELECT public.is_coach() AS is_coach));
 
 --
+-- Name: play_suggestions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.play_suggestions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: player_cohorts; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -29819,6 +30329,12 @@ ALTER TABLE public.signups ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY signups_read ON public.signups FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_coach() AS is_coach)));
+
+--
+-- Name: skill_offers; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.skill_offers ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: skills; Type: ROW SECURITY; Schema: public; Owner: -
@@ -30163,6 +30679,14 @@ GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO authen
 REVOKE ALL ON FUNCTION public.admin_board_summary(p_month date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_board_summary(p_month date) TO service_role;
 GRANT ALL ON FUNCTION public.admin_board_summary(p_month date) TO authenticated;
+
+--
+-- Name: FUNCTION admin_cases_sent(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_cases_sent() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_cases_sent() TO service_role;
+GRANT ALL ON FUNCTION public.admin_cases_sent() TO authenticated;
 
 --
 -- Name: FUNCTION admin_deferred_revenue(p_as_of date); Type: ACL; Schema: public; Owner: -
@@ -30626,6 +31150,13 @@ GRANT ALL ON FUNCTION public.cancellation_quote_for(p_signup uuid, p_user uuid) 
 
 REVOKE ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text) TO service_role;
+
+--
+-- Name: FUNCTION case_for_claude(p_case bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.case_for_claude(p_case bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.case_for_claude(p_case bigint) TO service_role;
 
 --
 -- Name: FUNCTION case_for_failed_renewal(); Type: ACL; Schema: public; Owner: -
@@ -31162,6 +31693,14 @@ GRANT ALL ON FUNCTION public.coach_add_practices(p_pool uuid, p_start time witho
 GRANT ALL ON FUNCTION public.coach_add_practices(p_pool uuid, p_start time without time zone, p_end time without time zone, p_field_cap integer, p_goalie_cap integer, p_from date, p_through date, p_weekdays integer[], p_dates date[], p_token text) TO authenticated;
 
 --
+-- Name: FUNCTION coach_answer_play(p_id uuid, p_add boolean, p_title text, p_answer text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_answer_play(p_id uuid, p_add boolean, p_title text, p_answer text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_answer_play(p_id uuid, p_add boolean, p_title text, p_answer text) TO service_role;
+GRANT ALL ON FUNCTION public.coach_answer_play(p_id uuid, p_add boolean, p_title text, p_answer text) TO authenticated;
+
+--
 -- Name: FUNCTION coach_app_errors(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31582,6 +32121,14 @@ GRANT ALL ON FUNCTION public.coach_pauses(p_user uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.coach_plan_times(p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_plan_times(p_practice uuid) TO service_role;
 GRANT ALL ON FUNCTION public.coach_plan_times(p_practice uuid) TO authenticated;
+
+--
+-- Name: FUNCTION coach_play_suggestions(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_play_suggestions() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_play_suggestions() TO service_role;
+GRANT ALL ON FUNCTION public.coach_play_suggestions() TO authenticated;
 
 --
 -- Name: FUNCTION coach_player_skills(p_player uuid); Type: ACL; Schema: public; Owner: -
@@ -32952,6 +33499,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_lifecycle() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_lifecycle() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_player_help(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_player_help() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_player_help() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_recurring_checkout(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33566,6 +34120,14 @@ GRANT ALL ON FUNCTION public.my_payment_agreement_required() TO service_role;
 GRANT ALL ON FUNCTION public.my_payment_agreement_required() TO authenticated;
 
 --
+-- Name: FUNCTION my_play_suggestions(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_play_suggestions() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_play_suggestions() TO service_role;
+GRANT ALL ON FUNCTION public.my_play_suggestions() TO authenticated;
+
+--
 -- Name: FUNCTION my_plays(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -33745,6 +34307,14 @@ GRANT ALL ON FUNCTION public.note_practice_news() TO service_role;
 
 REVOKE ALL ON FUNCTION public.note_tournament_news() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.note_tournament_news() TO service_role;
+
+--
+-- Name: FUNCTION offer_skill(p_practice uuid, p_skill text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.offer_skill(p_practice uuid, p_skill text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.offer_skill(p_practice uuid, p_skill text) TO service_role;
+GRANT ALL ON FUNCTION public.offer_skill(p_practice uuid, p_skill text) TO authenticated;
 
 --
 -- Name: FUNCTION offer_to_walk_in(p_signup uuid, p_on boolean); Type: ACL; Schema: public; Owner: -
@@ -34880,6 +35450,13 @@ REVOKE ALL ON FUNCTION public.self_pauses_used(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.self_pauses_used(p_user uuid) TO service_role;
 
 --
+-- Name: FUNCTION send_cases_to_claude(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.send_cases_to_claude() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_cases_to_claude() TO service_role;
+
+--
 -- Name: FUNCTION send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[], p_pass uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35126,6 +35703,14 @@ REVOKE ALL ON FUNCTION public.signups_goalie_no_team() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.signups_goalie_no_team() TO service_role;
 
 --
+-- Name: FUNCTION skill_helpers(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.skill_helpers() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.skill_helpers() TO service_role;
+GRANT ALL ON FUNCTION public.skill_helpers() TO authenticated;
+
+--
 -- Name: FUNCTION spots_taken(p_practice uuid, p_role text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35349,6 +35934,14 @@ GRANT ALL ON FUNCTION public.start_pack_purchase(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) TO service_role;
+
+--
+-- Name: FUNCTION suggest_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_note text, p_show_name boolean, p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.suggest_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_note text, p_show_name boolean, p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.suggest_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_note text, p_show_name boolean, p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.suggest_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_note text, p_show_name boolean, p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION superlative_leaders(p_season integer); Type: ACL; Schema: public; Owner: -
@@ -35791,6 +36384,14 @@ GRANT ALL ON FUNCTION public.water_needs_text(p_needs text[], p_your text) TO se
 
 REVOKE ALL ON FUNCTION public.withdraw_new_player_invite(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.withdraw_new_player_invite(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION withdraw_play_suggestion(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.withdraw_play_suggestion(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.withdraw_play_suggestion(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.withdraw_play_suggestion(p_id uuid) TO authenticated;
 
 --
 -- Name: FUNCTION apply(p_customer uuid, p_user uuid); Type: ACL; Schema: teamup; Owner: -
@@ -36503,6 +37104,12 @@ GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO service_role;
 
 --
+-- Name: TABLE play_suggestions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.play_suggestions TO service_role;
+
+--
 -- Name: TABLE player_cohorts; Type: ACL; Schema: public; Owner: -
 --
 
@@ -36656,6 +37263,12 @@ GRANT ALL ON TABLE public.season_months TO service_role;
 --
 
 GRANT ALL ON TABLE public.signup_checkout_attempts TO service_role;
+
+--
+-- Name: TABLE skill_offers; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.skill_offers TO service_role;
 
 --
 -- Name: TABLE skills; Type: ACL; Schema: public; Owner: -
