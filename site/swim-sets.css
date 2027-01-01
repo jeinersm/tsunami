@@ -1,0 +1,23 @@
+/* Swim sets & drills (swim-sets.js), loaded when it opens and kept by sw.js for days with no signal. */
+.sets-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.sets-parts button{padding:var(--sp-4) var(--sp-1)}
+@media (max-width:480px){.sets-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* the swims for a whole practice. The picture keeps its place while it loads, and shows the top of the pool, not the bottom */
+.swim-cards{display:grid;gap:var(--sp-5);align-items:start}
+@media (min-width:720px){.swim-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.swim-card{padding-top:0;overflow:hidden;scroll-margin-top:90px}
+.swim-card .btn{width:100%}
+.swim-pic{margin-inline:calc(-1*var(--sp-5));aspect-ratio:8/5;overflow:hidden;background:var(--water)}
+.swim-sizes{display:grid;gap:var(--sp-2)}
+.swim-said:empty{display:none}
+.sets-panel.deck-big .swim-card{padding-top:0}
+.sets-panel.deck-big .swim-pic{margin-inline:calc(-1*var(--sp-6))}
+/* A swim at practice: the phone is on the deck, so who goes now is the biggest thing after the clock */
+.home-class.swim-class .home-beat{font-size:min(15vw,11vh);line-height:1}
+.home-class.swim-class .guide-stage{width:100%;max-width:min(100%,46vh);border-radius:var(--r-2)}
+@media (orientation:portrait) and (max-height:760px){.home-class.swim-class .home-beat{font-size:min(13vw,8vh)}.home-class.swim-class .guide-stage{max-width:min(100%,32vh)}}
+@media (orientation:landscape) and (max-height:600px){.home-class.swim-class .home-beat{font-size:min(8vw,15vh)}.home-class.swim-class .guide-stage{max-width:min(100%,58vh)}}
+@media (orientation:landscape) and (max-height:460px){.home-class.swim-class .guide-stage{max-width:min(100%,38svh)}}
+/* the written set: read from the deck, so it is bigger than the other cards */
+.swim-written{display:grid;gap:var(--sp-4)}
+.swim-written .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}

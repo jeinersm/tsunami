@@ -182,7 +182,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     left = endsAt - now;
     const s = Math.ceil(left / 1000), beat = beats[at];
     if (left <= 0) { // high and long to start, low to stop
-      cue.beep(beat.kind === "work" ? STOP : START, 0.6);
+      cue.beep(beat.kind === "work" && beats[at + 1]?.kind !== "work" ? STOP : START, 0.6);
       return go(at + 1);
     }
     if (s <= 3 && s !== beeped) {
@@ -200,7 +200,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
       cue.beep(HALF, 0.3);
       say(together() ? "Switch sides" : "Halfway. Switch sides if your exercise has two.");
     } else if (beat.seconds >= 30 && !beat.count) {
-      const lines = cls.stretch || cls.blocks[beat.block].title === "Cool-down" ? CALM : COACH;
+      const lines = cls.lines || (cls.stretch || cls.blocks[beat.block].title === "Cool-down" ? CALM : COACH);
       say(lines[(first + at) % lines.length]);
     }
   }
@@ -254,16 +254,18 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     );
   function draw() {
     const beat = beats[at], block = cls.blocks[beat.block], spread = !together();
+    const own = cls.own?.[beat.id];
     root.dataset.beat = beat.kind;
+    root.dataset.light = own?.light || cls.light;
     const stretching = cls.stretch || block.title === "Cool-down";
     now = { ready: "Get ready", rest: stretching ? "Change over" : "Rest", water: "Water break" }[beat.kind] ||
-      (stretching ? "Stretch" : "Go");
+      own?.call || (stretching ? "Stretch" : "Go");
     phase.textContent = ticking ? now : "Paused";
     bar.setAttribute("style", "width:" + Math.round(past() / total * 100) + "%");
     times(beat.seconds);
     where.textContent = block.title +
       (block.rounds > 1
-        ? ", round " + beat.round + " of " + block.rounds
+        ? ", " + (block.unit || "round") + " " + beat.round + " of " + block.rounds
         : spread
         ? ""
         : ", " + (beat.station + 1) + " of " + block.stations.length);
@@ -281,13 +283,21 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
   }
   /** The three longest lines of this class, unseen. They keep room for the words, so the picture under them never moves. */
   function longest() {
-    return [...new Set([...beats.map((_, i) => words(i)[0]), ...COACH, ...CALM])].sort((a, b) => b.length - a.length)
+    return [...new Set([...beats.map((_, i) => words(i)[0]), ...(cls.lines || [...COACH, ...CALM])])].sort((a, b) =>
+      b.length - a.length
+    )
       .slice(0, 3)
       .map((text) => h("i", { "data-words": text, "aria-hidden": "true" }));
+  }
+  /** A name in the middle of a sentence. @param {string} name */
+  function lower(name) {
+    return /^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
   }
   /** @param {import("./home-classes.js").Beat} beat @param {boolean} spread */
   function goLine(beat, spread) {
     if (spread) return "Go for " + beat.seconds + " seconds.";
+    const after = beats[beats.indexOf(beat) + 1];
+    if (after?.kind === "work") return "Next, " + lower(exercise(after.id, after.block).name) + ".";
     if (cls.stretch) return (beat.half ? "First side. " : "") + "Ease into it.";
     return (beat.half ? "First side, then switch. " : "") +
       (beat.count ? "Go, and count your reps." : "Go for " + beat.seconds + " seconds.");
@@ -309,7 +319,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     const line = (...words) => words.filter(Boolean).join(" ");
     if (spread) return [line(hello, opens ? "Pick a station each." : "Everyone move one station on.", ...more)];
     const up = (beat.kind === "ready" ? "First up, " : "Next, ") +
-      (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name) + ".";
+      lower(name) + ".";
     return line(hello, ...more) ? [line(hello, ...more), up] : [up];
   }
   cue.open();
