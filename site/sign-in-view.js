@@ -309,7 +309,7 @@ export function authView() {
             : "Sign in to open this page. New here? Create an account first."
           : creating
           ? "You'll use it for practices, training, tournaments and team news."
-          : "New here? Create an account to see practices and everything else in The Pod.",
+          : "New here? Create an account to see practices.",
       }),
       cfg.google
         ? h("button", {
