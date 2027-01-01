@@ -67,6 +67,29 @@ async function testSetup({ browser, base }) {
       teamupLog[1][1].p_here === true && teamupLog[2][1].p_here === false && teamupLog[3][1].p_on === false,
     "setup: an admin sends practice signups to TeamUp, names a player who still books here, and turns it off",
   );
+  // 20270107270000: copying from TeamUp starts and stops here, and practices missing from the app are added from it.
+  const copyBox = t.p.locator("#teamup-copy");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.teamupCopy = {
+      worked_at: new Date().toISOString(),
+      working: true,
+      practices: 12,
+      signups: 90,
+      missing: [{ starts_at: new Date().toISOString(), venue: "Test Pool", name: "Extra practice", can_add: true }],
+    };
+  });
+  await copyBox.getByRole("button", { name: "Start copying" }).click();
+  await copyBox.getByText(/^Last copied .*: 12 upcoming practices and 90 signups\.$/).waitFor();
+  await copyBox.getByRole("button", { name: "Add 1 practice" }).click();
+  await copyBox.getByText("In TeamUp but not here").waitFor({ state: "detached" });
+  await copyBox.getByRole("button", { name: "Stop copying" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Stop copying" }).click();
+  await copyBox.getByRole("button", { name: "Start copying" }).waitFor();
+  const copyLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "copy_teamup");
+  ok(
+    copyLog.length === 3 && copyLog[0][1].p_on === true && copyLog[1][1] === "add" && copyLog[2][1].p_on === false,
+    "setup: an admin starts copying from TeamUp, adds a practice that's only there, and stops it",
+  );
   // One section shows at a time, and going back to one keeps what was typed there.
   await t.p.locator("#c_drop_in").fill("17");
   ok(

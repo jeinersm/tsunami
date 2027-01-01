@@ -501,9 +501,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Added. Their signups show here in a few minutes. _(teamup-signups.js)_
 - Address saved. _(teamup-signups.js)_
+- Copying starts within 2 minutes. _(teamup-signups.js)_
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
+- Stopped copying. _(teamup-signups.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
@@ -639,9 +642,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
+- Stop copying _(teamup-signups.js)_
+- Stop copying from TeamUp? _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
+- What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_

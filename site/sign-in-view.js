@@ -413,7 +413,7 @@ function publicSchedule() {
       : S.now < p.opensAt
       ? ["Opens in " + rel(p.opensAt), ""]
       : S.teamup
-      ? S.teamup.chip
+      ? S.teamup.chip(p.id)
       : isFull
       ? ["Full", "warn"]
       : ["Open", "blue"];

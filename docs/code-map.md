@@ -86,6 +86,7 @@ To find a function in `schema.sql`, search for `CREATE FUNCTION public.` and the
 | `sync-customer` | Sends a changed name to Stripe | A player |
 | `calendar` | Answers the private calendar link | A calendar app |
 | `send-email`, `send-push`, `send-refunds` | Send what is waiting | A schedule, or an admin |
+| `teamup-copy` | Copies practices and signups from TeamUp, and changes nothing there | A schedule, every 2 minutes while it's on |
 | `money-check` | Compares the app's payments with Stripe's | A schedule, or an admin |
 
 `_shared/` has what they have in common. `lib.ts` connects to Stripe and the database, `claims.ts` reads the two-step

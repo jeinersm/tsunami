@@ -77,15 +77,15 @@ import {
 const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
 const refresh = (...a) => getAppCtx().refresh(...a);
 const render = (...a) => getAppCtx().render(...a);
-// While signups are in TeamUp, the numbers here leave out everyone who signed up there, so they aren't shown.
-const noCount = () => S.bookingErrors?.counts || S.teamup?.url;
+// While signups are in TeamUp, the numbers here leave out everyone who signed up there, unless they're being copied.
+const noCount = () => S.bookingErrors?.counts || (S.teamup?.url && !S.teamup.live);
 
 /* ---------- practices view ---------- */
 function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
-  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip;
+  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip(p.id);
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
@@ -119,7 +119,8 @@ function tile(p, b, role) {
   const x = b[role], n = x.taken, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
   const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
-  const canTap = !bookingUnavailable && (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) &&
+  const canTap = !bookingUnavailable && !S.teamup?.url && (S.now >= opensFor(p) || isAdmin()) &&
+    (!isPast(p) || lateOpen(p)) &&
     !p.cancelled && !b.mine && !busy && !problemOf(p) &&
     !(p.start <= S.now && isFull); // 028: no waitlist once it has started
   const price = canTap ? priceLine(p, role, b) : null;
@@ -309,19 +310,29 @@ const easyButton = (p, s) =>
     text: "Going easy?",
     onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
   });
+const goalieless = (p, b) => p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
+const tiles = (p, b) =>
+  h(
+    "div",
+    { class: "tiles" + (goalieless(p, b) ? " one" : "") },
+    tile(p, b, "field"),
+    goalieless(p, b) ? null : tile(p, b, "goalie"),
+  );
 function spotPanel(p, b) {
   if (S.teamup?.url && !p.cancelled && b.mine !== "going" && !paymentConfirming(b.me || {})) {
-    return S.teamup.signUp({ label: label(p), over: isPast(p), mine: b.mine, giveUp: () => cancelMine(b.me) });
+    return S.teamup.signUp({
+      id: p.id,
+      label: label(p),
+      over: isPast(p),
+      mine: b.mine,
+      tiles: noCount() ? null : tiles(p, b),
+      giveUp: () => cancelMine(b.me),
+    });
   }
-  const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
+  const noGoalies = goalieless(p, b);
   const kids = [
     h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }),
-    S.teamup?.url && b.mine ? h("b", { text: noGoalies ? "You have a spot" : roleName(b.me.role) + " spot" }) : h(
-      "div",
-      { class: "tiles" + (noGoalies ? " one" : "") },
-      tile(p, b, "field"),
-      noGoalies ? null : tile(p, b, "goalie"),
-    ),
+    noCount() && b.mine ? h("b", { text: noGoalies ? "You have a spot" : roleName(b.me.role) + " spot" }) : tiles(p, b),
   ];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
   if (p.cancelled) {
@@ -353,7 +364,7 @@ function spotPanel(p, b) {
   }
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
-    const there = s.from_teamup && S.teamup?.cancel(label(p));
+    const there = s.from_teamup && S.teamup?.cancel(label(p), p.id, s.role);
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
     kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
@@ -361,7 +372,7 @@ function spotPanel(p, b) {
       h(
         "div",
         { class: "acts" },
-        !noCount() && !full(b, other)
+        !noCount() && !there && !full(b, other)
           ? h("button", {
             class: "btn sm",
             text: "Switch to " + roleName(other) + " · Free",
@@ -767,10 +778,8 @@ export function card(p) {
         )
         : null,
       h("span", {
-        text: S.teamup?.url
-          ? "Signups are in TeamUp"
-          : noCount()
-          ? "Count unavailable"
+        text: noCount()
+          ? S.teamup?.url ? "Signups are in TeamUp" : "Count unavailable"
           : b.total
           ? b.total + " going"
           : "No one yet",

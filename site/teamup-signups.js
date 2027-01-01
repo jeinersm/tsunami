@@ -22,21 +22,41 @@ const link = (url, text, about) =>
  */
 export async function readTeamup(address) {
   // If this can't be asked, they're sent to TeamUp: booking here would be refused.
-  const url = await rpc("teamup_signup_url").catch(() => address) || null;
-  return teamup(url, address);
+  const [url, copied] = await Promise.all([
+    rpc("teamup_signup_url").catch(() => address),
+    rpc("teamup_practices").catch(() => []),
+  ]);
+  return teamup(url || null, address, copied || []);
 }
-/** @param {string | null} url @param {string} address */
-export function teamup(url, address) {
+/**
+ * @param {string | null} url @param {string} address
+ * @param {any[]} copied what TeamUp says about each practice, or nothing while it isn't being copied
+ */
+export function teamup(url, address, copied = []) {
+  const at = (/** @type {string} */ id) => copied.filter((x) => x.practice_id === id);
+  const page = (id, role) => at(id).find((x) => x.role === role)?.url || address;
   return {
     url,
-    chip: ["In TeamUp", "blue"],
+    // The counts here include TeamUp's people.
+    live: copied.length > 0,
+    chip: (id) => {
+      const there = at(id), wait = there.find((x) => x.on_waitlist);
+      if (wait) return [wait.my_place ? "Waitlist #" + wait.my_place : "Waitlist", "warn"];
+      return there.length && there.every((x) => x.is_full) ? ["Full", "warn"] : ["In TeamUp", "blue"];
+    },
     // A practice they don't have a spot at. A held spot can't be paid for now, and waitlists have stopped.
-    /** @param {{ id: string, label: string, over: boolean, mine: string | null, giveUp: () => void }} p */
-    signUp: (p) =>
-      h(
+    /** @param {{ id: string, label: string, over: boolean, mine: string | null, tiles: any, giveUp: () => void }} p */
+    signUp: (p) => {
+      const there = at(p.id), wait = there.find((x) => x.on_waitlist);
+      // Goalies have their own page in TeamUp.
+      const goalie = there.find((x) => x.role === "goalie" && x.url);
+      const field = there.find((x) => x.role === "field");
+      const go = (x) => (x?.is_full ? "Join the waitlist in TeamUp" : "Sign up in TeamUp");
+      return h(
         "div",
         { class: "spot" },
         h("div", { class: "eyebrow", text: "Signups" }),
+        p.tiles,
         p.over ? h("div", { class: "pill", text: "This is over" }) : p.mine === "wait"
           ? h(
             "div",
@@ -51,7 +71,20 @@ export function teamup(url, address) {
             h("b", { text: "Your spot here wasn't paid for" }),
             "Sign up and pay in TeamUp to get a spot.",
           )
-          : h("div", { class: "pill", text: "Sign up and pay for this one in TeamUp." }),
+          : wait
+          ? h(
+            "div",
+            { class: "msg" },
+            h("b", {
+              text: "You're " + (wait.my_place ? "number " + wait.my_place + " " : "") + "on TeamUp's waitlist",
+            }),
+            "TeamUp tells you if a spot opens.",
+          )
+          : h("div", {
+            class: "pill",
+            text: "Sign up and pay for this one in TeamUp." +
+              (there.length ? " Your spot shows here a few minutes later." : ""),
+          }),
         h(
           "div",
           { class: "acts" },
@@ -62,17 +95,21 @@ export function teamup(url, address) {
               onclick: p.giveUp,
             })
             : null,
-          p.over ? null : link(url, "Sign up in TeamUp", p.label),
+          p.over ? null : wait ? link(wait.url || url, "Open TeamUp", p.label) : [
+            link(field?.url || url, go(field), p.label),
+            goalie && field ? link(goalie.url, goalie.is_full ? "Goalie waitlist" : "Goalie spot", p.label) : null,
+          ],
         ),
-      ),
+      );
+    },
     // A spot that came from TeamUp is canceled there, or TeamUp would still hold it.
-    cancel: (label) =>
+    cancel: (label, id, role) =>
       h(
         "div",
         { class: "msg" },
         h("b", { text: "Can't make it?" }),
         "Cancel in TeamUp, where you signed up, so someone else can play.",
-        h("div", { class: "acts" }, link(address, "Cancel in TeamUp", label)),
+        h("div", { class: "acts" }, link(page(id, role), "Cancel in TeamUp", label)),
       ),
     plans: () =>
       h(
@@ -88,6 +125,108 @@ export function teamup(url, address) {
 }
 
 /* ----- Setup, for admins ----- */
+// Copying TeamUp's practices and signups here every 2 minutes (20270107270000_teamup_copy.sql).
+export function copyPanel({ act, ask }) {
+  const box = h("section", { class: "panel", id: "teamup-copy" }, h("h2", { text: "Copy from TeamUp" }));
+  rpc("coach_teamup_copy").then(
+    (c) => drawCopy(box, c, { act, ask }),
+    () => add(box, h("p", { class: "muted", text: "Couldn't load this. Open Setup again to retry." })),
+  );
+  return box;
+}
+function drawCopy(box, c, { act, ask }) {
+  const when = (x) => dt(ms(x.starts_at));
+  const rows = (title, about, list, line, button) =>
+    list.length
+      ? [
+        h("h3", { text: title }),
+        h("p", { class: "muted", text: about }),
+        h("div", { class: "list" }, list.slice(0, 20).map((x) => h("div", { class: "li" }, line(x)))),
+        list.length > 20 ? h("p", { class: "muted", text: "And " + (list.length - 20) + " more." }) : null,
+        button || null,
+      ]
+      : null;
+  const canAdd = c.missing.filter((x) => x.can_add).length;
+  const said = !c.on ? null : c.failure
+    ? [
+      "warn",
+      c.failure + " It tries again every 2 minutes." +
+      (c.worked_at ? " It last worked " + dt(ms(c.worked_at)) + "." : ""),
+    ]
+    : c.worked_at
+    ? [
+      c.working ? "info" : "warn",
+      "Last copied " + dt(ms(c.worked_at)) + ": " + plural(c.practices, "upcoming practice") + " and " +
+      plural(c.signups, "signup") + ".",
+    ]
+    : ["info", "The first copy starts within 2 minutes. Open Setup again to see how it went."];
+  add(
+    box,
+    said ? h("p", { class: "banner " + said[0], text: said[1] }) : null,
+    explain(
+      "TeamUp's practices and signups show here, a few minutes behind.",
+      "Who's going, check-in, teams and practice history then include everyone who signed up in TeamUp. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Nothing here changes anything in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
+    ),
+    c.on && c.no_email
+      ? h("p", {
+        class: "muted",
+        text: plural(c.no_email, "signup") + " had no email address, so they aren't counted.",
+      })
+      : null,
+    rows(
+      "In TeamUp but not here",
+      "Players can't see these in The Pod yet.",
+      c.missing,
+      (x) => [h("b", { text: when(x) }), h("span", { text: [x.name, x.venue].filter(Boolean).join(", ") })],
+      canAdd
+        ? h("button", {
+          class: "btn",
+          text: "Add " + plural(canAdd, "practice"),
+          onclick: () =>
+            act(() => rpc("coach_add_teamup_practices"), "Added. Their signups show here in a few minutes."),
+        })
+        : h("p", { class: "muted", text: "Bootcamps need a price, so add those on the Practices page." }),
+    ),
+    rows(
+      "Canceled in TeamUp, still on here",
+      "Someone booked these here. Cancel them on the Practices page to send refunds.",
+      c.cancel,
+      (x) => h("a", { href: "#practice-" + x.id, text: when(x) + ", " + x.title }),
+    ),
+    rows(
+      "Different times",
+      "Change the one that's wrong.",
+      c.moved,
+      (x) => [
+        h("a", { href: "#practice-" + x.id, text: when(x) + ", " + x.title }),
+        h("span", { text: "TeamUp says " + dt(ms(x.teamup_starts_at)) }),
+      ],
+    ),
+    h(
+      "div",
+      { class: "row end" },
+      h("button", {
+        class: "btn",
+        text: c.on ? "Stop copying" : "Start copying",
+        onclick: async () => {
+          if (
+            c.on &&
+            !await ask(
+              "Stop copying from TeamUp?",
+              "What's already here stays, but new signups and cancellations in TeamUp won't show.",
+              "Stop copying",
+            )
+          ) return;
+          act(
+            () => rpc("coach_set_teamup_copy", { p_on: !c.on }),
+            c.on ? "Stopped copying." : "Copying starts within 2 minutes.",
+          );
+        },
+      }),
+    ),
+  );
+}
+
 export function teamupPanel(settings, { act, ask, typed }) {
   const on = !!settings.teamup_signups_at, v = typed.teamup ??= {};
   const address = h("input", {

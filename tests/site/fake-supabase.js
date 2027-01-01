@@ -1529,6 +1529,30 @@
       const st = F.tables.settings?.[0];
       return st?.teamup_signups_at && !(F.signupsHere || []).includes(F.signInAs) ? st.teamup_url : null;
     },
+    teamup_practices: () => F.teamupCopied || [],
+    coach_teamup_copy: () => ({
+      on: false,
+      worked_at: null,
+      failure: null,
+      working: false,
+      practices: 0,
+      signups: 0,
+      no_email: 0,
+      missing: [],
+      cancel: [],
+      moved: [],
+      ...F.teamupCopy,
+    }),
+    coach_set_teamup_copy: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", a]);
+      F.teamupCopy = { ...F.teamupCopy, on: a.p_on };
+      return null;
+    },
+    coach_add_teamup_practices: () => {
+      (F.log = F.log || []).push(["copy_teamup", "add"]);
+      F.teamupCopy = { ...F.teamupCopy, missing: [] };
+      return 1;
+    },
     coach_teamup_signups: () => ({
       spots: 3,
       waiting: 1,
