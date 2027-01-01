@@ -1504,11 +1504,15 @@ declare me uuid := auth.uid(); w public.watch_requests;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_yes is null then raise exception 'Say yes or not this time.'; end if;
-  if p_yes and exists (select 1 from public.watch_requests r
-      where r.id = p_id and r.watcher_id = me
-      and r.status <> 'told' and not exists (select 1 from public.signups s
-        where s.practice_id = r.practice_id and s.user_id = me and s.status = 'confirmed')) then
-    raise exception 'Book a spot in that practice first.';
+  if p_yes then
+    perform 1 from public.practices p join public.watch_requests r on r.practice_id = p.id
+      where r.id = p_id and r.watcher_id = me for key share of p;
+    perform 1 from public.signups s join public.watch_requests r on r.practice_id = s.practice_id
+      where r.id = p_id and r.watcher_id = me and s.user_id = me and s.status = 'confirmed' for share of s;
+    if not found and exists (select 1 from public.watch_requests r
+      where r.id = p_id and r.watcher_id = me and r.status <> 'told') then
+      raise exception 'Book a spot in that practice first.';
+    end if;
   end if;
   update public.watch_requests set status = case when p_yes then 'watching' else 'not_now' end
     where id = p_id and watcher_id = me and status <> 'told' returning * into w;
@@ -1729,6 +1733,14 @@ begin
   end if;
   -- One at a time for each practice, so two people asking at once can't get past the limit.
   perform pg_advisory_xact_lock(hashtextextended('tsunami.watch_requests:' || p_practice, 0));
+  perform 1 from public.practices p where p.id = p_practice for key share;
+  perform 1 from public.signups s
+    where s.practice_id = p_practice and s.user_id in (me, p_watcher) and s.status = 'confirmed'
+    order by s.id for share;
+  if (select count(*) from public.signups s where s.practice_id = p_practice and s.user_id in (me, p_watcher)
+      and s.status = 'confirmed') < 2 then
+    raise exception 'Choose someone who is going to that practice.';
+  end if;
   select w.status into before from public.watch_requests w where w.practice_id = p_practice and w.user_id = me;
   if before in ('watching', 'told') then
     raise exception 'Someone is already watching for you at that practice.';
@@ -3695,6 +3707,7 @@ declare
   pf public.profiles; chk jsonb; nm text; c teamup.customers;
   today date := (now() at time zone 'America/Los_Angeles')::date;
 begin
+  perform public.lock_member(p_user);
   -- The same lock order as every signup change: the player's open sessions first, then the profile.
   perform 1 from public.practices
   where id in (
@@ -5035,6 +5048,7 @@ declare c public.credits;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   if coalesce(p_count, 0) <= 0 then raise exception 'Give at least one credit.'; end if;
+  perform public.lock_member(p_user);
   insert into public.credits (user_id, kinds, granted, expires_on, note, source, created_by, grant_reason)
     values (p_user, coalesce(nullif(p_kinds, '{}'), '{practice}'), p_count, p_expires, coalesce(p_note, ''), 'coach',
       auth.uid(),

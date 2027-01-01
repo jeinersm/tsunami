@@ -761,6 +761,21 @@ def scenario_close_while_booking(c):
                   ("Sign in first.", "No account for that player.") if closes_first else blocker in said, said)
 
 
+def scenario_close_while_given_credit(c, rounds=25):
+    """Someone with a booking tries to close their account while the board gives them a credit."""
+    label = f"an account closes while it's given a credit ({rounds} rounds)"
+    admin, stuck = players(c, 1, 0, "giveadmin")[0], []
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    for r in range(rounds):
+        uid = players(c, 1, 0, f"give{r}")[0]
+        c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents) "
+                  "values (%s, %s, 'field', 'confirmed', 'comp', 0)", (practice(c), uid))
+        close = as_server("select public.close_account(%s)::text", (uid,))
+        give = as_admin(admin, "select (public.coach_grant_credits(%s, '{practice}', 1, null, 'x')).id::text", (uid,))
+        stuck += [x[1] for x in all_at_once([close, give, close, give]) if "deadlock" in str(x[1])]
+    check(f"{label}: neither stops the other", not stuck, f"{len(stuck)} deadlocks")
+
+
 def scenario_big(c):
     scenario_rush(c, 100, 30)
 
@@ -788,6 +803,7 @@ if __name__ == "__main__":
         scenario_refund_fails_while_recorded(conn)
         scenario_pack_refund_fails(conn)
         scenario_close_while_booking(conn)
+        scenario_close_while_given_credit(conn)
         scenario_big(conn)
     print()
     if failures:
