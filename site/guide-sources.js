@@ -37,6 +37,20 @@ const BOOKS = {
     link: "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf",
     read: READ,
   },
+  nitzkowski: {
+    name: "Water Polo: Learning and Teaching the Basics",
+    short: "Monte Nitzkowski's coaching book",
+    by: "Monte Nitzkowski, U.S. Olympic coach",
+    link: "https://www.waterpoloplanet.com/HTML_Monte_pages2/mn10_Learning_the_Basics2.html",
+    read: "2027-01-01",
+  },
+  cutino: {
+    name: "Polo: The Manual for Coach and Player",
+    short: "Pete Cutino's coaching book",
+    by: "Pete Cutino and Dennis Bledsoe",
+    link: "https://www.waterpoloplanet.com/HTML_Dennis_pages/bc01_POLO_the_Manual.html",
+    read: "2027-01-01",
+  },
   wilson: {
     name: "Craig Wilson's Guide to Goalkeeping",
     short: "Craig Wilson's Guide to Goalkeeping",
@@ -263,8 +277,15 @@ export const SET_FROM = {
       [
         "snyder",
         "pages 34 to 41",
-        "Swimming with your head up, turning onto your back, quick starts without the wall, and jumping out of eggbeater.",
+        "Turning around on a whistle, 3 strokes on your front and 3 on your back, and swimming with a ball, then stopping " +
+        "to fake 3 times or spin.",
       ],
+      [
+        "nitzkowski",
+        "chapter 10",
+        "Bursts of 4 strokes, sprinting out and back while the next group waits, and relays with a ball and without.",
+      ],
+      ["cutino", "chapter 1", "Getting up high and then sprinting, and ending or starting practice with sprints."],
     ],
     note:
       "The manual asks for 10 to 40 sprints of 10 to 30 yards, all out, and for people to race each other. The names, " +

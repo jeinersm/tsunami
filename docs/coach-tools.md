@@ -85,7 +85,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   from Practices or from the page the app shows when it can't load. There they can be read, but nobody can be checked in.
 - **A set to read out** (Training, Swim sets & drills, At practice): a written set for whoever is leading. Pick 10, 15 or 20
   minutes, and sprints, endurance or both. Copy it into WhatsApp, or put it in the practice's Plan.
-- **Swims for a whole practice** (Training, Swim sets & drills, At practice): eight swims, from a warm-up to a cool-down. Pick how
+- **Swims for a whole practice** (Training, Swim sets & drills, At practice): nine swims, from a warm-up to a cool-down. Pick how
   many sprints, races or rounds, press Start and put the phone on the deck. It counts, beeps, and says which group goes next.
   They follow page 37 of USA Water Polo's coaching manual: short sprints with heads up, no push off the wall, and as much rest
   as swimming. Long Program is the one for endurance, from page 85. Older plans keep the sets they were saved with.

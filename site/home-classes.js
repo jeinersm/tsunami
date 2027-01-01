@@ -5,7 +5,7 @@
  * people who share a screen all do the same thing, such as the warm-up. each means that work is the time for each side of
  * a stretch that has two, so nothing gets cut in half.
  * @typedef {{ title: string, stations: string[], work: number, rest: number, rounds: number, say?: string,
- *   together?: boolean, each?: boolean, before?: number, unit?: string }} Block */
+ *   together?: boolean, each?: boolean, gap?: number, unit?: string }} Block */
 /** light is the color of the room while you work. run is how hard a ski class is, as on a trail map. count is the exercise
  * whose reps people count in its last round, so they have a score to beat next time. stretch is a class with only stretches, and moves
  * is one of those that keeps you moving and doesn't hold them.
@@ -756,7 +756,7 @@ export function timeline(c) {
     const seconds = !before ? READY : water ? WATER : c.blocks[before.block].rest;
     /** @type {Beat["kind"]} */
     const kind = !before ? "ready" : water ? "water" : "rest";
-    const wait = c.blocks[beat.block].before, pause = fresh && !water ? wait ?? Math.max(20, seconds) : seconds;
+    const wait = c.blocks[beat.block].gap, pause = fresh && !water ? wait ?? Math.max(20, seconds) : seconds;
     // Without a rest, one turn follows the other: two groups that take turns rest while the other one swims.
     return pause ? [{ ...beat, count: false, kind, seconds: pause }, beat] : [beat];
   });

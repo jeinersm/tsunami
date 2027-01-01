@@ -5,7 +5,15 @@ import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
-import { FOCUS, swimMinutes, TEAM_SWIMS, WRITTEN_MINUTES, WRITTEN_SETS } from "./team-sets.js?v=__BUILD__";
+import {
+  FOCUS,
+  SPRINT_MIXES,
+  swimMinutes,
+  TEAM_SWIMS,
+  WRITTEN_MINUTES,
+  WRITTEN_SETS,
+  writtenId,
+} from "./team-sets.js?v=__BUILD__";
 import { add, fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
@@ -807,7 +815,11 @@ export const setCard = (
       h("h3", { text: s.title }),
       h("span", { class: "muted", text: minutes ? minutes + " min" : swim(s.time) }),
     ),
-    h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: swim(line) }))),
+    h(
+      "ul",
+      { class: "set-steps" },
+      s.steps.map((line) => h("li", { class: line.startsWith("↳") ? "under" : undefined, text: swim(line) })),
+    ),
     s.levels
       ? h(
         "dl",
@@ -925,6 +937,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
     timer: null,
     minutes: 15,
     focus: "sprints",
+    mix: 0,
   };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
   // The pictures move, so the cards stay the same ones when the rest of the page is drawn again.
@@ -938,7 +951,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
     );
   /** A set to read out, for however long there is. */
   function written() {
-    const s = WRITTEN_SETS.find((x) => x.id === `written-${state.focus}-${state.minutes}`);
+    const s = WRITTEN_SETS.find((x) => x.id === writtenId(state.focus, state.minutes, state.mix));
     const line = (/** @type {string} */ text) => forCourse(text, state.course);
     const choose = (/** @type {string} */ label, /** @type {[any, string][]} */ of, /** @type {string} */ key) =>
       h(
@@ -969,6 +982,15 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
       h(
         "div",
         { class: "row" },
+        state.focus !== "endurance" && h("button", {
+          class: "btn sm",
+          text: "Show different sprints",
+          onclick: () => {
+            state.mix = (state.mix + 1) % SPRINT_MIXES;
+            draw();
+            /** @type {HTMLElement} */ (host.querySelector(".swim-written .row .btn")).focus({ preventScroll: true });
+          },
+        }),
         h("button", {
           class: "btn sm",
           text: "Copy the set",
@@ -1105,6 +1127,14 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         : active.sets.map((s) => setCard(s, swim, 0, mark)),
       active.id === "solo"
         ? whereFrom([FIELD.sets, ...books(SET_FROM.solo.from)], SET_FROM.solo.note)
+        : active.id === "team"
+        ? whereFrom(
+          [...books(SET_FROM.team.from), {
+            ...FIELD.sets,
+            backs: "Swim-off sprints: short races against a teammate, like the one for the ball that starts a quarter.",
+          }],
+          SET_FROM.team.note,
+        )
         : fromBooks(SET_FROM[active.id].from, SET_FROM[active.id].note),
     );
   }

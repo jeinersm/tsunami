@@ -25,7 +25,7 @@ const STARTERS = [
     plays: ["6 on 5: 6 in", "6 on 5: 1 in"],
     minutes: {
       "swim-warm-up": 7,
-      "swim-sprint": 8,
+      "swim-sprint": 10,
       "drill-triangle": 10,
       "drill-post-to-post": 15,
       "6 on 5: 6 in": 20,
