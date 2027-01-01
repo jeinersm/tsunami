@@ -548,6 +548,11 @@ const source = Object.fromEntries(
   files.map((file) => [file, fs.readFileSync(path.join(site, file), "utf8").replaceAll("__BUILD__", build)]),
 );
 
+// The phone keeps nothing for offline use when sw.js lists a file twice: caches.addAll refuses the whole list.
+const offline = /OFFLINE_FILES = \[([^\]]*)\]/.exec(source["sw.js"])[1].match(/"[^"]+"/g);
+const twice = offline.filter((file, i) => offline.indexOf(file) !== i);
+if (twice.length) throw new Error(`sw.js lists ${twice.join(", ")} more than once.`);
+
 if (
   !source["index.html"].includes(`<script type="module" src="app.js?v=${build}">`) ||
   !source["app-state.js"].includes(`const BUILD = "${build}";`)
