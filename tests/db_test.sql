@@ -259,4 +259,7 @@ rollback;
 -- ---- Suggesting a play, and teaching one thing (20270107160000) ----
 \ir db/player_help.sql
 
+-- ---- Names on bookings carried over from TeamUp (20270107180000) ----
+\ir db/teamup_booking_names.sql
+
 \echo ALL DB TESTS PASSED

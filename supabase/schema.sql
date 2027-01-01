@@ -24455,12 +24455,16 @@ CREATE VIEW public.practice_roster WITH (security_barrier='true') AS
          SELECT a.practice_id,
             NULL::uuid AS uuid,
             a.role,
-            'confirmed'::text,
-            (COALESCE(NULLIF(TRIM(BOTH FROM (lp.first_name ||
+            'confirmed'::text AS text,
+            COALESCE((NULLIF(TRIM(BOTH FROM (lp.first_name ||
                 CASE
                     WHEN (lp.last_name <> ''::text) THEN ((' '::text || "left"(lp.last_name, 1)) || '.'::text)
                     ELSE ''::text
-                END)), ''::text), NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text),
+                END)), ''::text) || ' (TeamUp)'::text),
+                CASE
+                    WHEN (( SELECT public.roster_access() AS roster_access) = 'staff'::text) THEN (COALESCE(NULLIF(TRIM(BOTH FROM (split_part(TRIM(BOTH FROM c.name), ' '::text, 1) || COALESCE(((' '::text || "left"(NULLIF(regexp_replace(TRIM(BOTH FROM c.name), '^\S+\s*'::text, ''::text), ''::text), 1)) || '.'::text), ''::text))), ''::text), 'Player'::text) || ' (TeamUp)'::text)
+                    ELSE NULL::text
+                END, 'TeamUp booking'::text) AS "coalesce",
             NULL::bigint AS int8,
             a.starts_at,
             NULL::text AS text,

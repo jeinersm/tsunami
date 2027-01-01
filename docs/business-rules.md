@@ -340,6 +340,7 @@ Migration from TeamUp
   start; TeamUp history counts), only people going to that one, or nobody. It covers practice rosters and cards,
   tournaments, team events and the season screen's most shared practice days. Always: players see themselves and the
   counts, coaches and admins see everyone, and players can't read the roster of a practice that is over.
+  Until someone joins, players see their TeamUp spot as "TeamUp booking"; staff see the name (20270107180000).
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
   `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).
