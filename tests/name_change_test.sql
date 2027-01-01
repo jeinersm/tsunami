@@ -143,6 +143,11 @@ insert into public.first_practice_news (signup_id, wants_walk) values (:'newts',
 select public.bless_newcomer(:'newts');
 -- Newt asked for someone to walk in with, and sees who offered.
 select public.offer_to_walk_in(:'newts', true);
+-- A play to add, a play that waits, and a skill to help with.
+select public.set_my_skill_status(:'skill', 'comfortable');
+select public.offer_skill(:'NEXT', :'skill');
+select public.suggest_play(t, 'steps', '{"steps": [{"at": {"1": [10, 20]}}]}', '6v6', '', true)
+  from unnest('{Name drive,Name pick}'::text[]) t;
 select public.answer_club_event(:'picnic', true, 1);
 select public.take_event_shift(:'grill', true);
 -- Dropping out tells the coaches, by name.
@@ -157,6 +162,7 @@ insert into public.discount_uses (code_id, user_id, ref) values (:'code', :'QUIL
 -- ---- Ada does things about Quillon, whose name the activity log then holds ----
 select pg_temp.act_as(:'ADA');
 select public.coach_invite(:'TEAMUP', 'player@nc.example');
+select public.coach_answer_play(id, true, title, '') from public.play_suggestions where title = 'Name drive';
 select public.coach_change_account_credit(:'QUILLON', 500, 'Thanks');
 select public.coach_grant_credits(:'QUILLON', '{practice}', 1, null, 'Thanks');
 select public.coach_save_pause(:'QUILLON', :'today'::date + 5, :'today'::date + 12, 'Away');

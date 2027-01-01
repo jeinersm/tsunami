@@ -199,6 +199,16 @@ Migration from TeamUp
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.
+- **Suggesting a play** (20270107160000, James Dec 31): anyone who can see plays can draw one and send it to the PDC
+  (`suggest_play`), with up to 5 waiting at a time. They can change it or take it back until it's answered. Coaches and
+  admins get a phone alert, and add it or say why not (`coach_answer_play`). The player gets an email either way. An
+  added play shows their first name and last initial, unless they asked to leave it off. Answers are deleted after a
+  year. The play stays.
+- **Teaching one thing** (20270107160000, James Dec 31): a player who marks a skill Comfortable, and has been to a
+  practice, can offer to help with it at a practice they have a spot in (`offer_skill`), one skill for each practice.
+  Players see it on the skills checklist and the practice's plan. The name shows only to people who can see that
+  practice's roster. Others learn that someone can help, and when (`skill_helpers`). The offer goes when they give up the
+  spot or change the mark, and is deleted 7 days after the practice.
 - **First practice** (`my_season`'s `first`): for 7 days after a player's only practice ends, here or in TeamUp, they see a
   narwhal card. Not for coaches, someone marked as not new, a member brought over from TeamUp, or a practice before
   `settings.new_player_from`.

@@ -2,7 +2,8 @@
 // Coach play editor: draw or change a play on a phone without touching JSON.
 // Loaded only when a coach opens "New play" or "Edit" from site/plays.js.
 // Every cap, the ball and the arrow work by touch, mouse or keyboard (Tab, arrow keys, Enter, Escape).
-// Saves through coach_save_play, which runs the database's play_problem checks.
+// Saves through coach_save_play, which runs the database's play_problem checks. A player's own play goes to the Player
+// Development Committee instead (play-suggestions.js gives it `suggest`), with a note and a choice about their name.
 import { ask, busy } from "./app-state.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { handCue, mirrorPlay } from "./play-mirror.js?v=__BUILD__";
@@ -147,7 +148,9 @@ const KEYS_HELP =
 const ARROW_KEYS_HELP =
   "Keyboard: arrow keys aim, and Enter adds a point. Tab to a player and press Enter to pass to them. Escape finishes.";
 
-export function playEditor({ play, act, playView, loadQuiz, onClose }) {
+/** @typedef {{ note: string, showName: boolean, send: (play: any) => Promise<void> }} Suggest */
+/** @param {{ play: any, act: any, playView: any, loadQuiz: any, onClose: () => void, suggest?: Suggest }} options */
+export function playEditor({ play, act, playView, loadQuiz, onClose, suggest }) {
   const isNew = !play;
   const state = {
     title: play?.title || "",
@@ -155,6 +158,8 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     formation: play?.formation || (isNew ? "6v5" : "6v6"),
     steps: play?.body?.steps?.length ? clone(play.body.steps) : clone(TEMPLATES["6v5"].steps),
     leftyWing: play?.body?.lefty_wing === true,
+    note: suggest?.note || "",
+    showName: suggest?.showName !== false,
     mirrored: false,
     index: 0,
     selected: "1",
@@ -271,18 +276,19 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
     let saved = false;
     await act(
       async () => {
-        await rpc("coach_save_play", {
+        const fields = {
           p_title: title,
           p_kind: state.kind,
           p_body: draftBody(steps),
           p_formation: state.formation,
           p_id: play?.id || null,
-          p_allow_replace: false,
-        });
+        };
+        if (suggest) await suggest.send({ ...fields, p_note: state.note.trim(), p_show_name: state.showName });
+        else await rpc("coach_save_play", { ...fields, p_allow_replace: false });
         state.dirty = false;
         saved = true;
       },
-      "Play saved.",
+      suggest ? "Sent. The Player Development Committee will take a look." : "Play saved.",
     );
     if (saved) onClose();
   }
@@ -607,7 +613,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
             },
           })
           : null,
-        h("button", { class: "btn primary sm", text: "Save play", onclick: save }),
+        h("button", { class: "btn primary sm", text: suggest ? "Send play" : "Save play", onclick: save }),
       ),
     );
 
@@ -910,13 +916,46 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       }),
       h("span", { text: "Best with a left-hander on the right wing" }),
     );
+    const suggestFields = suggest
+      ? [
+        h(
+          "label",
+          { class: "f editor-field" },
+          h("span", { class: "eyebrow", text: "When would you run it? (optional)" }),
+          h("textarea", {
+            "data-k": "note",
+            rows: 2,
+            maxLength: 500,
+            value: state.note,
+            oninput: (e) => {
+              state.note = e.target.value;
+              touch();
+            },
+          }),
+        ),
+        h(
+          "label",
+          { class: "check" },
+          h("input", {
+            type: "checkbox",
+            "data-k": "show-name",
+            checked: state.showName,
+            onchange: (e) => {
+              state.showName = e.target.checked;
+              touch();
+            },
+          }),
+          h("span", { text: "Show my first name and last initial with the play" }),
+        ),
+      ]
+      : null;
     const boxSpot = offenseInBox(step);
     const boxHint = h("p", { class: "muted editor-hint", hidden: !boxSpot, text: boxText(boxSpot) });
 
     fill(
       root,
       topBar,
-      h("h2", { text: isNew ? "New play" : "Edit play" }),
+      h("h2", { text: suggest ? isNew ? "Draw a play" : "Change your play" : isNew ? "New play" : "Edit play" }),
       state.error ? h("div", { class: "msg err", role: "alert", text: state.error }) : null,
       h("label", { class: "f editor-field" }, h("span", { class: "eyebrow", text: "Play name" }), titleInput),
       h(
@@ -953,6 +992,7 @@ export function playEditor({ play, act, playView, loadQuiz, onClose }) {
       sayField,
       jobSection,
       rosterChips,
+      suggestFields,
     );
   }
 

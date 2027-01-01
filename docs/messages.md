@@ -430,6 +430,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Players can see it now. _(past-news.js)_
 - Announcement removed. _(past-news.js, team-news.js)_
 - Play saved. _(play-editor.js)_
+- Sent. The Player Development Committee will take a look. _(play-editor.js)_
+- Added. The player gets an email. _(play-suggestions.js)_
+- Answer sent by email. _(play-suggestions.js)_
+- Taken back. _(play-suggestions.js)_
 - Closed. _(player-problems.js)_
 - Play removed. _(plays.js)_
 - Canceled. … refund _(pool-closure-dialog.js)_
@@ -469,6 +473,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Sent again. Open the newest email. _(sign-in-view.js)_
 - Signing in… _(sign-in-view.js)_
 - Welcome to SF Tsunami. _(sign-in-view.js)_
+- Offer taken back. _(skill-offers.js)_
+- Thank you. Players going can see it. _(skill-offers.js)_
 - Private note cleared. _(skills.js)_
 - Private note saved. _(skills.js)_
 - Invite removed. _(staff-view.js)_
@@ -590,6 +596,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Remove this picture? _(past-news.js)_
 - Leave play editor? _(play-editor.js)_
 - Unsaved changes to this play will be lost. _(play-editor.js)_
+- Take back _(play-suggestions.js)_
+- Take this play back?… won't be sent, and the drawing is deleted. _(play-suggestions.js)_
 - Remove this play?… also leaves any practice plan it's in. _(plays.js)_
 - Keep mine _(practice-plan.js)_
 - Replace this plan? _(practice-plan.js)_

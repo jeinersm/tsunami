@@ -263,6 +263,16 @@ stateDiagram-v2
   comfortable --> not_yet: set_my_skill_status
 ```
 
+**A play a player suggested**, `public.play_suggestions.status`. Taking a waiting one back deletes it.
+
+<!-- states: public.play_suggestions.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: suggest_play
+  waiting --> added: coach_answer_play adds it to the plays
+  waiting --> not_now: coach_answer_play says why not
+```
+
 **A player's place at a tournament**, `public.tournament_players.status`. Players who answered Maybe or Out have none.
 
 <!-- states: public.tournament_players.status -->

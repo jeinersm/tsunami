@@ -2,6 +2,8 @@
 // Swim sets, swims to do alone, drills and scrimmage rules: pool-deck cards readable at arm's length and cached offline.
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
+import { FIELD } from "./field-sources.js?v=__BUILD__";
+import { whereFrom } from "./sources.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
@@ -257,6 +259,75 @@ export const GROUPS = [
           "↳ :30 eggbeater with your hands up",
           "6 × 50 on 1:15: steady, breathing to both sides",
           "4 × 25 on :50: breaststroke kick on your back",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-forward",
+        title: "Harder, for center forward: hold and go",
+        time: "35 min · 1000 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:15: get faster from the first to the fourth",
+          "3 rounds, with 1 minute of rest between rounds:",
+          "↳ :30 eggbeater with your hands up, leaning back as if somebody is there",
+          "↳ 2 × 25 on :45: start from eggbeater without the wall, 6 strokes all out, then easy",
+          "↳ :30 eggbeater, turning a quarter of the way every 5 seconds",
+          "10 × 25 on :30: hard, and the same speed for all ten",
+          "4 × :30 eggbeater with 3 jumps / :30 rest",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-defender",
+        title: "Harder, for center defender: get there first",
+        time: "40 min · 1300 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:15: head-up for the first half of each length",
+          "8 × 25 on :45: start on your back, turn to your stomach after 6 strokes, then sprint",
+          "10 × 50 on 1:05: hard. If the lane is yours, start in the middle and turn without the walls.",
+          "4 × :40 eggbeater / :20 rest, hips up, moving a little from side to side",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-wing",
+        title: "Harder, for wings: the long swim",
+        time: "40 min · 1050 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 25 on :45: start easy and finish fast",
+          "16 × 25 on :30: hard, with your head up for the first 6 strokes",
+          "Rest 2 minutes",
+          "6 × 25 on 2:00: as fast as you can. The long rest is what makes them fast, so take it.",
+          "4 × :20 eggbeater with your hands out of the water / :40 rest",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-flat",
+        title: "Harder, for flats: drive, stop, shoot",
+        time: "40 min · 1300 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:15: easy down, fast back",
+          "12 × 25 on :45: 4 hard strokes, stop and get up high for 3 seconds as if to shoot, then sprint in",
+          "8 × 50 on 1:05: one length hard, one steady",
+          "4 × :20 eggbeater as high as you can / :40 rest",
+          "200 easy",
+        ],
+      },
+      {
+        id: "solo-point",
+        title: "Harder, for the point: first one back",
+        time: "40 min · 1350 yd / m",
+        steps: [
+          "200 easy",
+          "4 × 50 on 1:15: one length backstroke, one freestyle",
+          "10 × 25 on :45: 6 strokes on your back with your eyes on the ball, then turn and sprint",
+          "10 × 50 on 1:00: hard, and the last three as fast as the first three",
+          "6 × :15 eggbeater with your hands out of the water / :15 rest",
           "200 easy",
         ],
       },
@@ -857,6 +928,12 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         })
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),
+      active.id === "solo"
+        ? whereFrom(
+          [FIELD.sets],
+          "It backs the harder sets, one for each position. The distances, the rests and the other sets are Tsunami's own.",
+        )
+        : null,
     );
   }
 

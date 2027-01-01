@@ -13,6 +13,7 @@ const DRAWN = [
   "public.membership_checkout_attempts.status",
   "public.pack_purchases.status",
   "public.payment_failures.status",
+  "public.play_suggestions.status",
   "public.player_skill_status.status",
   "public.signups.status",
   "public.tournament_payments.status",

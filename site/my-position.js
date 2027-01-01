@@ -12,10 +12,15 @@ const two = (/** @type {string} */ who, /** @type {string} */ desc) => ({
   title: "Two seconds",
   desc,
 });
-const sets = { href: "#sets/comp", title: "Swim sets & drills", desc: "The Competitive sets, for sprints and legs" };
+const sets = {
+  href: "#sets/solo",
+  title: "Swim sets & drills",
+  desc: "A harder set for your position, last in the list",
+};
+const shoot = { href: "#shooting", title: "Shooting guide", desc: "What's open from where you are" };
 const outside = [
   two("outside", "Plays from the wings, the flats and the point"),
-  { href: "#lessons/pick", title: "Game lessons", desc: "Start with setting a pick" },
+  shoot,
 ];
 /** @type {Position[]} */
 export const POSITIONS = [
@@ -43,9 +48,36 @@ export const POSITIONS = [
       sets,
     ],
   },
-  { id: "wing", name: "Wing", rows: [...outside, plays("You're 1 or 5 in these"), sets] },
-  { id: "flat", name: "Flat", rows: [...outside, plays("You're 2 or 4 in these"), sets] },
-  { id: "point", name: "Point", rows: [...outside, plays("You're 3 in these"), sets] },
+  {
+    id: "wing",
+    name: "Wing",
+    rows: [
+      { href: "#wing", title: "Wing guide", desc: "Rebounds, far corners and long swims" },
+      ...outside,
+      plays("You're 1 or 5 in these"),
+      sets,
+    ],
+  },
+  {
+    id: "flat",
+    name: "Flat",
+    rows: [
+      { href: "#flat", title: "Flat guide", desc: "Drive, set a pick, and shoot first" },
+      ...outside,
+      plays("You're 2 or 4 in these"),
+      sets,
+    ],
+  },
+  {
+    id: "point",
+    name: "Point",
+    rows: [
+      { href: "#point", title: "Point guide", desc: "See everything, and be the first one back" },
+      ...outside,
+      plays("You're 3 in these"),
+      sets,
+    ],
+  },
   {
     id: "goalie",
     name: "Goalie",
@@ -66,6 +98,12 @@ function chosen() {
     return undefined;
   }
 }
+
+/** What an experienced player can do for the team. */
+const SHARE = [
+  { href: "#skills", title: "Teach one thing", desc: "Offer to help with a skill at your next practice" },
+  { href: "#plays", title: "Draw a play", desc: "Send it to the Player Development Committee" },
+];
 
 /** The position goes above what to do today once there is one, and the question goes below it until then.
  * @param {Element} today @param {boolean} isNew they haven't been to a practice yet, or aren't signed in */
@@ -117,6 +155,7 @@ export function withPosition(today, isNew) {
         "section",
         { class: "row-groups" },
         ...rowLinks("Your position: " + now.name.toLowerCase(), now.rows),
+        ...(isNew ? [] : rowLinks("Share what you know", SHARE)),
         h("button", {
           class: "btn",
           text: "Change your position",

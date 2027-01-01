@@ -62,6 +62,7 @@ erDiagram
   public__payment_failures
   public__payments
   public__plans
+  public__play_suggestions
   public__player_cohorts
   public__player_contacts
   public__player_intros
@@ -87,6 +88,7 @@ erDiagram
   public__signup_checkout_attempts
   public__signup_status_transitions
   public__signups
+  public__skill_offers
   public__skills
   public__staff_invites
   public__staff_notes
@@ -208,6 +210,9 @@ erDiagram
   public__profiles |o--o{ public__payment_failures : "user_id"
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
+  public__profiles |o--o{ public__play_suggestions : "answered_by"
+  public__plays |o--o{ public__play_suggestions : "play_id"
+  public__profiles ||--o{ public__play_suggestions : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
   public__profiles |o--o{ public__player_contacts : "contacted_by"
   public__profiles ||--o{ public__player_contacts : "user_id"
@@ -219,6 +224,7 @@ erDiagram
   public__skills ||--o{ public__player_skill_notes : "skill_id"
   public__skills ||--o{ public__player_skill_status : "skill_id"
   public__profiles ||--o{ public__player_skill_status : "user_id"
+  public__profiles |o--o{ public__plays : "suggested_by"
   public__profiles |o--o{ public__practice_costs : "added_by"
   public__practices ||--o{ public__practice_plans : "practice_id"
   public__plays ||--o{ public__practice_plays : "play_id"
@@ -251,6 +257,9 @@ erDiagram
   public__discount_codes |o--o{ public__signups : "discount_code_id"
   public__practices ||--o{ public__signups : "practice_id"
   public__profiles ||--o{ public__signups : "user_id"
+  public__practices ||--o{ public__skill_offers : "practice_id"
+  public__skills ||--o{ public__skill_offers : "skill_id"
+  public__profiles ||--o{ public__skill_offers : "user_id"
   public__profiles |o--o{ public__staff_notes : "updated_by"
   public__profiles ||--o{ public__staff_notes : "user_id"
   public__superlative_seasons ||--o{ public__superlative_awards : "season"

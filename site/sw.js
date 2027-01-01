@@ -40,6 +40,8 @@ const OFFLINE_FILES = [
   "seasonal/narwhal-sash.svg",
   "seasonal/narwhal-crown.svg",
   "deck-timer.js?v=__BUILD__",
+  "field-sources.js?v=__BUILD__",
+  "sources.js?v=__BUILD__",
   "view-helpers.js?v=__BUILD__",
   "styles.css?v=__BUILD__",
   "icons/logo-light.png",

@@ -706,8 +706,8 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || S.view.startsWith("center-") ||
-    S.view === "two-seconds" || S.view === "body-care" ||
+    S.view === "new-player" || S.view === "visit" || S.view === "goalie" || FIELD_PAGES.includes(S.view) ||
+    S.view === "body-care" ||
     S.view === "lessons"
   ) {
     render();
@@ -928,9 +928,7 @@ function primaryNav() {
         "sets",
         "at-home",
         "goalie",
-        "center-forward",
-        "center-defender",
-        "two-seconds",
+        ...FIELD_PAGES,
         "body-care",
         "lessons",
         "new-player",
@@ -993,6 +991,17 @@ const testNotice = () =>
       "To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code.",
     ),
   );
+// What Training has for field players: a guide for each position, the shooting guide, a game, and games to watch.
+const FIELD_PAGES = [
+  "center-forward",
+  "center-defender",
+  "shooting",
+  "wing",
+  "flat",
+  "point",
+  "watch",
+  "two-seconds",
+];
 const PRIDE_SCREENS = new Set([
   "practices",
   "training",
@@ -1003,9 +1012,7 @@ const PRIDE_SCREENS = new Set([
   "sets",
   "at-home",
   "goalie",
-  "center-forward",
-  "center-defender",
-  "two-seconds",
+  ...FIELD_PAGES,
   "body-care",
   "lessons",
   "new-player",
@@ -1098,7 +1105,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (
-    ["goalie", "center-forward", "center-defender", "two-seconds", "body-care", "new-player"].includes(S.view) ||
+    ["goalie", ...FIELD_PAGES, "body-care", "new-player"].includes(S.view) ||
     (S.view === "lessons" && S.authKnown)
   ) {
     const guide = S.view === "goalie"
@@ -1107,6 +1114,10 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       ? import("./center-guide.js?v=__BUILD__")
       : S.view === "two-seconds"
       ? import("./two-seconds.js?v=__BUILD__")
+      : S.view === "watch"
+      ? import("./watch-game.js?v=__BUILD__")
+      : FIELD_PAGES.includes(S.view)
+      ? import("./outside-guide.js?v=__BUILD__")
       : S.view === "new-player"
       ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
@@ -1590,9 +1601,7 @@ function route() {
       "sets",
       "at-home",
       "goalie",
-      "center-forward",
-      "center-defender",
-      "two-seconds",
+      ...FIELD_PAGES,
       "body-care",
       "lessons",
       "news",

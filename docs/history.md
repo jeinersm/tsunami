@@ -79,6 +79,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270107110000_team_builder.sql` | Players' own positions and offers to look after a new player (`my_positions`, `save_my_positions`), and what Auto-balance needs to pair and mix people (`staff_team_hints`). |
 | `20270107120000_confirm_attendance.sql` | After practice someone confirms who came (`staff_confirm_attendance`), and the person who led it and the admins are reminded for a week (`staff_attendance_to_confirm`). `attendance_checks` keeps which practices are done. |
 | `20270107150000_player_problems.sql` | Get help, and a case for each player problem (`problem_cases`): help asked for, problems reported, declined renewals and returned refunds. Admins are told every five minutes (`tell_new_cases`, job `problem-cases`). `refusals` counts why people were stopped, without who. |
+| `20270107160000_suggest_a_play_and_teach_a_skill.sql` | Players send the PDC a play they drew (`play_suggestions`, `suggest_play`, `coach_answer_play`), with their name on it if it's added. Experienced players offer to help with one skill at a practice (`skill_offers`, `offer_skill`, `skill_helpers`). |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 
