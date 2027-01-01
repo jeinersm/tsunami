@@ -1,6 +1,6 @@
 // The center forward and center defender guides (center-guide.js), Two seconds (two-seconds.js), and your position
 // in Training (my-position.js).
-async function testFieldGuides({ browser, base, page, done, ok }) {
+async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
   const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
   const go = async (t, hash) => {
     await t.p.evaluate((h) => location.hash = h, hash);
@@ -43,6 +43,38 @@ async function testFieldGuides({ browser, base, page, done, ok }) {
     await hub.getByRole("link", { name: "Your position A guide for each one" }).isVisible(),
     "Training: you can take your position off again",
   );
+
+  // Opened directly, with a sign-in that takes a moment: the page knows who it is for once the app does.
+  const LATER = "Opens after your first practice";
+  for (const [came, waits] of [[40, 0], [0, 2]]) {
+    const hist = { sessions: [], payments: [], teamup_memberships: [], totals: { came } };
+    const slow = await page(browser, base, { ...fixtures({ hist }), slowSession: 600 }, "#training/learn");
+    const count = () => slow.p.locator("#training-part").getByText(LATER).count();
+    const wait = async (/** @type {number} */ n) => {
+      for (let i = 0; i < 40 && (await count() !== n || i < 12); i++) await slow.p.waitForTimeout(100);
+      return await count() === n;
+    };
+    ok(await wait(waits ? 1 : 0), `Learn the game: opened directly by someone with ${came} practices`);
+    await slow.p.evaluate(() => location.hash = "#training/position");
+    await slow.p.getByRole("button", { name: "Wing", exact: true }).click();
+    ok(
+      await slow.p.getByText("Teach one thing").count() === (waits ? 0 : 1),
+      `Your position: what someone with ${came} practices can share`,
+    );
+    if (!waits) {
+      await slow.p.evaluate(() => location.hash = "#wing");
+      await slow.p.reload();
+      await slow.p.getByRole("link", { name: "This is your position. Change it" }).waitFor();
+      await slow.p.evaluate(async () => {
+        const { client } = await import("./supabase-client.js?v=__BUILD__");
+        await client.auth.signOut();
+        location.hash = "#training";
+      });
+      await slow.p.locator("#training-hub").getByRole("link", { name: "Your position A guide for each one" }).waitFor();
+      ok(true, "Training: your position isn't shown to the next person on this device");
+    }
+    await done(slow);
+  }
 
   // Every chapter of both guides, with Next.
   const guides = { "center-forward": 11, "center-defender": 10, shooting: 11, wing: 9, flat: 9, point: 9 };

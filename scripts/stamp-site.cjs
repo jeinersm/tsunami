@@ -302,7 +302,6 @@ const imports = {
     "home-exercises.js",
     "home-posters.js",
     "home-today.js",
-    "my-position.js",
     "view-helpers.js",
   ],
   "guide-people.js": [
@@ -324,6 +323,7 @@ const imports = {
     "guide-sources.js",
     "home-class.js",
     "home-classes.js",
+    "my-position.js",
     "pool-svg.js",
     "view-helpers.js",
   ],
@@ -348,6 +348,7 @@ const imports = {
     "field-sources.js",
     "guide-center.js",
     "guide-parts.js",
+    "my-position.js",
     "sources.js",
     "two-seconds.js",
     "view-helpers.js",
@@ -355,6 +356,7 @@ const imports = {
   "outside-guide.js": [
     "field-sources.js",
     "guide-parts.js",
+    "my-position.js",
     "pool-above.js",
     "sources.js",
     "two-seconds.js",
@@ -414,7 +416,8 @@ const imports = {
     "two-seconds-plays.js",
     "view-helpers.js",
   ],
-  "my-position.js": ["view-helpers.js"],
+  "my-position.js": ["kept-as.js", "view-helpers.js"],
+  "kept-as.js": ["app-state.js"],
   "body-care.js": [
     "body-comeback.js",
     "guide-parts.js",

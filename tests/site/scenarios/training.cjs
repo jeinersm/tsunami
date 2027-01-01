@@ -33,7 +33,7 @@ async function testTraining({ browser, base }) {
   await testHomeTraining({ browser, base, page, done, ok, fixtures });
   await testGuides({ browser, base, page, done, ok, coachOnly });
   await testRules({ browser, base, page, done, ok });
-  await testFieldGuides({ browser, base, page, done, ok });
+  await testFieldGuides({ browser, base, page, done, ok, fixtures });
   await testLevelUp({ browser, base, page, done, ok, fixtures });
   await testPlayerHelp({ browser, base, page, done, ok, fixtures, practice });
   await testLessons({ browser, base, page, done, ok, coachOnly, fixtures, practice });

@@ -1096,7 +1096,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (
-    GUIDES.includes(S.view) && (!/^le/.test(S.view) || S.authKnown) // lessons and level-up differ when signed in
+    GUIDES.includes(S.view) && (S.authKnown || /^[bnrt]/.test(S.view)) // the others differ when signed in
   ) {
     Promise.all([GUIDE[S.view](), readCoachMarks()]).then(async ([page, mark]) => {
       await page.styled();
