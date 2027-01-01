@@ -75,15 +75,14 @@ const at = (book, where) => {
   const page = book === "snyder" && where.match(/\d+/);
   return BOOKS[book].link + (page ? "#page=" + page[0] : "");
 };
+/** The books as a list, for a page that has other sources too. @param {From} from @returns {Source[]} */
+export const books = (from) =>
+  from.map(([book, where, backs]) => {
+    const { short: _, ...source } = BOOKS[book];
+    return { ...source, name: source.name + (where && ", " + where), link: at(book, where), backs };
+  });
 /** @param {From} from @param {string} [note] what didn't come from any of them */
-export const fromBooks = (from, note) =>
-  whereFrom(
-    from.map(([book, where, backs]) => {
-      const { short: _, ...source } = BOOKS[book];
-      return { ...source, name: source.name + (where && ", " + where), link: at(book, where), backs };
-    }),
-    note,
-  );
+export const fromBooks = (from, note) => whereFrom(books(from), note);
 /** One small line for each, for a place with no room for the list. @param {From} from */
 export const fromLines = (from) =>
   from.map(([book, where]) => cite("From " + BOOKS[book].short + (where && ", " + where), at(book, where)));
@@ -225,6 +224,7 @@ export const SKILL_FROM = {
   "int-contact-legs": [["snyder", "pages 59 to 61", ""], ["rules", "WP 21.9", ""]],
   "int-sprint": [["snyder", "pages 34 and 35", ""]],
   "int-pressure-pass": [["snyder", "pages 49 to 51", ""]],
+  "int-off-hand": [["snyder", "pages 51 and 60", ""]],
   "int-drives": [["snyder", "page 65", ""], ["manual", "page 49", ""]],
   "int-fakes": [["snyder", "pages 58 and 122", ""]],
   "int-man-down": [["manual", "page 53", ""], ["snyder", "pages 100 to 105", ""]],
@@ -232,6 +232,8 @@ export const SKILL_FROM = {
   "int-field-block": [["snyder", "pages 75 and 76", ""], ["rules", "WP 22.6 and 23.2", ""]],
   "int-counter-d": [["snyder", "pages 136 and 137", ""]],
   "comp-draw-exclusions": [["snyder", "pages 59 to 61", ""], ["rules", "WP 21.17 and 22.9", ""]],
+  "comp-release": [["snyder", "pages 49, 127 and 128", ""]],
+  "comp-man-up-clock": [["snyder", "page 64", ""], ["rules", "WP 21.14 and 22.3", ""]],
   "comp-off-hand-shot": [["snyder", "pages 55 to 58, and 98", ""]],
   "comp-set-od": [["snyder", "pages 59 to 63, 73 and 74", ""]],
   "comp-6on5": [["snyder", "pages 95 to 98", ""], ["manual", "pages 54 and 55", ""]],
@@ -242,4 +244,87 @@ export const SKILL_FROM = {
   "goalie-angles": [["wilson", "", ""]],
   "goalie-lunges": [["wilson", "", ""], ["manual", "page 67", ""]],
   "goalie-outlets": [["wilson", "", ""]],
+};
+
+/** What USA Water Polo says about swim training. @type {From[number]} */
+const SPRINTS = [
+  "manual",
+  "page 37",
+  "Short sprints with your head up. It asks for 5 to 15 seconds at a time, no push off the wall, and as much rest as " +
+  "swimming.",
+];
+/** Each page of swim sets, drills and scrimmages.
+ * @type {Record<string, { from: From, note: string }>} */
+export const SET_FROM = {
+  rec: {
+    from: [
+      [
+        "snyder",
+        "pages 34 to 41",
+        "Swimming with your head up, turning onto your back, dribbling, and eggbeater drills.",
+      ],
+      SPRINTS,
+    ],
+    note: "The distances and times are Tsunami's own.",
+  },
+  int: {
+    from: [
+      ["snyder", "pages 34 to 41", "Turning from front to back, stopping and starting, and lunges in eggbeater."],
+      SPRINTS,
+    ],
+    note: "The distances and times are Tsunami's own.",
+  },
+  comp: {
+    from: [
+      ["snyder", "pages 38 and 41", "Quick starts without the wall, and jumping out of eggbeater."],
+      SPRINTS,
+    ],
+    note: "The distances and times are Tsunami's own.",
+  },
+  goalie: {
+    from: [
+      [
+        "manual",
+        "pages 65 to 67",
+        "Goalies swim 25 to 30 percent of what field players do, mostly breaststroke and kicking. It also has the lunges.",
+      ],
+      ["snyder", "page 41", "Eggbeater in four directions, and sideways lunges."],
+      ["wilson", "", "The ready position, lunges and outlet passes."],
+    ],
+    note: "The times and the number of rounds are Tsunami's own.",
+  },
+  solo: {
+    from: [
+      [
+        "manual",
+        "page 37",
+        "Training like a sprinter, not a distance swimmer: 5 to 15 seconds at a time, head up, with as much rest as swimming.",
+      ],
+    ],
+    note:
+      "The first one backs the harder sets, one for each position. The distances, the rests and the other sets are " +
+      "Tsunami's own. Steady 100s is the one distance swim here, so do the sprint sets more often.",
+  },
+  drills: {
+    from: [
+      ["snyder", "pages 51 and 52", "Passing in a line of three and in a triangle, both ways around."],
+      ["snyder", "pages 55 to 57", "Shooting right off a pass across the goal, and shooting past a defender."],
+      ["snyder", "page 135", "Chasers who start after everyone else."],
+      ["snyder", "page 38", "Turning and sprinting on the whistle."],
+      ["manual", "pages 59 and 60", "How to play a 2-on-1 and a 3-on-2."],
+    ],
+    note: "Monkey in the middle, the distances, and the easier and harder versions are Tsunami's own.",
+  },
+  scrimmage: {
+    from: [
+      [
+        "manual",
+        "pages 21 and 69 to 71",
+        "Building a practice around one thing, then playing a scrimmage that works on it.",
+      ],
+      ["snyder", "page 64", "Talking, moving the ball, and knowing the time left."],
+      ["rules", "WP 22.3", "The 20 seconds a player waits after a kickout."],
+    ],
+    note: "The scrimmage rules are Tsunami's own.",
+  },
 };

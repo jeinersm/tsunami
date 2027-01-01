@@ -37,6 +37,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
     JSON.stringify(hrefs) === JSON.stringify([
       [form, "noopener"],
       ["https://uscenterforsafesport.org/report-a-concern/", "noopener"],
+      ["https://usawaterpolo.org/safesport", "noopener noreferrer"],
       ["https://usawaterpolo.org/safesport", "noopener"],
       ["https://www.sf.gov/information--tgnci-emergency-helplines", "noopener"],
     ]),
@@ -49,6 +50,11 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
       (await t.p.locator("#support-lines a[href^='tel:']").evaluateAll((all) => all.map((a) => a.getAttribute("href"))))
           .join() === "tel:+18775658860,tel:+18888434564,tel:+18664887386",
     "safety: outing and deliberate misgendering can be reported, and the three LGBTQ-friendly hotlines can be called",
+  );
+  ok(
+    await t.p.getByRole("link", { name: "Call SafeSport Helpline: 866-200-0796" }).getAttribute("href") ===
+      "tel:+18662000796",
+    "safety: the SafeSport helpline can be called",
   );
   await done(t);
 

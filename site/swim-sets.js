@@ -3,6 +3,7 @@
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
+import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
@@ -929,11 +930,8 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),
       active.id === "solo"
-        ? whereFrom(
-          [FIELD.sets],
-          "It backs the harder sets, one for each position. The distances, the rests and the other sets are Tsunami's own.",
-        )
-        : null,
+        ? whereFrom([FIELD.sets, ...books(SET_FROM.solo.from)], SET_FROM.solo.note)
+        : fromBooks(SET_FROM[active.id].from, SET_FROM[active.id].note),
     );
   }
 
