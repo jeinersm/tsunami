@@ -56,7 +56,7 @@
 .team-here{flex:none;display:grid;place-items:center;width:32px;min-height:36px;padding:0;border:0;background:none;color:var(--good)}
 .team-here::before{content:"";box-sizing:border-box;width:22px;height:22px;border:2px solid var(--wave);border-radius:var(--r-pill);font-size:var(--fs-1);font-weight:700;line-height:18px;text-align:center}
 .team-here[aria-pressed=true]::before{content:"✓";background:var(--good);border-color:var(--good);color:var(--solid-ink)}
-.team-camp{display:block;padding:var(--sp-1) var(--sp-4);border-bottom:1px solid var(--line);font-size:var(--fs-1);color:var(--muted)}
+.team-box .team-camp{display:block;width:100%;min-height:44px;padding:var(--sp-1) var(--sp-4);border-bottom:1px solid var(--line);font-size:var(--fs-1);font-style:italic;text-align:left;overflow-wrap:anywhere}
 .team-goalies .team-row{align-items:center;border:0}
 .team-missing{border:0;margin:0;padding:0;display:grid;gap:var(--sp-2)}
 .team-moves{margin:0;padding-left:var(--sp-6)}

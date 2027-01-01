@@ -60,6 +60,7 @@ import {
   dateBox,
   dt,
   F,
+  fill,
   getAppCtx,
   h,
   loading,
@@ -1067,12 +1068,12 @@ function canceledLines(p) {
 export const shownHints = new Set();
 
 // The playful name beside the cap color, once its file is here.
-let campName = null;
+let campButton = null;
 function campLine(p, team) {
-  const line = h("span", {}), write = () => line.textContent = campName(p, team) && "The " + campName(p, team);
-  if (campName) write();
+  const line = h("span", { class: "row" }), write = () => fill(line, campButton(p, team));
+  if (campButton) write();
   else {import("./team-names.js?v=__BUILD__").then((m) => {
-      campName = m.campName;
+      campButton = m.campButton;
       write();
     }).catch(() => {});}
   return line;
