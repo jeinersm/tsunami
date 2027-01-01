@@ -265,7 +265,8 @@ const imports = {
   "exercise-levels.js": ["exercise-moves.js"],
   "exercise-mesh.js": ["exercise-figure.js"],
   "exercise-moves.js": [],
-  "exercise-players.js": ["exercise-figure.js"],
+  "exercise-outfits.js": ["exercise-figure.js"],
+  "exercise-players.js": ["exercise-figure.js", "exercise-outfits.js"],
   "home-training.js": [
     "exercise-art.js",
     "home-classes.js",

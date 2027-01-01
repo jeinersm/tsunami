@@ -634,7 +634,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await tap(gym, "Start class");
   await room.waitFor();
   ok(
-    await room.getByText("Welcome to Bunny Slope. First up, march and reach.").isVisible() &&
+    await room.getByText("First up, march and reach. Welcome to Bunny Slope.").isVisible() &&
       await room.getAttribute("data-beat") === "ready",
     "at home: a class opens on the whole screen and says what's first",
   );
@@ -766,7 +766,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   const first = await room.innerText();
   await t.p.clock.runFor(10_500);
   ok(
-    /Welcome to Pool warm-up\. First up, easy legs\./.test(first) &&
+    /First up, easy legs\.\s+Welcome to Pool warm-up\./.test(first) &&
       /A goal moving\s+Nothing fancy yet\./.test(first) &&
       !await room.getByRole("button", { name: "Harder" }).count() &&
       await room.getByRole("timer").innerText() === "1:00",

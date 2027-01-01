@@ -329,7 +329,7 @@ export const CORNER = {
 /** @type {Record<string, Move>} */
 export const MOVES = {
   march: {
-    who: "deep",
+    who: "queen",
     cam: [34, 9],
     says: ["Stand tall", "Knee up, reach up"],
     cue: [0, 1, 0, 1],
@@ -866,7 +866,7 @@ export const MOVES = {
     ],
   },
   chop: {
-    who: "umber",
+    who: "elf",
     cam: [62, 11],
     says: ["Hands toward the door", "Turn away from it"],
     arrow: "R",
@@ -902,7 +902,7 @@ export const MOVES = {
     ],
   },
   squatJump: {
-    who: "mint",
+    who: "queen",
     cam: [32, 9],
     says: ["Dip quickly", "Jump, then land softly"],
     cue: [0, 0, 1, 1, 1, 1],
@@ -952,7 +952,7 @@ export const MOVES = {
     ],
   },
   skater: {
-    who: "narwhal",
+    who: "elf",
     cam: [70, 10],
     says: ["Land on one leg", "Jump to the other"],
     still: [0, 2],
@@ -1169,8 +1169,7 @@ export const MOVES = {
     poses: [JOG[0], JOG[1], mirror(JOG[0]), mirror(JOG[1])],
   },
   jacks: {
-    who: "axolotl",
-    socks: "agender",
+    who: "queen",
     cam: [72, 8],
     says: ["Feet together", "Jump wide, arms up"],
     still: [0, 2],
@@ -1295,7 +1294,7 @@ export const MOVES = {
     })(),
   },
   ballWall: {
-    who: "mint",
+    who: "elf",
     cam: [-13, 10],
     says: ["Elbow high, ball back", "Turn and throw"],
     cue: [0, 1, 1, 1, 1, 0, 0],
@@ -1393,7 +1392,7 @@ export const MOVES = {
     })(),
   },
   ballFakes: {
-    who: "deep",
+    who: "elf",
     cam: [20, 15],
     says: ["Ball back, elbow high", "Start to throw, then stop"],
     cue: [0, 1, 0, 1],
@@ -1474,7 +1473,7 @@ export const MOVES = {
     ],
   },
   cornerReach: {
-    who: "umber",
+    who: "queen",
     cam: [74, 8],
     says: ["Ready position", "Lunge and reach to the corner"],
     cue: [0, 1, 0, 1],
@@ -1592,7 +1591,7 @@ export const MOVES = {
     })(),
   },
   crossBody: {
-    who: "rose",
+    who: "queen",
     cam: [66, 8],
     near: 40,
     says: ["Arm out in front", "Hold it across you"],
@@ -2221,7 +2220,7 @@ export const MOVES = {
     ],
   },
   legSwing: {
-    who: "sky",
+    who: "elf",
     cam: [160, 8],
     says: ["Hand on the wall, swing forward", "Let it swing back"],
     arrow: "L-foot",
@@ -2652,7 +2651,7 @@ export const MOVES = {
     ],
   },
   "squat-dumbbells": {
-    who: "sealion",
+    who: "elf",
     cam: [40, 10],
     says: ["Weight at your chest", "Sit back, heels down"],
     arrow: "hips",
@@ -2737,7 +2736,7 @@ export const MOVES = {
     ],
   },
   "press-dumbbells": {
-    who: "otter",
+    who: "queen",
     cam: [64, 8],
     says: ["At your shoulders", "Press straight up"],
     arrow: "R",
