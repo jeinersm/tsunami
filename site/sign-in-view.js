@@ -5,12 +5,12 @@ import {
   busy,
   cfg,
   featureOn,
+  getHelpButton,
   isStaffRole,
   modal,
   normPractice,
   passwordProblem,
   rel,
-  reportProblemButton,
   S,
   sectionName,
 } from "./app-state.js?v=__BUILD__";
@@ -26,7 +26,9 @@ const act = (...a) => getAppCtx().act(...a);
 const render = (...a) => getAppCtx().render(...a);
 
 /* ---------- what the app is for ---------- */
-const PITCH = "SF Tsunami is an LGBTQ+ water polo team in San Francisco, and allies are welcome. " + APP_NAME +
+const PITCH =
+  "SF Tsunami is an LGBTQ+ water polo team in San Francisco. Trans and nonbinary players belong here, and allies are " +
+  "welcome. " + APP_NAME +
   " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
 const GOALS = [
   ["Practices", "Pick a day, book your spot and pay online."],
@@ -287,7 +289,7 @@ export function authView() {
       return null;
     }, (m) =>
       m, { doing: creating ? "Creating your account…" : "Signing in…" });
-  if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, reportProblemButton())];
+  if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, getHelpButton())];
   const welcome = h(
     "section",
     { class: "panel", id: "welcome" },
@@ -349,6 +351,8 @@ export function authView() {
           })
           : null,
       ),
+      // Nobody found it below the schedule.
+      h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
     ),
     whatYouCanDo(),
@@ -369,7 +373,6 @@ export function authView() {
       h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
     publicSchedule(),
-    h("div", { class: "row" }, reportProblemButton()),
   ];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.

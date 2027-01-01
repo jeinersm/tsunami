@@ -127,6 +127,23 @@ enough.
 3. Restore one into a **new** Supabase project by following [backups.md](backups.md), and compare before switching to it.
    Everything since that night has to be put back: Stripe has the payments.
 
+## A player has a problem
+
+The email says how many new cases there are and what kind. Open Club tools, Reports, Player problems and tap **I'm on it**
+so that nobody else starts on the same one.
+
+- **Asked for help:** the case shows the error they saw and how to reach them. Most refusals are a rule working as meant,
+  such as an agreement they haven't accepted, so look at what the message asks for first. [coach-tools.md](coach-tools.md)
+  says where each thing is changed.
+- **Payment declined:** they got an email asking them to update their card, and Stripe usually tries again by itself. The case
+  closes when it goes through. Payments shows when the next try is.
+- **Refund sent back:** nobody has the money but the club. Refund it again from Payments, as account credit or to the card.
+- **Reported:** there's no name unless they typed one. If it's a fault in the app, open a GitHub issue about the fault and
+  leave the player out of it, because the repository is public.
+
+Close the case with a few words on what was done. If [Claude gets the cases](claude-cases.md), its answer is advice: check it
+before you act on it.
+
 ## Other alerts
 
 - **The 5-minute check has stopped:** in the SQL Editor, this shows why:

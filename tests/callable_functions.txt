@@ -194,9 +194,19 @@ public.public_schedule(integer) | anon | public
 # returns whether it was kept.
 # Accepts both callers. auth.uid() chooses the reporting quota and alert tally.
 public.report_app_error(text,text,text,text,text,text,text) | anon | own
+# "Get help", the sign-in page included. Only adds, up to a daily limit, and returns the case's number. Signed out, it
+# needs an email or phone number to answer.
+public.ask_for_help(text,text,text,uuid,text,text,text,text) | anon | own
+# Adds one to a count that says nothing about who.
+public.count_refusal(text) | authenticated | own
+public.admin_cases_sent() | authenticated | admin
+public.admin_problem_cases() | authenticated | admin,own
+public.admin_refusals(integer) | authenticated | admin
+public.admin_update_case(bigint,text,text) | authenticated | admin,own
 public.remove_push_subscription(text) | authenticated | own
 public.save_my_cap_numbers(text[]) | authenticated | own
 public.save_my_drag_name(text) | authenticated | own
+public.my_past_teams() | authenticated | own
 public.my_positions() | authenticated | own
 public.save_my_positions(boolean,boolean,boolean,boolean,boolean) | authenticated | own
 public.save_push_subscription(text,text,text) | authenticated | own
@@ -212,6 +222,7 @@ public.set_my_season_match(boolean) | authenticated | own
 public.set_my_season_notes(boolean) | authenticated | own
 public.set_my_shared_practices(boolean) | authenticated | own
 public.set_my_skill_status(text,text) | authenticated | own
+public.sign_waiver(uuid,integer[],text) | authenticated | own
 public.staff_attendance_to_confirm() | authenticated | admin,coach,own
 public.staff_check_in(uuid,boolean) | authenticated | coach,own
 public.staff_checkin_code(uuid) | authenticated | coach
@@ -224,7 +235,7 @@ public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
 public.staff_roster(uuid[]) | authenticated | coach
-public.staff_set_teams(jsonb,jsonb) | authenticated | coach
+public.staff_set_teams(jsonb,jsonb,jsonb) | authenticated | coach
 public.staff_team_hints(uuid) | authenticated | coach
 public.switch_role(uuid) | authenticated | own
 public.team_news_feed() | authenticated | coach,own
@@ -336,6 +347,30 @@ public.first_practice_hellos(uuid[]) | authenticated | own
 public.set_my_birthday_hat(boolean) | authenticated | own
 public.tell_first_practice(uuid,boolean) | authenticated | own
 public.bless_newcomer(uuid) | authenticated | own
-public.teamup_signup_url() | anon | public
-public.coach_spots_here() | authenticated | admin
+# Going easy and walking in together (20270107130000). Going easy is read only by the player and by staff.
+public.set_going_easy(uuid,text) | authenticated | own
+public.my_going_easy(uuid[]) | authenticated | own
+public.staff_going_easy(uuid) | authenticated | coach
+public.ask_to_walk_in(uuid,boolean) | authenticated | own
+public.offer_to_walk_in(uuid,boolean) | authenticated | own
+public.coach_answer_play(uuid,boolean,text,text) | authenticated | coach,own
+public.coach_play_suggestions() | authenticated | coach
+public.my_play_suggestions() | authenticated | own
+public.offer_skill(uuid,text) | authenticated | own
+public.skill_helpers() | authenticated | own
+public.suggest_play(text,text,jsonb,text,text,boolean,uuid) | authenticated | own
+public.withdraw_play_suggestion(uuid) | authenticated | own
+# Watch one thing for me and the weekly challenge (20270107210000). Only the two people in a request can read it.
+public.answer_watch(uuid,boolean) | authenticated | own
+public.ask_to_watch(uuid,uuid,text,text) | authenticated | own
+public.challenge_board() | authenticated | own
+public.my_watches() | authenticated | own
+public.save_challenge(date,integer,boolean) | authenticated | own
+public.show_challenge(boolean) | authenticated | own
+public.stop_asking(uuid) | authenticated | own
+public.tell_watched(uuid,text) | authenticated | own
+# Practice signups in TeamUp (20270107260000). Signed-out visitors need the address too.
+public.teamup_signup_url() | anon | own
+public.coach_teamup_signups() | authenticated | admin
+public.coach_set_teamup_exception(uuid,boolean) | authenticated | admin,own
 public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own

@@ -65,6 +65,13 @@ export const FEATURES = [
       "Keeps track of when safety meetings, insurance and coach certifications are due, and warns admins ahead of time. Find it in Club records.",
   },
   {
+    key: "cases_to_claude",
+    group: "Club administration",
+    name: "Player problems to Claude",
+    about:
+      "Sends each new player problem to Claude, an AI service, to find the cause. The player's name and contact details are taken out first. It also needs a key, which whoever runs the app adds.",
+  },
+  {
     key: "club_notices",
     group: "Club administration",
     name: "Pinned announcements",
@@ -165,7 +172,7 @@ export const FEATURES = [
     group: "Community",
     name: "After practice",
     about:
-      "Players with a spot, the PDC and admins can post where people are going after practice, and others can say they're in. Posts are deleted a week after the practice.",
+      "Players with a spot, the PDC and admins can post where people are going after practice, and others can say they're in. Everyone else sees the place and how many are going before they book. Posts are deleted a week after the practice.",
   },
 ];
 

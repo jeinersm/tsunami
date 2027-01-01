@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const zlib = require("node:zlib");
 const { checkLayout, longAnswers, watchShifts } = require("./layout.cjs");
 const { checkTaps } = require("./taps.cjs");
-const { FIXED_NOW, freezeClock, photograph, screenName } = require("./screens.cjs");
+const { FIXED_NOW, freezeClock, photograph, sameLuck, screenName } = require("./screens.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
 const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(ROOT, "site"); // SITE_DIR: measure another copy
@@ -120,7 +120,8 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light",
     // The phone runs are of someone who turned motion off, so every screen is checked with it and without it.
-    reducedMotion: process.env.DEVICE ? "reduce" : "no-preference",
+    // The pictures are too, or a drawing that moves would be caught at another moment each time.
+    reducedMotion: process.env.DEVICE || photographing ? "reduce" : "no-preference",
     timezoneId: "America/New_York",
     permissions: ["clipboard-read", "clipboard-write"],
     // The page's security policy only runs its own scripts; the accessibility checker is injected, so let it in (AXE
@@ -129,6 +130,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   });
   if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
   const p = await ctx.newPage();
+  if (photographing) await p.addInitScript(sameLuck);
   if (process.env.LAYOUT) {
     await p.addInitScript(watchShifts);
     await p.addInitScript(longAnswers);
@@ -279,7 +281,7 @@ const widerThanScreen = (p) =>
         (el.textContent || "").trim().slice(0, 40) + '"'
       : "");
   });
-async function done(t) {
+async function done(t, { picture = true } = {}) {
   const name = screenName(firstCheck);
   if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) {
     setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
@@ -346,7 +348,7 @@ async function done(t) {
   }
   firstCheck = "";
   if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
-  if (photographing && !t.p.url().includes("stripe.test")) {
+  if (picture && photographing && !t.p.url().includes("stripe.test")) {
     await photograph(t.p, SCREENS, name);
   }
   await t.ctx.close();

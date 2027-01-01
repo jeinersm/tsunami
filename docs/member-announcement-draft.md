@@ -16,9 +16,9 @@ TeamUp stops taking bookings at **[TIME, DATE]**. Please don't book or pay there
 
 **What to do**
 
-1. Open the link and tap **Sign up**. **Use the same email you use for TeamUp.** That's how your membership,
-   class pack and booked practices find you. If you sign up with a different email, nothing carries over until an admin
-   connects it.
+1. Open the link and tap **Create an account**. **Use the same email you use for TeamUp.** That's how your
+   membership, class pack and booked practices find you. If you use a different email, nothing carries over until an
+   admin connects it.
 2. Confirm your details (most come from TeamUp), and accept the code of conduct and USA Water Polo agreement.
 3. Book your practices. Nothing else changes: signups open 7 days ahead, and you get a full refund if you cancel at
    least 2 hours before a practice.

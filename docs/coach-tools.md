@@ -76,7 +76,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
   editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
-  one. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
+  one. A play can also say why it works, what we want the other team to do and what to do when they run it on us, with
+  its sources. The editor has a box for each, under the drawing. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
   zone, man-down, 5 m penalty, after a timeout, weak-side drive); keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
 - **Check-in with no signal**: taps still count on the coach's screen, marked "Not sent yet". The device keeps them,
   even if the app is closed, and sends them when the connection is back. Signing out drops any that haven't gone.
@@ -190,6 +191,11 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 messages in Reports, Questions and concerns; Reports, Problems says how many aren't marked done. If a message says not to
 discuss it with someone, that admin can't see it in the app, so don't bring it up with them.
 
+**Player problems.** Reports, Player problems lists everyone who tapped Get help or Report a problem, each declined
+membership payment and each refund a bank sent back. Admins get an email within five minutes, and a notification in the
+daytime. Tap I'm on it to put your name on a case, and Close case when it's done. Below the list is how often each message
+stopped someone from joining, booking or paying. The [runbook](runbook.md#a-player-has-a-problem) says what to do for each kind.
+
 **Feature switches.** Setup, Features lists the optional parts of the app, each with a button to turn it on or off for the
 whole club (admins only; each change is in Reports, Activity). Off hides the feature's screens and the database refuses
 new changes to it. Nothing is deleted, and rules saved earlier, such as an event limited to a tier, still apply. A switch
@@ -256,6 +262,30 @@ stateDiagram-v2
   working --> comfortable: set_my_skill_status
   comfortable --> working: set_my_skill_status
   comfortable --> not_yet: set_my_skill_status
+```
+
+**A play a player suggested**, `public.play_suggestions.status`. Taking a waiting one back deletes it.
+
+<!-- states: public.play_suggestions.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: suggest_play
+  waiting --> added: coach_answer_play adds it to the plays
+  waiting --> not_now: coach_answer_play says why not
+```
+
+**What a player asked a teammate to watch**, `public.watch_requests.status`. Taking it back, or asking somebody else,
+deletes it.
+
+<!-- states: public.watch_requests.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> asked: ask_to_watch
+  asked --> watching: answer_watch says yes
+  asked --> not_now: answer_watch says not this time
+  watching --> not_now: answer_watch, they can't after all
+  not_now --> watching: answer_watch, they can after all
+  watching --> told: tell_watched
 ```
 
 **A player's place at a tournament**, `public.tournament_players.status`. Players who answered Maybe or Out have none.

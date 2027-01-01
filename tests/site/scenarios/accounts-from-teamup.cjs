@@ -128,6 +128,13 @@ async function testAccountsFromTeamUp({ browser, base }) {
     fixtures({
       teamup,
       hist,
+      pastTeams: [{
+        starts_at: "2026-12-02T02:45:00+00:00",
+        venue: "MLK Pool",
+        team: "white",
+        name: "The Harvey Milks",
+        with: ["Alex A.", "Blair B.", "Casey C."],
+      }],
       tables: {
         profiles: [{
           id: ME,
@@ -341,6 +348,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
     "practice history shows sessions here and in TeamUp together, with how many they attended and since when" +
       (process.env.DEBUG ? JSON.stringify(tp) : ""),
   );
+  const team = t.p.locator("#history .list details");
+  await team.getByText("White caps · The Harvey Milks", { exact: true }).click();
+  ok(
+    await team.count() === 1 && await team.getByText("With Alex A., Blair B., and Casey C.").isVisible(),
+    "a past practice says which team they were on, and opens to who else was on it",
+  );
   const pp = await t.p.locator("section.panel").filter({
     has: t.p.getByRole("heading", { name: "Payment history" }),
   })
@@ -394,6 +407,40 @@ async function testAccountsFromTeamUp({ browser, base }) {
     JSON.stringify(await t.p.evaluate(() => window.__FIXTURES.checked)) ===
       "[1,2]",
     "accept_agreement gets both statement numbers",
+  );
+  await done(t);
+
+  // 20w. The waiver, once an admin has published one: the whole text is open, and signing takes every box and a name.
+  const waiver = {
+    id: "ag-waiver1",
+    kind: "waiver",
+    version: 1,
+    title: "Waiver",
+    body: "Please read this.\n\nWhat you give up\n\nI give up my right to sue.",
+    url: null,
+    published_at: "2026-12-20T00:00:00Z",
+    statements: ["I know the risks.", "I give up my right to sue Tsunami."],
+    trial_statements: [],
+    counts_from: 1,
+  };
+  t = await page(
+    browser,
+    base,
+    fixtures({ tables: { current_agreements: [...fixtures().tables.current_agreements, waiver] } }),
+    "#account",
+  );
+  const waiverLi = t.p.locator("#agreements .waiver");
+  await waiverLi.getByRole("heading", { name: "What you give up" }).waitFor();
+  const sign = t.p.getByRole("button", { name: "Sign the waiver" });
+  for (const x of waiver.statements) await waiverLi.getByLabel(x).check();
+  ok(await sign.isDisabled(), "waiver: the boxes alone don't sign it");
+  await t.p.getByLabel(/Type your name to sign/).fill("Jamie R");
+  await sign.click();
+  await t.p.locator("#agreements").getByText(/^Signed /).waitFor();
+  const signed = t.calls.find((c) => c.type === "rpc" && c.name === "sign_waiver");
+  ok(
+    signed.values.p_name === "Jamie R" && JSON.stringify(signed.values.p_checked) === "[1,2]",
+    "waiver: the name they typed and the boxes they checked are sent",
   );
   await done(t);
 

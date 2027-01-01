@@ -5,7 +5,7 @@
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
-import { MOVES as ART } from "./exercise-moves.js?v=__BUILD__";
+import { ART, drawingOf } from "./exercise-levels.js?v=__BUILD__";
 import {
   blend,
   BODY,
@@ -25,7 +25,18 @@ import {
   trunk,
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
-import { BALL, CAST, fist, grasp, headAt, heldFrame, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import {
+  BALL,
+  CAST,
+  fist,
+  grasp,
+  headAt,
+  heldFrame,
+  palmOf,
+  player,
+  SOCKS,
+  tidy,
+} from "./exercise-players.js?v=__BUILD__";
 import { bandsOf, drawBands, handleOf, TOWEL, wallOf } from "./exercise-bands.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
 
@@ -57,7 +68,10 @@ const BELL = "#4a3f6b",
   FRAME = "#b9cfc5",
   SHADE = "#bcd2c8";
 /** Each exercise always has the same player. */
-const playerOf = (/** @type {string} */ id) => CAST[ART[id].who];
+const playerOf = (/** @type {string} */ id) => {
+  const { who, socks } = ART[id];
+  return socks ? { ...CAST[who], socks: SOCKS[socks] } : CAST[who];
+};
 const colorOf = (/** @type {string} */ id) => COLORS[EXERCISES[id.split("-")[0]].group];
 
 // ---- From poses to a moment ----------------------------------------------------------------------------------------
@@ -70,6 +84,15 @@ function ankleOf([x, z, y], yaw, lift) {
   /** @type {V} */ const toe = [Math.cos(b) * Math.cos(a), -Math.sin(b), Math.cos(b) * Math.sin(a)];
   /** @type {V} */ const up = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)];
   return { to: plus([x, y, z], plus(times(toe, -6.4), times(up, 2.5))), end: toe };
+}
+/** The forearm or shin as its own frame: along it, then the way the elbow or knee points, then across.
+ * @param {"arms" | "legs"} kind @param {V} from @param {V} to @param {V} way @returns {V[]} */
+function lowerOf(kind, from, to, way) {
+  const [one, two] = kind === "arms" ? [BODY.upper, BODY.fore] : [BODY.thigh, BODY.shin];
+  const [mid, tip] = solveLimb(from, to, one, two, way), along = unit(minus(tip, mid)), line = unit(minus(tip, from));
+  const bend = unit(minus(way, times(line, dot(way, line))));
+  const front = minus(times(bend, dot(along, line)), times(line, dot(along, bend)));
+  return [along, front, cross(along, front)];
 }
 /** A pose with every point worked out twice: where it is in the room, and where it is from the shoulder or hip, so it can
  * move either way. @param {any} k @param {Player} who */
@@ -122,7 +145,9 @@ function solve(k, who) {
     // A knee goes the way the toes point.
     if (on && !v.way) out3.way = into(o, plus(end, [0, 0.12, 0]));
     const near = into(o, minus(to, from));
-    return { ...out3, to, end, straight, endNear: into(o, straight), on, fixed, near };
+    // How the wrist or ankle is bent.
+    const bent = lowerOf(long ? "legs" : "arms", from, to, out(o, out3.way)).map((axis) => dot(straight, axis));
+    return { ...out3, to, end, straight, bent, on, fixed, near };
   };
   return {
     ...base,
@@ -145,6 +170,36 @@ const flow = (a, b, ma, mb, u, ms) => {
   const v = u * u, w = v * u;
   return (2 * w - 3 * v + 1) * a + (w - 2 * v + u) * ms * ma + (3 * v - 2 * w) * b + (w - v) * ms * mb;
 };
+
+// ---- Turning at an even speed --------------------------------------------------------------------------------------
+// Where an elbow points, or a thumb, is worked out from where the arm is. Near some places a small move of the arm would
+// turn it all the way around, and a hand flipped over in a blink. So the whole turn from one pose to the next is measured
+// first, and then shared out evenly over the move.
+
+const STEPS = 32;
+/** The part of a direction that goes across a line. @param {V} v @param {V} line */
+const across = (v, line) => unit(minus(v, times(line, dot(v, line))));
+/** How something turns around a line while the line moves: where it would point at each step if it never turned, and how
+ * far it turns in all. @param {V[]} lines @param {V[]} sides */
+function turnOf(lines, sides) {
+  const refs = [across(sides[0], lines[0])];
+  let all = 0;
+  for (let k = 1; k < lines.length; k++) {
+    const line = lines[k], ref = across(refs[k - 1], line), side = minus(sides[k], times(line, dot(sides[k], line)));
+    refs.push(ref);
+    // Along the line, it points nowhere.
+    if (size(side) < 0.08 && k < lines.length - 1) continue;
+    const a = Math.atan2(dot(cross(ref, side), line), dot(ref, side)) - all;
+    all += Math.atan2(Math.sin(a), Math.cos(a));
+  }
+  // Never the long way around.
+  return { refs, all: abs(all) > 3.5 ? all - Math.sign(all) * 2 * Math.PI : all };
+}
+/** Where it points part of the way. @param {V[]} refs @param {V} line @param {number} u @param {number} turn @returns {V} */
+function turnedTo(refs, line, u, turn) {
+  const k = min(STEPS - 1, Math.floor(u * STEPS)), ref = across(mix(refs[k], refs[k + 1], u * STEPS - k), line);
+  return plus(times(ref, Math.cos(turn)), times(cross(line, ref), Math.sin(turn)));
+}
 
 /** An exercise as a loop. @param {string} id */
 export function loopOf(id) {
@@ -178,8 +233,9 @@ export function loopOf(id) {
   // An arm that never holds on to anything can swing a little.
   const free = [0, 1].map((s) => keys.every((k) => !k.arms[s].fixed && !k.ball));
   /** @param {number} time @param {number} [air] a little movement for breathing @param {number} [loose] 1 when it plays: the
-   * chest, the head and free hands follow the hips a moment later and settle, the way people move */
-  function moment(time, air = 0, loose = 0) {
+   * chest, the head and free hands follow the hips a moment later and settle, the way people move
+   * @param {number} [even] what turns at an even speed: 0 is nothing, 1 is elbows and knees, 2 is hands too */
+  function moment(time, air = 0, loose = 0, even = 2) {
     const now = place(time), { t, a, b, j, u, arc, ease, go } = now;
     /** Late by a moment, and a little past the end before it settles. @param {(s: any) => number[]} get @param {number} late @param {number} over */
     const after = (get, late, over) => {
@@ -213,24 +269,39 @@ export function loopOf(id) {
     const limb = (kind, s) => {
       const p = a[kind][s], q = b[kind][s], from = kind === "arms" ? frames.shoulders[s] : frames.hips[s];
       const o = kind === "arms" ? frames.chest : frames.pelvis, get = (what) => (k) => k[kind][s][what];
-      const way = out(o, go(get("way"))), hold = p.fixed && q.fixed;
+      let way = out(o, go(get("way")));
+      const hold = p.fixed && q.fixed;
+      /** Turns the elbow or knee, once the wrist or ankle has its place. */
+      const settle = () => {
+        if (even && u > 0) way = out(o, steady(now, kind + s, into(o, unit(minus(to, from)))));
+      };
+      /** Between two poses a wrist or ankle bends from one to the other, by way of straight, so it never turns further than a
+       * body can. @param {number[]} bent */
+      const turned = (bent) => {
+        const [along, front, side] = lowerOf(kind, from, to, way);
+        return unit(plus(times(along, bent[0] + arc * 0.2), plus(times(front, bent[1]), times(side, bent[2]))));
+      };
       /** @type {any} */ let to, end = null;
       if (p.on && q.on) {
         const [yaw, lift] = go((k) => k[kind][s].on ? [k[kind][s].on.yaw, k[kind][s].on.lift] : [p.on.yaw, p.on.lift]);
         const still = p.on.ball.every((x, d) => abs(x - q.on.ball[d]) < 0.01);
         const ball = still ? p.on.ball : p.on.ball.map((x, d) => x + (q.on.ball[d] - x) * ease);
         ({ to, end } = ankleOf([ball[0], ball[1], ball[2] + q.hop * arc], yaw, lift));
+        settle();
       } else if (hold) {
         const still = size(minus(p.to, q.to)) < 0.01;
         to = still ? p.to : go(get("to"));
         to = [to[0], to[1] + q.hop * arc, to[2]];
+        settle();
         if (p.end || q.end) end = unit(go(get("straight")));
       } else if (kind === "arms" && free[s]) {
         to = plus(from, out(o, after(swing(kind, s), 45, 0.14)));
-        if (p.end || q.end) end = unit(out(o, after((x) => x.go(get("endNear")), 70, 0.2)));
+        settle();
+        if (p.end || q.end) end = turned(after((x) => x.go(get("bent")), 70, 0.2));
       } else {
         to = plus(from, out(o, swing(kind, s)(now)));
-        if (p.end || q.end) end = unit(out(o, go(get("endNear"))));
+        settle();
+        if (p.end || q.end) end = turned(go(get("bent")));
       }
       return {
         to,
@@ -249,10 +320,18 @@ export function loopOf(id) {
     const ball = Array.isArray(a.ball) && Array.isArray(b.ball)
       ? go((k) => Array.isArray(k.ball) ? k.ball : a.ball)
       : null;
+    const arms = [limb("arms", 0), limb("arms", 1)];
+    if (even > 1) {
+      const bones = skeleton({ ...base, arms, legs: [] }, who).arms;
+      arms.forEach((l, s) => {
+        const line = unit(bones[s].end);
+        l.thumb = u > 0 ? steady(now, "thumb" + s, line) : across(thumbsAt(now.i)[s], line);
+      });
+    }
     return {
       ...base,
       ball,
-      arms: [limb("arms", 0), limb("arms", 1)],
+      arms,
       legs: [limb("legs", 0), limb("legs", 1)],
       from: a,
       next: b,
@@ -264,6 +343,48 @@ export function loopOf(id) {
       x: go((k) => [k.x])[0],
     };
   }
+  /** Where both thumbs point at a moment, from where the hands are. */
+  const thumbs = (m) => {
+    const b = skeleton(m, who), apart = minus(b.arms[1].to, b.arms[0].to);
+    const way = size(apart) > 1 ? unit(apart) : times(b.chest.r, -1);
+    return b.arms.map((l, s) => ({ line: unit(l.end), side: palmOf(l, s, times(way, s ? -1 : 1)).across }));
+  };
+  const thumbsIn = [];
+  const thumbsAt = (i) => thumbsIn[i] ||= thumbs(moment(reached[i], 0, 0, 1)).map((l) => l.side);
+  /** Each turn between a pose and the next: what turns, and how. @type {Record<string, { refs: V[], all: number }>[][]} */
+  const turns = [[], []];
+  const turnAfter = (i, what) => {
+    const hand = what.startsWith("thumb"), done = turns[hand ? 1 : 0];
+    if (done[i]) return done[i][what];
+    // All the arms and legs, or both hands, in one go. A hand's turn goes by its elbow's, so that comes first.
+    const names = hand ? ["thumb0", "thumb1"] : ["arms0", "arms1", "legs0", "legs1"],
+      lines = names.map(() => []),
+      sides = names.map(() => []);
+    for (let k = 0; k <= STEPS; k++) {
+      const m = moment(reached[i] + keys[i].hold + next(i).ms * k / STEPS, 0, 0, hand ? 1 : 0);
+      const t = hand ? null : trunk(m, who);
+      const now = t
+        ? names.map((name) => {
+          const s = +name.slice(-1),
+            kind = name.slice(0, -1),
+            [o, from] = kind === "arms" ? [t.chest, t.shoulders[s]] : [t.pelvis, t.hips[s]];
+          return { line: into(o, unit(minus(m[kind][s].to, from))), side: into(o, m[kind][s].way) };
+        })
+        : thumbs(m);
+      now.forEach(({ line, side }, n) => (lines[n].push(line), sides[n].push(side)));
+    }
+    done[i] = Object.fromEntries(names.map((name, n) => [name, turnOf(lines[n], sides[n])]));
+    return done[i][what];
+  };
+  /** Where an elbow, a knee or a thumb points between two poses. @param {any} now @param {string} what @param {V} line */
+  const steady = ({ i, j, u, b }, what, line) => {
+    const { refs, all } = turnAfter(i, what);
+    const speed = (k) =>
+      keys[k].hold || count < 3
+        ? 0
+        : (turnAfter((k + count - 1) % count, what).all + turnAfter(k, what).all) / (keys[k].ms + next(k).ms);
+    return turnedTo(refs, line, u, flow(0, all, speed(i), speed(j), u, b.ms));
+  };
   const bonesAt = (k) => skeleton(moment(reached[keys.indexOf(k)]), who);
   return { art, who, keys, total, reached, moment, bonesAt };
 }
@@ -301,11 +422,13 @@ function ballAt(loop, m, b, air = 0, loose = 0) {
   const held = (/** @type {any} */ what, /** @type {any} */ bones) => {
     const [r, l] = bones.arms;
     if (what === "R") return { at: grasp(r, 0), o: heldFrame(r, 0) };
+    if (what === "L") return { at: grasp(l, 1), o: heldFrame(l, 1) };
+    if (what === "knees") return { at: mix(bones.legs[0].mid, bones.legs[1].mid, 0.5), o: null };
     // Against two open palms.
     if (what === "palms") return { at: plus(mix(r.to, l.to, 0.5), [BALL + 2, 5, 0]), o: null };
     if (what !== "both") return { at: what, o: null };
-    const [p, q] = [heldFrame(r, 0), heldFrame(l, 1)];
-    return { at: mix(grasp(r, 0), grasp(l, 1), 0.5), o: square(plus(p.f, q.f), plus(p.u, q.u)) };
+    // Two palms that face each other cancel out, so the ball is turned by the line from hand to hand.
+    return { at: mix(grasp(r, 0), grasp(l, 1), 0.5), o: ringed(minus(l.to, r.to)) };
   };
   if (from.ball !== "air" && typeof from.ball === "string" && (m.u === 0 || from.ball === next.ball)) {
     return held(from.ball, b);
@@ -326,7 +449,8 @@ function ballAt(loop, m, b, air = 0, loose = 0) {
   const up = FALL * ((end - start) / 1000) ** 2 / 2 * u * (1 - u),
     o = p.o || q.o,
     turn = (keys[at(two)].turns || 0) * 360 * u;
-  const still = p.o && q.o ? square(mix(p.o.f, q.o.f, u), mix(p.o.u, q.o.u, u)) : o;
+  // The seams are rings, the same from both ends, so the line through them takes the short way around.
+  const still = p.o && q.o ? ringed(mix(p.o.u, times(q.o.u, dot(p.o.u, q.o.u) < 0 ? -1 : 1), u)) : o;
   return { at: plus(mix(p.at, q.at, u), [0, up, 0]), o: still && rolled(still, turn) };
 }
 /** A frame from two directions that are almost square. @param {V} f @param {V} u */
@@ -334,6 +458,11 @@ function square(f, u) {
   const one = unit(f), two = unit(minus(u, times(one, dot(u, one))));
   return { f: one, u: two, r: cross(one, two) };
 }
+/** A ball whose seams go around a line. @param {V} line */
+const ringed = (line) => {
+  const o = square(line, abs(unit(line)[1]) < 0.8 ? [0, 1, 0] : [1, 0, 0]);
+  return { f: o.u, u: o.f, r: times(o.r, -1) };
+};
 /** Turned around the line from left to right, as a thrown ball spins. @param {{ f: V, u: V, r: V }} o @param {number} turn */
 function rolled(o, turn) {
   const a = turn * RAD,
@@ -374,11 +503,13 @@ function touches(m, d, wall, b, ball) {
 /** The mat and the walls, which are behind everything. @param {Maker} m @param {Bones} bones @param {V} [ball] */
 function backdrop(m, art, reach, bones, ball) {
   if (art.wall !== undefined) {
-    const at = art.wall, way = /** @type {V} */ ([at > 0 ? -1 : 1, 0, 0]);
-    m.flat([[at, 0, -90], [at, 0, 90], [at, 190, 90], [at, 190, -90]], way, WALL);
+    const at = art.wall;
+    // The end near the viewer shows how thick it is, so it's clear where a hand or a foot meets it.
+    const slab = (/** @type {number} */ out, /** @type {number} */ high, /** @type {string} */ color) =>
+      m.box([at - (at > 0 ? out : 5), -0.5, -90], [at + (at > 0 ? 5 : out), high, art.edge ?? 21], color, 0.3);
+    slab(0, 200, WALL), slab(0.7, 5, FRAME);
     if (art.shut) wallOf(m, art);
     touches(m, 0, at, bones, ball);
-    m.flat([[at, 0, -90], [at, 0, 90], [at, 5, 90], [at, 5, -90]], way, FRAME);
   }
   if (art.handle) wallOf(m, art);
   if (art.side !== undefined) {
@@ -404,46 +535,69 @@ function backdrop(m, art, reach, bones, ball) {
   sheet(0, -1.5, "#4f9383"), sheet(0, -0.7, "#5fa593"), sheet(0, 0, "#86c5b3"), sheet(-3, 0, "#97d0bf");
   if (art.line) m.flat([[-20, 0, -1], [20, 0, -1], [20, 0, 1], [-20, 0, 1]], [0, 1, 0], "#ffffff");
 }
-/** Furniture. @param {Maker} m */
+/** The boxes that a chair is made of: its seat, its back and its legs. chair is how far along its front or back edge is,
+ * where its back is, how high the seat is and how far out its middle is. The back is ahead (1), behind (-1), on the far
+ * side (0) or on the near side (2). With null it's a stool. @param {[number, number | null, number, number?]} chair
+ * @returns {{ low: V, high: V, soft: number }[]} */
+export function chairOf([x, side, top, out = 0]) {
+  const list = [], [near, far] = [out + 13, out - 13];
+  const part = (/** @type {V} */ low, /** @type {V} */ high, soft = 1.2) => list.push({ low, high, soft });
+  part([x, top - 4, far], [x + 26, top, near], 1.8);
+  for (const q of [x + 1, x + 21.5]) {
+    for (const r of [far + 1, near - 4]) part([q, 0, r], [q + 3.4, top - 2, r + 3.4]);
+  }
+  if (side === null) return list;
+  if (side === 1 || side === -1) {
+    const post = side > 0 ? x + 23 : x;
+    for (const r of [far + 1, near - 4]) part([post, top - 2, r], [post + 3, top + 31, r + 3]);
+    part([post, top + 18, far], [post + 3, top + 31, near], 1.5);
+  } else {
+    const post = side ? near - 3 : far;
+    for (const q of [x + 1, x + 21.5]) part([q, top - 2, post], [q + 3, top + 31, post + 3]);
+    part([x, top + 18, post], [x + 26, top + 31, post + 3], 1.5);
+  }
+  return list;
+}
+/** Furniture, pillows and rolled towels. @param {Maker} m */
 function furniture(m, art) {
-  if (art.chair) {
-    // Its back is ahead (1), behind (-1) or on the far side (0).
-    const [x, side, top] = art.chair, z = 13;
-    for (const [q, r] of [[x + 1, -z + 1], [x + 21.5, -z + 1], [x + 1, z - 4], [x + 21.5, z - 4]]) {
-      m.box([q, 0, r], [q + 3.4, top - 2, r + 3.4], WOOD, 1.2);
+  if (art.chair) { for (const { low, high, soft } of chairOf(art.chair)) m.box(low, high, WOOD, soft); }
+  if (art.counter) {
+    // A kitchen counter: how far along its edge is, and how high.
+    const [x, top] = art.counter;
+    m.box([x + 3, 0, -34], [x + 26, top - 3, 34], "#f3ead9", 0.8);
+    for (const z of [-17, 17]) {
+      m.box([x + 2.2, 9, z - 15], [x + 3.4, top - 7, z + 15], "#e4d6bd", 0.6);
+      m.tube([-5, 5].map((q) => ({ at: [x + 1.4, top - 12, z + q], a: 0.8, color: "#8d95ac" })), { sides: 8 });
     }
-    m.box([x, top - 4, -z], [x + 26, top, z], WOOD, 1.8);
-    if (side) {
-      const post = side > 0 ? x + 23 : x;
-      for (const r of [-z + 1, z - 4]) m.box([post, top - 2, r], [post + 3, top + 31, r + 3], WOOD, 1.2);
-      m.box([post, top + 18, -z], [post + 3, top + 31, z], WOOD, 1.5);
-    } else {
-      for (const q of [x + 1, x + 21.5]) m.box([q, top - 2, -z], [q + 3, top + 31, 3 - z], WOOD, 1.2);
-      m.box([x, top + 18, -z], [x + 26, top + 31, 3 - z], WOOD, 1.5);
-    }
+    m.box([x, top - 3.4, -36], [x + 28, top, 36], "#6b7a99", 1.2);
   }
   if (art.log) {
-    // A rolled towel under the upper back: how far along, and how thick.
-    const [x, r] = art.log;
-    m.tube([-25, 25].map((z) => ({ at: [x, r, z], a: r, color: TOWEL })), { sides: 18, round: [0.12, 0.12] });
+    // A rolled towel: how far along, how thick, how far out, half its length, and whether it lies along the mat.
+    const [x, r, out = 0, half = 25, along = 0] = art.log;
+    const at = (/** @type {number} */ q) => /** @type {V} */ (along ? [x + q, r, out] : [x, r, out + q]);
+    m.tube([-half, half].map((q) => ({ at: at(q), a: r, color: TOWEL })), { sides: 18, round: [0.12, 0.12] });
     for (const q of [0.62, 0.3]) {
-      m.tube([25.2, 25.6].map((z) => ({ at: [x, r, z], a: r * q, color: q > 0.5 ? "#dba52b" : TOWEL })), {
+      m.tube([half + 0.2, half + 0.6].map((z) => ({ at: at(z), a: r * q, color: q > 0.5 ? "#dba52b" : TOWEL })), {
         round: [0, 0.1],
         line: 0.4,
       });
     }
   }
-  if (art.pillow) {
-    // Something soft under the head: how far along, how far out, how long, how wide and how thick.
-    const [x, z, long, wide, high] = art.pillow;
-    m.box([x - long, 0, z - wide], [x + long, high * 2, z + wide], "#f4f6fd", high);
+  // Pillows and folded towels: how far along, how far out, how long, how wide and how thick.
+  for (const [x, z, long, wide, high, towel] of pillowsOf(art)) {
+    m.box([x - long, 0, z - wide], [x + long, high * 2, z + wide], towel ? TOWEL : PILLOW, high);
   }
 }
+/** @returns {number[][]} */
+const pillowsOf = ({ pillow }) => !pillow ? [] : Array.isArray(pillow[0]) ? pillow : [pillow];
+const PILLOW = "#f4f6fd";
 /** A doorway, a post or a goal. They are too tall for a shadow. @param {Maker} m */
 function frames(m, art) {
   if (art.door) {
-    const [x, z] = art.door;
-    for (const q of [z, z - 70]) m.box([x, 0, q], [x + 6, 150, q + 7], FRAME, 0.8);
+    const [x, z, wide = 6] = art.door;
+    for (const q of [z, z - 70]) m.box([x, 0, q], [x + wide, 150, q + wide], FRAME, 0.8);
+    // The wall on the far side, so it reads as a doorway. On the near side it would hide the hand.
+    m.box([x + wide * 0.2, 0, z - 160], [x + wide * 0.8, 150, z - 70], WALL, 0.3);
   }
   if (art.goal) {
     for (const q of [-54, 50]) m.box([-22, 0, q], [-18, 98, q + 4], "#ffffff", 1.4);
@@ -453,7 +607,7 @@ function frames(m, art) {
 
 /** Where the camera stands, so the whole exercise fits. @type {Map<string, any>} */
 const views = new Map();
-function viewOf(id) {
+export function viewOf(id) {
   const known = views.get(id);
   if (known) return known;
   const loop = loopOf(id), { art, who, total } = loop, cam = camera(art.cam, 1, 0, 0);
@@ -469,11 +623,13 @@ function viewOf(id) {
   const low = [1e9, -1e9, 1e9, -1e9];
   for (let i = 0; i < 24; i++) {
     const m = loop.moment(total * i / 24), b = skeleton(m, who), move = /** @type {V} */ ([-m.x, 0, 0]);
-    seen(plus(headAt(b), move), who.kind === "axolotl" ? 21 : 17);
+    seen(plus(headAt(b), move), who.wig || (who.kind === "axolotl" ? 21 : 17));
     if (who.kind === "narwhal") seen(plus(plus(headAt(b), out(b.skull, [15, 28, 0])), move), 3);
-    for (const l of b.arms) seen(plus(plus(l.to, times(unit(l.end), 7)), move), 2), seen(plus(l.mid, move), 3);
+    for (const l of b.arms) {
+      seen(plus(plus(l.to, times(unit(l.end), who.drag ? 10 : 7)), move), 2), seen(plus(l.mid, move), 3); // long nails
+    }
     for (const l of b.legs) {
-      const tip = plus(l.to, times(unit(l.end), 9));
+      const tip = plus(l.to, times(unit(l.end), 12));
       seen(plus(tip, move), 2), seen(plus(l.mid, move), 4), seen(plus(l.to, move), 4);
       for (const p of [l.to, l.mid]) {
         if (p[1] < 12) {
@@ -502,8 +658,9 @@ function viewOf(id) {
     if (art.bells) { for (const a of b.arms) seen(a.to, 9); }
   }
   if (art.chair) {
-    for (const x of [0, 26]) seen([art.chair[0] + x, 0, 13]), seen([art.chair[0] + x, art.chair[2] + 30, 0]);
+    for (const { low, high } of chairOf(art.chair)) seen(low), seen(high), seen([low[0], low[1], high[2]]);
   }
+  if (art.counter) seen([art.counter[0] + 16, 0, 20]), seen([art.counter[0] + 16, art.counter[1], 0]);
   if (art.wall) seen([art.wall + (art.wall > 0 ? 5 : -5), 30, 0]);
   if (art.goal) seen([-20, 98, 54], 3), seen([-20, 98, -54], 3);
   if (art.handle) seen([art.handle[0], 80, art.handle[1]], 6);
@@ -531,16 +688,58 @@ function viewOf(id) {
 /** Eyes closed for a moment every few seconds. @param {number} time */
 const blinkAt = (time) => (time + 900) % 3700 > 3580 ? 1 : 0;
 
-/** A dumbbell. way is the direction of its handle, which is longer when two hands hold it.
- * @param {Maker} m @param {V} at @param {V} way @param {number} [more] */
-function bell(m, at, way, more = 0) {
+/** Where a backpack is: hugged at the chest, or hanging from a hand. @param {any} art @param {Bones} b */
+function packOf(art, b) {
+  if (!art.bag) return null;
+  const { f, u, r } = b.chest;
+  if (art.bag === "front") return { at: plus(b.at[7].at, plus(times(f, 12.4), times(u, -5))), f, u, r };
+  const i = art.bag === "L" ? 1 : 0, ahead = unit(/** @type {V} */ ([b.pelvis.f[0], 0, b.pelvis.f[2]]));
+  const up = /** @type {V} */ ([0, 1, 0]), side = times(cross(ahead, up), i ? -1 : 1);
+  return { at: plus(fist(b.arms[i], i), [0, -13.6, 0]), f: side, u: up, r: ahead };
+}
+/** A backpack full of books. @param {Maker} m @param {{ at: V, f: V, u: V, r: V }} pack */
+function backpack(m, { at, f, u, r }) {
+  const spot = (/** @type {number} */ a, /** @type {number} */ y, /** @type {number} */ z = 0) =>
+    plus(at, plus(times(f, a), plus(times(u, y), times(r, z))));
+  const part = (/** @type {number[][]} */ rows, /** @type {string} */ color, line = undefined) =>
+    m.tube(rows.map(([a, y, wide, deep]) => ({ at: spot(a, y), n: r, a: wide, b: deep, color })), {
+      fine: 3,
+      round: [0.35, 0.35],
+      line,
+    });
+  part([[0, -7.4, 7.2, 4.4], [0, -2, 7.6, 4.7], [0, 4, 7.2, 4.4], [0, 7.6, 5.6, 3.5]], PACK);
+  part([[3.4, -6.6, 5.2, 2.3], [3.6, -3, 5.6, 2.6], [3.4, 0.6, 5.2, 2.3]], "#2b7f95");
+  m.tube([-3.6, 3.6].map((z) => ({ at: spot(6.1, 0.2, z), a: 0.45, color: "#ffd23f" })), { sides: 8, line: 0.3 });
+  m.tube(
+    [[-2.6, 8.4], [-2.2, 10.8], [0, 12], [2.2, 10.8], [2.6, 8.4]].map(([z, y]) => ({
+      at: spot(0, y, z),
+      a: 0.9,
+      color: "#2b7f95",
+    })),
+    { sides: 8, fine: 3 },
+  );
+}
+const PACK = "#3f9fb8";
+
+/** A full water bottle, held around its middle. @param {Maker} m @param {V} at @param {V} way */
+function bottle(m, at, way) {
+  const d = unit(way);
+  m.tube(
+    [[-7, 2.1, "#7cc7ee"], [4.6, 2.1, "#7cc7ee"], [6.4, 1.2, "#7cc7ee"], [6.5, 1.35, "#1f6fae"], [8, 1.35, "#1f6fae"]]
+      .map(([q, a, color]) => ({ at: plus(at, times(d, +q)), a: +a, color: String(color) })),
+    { sides: 14, round: [0.2, 0.2] },
+  );
+}
+/** A dumbbell. way is the direction of its handle, which is longer when two hands hold it, and big is how heavy it looks.
+ * @param {Maker} m @param {V} at @param {V} way @param {number} [more] @param {number} [big] */
+function bell(m, at, way, more = 0, big = 1) {
   const d = unit(way), on = (/** @type {number} */ q) => plus(at, times(d, q));
   m.tube([-5 - more, 0, 5 + more].map((q) => ({ at: on(q), a: 1.15, color: "#c3cad6" })), { sides: 10 });
   for (const z of [1, -1]) {
     m.tube(
       [[3.9, 3.7], [4.3, 4.6], [7.3, 4.6], [7.8, 3.9], [7.85, 2.9], [8.3, 2.7]].map(([q, a]) => ({
-        at: on((q + more) * z),
-        a,
+        at: on((3.9 + (q - 3.9) * big + more) * z),
+        a: a > 3 ? a * big : a,
         color: BELL,
       })),
       { sides: 18, round: [0.05, 0.15] },
@@ -597,8 +796,10 @@ export function scene(loop, time, air = 0, loose = 0) {
       at: name === "both" ? mix(spotOf(b, "R"), spotOf(b, "L"), 0.5) : spotOf(b, name),
     };
   });
+  // A hand that holds a door frame wraps around it.
+  if (art.door) { for (const l of b.arms) if (l.fixed && l.grip) l.bar = [0, 1, 0]; }
   const bands = bandsOf(art, b, who);
-  return { m, b, ball, bells, bands };
+  return { m, b, ball, bells, bands, pack: packOf(art, b) };
 }
 
 /** How long each band is at its shortest. @param {any} loop @returns {number[]} */
@@ -610,7 +811,7 @@ const solid = maker();
 /** Draws a moment of an exercise. @param {HTMLCanvasElement} page @param {string} id @param {number} time @param {number} [air] @param {number} [loose] */
 export function drawing(page, id, time, air = 0, loose = 0) {
   const view = viewOf(id), { loop } = view, { art, who } = loop;
-  const { m, b, ball, bells, bands } = scene(loop, time, air, loose);
+  const { m, b, ball, bells, bands, pack } = scene(loop, time, air, loose);
   b.sway = swayOf(loop, time, b);
   const cam = art.travel
     ? camera(art.cam, view.scale, view.x - m.x * view.cam.right[0] * view.scale, view.y)
@@ -624,7 +825,20 @@ export function drawing(page, id, time, air = 0, loose = 0) {
   furniture(solid, art);
   player(solid, cam, b, who, colorOf(id), { blink: blinkAt(time), time }, ball?.at);
   if (ball) ballOf(solid, ball.at, ball.o);
-  for (const { at, way, more } of bells) bell(solid, at, way, more);
+  for (const { at, way, more } of bells) {
+    if (art.bottles) bottle(solid, at, way);
+    else bell(solid, at, way, more, art.big);
+  }
+  if (pack) backpack(solid, pack);
+  if (art.cushion) {
+    // A pillow between the knees.
+    const [r, l] = b.legs, at = (/** @type {number} */ q) => mix(mix(r.mid, l.mid, 0.5), mix(r.to, l.to, 0.5), q);
+    const up = unit(minus(r.mid, l.mid));
+    solid.tube([-0.12, 0.2, 0.6].map((q) => ({ at: at(q), n: up, a: 3, b: 7, color: PILLOW })), {
+      fine: 2,
+      round: [0.5, 0.5],
+    });
+  }
   if (art.roll) {
     // A rolled towel between the elbow and the ribs.
     const a = b.arms[0], o = b.chest, at = plus(a.mid, plus(times(o.r, -4.2), times(o.u, 2.6)));
@@ -640,11 +854,14 @@ export function drawing(page, id, time, air = 0, loose = 0) {
   ]);
   return { cam, bones: b, ball, push: m.from.push && m.u === 0 ? m.from.push : null };
 }
-/** Short lines around a hand that pushes on something. @param {Camera} cam @param {V} push @param {number} time */
-function pushing(cam, push, time) {
+/** Short lines around a hand that pushes on something. @param {Camera} cam @param {V} push @param {number} time
+ * @param {number} [much] how many lines */
+function pushing(cam, push, time, much = 3) {
   const [x, y, , k] = cam.see(push), r = (9 + (time / 60 % 5) * 0.8) * k;
   const at = (/** @type {number} */ a, /** @type {number} */ q) => `${x + Math.cos(a) * q} ${y + Math.sin(a) * q}`;
-  return [0, 1, 2].map((q) => (-150 + q * 30) * RAD).map((a) => `M${at(a, r)}L${at(a, r + 5 * k)}`).join("");
+  return Array.from({ length: much }, (_, q) => (-120 + (q - (much - 1) / 2) * 30) * RAD).map((a) =>
+    `M${at(a, r)}L${at(a, r + 5 * k)}`
+  ).join("");
 }
 
 /** The way a part of the body moved to get to a pose, as a line with an arrowhead. */
@@ -721,7 +938,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
     const { loop, cam: all } = viewOf(id), { reached } = loop, i = shown[at];
     const { cam, push } = drawing(sized(page), id, reached[i]);
     const follow = Array.isArray(art.arrow) ? art.arrow[at] : art.arrow;
-    const lines = push ? [svg("path", { class: "ex-push", d: pushing(cam, push, 0) })] : [];
+    const lines = push ? [svg("path", { class: "ex-push", d: pushing(cam, push, 0, art.much) })] : [];
     if (at && follow) {
       lines.push(...arrow(id, reached[art.since?.[at] ?? shown[at - 1]], reached[i], follow, art.travel ? all : cam));
     }
@@ -772,7 +989,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
       const before = performance.now();
       const past = max(0, now - started);
       const { cam, push } = drawing(sized(stage), id, past, Math.sin(past / 520), 1);
-      over.setAttribute("d", push ? pushing(cam, push, past) : "");
+      over.setAttribute("d", push ? pushing(cam, push, past, art.much) : "");
       const said = cues && cues[loop.moment(past).goal];
       lines.forEach((line, i) => line.classList.toggle("on", i === said));
       const took = performance.now() - before;
@@ -784,3 +1001,7 @@ export function exerciseArt(id, name, { moving = false } = {}) {
   else stop();
   return h("div", { class: "ex" }, frames, stillOnly() ? null : button);
 }
+
+/** The drawing of an exercise, in the version someone chose: Easier, Standard or Harder.
+ * @param {ReturnType<typeof import("./home-gear.js").version>} x @param {string} level @param {{ moving?: boolean }} [how] */
+export const pictureOf = (x, level, how) => exerciseArt(drawingOf(x, level), x.name, how);

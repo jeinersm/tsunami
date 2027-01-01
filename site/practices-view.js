@@ -729,7 +729,7 @@ export async function afterCheckout() {
       true,
     );
   } else if (pack && result === "failed") toast("Your pack didn't go through. Try again from your Account page.", true);
-  else if (pack) toast("Still confirming your pack. Refresh in a minute; you won't be charged twice.", true);
+  else if (pack) toast("Still confirming your pack. Refresh in a minute. You won't be charged twice.", true);
   else if (result === "member") {
     const link = await rpc("my_team_chat_link").catch(() => null);
     const chat = link ? await import("./team-chat.js?v=__BUILD__").catch(() => null) : null;
@@ -759,8 +759,8 @@ export async function afterCheckout() {
     );
   } else {toast(
       member
-        ? "Still confirming your membership. Refresh in a minute; you won't be charged twice."
-        : "Still confirming your payment. Refresh in a minute; you won't be charged twice.",
+        ? "Still confirming your membership. Refresh in a minute. You won't be charged twice."
+        : "Still confirming your payment. Refresh in a minute. You won't be charged twice.",
       true,
     );}
 }

@@ -131,7 +131,7 @@ export const CLASSES = [
         work: 30,
         rest: 20,
         rounds: 2,
-        say: "Quick feet, calm shoulders.",
+        say: "Move your feet fast and keep your shoulders still.",
       },
       cool("calfWall", "standQuad", "figureFour", "child"),
     ],
@@ -146,7 +146,7 @@ export const CLASSES = [
     light: "teal",
     kind: "Core & balance",
     about: "Core and one-leg work with no jumping. Good for the days between hard classes.",
-    polo: "A steady middle is what your shot turns on.",
+    polo: "Your shot turns around your middle, so it helps to keep that steady.",
     blocks: [
       warm("march", "openBook", "plusPushUp"),
       {
@@ -177,7 +177,7 @@ export const CLASSES = [
     light: "red",
     kind: "Everything",
     about: "The big one. Holds, jumps and core, one after the other.",
-    polo: "Hard legs, a short rest, then go again. That's a fourth quarter.",
+    polo: "Hard legs, a short rest, then go again, like a fourth quarter.",
     blocks: [
       warm("run", "inchworm", "lateralLunge", "bridge"),
       {
@@ -418,7 +418,7 @@ export const CLASSES = [
     light: "red",
     kind: "Goalie legs & reach",
     about: "Strong legs, big pushes sideways and arms that stay up. You don't have to be a goalie.",
-    polo: "Sit high, push across the goal and get your hands there. That's a save, and it's also this class.",
+    polo: "Sit high, push across the goal and get your hands there. It's the same thing you do on a save.",
     blocks: [
       warm("march", "lateralLunge", "wallSlide"),
       {
@@ -496,7 +496,7 @@ export const CLASSES = [
     light: "pink",
     kind: "Before practice",
     about: "Wakes up everything you're about to use. You stay on your feet, so you can do it on the pool deck.",
-    polo: "Do it before you get in, and your first throws and kicks won't be the warm-up.",
+    polo: "Do it before you get in, and then warm up in the water too. The part in the water helps you most.",
     blocks: [
       ease("Bend", 30, "Easy to start. You're only waking things up.", ["armCircles", "twists", "rollDown"]),
       ease("And snap", 20, "Keep a hand on the wall. Nobody needs to see you slip.", [
@@ -518,7 +518,7 @@ export const CLASSES = [
     polo: "Eggbeater needs hips that turn in and out, and feet that turn out on every kick. This works on all of it.",
     blocks: [
       ease("Wash", 30, "Slow circles. Start on delicate.", ["hipCircle", "hipSwitch", "rockBack"]),
-      ease("Rinse", 30, "Your ankles do half the work and get none of the credit.", [
+      ease("Rinse", 30, "You turn your feet out on every eggbeater kick, so your ankles work hard too.", [
         "ankleRock",
         "ankleCircles",
         "heelSit",
@@ -536,7 +536,7 @@ export const CLASSES = [
     kind: "Throwing arm & upper back",
     about: "Gets your upper back turning and your shoulders moving all the way around.",
     polo:
-      "A hard throw comes from your whole body turning. The more your upper back turns, the less your shoulder has to.",
+      "A hard throw comes from your whole body turning. This works on your upper back, where a lot of that turn happens.",
     blocks: [
       ease("Load", 30, "Move slowly, and follow your hand with your eyes.", ["catCow", "foursTurn", "openBook"]),
       ease("Aim", 30, "Big circles, no pinching.", ["armCircles", "passOver", "wallSlide"]),
@@ -606,8 +606,7 @@ export const CLASSES = [
     light: "pink",
     kind: "Shoulder & back stretch",
     about: "Neck, shoulders, chest and upper back. Good the day after you threw a lot.",
-    polo:
-      "Throwing and freestyle both pull your shoulders forward. This opens your chest and the back of your shoulders.",
+    polo: "Throwing can make the back of your shoulder stiff, so this stretches it, and your chest too.",
     blocks: [
       ease("Standing", 30, "Drop your shoulders. Lower. There they are.", [
         "neckSide",
@@ -633,10 +632,10 @@ export const CLASSES = [
     stretch: true,
     light: "red",
     kind: "Hip & leg stretch",
-    about: "Everything around your hips, front, back and in between. Yours have been trying to tell you something.",
+    about: "Everything around your hips, front, back and in between.",
     polo: "Eggbeater needs hips that open wide and turn easily. This works on both.",
     blocks: [
-      ease("Warm them up", 40, "Small and easy to start. Let your hips have the first word.", [
+      ease("Warm them up", 40, "Small and easy to start.", [
         "hipSwitch",
         "rockBack",
       ]),
@@ -658,7 +657,7 @@ export const CLASSES = [
     kind: "Long holds",
     about: "Every hold is a full minute or more. Do it on a night off, when you want to get more flexible.",
     polo:
-      "Do it once or twice a week and hold each one. Long, regular holds are what make you more flexible over time.",
+      "Holding a stretch for longer, on most days, is what makes you more flexible. When you don't have time for this one, do a shorter one.",
     blocks: [
       ease("Wade in", 60, "Settle in. Each breath out takes you a little deeper.", ["child", "straddle"]),
       ease("Hips", 60, "If it's too much, come up an inch and stay there.", ["hipFlexor", "pigeon", "frog"]),
@@ -674,7 +673,7 @@ export const CLASSES = [
     light: "blue",
     kind: "Bedtime stretch",
     about: "Slow and easy, mostly lying down. You can do most of it in bed.",
-    polo: "Rest is part of training. Yes, this counts.",
+    polo: "Rest is part of training, so this counts.",
     blocks: [
       ease("Wind down", 40, "Put your phone where you can see it, and leave everyone on read.", [
         "neckSide",

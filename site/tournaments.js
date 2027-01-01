@@ -51,7 +51,7 @@ export function paymentReturn(tournaments, refresh, toast) {
   url.searchParams.delete("tournament");
   history.replaceState(null, "", url.pathname + url.search + url.hash);
   if (payment === "paid") toast("You're paid for " + tournament.name + ".");
-  else if (waiting) toast("Still confirming your payment. Refresh in a minute; you won't be charged twice.", true);
+  else if (waiting) toast("Still confirming your payment. Refresh in a minute. You won't be charged twice.", true);
   else if (payment) {
     toast("Your spot was gone by the time your payment arrived, so we're refunding you in full.", true);
   } else if (!tournament) {

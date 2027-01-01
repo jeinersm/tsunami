@@ -436,7 +436,8 @@ export const EXERCISES = {
     levels: {
       Easier: "Use a very light band, or none.",
       Standard: "Use a band that feels hard for the last 3.",
-      Harder: "Lift your elbow out to shoulder height, and turn your hand from pointing forward to pointing up.",
+      Harder:
+        "Face the door. Lift your elbow out to the side at shoulder height, then turn your hand from pointing forward to pointing up.",
     },
   },
   ytw: {
@@ -1467,7 +1468,7 @@ export const EXERCISES = {
     how: [
       "Start on your hands and knees. Slide one knee forward, and turn that shin so the foot points to your other side.",
       "Slide your other leg straight back and let your hips sink.",
-      "Sit tall on your hands, then fold forward over your shin. Hold and breathe, then switch sides.",
+      "Sit tall on your hands. Hold and breathe, then switch sides.",
     ],
     feel: "Deep in your butt, on the side of your front leg.",
     avoid: "Feeling it in your knee. Bring that heel closer to you, or do the lying figure four.",
@@ -1717,7 +1718,7 @@ export const PHASES = [
   {
     title: "Make a splash",
     weeks: [9, 12],
-    about: "Turn strength into speed. Do the first exercises fast and fresh, with a full minute of rest between sets.",
+    about: "Turn strength into speed. Do the first exercises fast and fresh, and take the whole rest between sets.",
     swims: ["solo-counter", "solo-game"],
     a: {
       main: [
@@ -1755,18 +1756,19 @@ export const PHASES = [
   },
 ];
 
+/** Never more than 3 sets: the American College of Sports Medicine found little to gain after that (home-sources.js). */
 export const WEEKS = [
   { sets: 2, note: "Go easy and learn each exercise. Write down your starting numbers before the first session." },
   { sets: 3, note: "One more set of everything. Keep the same version as last week." },
   { sets: 3, note: "If a set felt easy last week, add 2 reps or 5 seconds to it." },
   { sets: 2, note: "A lighter week so your body catches up. Do fewer sets and don't make up the difference." },
   { sets: 3, note: "New exercises this week. Start with the version you know you can do well." },
-  { sets: 4, note: "The biggest week so far. If you're short on time, do 3 sets." },
-  { sets: 4, note: "Same as last week. Try a harder version of one exercise in each session." },
+  { sets: 3, note: "If a set felt easy last week, use a heavier band or weight, or take longer on the way down." },
+  { sets: 3, note: "The hardest week of these four. Try a harder version of one exercise in each session." },
   { sets: 2, note: "A lighter week. Sleep and stretching count as training." },
   { sets: 3, note: "Speed starts now. Stop a jumping set as soon as you slow down or land hard." },
-  { sets: 4, note: "Go fast on the first exercise of each session, and take the full rest." },
-  { sets: 4, note: "The last hard week. Keep your form and finish strong." },
+  { sets: 3, note: "Go fast on the first exercise of each session, and take the full rest." },
+  { sets: 3, note: "The last hard week. Keep your form and finish strong." },
   { sets: 2, note: "A lighter week. Test your numbers again at the end and compare them with week 1." },
 ];
 
@@ -1784,7 +1786,7 @@ export function session(week, day, { short = false, ball: hasBall = true, goalie
   const ball = [item(goalie && GOALIE[day] || phase[day].ball, 2)].filter((e) =>
     !short && (hasBall || !EXERCISES[e.id].kit?.startsWith("Ball"))
   );
-  const work = main.reduce((sum, e) => sum + (e.id === "intervals" ? 7 : e.sets * 1.5), 0);
+  const work = main.reduce((sum, e) => sum + (e.id === "intervals" ? 7 : e.sets * 1.7), 0);
   return {
     ...DAYS[day],
     parts: [

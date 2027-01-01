@@ -249,7 +249,29 @@ rollback;
 -- ---- Who came, confirmed after practice (20270107120000) ----
 \ir db/confirm_attendance.sql
 
--- ---- Practice signups in TeamUp (20270107130000) ----
+-- ---- Goalie calls, going easy, walking in together, and after practice before you book (20270107130000) ----
+\ir db/looking_after_each_other.sql
+
+-- ---- Problems players run into (20270107150000) ----
+\ir db/player_problems.sql
+\ir db/cases_for_claude.sql
+
+-- ---- Suggesting a play, and teaching one thing (20270107160000) ----
+\ir db/player_help.sql
+
+-- ---- Names on bookings carried over from TeamUp (20270107180000) ----
+\ir db/teamup_booking_names.sql
+
+-- ---- The waiver (20270107190000) ----
+\ir db/waiver.sql
+
+-- ---- Watch one thing for me, and the weekly challenge (20270107210000) ----
+\ir db/level_up.sql
+
+-- ---- Past teams in Practice history (20270107230000) ----
+\ir db/past_teams.sql
+
+-- ---- Practice signups in TeamUp (20270107260000) ----
 \ir db/teamup_signups.sql
 
 \echo ALL DB TESTS PASSED

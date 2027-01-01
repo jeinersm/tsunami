@@ -6,6 +6,7 @@ import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { poster } from "./home-posters.js?v=__BUILD__";
 import { styled as homeStyles } from "./home-today.js?v=__BUILD__";
+import { myPosition } from "./my-position.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {import("./coach-reads.js").Mark} Mark */
@@ -23,8 +24,10 @@ export const styled = () =>
   ]);
 
 export const big = (text) => h("h3", { class: "guide-big", text });
-export const p = (text, cls) => h("p", { text, class: cls });
-export const list = (items) => h("ul", { class: "set-steps" }, items.map((text) => h("li", { text })));
+export const p = (text, cls) => h("p", { text: text && meters(text), class: cls });
+/** "6 m" stays on one line. @param {string} text */
+export const meters = (text) => text.replace(/(\d) m\b/g, "$1\u00a0m");
+export const list = (items) => h("ul", { class: "set-steps" }, items.map((text) => h("li", { text: meters(text) })));
 export const drawing = (id) => exerciseArt(id, EXERCISES[id].name, { moving: true });
 
 /** Classes and stretch series from Train at home, which is where they run, count in the log and earn badges.
@@ -54,6 +57,19 @@ export const choose = (label, items, now, pick) =>
     ),
   );
 
+/** The page in Training that lists each of these, where its back link goes (training.js). */
+const LISTED = {
+  land: ["On land", ["body-care"]],
+  learn: ["Learn the game", ["new-player", "lessons", "rules", "watch"]],
+  position: ["Your position", ["center-forward", "center-defender", "wing", "flat", "point", "goalie", "shooting"]],
+};
+/** @param {string} id */
+export function backFrom(id) {
+  if (id === "two-seconds") return h("a", { href: "#level-up", class: "link", text: "← Level up" });
+  const [part, [name]] = Object.entries(LISTED).find(([, [, ids]]) => ids.includes(id)) || ["", ["Training"]];
+  return h("a", { href: "#training" + (part && "/" + part), class: "link", text: "← " + name });
+}
+
 /** A guide: its cover and chapters, or one chapter with the way to the next.
  * @param {{ id: string, name: string, cover: () => unknown[], chapters: Chapter[], open: string, mark?: Mark,
  *   more?: { title: string, line: string, href: string }[], rows?: boolean }} guide more is what the list also leads to, on
@@ -65,8 +81,10 @@ export function guide({ id, name, cover, chapters, open, mark = () => null, more
   if (!here) {
     return fill(
       root,
-      h("a", { href: "#training", class: "link", text: "← Training" }),
+      backFrom(id),
       cover(),
+      myPosition()?.rows[0].href === "#" + id &&
+        h("a", { href: "#training/position/change", class: "link", text: "This is your position. Change it" }),
       rows && h(
         "nav",
         { class: "play-list", "aria-label": name },

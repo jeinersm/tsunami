@@ -7,6 +7,7 @@ import { DESK, LESSONS } from "./lessons.js?v=__BUILD__";
 import { list, p } from "./guide-parts.js?v=__BUILD__";
 import { amount, FOR_SKILL } from "./home-focus.js?v=__BUILD__";
 import { version } from "./home-gear.js?v=__BUILD__";
+import { fromLines, SKILL_FROM } from "./guide-sources.js?v=__BUILD__";
 import { read } from "./home-log.js?v=__BUILD__";
 import { PLAN_ITEMS } from "./swim-sets.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
@@ -93,7 +94,10 @@ export const HOW = {
       "6 meters: outside this line, a free throw can go straight at the goal. Goalies can use two hands only inside it.",
     ],
     got: "someone stops you anywhere in the pool and you can say which lines you're between.",
-    see: [["#new-player/pool", "The pool", "New player guide"]],
+    see: [
+      ["#new-player/pool", "The pool", "New player guide"],
+      ["#rules/brand-new", "Make the call", "Rules guide"],
+    ],
   },
   "rec-desk": {
     how: [
@@ -199,7 +203,7 @@ export const HOW = {
       "Ask your goalie which side to take.",
       "Kick up tall with one arm straight, in the lane between the ball and that corner.",
       "Go up as the shooter gets ready, and hold still. Don't swing at the ball.",
-      "Use one arm. A field player who blocks with two gives away a foul.",
+      "Use one arm. A field player who blocks with two is excluded, and closer than 6 meters it can be a penalty.",
     ],
     got: "the shooter looks at your side and changes their mind.",
     water: "drill-2-line",
@@ -221,7 +225,7 @@ export const HOW = {
       "Catch it in the hand that's farther from them.",
       "If they reach over your shoulder for it, turn. Drop that hip, spin past them, and swim to the goal.",
     ],
-    got: "people pass to you even when you're guarded, because it keeps working.",
+    got: "people pass to you even when you're guarded, because you keep getting free.",
     water: "drill-monkey",
     lessons: ["pressure"],
   },
@@ -235,11 +239,12 @@ export const HOW = {
     got: "only one of you is doing something wrong, and everyone can see who.",
     water: "scrim-set",
     lessons: ["center"],
+    see: [["#center-forward/kickouts", "Center forward guide: Earn the kickout", "What a referee has to see"]],
   },
   "comp-off-hand-shot": {
     how: [
       "Set your legs before the ball gets to you, with your chest facing the goal.",
-      "Catch and shoot in one motion. This close, quick beats hard.",
+      "Catch and shoot in one motion. This close, a quick shot is better than a hard one.",
       "Shoot across the goalie to the corner they're leaving.",
     ],
     got: "you don't swim around to your good side any more.",
@@ -254,6 +259,10 @@ export const HOW = {
     ],
     got: "the other team starts sending two people to guard you.",
     water: "scrim-set",
+    see: [
+      ["#center-forward", "Center forward guide", "How to hold your position, pick a shot and earn a kickout"],
+      ["#center-defender", "Center defender guide", "How to guard center forward without getting kicked out"],
+    ],
   },
   "comp-6on5": {
     how: [
@@ -269,7 +278,7 @@ export const HOW = {
   "comp-man-up-clock": {
     how: [
       "When the exclusion is called, look at both clocks and say the smaller number out loud.",
-      "Work for one clean shot. The first good one is better than a perfect one at zero.",
+      "Work for one clean shot. Take the first good one, and don't wait for a perfect one.",
       "With five seconds left, say who takes the defender coming back in.",
       "As the shot goes up, two of you start swimming back.",
     ],
@@ -312,7 +321,8 @@ export const HOW = {
   "goalie-base": {
     how: [
       "Lean forward, with your chest over your knees and your legs wide.",
-      "Keep both hands at the surface in front of you, moving gently, with your elbows bent.",
+      "Keep both hands in front of you with your elbows bent, moving gently. They're just under the water when the ball is " +
+      "past 6 meters, on it from 6 to 4, and up when it's closer.",
       "Rest a little when the ball is far away. Get higher as it comes closer.",
     ],
     got: "you can hold it for a minute, and jump out of it at any second.",
@@ -332,7 +342,7 @@ export const HOW = {
   "goalie-lunges": {
     how: [
       "Push off with the leg that's farther from the ball.",
-      "Lead with your hands and bring your chest behind them.",
+      "Send your head straight at the ball, a little forward, and let your arm follow. Going up first and then over is slower.",
       "Knock the ball down in front of you or out to the side, never back to the middle.",
       "Get your legs under you again right away. There may be a second shot.",
     ],
@@ -390,6 +400,7 @@ export async function skillHelp({ id, title }, act, who) {
     mark("set:skill-" + id, title, guide),
     list(guide.how),
     h("div", { class: "msg info" }, h("b", { text: "You've got it when " }), guide.got),
+    fromLines(SKILL_FROM[id] || []),
     water.length ? [h("h4", { text: "Practice it in the water" }), rows(water)] : null,
     more.length ? [h("h4", { text: "See how it fits the game" }), rows(more)] : null,
     FOR_SKILL[id]?.length

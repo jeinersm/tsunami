@@ -73,6 +73,14 @@ Practices
   when its spots open, whatever they chose here.
   - The first time someone books and has asked for no news, "You're in!" asks once whether they'd like news about
     tournaments and socials (James, Dec 31). Yes turns on tournaments and team events. The phone remembers that it asked.
+- Goalie calls (James, Dec 31; built in 20270107130000): players can ask to hear when a practice needs a goalie. From noon
+  the day before until three hours before it starts, a practice with fewer than two goalies asks once, between 9 AM and
+  9 PM Pacific. It goes to players who turned it on, can book it and have no place there.
+- Going easy (James, Dec 31; built in 20270107130000): a player with a spot can say no shooting, no contact or legs only.
+  Only they and staff see it, at check-in. The app doesn't ask why, and deletes it the night after.
+- Someone to walk in with (James, Dec 31; built in 20270107130000): a newcomer can ask, which also tells everyone going
+  that it's their first practice. One teammate who's going can offer, and the newcomer sees their name. If that teammate
+  changes their mind or gives up their spot, the newcomer hears and it opens again.
 - First practice message (built in 20270106200000): an email the day before someone's first practice, or within minutes
   if they book later than that, unless it starts within the hour. It has the pool, its notes, who is leading and what the
   first ten minutes are like. Not for staff, someone marked as not new, or a member brought over from TeamUp. Default rule:
@@ -122,9 +130,15 @@ Discount codes (replace TeamUp's board and hardship 50% codes)
 Agreements and profile
 - Required before booking (a first spot is the exception, see Practices): the code of conduct, the
   payment agreement and a USA Water Polo / liability waiver, all versioned. Privacy policy optional. COVID and vaccine waivers retired.
+- Waiver (James, Dec 31; built in 20270107190000): an agreement of its own. Nobody sees it until an admin publishes its
+  text in Setup, Agreements, and a lawyer approves that text first. Then everyone signs before their next booking or
+  tournament, and a new player before they get in the water. Spots people already have stay. The whole text is open on the
+  Account page, and a player checks each statement and types the name they go by; it is never compared with their legal
+  name. They get the text by email. The published words can't be edited, only replaced by a new version, which asks
+  everyone to sign again unless the admin unchecks that. Only the player and admins can read a signature
+  (`waiver_signatures`), and admins can download them all. Signatures are deleted 3 years after an account closes.
 - Collect gender, pronouns, address and medical notes (coaches only). Later answer: **no family accounts**. USA Water
-  Polo number and expiry are required; an expiry before a session warns but never blocks. The liability waiver text is
-  still open; the USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
+  Polo number and expiry are required; an expiry before a session warns but never blocks. The USA Water Polo agreement is live (version 2 asks whether the player has a membership or a trial).
 
 Payments
 - Encourage the cheapest method. ACH bank debit for memberships, shown first (about 0.8% vs 2.9% + 30 cents; roughly
@@ -191,6 +205,25 @@ Migration from TeamUp
 - **Plays** (`my_plays`, `play_details`): coaches and admins after two-step sign-in, and players who have been to a
   practice here or in TeamUp (James, Dec 25 2026). It counts as for the season below. Not a blocked player, and not
   someone with only an account: anyone can make one, other teams included.
+- **Suggesting a play** (20270107160000, James Dec 31): anyone who can see plays can draw one and send it to the PDC
+  (`suggest_play`), with up to 5 waiting at a time. They can change it or take it back until it's answered. Coaches and
+  admins get a phone alert, and add it or say why not (`coach_answer_play`). The player gets an email either way. An
+  added play shows their first name and last initial, unless they asked to leave it off. Answers are deleted after a
+  year. The play stays.
+- **Teaching one thing** (20270107160000, James Dec 31): a player who marks a skill Comfortable, and has been to a
+  practice, can offer to help with it at a practice they have a spot in (`offer_skill`), one skill for each practice.
+  Players see it on the skills checklist and the practice's plan. The name shows only to people who can see that
+  practice's roster. Others learn that someone can help, and when (`skill_helpers`). The offer goes when they give up the
+  spot or change the mark, and is deleted 7 days after the practice.
+- **Watch one thing for me** (20270107210000, James Jan 1 2027): a player asks one teammate going to the same practice to
+  watch one thing (`ask_to_watch`). They need a spot in it, and can only pick names they can see on its roster. One for
+  each practice, and nobody is asked by more than two people at the same one. The teammate says yes or not this time
+  (`answer_watch`), and from when practice starts writes what they saw (`tell_watched`). Only the two of them can read it
+  (`my_watches`). Deleted 14 days after the practice, or a year after it once they've written.
+- **Weekly challenge** (20270107210000, James Jan 1 2027): ten plays from Two seconds, the same for everyone from Monday to
+  Sunday, Pacific time. It opens after a first practice, and the first score of the week counts (`save_challenge`). The app
+  counts it, so it's for fun and nothing depends on it. A name and score are on the list only when the player chose that
+  (`show_challenge`), and only players who have been to a practice see the list (`challenge_board`). Deleted after 60 days.
 - **First practice** (`my_season`'s `first`): for 7 days after a player's only practice ends, here or in TeamUp, they see a
   narwhal card. Not for coaches, someone marked as not new, a member brought over from TeamUp, or a practice before
   `settings.new_player_from`.
@@ -273,7 +306,8 @@ Migration from TeamUp
   person wrote.
 - **After practice** (`after_practice_feed`; its switch, `after_practice`, starts off): coaches and players with a
   confirmed spot each suggest one place, from the day before, up to 6 for a practice. Each person is in at one place;
-  tapping another moves them. Only they see it, until 4 hours after practice. The club's setting for names on rosters
+  tapping another moves them. They see it until 4 hours after practice. Anyone else who can
+  book an open practice sees each place and how many are in until it starts, but not the details (James, Dec 31). The club's setting for names on rosters
   decides whether they see who is in or only how many. Coaches can change or remove any place. The nightly cleanup
   deletes them a week after the practice.
 - **Shared practices** (`my_season`'s `shared`, from `shared_practices_for`): when two teammates reach 10, 25 or any 50
@@ -321,6 +355,7 @@ Migration from TeamUp
   start; TeamUp history counts), only people going to that one, or nobody. It covers practice rosters and cards,
   tournaments, team events and the season screen's most shared practice days. Always: players see themselves and the
   counts, coaches and admins see everyone, and players can't read the roster of a practice that is over.
+  Until someone joins, players see their TeamUp spot as "TeamUp booking"; staff see the name (20270107180000).
 - Roster view exposes only first name + last initial. Phone, emergency contact and USAW details are visible to coaches only.
 - Staff levels (James, Dec 14; migrations 023/024, deployed Dec 15): `profiles.role` is `player`, `coach` or
   `admin`. **Admin** = everything (what "coach" meant before 024; 024 turns every existing coach into an admin).
@@ -378,8 +413,12 @@ Migration from TeamUp
 - The Teams page lists each team by first name, checks people in, and hides cohorts until **Show levels** is tapped. The
   mix of who is here (or signed up, before the first check-in) shows at the top of check-in. **Big screen** shows the
   teams in large type, with no cohorts or positions.
-- Each team has a playful name beside its cap color, always the same for one practice (`site/team-names.js`). There are none
-  in the weeks of Trans Day of Remembrance and World AIDS Day. There are no scores or win records (James, Dec 31).
+- Each team has an LGBTQ+ name beside its cap color, the same for everyone at a practice (`site/team-names.js`). A tap says
+  what it refers to. Two days in three the names play on the cap colors, and on the third they come from one matching set
+  (James, Dec 31). In the weeks of Trans Day of Remembrance and World AIDS Day, teams are named for people we remember. There are no scores or win records (James, Dec 31).
+- Practice history on Account shows which team someone was on, its name and their teammates (James, Jan 1, 2027;
+  `my_past_teams`). It leaves out no-shows and closed accounts, and names nobody to someone who can't see the roster. The
+  name is kept as it was that day. Goalies have no team, so theirs shows none.
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or
   bootcamps, so `staff_roster` returns them for events only. The date each number was added is kept
@@ -500,6 +539,19 @@ Migration from TeamUp
     form that day, whether or not they sent anything, and is cleared the next night.
   - A message is deleted two years after it was marked done. Closing an account takes the name off.
   - It isn't for emergencies or abuse: choosing "Concern" points to the Safety and conduct page.
+- Player problems (James, Jan 1, 2027; 20270107150000): a numbered case (`problem_cases`) opens when someone taps Get help,
+  when a player sends "Report a problem", when a membership payment is declined, and when a bank sends a refund back.
+  - Get help is beside an error that stopped someone joining, booking or paying, on the sign-in page and in Account. The
+    case has their account. Someone signed out has to say how to reach them. "Report a problem" stays without a name.
+  - Every five minutes, admins get one email for everything new, and a notification between 8 AM and 10 PM Pacific.
+    Neither names anyone or repeats what they wrote, because both pass through other companies.
+  - The same person stuck on the same thing is one case. A declined renewal's case closes by itself when the payment goes
+    through, and a returned refund's case closes when an admin marks it reviewed in Problems. An admin closes the others.
+  - Cases are deleted 90 days after they're closed, or after a year. Closing an account deletes that person's cases.
+  - `refusals` counts each message that stopped someone joining, booking or paying, by day, without who. It is kept for a
+    year.
+  - New cases can also go to Claude, without who it is, to find the cause (`cases_to_claude`, off; 20270107170000). It only
+    advises. [claude-cases.md](claude-cases.md) has what is sent and how it's set up.
 - Financial aid note (`financial_aid_signpost`, on): on the Account page beside the discount code, with the address in
   `settings.financial_aid_email` (secretary@tsunamipolo.org until an admin sets one).
 - Team WhatsApp (James, Dec 30; 20270106014000): current members get the group's invite link after they pay and on their

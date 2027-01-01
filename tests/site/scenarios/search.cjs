@@ -171,19 +171,54 @@ async function testSearch({ browser, base }) {
       ["inchworm", "Inchworm", "#at-home"],
       ["shot clock", "Shot clock", "#new-player/words"],
       ["kickout corner", "Exclusion", "#new-player/whistles"],
+      ["pick fair", "What makes a pick fair?", "#rules/ask"],
     ]
   ) {
     await look(t, typed);
     await results(t).filter({ has: t.p.getByText(title, { exact: true }) }).first().click();
     await arrived(t).waitFor();
+    // The page opens, then scrolls to what was found. It can draw once more and scroll again, so look it up each time.
+    const inView = await t.p.waitForFunction(
+      () => {
+        const el = document.querySelector(".found");
+        return el instanceof HTMLElement && el.getBoundingClientRect().top < innerHeight && !!el.offsetParent;
+      },
+      null,
+      { timeout: 5000 },
+    ).then(() => true, () => false);
     ok(
-      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) &&
-        await arrived(t).evaluate((el) => el.getBoundingClientRect().top < innerHeight && !!el.offsetParent),
+      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) && inView,
       "search: “" + typed + "” opens " + page + " at " + title,
     );
     await t.p.goBack();
     await results(t).first().waitFor();
   }
+  // The guide opens with the signal already chosen. Choosing it a moment later moved everything below it.
+  await look(t, "kickout corner");
+  await t.p.evaluate(() => {
+    const seen = new Set();
+    window.__chosen = new Promise((done) => {
+      const frame = () => {
+        const on = document.querySelector('[aria-label="Signal"] [aria-pressed=true]');
+        if (on) seen.add(on.textContent);
+        if (on && document.querySelector(".found")) done([...seen].join());
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  });
+  await results(t).filter({ has: t.p.getByText("Exclusion", { exact: true }) }).first().click();
+  await arrived(t).waitFor();
+  const chosen = await t.p.evaluate(() => window.__chosen);
+  ok(chosen === "Exclusion", "search: a signal is already chosen when its page first shows: " + chosen);
+  await t.p.goBack();
+  await results(t).first().waitFor();
+  await look(t, "two whistles");
+  await results(t).filter({ hasText: "Two referees, two whistles" }).first().click();
+  await t.p.locator(".guide-ask", { hasText: "Two referees, two whistles" }).waitFor();
+  ok(t.p.url().endsWith("#rules/referee/two-whistles"), "search: a play in the rules guide opens at that play");
+  await t.p.goBack();
+  await results(t).first().waitFor();
   await look(t, "inchwrom");
   ok(
     /No exact match/.test(await t.p.locator("#search-list").innerText()) && (await titles(t)).includes("Inchworm"),
@@ -210,6 +245,22 @@ async function testSearch({ browser, base }) {
   ok(
     !(await titles(t)).includes("Discount codes") && !t.calls.some((c) => c.name === "staff_find_players"),
     "search: a player finds no other players and nothing in Club tools",
+  );
+  await done(t);
+
+  // On a slow connection the page opens a while after the tap, and still goes to what was found.
+  t = await page(browser, base, filled(fixtures()), "#search");
+  await t.p.locator("#search_box").waitFor();
+  await t.p.route(/new-player\.js/, async (r) => {
+    await new Promise((done) => setTimeout(done, 2500));
+    await r.continue();
+  });
+  await look(t, "shot clock");
+  await results(t).filter({ has: t.p.getByText("Shot clock", { exact: true }) }).first().click();
+  await t.p.locator("dt.found").waitFor();
+  ok(
+    await t.p.locator("dt.found").evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+    "search: a page that is slow to open still goes to what was found",
   );
   await done(t);
 
@@ -284,6 +335,7 @@ async function testSearch({ browser, base }) {
     parts.length > 30 && !lost.length,
     "search: every part of a page it lists is on that page" + (lost.length ? ": not " + lost.join("; ") : ""),
   );
-  for (const tab of tabs) await done(tab);
+  // Each tab ends on whichever part it got to last, so none of them gets a picture.
+  for (const tab of tabs) await done(tab, { picture: false });
 }
 module.exports = { testSearch };

@@ -31,6 +31,7 @@ insert into keeps_old_name values
   ('auth.users.raw_user_meta_data', 'what they typed at sign-up, read only when the account is made'),
   ('public.email_outbox.subject', 'an email already written'), ('public.email_outbox.body', 'an email already written'),
   ('public.push_outbox.title', 'an alert already written'), ('public.push_outbox.body', 'an alert already written'),
+  ('public.waiver_signatures.signed_name', 'their signature, as they typed it'),
   ('teamup.customers.name', 'TeamUp''s own record'), ('teamup.attendances.customer_name', 'TeamUp''s own record'),
   ('usawp.roster.first_name', 'USA Water Polo''s own record'),
   ('usawp.roster.last_name', 'USA Water Polo''s own record'),
@@ -39,7 +40,8 @@ insert into keeps_old_name values
 -- The same, for what people are shown: a view or function, and which parts of its answer (all of it if none are named).
 create temp table shows_old_name (what text primary key, parts text[], why text not null);
 insert into shows_old_name values
-  ('public.my_data', '{emails,teamup_history}', 'emails already sent, and TeamUp''s own record'),
+  ('public.my_data', '{emails,teamup_history,agreements_accepted}',
+    'emails already sent, TeamUp''s own record, and how they signed the waiver'),
   ('public.my_teamup_history', null, 'TeamUp''s own record'),
   ('public.coach_teamup_people', null, 'TeamUp''s own record'),
   ('public.coach_usawp_preview', null, 'the names in USA Water Polo''s file');
@@ -70,6 +72,7 @@ select pg_temp.act_as(:'ADA');
 select public.coach_set_features((select jsonb_object_agg(k, true)
   from jsonb_object_keys(public.feature_defaults()) k));
 update public.settings set roster_names = 'signed_in', new_account_booking = 'any', bookings_paused_at = null;
+select public.coach_set_teamup_exception(:'QUILLON', true);
 select (now() at time zone 'America/Los_Angeles')::date as today \gset
 
 -- ---- Quillon uses everything as a player, starting on the new player waitlist ----
@@ -90,6 +93,7 @@ insert into public.signups (practice_id, user_id, role, status, paid_via, amount
   values (:'LAST', :'QUILLON', 'field', 'confirmed', 'manual', 1500, now() - interval '3 hours', :'QUILLON'),
     (:'LAST', :'PAT', 'field', 'confirmed', 'free', 0, null, null);
 select id as last_signup from public.signups where practice_id = :'LAST' and user_id = :'QUILLON' \gset
+update public.signups set team = 'white', team_name = 'The Test Team' where practice_id = :'LAST';
 -- TeamUp knows Quillon by the old name, with 100 practices there and a booking for the next one.
 insert into teamup.customers (email, name, linked_user, linked_by)
   values ('player@nc.example', 'Quillon Zephyrine', :'QUILLON', :'QUILLON') returning id as customer \gset
@@ -139,8 +143,17 @@ select public.set_my_skill_status(:'skill', 'working');
 -- Sending a blessing to Newt, whose first practice this is.
 insert into public.signups (practice_id, user_id, role, status) values (:'NEXT', :'NEWT', 'field', 'confirmed')
   returning id as newts \gset
-insert into public.first_practice_news (signup_id) values (:'newts');
+insert into public.first_practice_news (signup_id, wants_walk) values (:'newts', true);
 select public.bless_newcomer(:'newts');
+-- Newt asked for someone to walk in with, and sees who offered.
+select public.offer_to_walk_in(:'newts', true);
+-- A play to add, a play that waits, and a skill to help with.
+select public.set_my_skill_status(:'skill', 'comfortable');
+select public.offer_skill(:'NEXT', :'skill');
+select public.suggest_play(t, 'steps', '{"steps": [{"at": {"1": [10, 20]}}]}', '6v6', '', true)
+  from unnest('{Name drive,Name pick}'::text[]) t;
+select public.ask_to_watch(:'NEXT', :'NEWT', 'My legs', '');
+select public.save_challenge(public.challenge_week(), 7, true);
 select public.answer_club_event(:'picnic', true, 1);
 select public.take_event_shift(:'grill', true);
 -- Dropping out tells the coaches, by name.
@@ -155,6 +168,7 @@ insert into public.discount_uses (code_id, user_id, ref) values (:'code', :'QUIL
 -- ---- Ada does things about Quillon, whose name the activity log then holds ----
 select pg_temp.act_as(:'ADA');
 select public.coach_invite(:'TEAMUP', 'player@nc.example');
+select public.coach_answer_play(id, true, title, '') from public.play_suggestions where title = 'Name drive';
 select public.coach_change_account_credit(:'QUILLON', 500, 'Thanks');
 select public.coach_grant_credits(:'QUILLON', '{practice}', 1, null, 'Thanks');
 select public.coach_save_pause(:'QUILLON', :'today'::date + 5, :'today'::date + 12, 'Away');
@@ -189,6 +203,8 @@ select public.coach_save_club_event(null, 'social', 'Name Party', '', now() + in
   now() + interval '220 hours', '', '', true, '[]');
 select public.coach_save_discount_code(null, 'NAMECODE2', 10, :'today', null, null, true, null, true, '');
 select public.coach_publish_agreement('privacy', 'Privacy', '', 'https://example.org/privacy');
+select id as waiver from public.coach_publish_agreement('waiver', 'Waiver', 'The text.', null, '{I agree}') \gset
+select public.sign_waiver(:'waiver', '{1}', 'Quillon Zephyrine');
 select public.admin_save_practice_cost('Name Pool', 'pool', 9000, 'hour', :'today');
 select public.staff_mark_contacted(:'QUILLON', true);
 update public.settings set default_title = 'Name Pool';
@@ -201,7 +217,8 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
   pg_temp.has('public.hundredth_caps') as hundredth_cap, pg_temp.has('public.comeback_practices') as comeback,
   pg_temp.has('public.member_feedback') as feedback, pg_temp.has('public.board_summary_notes') as board_summary,
   pg_temp.has('public.visitor_letters') as visitor_letters, pg_temp.has('public.calendar_links') as calendar_link,
-  pg_temp.has('public.board_members') as board_page, pg_temp.has('public.board_invites') as board_invites \gset
+  pg_temp.has('public.board_members') as board_page, pg_temp.has('public.board_invites') as board_invites,
+  pg_temp.has('public.problem_cases') as player_problems \gset
 \set letter ''
 \if :voting_lists
   select public.coach_save_voting_list('Name meeting', :'today', '');
@@ -230,6 +247,9 @@ select pg_temp.has('public.voting_lists') as voting_lists, pg_temp.has('public.a
 \if :feedback
   select public.send_feedback('question', 'Where do I park?', true, '{}');
   select public.feedback_pass();
+\endif
+\if :player_problems
+  select public.ask_for_help('I can''t book', '', '', null, '#practices', '', '', '');
 \endif
 \if :board_summary
   select public.admin_save_good_thing(date_trunc('month', :'today'::date)::date, 'We won.');

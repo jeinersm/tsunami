@@ -1,6 +1,8 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
 // scenarios/training.cjs.
+const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
+const { spins } = require("./exercise-turns.cjs");
 
 async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   let t = await page(browser, base, {}, "#at-home");
@@ -11,7 +13,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The content fits together: every exercise in the program is written, drawn and used.
   const gaps = await t.p.evaluate(async () => {
-    const [x, art, w, c, pics, m, d, g] = await Promise.all(
+    const [x, art, w, c, pics, m, d, g, levels, src] = await Promise.all(
       [
         "home-exercises",
         "exercise-art",
@@ -21,6 +23,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
         "home-music",
         "home-today",
         "home-gear",
+        "exercise-levels",
+        "home-sources",
       ]
         .map((f) => import(`/${f}.js?v=__BUILD__`)),
     );
@@ -45,6 +49,16 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
         }
       }
     }
+    // More than 3 sets adds little (the American College of Sports Medicine, 2026).
+    if (x.WEEKS.some((week) => week.sets > 3)) bad.push("more than 3 sets");
+    // Every source says what it backs and when somebody read it, and is on a page. Every class has some.
+    const shown = (/** @type {Element} */ fold) => [...fold.querySelectorAll("a")].map((a) => a.href);
+    const listed = new Set([...shown(src.programSources()), ...shown(src.classesSources())]);
+    for (const [id, s] of Object.entries(src.SOURCES)) {
+      if (!/^https:/.test(s.link || "") || !listed.has(s.link)) bad.push("source not on a page: " + id);
+      if (!/\.$/.test(s.backs) || !/^202\d-\d\d-\d\d$/.test(s.read)) bad.push("source not finished: " + id);
+    }
+    for (const cls of c.CLASSES) if (shown(src.classSources(cls)).length < 2) bad.push("no sources: " + cls.name);
     // Every class runs on the clock from start to finish, and its drawings need nothing the program doesn't explain.
     for (const cls of c.CLASSES) {
       const beats = c.timeline(cls), minutes = c.classMinutes(cls);
@@ -145,8 +159,13 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     for (const [gear, words] of Object.entries(lacks)) {
       for (const id of Object.keys(x.EXERCISES)) {
         const e = g.version(id, gear);
-        drawn.add(e.art);
-        if (!art.ART[e.art]) bad.push(gear + " " + id + " has no drawing");
+        // Easier, Standard and Harder don't look the same.
+        const three = Object.keys(e.levels).map((level) => levels.drawingOf(e, level));
+        if (new Set(three).size !== 3) bad.push(gear + " " + id + " looks the same in two versions");
+        for (const name of three) {
+          drawn.add(name);
+          if (!art.ART[name]) bad.push(gear + " " + id + " has no drawing");
+        }
         if (words.test(JSON.stringify([e.name, e.kit, e.how, e.levels, e.feel, e.avoid, e.note]))) {
           bad.push(gear + " " + id + " needs something else");
         }
@@ -229,6 +248,47 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     !sudden.length,
     "at home: no hand, elbow, knee, ball or band jumps" + (sudden.length ? ": " + sudden : ""),
   );
+  const spun = await t.p.evaluate(spins);
+  ok(
+    !spun.length,
+    "at home: no hand, elbow or knee spins around in the middle of a move" + (spun.length ? ": " + spun : ""),
+  );
+  const bent = await t.p.evaluate(joints);
+  ok(
+    !bent.length,
+    "at home: every joint bends the way a body does, and no hand hides a face" + (bent.length ? ": " + bent : ""),
+  );
+  // Big hair, long ears and long nails fit in the picture. The shapes are measured, which is quicker than painting them.
+  const outside = await t.p.evaluate(async () => {
+    const [art, mesh, players] = await Promise.all(
+      ["exercise-art", "exercise-mesh", "exercise-players"].map((f) => import(`/${f}.js?v=__BUILD__`)),
+    );
+    const bad = [], m = mesh.maker(), step = m.data.length / 60000;
+    for (const id of Object.keys(art.ART)) {
+      const { loop, cam } = art.viewOf(id);
+      if (!loop.who.wig) continue;
+      for (const share of [0, 0.2, 0.4, 0.6, 0.8]) {
+        const { m: pose, b, ball } = art.scene(loop, loop.total * share);
+        m.clear();
+        players.player(m, cam, b, loop.who, "#2c3870", { blink: 0, time: 0 }, ball?.at);
+        const shift = loop.art.travel ? pose.x : 0;
+        let out = 0;
+        for (let v = 0; v < m.count; v += 3) {
+          const [x, y] = cam.see([m.data[v * step] - shift, m.data[v * step + 1], m.data[v * step + 2]]);
+          out = Math.max(out, 1 - x, x - 199, 1 - y);
+        }
+        if (out > 0) {
+          bad.push(`${id} by ${out.toFixed(1)}`);
+          break;
+        }
+      }
+    }
+    return bad;
+  });
+  ok(
+    !outside.length,
+    "at home: big hair and long nails aren't cut off at the edge" + (outside.length ? ": " + outside : ""),
+  );
 
   ok(
     await home.getByRole("heading", { name: "Next: week 1, Legs & hips" }).isVisible() &&
@@ -242,6 +302,12 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     closed && await trans.getByText("Binding:").isVisible() && await saved() === null,
     "at home: the trans and nonbinary section stays closed until tapped, and opening it saves nothing",
+  );
+  ok(
+    await trans.getByRole("link", { name: "UW Medicine, May 2025" }).getAttribute("target") === "_blank" &&
+      await home.locator("#sources").count() === 1 &&
+      await home.locator("#sources a").count() > 30 && !await home.locator("#sources a").first().isVisible(),
+    "at home: advice says where it comes from, with every source in a closed list at the bottom",
   );
   await press("Open session");
   ok(
@@ -599,7 +665,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await tap(gym, "Start class");
   await room.waitFor();
   ok(
-    await room.getByText("Welcome to Bunny Slope. First up, march and reach.").isVisible() &&
+    await room.getByText("First up, march and reach. Welcome to Bunny Slope.").isVisible() &&
       await room.getAttribute("data-beat") === "ready",
     "at home: a class opens on the whole screen and says what's first",
   );
@@ -618,12 +684,40 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     !/^(Go|Next)/.test(await room.getByRole("status").innerText()),
     "at home: the screen says something halfway through",
   );
+  const captions = () => room.locator(".ex-frames").first().innerText();
+  const standard = await captions();
   await tap(room, "Harder");
+  ok(await captions() !== standard, "at home: a harder version has its own drawing in a class");
   ok(
     await room.getByRole("button", { name: "Harder" }).getAttribute("aria-pressed") === "true" &&
       await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).level) === "Harder",
     "at home: you can switch versions in the middle of a class",
   );
+  // The page Safari leaves on an iPhone Duo (webkit.org, "WebKit Features for Safari 27.1"): closed, closed on its side,
+  // open, open on its side, and one of two windows side by side.
+  const size = t.p.viewportSize(), cut = [];
+  for (const [width, height] of [[382, 580], [594, 368], [669, 867], [951, 585], [385, 571]]) {
+    await t.p.setViewportSize({ width, height });
+    cut.push(
+      ...await room.evaluate((el, at) => {
+        const box = (e) => e.getBoundingClientRect(), foot = box(el.querySelector(".home-acts")).top;
+        const clock = el.querySelector(".home-clock"), was = clock.textContent, found = [];
+        // What it says halfway is picked at random, so this uses words as long as the longest.
+        const says = el.querySelector(".home-says"), said = says.textContent;
+        says.textContent = "Keep breathing, keep going, and keep that back flat, captain.";
+        for (const e of [clock, says, ...el.querySelectorAll(".home-side .seg button")]) {
+          if (box(e).bottom > foot + 1) found.push(at + ": " + e.textContent + " is under the buttons");
+        }
+        says.textContent = said;
+        clock.textContent = "2:00";
+        if (clock.scrollWidth > clock.clientWidth) found.push(at + ": 2:00 is wider than its half");
+        clock.textContent = was;
+        return found;
+      }, width + "x" + height),
+    );
+  }
+  await t.p.setViewportSize(size);
+  ok(!cut.length, "at home: a class fits an iPhone Duo, closed, open and on its side " + cut.join("; "));
   await tap(room, "Pause");
   const stopped = await room.getByRole("timer").innerText();
   await t.p.clock.runFor(30_000);
@@ -703,7 +797,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   const first = await room.innerText();
   await t.p.clock.runFor(10_500);
   ok(
-    /Welcome to Pool warm-up\. First up, easy legs\./.test(first) &&
+    /First up, easy legs\.\s+Welcome to Pool warm-up\./.test(first) &&
       /A goal moving\s+Nothing fancy yet\./.test(first) &&
       !await room.getByRole("button", { name: "Harder" }).count() &&
       await room.getByRole("timer").innerText() === "1:00",
@@ -778,6 +872,16 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     await t.p.locator("#at-home details[open] .ex-art").first().isVisible(),
     "at home: every exercise can be looked up",
+  );
+  const looked = t.p.locator("#at-home details[open]").first(), drawings = [];
+  for (const level of ["Easier", "Standard", "Harder"]) {
+    await looked.getByRole("button", { name: level, exact: true }).click();
+    drawings.push(await looked.locator("figcaption").first().innerText());
+  }
+  ok(
+    new Set(drawings).size === 3 &&
+      await looked.getByRole("button", { name: "Harder" }).getAttribute("aria-pressed") === "true",
+    "at home: the three versions of an exercise can be compared",
   );
   await done(t);
 

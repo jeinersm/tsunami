@@ -24,6 +24,8 @@ Training and Tournaments. It follows the Pacific calendar. The header text and b
 - A screen has one main button (`.btn.primary`) at most. Everything else is plain or quiet (`.ghost`).
 - Everything you tap is at least 44 by 44 px, except links inside a sentence. The team picker, where 2 to 4 teams share a
   phone's width, and the caps in the play editor may go down to 24.
+- Short screens count as much as narrow ones. An iPhone Duo leaves Safari 382 by 580 px closed, 594 by 368 closed and on
+  its side, and 385 by 571 for each of two windows. What stays on screen while you scroll takes a third of that at most.
 - Color never carries a meaning alone. On a pool diagram offense is a ringed circle, a player in front of the goal has a
   double ring, defense is a dashed square and the goalie a plain square (`capNode` in `site/pool-svg.js`).
 - Everything works from a keyboard. Buttons that share a word ("Edit") get an `aria-label` that says which one ("Edit
@@ -60,8 +62,12 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 
 - The bar is on every page once someone is signed in: Practices, Training, Tournaments, Team, and Club for staff. It marks
   the section the page is in.
-- Each section's own page starts with its drawing and its name, and has no back link. Practices has a low one
-  (`.low`), so the first practice is near the top.
+- Each section's own page starts with its drawing and its name, and has no back link. Practices and
+  Training have a low one (`.low`), so what people come for is near the top.
+- Training is what to do today and five buttons, and it fits on one phone screen. A new page goes behind a button
+  (`PARTS` in `site/training.js`, or Level up), not on Training itself. Its back link goes to the page that lists it
+  (`LISTED` in `site/guide-parts.js`). Someone new has Learn the game first, and a position someone picked opens its
+  guide from the button.
 - Every other page has one link back, first on the page, to the page above it. That page is in the section the bar marks.
   Its title has no drawing.
 - A page is called the same thing in its title, in the row that opens it and in the menu.
@@ -99,6 +105,13 @@ For everything people read: screens, emails, notifications and database error me
   person from it is "a board member". Tsunami charges cards. The people who help with practices are the Player Development
   Committee: write the full name first on each page or email, then PDC. Whoever runs tonight's practice is "the person
   leading practice". Lines about who can see private details name everyone who can.
+- Say the useful thing and stop. These all read as written by AI, so rewrite them:
+  - A closing line that sounds wise and tells the reader nothing: "Your hips are the shot", "A pass that never arrives can't
+    hurt you".
+  - A contrast for effect: "You don't have to get all the way around. You have to get somewhere better." Say the second half.
+  - Three short parts in a row as a description: "Hold the spot, pick the shot, earn the kickout". Say what the page teaches.
+  - A description that teases: "The part of the job they hate". Say what's in it.
+  - A joke added to the end of an instruction. Keep jokes for the places below, where nobody needs the line to know what to do.
 - Pool talk is how people say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
 - Notifications are "notifications", never "phone alerts" (a tester looked for a place to enter a phone number) or
   "in-app".
@@ -106,3 +119,16 @@ For everything people read: screens, emails, notifications and database error me
   the browser, with nothing to download.
 - US English: color, check and uncheck, expiration, canceled.
 - The jokes in milestones, empty lists and holidays are on purpose. Payments, refunds, safety and alerts get none.
+
+## Sources
+
+James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` is the one way to show it.
+
+- `cite("USA Water Polo, WP 22.9", link)` goes right under a rule, a number or health advice that someone could question.
+- `whereFrom([...sources], note)` goes at the bottom of a page or chapter: a closed fold named "Where this comes from". Books
+  that more than one training page uses are in `guide-sources.js`. Keep other lists beside the page's words.
+- Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
+  backs on this page.
+- When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an
+  opinion needs no source.
+- Prefer a rulebook, a medical body or a study over a blog, and never promise more than the source does.

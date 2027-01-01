@@ -2,7 +2,7 @@
 // Elastic bands and towels for the drawings on Train at home: pulled tight, around the body and never through it, with
 // something at each end, such as a hand, a shoe or a door. exercise-art.js adds them to the picture.
 import { blend, cross, dot, minus, mix, out, plus, size, times, unit } from "./exercise-figure.js?v=__BUILD__";
-import { fist, outside, smooth } from "./exercise-players.js?v=__BUILD__";
+import { fist, outside, PROGRESS, RAINBOW, smooth } from "./exercise-players.js?v=__BUILD__";
 
 /** @typedef {import("./exercise-figure.js").V} V */
 /** @typedef {import("./exercise-figure.js").Bones} Bones */
@@ -13,8 +13,13 @@ import { fist, outside, smooth } from "./exercise-players.js?v=__BUILD__";
 /** @typedef {{ list: Spot[], long: number, free: number, hands: { i: number, core: V, way: V, end: V }[], tails: Spot[][] }} Strip */
 
 const { min, max, abs, sqrt } = Math;
+/** A band's color, and its color when it is stretched. A light one is yellow and a heavy one is purple.
+ * @param {{ pull?: number }} art @returns {[string, string]} */
+const colorsOf = ({ pull = 0 }) => pull < 0 ? ["#f2b01e", "#ffdf80"] : pull ? ["#6b3fb5", "#ab8ee6"] : [BAND, PALE];
 const BAND = "#e0218a", PALE = "#ff86c4";
 export const TOWEL = "#f6c945";
+/** The colors of the Progress Pride flag, for a towel. */
+const FLAG = [...PROGRESS, ...RAINBOW];
 /** How tall a door is next to a player who is 100. */
 const DOOR = 121;
 
@@ -149,10 +154,12 @@ export function bandsOf(art, b, who) {
 export function drawBands(m, art, strips, rest) {
   strips.forEach((strip, k) => {
     const pull = min(1, max(0, strip.free / rest[k] - 1)), towel = !!art.strap;
-    const color = towel ? TOWEL : blend(BAND, PALE, pull * 0.55),
-      wide = towel ? 2.9 : 1.85 - 0.6 * pull,
+    const color = towel ? TOWEL : blend(...colorsOf(art), pull * 0.55),
+      wide = towel ? 2.9 : (1.85 - 0.6 * pull) * (1 + (art.pull || 0) * 0.3),
       flat = towel ? 0.8 : 0.62;
     const last = strip.list.length - 1;
+    // The Progress Pride towel has all eleven colors, from one end to the other.
+    const hue = (/** @type {number} */ i) => art.progress ? FLAG[min(10, Math.floor(i / last * 11))] : color;
     // It is gathered where a hand holds it.
     const held = (/** @type {number} */ i) => {
       const near = min(
@@ -161,11 +168,15 @@ export function drawBands(m, art, strips, rest) {
       );
       return min(1, (towel ? 0.5 : 0.72) + near * 0.1);
     };
+    const near = (/** @type {V} */ p) => {
+      const [one, two] = [0, last].map((i) => size(minus(p, strip.list[i].at)));
+      return hue(one < two ? 0 : last);
+    };
     const round = sqrt(wide * flat) * 1.1;
     m.tube(
       strip.list.map(({ at, n, cord = 0 }, i) => {
         const a = wide * held(i);
-        return { at, n, a: a + (round - a) * cord, b: flat + (round - flat) * cord, color };
+        return { at, n, a: a + (round - a) * cord, b: flat + (round - flat) * cord, color: hue(i) };
       }),
       {
         sides: 12,
@@ -174,7 +185,7 @@ export function drawBands(m, art, strips, rest) {
       },
     );
     for (const tail of strip.tails) {
-      m.tube(tail.map(({ at, n }, i) => ({ at, n, a: wide * (0.7 + i * 0.09), b: flat, color })), {
+      m.tube(tail.map(({ at, n }, i) => ({ at, n, a: wide * (0.7 + i * 0.09), b: flat, color: near(at) })), {
         sides: 10,
         fine: 2,
         round: [0.2, 0.2],
@@ -191,7 +202,7 @@ export function drawBands(m, art, strips, rest) {
             n: way,
             a: wide * 0.72,
             b: 0.55,
-            color,
+            color: near(core),
           };
         }),
         { sides: 10, round: [0, 0] },
@@ -239,7 +250,7 @@ export function handleOf(m, art) {
   });
   m.tube([{ at: at(0, 0, 0), a: 1.1, color: metal }, { at: at(0, 0, 5.4), a: 1.1, color: metal }], { round: [0, 0.6] });
   m.tube([{ at: at(0.6, 0, 5.2), a: 1.3, color: metal }, { at: at(-10, 0, 5.2), a: 1.15, color: metal }]);
-  m.egg(at(0, 0, 5.4), { f: [1, 0, 0], u: [0, 1, 0], r: [0, 0, 1] }, [2.5, 2.7, 2.3], BAND);
+  m.egg(at(0, 0, 5.4), { f: [1, 0, 0], u: [0, 1, 0], r: [0, 0, 1] }, [2.5, 2.7, 2.3], colorsOf(art)[0]);
   for (const q of [-1, 1]) {
     m.tube(
       [[0, 0], [q * 1.6, -3], [q * 2.6, -6.4]].map(([a, y]) => ({
@@ -247,7 +258,7 @@ export function handleOf(m, art) {
         n: [1, 0, 0],
         a: 1.2,
         b: 0.5,
-        color: BAND,
+        color: colorsOf(art)[0],
       })),
       { sides: 8, fine: 2, round: [0.2, 0.2] },
     );

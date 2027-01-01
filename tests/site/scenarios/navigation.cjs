@@ -10,16 +10,36 @@ const PAGES = [
   ["plan/p-now", "Practices", "Practices", "Practice plan"],
   ["hello", "Practices", "Practices", null],
   ["training", "Training", null, "Training The Swell"],
-  ["plays", "Training", "Training", "Plays & quizzes"],
-  ["past-plans", "Training", "Training", "Past practice plans"],
-  ["skills", "Training", "Training", "Skills checklist"],
-  ["sets", "Training", "Training", "Swim sets & drills"],
-  ["at-home", "Training", "Training", "Train at home"],
-  ["goalie", "Training", "Training", "Goalie guide"],
-  ["lessons", "Training", "Training", "Game lessons"],
+  ["training/water", "Training", "Training", "In the water"],
+  ["training/land", "Training", "Training", "On land"],
+  ["training/learn", "Training", "Training", "Learn the game"],
+  ["training/position", "Training", "Training", "Your position"],
+  ["plays", "Training", "Learn the game", "Plays & quizzes"],
+  ["past-plans", "Training", "In the water", "Past practice plans"],
+  ["skills", "Training", "Learn the game", "Skills checklist"],
+  ["sets", "Training", "In the water", "Swim sets & drills"],
+  ["at-home", "Training", "On land", "Train at home"],
+  ["goalie", "Training", "Your position", "Goalie guide"],
+  ["center-forward", "Training", "Your position", "Center forward guide"],
+  ["center-forward/turn", "Training", "Center forward guide", "Turn"],
+  ["center-defender", "Training", "Your position", "Center defender guide"],
+  ["two-seconds", "Training", "Level up", "Two seconds"],
+  ["level-up", "Training", "Training", "Level up"],
+  ["level-up/play-it-live", "Training", "Level up", "Play it live"],
+  ["level-up/beat-the-goalie", "Training", "Level up", "Beat the goalie"],
+  ["level-up/watch", "Training", "Level up", "Watch one thing for me"],
+  ["shooting", "Training", "Your position", "Shooting guide"],
+  ["shooting/lob", "Training", "Shooting guide", "Lob"],
+  ["wing", "Training", "Your position", "Wing guide"],
+  ["flat", "Training", "Your position", "Flat guide"],
+  ["point/back", "Training", "Point guide", "First one back"],
+  ["watch", "Training", "Learn the game", "Watch a game like a player"],
+  ["lessons", "Training", "Learn the game", "Game lessons"],
   ["lessons/score-desk", "Training", "Game lessons", "Keep score at the desk"],
-  ["body-care", "Training", "Training", "Body care"],
-  ["new-player", "Training", "Training", "New player guide"],
+  ["rules", "Training", "Learn the game", "Rules guide"],
+  ["rules/scrimmage", "Training", "Rules guide", "Before you referee a scrimmage"],
+  ["body-care", "Training", "On land", "Body care"],
+  ["new-player", "Training", "Learn the game", "New player guide"],
   ["new-player/whistles", "Training", "New player guide", "Whistles"],
   ["tournaments", "Tournaments", null, "Tournaments High Tide"],
   ["team", "Team", null, "Team The Current"],
@@ -100,6 +120,14 @@ async function testNavigation({ browser, base }) {
   slow.holdRpc = "team_news_feed";
   const w = await page(browser, base, slow, "#training");
   await w.p.locator("#training-hub").waitFor();
+  await w.p.setViewportSize({ width: 390, height: 844 });
+  ok(
+    await w.p.evaluate(() =>
+      document.querySelector("#training-hub a:last-child").getBoundingClientRect().bottom <=
+        document.querySelector("#app .primary-nav").getBoundingClientRect().top
+    ),
+    "navigation: Training's five buttons fit on a phone screen, above the bar",
+  );
   await w.p.locator("#app .primary-nav").getByRole("link", { name: "Team" }).click();
   await w.p.getByText("Loading the team page…").waitFor();
   ok(

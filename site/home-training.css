@@ -10,6 +10,8 @@
 /* the drawings: like the plays, their water is light in dark mode too, so the player keeps the same colors */
 .ex-art,.home-lane{--wave:#436e5b;--buoy:#6aaa92;--text:#111111;--card:#ffffff;--bad:#a3123f}
 .ex{display:grid;gap:var(--sp-3);justify-items:start}
+.home-versions,.home-versions>div:last-child{display:grid;gap:var(--sp-4)}
+.home-versions p{margin:0}
 .ex-frames{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-4);width:100%}
 .ex-frames.one{justify-items:center}
 .ex-frames figure{margin:0;display:grid;gap:var(--sp-2);align-content:start}
@@ -19,6 +21,11 @@
 .ex-says li{counter-increment:says;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-pill)}
 .ex-says li:not(:only-child)::before{content:counter(says) ". "}
 .ex-says .on{background:var(--text);color:var(--card)}
+/* Where a piece of advice comes from, on its own line under it */
+.home-from{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--sp-4);margin-block:calc(-1*var(--sp-4))}
+.home-from small{display:inline-flex;align-items:center;min-height:44px}
+.home-from .link:hover{background:none;text-decoration-thickness:2px}
+.home-from .link{padding:0;font-weight:400;color:inherit}
 .home-how{display:grid;gap:var(--sp-4);margin-bottom:var(--sp-4)}
 .ex-art{position:relative;width:100%;aspect-ratio:5/4;overflow:hidden;background:var(--water);border-radius:var(--r-1)}
 .ex-art>*{position:absolute;inset:0;width:100%;height:100%}
@@ -106,31 +113,61 @@
 .home-workout .home-stage>:is(details,label){width:100%;text-align:left}
 .home-workout .home-acts{z-index:2}
 .home-up{display:grid;gap:var(--sp-4)}
-.home-says{text-align:center;font-weight:600;font-size:var(--fs-4);line-height:1.3;min-height:2.6em}
+.home-says,.home-words i{text-align:center;font-weight:600;font-size:var(--fs-4);line-height:1.3}
+/* room for a class's longest line, so the picture under the words never moves */
+.home-words{display:grid}
+.home-words>*{grid-area:1/1}
+.home-words i{visibility:hidden;font-style:normal}
+.home-words i::before{content:attr(data-words)}
 .home-stations{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-5);width:100%;margin:0;padding:0;list-style:none}
 .home-stations li{display:grid;gap:var(--sp-3);align-content:start}
 @media (min-width:900px),(orientation:landscape) and (max-height:600px){
 .home-class[open]:not(:has(.home-stations)){grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr auto}
 .home-class:not(:has(.home-stations)) .home-clock{font:800 min(22vw,38vh)/1 var(--body)}
 .home-class .home-stage>.ex .ex-art{max-width:min(100%,68vh)}
-.home-says{font-size:var(--fs-4)}
+.home-words i{display:none}
 }
 @media (orientation:portrait) and (max-height:760px){
-.home-class .home-clock{font:800 min(20vw,9.5vh)/1 var(--body)}
+.home-class .home-clock{font:800 min(20vw,8vh)/1 var(--body)}
 .home-beat{font-size:var(--fs-5)}
-.home-class .home-stage>.ex .ex-art{max-width:min(100%,29vh)}
-.home-says{font-size:var(--fs-3);min-height:1.3em}
+.home-class .home-stage>.ex .ex-art{max-width:min(100%,29vh - 30px)}
+.home-says,.home-words i{font-size:var(--fs-3)}
 }
 @media (orientation:landscape) and (max-height:600px){
 .home-class .home-stage>.ex .ex-art{max-width:min(100%,52vh)}
 .home-says{font-size:var(--fs-3)}
 .home-class[open]:has(.home-stations){grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:1fr auto}
 }
+/* Clocks such as 2:00 stay on one line, in half of a wide screen too. */
+.home-class .home-clock{white-space:nowrap}
+@media (min-width:900px),(orientation:landscape) and (max-height:600px){
+.home-class:not(:has(.home-stations)) .home-clock{font-size:min(19vw,38vh)}
+}
+/* Short screens, such as an iPhone Duo closed: it all fits above the buttons. svh is what Safari's own bars leave. */
+@media (orientation:portrait) and (max-height:620px),(orientation:landscape) and (max-height:460px){
+.home-class .home-acts{padding-block:var(--sp-3) max(var(--sp-3),env(safe-area-inset-bottom))}
+.home-class .home-says,.home-class .ex-says{min-height:0}
+.home-class :is(.home-board,.home-stage){gap:var(--sp-3)}
+.home-class .home-stage h3{font-size:var(--fs-4)}
+}
+@media (orientation:portrait) and (max-height:620px){
+.home-class .home-stage>.ex .ex-art{max-width:min(100%,21svh)}
+.home-class .home-go{min-height:48px}
+/* what to do right now sits beside the clock */
+.home-class .home-board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+.home-class .home-board>:not(.home-beat,.home-clock:not(.words)){grid-column:1/-1}
+}
+@media (orientation:landscape) and (max-height:460px){
+.home-class .home-clock.home-clock{font-size:min(18vw,20svh)}
+.home-class .home-stage>.ex .ex-art{max-width:min(100%,29svh)}
+.home-class .home-go{min-height:44px}
+}
 .home-pic{display:block;width:100%;height:auto}
 .home-poster{background:var(--room);color:var(--white);border-radius:var(--r-2);padding:0 0 var(--sp-6);overflow:hidden;overflow-wrap:anywhere;display:grid;gap:var(--sp-3)}
 .home-poster>:not(svg){margin-inline:var(--sp-6)}
 .home-poster .btn{justify-self:start}
 .home-poster h3{font:400 var(--fs-6)/1.05 var(--display)}
+#training-today .home-pic{height:104px}
 @media (min-width:700px){
 #training-today .home-poster{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr repeat(4,auto) 1fr;padding:0}
 #training-today svg{grid-row:1/-1;height:100%;min-height:230px}
@@ -185,3 +222,20 @@
 .home-drops i:nth-child(6n){background:#8d61bd}
 @keyframes drop{to{transform:translateY(420px) rotate(400deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.home-drops{display:none}}
+.doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.door{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;column-gap:var(--sp-3);min-height:76px;padding:var(--sp-4);background:var(--foam);border:1px solid var(--line);border-radius:var(--r-2);color:var(--text);text-decoration:none;overflow-wrap:anywhere}
+.door:last-child{grid-column:1/-1}
+.door:hover{border-color:var(--wave)}
+.door small{grid-column:1/-1;color:var(--muted)}
+@media (max-height:720px) and (max-width:699px){
+.page-title.training.low::after{display:none}
+.page-title.section-top.training.low{padding-bottom:var(--sp-5)}
+#training-today .home-pic{height:56px}
+.door{min-height:64px;padding-block:var(--sp-3)}
+}
+.door-icon{width:22px;height:22px;fill:none;stroke:var(--wave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:700px){
+.doors{grid-template-columns:repeat(5,minmax(0,1fr))}
+.door{align-content:start;padding:var(--sp-5)}
+.door:last-child{grid-column:auto}
+}

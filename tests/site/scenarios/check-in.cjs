@@ -53,6 +53,17 @@ async function testCheckIn({ browser, base }) {
     }),
     "check-in: Add walk-in stays above the section bar on a phone",
   );
+  // An iPhone Duo, closed and on its side. The header and the buttons together used to cover half of it.
+  await t.p.setViewportSize({ width: 594, height: 368 });
+  ok(
+    await t.p.evaluate(() => {
+      scrollTo({ top: 150, behavior: "instant" });
+      const header = document.querySelector("header.top").getBoundingClientRect();
+      const foot = document.querySelector(".ci-foot").getBoundingClientRect();
+      return header.bottom <= 0 && foot.bottom <= innerHeight + 1 && foot.height < innerHeight / 3;
+    }),
+    "check-in: on a phone held sideways, the header scrolls away and leaves room for the list",
+  );
   await t.p.setViewportSize(size);
   ok(
     norm(await t.p.locator(".ci-count").innerText()) === "0 of 2 here" &&
@@ -123,12 +134,17 @@ async function testCheckIn({ browser, base }) {
   // First-timers are marked at check-in, and the mark still shows from the saved offline copy.
   const firstFx = checkinFx(20);
   firstFx.firstPracticePlayers = { "p-now": [firstFx.staffRoster.find((r) => r.signup_id === "r-now").user_id] };
+  firstFx.easy = [{ signup_id: "r-now", how: "no_contact" }];
   t = await page(browser, base, firstFx, "#checkin/p-now");
   await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
   ok(
     await t.p.locator('[data-k="ci:r-now"]').getByText("First practice", { exact: true }).isVisible() &&
       await t.p.locator('[data-k="ci:r-goalie"]').getByText("First practice", { exact: true }).count() === 0,
     "check-in: marks a first-timer with First practice and leaves returning players unmarked",
+  );
+  ok(
+    await t.p.locator('[data-k="ci:r-now"]').getByText("No contact", { exact: true }).isVisible(),
+    "check-in: shows who's going easy, and how",
   );
   const savedCopy = await t.p.evaluate(() => localStorage.getItem("tsunami_checkin_list_p-now"));
   const savedParsed = JSON.parse(savedCopy || "null");
@@ -315,7 +331,7 @@ async function testCheckIn({ browser, base }) {
   );
   await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
   ok(
-    (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue") &&
+    (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && /^(The|For) /.test(a.p_names?.blue)) &&
       await t.p.evaluate(() =>
         document.activeElement === window.__teamNodes.button &&
         window.__teamNodes.board === document.querySelector(".team-board")
@@ -609,6 +625,13 @@ async function testCheckIn({ browser, base }) {
   t = await page(browser, base, selfFx(), "#practices");
   const nowCard = t.p.locator("#p-p-now");
   await nowCard.getByText("Your team · Orange").waitFor();
+  const camp = nowCard.locator(".team-camp");
+  await camp.waitFor();
+  ok((await camp.boundingBox()).height >= 44, "teams: the team's name on a player's card is big enough to tap");
+  const campWords = await camp.innerText();
+  await camp.click();
+  await t.p.getByRole("dialog").getByRole("heading", { name: campWords }).waitFor();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await nowCard.getByText(/^The [A-Z]/).waitFor();
   ok(true, "player: their card shows their team colour");
   await nowCard.getByRole("button", { name: "I'm here" }).click();

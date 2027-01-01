@@ -4,7 +4,17 @@
 \i supabase/migrations/20270107100000_blessings_and_birthday_hats.sql
 \i supabase/migrations/20270107110000_team_builder.sql
 \i supabase/migrations/20270107120000_confirm_attendance.sql
-\i supabase/migrations/20270107130000_teamup_signups.sql
+\i supabase/migrations/20270107130000_looking_after_each_other.sql
+\i supabase/migrations/20270107150000_player_problems.sql
+\i supabase/migrations/20270107160000_suggest_a_play_and_teach_a_skill.sql
+\i supabase/migrations/20270107170000_cases_for_claude.sql
+\i supabase/migrations/20270107180000_teamup_booking_names.sql
+\i supabase/migrations/20270107190000_waiver.sql
+\i supabase/migrations/20270107200000_why_each_play_works.sql
+\i supabase/migrations/20270107210000_watch_me_and_weekly_challenge.sql
+\i supabase/migrations/20270107220000_close_while_booking.sql
+\i supabase/migrations/20270107230000_past_teams.sql
+\i supabase/migrations/20270107260000_teamup_signups.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,

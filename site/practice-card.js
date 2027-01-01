@@ -60,6 +60,7 @@ import {
   dateBox,
   dt,
   F,
+  fill,
   getAppCtx,
   h,
   loading,
@@ -298,6 +299,13 @@ function deckNote(p) {
     focus ? [h("b", { text: F(p.start, { month: "long" }) + " focus" }), focus] : null,
   );
 }
+// Says they're skipping something at this practice. Once they have, the card says what (going-easy.js, by S.hellos).
+const easyButton = (p, s) =>
+  isEvent(p) || p.cancelled || S.counts[p.id]?.hello?.easy ? null : h("button", {
+    class: "btn sm",
+    text: "Going easy?",
+    onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
+  });
 function spotPanel(p, b) {
   const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [
@@ -354,6 +362,7 @@ function spotPanel(p, b) {
           })
           : null,
         // The database won't cancel a spot they still owe for.
+        easyButton(p, s),
         owesFor(s) ? null : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
       ),
     );
@@ -518,7 +527,7 @@ function spotPanel(p, b) {
     else if (p.start <= S.now) {
       once(
         "It has started. " + which + " to book it" + how +
-          (full(b, "field") || full(b, "goalie") ? "; a full list takes no waitlist now." : "."),
+          (full(b, "field") || full(b, "goalie") ? ". If a spot list is full, you can't join a waitlist now." : "."),
       );
     } else {once(
         which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") +
@@ -552,7 +561,7 @@ function waitlistRules(p) {
   const auto = autoH
     ? "If a spot opens more than " + plural(autoH, "hour") +
       " before the start and your membership, Complimentary or a credit covers it, you are signed up automatically. Otherwise you get "
-    : "If a spot opens, members are signed up automatically; everyone else gets ";
+    : "If a spot opens, members are signed up automatically. Everyone else gets ";
   const late = lateH ? " In the last " + plural(lateH, "hour") + ", you get " + lateMins + "." : "";
   return auto + (st.promo_hold_minutes || 30) + " minutes to claim it (and pay, if it is not covered)." + quiet + late +
     last + " Check back here.";
@@ -967,7 +976,9 @@ export function nextCard(p) {
         text: "See everything",
         onclick: () => openCard(p, true),
       }),
+      easyButton(p, s),
     ),
+    S.hellos?.(p) || null,
     S.afterPractice?.(p) || null,
     S.bookingErrors?.counts ? null : h(
       "div",
@@ -1057,12 +1068,12 @@ function canceledLines(p) {
 export const shownHints = new Set();
 
 // The playful name beside the cap color, once its file is here.
-let campName = null;
+let campButton = null;
 function campLine(p, team) {
-  const line = h("span", {}), write = () => line.textContent = campName(p, team) && "The " + campName(p, team);
-  if (campName) write();
+  const line = h("span", { class: "row" }), write = () => fill(line, campButton(p, team));
+  if (campButton) write();
   else {import("./team-names.js?v=__BUILD__").then((m) => {
-      campName = m.campName;
+      campButton = m.campButton;
       write();
     }).catch(() => {});}
   return line;

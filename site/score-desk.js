@@ -69,7 +69,7 @@ const QUESTIONS = [
     q: "Three things happen at once and you've fallen behind. What do you keep up?",
     answers: ["The list of what happened, in order", "Each player's fouls", "Your composure"],
     right: 0,
-    why: "Everything else can be filled in from that list later. Composure is a bonus.",
+    why: "Everything else can be filled in from that list later.",
   },
   {
     q: "The goalie makes a spectacular save. What do you write?",
@@ -157,7 +157,7 @@ export const deskLesson = (done) =>
       list([
         "There are four quarters, and the clock counts down. Each one starts with a sprint for the ball.",
         "One team wears white caps, and the other wears dark. On the sheet they're W and B.",
-        "Goalies wear red caps, number 1, and 13 for the backup. Some sets say 1A.",
+        "Goalies wear red caps, number 1, and 13 for the backup. On college sheets the backup is 1A.",
         "A player with three personal fouls is out for the game. Exclusions and penalty fouls both count.",
       ]),
     ),

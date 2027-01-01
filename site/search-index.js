@@ -17,6 +17,7 @@ import { CLASSES, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { DESK, LESSONS } from "./lessons.js?v=__BUILD__";
 import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
+import { ASKED, CHANGES, LEVELS, SIGNAL_PARTS } from "./rules-words.js?v=__BUILD__";
 import { searchWords } from "./search-words.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { GROUPS } from "./swim-sets.js?v=__BUILD__";
@@ -61,6 +62,10 @@ export function pages() {
       "refund money back can't come cannot make it",
     ),
     page("Training", "Plays, drills, swim sets and home workouts", "#training", "learn practice"),
+    page("In the water", "Training", "#training/water", "pool swim drills practice plans"),
+    page("On land", "Training", "#training/land", "gym strength stretching workouts injuries"),
+    page("Learn the game", "Training", "#training/learn", "beginner rules skills plays lessons"),
+    page("Your position", "Training", "#training/position", "what do i play center wing flat point goalie guides"),
     page("Tournaments", "See what's coming up and say you want to go", "#tournaments", "travel compete roster"),
     page("Team", "Events, news, awards and the board", "#team", "the current club community social"),
     page("Team news", "Announcements, our website and Instagram", "#news", "social media socials announcement"),
@@ -70,6 +75,20 @@ export function pages() {
     page("Past practice plans", "Search what we worked on at earlier practices", "#past-plans", "archive"),
     page("Skills checklist", "How to do each skill, and how it's going", "#skills", "progress levels goalie learn"),
     page("Game lessons", "Watch a play move, then make the call", "#lessons", "tactics strategy fundamentals quiz"),
+    page(
+      "Rules guide",
+      "Watch a play and make the call",
+      "#rules",
+      "referee ref foul exclusion penalty whistle official",
+    ),
+    page("New for 2027", "Rules guide", "#rules/2027", "rule changes new rules"),
+    page(
+      "When we play abroad",
+      "Rules guide",
+      "#rules/abroad",
+      "world aquatics fina international igla masters travel",
+    ),
+    page("Before you referee a scrimmage", "Rules guide", "#rules/scrimmage", "ref whistle how to referee"),
     page("Train at home", "Home workouts and a 12-week program", "#at-home", "gym strength fitness exercise ski"),
     page("Swim sets & drills", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
     page(
@@ -79,12 +98,89 @@ export function pages() {
       "binding binder tucking hormones testosterone estrogen surgery top surgery transgender enby nb queer lgbtq",
       "For trans and nonbinary players",
     ),
-    page("Goalie guide", "Where to stand, what to shout, and a game", "#goalie", "goalkeeper keeper saves lob penalty"),
+    page(
+      "Goalie guide",
+      "Where to stand, what to shout, and a game",
+      "#goalie",
+      "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack",
+    ),
+    page("Wing guide", "How to get rebounds, pass in and shoot", "#wing", "1 5 position outside perimeter advanced"),
+    page("Flat guide", "How to shoot, drive and set a pick", "#flat", "2 4 driver position outside perimeter advanced"),
+    page("Point guide", "How to run the offense and get back first", "#point", "3 position outside perimeter advanced"),
+    ...[
+      ["drive", "Drive", "driving get free inside water ball side"],
+      ["press", "Press", "pressing defense passing lane"],
+      ["stop", "Stop a driver", "defend drive defense"],
+      ["counter", "Counterattack", "fast break transition"],
+    ].map(([id, title, more]) => page(title, "Flat guide", "#flat/" + id, more)),
+    page("Set a pick", "Flat guide", "#flat/pick", "screen switch"),
+    page("Shooting guide", "What's open from where you are", "#shooting", "shot shoot score goal corner advanced"),
+    ...[
+      ["goalie", "Read the goalie's hands", "where to shoot"],
+      ["where", "From where you are", "far corner near corner angle"],
+      ["fakes", "Fakes", "pump fake hesitation"],
+      ["block", "Around the block", "blocker shot block hand"],
+      ["skip", "Skip shot", "bounce"],
+      ["lob", "Lob", "lobbing"],
+      ["extra", "With an extra player", "6 on 5 power play man up kickout"],
+      ["fouled", "Right after a foul", "direct shot free throw 6 meters"],
+    ].map(([id, title, more]) => page(title, "Shooting guide", "#shooting/" + id, more)),
+    page("Watch a game like a player", "One thing to look for in each quarter", "#watch", "video full game youtube"),
+    page("Level up", "Games, a plan and teammates to get better with", "#level-up", "advanced experienced improve"),
+    ...[
+      [
+        "play-it-live",
+        "Play it live",
+        "game simulator get open drive kickout lob press drop six on five defense foul challenges",
+      ],
+      ["beat-the-goalie", "Beat the goalie", "shooting game where to shoot read hands fake corner advanced"],
+      ["weekly", "Weekly challenge", "leaderboard scores ten plays this week"],
+      ["test", "Test yourself", "pool tests fitness sprint jump throwing speed radar timer results progress"],
+      ["numbers", "What the numbers say", "statistics stats studies percent goals shots kickouts counterattack"],
+      [
+        "six-weeks",
+        "Six weeks to one goal",
+        "training plan program beat a press center forward shooting defense counterattack",
+      ],
+      ["watch", "Watch one thing for me", "feedback advice ask a teammate coach me"],
+    ].map(([id, title, more]) => page(title, "Level up", "#level-up/" + id, more)),
+    page(
+      "Two seconds",
+      "A play stops, and you decide before time's up",
+      "#two-seconds",
+      "game decision quiz advanced experienced reading the defense drop press m zone counterattack",
+    ),
+    page(
+      "Center forward guide",
+      "How to hold your position, pick a shot and earn a kickout",
+      "#center-forward",
+      "hole set two meter 2 meter offense advanced experienced position",
+    ),
+    ...[
+      ["spot", "Win the spot", "hold position seal legs eggbeater 2 meter line"],
+      ["shots", "Three shots", "sweep backhand layout shooting shoulder lefty left-handed"],
+      ["turn", "Turn", "quarter turn spin penalty"],
+      ["kickouts", "Earn the kickout", "exclusion ejection draw foul simulation faking"],
+      ["fronted", "When they're in front of you", "fronting counter rotation drop double team"],
+      ["driver", "If you usually drive", "post up posting up learning set fast speed sprinter second center new to"],
+    ].map(([id, title, more]) => page(title, "Center forward guide", "#center-forward/" + id, more)),
+    page(
+      "Center defender guide",
+      "How to guard center forward without getting kicked out",
+      "#center-defender",
+      "hole d two meter 2 meter defense guard advanced experienced position",
+    ),
+    ...[
+      ["front", "Get in front", "fronting press ball side"],
+      ["behind", "Play behind", "zone drop"],
+      ["which-side", "Which side to give away", "shoulder backhand sweep post"],
+      ["kickouts", "Spend your kickouts well", "exclusion ejection fouls penalty"],
+    ].map(([id, title, more]) => page(title, "Center defender guide", "#center-defender/" + id, more)),
     page(
       "Body care",
       "What to do for each part, and when to see a doctor",
       "#body-care",
-      "injury sore pain hurt shoulder knee back neck ears swimmer's ear concussion head fingers hips cramps eat drink",
+      "injury sore pain hurt shoulder knee back neck ears swimmer's ear concussion head elbow fingers hips throwing shots physical therapist cramps eat drink",
     ),
     page(
       "New player guide",
@@ -119,6 +215,13 @@ export function pages() {
     ),
     page("What you can do here", "A short tour of the app", "#intro", "help about tour"),
 
+    page(
+      "Get help",
+      "Stuck joining, booking or paying",
+      "#account",
+      "contact support problem bug stuck error",
+      "Your data",
+    ),
     page("Account", "Your details, membership and receipts", "#account", "profile settings payments"),
     account("Your details", "name phone address birthday emergency contact medical allergies usa water polo number"),
     account("Your picture", "photo avatar face"),
@@ -164,6 +267,8 @@ function adminPages() {
 
     report("Problems", "Problems", "errors review failed"),
     report("Problems", "Money check", "compare stripe reconcile"),
+    report("Player problems", "Player problems", "help stuck declined case bug report"),
+    report("Player problems", "Why people were stopped", "refused turned away errors count"),
     report("Money", "Money", "revenue income refunds month"),
     report("Treasurer (501c3)", "Treasurer (501c3)", "financial aid scholarship deferred revenue taxes"),
     report("Treasurer (501c3)", "What practices cost", "pool rental lifeguard budget"),
@@ -227,6 +332,21 @@ function training() {
         item("Training", term, "New player guide: " + meaning, "#new-player/" + chapter, { at: term })
       )
     ),
+    // After the word cards, so a search for a word finds what it means first.
+    ...LEVELS.flatMap((l) =>
+      l.plays.map((x) =>
+        item("Training", x.title, "Rules guide: " + x.what, `#rules/${l.id}/${x.id}`, { more: x.why + " " + x.rule })
+      )
+    ),
+    ...SIGNAL_PARTS.flatMap((x) => x.signals).map((x) =>
+      item("Training", x.name, "Referee signal: " + x.see, "#rules/signals", {
+        press: [x.name],
+        at: x.name,
+        more: "whistle referee " + x.means,
+      })
+    ),
+    ...ASKED.map((x) => item("Training", x.q, "Ask the referee: " + x.a, "#rules/ask", { at: x.q })),
+    ...CHANGES.map((x) => item("Training", x.title, "New for 2027: " + x.text, "#rules/2027", { at: x.title })),
   ];
 }
 

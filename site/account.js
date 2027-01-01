@@ -2,7 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
-import { APP_NAME, ask, notificationHelpButton } from "./app-state.js?v=__BUILD__";
+import { APP_NAME, ask, getHelpButton, notificationHelpButton, teamOf } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { newsPanel } from "./club-news.js?v=__BUILD__";
@@ -28,6 +28,7 @@ export async function readAccount(uid, current, {
     terms,
     myCode,
     hist,
+    pastTeams,
     credit,
     pack,
     teamupLinked,
@@ -47,6 +48,7 @@ export async function readAccount(uid, current, {
       rpc("my_membership_terms").catch(() => ({})),
       rpc("my_discount_code").catch(() => null),
       rpc("my_history").catch(() => null),
+      rpc("my_past_teams").catch(() => []),
       rpc("my_account_credit").catch(() => null),
       rpc("my_pack").catch(() => null),
       readTeamupLink(),
@@ -79,6 +81,7 @@ export async function readAccount(uid, current, {
       plans: plans.filter((p) => p.active),
       terms: terms || {},
       hist,
+      pastTeams,
       credit,
       pack,
       payments,
@@ -151,6 +154,7 @@ export function createAccount({
     detailsStep: 0,
     ticks: {},
     trialChoice: {},
+    waiver: { name: "", ticks: new Set() },
     codeOpen: false,
     histView: { filter: "all", shown: 25 },
     payFilter: "all",
@@ -492,7 +496,22 @@ export function createAccount({
         ),
       )
       : null;
-  function practiceHistoryPanel(hist) {
+  // Under a practice: the player's team that day, which opens to who else was on it.
+  function pastTeam(x, pastTeams) {
+    const t = x.source === "app" && x.status === "came" &&
+      pastTeams.find((t) => ms(t.starts_at) === ms(x.starts_at) && t.venue === x.venue);
+    if (!t) return null;
+    const team = [(teamOf(t.team)?.[1] || t.team) + " caps", t.name].filter(Boolean).join(" · ");
+    return t.with?.length
+      ? h(
+        "details",
+        { class: "more-info" },
+        h("summary", { text: team }),
+        h("small", { text: "With " + new Intl.ListFormat("en-US").format(t.with) }),
+      )
+      : h("small", { text: team });
+  }
+  function practiceHistoryPanel(hist, pastTeams) {
     if (!hist) return null;
     return h(
       "section",
@@ -504,7 +523,7 @@ export function createAccount({
           ? "Every session you booked, here and in TeamUp."
           : "Every session you booked.",
       }),
-      ...sessionsBlock(hist, ui.histView, render),
+      ...sessionsBlock(hist, ui.histView, render, (x) => pastTeam(x, pastTeams || [])),
       teamupMemberships(hist),
     );
   }
@@ -655,7 +674,7 @@ export function createAccount({
   const shortDay = (at) => F(ms(at), { month: "short", day: "numeric" });
   function accountView(context, data) {
     const { me, now, teamupLinked, agreements, accepted, admin, mustAgree } = context;
-    const { hist, payments, credit, pack } = data;
+    const { hist, pastTeams, payments, credit, pack } = data;
     const confirmed = me?.profile_confirmed_at;
     const toAgree = agreements.filter((a) => mustAgree(a) && !accepted[a.id]).length;
     const plan = context.membership?.active ? context.membership.tier || "Active" : null;
@@ -712,7 +731,7 @@ export function createAccount({
       ]),
       ...group("Practices", [
         row("history", "Practice history", [
-          practiceHistoryPanel(hist),
+          practiceHistoryPanel(hist, pastTeams),
           seasonPanel(context.season),
         ], {
           status: came ? plural(came, "practice") : null,
@@ -764,6 +783,7 @@ export function createAccount({
       h(
         "div",
         { class: "row" },
+        getHelpButton(),
         reportProblemButton(),
         safety ? h("a", { class: "btn ghost", href: "#safety", text: "Safety and conduct" }) : null,
       ),

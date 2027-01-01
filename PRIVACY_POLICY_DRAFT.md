@@ -70,6 +70,8 @@ advertising.
 
 - **Supabase** stores the app's data and handles sign-in.
 - **Stripe** handles payments.
+- **Anthropic**, which makes the AI service Claude, helps find the cause when something goes wrong. It gets the error, what
+  you wrote, and what your phone showed, without your name, email or phone number.
 - **Google** sends the app's emails through the club's Gmail account, and provides the app's fonts.
 - **Cloudflare** hosts the website.
 - **GitHub** stores encrypted backups that can't be opened without the club's passphrase.
@@ -88,6 +90,8 @@ These are deleted automatically:
 
 - The app's copies of the emails and phone alerts it sent you: after 90 days.
 - Reports of errors in the app, and "Report a problem" notes: 90 days after each was last seen.
+- Requests for help, and the board's notes on problems with your payments: 90 days after they're dealt with, or a year
+  at most.
 - Records of tries at entering a discount code: after 30 days.
 - The log of changes coaches make: after 2 years.
 - Questions, comments and concerns you send the board: 2 years after the board marks them done. If you don't include
@@ -115,6 +119,9 @@ ends your membership, and unused credits are lost.
 
 The app records the error, the screen, the app version and the kind of phone and browser, without your name or account.
 "Report a problem" sends what you type with the same details and the screens and buttons that led up to it.
+"Get help" sends the same things, and the error you saw, with your name so the board can answer you. If you aren't signed
+in, it sends the email or phone number you give. The app also counts how often each error stops someone from joining,
+booking or paying, without saying who.
 
 ## Your choices
 

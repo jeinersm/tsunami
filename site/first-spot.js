@@ -52,7 +52,8 @@ export function firstSpotForm(p) {
     p.goalieCap > 0 ? h("label", { class: "f" }, "Where you'd like to play", role) : null,
     h("p", {
       text: "Before you get in the water, you'll finish your account and add a USA Water Polo membership or its free " +
-        "14-day trial. You can do that after this. You need to be 18 or older to play.",
+        "14-day trial. Sign up for the trial at least two days before practice. You can do all of this after you hold " +
+        "your spot. You need to be 18 or older to play.",
     }),
     h(
       "div",

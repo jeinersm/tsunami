@@ -2,7 +2,7 @@
 // Runs a timed class on Train at home. It never waits for a tap: the clock moves everyone from station to station, the
 // room changes color, and the screen says what's next. It covers the whole screen. With friends, one screen shows all the
 // stations at once. Its only sound is beeps, which play over someone's own music (home-music.js).
-import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { timeline } from "./home-classes.js?v=__BUILD__";
 import { inClass } from "./home-gear.js?v=__BUILD__";
 import { clock, COUNT, HALF, signals, START, STOP } from "./home-workout.js?v=__BUILD__";
@@ -50,7 +50,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     return {
       name: x.name,
       words: x.levels[level || "Standard"],
-      picture: (moving) => exerciseArt(x.art, x.name, { moving }),
+      picture: (moving) => pictureOf(x, level, { moving }),
     };
   }
   let at = 0, left = beats[0].seconds * 1000, endsAt = Date.now() + left, beeped = 0, halved = false;
@@ -125,7 +125,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
       h("div", { class: "row between" }, where, toGo),
       phase,
       face,
-      says,
+      h("div", { class: "home-words" }, says, longest()),
     ),
     h("div", { class: "home-side" }, stage, level ? versions : null),
     h(
@@ -137,7 +137,8 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     ),
   ));
 
-  const say = (text) => says.textContent = text;
+  /** @param {string} text @param {string} [name] the next exercise, for screen readers: on screen it's already above its picture */
+  const say = (text, name = "") => fill(says, name && h("span", { class: "sr", text: name + " " }), text);
   const past = () =>
     beats.slice(0, at).reduce((sum, b) => sum + b.seconds, 0) + beats[at].seconds - Math.max(0, left) / 1000;
   function stop() {
@@ -270,7 +271,19 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     const shown = spread ? "block " + beat.block : beat.id + beat.block;
     if (stage.dataset.shown !== shown || !ticking) picture();
     stage.dataset.shown = shown;
-    say(beat.kind === "work" ? goLine(beat, spread) : nextLine(beat, block, spread));
+    say(...words(at));
+  }
+  /** What the screen says during a beat, and the next exercise if only screen readers need to hear it. @param {number} i
+   * @returns {[string, string?]} */
+  function words(i) {
+    const beat = beats[i], block = cls.blocks[beat.block], spread = group && !block.together;
+    return beat.kind === "work" ? [goLine(beat, spread)] : nextLine(i, block, spread);
+  }
+  /** The three longest lines of this class, unseen. They keep room for the words, so the picture under them never moves. */
+  function longest() {
+    return [...new Set([...beats.map((_, i) => words(i)[0]), ...COACH, ...CALM])].sort((a, b) => b.length - a.length)
+      .slice(0, 3)
+      .map((text) => h("i", { "data-words": text, "aria-hidden": "true" }));
   }
   /** @param {import("./home-classes.js").Beat} beat @param {boolean} spread */
   function goLine(beat, spread) {
@@ -279,19 +292,25 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     return (beat.half ? "First side, then switch. " : "") +
       (beat.count ? "Go, and count your reps." : "Go for " + beat.seconds + " seconds.");
   }
-  /** @param {import("./home-classes.js").Beat} beat @param {import("./home-classes.js").Block} block @param {boolean} spread */
-  function nextLine(beat, block, spread) {
+  /** @param {number} i @param {import("./home-classes.js").Block} block @param {boolean} spread
+   * @returns {[string, string?]} */
+  function nextLine(i, block, spread) {
+    const beat = beats[i], next = beats[i + 1];
     const name = exercise(beat.id, beat.block).name, opens = !beat.station && beat.round === 1;
-    const next = beats[at + 1];
-    return [
-      beat.kind === "ready" ? "Welcome to " + cls.name + "." : beat.kind === "water" ? "Get some water." : "",
-      spread
-        ? opens ? "Pick a station each." : "Everyone move one station on."
-        : (beat.kind === "ready" ? "First up, " : "Next, ") +
-          (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name) + ".",
+    const hello = beat.kind === "ready"
+      ? "Welcome to " + cls.name + "."
+      : beat.kind === "water"
+      ? "Get some water."
+      : "";
+    const more = [
       opens ? block.say : block.rounds > 1 && beat.round === block.rounds && !beat.station ? "Last round." : "",
       next.count && !spread ? "Count your reps on this one." : "",
-    ].filter(Boolean).join(" ");
+    ];
+    const line = (...words) => words.filter(Boolean).join(" ");
+    if (spread) return [line(hello, opens ? "Pick a station each." : "Everyone move one station on.", ...more)];
+    const up = (beat.kind === "ready" ? "First up, " : "Next, ") +
+      (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name) + ".";
+    return line(hello, ...more) ? [line(hello, ...more), up] : [up];
   }
   cue.open();
   cue.beep(COUNT, 0.15); // so people know from the start that they'll hear it

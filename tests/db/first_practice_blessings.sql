@@ -34,7 +34,8 @@ select pg_temp.chk('blessing: only a newcomer can tell people it is their first'
 
 select pg_temp.as_user(:'FW_NEW');
 select pg_temp.chk('blessing: a newcomer with a spot is asked',
-  pg_temp.hello() = jsonb_build_object('signup', :'fw_spot', 'told', false, 'blessings', 0));
+  pg_temp.hello() = jsonb_build_object('signup', :'fw_spot', 'told', false, 'blessings', 0,
+    'wants_walk', false, 'walker', null));
 select public.tell_first_practice(:'fw_spot', true), public.tell_first_practice(:'fw_spot', true);
 select pg_temp.chk('blessing: ...and then the others know', (pg_temp.hello() ->> 'told')::boolean);
 select pg_temp.chk('blessing: nobody sends one to themselves',
@@ -47,7 +48,7 @@ select pg_temp.chk('blessing: someone who is not going isn''t told and can''t se
 select pg_temp.as_user(:'FW_REG');
 select pg_temp.chk('blessing: someone going sees the newcomer''s first name',
   pg_temp.hello() = jsonb_build_object('newcomers', jsonb_build_array(
-    jsonb_build_object('signup', :'fw_spot', 'name', 'Wren', 'sent', false))));
+    jsonb_build_object('signup', :'fw_spot', 'name', 'Wren', 'sent', false, 'walk', null))));
 select public.bless_newcomer(:'fw_spot'), public.bless_newcomer(:'fw_spot');
 select pg_temp.chk('blessing: ...and that they sent theirs', (pg_temp.hello() #>> '{newcomers,0,sent}')::boolean);
 select pg_temp.chk('blessing: the tables can''t be read',
@@ -56,7 +57,8 @@ select pg_temp.chk('blessing: the tables can''t be read',
 
 select pg_temp.as_user(:'FW_NEW');
 select pg_temp.chk('blessing: two taps are one blessing, and the newcomer sees the number and not who',
-  pg_temp.hello() = jsonb_build_object('signup', :'fw_spot', 'told', true, 'blessings', 1));
+  pg_temp.hello() = jsonb_build_object('signup', :'fw_spot', 'told', true, 'blessings', 1,
+    'wants_walk', false, 'walker', null));
 
 reset role;
 update public.settings set roster_names = 'numbers';
@@ -71,7 +73,8 @@ set role authenticated;
 select pg_temp.as_user(:'FW_NEW');
 select public.tell_first_practice(:'fw_spot', false);
 select pg_temp.chk('blessing: a newcomer can take it back, and the blessings go too',
-  pg_temp.hello() = jsonb_build_object('signup', :'fw_spot', 'told', false, 'blessings', 0));
+  pg_temp.hello() = jsonb_build_object('signup', :'fw_spot', 'told', false, 'blessings', 0,
+    'wants_walk', false, 'walker', null));
 select public.tell_first_practice(:'fw_spot', true);
 
 reset role;

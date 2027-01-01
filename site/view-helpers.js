@@ -82,6 +82,8 @@ export const agreementName = (a) =>
     ? "USA Water Polo membership"
     : a.kind === "payment"
     ? "Payment agreement"
+    : a.kind === "waiver"
+    ? "Waiver"
     : "Team code of conduct");
 /** @param {{ kind: string }} a */
 export const requiredAgreement = (a) => a.kind !== "privacy" && a.kind !== "team_culture_pledge";

@@ -413,6 +413,28 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(await t.p.locator(".play").isVisible(), "plays: Back to play returns to the diagram");
   await done(t);
 
+  // Both sides have jobs, so a wrong answer comes from the same side.
+  const sides = {
+    ...steps,
+    id: "play-sides",
+    body: {
+      steps: [{
+        at: { 1: [100, 215], 2: [300, 215], X1: [140, 185], X2: [320, 185], X3: [500, 185], X4: [600, 185] },
+        jobs: { X1: "Press.", 1: "Pass.", 2: "Drive.", X2: "Drop.", X3: "Switch.", X4: "Block." },
+      }],
+    },
+  };
+  t = await page(browser, base, fixtures({ plays: [sides] }), "#plays/play-sides");
+  await t.p.getByRole("button", { name: "Quiz me" }).click();
+  const sided = t.p.locator("#play-quiz");
+  await sided.getByRole("button", { name: "X1", exact: true }).click();
+  ok(
+    await sided.getByRole("button", { name: "Switch." }).isVisible() &&
+      !await sided.getByRole("button", { name: "Pass." }).count(),
+    "plays: a question about a defender offers other defenders' jobs, not the attackers'",
+  );
+  await done(t);
+
   t = await page(browser, base, fixtures({ plays: quizPlays }), "#plays/play-quiz-press");
   await t.p.locator(".play").waitFor();
   await t.p.getByRole("button", { name: "Quiz me" }).click();
@@ -423,6 +445,69 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     "plays: by-ball plays quiz by who has the ball without Tap the pool mode",
   );
   await done(t);
+  // Why a play works: shown under it, mirrored with it, kept by the editor and by a play file.
+  const about = {
+    why: "2 gets the ball on the left post.\nX1 has two players to cover.",
+    hope: "X1 stays with 1.",
+    stop: "Take 2 early.\nCall the switch.",
+    note: "The drawing is ours.",
+    sources: [
+      { name: "A book", by: "Someone", link: "https://example.org/book", backs: "The switch.", read: "2027-01-01" },
+      { name: "A talk", by: "Someone else", backs: "The pass.", read: "2027-01-01" },
+    ],
+  };
+  const explained = { ...steps, formation: "6v6", body: { steps: steps.body.steps, about } };
+  t = await page(browser, base, fixtures({ plays: [explained] }), "#plays/play-wheel");
+  const reason = t.p.locator(".play-about");
+  await reason.waitFor();
+  ok(
+    (await reason.locator("h3").allInnerTexts()).join("|") ===
+        "Why it works|What we want them to do|If another team runs it on us" &&
+      await reason.locator("h3 ~ p").count() === 2 && await reason.locator("ul").last().locator("li").count() === 2,
+    "plays: a play says why it works, what we want them to do and how to stop it",
+  );
+  await reason.getByText("Where this comes from").click();
+  ok(
+    await reason.getByRole("link", { name: /A book/ }).getAttribute("href") === "https://example.org/book" &&
+      await reason.getByText("The drawing is ours.").isVisible(),
+    "plays: ...and where that comes from",
+  );
+  await t.p.getByRole("button", { name: "Mirror", exact: true }).click();
+  ok(
+    /4 gets the ball on the right post\.\s*X5 has two/.test(await reason.innerText()) &&
+      /A book/.test(await reason.textContent()),
+    "plays: Mirror turns the explanation around too",
+  );
+  await done(t);
+
+  t = await page(browser, base, staff("admin", { plays: [explained] }), "#plays");
+  await t.p.getByRole("button", { name: "Edit Test wheel" }).click();
+  const explain = t.p.locator("#play-editor");
+  await explain.getByLabel("What we want them to do").fill("  X1 follows 1 out.\n\nNobody talks. ");
+  await explain.getByRole("button", { name: "Remove A talk" }).click();
+  await explain.getByRole("button", { name: "Mirror L/R" }).click();
+  const turned = await explain.getByLabel("Why it works").inputValue();
+  await explain.getByRole("button", { name: "Undo", exact: true }).click();
+  await explain.getByRole("button", { name: "Save play" }).click();
+  await t.p.getByText("Play saved.").waitFor();
+  const keptAbout = t.calls.find((c) => c.name === "coach_save_play").values.p_body.about;
+  ok(
+    /^4 gets the ball on the right post/.test(turned) && keptAbout.why === about.why && keptAbout.note === about.note &&
+      keptAbout.hope === "X1 follows 1 out.\nNobody talks." && keptAbout.sources.map((s) => s.name).join() === "A book",
+    "plays: the editor changes the explanation, takes a source out, and Undo turns a mirrored one back",
+  );
+  await t.p.getByLabel("Add plays from a file").setInputFiles({
+    name: "play.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ title: "From a file", kind: "steps", steps: steps.body.steps, about })),
+  });
+  await t.p.getByText("Saved 1 play.").waitFor();
+  ok(
+    t.calls.filter((c) => c.name === "coach_save_play").pop().values.p_body.about.stop === about.stop,
+    "plays: a play file brings its explanation along",
+  );
+  await done(t);
+
   // D2: coach play editor (create, template, + Step, Mirror L/R, quick job, preview, save, edit)
   t = await page(browser, base, staff("admin", { plays: [steps] }), "#plays");
   await t.p.getByRole("button", { name: "New play", exact: true }).click();
@@ -591,17 +676,35 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await cap("5").focus(); // photographed with its ring showing
   await done(t);
 
-  // Wave 2 PR 4: #training hub accessible signed-out with all 4 training links.
+  // Training opens for someone who isn't signed in: five buttons, and a short page behind each.
   t = await page(browser, base, {}, "#training");
-  const hub = t.p.locator("#training-hub");
+  const hub = t.p.locator("#training-hub"), part = t.p.locator("#training-part");
   await hub.waitFor();
+  const names = () => hub.locator("b").allInnerTexts();
   ok(
-    await hub.getByRole("link", { name: /Plays & quizzes/ }).isVisible() &&
-      await hub.getByRole("link", { name: /Skills checklist/ }).isVisible() &&
-      await hub.getByRole("link", { name: /Swim sets & drills/ }).isVisible() &&
-      await hub.getByRole("link", { name: /New player guide/ }).isVisible(),
-    "training: #training hub opens signed-out and links to all four training tools",
+    (await names()).join() === "Learn the game,In the water,On land,Your position,Level up",
+    "training: someone new has five buttons, with Learn the game first",
   );
+  for (
+    const [button, pages] of [
+      ["In the water", ["Swim sets & drills", "Past practice plans"]],
+      ["On land", ["Train at home", "Body care"]],
+      ["Learn the game", [
+        "New player guide",
+        "Skills checklist",
+        "Game lessons",
+        "Rules guide",
+        "Plays & quizzes",
+        "Watch a game like a player",
+      ]],
+    ]
+  ) {
+    await hub.getByRole("link", { name: button }).click();
+    await t.p.getByRole("heading", { name: button, exact: true }).waitFor();
+    ok((await part.locator("b").allInnerTexts()).join() === pages.join(), "training: what is in " + button);
+    await t.p.getByRole("link", { name: "← Training" }).click();
+    await hub.waitFor();
+  }
   await done(t);
 }
 module.exports = { testPlays };

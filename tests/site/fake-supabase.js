@@ -268,6 +268,14 @@
       }
       return null;
     },
+    sign_waiver: (a) => {
+      F.tables.agreement_acceptances.push({
+        user_id: F.signInAs,
+        agreement_id: a.p_agreement,
+        accepted_at: new Date().toISOString(),
+      });
+      return null;
+    },
     set_my_member_status: (a) => {
       F.tables.profiles.find((x) => x.id === F.signInAs).member_status = a.p_status;
       return a.p_status;
@@ -309,6 +317,7 @@
     my_membership_terms: () => F.terms || {},
     my_teamup_history: () => F.teamup || [],
     my_history: () => F.hist || null,
+    my_past_teams: () => F.pastTeams || [],
     coach_member_history: (a) =>
       (F.memberHist && F.memberHist[a.p_user]) || { sessions: [], payments: [], teamup_memberships: [], totals: {} },
     claim_held_spot: (a) => {
@@ -652,6 +661,72 @@
         ? { allowed: false, plays: [], plans: {}, sessions: F.sessions || {} }
         : { allowed: true, plays: all, plans: F.plans || {}, sessions: F.sessions || {} };
     },
+    my_play_suggestions: () => F.suggested || [],
+    coach_play_suggestions: () => (F.suggested || []).filter((x) => x.status === "waiting"),
+    suggest_play: (a) => {
+      const id = a.p_id || "sent-" + a.p_title;
+      const row = { id, title: a.p_title, kind: a.p_kind, formation: a.p_formation, body: a.p_body, note: a.p_note };
+      F.suggested = [{
+        ...row,
+        show_name: a.p_show_name,
+        status: "waiting",
+        answer: "",
+        play_id: null,
+        sent_at: "2026-12-31T20:00:00Z",
+      }, ...(F.suggested || []).filter((x) => x.id !== id)];
+      return id;
+    },
+    withdraw_play_suggestion: ({ p_id }) => {
+      F.suggested = F.suggested.filter((x) => x.id !== p_id);
+      return null;
+    },
+    coach_answer_play: ({ p_id, p_add, p_title, p_answer }) => {
+      const sent = F.suggested.find((x) => x.id === p_id);
+      if (!p_add && !p_answer.trim()) return { error: { message: "Tell the player why, in a sentence or two." } };
+      Object.assign(sent, { status: p_add ? "added" : "not_now", answer: p_answer });
+      if (p_add) F.plays = [...(F.plays || []), { ...sent, id: "play-" + p_title, title: p_title }];
+      return p_add ? "play-" + p_title : null;
+    },
+    my_watches: () => F.watches || { practices: [], asked: [], watching: [] },
+    ask_to_watch: ({ p_practice, p_watcher, p_topic, p_note }) => {
+      const at = F.watches.practices.find((x) => x.id === p_practice), who = at.going.find((x) => x.id === p_watcher);
+      if (!who) return { error: { message: "Choose someone who is going to that practice." } };
+      const row = { id: "ask", practice: p_practice, starts_at: at.starts_at, name: who.name, topic: p_topic };
+      F.watches.asked = [{ ...row, note: p_note, status: "asked", saw: "" }];
+      return null;
+    },
+    stop_asking: ({ p_id }) => {
+      F.watches.asked = F.watches.asked.filter((x) => x.id !== p_id);
+      return null;
+    },
+    answer_watch: ({ p_id, p_yes }) => {
+      F.watches.watching.find((x) => x.id === p_id).status = p_yes ? "watching" : "not_now";
+      F.watches.watching = F.watches.watching.filter((x) => x.status !== "not_now");
+      return null;
+    },
+    tell_watched: ({ p_id, p_saw }) => {
+      Object.assign(F.watches.watching.find((x) => x.id === p_id), { status: "told", saw: p_saw });
+      return null;
+    },
+    challenge_board: () => F.challenge,
+    save_challenge: ({ p_score, p_shown }) => {
+      F.challenge.mine = { score: p_score, shown: p_shown };
+      F.challenge.players++;
+      if (p_shown) F.challenge.list.push({ name: "Test P.", score: p_score, me: true });
+      return F.challenge;
+    },
+    show_challenge: ({ p_shown }) => {
+      F.challenge.mine.shown = p_shown;
+      F.challenge.list = F.challenge.list.filter((x) => !x.me);
+      if (p_shown) F.challenge.list.push({ name: "Test P.", score: F.challenge.mine.score, me: true });
+      return F.challenge;
+    },
+    skill_helpers: () => F.helpers || { can_offer: false, mine: {}, practices: [], helpers: [] },
+    offer_skill: ({ p_practice, p_skill }) => {
+      if (p_skill) F.helpers.mine[p_practice] = p_skill;
+      else delete F.helpers.mine[p_practice];
+      return null;
+    },
     play_details: ({ p_play }) => (F.plays || []).find((p) => p.id === p_play),
     coach_save_play: ({ p_title, p_kind, p_body, p_formation, p_id, p_allow_replace = true }) => {
       const formation = p_formation || "6v6";
@@ -917,6 +992,22 @@
     bless_newcomer: ({ p_signup }) => {
       for (const x of Object.values(F.hellos).flatMap((x) => x.newcomers || [])) {
         if (x.signup === p_signup) x.sent = true;
+      }
+      return null;
+    },
+    set_going_easy: ({ p_signup, p_how }) => {
+      const id = F.tables.signups.find((s) => s.id === p_signup).practice_id;
+      F.hellos = { ...F.hellos, [id]: { ...F.hellos?.[id], easy: p_how || undefined } };
+      return null;
+    },
+    staff_going_easy: () => F.easy || [],
+    ask_to_walk_in: ({ p_signup, p_on }) => {
+      Object.assign(Object.values(F.hellos).find((x) => x.signup === p_signup), { told: true, wants_walk: p_on });
+      return null;
+    },
+    offer_to_walk_in: ({ p_signup, p_on }) => {
+      for (const x of Object.values(F.hellos).flatMap((x) => x.newcomers || [])) {
+        if (x.signup === p_signup) x.walk = p_on ? "me" : "open";
       }
       return null;
     },
@@ -1348,6 +1439,23 @@
     },
     coach_app_errors: () => F.appErrors || [],
     report_app_error: () => !F.reportsFull,
+    ask_for_help: () => F.helpFull ? null : 12,
+    count_refusal: () => null,
+    admin_problem_cases: () => F.cases || [],
+    admin_refusals: () => F.refusals || [],
+    admin_cases_sent: () => F.casesSent || [],
+    admin_update_case: (a) => {
+      const c = F.cases.find((x) => x.id === a.p_case);
+      if (a.p_step === "take" || a.p_step === "leave") {
+        c.mine = a.p_step === "take";
+        c.handled_by_name = c.mine ? "Test Coach" : null;
+      } else {
+        c.closed_at = a.p_step === "close" ? "2026-12-12T20:00:00Z" : null;
+        c.closed_by_name = c.closed_at && "Test Coach";
+        c.outcome = a.p_outcome;
+      }
+      return null;
+    },
     coach_pack_checkout_holds: () => F.packCheckoutHolds || [],
     coach_refunds_due: () => F.refundsDue || [],
     staff_pool_closure_checklist: () => {

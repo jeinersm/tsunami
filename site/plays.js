@@ -4,7 +4,9 @@
 // a practice. Plays come only from the database, never from this public code. It decides who may see them (my_plays) and
 // refuses anything this file couldn't draw (play_problem).
 import { ask, busy, isStaff, S } from "./app-state.js?v=__BUILD__";
+import { aboutPlay } from "./play-about.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, isDefense, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { suggestedPlays, suggestPlay } from "./play-suggestions.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
@@ -18,7 +20,7 @@ export function playView(play, state = { step: 0, spot: null }) {
   const spots = [...new Set(steps.flatMap((s) => Object.keys(s.at)))].sort((a, b) =>
     Number(isDefense(a)) - Number(isDefense(b)) || a.localeCompare(b)
   );
-  // A play by ball is a lesson for the side with jobs; the others are there to show where the ball is.
+  // In a play by ball, a spot without a job is only there to show where the ball is.
   const withJobs = spots.filter((spot) => steps.some((s) => s.jobs?.[spot]));
   const choices = byBall && withJobs.length ? withJobs : spots;
   if (state.step > last) state.step = 0;
@@ -116,21 +118,29 @@ export function playView(play, state = { step: 0, spot: null }) {
   return h(
     "section",
     { class: "panel play" },
-    h("h2", { text: play.title }),
+    play.title ? h("h2", { text: play.title }) : null,
+    play.suggested_by ? h("p", { class: "muted", text: "Suggested by " + play.suggested_by }) : null,
     pool,
     h("p", { class: "muted pool-key", text: capKey(spots, play.formation) }),
     ballRow,
     spotRow,
     h("div", { class: "msg info", role: "status" }, count, said, job),
     byBall || !last ? null : h("div", { class: "play-steps" }, back, run, next),
+    aboutPlay(play.body.about),
   );
 }
 
 /* ---------- the Plays page ---------- */
+let suggested = null; // the plays waiting for an answer (staff), or the ones this player sent
 let mirrorTools = null; // play-mirror.js, loaded with the first play opened
 export async function readPlays(id) {
   const plays = await rpc("my_plays");
-  if (!id || !plays.allowed) return { plays, play: null };
+  if (!plays.allowed) return { plays, play: null };
+  if (!id) {
+    // The list is complete without them, so a failed answer only leaves that part out.
+    suggested = await rpc(isStaff() ? "coach_play_suggestions" : "my_play_suggestions").catch(() => null);
+    return { plays, play: null };
+  }
   const [play, tools] = await Promise.all([
     rpc("play_details", { p_play: id }),
     import("./play-mirror.js?v=__BUILD__"),
@@ -175,7 +185,11 @@ async function addPlays(file) {
       await rpc("coach_save_play", {
         p_title: play?.title,
         p_kind: play?.kind,
-        p_body: { steps: play?.steps, ...(play?.lefty_wing === true ? { lefty_wing: true } : {}) },
+        p_body: {
+          steps: play?.steps,
+          ...(play?.lefty_wing === true ? { lefty_wing: true } : {}),
+          ...(play?.about ? { about: play.about } : {}),
+        },
         p_formation: formation,
         p_allow_replace: true,
       });
@@ -256,7 +270,7 @@ export function playsPage(act) {
     activeEditor = null;
     editorHost = null;
     return [
-      link("#training", "← Training"),
+      link("#training/learn", "← Learn the game"),
       h(
         "div",
         { class: "empty" },
@@ -317,7 +331,7 @@ export function playsPage(act) {
     showPlay();
     return [host];
   }
-  if (activeEditor && editorHost && isStaff()) return [editorHost];
+  if (activeEditor && editorHost) return [editorHost];
   activeEditor = null;
   editorHost = null;
   const host = h("div", { class: "plays-host" });
@@ -325,23 +339,24 @@ export function playsPage(act) {
     const list = S.plays?.plays || plays;
     fill(
       host,
-      link("#training", "← Training"),
+      link("#training/learn", "← Learn the game"),
       h("h2", { class: "page-title", text: "Plays & quizzes" }),
       list.length
         ? h("nav", { class: "play-list", "aria-label": "Plays" }, list.map((p) => playLink(p)))
         : h("div", { class: "empty", text: "No plays yet. Check back soon." }),
+      suggested && suggestedPlays({ rows: suggested, act, playView, onDraw: drawSuggestion }),
       isStaff() ? coachPanel(act, list, openEditor) : null,
     );
   };
-  async function openEditor(playId) {
+  const openEditor = (playId) => edit(() => playId ? rpc("play_details", { p_play: playId }) : Promise.resolve(null));
+  const drawSuggestion = (sent) => edit(() => Promise.resolve(sent), suggestPlay(sent));
+  async function edit(read, suggest) {
     if (busy) return;
-    const [{ playEditor }, fullPlay] = await Promise.all([
-      import("./play-editor.js?v=__BUILD__"),
-      playId ? rpc("play_details", { p_play: playId }) : Promise.resolve(null),
-    ]);
+    const [{ playEditor }, fullPlay] = await Promise.all([import("./play-editor.js?v=__BUILD__"), read()]);
     editorHost = host;
     activeEditor = playEditor({
       play: fullPlay,
+      suggest,
       act,
       playView,
       loadQuiz: () => import("./play-quiz.js?v=__BUILD__"),

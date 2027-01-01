@@ -7,6 +7,7 @@ import { styled } from "./home-today.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
 import { nextPlan } from "./next-plan.js?v=__BUILD__";
 import { similarNote } from "./search-words.js?v=__BUILD__";
+import { askWho, offerBlock, readHelpers } from "./skill-offers.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { videoClipsBlock } from "./video-clips.js?v=__BUILD__";
 import { add, fill, h, loading } from "./view-helpers.js?v=__BUILD__";
@@ -25,8 +26,8 @@ export const STATUSES = [
 ];
 
 export async function readSkills() {
-  const [skills, next] = await Promise.all([rpc("my_skills"), nextPlan(), styled()]);
-  return { ...skills, next };
+  const [skills, next, helpers] = await Promise.all([rpc("my_skills"), nextPlan(), readHelpers(), styled()]);
+  return { ...skills, next, helpers };
 }
 
 // The tier, the player and any note being written, kept while the page redraws around a save.
@@ -48,6 +49,7 @@ export function skillsPage(act) {
     coachData: null,
     coachError: null,
     open: new Set(S.skillId ? [S.skillId] : []),
+    offering: new Set(),
     help: {},
   };
   const root = h("section", { class: "skills-panel", id: "skills-page" });
@@ -215,6 +217,11 @@ export function skillsPage(act) {
             })
           ),
         ),
+      coachMode
+        ? null
+        : current === "comfortable"
+        ? offerBlock(skill, data.helpers, act, state.offering)
+        : askWho(skill.id, data.helpers),
       !coachMode && noteObj?.note
         ? h(
           "div",
@@ -266,6 +273,7 @@ export function skillsPage(act) {
         },
         h("b", { text: skill.title }),
         h("small", { text: skill.summary }),
+        askWho(skill.id, data.helpers, "small"),
       );
     const planned = data.skills.filter((s) => data.next?.ids.includes(s.id)).slice(0, 3);
     const all = data.skills.filter((s) => statuses[s.id] === "working");
@@ -422,7 +430,7 @@ export function skillsPage(act) {
 
   draw();
   return [
-    h("a", { href: "#training", class: "link", text: "← Training" }),
+    h("a", { href: "#training/learn", class: "link", text: "← Learn the game" }),
     h("h2", { class: "page-title", text: "Skills checklist" }),
     h("p", { class: "sub", text: "Mark where you are. Open a skill to see how to do it." }),
     root,

@@ -1,7 +1,7 @@
 // @ts-check
 // The Classes tab on Train at home: today's class, the ski trip planner and trail map, every class, and the page for one.
 // home-training.js shows it and keeps the log; home-class.js runs a class.
-import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
 import {
   classById,
@@ -18,6 +18,7 @@ import { best, today } from "./home-log.js?v=__BUILD__";
 import { daysBetween, pickToday, planAhead, share, teamClass, todayPoster } from "./home-today.js?v=__BUILD__";
 import { music } from "./home-music.js?v=__BUILD__";
 import { beepCheck } from "./home-workout.js?v=__BUILD__";
+import { classesSources, classFrom, classSources, from } from "./home-sources.js?v=__BUILD__";
 import { poster, trailMap } from "./home-posters.js?v=__BUILD__";
 import { h, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -149,8 +150,10 @@ export function studio(
         h("h3", { text: "Stretch" }),
         h("p", {
           class: "muted",
-          text: "Hold these. Do Wring Out on the pool deck after every practice, or Long and Loose once you're home.",
-        }),
+          text:
+            "Hold these. Do Wring Out on the pool deck after every practice, or Long and Loose once you're home. To get more " +
+            "flexible, stretch on most days. About 10 minutes a week for each muscle is as much as helps.",
+        }, from("stretching", "minutes")),
         list(STRETCHES.filter((c) => !c.moves)),
       ),
       h(
@@ -170,6 +173,13 @@ export function studio(
           }),
         ),
         trip(),
+        h(
+          "p",
+          { class: "muted" },
+          "There's very little research on training for people who ski for fun, so we don't promise fewer injuries. These work " +
+            "on what skiing asks for: strong legs, a steady middle and good balance on each leg.",
+          from("skiFun", "skiRacers"),
+        ),
         list(SKI),
       ),
       h(
@@ -184,6 +194,7 @@ export function studio(
           "Doing the 12 weeks too? Do a class in place of the whole body session, and leave a day between hard ones.",
       }),
       h("div", {}, safety()),
+      classesSources(),
     ];
   }
 
@@ -226,7 +237,7 @@ export function studio(
         h("p", { text: c.about }),
       ),
       mark(`class:${c.id}`, c.name, [c.about, c.polo, c.blocks]),
-      c.polo ? h("p", {}, h("b", { text: "In the pool: " }), c.polo) : null,
+      c.polo ? h("p", {}, h("b", { text: "In the pool: " }), c.polo, classFrom(c.id)) : null,
       top && c.count
         ? h("p", {}, h("b", { text: "Your best: " }), top + " " + c.count.what + " in the last round")
         : null,
@@ -275,11 +286,12 @@ export function studio(
           h(
             "div",
             {},
-            stations(c)(b).map((x) => fold(x.name, x.levels[saved.level], [exerciseArt(x.art, x.name), howTo(x)])),
+            stations(c)(b).map((x) => fold(x.name, x.levels[saved.level], [pictureOf(x, saved.level), howTo(x)])),
           ),
         )
       ),
       h("button", { class: "btn", text: "Log it as done", onclick: () => show("finish", { took: 0 }) }),
+      classSources(c),
     ];
   }
   function running() {

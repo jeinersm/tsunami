@@ -58,7 +58,7 @@
   --pride-blue:#438bc9;--pride-violet:#8d61bd}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
-/* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
+/* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. */
 h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .who{overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
@@ -67,7 +67,7 @@ h2,h3{text-wrap:balance}
 button{font:inherit;color:inherit;cursor:pointer}
 a{color:var(--wave)}
 :focus-visible{outline:3px solid var(--wave);outline-offset:2px}
-/* Motion says what happened: a screen fades in when it changes (comeIn in app.js), a dialog or message rises from the foot of the screen, a pressed button gives a little. With Reduce Motion on, nothing moves. */
+/* Motion (comeIn in app.js). With Reduce Motion on, nothing moves. */
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 @keyframes appear{from{opacity:0}}
 @keyframes breathe{50%{opacity:.55}}
@@ -75,6 +75,7 @@ a{color:var(--wave)}
 :is(.btn,button.tile,.link,.mebtn,.tabs button):active:not(:disabled){transform:scale(.97);filter:brightness(.92)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}:active{transform:none!important}}
 header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:1px solid var(--line)}
+.iced header.top::after{content:"";display:block;height:45px;background:var(--bg)}
 header.top.pride-accent{
   background-image:linear-gradient(90deg,var(--pride-red) 0 16.67%,var(--pride-orange) 16.67% 33.33%,
     var(--pride-yellow) 33.33% 50%,var(--pride-green) 50% 66.67%,var(--pride-blue) 66.67% 83.33%,
@@ -116,6 +117,8 @@ div.section-top.practices{border:1px solid var(--line)}
 /* On phones the header scrolls away so it cannot cover tap targets. relative, not static: z-index does nothing on a
    static header, and anything on the page that moves, fades or is positioned then covers the open menu. */
 @media (max-width:560px){header.top{position:relative}.brand b:not(.app-name){font:600 var(--fs-2)/1.15 var(--body)}.top:has(.mebtn) .polo{display:none}.mebtn{max-width:50vw}}
+/* The same on a phone held sideways: with check-in's buttons, a header that stays would cover half the screen. */
+@media (max-height:500px){header.top{position:relative}}
 .me{position:relative;flex:0 1000 auto;min-width:0;display:flex}
 .mebtn{display:flex;min-width:0;min-height:44px;align-items:center;gap:var(--sp-4);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);padding:var(--sp-4) var(--sp-5);font-weight:600;max-width:232px}
 /* Search: a magnifying glass, drawn so that it takes the header's color. */
@@ -151,7 +154,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .loading.rows{gap:var(--sp-4)}
 .loading.rows i{height:96px}
 .loading.rows i::after{content:none}
-/* A whole page loading (loadingPage in view-helpers.js): the pool, a line about what's going on, then the grey shapes. On a page change it waits a moment, so a quick page never flashes it. */
+/* A whole page loading (loadingPage in view-helpers.js). It waits a moment, so a quick page never flashes it. */
 .loads{display:grid;gap:var(--sp-5)}
 .loads.later{animation:appear .2s .3s backwards}
 .loads img{display:block;width:100%;height:180px;object-fit:cover;border-radius:var(--r-3);background:var(--swell)}
@@ -229,6 +232,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .who-in ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-4) var(--sp-6)}
 .link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;border:0;background:none;padding:0 var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
 .link:hover{background:var(--bg)}
+small>.link{padding-inline:0}
 .roster{padding:0 var(--sp-6) var(--sp-5);display:grid;gap:var(--sp-3)}
 .roster .r{display:flex;justify-content:space-between;gap:var(--sp-5);font-size:var(--fs-3);padding:var(--sp-3) 0;border-bottom:1px solid var(--line)}
 .roster .r>span:last-child{color:var(--muted)}
@@ -264,6 +268,8 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .spot .btn.primary:hover{filter:brightness(1.08)}
 .spot .btn.out{color:var(--panel-bad);border-color:var(--panel-bad)}
 .spot .msg .btn{background:var(--card);color:var(--text);border-color:var(--line)}
+/* A button with a teammate's name in it, which can be long. */
+.spot .msg .acts .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .pill{background:var(--panel2);color:var(--panel-muted);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-weight:600;align-self:flex-end}
 .pill a{color:var(--panel-text);text-decoration:underline}
 .msg{border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-3);background:var(--good-bg);color:var(--good)}
@@ -307,7 +313,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .row.between{justify-content:space-between}
 .back{animation:appear .2s ease-out;position:fixed;inset:0;background:var(--veil);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:600px){.back{align-items:center;padding:var(--sp-7)}}
-.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
+.sheet{animation:rise .2s ease-out;background:var(--card);width:100%;max-width:520px;max-height:92vh;max-height:92dvh;overflow:auto;border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-5)}
 /* On a short screen the dialog scrolls; its parts keep their height instead of squashing on top of each other. */
 .sheet>*{flex-shrink:0}
 @media (min-width:600px){.sheet{border-radius:var(--r-3)}}
@@ -348,11 +354,15 @@ label.f textarea{min-height:80px;resize:vertical}
 .btn.google{gap:var(--sp-5)}
 /* On its own, a link is as tall as a button. Inside a sentence it stays as tall as the line. */
 :is(.row,.msg,.cal)>:is(.linkish,a:not(.btn,.link)),.ci-more a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+.easy-list{display:grid;gap:var(--sp-4)}
+.easy-list .play-link{text-align:left;cursor:pointer;font:inherit;color:inherit}
+.easy-list [aria-pressed=true]{border-color:var(--wave);background:var(--foam)}
 .linkish{border:0;background:none;padding:0;color:var(--wave);font-weight:600;text-decoration:underline;cursor:pointer}
 .banner{display:flex;flex-direction:column;gap:var(--sp-5)}
 .fault{flex-direction:row;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0;padding-top:0;padding-bottom:0;font-size:var(--fs-2);scroll-margin:100px 0 var(--sp-6);overflow-wrap:anywhere}
 .fault span{flex:1;min-width:0;padding:var(--sp-5) 0}
 .fault button{flex:none;min-width:44px;min-height:44px;border:0;background:none;color:inherit;font:400 var(--fs-4)/1 var(--body);cursor:pointer}
+.fault .help{font:600 var(--fs-2)/1.2 var(--body);text-decoration:underline}
 .banner .row{gap:var(--sp-4)}
 .banner.ok{background:var(--good-bg);color:var(--good)}
 .banner.info{background:var(--foam);color:var(--text)}
@@ -400,6 +410,9 @@ table.board-table td,table.board-table thead th{text-align:right;font-variant-nu
 .tags{display:flex;gap:var(--sp-3);flex-wrap:wrap}
 .tiles.one{grid-template-columns:1fr}
 .agreement-text{white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--bg);border-radius:var(--r-2);padding:var(--sp-5) var(--sp-5);font-size:var(--fs-2)}
+.li.waiver{flex-direction:column;align-items:stretch}
+.waiver-text h4{margin:var(--sp-6) 0 var(--sp-3)}
+.waiver-text p{margin:0 0 var(--sp-4)}
 .tabs.four{grid-template-columns:repeat(4,1fr)}
 .tabs a{display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;border-radius:var(--r-1);padding:var(--sp-5) var(--sp-2);font-weight:600;color:var(--muted);text-decoration:none}
 .tabs a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgb(0 0 0/.15)}
@@ -582,7 +595,7 @@ ul.plain li{margin:var(--sp-2) 0}
 @media (prefers-reduced-motion:reduce){.tide i{display:none}.tide span{opacity:1}}
 @keyframes roll{from{-webkit-mask-position-x:-320px;mask-position-x:-320px}}
 .spot .cal{font-size:var(--fs-2);color:var(--panel-muted)}
-.spot .cal a,.spot .cal .linkish{color:var(--panel-text);font-size:var(--fs-2)}
+.spot .cal a,.spot :is(.cal,.myci) .linkish{color:var(--panel-text);font-size:var(--fs-2)}
 /* Plays (plays.js). The water is the same in light and dark, as the players' colors are. */
 .play-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4);overflow-wrap:anywhere}
 .play-link{display:flex;flex-direction:column;justify-content:center;min-height:44px;padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-2);background:var(--card);color:var(--text);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
@@ -639,6 +652,9 @@ ul.plain li{margin:var(--sp-2) 0}
 .spots .btn{padding:var(--sp-4) var(--sp-1);min-width:0;white-space:normal;overflow-wrap:anywhere}
 .play .msg b{display:inline}
 .play-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-4)}
+.play-about{display:grid;gap:var(--sp-4);margin-top:var(--sp-5)}
+.play-about h3{margin-top:var(--sp-5)}
+.play-about ul{display:grid;gap:var(--sp-3);margin:0;padding-left:var(--sp-7)}
 /* Skills checklist (skills.js, D4). */
 .skills-panel,.skill-list,.skill-coach-bar,.skill-coach-edit{display:flex;flex-direction:column;gap:var(--sp-4)}
 .skill-coach-row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
@@ -663,7 +679,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .deck-timer{background:var(--clock);color:var(--white);border-radius:var(--r-2);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
 .deck-timer.timer-zero{background:var(--white);color:var(--clock);outline:4px solid var(--clock)}
 .timer-top{justify-content:space-between}
-.timer-face{font:800 min(38vw,220px)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
+.timer-face{font:800 min(38vw,220px,45vh)/1 var(--body);text-align:center;font-variant-numeric:tabular-nums}
 .timer-low .timer-face{text-decoration:underline;text-decoration-thickness:6px;text-underline-offset:.08em}
 .deck-timer .muted{color:inherit;text-align:center}
 .timer-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4)}
@@ -709,11 +725,12 @@ ul.plain li{margin:var(--sp-2) 0}
 .pool .box-mark{opacity:.35;stroke-dasharray:6 6}
 .pool .six-mark{opacity:.4;stroke-dasharray:6 6}
 .editor-field{display:grid;gap:var(--sp-2)}
-.editor-field input,.editor-field select{font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%;min-height:44px}
+.editor-field :is(input,select,textarea){font:400 var(--fs-3) var(--body);color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:var(--r-2);padding:var(--sp-5);width:100%;min-height:44px}
 .editor-steps{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .editor-actions,.editor-quick,.editor-kind,.editor-chips .row{flex-wrap:wrap;gap:var(--sp-2)}
 .editor-chips{display:grid;gap:var(--sp-2)}
 .editor-hint{font-size:var(--fs-2);margin:0}
+.editor-about{display:grid;gap:var(--sp-5)}
 .check .chip{margin-left:auto}
 /* Read by screen readers only */
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

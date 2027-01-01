@@ -78,6 +78,14 @@ Dec 22, 2026, without changes to the wording.
 | `20270107095000_ninth_bug_hunt_fixes.sql` | Fixes from the ninth bug hunt: a credit from the board can't pay for two bookings made at the same moment, and a card payment and account credit for one spot no longer block each other. |
 | `20270107110000_team_builder.sql` | Players' own positions and offers to look after a new player (`my_positions`, `save_my_positions`), and what Auto-balance needs to pair and mix people (`staff_team_hints`). |
 | `20270107120000_confirm_attendance.sql` | After practice someone confirms who came (`staff_confirm_attendance`), and the person who led it and the admins are reminded for a week (`staff_attendance_to_confirm`). `attendance_checks` keeps which practices are done. |
+| `20270107150000_player_problems.sql` | Get help, and a case for each player problem (`problem_cases`): help asked for, problems reported, declined renewals and returned refunds. Admins are told every five minutes (`tell_new_cases`, job `problem-cases`). `refusals` counts why people were stopped, without who. |
+| `20270107160000_suggest_a_play_and_teach_a_skill.sql` | Players send the PDC a play they drew (`play_suggestions`, `suggest_play`, `coach_answer_play`), with their name on it if it's added. Experienced players offer to help with one skill at a practice (`skill_offers`, `offer_skill`, `skill_helpers`). |
+| `20270107170000_cases_for_claude.sql` | New player problems can go to Claude to find the cause (`cases_to_claude`, off), without who it is: `case_for_claude`, `send_cases_to_claude` (job `cases-to-claude`), and `admin_cases_sent` for what was sent. |
+| `20270107180000_teamup_booking_names.sql` | Until someone joins, `practice_roster` shows players their TeamUp spot as "TeamUp booking". Staff still see the name. |
+| `20270107200000_why_each_play_works.sql` | A play can explain why it works, what we hope the other team does and how to stop it, with sources (`about` in a play's body). `play_problem` checks it, links included. |
+| `20270107210000_watch_me_and_weekly_challenge.sql` | A player asks a teammate to watch one thing at a practice, and reads what they saw (`watch_requests`, `ask_to_watch`, `answer_watch`, `tell_watched`, `my_watches`). A weekly challenge of ten plays, with a list players choose to be on (`challenge_scores`, `save_challenge`, `challenge_board`). |
+| `20270107220000_close_while_booking.sql` | `claim_spot`, `coach_add_player` and `start_pack_purchase` hold the profile until they are done, so an account can't close while one of them saves a booking for it (#361). |
+| `20270107230000_past_teams.sql` | Practice history shows your team's name and who was on it (`my_past_teams`). The name is saved with the team (`signups.team_name`, a third argument of `staff_set_teams`). |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

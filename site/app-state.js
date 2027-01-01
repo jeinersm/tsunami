@@ -153,6 +153,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
   award_jar: false,
   after_practice: false,
   board_page: false,
+  cases_to_claude: false,
 });
 export const featureOn = (key, settings = S.settings) => settings?.features?.[key] ?? FEATURE_DEFAULTS[key] ?? false;
 // "contact the board", linked to the form that reaches it when the form is on.
@@ -554,6 +555,12 @@ export function reportProblem() {
 }
 export const reportProblemButton = () =>
   h("button", { class: "linkish", text: "Report a problem", onclick: reportProblem });
+
+// "Get help": beside an error that stopped someone, on the sign-in page and in Account (site/get-help.js).
+export const getHelp = (happened = "", place = null) =>
+  import("./get-help.js?v=__BUILD__").then((m) => m.getHelp(happened, place))
+    .catch(() => toast("Couldn't load that. Check your connection and try again.", true));
+export const getHelpButton = () => h("button", { class: "linkish", text: "Get help", onclick: () => getHelp() });
 
 // Beside every mention of notifications: a tester took them for text messages, and "the app" for something to download.
 export const notificationHelpButton = () =>

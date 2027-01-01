@@ -2,9 +2,11 @@
 // The team in the drawings on Train at home: cartoon swimmers and sea creatures. exercise-figure.js has their joints,
 // exercise-mesh.js the solid shapes, and exercise-art.js puts them on the page.
 import {
+  above,
   blend,
   BODY,
   cross,
+  curve,
   dot,
   frame,
   INK,
@@ -13,10 +15,22 @@ import {
   out,
   plus,
   size,
+  smooth,
   solveLimb,
   times,
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
+import {
+  bobbles,
+  breastplate,
+  covered,
+  elfEars,
+  headscarf,
+  leotard,
+  makeup,
+  wig,
+} from "./exercise-outfits.js?v=__BUILD__";
+export { smooth };
 const { sin, cos, min, max, abs, sqrt, atan2, hypot, exp, PI } = Math, RAD = PI / 180;
 
 /** @typedef {import("./exercise-figure.js").V} V */
@@ -27,22 +41,40 @@ const { sin, cos, min, max, abs, sqrt, atan2, hypot, exp, PI } = Math, RAD = PI 
 /** @typedef {import("./exercise-mesh.js").Ring} Ring */
 
 // Socks and trims in the colors of pride flags.
-const RAINBOW = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
+export const RAINBOW = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
+// What comes before the rainbow in the Progress Pride flag, from the left.
+export const PROGRESS = ["#ffffff", "#ffafc8", "#74d7ee", "#613915", "#2a2a2e"];
 const TRANS = ["#5bcefa", "#f5a9b8", "#ffffff", "#f5a9b8", "#5bcefa"];
 const LESBIAN = ["#d8512a", "#f3a164", "#ffffff", "#d568a5", "#a3266b"];
 const BI = ["#d6217a", "#d6217a", "#9b5aa5", "#2a53b0", "#2a53b0"];
 const NONBINARY = ["#fbe64d", "#ffffff", "#9b5fd0", "#3a3a3a"];
+const GAY = ["#078d70", "#98e8c1", "#ffffff", "#7bade2", "#3d1a78"];
+const ACE = ["#2a2a2e", "#a4a4a4", "#ffffff", "#810081"];
+const GENDERFLUID = ["#fe76a2", "#ffffff", "#bf12d7", "#2a2a2e", "#303cbe"];
+/** Pairs for some exercises: everyone here owns more than one. @type {Record<string, string[]>} */
+export const SOCKS = {
+  gay: GAY,
+  genderqueer: ["#b57edc", "#ffffff", "#4a8123"],
+  bear: ["#623804", "#d56300", "#fedd63", "#fee6b8", "#ffffff", "#777777", "#2a2a2e"],
+  aro: ["#3ba740", "#a8d47a", "#ffffff", "#ababab", "#2a2a2e"],
+  agender: ["#2a2a2e", "#bababa", "#ffffff", "#baf484", "#ffffff", "#bababa", "#2a2a2e"],
+  // A ring on yellow, so a band goes around the sock.
+  intersex: ["#ffd800", "#ffd800", "#7902aa", "#ffd800", "#ffd800"],
+};
 const PAN = ["#ff3f93", "#ffd83d", "#33b4f5"];
 const WHITE = ["#ffffff"];
 const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4", LILAC = "#7d67c4", SUN = "#f6c945";
 
 /** Skin, hair, build and clothes are mixed on purpose, so nobody has to look one way to be on the team. wide and hips are
  * the shoulders and hips, deep is the trunk from front to back, limb is how thick the arms and legs are. top is clothes:
- * tee, tank, crop or none, and legs is shorts, brief or long.
- * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string,
- *   legs: string, shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
+ * tee, tank, crop, leotard or none. pads are on the hips and thighs, under tights. wig is how far big hair reaches from the
+ * middle of the head, so the picture has room for it.
+ * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string, wet?: boolean,
+ *   shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
  *   beard?: boolean, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
- *   bust?: number, belly?: number }} Player */
+ *   bust?: number, belly?: number, scarf?: string, covered?: boolean, pads?: number, wig?: number,
+ *   tights?: boolean, warmers?: string[], print?: ["leopard" | "zebra", string, string], shoes?: string, elf?: string,
+ *   drag?: import("./exercise-outfits.js").Drag }} Player */
 /** @type {Record<string, Player>} */
 export const CAST = {
   mint: {
@@ -51,7 +83,6 @@ export const CAST = {
     hair: "tail",
     color: "#d6457f",
     top: "crop",
-    legs: "shorts",
     shirt: ORANGE,
     pants: NAVY,
     trim: ORANGE,
@@ -65,7 +96,6 @@ export const CAST = {
     pale: "#f6fbf8",
     spot: "#4f8f79",
     top: "none",
-    legs: "shorts",
     shirt: ORANGE,
     pants: ORANGE,
     trim: CREAM,
@@ -80,11 +110,10 @@ export const CAST = {
     hair: "curls",
     color: "#2a1c1c",
     top: "tank",
-    legs: "shorts",
     shirt: SUN,
     pants: TEAL,
     trim: CREAM,
-    socks: WHITE,
+    socks: ACE,
     hips: 1.08,
     bust: 1.4,
     limb: 1.06,
@@ -95,7 +124,6 @@ export const CAST = {
     skin: "#a8714a",
     pale: "#f3dfc2",
     top: "none",
-    legs: "shorts",
     shirt: TEAL,
     pants: TEAL,
     trim: CREAM,
@@ -109,7 +137,6 @@ export const CAST = {
     hair: "short",
     color: "#c9572b",
     top: "none",
-    legs: "shorts",
     shirt: NAVY,
     pants: LILAC,
     trim: SUN,
@@ -124,7 +151,6 @@ export const CAST = {
     pale: "#f4f8fc",
     spot: "#5b769c",
     top: "none",
-    legs: "shorts",
     shirt: NAVY,
     pants: NAVY,
     trim: SUN,
@@ -134,11 +160,12 @@ export const CAST = {
   },
   honey: {
     kind: "swimmer",
-    skin: "#d99a6c",
+    skin: "#7c4a32",
     hair: "bun",
     color: "#4a2c1d",
+    scarf: "#c2447c",
+    covered: true,
     top: "tee",
-    legs: "shorts",
     shirt: TEAL,
     pants: NAVY,
     trim: CREAM,
@@ -149,6 +176,68 @@ export const CAST = {
     belly: 1.8,
     bust: 1.6,
     glasses: true,
+    smile: "grin",
+  },
+  queen: {
+    kind: "swimmer",
+    skin: "#f2bd98",
+    hair: "set",
+    wig: 24,
+    color: "#f4c566",
+    top: "leotard",
+    shirt: "#ff5aa5",
+    pants: "#b790f2",
+    trim: "#ffc53d",
+    socks: RAINBOW,
+    tights: true,
+    warmers: ["#c9ef4a", "#c9ef4a", "#c9ef4a", "#c9ef4a"],
+    print: ["leopard", "#47227e", "#f27fc6"],
+    shoes: "#f0b93c",
+    waist: 0.72,
+    hips: 1.14,
+    pads: 2.8,
+    bust: 4,
+    drag: {
+      lid: "#6fb7ff",
+      crease: "#ffa9d4",
+      brow: "#8a5426",
+      lips: "#ea2b8a",
+      blush: "#ff6f91",
+      iris: "#35b8ae",
+      nails: "#ea2b8a",
+    },
+  },
+  elf: {
+    kind: "swimmer",
+    skin: "#b9d9f2",
+    hair: "pigtails",
+    wig: 25,
+    color: "#f7dc92",
+    top: "crop",
+    shirt: "#e0353f",
+    pants: "#ffffff",
+    trim: "#ffd23f",
+    socks: WHITE,
+    tights: true,
+    warmers: ["#ffd23f", "#e0353f", "#ffd23f", "#e0353f"],
+    print: ["zebra", "#2a2a3a", "#2a2a3a"],
+    shoes: "#e0353f",
+    waist: 0.76,
+    hips: 1.04,
+    pads: 1.3,
+    bust: 2.4,
+    elf: "#7fb4ec",
+    drag: {
+      lid: "#ffffff",
+      crease: "#9a86e8",
+      brow: "#5b6fb5",
+      lips: "#8a2fa6",
+      blush: "#c48fe6",
+      iris: "#5aa9ff",
+      nails: "#e0353f",
+      under: "#ffffff",
+      dots: "#ffffff",
+    },
   },
   axolotl: {
     kind: "axolotl",
@@ -156,7 +245,6 @@ export const CAST = {
     pale: "#ffd9cd",
     spot: "#e2587c",
     top: "none",
-    legs: "shorts",
     shirt: LILAC,
     pants: LILAC,
     trim: SUN,
@@ -171,11 +259,10 @@ export const CAST = {
     hair: "buzz",
     color: "#2b1a17",
     top: "tank",
-    legs: "shorts",
     shirt: ORANGE,
     pants: TEAL,
     trim: CREAM,
-    socks: WHITE,
+    socks: GAY,
     wide: 1.12,
     deep: 1.1,
     limb: 1.14,
@@ -187,7 +274,6 @@ export const CAST = {
     skin: "#a596d8",
     pale: "#e6dffa",
     top: "none",
-    legs: "shorts",
     shirt: SUN,
     pants: SUN,
     trim: NAVY,
@@ -202,11 +288,10 @@ export const CAST = {
     hair: "bob",
     color: "#3c3f87",
     top: "tank",
-    legs: "shorts",
     shirt: CREAM,
     pants: ORANGE,
     trim: TEAL,
-    socks: RAINBOW,
+    socks: GENDERFLUID,
     wide: 0.96,
   },
 };
@@ -220,22 +305,6 @@ export function headAt(b) {
 }
 
 // ---- Parts ---------------------------------------------------------------------------------------------------------
-
-/** Never under the floor. @param {V} p @param {number} r @returns {V} */
-const above = (p, r) => [p[0], max(p[1], r), p[2]];
-export const smooth = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ x) => {
-  const t = min(1, max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-/** A curve through a table of places and values. @param {number[][]} table @param {number} x @param {number} [k] */
-function curve(table, x, k = 1) {
-  let i = 0;
-  while (i < table.length - 2 && table[i + 1][0] < x) i++;
-  const p = table[i], q = table[i + 1], before = table[max(0, i - 1)], after = table[min(table.length - 1, i + 2)];
-  const long = q[0] - p[0], t = min(1, max(0, (x - p[0]) / long)), a = t * t, b = a * t;
-  const from = (q[k] - before[k]) / (q[0] - before[0]) * long, to = (after[k] - p[k]) / (after[0] - p[0]) * long;
-  return (2 * b - 3 * a + 1) * p[k] + (b - 2 * a + t) * from + (3 * a - 2 * b) * q[k] + (b - a) * to;
-}
 
 const LEG = [
   [-0.1, 6.4],
@@ -275,17 +344,50 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
   };
   // The calf sits behind the shin.
   const back = leg ? times(unit(minus(mix(l.from, l.to, 0.5), l.mid)), 1.1) : /** @type {V} */ ([0, 0, 0]);
-  const at = (/** @type {number} */ q) =>
-    leg && q > 1 ? plus(on(q), times(back, sin(PI * min(1, (q - 1) / 0.8)))) : on(q);
-  const thick = (/** @type {number} */ q) => curve(table, q) * g;
+  // Pads sit on the outside of the thigh.
+  const pad = (/** @type {number} */ q) => leg && who.pads ? 1.45 * who.pads * exp(-(((q - 0.36) / 0.32) ** 2)) : 0;
+  const at = (/** @type {number} */ q) => {
+    const p = leg && q > 1 ? plus(on(q), times(back, sin(PI * min(1, (q - 1) / 0.8)))) : on(q), more = pad(q);
+    return more ? plus(p, times(ref, (i ? -0.4 : 0.4) * more)) : p;
+  };
+  // Long sleeves and leggings are the arm and the leg in another color, down to under the wristband and the sock.
+  const long = leg ? (who.covered || who.tights) && 1.56 : who.covered && 1.76;
+  const fill = (/** @type {number} */ q) => long && q < long ? leg ? who.pants : who.shirt : who.skin;
+  const thick = (/** @type {number} */ q) =>
+    curve(table, q) * g + 0.6 * pad(q) + (who.covered ? 0.5 * smooth(1.8, 1.7, q) : 0);
+  // From front to back. Flatter at the hip under a leotard, so its edge stays in view.
+  const high = leg && who.top === "leotard";
+  const deep = (/** @type {number} */ q) =>
+    high ? curve(table, q) * g * (1 - 0.3 * smooth(0.34, 0, q)) + 0.3 * pad(q) : thick(q);
   // Two halves with a ball where they meet, so it folds cleanly however far it bends.
   const half = (/** @type {number} */ from) =>
-    Array.from({ length: 15 }, (_, i) => ({ at: at(from + i / 14), a: thick(from + i / 14), color: who.skin }));
-  m.tube(half(0), { ref, sides: 24 }), m.tube(half(1), { ref, sides: 24, round: [1, 0.5] });
+    Array.from(
+      { length: 15 },
+      (_, i) => {
+        const q = from + i / 14;
+        return { at: at(q), a: thick(q), b: deep(q), color: fill(q) };
+      },
+    );
+  const print = leg ? printOf(who, 0, false) : undefined;
+  const thigh = half(0), from = 3 + i * 9;
+  // The round ends stay under the cloth, so the print never shows twice. A bent knee has the print of the shin.
+  m.tube(thigh, { ref, sides: 24, print: print && { ...print, from }, tuck: [0, print ? 0.1 : 0] });
+  m.tube(half(1), {
+    ref,
+    sides: 24,
+    round: [1, 0.5],
+    tuck: [print ? 0.14 * soft - 0.04 : 0, 0],
+    // It goes on from where the other half ends, so they match at the knee.
+    print: print && {
+      ...print,
+      from: from +
+        thigh.reduce((sum, ring, i) => sum + (i ? size(minus(ring.at, thigh[i - 1].at)) : 0), 0) / print.long,
+    },
+  });
   /** Cloth around it: a little wider, with an edge. @param {number} from @param {number} to @param {number} loose @param {number} flare
    * @param {string} fill @param {string} [trim] */
   const cloth = (from, to, loose, flare, fill, trim) => {
-    /** @type {Ring[]} */ const rings = [], steps = 7, edge = to - (leg ? 0.075 : 0.1);
+    /** @type {Ring[]} */ const rings = [], steps = to > 1 ? 26 : 7, edge = to - (leg ? 0.075 : 0.1);
     for (let i = 0; i <= steps; i++) {
       const q = from + (edge - from) * i / steps;
       rings.push({ at: at(q), a: thick(q) + loose + flare * (i / steps) ** 2, color: fill });
@@ -303,8 +405,9 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     });
     m.tube(rings, { ref, sides: 28, round: [1, 0.05] });
   };
-  /** A sock or a wristband. @param {number} from @param {number} to @param {number} puff @param {string[]} colors */
-  const wrap = (from, to, puff, colors) => {
+  /** A sock or a wristband. @param {number} from @param {number} to @param {number} puff @param {string[]} colors
+   * @param {number} [under] how much of it a shoe covers, so the last color shows too */
+  const wrap = (from, to, puff, colors, under = 0) => {
     /** @type {Ring[]} */ const rings = [], many = colors.length, fine = max(1, Math.round(5 / many));
     rings.push({ at: at(from - 0.012), a: thick(from) - 0.4, color: colors[0] }, {
       at: at(from),
@@ -313,7 +416,7 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     });
     for (let c = 0; c < many; c++) {
       for (let i = 0; i < fine; i++) {
-        const q = from + 0.02 + (to - from - 0.04) * (c + i / fine) / many;
+        const q = from + 0.02 + (to - under - from - 0.04) * (c + i / fine) / many;
         rings.push({ at: at(q), a: thick(q) + puff, color: colors[c] });
       }
     }
@@ -326,20 +429,39 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     });
     m.tube(rings, { ref, sides: 26, round: [0.05, 0.05] });
   };
+  /** A slouchy leg warmer: a roll for each color. @param {number} from @param {number} to @param {string[]} colors */
+  const warmer = (from, to, colors) => {
+    /** @type {Ring[]} */ const rings = [{ at: at(from - 0.01), a: thick(from) - 0.4, color: colors[0] }],
+      many = colors.length;
+    for (let c = 0; c < many; c++) {
+      for (const [t, puff] of [[0.06, 0.85], [0.25, 1.45], [0.5, 1.7], [0.75, 1.45], [0.94, 0.85]]) {
+        const q = from + (to - from) * (c + t) / many;
+        rings.push({ at: at(q), a: max(thick(q), 3.5 * g) + puff, color: colors[c] });
+      }
+    }
+    rings.push({ at: at(to + 0.01), a: thick(to) - 0.4, color: colors[many - 1] });
+    m.tube(rings, { ref, sides: 40, round: [0.05, 0.05], print: { kind: "knit", round: 20, long: 9 } });
+  };
   if (leg) {
-    cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
-    wrap(1.5, 1.97, 0.4, who.socks);
-    shoe(m, l, color, 1.1 * g);
+    if (who.wet) {
+      cloth(-0.02, 0.36, 0.5, 0.15, who.pants, who.trim);
+      shoe(m, l, who.skin, 1.02 * g, true);
+    } else {
+      if (!long) cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
+      if (who.warmers) warmer(1.2, 1.95, who.warmers);
+      else wrap(1.48, 1.97, 0.4, who.socks, 0.05);
+      shoe(m, l, who.shoes || color, 1.1 * g);
+    }
   } else {
-    if (who.top === "tee") cloth(-0.02, 0.56, 0.75, 0.5, who.shirt, who.trim);
-    wrap(1.68, 1.9, 0.75, [color, "#ffffff", color]);
-    hand(m, l, who.skin, 1.08 * g, inward, i, ball);
+    if (who.top === "tee" && !long) cloth(-0.02, 0.56, 0.75, 0.5, who.shirt, who.trim);
+    if (!who.wet) wrap(1.68, 1.9, 0.75, [color, "#ffffff", color]);
+    hand(m, l, who.skin, 1.08 * g, inward, i, ball, who.drag?.nails);
   }
 }
 
 /** Sneakers with a white sole and toe. The toes bend when the heel is up and they are on the floor.
  * @param {Maker} m @param {Bones["legs"][0]} l @param {string} color @param {number} g */
-function shoe(m, l, color, g) {
+function shoe(m, l, color, g, bare = false) {
   const toe = unit(l.end), shin = minus(l.mid, l.to), up = unit(minus(shin, times(toe, dot(shin, toe))));
   const ball = plus(l.to, plus(times(toe, 6.4), times(up, -2.5))), side = cross(toe, up);
   // On the ball of the foot, the toes bend to stay flat on the floor. With the top of the foot on the floor, they don't.
@@ -370,6 +492,7 @@ function shoe(m, l, color, g) {
       16,
       fill,
     );
+  if (bare) return slab(0.6, -0.5, (x) => curve(TALL, x) * 0.8, () => color); // in the pool, a bare foot
   slab(0.9, 0, (x) => curve(TALL, x), (r) => r > 0.8 ? "#ffffff" : color);
   slab(0, 0.45, () => 2, () => "#ffffff");
   // Laces.
@@ -398,13 +521,16 @@ export function palmOf(l, i, inward = [0, 0, i ? 1 : -1]) {
   };
   /** @type {V} */ let thumb = AHEAD;
   if (l.bar) thumb = across(l.bar);
+  else if (l.thumb) thumb = across(l.thumb);
   else {
-    thumb = minus(AHEAD, times(plus(LOW, way), dot(AHEAD, way) / max(0.02, 1 + dot(LOW, way))));
+    thumb = across(minus(AHEAD, times(plus(LOW, way), dot(AHEAD, way) / max(0.02, 1 + dot(LOW, way)))));
     // On the floor the palm is down, and the thumbs point at each other.
     const flat = max(l.flat, smooth(9, 6, l.to[1]) * smooth(0.6, 0.4, abs(way[1])));
     if (flat) thumb = turned(thumb, across(inward), flat);
   }
-  if (l.palm) thumb = turned(thumb, times(cross(across(l.palm.way), way), i ? 1 : -1), l.palm.much);
+  if (l.palm && (l.bar || !l.thumb)) {
+    thumb = turned(thumb, times(cross(across(l.palm.way), way), i ? 1 : -1), l.palm.much);
+  }
   return { way, across: thumb, thin: times(cross(way, thumb), i ? 1 : -1) };
 }
 /** An arm that points ahead and down, and its thumb. @type {V} */
@@ -425,9 +551,9 @@ export function heldFrame(l, i) {
   return { f: way, u: thin, r: times(across, i ? -1 : 1) };
 }
 /** A cartoon hand: three fingers and a thumb, or closed around something. With a ball against it, the fingers spread over
- * the ball. inward is the way to the other hand.
+ * the ball. fold closes the three fingers and the thumb one by one, and a fifth number opens them wide. inward is the way to the other hand.
  * @param {Maker} m @param {Bones["arms"][0]} l @param {string} skin @param {number} g @param {V} inward @param {number} i @param {V} [ball] */
-function hand(m, l, skin, g, inward, i, ball) {
+function hand(m, l, skin, g, inward, i, ball, nails = "") {
   const { way, across, thin } = palmOf(l, i, inward);
   const at = (/** @type {number} */ a, /** @type {number} */ c, d = 0) =>
     plus(l.to, plus(plus(times(way, a * g), times(across, c * g)), times(thin, d * g)));
@@ -448,9 +574,9 @@ function hand(m, l, skin, g, inward, i, ball) {
   const wrap = (open, dir, turn, thick) => near ? mix(open, over(dir, turn, thick), near) : open;
   const lie = (/** @type {number} */ a) => wrap(at(a, 0), way, (a - 3.2) * 8, 1.9);
   // An open hand and a closed one have the same parts, so one can turn into the other.
-  /** @param {[V, number, number?][]} open @param {[V, number, number?][]} shut @param {number} [sides] */
-  const either = (open, shut, sides) => {
-    const k = l.grip, go = (/** @type {number} */ x, /** @type {number} */ y) => x + (y - x) * k;
+  /** @param {[V, number, number?][]} open @param {[V, number, number?][]} shut @param {number} [sides] @param {number} [k] */
+  const either = (open, shut, sides, k = l.grip) => {
+    const go = (/** @type {number} */ x, /** @type {number} */ y) => x + (y - x) * k;
     if (k === 0 || k === 1) return run(k ? shut : open, sides);
     run(
       open.map(([p, a, b = a], j) => [mix(p, shut[j][0], k), go(a, shut[j][1]), go(b, shut[j][2] ?? shut[j][1])]),
@@ -463,22 +589,47 @@ function hand(m, l, skin, g, inward, i, ball) {
     [at(3.4, 0), 3.5, 2.5],
     [at(4.6, 0), 3.3, 2.3],
   ], 18);
-  for (const [c, long] of [[-2.05, 7.7], [0, 8.6], [2.05, 7.9]]) {
-    const dir = plus(way, times(across, c * 0.24)), z = c * 1.07;
+  // With the others closed, a finger or thumb held up is straighter and longer, so it's easy to count.
+  const count = l.fold ? max(...l.fold) : 0;
+  for (const [f, [c, reach]] of [[-2.05, 7.7], [0, 8.6], [2.05, 7.9]].entries()) {
+    const long = reach * (1 + count * 0.45), dir = plus(way, times(across, c * 0.24)), z = c * 1.07;
     const joint = (/** @type {number} */ q) => 3.6 + (long - 3.6) * q;
-    either([
-      [wrap(at(3.6, c * 0.95), plus(way, times(across, c * 0.9)), 14 + abs(c) * 3, 1.3), 1.45],
-      [wrap(at(joint(0.4), c * 1.04), plus(way, times(across, c * 0.5)), 32, 1.25), 1.42],
-      [wrap(at(joint(0.72), c * 1.09), plus(way, times(across, c * 0.34)), 49, 1.15), 1.36],
-      [wrap(at(long, c * 1.14), dir, 10 + long * 7, 1.1), 1.25],
-    ], [[at(4.4, z, -1.2), 1.4], [at(6.4, z, 0.2), 1.45], [at(5.9, z, 2.4), 1.4], [at(4, z, 3), 1.25]]);
+    either(
+      [
+        [wrap(at(3.6, c * 0.95), plus(way, times(across, c * 0.9)), 14 + abs(c) * 3, 1.3), 1.45],
+        [wrap(at(joint(0.4), c * (1.04 + count * 0.2)), plus(way, times(across, c * 0.5)), 32, 1.25), 1.42],
+        [wrap(at(joint(0.72), c * (1.09 + count * 0.5)), plus(way, times(across, c * 0.34)), 49, 1.15), 1.36],
+        [wrap(at(long, c * (1.14 + count * 0.8)), dir, 10 + long * 7, 1.1), 1.25],
+      ],
+      [[at(4.4, z, -1.2), 1.4], [at(6.4, z, 0.2), 1.45], [at(5.9, z, 2.4), 1.4], [at(4, z, 3), 1.25]],
+      undefined,
+      l.fold?.[f],
+    );
+    if (nails && l.grip < 0.5) {
+      const tip = wrap(at(long, c * 1.14), dir, 10 + long * 7, 1.1);
+      const way2 = unit(minus(tip, wrap(at(joint(0.72), c * 1.09), dir, 49, 1.15))), k = (1 - 2 * l.grip) * g;
+      m.tube(
+        [[-0.2, 1.06, 0.98], [1.4, 1.02, 0.66], [2.9, 0.78, 0.46], [3.9, 0.3, 0.26]].map(([q, a, b]) => ({
+          at: above(plus(tip, times(way2, q * k)), b * g),
+          a: a * g,
+          b: b * g,
+          color: nails,
+        })),
+        { ref: across, sides: 10, line: 0.4 },
+      );
+    }
   }
   const thumb = plus(times(across, 1), times(way, 0.35));
-  either([
-    [wrap(at(1.6, 1.6), plus(across, times(way, -0.6)), 18, 1.4), 1.6],
-    [wrap(at(3, 3.5), thumb, 36, 1.2), 1.4],
-    [wrap(at(4.8, 4.7), thumb, 60, 1.1), 1.2],
-  ], [[at(1.4, 2, 1), 1.5], [at(3, 3, 2.8), 1.35], [at(4.6, 1.4, 4), 1.2]]);
+  either(
+    [
+      [wrap(at(1.6, 1.6), plus(across, times(way, -0.6)), 18, 1.4), 1.6],
+      [wrap(at(3 - count * 0.6, 3.5 + count * 1.7), thumb, 36, 1.2), 1.4],
+      [wrap(at(4.8 - count * 2.2, 4.7 + count * 4.2), thumb, 60, 1.1), 1.2],
+    ],
+    [[at(1.4, 2, 1), 1.5], [at(3, 3, 2.8), 1.35], [at(4.6, 1.4, 4), 1.2]],
+    undefined,
+    l.fold?.[3],
+  );
 }
 
 // ---- The trunk -----------------------------------------------------------------------------------------------------
@@ -503,7 +654,7 @@ const TORSO = [
 /** The skin of the trunk: a function that gives the point at a height and an angle, from the right side (0) to the front (a
  * quarter). @param {Bones} b @param {Player} who */
 function skinOf(b, who) {
-  const { wide = 1, hips = 1, deep = 1, waist = 1, bust = 0, belly = 0 } = who;
+  const { wide = 1, hips = 1, deep = 1, waist = 1, bust = 0, belly = 0, pads = 0 } = who;
   return (/** @type {number} */ s, /** @type {number} */ q, grow = 0) => {
     const upper = min(1, max(0, (s - 0.3) / 0.4)),
       mid = max(0, 1 - abs(s - 0.42) / 0.3),
@@ -512,10 +663,13 @@ function skinOf(b, who) {
       (1 + ((hips + (wide - hips) * upper) * (1 + (waist - 1) * mid) * (1 + (deep - 1) * 0.6) - 1) * body);
     const d = curve(TORSO, s, 2) * (1 + (deep - 1) * body), f = curve(TORSO, s, 3);
     const a = q * 2 * PI, x = cos(a), y = sin(a);
-    let swell = 0;
+    // Pads, on the hips and at the back.
+    const side = pads * 1.15 * exp(-(((s - 0.02) / 0.17) ** 2)) * body;
+    let swell = y < 0 ? pads * 1.1 * exp(-(((s - 0.02) / 0.22) ** 2)) * body * y : 0;
     if (y > 0) {
       swell = belly * 1.25 * max(0, 1 - ((s - 0.32) / 0.34) ** 2) * y;
-      if (bust) {
+      if (who.drag) swell += bust * 1.7 * breastplate(s, x) * min(1, y * 2);
+      else if (bust) {
         const up = exp(-(((s - 0.69) / 0.1) ** 2));
         swell += bust * 1.35 * up * (exp(-(((x - 0.5) / 0.34) ** 2)) + exp(-(((x + 0.5) / 0.34) ** 2))) * min(1, y * 2);
       }
@@ -524,16 +678,36 @@ function skinOf(b, who) {
     const o = { f: unit(mix(p.o.f, r.o.f, g)), u: unit(mix(p.o.u, r.o.u, g)), r: unit(mix(p.o.r, r.o.r, g)) };
     const past = s < 0 ? s : s > 1 ? s - 1 : 0,
       c = plus(mix(p.at, r.at, g), plus(times(o.u, past * 28), times(o.f, f)));
-    return plus(c, plus(times(o.r, x * (w + grow)), times(o.f, y * (d + grow) + swell)));
+    return plus(c, plus(times(o.r, x * (w + grow + side)), times(o.f, y * (d + grow) + swell)));
   };
+}
+/** The print on someone's tights. @param {Player} who @param {number} tall how long the cloth is @param {boolean} trunk
+ * @returns {import("./exercise-mesh.js").Print | undefined} */
+function printOf(who, tall, trunk) {
+  if (!who.print) return undefined;
+  const long = who.print[0] === "leopard" ? 7 : 6.4;
+  return { kind: who.print[0], round: trunk && who.print[0] === "leopard" ? 10 : 5, long: trunk ? tall / long : long };
 }
 /** @param {Maker} m @param {Bones} b @param {Player} who */
 function trunkOf(m, b, who) {
   const skin = skinOf(b, who), low = -0.2, high = 1.36;
+  if (who.top === "leotard") {
+    // Under it the skin stays back, so it never shows through.
+    for (
+      const [from, to, rows, fill, print]
+        of /** @type {const} */ ([[low, 0.33, 16, who.pants, true], [0.32, high, 32, who.skin]])
+    ) {
+      const at = (/** @type {number} */ r) => from + (to - from) * r;
+      m.sheet((r, c) => skin(at(r), c, covered(at(r), c) ? -1.2 : 0), rows, 48, fill, {
+        print: print && printOf(who, (to - from) * 28, true),
+      });
+    }
+    return leotard(m, skin, who.shirt, who.trim);
+  }
   m.sheet((r, c) => skin(low + (high - low) * r, c), 40, 40, who.skin);
   /** Something that lies on the skin, from one height to another at each angle. @param {(c: number) => number} from
-   * @param {(c: number) => number} to @param {number} grow @param {string | ((r: number, c: number) => string)} fill @param {number} [rows] @param {number} [line] */
-  const wear = (from, to, grow, fill, rows = 16, line = undefined) =>
+   * @param {(c: number) => number} to @param {number} grow @param {string | ((r: number, c: number) => string)} fill @param {number} [rows] @param {number} [line] @param {import("./exercise-mesh.js").Print} [print] */
+  const wear = (from, to, grow, fill, rows = 16, line = undefined, print = undefined) =>
     m.sheet(
       (r, c) => {
         const edge = r === 0 || r === 1 ? -0.5 : 0, q = r === 0 ? 0 : r === 1 ? 1 : (r * rows - 1) / (rows - 2);
@@ -542,7 +716,7 @@ function trunkOf(m, b, who) {
       rows,
       42,
       fill,
-      { line },
+      { line, print },
     );
   // How far around to the front (1) or the back (-1) an angle is.
   const front = (/** @type {number} */ c) => sin(c * 2 * PI);
@@ -550,8 +724,16 @@ function trunkOf(m, b, who) {
     const crop = who.top === "crop", neck = who.top === "tee" ? 0.045 : 0.13;
     const collar = (/** @type {number} */ c) =>
       1.045 - neck * smooth(0.45, 1, abs(front(c))) * (front(c) > 0 ? 1.15 : 0.6);
-    const hem = crop ? () => 0.52 : () => 0.1;
-    wear(hem, collar, 0.55, (r) => r > 0.93 || crop && r < 0.12 ? who.trim : who.shirt, 20);
+    const hem = crop ? () => 0.52 : who.covered ? () => 0.02 : () => 0.1;
+    wear(
+      hem,
+      collar,
+      0.55,
+      (r) => r > 0.93 || crop && r < 0.12 ? who.trim : who.shirt,
+      20,
+      undefined,
+      who.drag && { kind: "glitter", round: 60, long: 16 },
+    );
   } else if (who.pale) {
     const color = who.pale;
     m.sheet(
@@ -574,6 +756,20 @@ function trunkOf(m, b, who) {
       }));
       m.tube(row, { sides: 6, line: 0 });
     }
+  }
+  if (who.scarf) {
+    // The scarf comes down over the top of the chest.
+    wear(
+      (c) => 0.93 - 0.16 * max(0, front(c)) ** 2 - 0.05 * max(0, -front(c)) ** 2,
+      () => 1.1,
+      1.15,
+      who.scarf,
+    );
+  }
+  if (who.covered) return wear(() => -0.19, () => 0.12, 0.4, who.pants, 8);
+  if (who.tights) {
+    wear(() => -0.19, () => 0.24, 0.35, who.pants, 14, undefined, printOf(who, 12, true));
+    return wear(() => 0.2, () => 0.29, 0.75, who.trim, 6);
   }
   // Shorts, with a waistband.
   wear(() => -0.19, () => 0.19, 0.75, who.pants, 10);
@@ -732,6 +928,18 @@ function face(m, c, o, r, opts) {
   }
 }
 
+/** Moves a point of the hair out of an arm. @param {Bones} b @returns {(p: V, r: number) => V} r is how thick the hair is there */
+const pastArms = (b) => (p, r) => {
+  for (const { from, mid, to } of b.arms) {
+    for (const [s, e] of [[from, mid], [mid, to]]) {
+      const along = minus(e, s), t = max(0, min(1, dot(minus(p, s), along) / dot(along, along)));
+      const away = minus(p, plus(s, times(along, t))), far = size(away), need = r + 3.1;
+      if (far < need && far > 0.01) p = plus(p, times(away, need / far - 1));
+    }
+  }
+  return p;
+};
+
 /** The whole head. @param {Maker} m @param {Camera} cam @param {Bones} b @param {Player} who @param {string} color
  * @param {{ blink: number, time: number }} life */
 function headOf(m, cam, b, who, color, life) {
@@ -746,27 +954,37 @@ function headOf(m, cam, b, who, color, life) {
   if (who.kind === "swimmer") {
     const hair = who.color || INK,
       shape = HAIR[who.hair || "buzz"],
-      covered = who.hair === "bob" || who.hair === "curls";
+      hidden = who.scarf || who.drag || who.hair === "bob" || who.hair === "curls";
     m.egg(c, o, [R, R * 0.98, R], skin, undefined, 48);
     const big = who.hair === "curls", rows = big ? 40 : 48, cols = big ? 64 : 72;
     // Tighter where the sweatband is.
     const t = frame([-13, 0, 0]), notch = (/** @type {V} */ v) => exp(-(((dot(v, t.u) - 0.4) / 0.2) ** 2));
     const far = (/** @type {V} */ v) => {
+      if (who.scarf) return R * 1.05;
+      if (who.drag) return R;
       const k = shape(v), tight = 1.035;
       return R * (k > tight ? k + (tight - k) * 0.92 * notch(v) : k);
     };
-    m.sheet(
-      (r, a) => {
-        // The rows run along the hairline, so its edge is smooth.
-        const p = r * PI, q = -a * 2 * PI, x = sin(p) * cos(q), y = -cos(p);
-        const v = /** @type {V} */ ([0.76 * x - 0.65 * y, 0.65 * x + 0.76 * y, sin(p) * sin(q)]);
-        const d = far(v), low = covered ? smooth(0, -0.7, v[1]) * 0.35 : 0;
-        return above(plus(plus(c, times(out(o, v), d)), times(sway, low)), 0.3);
-      },
-      rows,
-      cols,
-      hair,
-    );
+    if (who.scarf) headscarf(m, c, o, R, b, who.scarf);
+    else if (who.drag) {
+      wig(m, c, o, R, hair, sway, who.hair, pastArms(b), (side) => {
+        const arm = b.arms.find((l) => dot(minus(l.from, c), o.r) * side > 0) || b.arms[0];
+        return smooth(0, 0.4, dot(unit(minus(arm.mid, arm.from)), o.u));
+      });
+      if (who.elf) elfEars(m, c, o, R, skin, who.elf);
+      if (who.hair === "pigtails") bobbles(m, c, o, R, "#4f8df0");
+    } else {m.sheet(
+        (r, a) => {
+          // The rows run along the hairline, so its edge is smooth.
+          const p = r * PI, q = -a * 2 * PI, x = sin(p) * cos(q), y = -cos(p);
+          const v = /** @type {V} */ ([0.76 * x - 0.65 * y, 0.65 * x + 0.76 * y, sin(p) * sin(q)]);
+          const d = far(v), low = hidden ? smooth(0, -0.7, v[1]) * 0.35 : 0;
+          return above(plus(plus(c, times(out(o, v), d)), times(sway, low)), 0.3);
+        },
+        rows,
+        cols,
+        hair,
+      );}
     if (who.hair === "tail") {
       const root = at([-R * 0.8, R * 0.78, 0]), past = plus(root, times(out(o, [-0.8, 0.42, 0]), 5.4));
       // It hangs down, and lies along the floor when there's no room.
@@ -787,7 +1005,7 @@ function headOf(m, cam, b, who, color, life) {
         2,
       ], [drop(19.4, 1.4, 2.8), 0.7]], hair);
     }
-    if (who.hair === "bun") {
+    if (who.hair === "bun" && !who.scarf) {
       const knot = at([-R * 0.62, R * 1.12, 0]);
       m.egg(knot, o, [R * 0.5, R * 0.44, R * 0.5], hair, undefined, 18);
       lock([[at([-R * 0.5, R * 0.8, 0]), 3.6], [at([-R * 0.54, R * 0.9, 0]), 3.7]], who.trim);
@@ -801,12 +1019,12 @@ function headOf(m, cam, b, who, color, life) {
           const on = smooth(-0.02, 0.09, jaw) * smooth(-0.3, -0.05, v[0]) * smooth(0.95, 1.2, v[0] > 0 ? mouth : 2);
           return above(plus(c, times(out(o, v), R * (0.93 + 0.13 * on))), 0.3);
         },
-        36,
-        48,
+        56,
+        112,
         hair,
       );
     }
-    if (!covered) {
+    if (!hidden) {
       for (const z of [1, -1]) {
         const ear = at([-0.6, -2, z * R * 0.99]), q = frame([0, z * 16, z * 18], o);
         m.egg(ear, q, [2, 2.8, 1.5], skin),
@@ -819,8 +1037,16 @@ function headOf(m, cam, b, who, color, life) {
           );
       }
     }
-    m.egg(at([R * 0.99, -1.9, 0]), o, [1.35, 1.15, 1.5], blend(skin, "#2b2a72", 0.12), 0, 12);
-    sweatband(m, c, o, (v) => max(R, far(v)), color);
+    m.egg(
+      at([R * 0.99, -1.9, 0]),
+      o,
+      [1.35, 1.15, 1.5],
+      who.drag ? blend(skin, who.drag.blush, 0.3) : blend(skin, "#2b2a72", 0.12),
+      0,
+      16,
+    );
+    sweatband(m, c, o, (v) => max(R, far(v)), color, -13, who.scarf ? 0.52 : who.drag ? 0.57 : 0.4);
+    if (who.drag) return makeup(m, c, o, R, who.drag, blink, skin);
     face(m, c, o, R, {
       blink,
       smile: who.beard ? "grin" : who.smile,
@@ -830,7 +1056,7 @@ function headOf(m, cam, b, who, color, life) {
       up: -0.1,
     });
     if (who.glasses) {
-      const rim = "#a3266b", on = onto(c, o, R);
+      const rim = "#f4719f", on = onto(c, o, R);
       for (const z of [1, -1]) {
         const v = [0.93, -0.06, z * 0.38],
           f = out(o, unit(/** @type {V} */ (v))),
@@ -850,6 +1076,7 @@ function headOf(m, cam, b, who, color, life) {
           color: rim,
         }));
         m.tube(loop, { sides: 6, line: 0.2 });
+        if (who.scarf) continue; // they go under it
         m.tube(
           [[0.72, -0.05, z * 0.72], [0.35, -0.05, z * 0.98], [-0.06, -0.08, z * 1.03]].map((p) => ({
             at: at(p.map((x) => x * R * 1.03)),
@@ -1144,23 +1371,10 @@ function tailOf(m, b, who) {
     at(-13.4, -7.2, 0, 0.6),
     1.9,
   ]];
-  if (who.kind === "narwhal" || who.kind === "shark") {
+  if (who.kind === "shark") {
     m.tube(stem.map(([p, a]) => ({ at: /** @type {V} */ (p), a: /** @type {number} */ (a) * seen, color: skin })), {
       fine: 3,
     });
-  }
-  if (who.kind === "narwhal") {
-    const root = at(-13, -7, 0, 0.6), flat = unit(plus(times(o.f, 0.8), times(o.u, 0.5)));
-    for (const z of [1, -1]) {
-      fin(
-        [[root, 1.4], [at(-15.4, -7.4, z * 3.4, 0.7), 2.9], [at(-18, -7.2, z * 7.4, 0.9), 2.5], [
-          at(-20.6, -6, z * 10.4, 1.1),
-          0.8,
-        ]],
-        flat,
-        spot,
-      );
-    }
   }
   if (who.kind === "shark") {
     const up = unit(plus(times(o.f, 0.75), times(o.u, 0.4)));
@@ -1258,7 +1472,10 @@ export function tidy(b, who) {
       const low = away(mix(a.mid, a.to, 0.5), 2.9 * g),
         elbow = away(a.mid, 3 * g),
         high = away(mix(a.from, a.mid, 0.72), 3.3 * g);
-      const push = plus(plus(elbow, times(low, 0.8)), times(high, 1.2));
+      // An arm that's nearly straight has no elbow to move out of the way. Turning it would only make it twitch.
+      const line = unit(minus(a.to, a.from)), bend = minus(a.mid, a.from);
+      const bent = size(minus(bend, times(line, dot(bend, line))));
+      const push = times(plus(plus(elbow, times(low, 0.8)), times(high, 1.2)), smooth(1.5, 7, bent));
       if (!a.fixed) to = plus(to, times(low, 0.5));
       if (!size(push) && !size(minus(to, a.to))) break;
       // The elbow goes from where it would be to where it's pushed, so a light push is a small move.
@@ -1273,6 +1490,7 @@ export function tidy(b, who) {
 /** The whole player. color is for the sweatbands and shoes. @param {Maker} m @param {Camera} cam @param {Bones} b
  * @param {Player} who @param {string} color @param {{ blink: number, time: number }} [life] @param {V} [ball] */
 export function player(m, cam, b, who, color, life = { blink: 0, time: 0 }, ball = undefined) {
+  if (who.print) m.inks = [who.print[1], who.print[2]];
   trunkOf(m, b, who), tailOf(m, b, who), headOf(m, cam, b, who, color, life);
   const across = minus(b.arms[1].to, b.arms[0].to), way = size(across) > 1 ? unit(across) : times(b.chest.r, -1);
   for (const i of [0, 1]) {

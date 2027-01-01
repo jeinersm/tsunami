@@ -9,7 +9,8 @@ const UMBRELLA = { 1: "5", 5: "1", 2: "4", 4: "2" };
 const THREE_THREE = { 1: "6", 6: "1", 2: "5", 5: "2" };
 const FIVE_BACK = { X1: "X3", X3: "X1", X4: "X5", X5: "X4" };
 const SIX_BACK = { X1: "X5", X5: "X1", X2: "X4", X4: "X2" };
-const MIRROR_MAP = {
+/** @type {Record<string, Record<string, string>>} */
+export const MIRROR_MAP = {
   "6v5": { ...FOUR_TWO, ...FIVE_BACK },
   "6v6": { ...UMBRELLA, ...SIX_BACK },
   transition: { ...UMBRELLA, ...SIX_BACK },
@@ -77,7 +78,8 @@ function swapCaps(text, map) {
   });
 }
 
-const swapWords = (text, map) => swapCaps(swapSides(text), map);
+/** @param {string} text @param {Record<string, string>} map */
+export const swapWords = (text, map) => swapCaps(swapSides(text), map);
 
 /* ---------- plays ---------- */
 function mirrorWith(step, map) {
@@ -114,6 +116,13 @@ function pairsFor(play) {
   return { ...only(attack, false), ...only(back, true) };
 }
 
+// Why a play works names sides and caps too. Its sources are other people's titles, so they stay as written.
+/** @param {any} about @param {Record<string, string>} map */
+const mirrorAbout = (about, map) =>
+  Object.fromEntries(
+    Object.entries(about).map(([key, value]) => [key, typeof value === "string" ? swapWords(value, map) : value]),
+  );
+
 /**
  * The whole play from the other side, name included ("6 on 5: 6 in" is "6 on 5: 1 in"), and the cap each cap became.
  * @param {any} play
@@ -125,7 +134,11 @@ export function mirrorPlay(play) {
     play: {
       ...play,
       title: swapWords(play.title, pairs),
-      body: { ...play.body, steps: play.body.steps.map((step) => mirrorWith(step, pairs)) },
+      body: {
+        ...play.body,
+        steps: play.body.steps.map((step) => mirrorWith(step, pairs)),
+        ...(play.body.about ? { about: mirrorAbout(play.body.about, pairs) } : {}),
+      },
     },
     swap: (spot) => pairs[spot] || spot,
   };

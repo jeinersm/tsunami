@@ -542,7 +542,7 @@ function setupSteps() {
     },
     ...S.agreements.filter(mustAgree).map((a) => ({
       section: "agreements",
-      name: "Agree to the " + agreementName(a),
+      name: a.kind === "waiver" ? "Sign the waiver" : "Agree to the " + agreementName(a),
       done: !missing.includes(a),
       button: () => toAccount("agreements", "Read", agreementName(a)),
     })),
@@ -569,7 +569,7 @@ function firstRun(steps) {
       ? h("p", {
         text:
           "You need these before you get in the water, plus a USA Water Polo membership or its free 14-day trial. " +
-          "We can't check you in without them.",
+          "We can't check you in without them. Sign up for the trial at least two days before practice.",
       })
       : null,
     h(

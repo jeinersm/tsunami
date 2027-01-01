@@ -24,6 +24,7 @@ erDiagram
   public__booking_checkout_reservations
   public__calendar_links
   public__carried_terms
+  public__challenge_scores
   public__checkin_codes
   public__checkout_refund_states
   public__club_alerts
@@ -46,6 +47,8 @@ erDiagram
   public__feedback_passes
   public__first_practice_blessings
   public__first_practice_news
+  public__goalie_calls
+  public__going_easy
   public__invites
   public__member_feedback
   public__membership_checkout_attempts
@@ -60,6 +63,7 @@ erDiagram
   public__payment_failures
   public__payments
   public__plans
+  public__play_suggestions
   public__player_cohorts
   public__player_contacts
   public__player_intros
@@ -70,6 +74,7 @@ erDiagram
   public__practice_plans
   public__practice_plays
   public__practices
+  public__problem_cases
   public__profile_photos
   public__profiles
   public__push_outbox
@@ -77,12 +82,14 @@ erDiagram
   public__recurring_checkouts
   public__referees
   public__refund_failures
+  public__refusals
   public__rejected_pack_checkouts
   public__season_months
   public__settings
   public__signup_checkout_attempts
   public__signup_status_transitions
   public__signups
+  public__skill_offers
   public__skills
   public__staff_invites
   public__staff_notes
@@ -93,6 +100,7 @@ erDiagram
   public__superlative_winners
   public__team_chat
   public__team_news
+  public__teamup_exceptions
   public__tiers
   public__tournament_extras
   public__tournament_first_games
@@ -107,6 +115,8 @@ erDiagram
   public__volunteer_shifts
   public__voting_list_members
   public__voting_lists
+  public__waiver_signatures
+  public__watch_requests
   teamup__account_credits
   teamup__aliases
   teamup__attendances
@@ -145,6 +155,7 @@ erDiagram
   public__profiles ||--o{ public__booking_checkout_reservations : "user_id"
   public__profiles ||--o{ public__calendar_links : "user_id"
   public__profiles ||--o{ public__carried_terms : "user_id"
+  public__profiles ||--o{ public__challenge_scores : "user_id"
   public__practices ||--o{ public__checkin_codes : "practice_id"
   public__practices ||--o{ public__club_alerts : "practice_id"
   public__profiles |o--o{ public__club_compliance : "person_id"
@@ -179,6 +190,9 @@ erDiagram
   public__profiles ||--o{ public__first_practice_blessings : "from_user"
   public__first_practice_news ||--o{ public__first_practice_blessings : "signup_id"
   public__signups ||--o{ public__first_practice_news : "signup_id"
+  public__profiles |o--o{ public__first_practice_news : "walker"
+  public__practices ||--o{ public__goalie_calls : "practice_id"
+  public__signups ||--o{ public__going_easy : "signup_id"
   public__profiles |o--o{ public__invites : "invited_by"
   public__practices ||--o{ public__invites : "practice_id"
   public__profiles ||--o{ public__invites : "user_id"
@@ -201,6 +215,9 @@ erDiagram
   public__profiles |o--o{ public__payment_failures : "user_id"
   public__signups |o--o{ public__payments : "signup_id"
   public__profiles ||--o{ public__payments : "user_id"
+  public__profiles |o--o{ public__play_suggestions : "answered_by"
+  public__plays |o--o{ public__play_suggestions : "play_id"
+  public__profiles ||--o{ public__play_suggestions : "user_id"
   public__profiles ||--o{ public__player_cohorts : "user_id"
   public__profiles |o--o{ public__player_contacts : "contacted_by"
   public__profiles ||--o{ public__player_contacts : "user_id"
@@ -212,6 +229,7 @@ erDiagram
   public__skills ||--o{ public__player_skill_notes : "skill_id"
   public__skills ||--o{ public__player_skill_status : "skill_id"
   public__profiles ||--o{ public__player_skill_status : "user_id"
+  public__profiles |o--o{ public__plays : "suggested_by"
   public__profiles |o--o{ public__practice_costs : "added_by"
   public__practices ||--o{ public__practice_plans : "practice_id"
   public__plays ||--o{ public__practice_plays : "play_id"
@@ -220,6 +238,10 @@ erDiagram
   public__practices ||--o{ practice_scheduling__pool_closure_checklists : "practice_id"
   public__profiles |o--o{ public__practices : "lead_user_id"
   public__profiles |o--o{ public__practices : "updated_by"
+  public__profiles |o--o{ public__problem_cases : "closed_by"
+  public__profiles |o--o{ public__problem_cases : "handled_by"
+  public__practices |o--o{ public__problem_cases : "practice_id"
+  public__profiles |o--o{ public__problem_cases : "user_id"
   public__profiles |o--o{ public__profile_photos : "added_by"
   public__profiles ||--o{ public__profile_photos : "user_id"
   public__discount_codes |o--o{ public__profiles : "discount_code_id"
@@ -241,6 +263,9 @@ erDiagram
   public__discount_codes |o--o{ public__signups : "discount_code_id"
   public__practices ||--o{ public__signups : "practice_id"
   public__profiles ||--o{ public__signups : "user_id"
+  public__practices ||--o{ public__skill_offers : "practice_id"
+  public__skills ||--o{ public__skill_offers : "skill_id"
+  public__profiles ||--o{ public__skill_offers : "user_id"
   public__profiles |o--o{ public__staff_notes : "updated_by"
   public__profiles ||--o{ public__staff_notes : "user_id"
   public__superlative_seasons ||--o{ public__superlative_awards : "season"
@@ -267,6 +292,8 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
   public__practices ||--o{ teamup__practice_times : "practice_id"
+  public__profiles |o--o{ public__teamup_exceptions : "added_by"
+  public__profiles ||--o{ public__teamup_exceptions : "user_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"
   public__tournaments ||--o{ public__tournament_first_games : "tournament_id"
   public__tournaments ||--o{ public__tournament_payments : "tournament_id"
@@ -293,4 +320,9 @@ erDiagram
   public__voting_lists ||--o{ public__voting_list_members : "list_id"
   public__profiles |o--o{ public__voting_list_members : "user_id"
   public__profiles |o--o{ public__voting_lists : "saved_by"
+  public__agreements ||--o{ public__waiver_signatures : "agreement_id"
+  public__profiles ||--o{ public__waiver_signatures : "user_id"
+  public__practices ||--o{ public__watch_requests : "practice_id"
+  public__profiles ||--o{ public__watch_requests : "user_id"
+  public__profiles ||--o{ public__watch_requests : "watcher_id"
 ```

@@ -6,6 +6,8 @@ import { ballOf } from "./exercise-art.js?v=__BUILD__";
 import {
   blend,
   camera,
+  cross,
+  dot,
   frame,
   minus,
   mix,
@@ -17,7 +19,7 @@ import {
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
-import { CAST, headAt, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import { CAST, headAt, palmOf, player, smooth, tidy } from "./exercise-players.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
@@ -26,18 +28,18 @@ import { h } from "./view-helpers.js?v=__BUILD__";
 /** @typedef {import("./exercise-players.js").Player} Player */
 /** @typedef {import("./exercise-mesh.js").Maker} Maker */
 /** Where everything on the body should be. Everything in it is a number or a list, so one can turn into another.
- * @typedef {{ p: number[], root: number[], chest: number[], head: number[], arch: number[], shrug: number[],
+ * @typedef {{ p: number[], root: number[], turn?: number, chest: number[], head: number[], arch: number[], shrug: number[],
  *   arms: number[][][], legs: number[][][] }} Pose arms are wrist, elbow, fingers and palm, and legs ankle, knee and toes */
 
 const { sin, cos, min, max, abs, PI } = Math;
-const EVERYWHERE = [-999, 999, -999, 999];
+export const EVERYWHERE = [-999, 999, -999, 999];
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---- Moving ----------------------------------------------------------------------------------------------------------
 
 /** Something that goes to a pose like a spring does: quickly, a little too far, then back.
  * @param {Pose} first @param {number} speed */
-function springy(first, speed) {
+export function springy(first, speed) {
   /** @type {any} */ let now = first, going = null;
   const step = (/** @type {any} */ x, /** @type {any} */ to, /** @type {any} */ v, /** @type {number} */ s) => {
     if (typeof x === "number") {
@@ -59,18 +61,30 @@ function springy(first, speed) {
     },
   };
 }
+/** A hand bends back no farther than a wrist goes. @param {Bones} b */
+function easyWrists(b) {
+  for (const l of b.arms) {
+    const fore = unit(minus(l.to, l.mid)), end = unit(l.end), along = dot(fore, end), most = -0.2;
+    if (along >= most) continue;
+    const side = unit(minus(end, times(fore, along)));
+    l.end = plus(times(fore, most), times(side, Math.sqrt(1 - most * most)));
+  }
+  return b;
+}
 /** @param {Pose} k @param {Player} who */
-function bonesOf(k, who) {
-  const v = (/** @type {number[]} */ x) => /** @type {V} */ (x);
-  return tidy(
+export function bonesOf(k, who) {
+  const a = (k.turn || 0) * PI / 180, c = cos(a), d = sin(a);
+  const v = (/** @type {number[]} */ x) => /** @type {V} */ ([x[0] * c - x[2] * d, x[1], x[0] * d + x[2] * c]);
+  return easyWrists(tidy(
     skeleton({
       p: v(k.p),
-      root: k.root,
+      root: k.turn ? [k.root[0], k.root[1], k.root[2] + k.turn, k.root[3]] : k.root,
       chest: k.chest,
       head: k.head,
       arch: k.arch[0],
       shrug: k.shrug,
-      arms: k.arms.map(([to, way, end, palm]) => ({
+      arms: k.arms.map(([to, way, end, palm, fold]) => ({
+        fold,
         to: v(to),
         way: v(way),
         end: unit(v(end)),
@@ -79,13 +93,74 @@ function bonesOf(k, who) {
       legs: k.legs.map(([to, way, end]) => ({ to: v(to), way: v(way), end: unit(v(end)) })),
     }, who),
     who,
-  );
+  ));
+}
+
+/** v turned around an axis. @param {V} v @param {V} axis @param {number} a @returns {V} */
+const turned = (v, axis, a) =>
+  plus(plus(times(v, cos(a)), times(cross(axis, v), sin(a))), times(axis, dot(axis, v) * (1 - cos(a))));
+
+/** A body that goes to each pose like a spring does. On the way, no hand or elbow turns faster than someone watching can follow:
+ * left alone, some of them flip over from one picture to the next.
+ * @param {Pose} first @param {number} speed @param {Player} who @param {number} [most] how fast, in degrees a second */
+export function mover(first, speed, who, most = 450) {
+  const spring = springy(first, speed);
+  let faced = first.turn || 0;
+  /** @type {{ line: V, side: V | null, hand: V[] }[]} */ const last = [];
+  return (/** @type {Pose} */ to, /** @type {number} */ ms) => {
+    const now = spring.go(to, ms), b = bonesOf(now, who), around = (faced - (now.turn || 0)) * PI / 180;
+    faced = now.turn || 0;
+    const step = (/** @type {number} */ a) => min(a * (1 - Math.exp(-ms / 45)), most * ms / 1000 * PI / 180);
+    const wrists = b.arms.map((l) => l.to);
+    b.arms.forEach((l, i) => {
+      const was = ms ? last[i] : null;
+      if (was && around) { // the whole body is turning around, and that isn't the arm's own turn
+        const spin = (/** @type {V} */ x) => turned(x, [0, 1, 0], around);
+        was.line = spin(was.line), was.side &&= spin(was.side), was.hand = was.hand.map(spin);
+      }
+      // A hand that passes close to its shoulder would swing the arm around in a blink, so the arm takes its time.
+      const there = unit(minus(l.to, l.from)), ahead = was ? Math.acos(max(-1, min(1, dot(was.line, there)))) : 0;
+      const late = ahead - 2 * most * ms / 1000 * PI / 180, back = was ? cross(there, was.line) : there;
+      if (late > 0 && size(back) > 0.0001) {
+        const hold = (/** @type {V} */ x) => turned(x, unit(back), late);
+        l.to = plus(l.from, hold(minus(l.to, l.from)));
+        l.mid = plus(l.from, hold(minus(l.mid, l.from)));
+        l.end = hold(l.end);
+      }
+      const line = unit(minus(l.to, l.from)), reach = minus(l.mid, l.from);
+      const middle = times(line, dot(reach, line)), out = minus(reach, middle), far = size(out);
+      let side = far > 0.01 ? unit(out) : null;
+      if (was?.side && side) {
+        // The elbow comes along with the arm first. Only what's left is a turn of its own.
+        const over = cross(was.line, line), bend = size(over);
+        const old = bend > 0.0001 ? turned(was.side, unit(over), Math.asin(min(1, bend))) : was.side;
+        const a = Math.atan2(dot(cross(old, side), line), dot(old, side));
+        side = turned(old, line, Math.sign(a) * step(abs(a)));
+        l.mid = plus(l.from, plus(middle, times(side, far)));
+      }
+      const { way, across } = palmOf(l, i, minus(wrists[1 - i], l.to));
+      let hand = [way, across, cross(way, across)];
+      if (was) {
+        const a = Math.acos(max(-1, min(1, (was.hand.reduce((sum, v, n) => sum + dot(v, hand[n]), 0) - 1) / 2)));
+        // Which way around. For half a turn either way will do, so it goes around whatever both hands share.
+        const sum = was.hand.map((v, n) => cross(v, hand[n])).reduce(plus),
+          half = was.hand.map((v, n) => plus(v, hand[n]));
+        const axis = size(sum) > 0.05 ? unit(sum) : unit(half.reduce((x, y) => size(y) > size(x) ? y : x));
+        if (a > 0.001) hand = was.hand.map((v) => unit(turned(v, axis, step(a))));
+        l.end = hand[0];
+        l.bar = hand[1]; // where the thumb points, exactly
+        l.palm = undefined;
+      }
+      last[i] = { line, side, hand };
+    });
+    return b;
+  };
 }
 
 /** A picture that moves while it can be seen: a canvas, and lines or buttons over it. With motion turned off it holds still,
  * and is drawn again when something changes. paint gets the canvas, the time, and how long it has been since the last one.
  * @param {(page: HTMLCanvasElement, time: number, ms: number) => void} paint */
-function stage(paint) {
+export function stage(paint) {
   const page = /** @type {HTMLCanvasElement} */ (h("canvas", { "aria-hidden": "true" }));
   const over = svg("svg", { viewBox: "0 0 200 160" }), root = h("div", { class: "ex-art guide-stage" }, page, over);
   let timer = 0, last = 0, next = 0, busy = false, drawing = false;
@@ -129,12 +204,13 @@ function stage(paint) {
     },
   };
 }
-const solid = maker();
+export const solid = maker();
 
 // ---- The goal --------------------------------------------------------------------------------------------------------
 
 // The picture is 200 wide and 160 high. The water is 100 up from the bottom of the pool.
-const WATER = 100, SCALE = 1.15, LOW = 187, RED = "#d8392f", GOLD = "#f6c945", PINK = "#f07ab0";
+export const WATER = 100;
+const SCALE = 1.15, LOW = 187, RED = "#d8392f", GOLD = "#f6c945", PINK = "#f07ab0";
 const PRIDE = ["#e54a44", "#f28a37", "#f0cb4b", "#5aae6e", "#438bc9", "#8d61bd"];
 /** A place in the picture as a place in the pool. near is how far in front of the goalie it is.
  * @param {number[]} spot @param {number} [near] @returns {V} */
@@ -151,12 +227,16 @@ export const ZONES = [
   { at: [100, 98], name: "Middle" },
   { at: [156, 106], name: "Low right" },
 ];
+/** Right beside the goalie, under their arms. They're places 6 and 7, after the ones in ZONES. */
+export const BESIDE = [{ at: [77, 103], name: "Close, on the left" }, { at: [123, 103], name: "Close, on the right" }];
+/** A place by its number, or a place in the picture as it is. @param {number | number[]} zone @returns {number[]} */
+const zoneAt = (zone) => Array.isArray(zone) ? zone : (ZONES[zone] || BESIDE[zone - ZONES.length]).at;
 
-/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | null} zone @param {number} time
- * @returns {Pose} */
+/** The goalie with their hands on the surface, or reaching for a part of the goal. @param {number | number[] | null} zone
+ * @param {number} time @returns {Pose} */
 function saving(zone, time) {
   const bob = sin(time / 420) * 0.9, kick = time / 260;
-  const T = zone === null ? null : poolAt(ZONES[zone].at, 9);
+  const T = zone === null ? null : poolAt(zoneAt(zone), 9);
   const side = T && abs(T[2]) > 12 ? Math.sign(T[2]) : 0, high = T ? max(0, T[1] - WATER) : 0, lift = high > 25;
   const z = T && side ? T[2] * (lift ? 0.34 : 0.12) : 0;
   const y = WATER - 24 + bob + (T ? lift ? high * (side ? 0.36 : 0.44) : side ? 15 : 6 : 0);
@@ -195,6 +275,45 @@ function saving(zone, time) {
     shrug: [0, lift ? 2 : 0],
     arms: [arm(0), arm(1)],
     legs: [leg(0), leg(1)],
+  };
+}
+
+/** What a goalie gives away before the shot (beat-goalie.js). side is 1 when they're over to the left of the picture, and -1 to
+ * the right.
+ * @typedef {"light" | "deep" | "close" | "wide" | "splash" | "up" | "post" | "jump" | "sink"} Tell
+ * @param {Tell} kind @param {number} side @param {number} time @returns {Pose} */
+function telling(kind, side, time) {
+  const body = saving(null, time), bob = sin(time / 420) * 0.9;
+  /** How far over, how high their body is, how high the hands are over the water, how far apart, and how far in front. */
+  const [over, lift, hands, apart, front] = {
+    light: [0, 0, 4, 25, 9],
+    deep: [0, -9, -26, 30, 4],
+    close: [0, 7, 3, 7, 17],
+    wide: [0, 0, 5, 47, 4],
+    splash: [0, 2, 3, 15, 19],
+    up: [side * 12, 11, 49, 15, 6],
+    post: [side * 44, 0, 5, 22, 9],
+    jump: [0, 25, 61, 17, 4],
+    sink: [0, -7, 9, 24, 13],
+  }[kind];
+  const raised = hands > 30;
+  /** @param {any[]} limb moved across with the body */
+  const across = ([at, ...rest], up = 0) => [[at[0], at[1] + up, at[2] + over], ...rest];
+  const arms = [1, -1].map((s, i) => {
+    const beat = kind === "splash" ? sin(time / 55 + i * PI) * 4 : bob;
+    return [
+      [front, WATER + hands + beat, over + s * apart],
+      raised ? [-0.3, -0.5, s] : [-0.4, -0.6, s],
+      raised ? [0.15, 1, s * 0.15] : [0.5, 0.35, kind === "close" ? 0 : s * 0.8],
+      raised ? [1, 0, 0] : [0.9, -0.3, 0],
+    ];
+  });
+  return {
+    ...body,
+    p: [body.p[0], body.p[1] + lift, over],
+    root: [raised ? 3 : kind === "deep" ? 20 : 13, 0, 0, 0],
+    arms: /** @type {any} */ (arms),
+    legs: /** @type {any} */ (body.legs.map((l) => across(l, lift))),
   };
 }
 
@@ -324,18 +443,20 @@ function splash(m, at, t) {
 }
 
 /** The goalie in goal, seen by the shooter. onDraw runs before each picture. It gets the time and can move the ball.
- * @param {{ wear?: string, onDraw?: (time: number, goal: any) => void }} [how] */
-export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
+ * size is less than 1 to stand further back, with room around the goal. Places are still given as if it were 1.
+ * @param {{ wear?: string, size?: number, onDraw?: (time: number, goal: any) => void }} [how] */
+export function goalkeeper({ wear = "cap", size = 1, onDraw = () => {} } = {}) {
   // Under the cap it's the swimmer from Train at home. The cap follows the hairline.
-  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE, 100, LOW);
-  const move = springy(saving(null, 0), 15), sun = blend("#f0cb4b", "#ffffff", 0.62);
+  const who = { ...CAST.mint, hair: "buzz", color: RED }, cam = camera([90, 0], SCALE * size, 100, LOW);
+  const move = mover(saving(null, 0), 15, who, 700), sun = blend("#f0cb4b", "#ffffff", 0.62);
   /** @type {{ at: V, spin: number } | null} */ let ball = null;
   /** @type {{ at: V, from: number } | null} */ let wet = null;
-  /** @type {number | null} */ let zone = null;
+  /** @type {number | number[] | null} */ let zone = null;
+  /** @type {[Tell, number] | null} */ let tell = null;
   const it = {
     ...stage((page, time, ms) => {
       onDraw(time, it);
-      const b = bonesOf(move.go(saving(zone, time), ms), who);
+      const b = move(tell && zone === null ? telling(...tell, time) : saving(zone, time), ms);
       solid.clear();
       goal(solid);
       player(solid, cam, b, who, RED, { blink: (time + 900) % 3700 > 3580 ? 1 : 0, time });
@@ -344,6 +465,11 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
       waves(solid, 30, 9, "#56b2bd", time * 1.2 + 900);
       waves(solid, 46, 21, "#3997a6", time * 1.4 + 400);
       if (ball) ballOf(solid, ball.at, frame([ball.spin, 24, 30]));
+      if (tell?.[0] === "splash" && zone === null) {
+        for (const s of [1, -1]) {
+          splash(solid, [20, WATER, s * 15], still() ? 0.4 : (time / 420 + (s > 0 ? 0.5 : 0)) % 1);
+        }
+      }
       if (wet) {
         const t = (time - wet.from) / 620;
         if (t < 1) splash(solid, wet.at, t);
@@ -351,9 +477,23 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
       }
       show(page, solid, cam, 0, solid.used, sun, EVERYWHERE);
     }),
-    /** Goes for a part of the goal, or back to ready. @param {number | null} to */
+    /** Lines or buttons for over the picture, moved to fit its size. @param {any[]} kids */
+    fit: (...kids) =>
+      svg("g", { transform: `translate(${100 * (1 - size)} ${LOW * (1 - size)}) scale(${size})` }, kids),
+    /** Where someone clicked, as a place. @param {MouseEvent} e @returns {number[]} */
+    clicked(e) {
+      const box = it.over.getBoundingClientRect();
+      const x = 200 * (e.clientX - box.left) / box.width, y = 160 * (e.clientY - box.top) / box.height;
+      return [100 + (x - 100) / size, LOW + (y - LOW) / size];
+    },
+    /** Goes for a part of the goal, or back to ready. @param {number | number[] | null} to */
     reach(to) {
       zone = to;
+      it.wake();
+    },
+    /** Shows what they give away, or nothing. @param {Tell | null} kind @param {number} [side] */
+    tell(kind, side = 1) {
+      tell = kind && [kind, side];
       it.wake();
     },
     /** @param {number[] | null} spot where in the picture @param {number} [near] @param {number} [spin] */
@@ -375,10 +515,10 @@ export function goalkeeper({ wear = "cap", onDraw = () => {} } = {}) {
 }
 
 /** Where a shot is on its way to a part of the goal. t goes from 0 to 1, and past 1 it's after the goalie touched it or didn't.
- * @param {number} zone @param {number} from where it starts, across the picture @param {number} t @param {boolean} skip
- * @param {boolean} saved @returns {[number[], number, number]} where, how near, and its spin */
+ * @param {number | number[]} zone @param {number} from where it starts, across the picture @param {number} t
+ * @param {boolean} skip @param {boolean | "missed"} saved "missed" is over or wide, so there's no net to stop it @returns {[number[], number, number]} where, how near, and its spin */
 export function shotAt(zone, from, t, skip, saved) {
-  const [x, y] = ZONES[zone].at, start = 172, wet = 124, u = min(1, t);
+  const [x, y] = zoneAt(zone), start = 172, wet = 124, u = min(1, t);
   const near = 240 - (240 - 17) * u, across = from + (x - from) * u, spin = t * 700;
   if (t <= 1) {
     const flat = start + (y - start) * u - sin(u * PI) * (zone === 1 ? 34 : 5);
@@ -387,6 +527,7 @@ export function shotAt(zone, from, t, skip, saved) {
   }
   const v = t - 1;
   // Off the hands and into the water, or into the net and down.
+  if (saved === "missed") return [[x + (x - 100) * v * 0.2, y + v * v * 110], 17 - v * 220, spin];
   return saved
     ? [[x + (x - 100) * v * 0.3, y - v * 26 + v * v * 210], 17 + v * 60, spin]
     : [[x, y + v * v * 150], max(-24, 17 - v * 160), 700 + v * 200];
@@ -429,6 +570,7 @@ function showing(part, time) {
   const pose = (arm, leg = () => null, more = {}) => ({
     p: [0, 53.4, 0],
     root: [0, 0, 0, 0],
+    turn: 0,
     chest: [0, 0, 0],
     head: [breath, slow * 2, 0, 0],
     arch: [0],
@@ -457,6 +599,32 @@ function showing(part, time) {
       [0, 1, s * (0.2 + sin(t * 2.4 + i) * 0.22)],
       [1, 0, 0],
     ]);
+  }
+  if (part === "elbows") {
+    // One arm bends and straightens in front of them.
+    const bend = (1 + sin(t * 0.9)) / 2;
+    return pose((s) =>
+      s > 0
+        ? [mix([33, 84, 19], [15, 99, 17], bend), [-0.2, -1, 0.5], mix([1, 0, 0], [-0.1, 1, 0], bend), [0, 0, -1]]
+        : hang(s)
+    );
+  }
+  // The four moves in the shoulder check.
+  if (part === "overhead") {
+    return pose((s) => [[1, 121 + slow, s * 12], [0.3, 0, s], [0, 1, 0], [0, 0, -s]]);
+  }
+  if (part === "behindHead") {
+    return pose((s) => [[-7, 97, s * 6], [-0.4 + slow * 0.1, 0.1, s], [0, 0.4, -s], [1, 0, 0]]);
+  }
+  if (part === "upBack") {
+    return pose(
+      (s) => s > 0 ? [[-9, 70 + slow * 2, 2], [-0.5, -0.5, 1], [0, 1, -0.3], [-1, 0, 0]] : hang(s),
+      undefined,
+      { turn: 150, head: [2, 0, 0, 0] }, // turned around, so their back shows
+    );
+  }
+  if (part === "pressOut") {
+    return pose((s) => [[19, 69, s * (17 + max(0, slow) * 4)], [-0.3, -1, s * 0.1], [1, 0, s * 0.2], [0, 0, -s]]);
   }
   if (part === "back") {
     return pose((s) => [[-8.6, 63, s * 9.6], [-1, 0.1, s * 1.1], [0.1, -0.4, -s], [1, 0, 0]], undefined, {
@@ -494,7 +662,7 @@ function showing(part, time) {
 /** The swimmer in Body care, and a function to call with the part to show. @param {string} first
  * @param {(places: Record<string, number[] | null>) => void} onMove gets where each part is in the picture */
 export function bodySwimmer(first, onMove) {
-  const who = CAST.rose, cam = camera([66, 7], 1.14, 100, 106), move = springy(showing(first, 0), 9);
+  const who = CAST.rose, cam = camera([66, 7], 1.14, 100, 106), move = mover(showing(first, 0), 9, who);
   let part = first, /** @type {V | null} */ before = null;
   /** The mat they stand on. @param {number} grow @param {number} y @param {string} color */
   const mat = (grow, y, color) =>
@@ -508,7 +676,7 @@ export function bodySwimmer(first, onMove) {
     );
   const it = {
     ...stage((page, time, ms) => {
-      const b = bonesOf(move.go(showing(part, time), ms), who), head = headAt(b);
+      const b = move(showing(part, time), ms), head = headAt(b);
       if (before && ms) {
         const drag = times(minus(before, head), 60 / ms), far = size(drag);
         b.sway = far > 9 ? times(drag, 9 / far) : drag;
@@ -525,6 +693,7 @@ export function bodySwimmer(first, onMove) {
         head: spot(plus(head, times(b.skull.u, 10.5))),
         ears: spot(plus(head, times(cam.right, -11.6))),
         fingers: part === "back" ? null : spot(plus(hand.to, times(hand.end, 8))), // behind them
+        elbows: part === "elbows" ? spot(b.arms[0].mid) : spot(b.arms[1].mid),
         back: spot(plus(b.at[3].at, times(cam.right, 8.4))),
         hips: spot(plus(b.hips[0], times(b.pelvis.f, 6))),
         knees: spot(plus(b.legs[0].mid, times(b.pelvis.f, 4))),
@@ -547,6 +716,8 @@ export function bodySwimmer(first, onMove) {
 function standing(arm, time, at = 0, more = {}) {
   const breath = sin(time / 900 + at),
     side = (/** @type {number[][]} */ [[x, y, z], ...rest]) => [[x, y, z + at], ...rest];
+  const hand = (/** @type {number[][]} */ [to, way, end, palm, fold = []]) =>
+    side([to, way, end, palm, [0, 1, 2, 3, 4].map((f) => fold[f] || 0)]);
   return {
     p: [0, 53.4, at],
     root: [0, 0, 0, 0],
@@ -554,38 +725,143 @@ function standing(arm, time, at = 0, more = {}) {
     head: [breath, sin(time / 1300 + at) * 3, 0, 0],
     arch: [0],
     shrug: [0, breath * 0.4],
-    arms: [1, -1].map((s, i) => side(arm(s, i) || [[5, 53, s * 17], [-1, 0, s * 0.4], [0.2, -1, 0], [0, 0, -s]])),
+    arms: [1, -1].map((s, i) => hand(arm(s, i) || [[5, 53, s * 17], [-1, 0, s * 0.4], [0.2, -1, 0], [0, 0, -s]])),
     legs: [1, -1].map((s) => side([[-2, 4.5, s * 8.4], [1, 0.05, s * 0.2], [1, 0, s * 0.22]])),
     ...more,
   };
 }
 
-/** What the referee's arms do, over and over. @param {string} signal @param {number} time @returns {Pose} */
+/** Back and forth: 0, 1 and 0 again. With motion turned off, it stays at the end. @param {number} time @param {number} long */
+const swing = (time, long) => still() ? 1 : 0.5 - 0.5 * cos(time / long * 2 * PI);
+const FIST = [1, 1, 1, 1];
+/** Signals that follow a kickout. */
+const AFTER_KICKOUT = ["minor", "misconduct", "brutality"];
+
+/** What the referee's arms do, over and over. They're the drawings in Appendix B of USA Water Polo's rules.
+ * @param {string} signal @param {number} time @returns {Pose} */
 function signalling(signal, time) {
   const beat = sin(time / 260), go = still() ? 1 : min(1, max(0, (time % 2600) / 700 - 0.5));
-  if (signal === "exclusion") {
-    // At the player, then out to the side.
-    const a = mix([24, 74, 6], [5, 88, 43], go);
-    return standing((s) => s > 0 ? [a, [-0.4, -1, 0.3], mix([1, -0.3, 0], [0.1, 0.1, 1], go), [0, -1, 0]] : null, time);
-  }
-  if (signal === "penalty") {
-    return standing(
-      (s) => s > 0 ? [[5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0]] : null,
-      time,
-    );
-  }
-  if (signal === "goal") {
-    // To the middle of the pool, which is out past the picture's left.
-    return standing((s) => s > 0 ? [[25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]] : null, time);
-  }
-  if (signal === "timeout") {
-    return standing(
-      (s) =>
-        s > 0
-          ? [[19, 77, 9], [-0.3, -0.7, 1], [0, 0, -1], [0, -1, 0]]
-          : [[19, 64 + beat * 0.6, -1], [-0.3, -0.8, -1], [0, 1, 0], [0, 0, 1]],
-      time,
-    );
+  const round = time % 4200;
+  // Hands that go around each other or cross start apart and end apart, so neither arm goes through the other or the body.
+  const apart = still() ? 0 : 1 - smooth(1500, 1800, round) + smooth(3650, 3850, round);
+  if (AFTER_KICKOUT.includes(signal) && !still() && round < 1300) signal = "exclusion";
+  /** One arm does something, and the other hangs. @param {number[][]} arm */
+  const one = (...arm) => standing((s) => s > 0 ? arm : null, time);
+  /** Both do the same, each on its own side. @param {(s: number) => number[][]} arm */
+  const two = (arm) => standing(arm, time);
+  /** One foot moves. @param {number[]} foot @param {number[]} toes */
+  const step = (foot, toes) => {
+    const at = standing(() => null, time);
+    return { ...at, legs: [[foot, [1, 0.2, 0.2], toes], at.legs[1]] };
+  };
+  const turn = still() ? 0 : time / 1000 * 2 * PI;
+  switch (signal) {
+    case "none":
+      return standing(() => null, time);
+    case "start": { // Fig. A, straight up and then down to level
+      const down = still() ? 0 : max(0, min(1, (time % 2600) / 260 - 4.6));
+      return one([5 + down * 20, 119 - down * 32, 22 + down * 6], [-0.4, -0.3, 1], [down, 1 - down, 0.06], [
+        1 - down,
+        -down,
+        0,
+      ], [0, 0, 0, 0, 0.45]);
+    }
+    case "neutral": // Fig. C
+      return two((s) => [[21, 76 + beat, s * 15], [-0.4, -0.9, s], [1, 0.1, -s * 0.3], [0.2, 0, -s], [1, 1, 1, 0]]);
+    case "exclusion": // Fig. D, at the player and then out to the side
+      return one(mix([24, 74, 6], [5, 88, 43], go), [-0.4, -1, 0.3], mix([1, -0.3, 0], [0.1, 0.1, 1], go), [0, -1, 0]);
+    case "both": // Fig. E
+      return two((s) => [
+        mix([24, 74, s * 9], [5, 88, s * 43], go),
+        [-0.4, -1, s * 0.3],
+        mix([1, -0.3, 0], [0.1, 0.1, s], go),
+        [0, -1, 0],
+      ]);
+    case "minor": // One hand rolls, which is new for 2027
+      return one([20 + cos(turn) * 6, 75 + sin(turn) * 6, 4], [-0.4, -0.8, 1], [0.1, 0, -1], [-1, 0, 0]);
+    case "misconduct": // Fig. F, the hands go around each other
+      return two((s) => [
+        [20 + s * cos(turn) * 6, 75 + s * sin(turn) * 6, s * (4 + apart * 9)],
+        [-0.4, -0.8, s],
+        [0.1, 0, -s],
+        [-1, 0, 0],
+      ]);
+    case "brutality": { // Fig. G, crossed arms
+      const q = swing(time, 1500) * 0.35;
+      return two((s) => [
+        mix([16 + s * 5.7, 77.9 - s * 0.9, -s * (3.6 - q)], [25, 75, s * 13], apart), // the right arm is in front
+        mix([0.7, -0.95, s * 0.1], [-0.3, -1, s], apart),
+        mix([0.4, 0.8, -s * 0.25], [0, 0.8, 0], apart),
+        [1, 0, 0],
+        FIST,
+      ]);
+    }
+    case "penalty": // Fig. H, the hand wide open
+      return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [0, 0, 0, 0, 1]);
+    case "two": // Fig. T
+      return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [1, 0, 0, 1]);
+    case "goal": // Fig. I, to the middle of the pool, which is out past the picture's left
+      return one([25, 84 + beat, 34], [-0.4, -1, 0.3], [0.7, 0, 0.7], [0, -1, 0]);
+    case "timeout":
+      return standing(
+        (s) =>
+          s > 0
+            ? [[19, 77, 9], [-0.3, -0.7, 1], [0, 0, -1], [0, -1, 0]]
+            : [[19, 64 + beat * 0.6, -1], [-0.3, -0.8, -1], [0, 1, 0], [0, 0, 1]],
+        time,
+      );
+    case "holding": // Fig. J, one hand around the other wrist
+      return standing(
+        (s) =>
+          s > 0
+            ? [[21, 74 + beat * 0.6, 3], [-0.4, -0.7, 1], [0.2, 1, -0.35], [1, 0, 0]]
+            : [[20, 66 + beat * 0.6, -3], [-0.3, -0.7, -1], [0.3, 0.1, 1], [0.3, 0, -1], [0.7, 0.7, 0.7, 0.5]],
+        time,
+      );
+    case "sinking": { // Fig. K, both hands push down
+      const q = swing(time, 1300);
+      return two((s) => [[23, 82 - q * 24, s * 13], [-0.6, 0.3, s], [1, 0, 0], [0, -1, 0]]);
+    }
+    case "pullback": { // Fig. L, both hands pull in to the chest
+      const q = swing(time, 1100);
+      return two((s) => [[28 - q * 14, 75 - q * 2, s * 12], [-0.4, -0.9, s * 0.8], [0.1, 1, 0], [-1, 0, 0]]);
+    }
+    case "kicking": { // Fig. M
+      const q = swing(time, 1100);
+      return step([-4 + q * 32, 5 + q * 17, 9], [1, 0.1 + q * 0.7, 0.1]);
+    }
+    case "striking": { // Fig. N, a closed fist from level
+      const q = swing(time, 1000);
+      return one([12 + q * 19, 80, 14 - q * 3], [-0.7, 0.1, 1], [1, 0, 0], [0, -1, 0], FIST);
+    }
+    case "pushing": { // Fig. O, a push away from the chest
+      const q = swing(time, 1200);
+      return one([12 + q * 18, 77, 13], [-0.6, -0.4, 1], [0.15, 1, 0], [1, 0, 0]);
+    }
+    case "impeding": { // Fig. P, one level hand over the other
+      const q = swing(time, 1500);
+      return standing(
+        (s) =>
+          s > 0
+            ? [[21, 79, 17 - q * 17], [-0.4, -0.3, 1], [0.3, 0, -1], [0, -1, 0]]
+            : [[20, 71, -7], [-0.4, -0.4, -1], [0.3, 0, 1], [0, -1, 0]],
+        time,
+      );
+    }
+    case "under": { // Fig. Q, one hand pushes down
+      const q = swing(time, 1300);
+      return one([23, 82 - q * 24, 15], [-0.6, 0.3, 1], [1, 0, 0.1], [0, -1, 0]);
+    }
+    case "standing": { // Fig. R, one foot up and down
+      const q = swing(time, 1300);
+      return step([2 + q * 5, 4.5 + q * 17, 9], [1, 0.05 - q * 0.2, 0.2]);
+    }
+    case "delay": { // Fig. S, a palm turned up, once or twice
+      const q = swing(time, 1100);
+      return one([23, 62 + q * 16, 18], [-0.6, -0.8, 0.8], [1, 0.1, 0.2], [0, 1, 0]);
+    }
+    case "clock": // Fig. U, circles
+      return one([20, 80 + sin(turn) * 9, 22 + cos(turn) * 9], [-0.4, -0.8, 1], [0.2, 1, 0], [1, 0, 0]);
   }
   // A foul: one arm the way the ball goes next, the other to where it happened. A turnover is the same, the other way.
   const way = signal === "turnover" ? -1 : 1;
@@ -601,11 +877,24 @@ function signalling(signal, time) {
   );
 }
 
-/** A stage with people standing on the pool deck. @param {string} glow the circle behind them @param {number} zoom
+/** Every signal in turn, for one referee. Crossed arms come apart before the next signal starts.
+ * @param {string} first @returns {(signal: string, time: number, ms: number) => Pose} */
+function signals(first) {
+  let shown = first, crossed = 0;
+  return (signal, time, ms) => {
+    if (signal !== shown && shown === "brutality") crossed = 260;
+    shown = signal;
+    crossed = ms ? max(0, crossed - ms) : 0;
+    return crossed ? signalling("brutality", 4100) : signalling(signal, time);
+  };
+}
+
+/** A stage with people standing on the pool deck. @param {string} glow the circle behind them
+ * @param {(ms: number) => number} closer from 0, everyone from head to toe, to 1, only from the waist up
  * @param {(cam: import("./exercise-figure.js").Camera, time: number, ms: number) => void} people puts them in the picture */
-function deck(glow, zoom, people) {
-  const cam = camera([84, 5], zoom, 100, 106);
+function deck(glow, closer, people) {
   return stage((page, time, ms) => {
+    const k = closer(ms), cam = camera([84, 5], 1.12 + k * 0.58, 100, 106 + k * 54);
     solid.clear();
     for (
       const [y, grow, color] of /** @type {[number, number, string][]} */ ([[-1.5, 4, "#4f9383"], [-0.5, 0, "#86c5b3"]])
@@ -629,14 +918,18 @@ const blinking = (/** @type {number} */ time, /** @type {number} */ from) => ({
   time,
 });
 
-/** The referee, and a function to call with another signal: foul, turnover, exclusion, penalty, goal or timeout. @param {string} first */
-export function referee(first) {
+/** The referee, and a function to call with the name of another signal. near comes closer, except when a foot
+ * does the signal. @param {string} first @param {boolean} [near] */
+export function referee(first, near = false) {
   const who = { ...CAST.honey, shirt: "#ffffff", pants: "#ffffff", trim: "#2c3870", socks: ["#ffffff"] };
-  const move = springy(signalling(first, 0), 11);
+  const move = mover(signalling(first, 0), 11, who), pose = signals(first);
   let signal = first;
+  const close = () => near && signal !== "kicking" && signal !== "standing" ? 1 : 0;
+  let k = close();
+  const closer = (/** @type {number} */ ms) => k = ms ? k + (close() - k) * (1 - Math.exp(-ms / 90)) : close();
   const it = {
-    ...deck("#f0cb4b", 1.12, (cam, time, ms) => {
-      const b = bonesOf(move.go(signalling(signal, time), ms), who), c = headAt(b), o = b.skull;
+    ...deck("#f0cb4b", closer, (cam, time, ms) => {
+      const b = move(pose(signal, time, ms), ms), c = headAt(b), o = b.skull;
       player(solid, cam, b, who, "#2c3870", blinking(time, 900));
       // The whistle, in their mouth the whole time.
       const at = (/** @type {number[]} */ v) => plus(c, out(o, v));
@@ -658,7 +951,7 @@ export function welcome() {
     [CAST.umber, "#f0cb4b", 25, 1],
     [CAST.deep, "#f4682e", -25, -1],
   ]);
-  return deck("#f07ab0", 1.12, (cam, time) => {
+  return deck("#f07ab0", () => 0, (cam, time) => {
     team.forEach(([who, color, at, side], n) => {
       const wave = sin(time / 190 + n * 1.4) * 0.35;
       const pose = standing(
