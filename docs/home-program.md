@@ -9,7 +9,8 @@ together, for the coach who reviews it and for anyone who changes it.
 - Three blocks of four weeks. Weeks 1 to 4 teach the exercises, 5 to 8 build strength, 9 to 12 add speed and jumps. The
   number of sets goes up within a block and drops in weeks 4, 8 and 12.
 - Every exercise has an easier, a standard and a harder version, like the drill bank. Nothing is set by gender, age or
-  weight, and the four tests compare a person only with themselves. The drawings show the standard version.
+  weight, and the four tests compare a person only with themselves. The three versions have their own drawings, and people
+  see the one they picked (James, December 31, 2026).
 - Every exercise is written for someone who has never done it and has nobody to ask (James, December 31, 2026): numbered
   steps, where they'll feel it and a common mistake. "New to working out?" explains words such as rep, set and plank.
 - Goalies get corner reaches and wall blocks where field players fake and pass. Someone with no ball gets sessions
@@ -181,6 +182,10 @@ number in the log.
   camera is. A pose says where the hips, chest, hands and feet are, and the code works out the knees and elbows
   (`site/exercise-figure.js`). `palm` says which way a palm faces when that matters, such as flat on a wall. `site/exercise-art.js` plays the poses. A hand or foot that's on the floor stays where it is
   until a pose lifts it.
+- `site/exercise-levels.js` has the easier and harder drawings. Each one says only what's different from the standard one:
+  a chair to hold, a backpack, a lighter or heavier band, a slower count, another way to stand. `squat` has them for
+  everyone, and `squat-body` for body weight, where that's done another way. The words are in `site/home-exercises.js` and
+  `site/home-gear.js`, so change both together. The tests fail if two versions of an exercise use the same drawing.
 - The players are solid 3D models, built from code for each picture. `site/exercise-players.js` shapes the cartoon swimmers and
   sea creatures, and `site/exercise-mesh.js` draws them with WebGL, or by hand on a phone that has it turned off. One
   drawing surface serves the whole page, because a phone allows only a few.
@@ -190,6 +195,13 @@ number in the log.
   every drawing. If a new pose fails, move the hand or knee a little until it only touches. It also finds anything that is
   suddenly somewhere else, such as an elbow that flips or a hand that turns over at once. If that fails, look for an arm
   that's nearly straight, or two poses with palms facing opposite ways.
+- `tests/site/exercise-joints.cjs` finds knees, feet, wrists and necks that bend further than a body can, hands that hide the
+  face, and a ball that isn't round. If a knee or a foot fails, check `way` first: for a foot on the floor, leave it out, and
+  the knee follows the toes.
+- `tests/site/exercise-turns.cjs` finds a hand, an elbow or a knee that spins around in the middle of a move. Each picture of
+  it looks fine, so nobody can see it in stills. `exercise-art.js` shares a turn out evenly over the whole move, so this
+  fails mostly when two poses point an elbow in opposite directions: bring them closer.
+- These checks don't replace looking. Watch a new drawing move, at full size, before it goes in.
 - The words under a drawing (`says`) stand out one at a time while it moves. When a movement is too quick to read along,
   they all stay as they are.
 - The players are cartoons on purpose. A more realistic version looked uncanny (James, December 31, 2026).

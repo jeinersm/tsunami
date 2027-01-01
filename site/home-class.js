@@ -2,7 +2,7 @@
 // Runs a timed class on Train at home. It never waits for a tap: the clock moves everyone from station to station, the
 // room changes color, and the screen says what's next. It covers the whole screen. With friends, one screen shows all the
 // stations at once. Its only sound is beeps, which play over someone's own music (home-music.js).
-import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { timeline } from "./home-classes.js?v=__BUILD__";
 import { inClass } from "./home-gear.js?v=__BUILD__";
 import { clock, COUNT, HALF, signals, START, STOP } from "./home-workout.js?v=__BUILD__";
@@ -50,7 +50,7 @@ export function runClass({ cls, group = false, level = "", gear = "bands", silen
     return {
       name: x.name,
       words: x.levels[level || "Standard"],
-      picture: (moving) => exerciseArt(x.art, x.name, { moving }),
+      picture: (moving) => pictureOf(x, level, { moving }),
     };
   }
   let at = 0, left = beats[0].seconds * 1000, endsAt = Date.now() + left, beeped = 0, halved = false;

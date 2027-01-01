@@ -102,7 +102,7 @@ const NIGHT = [
   [
     "6:45 PM",
     "Meet in the lobby",
-    "Find the person leading practice and say it's your first time. That's the hardest part, and it's over.",
+    "Find the person leading practice and say it's your first time.",
   ],
   ["Next", "Change", "Use the locker room you're comfortable in. Please don't change on the pool deck."],
   [
@@ -113,7 +113,7 @@ const NIGHT = [
   [
     "In the water",
     "Warm up",
-    "A short swim, then eggbeater and passing in pairs. Tell your partner you're new. They were too.",
+    "A short swim, then eggbeater and passing in pairs. Tell your partner you're new.",
   ],
   [
     "The fun part",
@@ -124,7 +124,7 @@ const NIGHT = [
   ["8:30 PM", "Climb out", "Stay and say hi. If people are going for food, go with them."],
 ];
 const night = () => [
-  p("You don't need to know any plays. You need to know where the lobby is.", "guide-lead"),
+  p("You don't need to know any plays. Here's what happens, from the lobby to the end.", "guide-lead"),
   h(
     "ol",
     { class: "guide-night" },
@@ -195,7 +195,7 @@ const LOST_CALLS = [
     q: "The other team steals the ball and everyone starts swimming at your goal.",
     answers: ["Swim back with them", "Wait here for the ball to come back", "Tread water and admire the view"],
     right: 0,
-    why: "Getting back is the most useful thing anyone new can do. It takes no skill at all, only regret.",
+    why: "Getting back is the most useful thing anyone new can do. You don't need any skills to do it.",
   },
   {
     q: "You catch the ball and a defender swims right at you.",
@@ -217,7 +217,7 @@ const LOST_CALLS = [
   },
 ];
 const lost = () => [
-  p("Three things that always help, whatever is going on around you.", "guide-lead"),
+  p("If you don't know what to do, do one of these.", "guide-lead"),
   LOST.map(({ title, say, goal, alt, people, ball, line }) =>
     panel(
       big(title),
@@ -236,7 +236,7 @@ const lost = () => [
     (right) =>
       right === LOST_CALLS.length
         ? "You'll be fine. You may even be good."
-        : "Close enough. The water sorts out the rest.",
+        : "Close enough. You'll learn the rest at practice.",
   ),
 ];
 

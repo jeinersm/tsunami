@@ -412,7 +412,7 @@ const throwing = {
   line: "Find your number, and build up from it",
   words: [HABITS, "This week: usual plus 20 percent is a small step up. More than 60 percent over is a big jump."],
   draw: () => [
-    p("Shoulders get used to what you do every week. It's the sudden extra that gets them.", "guide-lead"),
+    p("Shoulders get used to what you do every week. They get sore when you suddenly do a lot more.", "guide-lead"),
     counter(),
     panel(
       big("Why we count shots"),
@@ -548,7 +548,7 @@ const check = {
   draw: () => [
     p("Do these on the pool deck and compare one side with the other.", "guide-lead"),
     shoulderCheck(),
-    p("This won't tell you what's wrong. It tells you when to go easy, and when to ask someone who can find out."),
+    p("This can't tell you what's wrong. Use it to decide whether to go easy tonight or ask a doctor or physical therapist."),
     whereFrom(
       [
         from(

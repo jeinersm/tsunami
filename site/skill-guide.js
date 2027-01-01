@@ -222,7 +222,7 @@ export const HOW = {
       "Catch it in the hand that's farther from them.",
       "If they reach over your shoulder for it, turn. Drop that hip, spin past them, and swim to the goal.",
     ],
-    got: "people pass to you even when you're guarded, because it keeps working.",
+    got: "people pass to you even when you're guarded, because you keep getting free.",
     water: "drill-monkey",
     lessons: ["pressure"],
   },
@@ -241,7 +241,7 @@ export const HOW = {
   "comp-off-hand-shot": {
     how: [
       "Set your legs before the ball gets to you, with your chest facing the goal.",
-      "Catch and shoot in one motion. This close, quick beats hard.",
+      "Catch and shoot in one motion. This close, a quick shot is better than a hard one.",
       "Shoot across the goalie to the corner they're leaving.",
     ],
     got: "you don't swim around to your good side any more.",
@@ -257,8 +257,8 @@ export const HOW = {
     got: "the other team starts sending two people to guard you.",
     water: "scrim-set",
     see: [
-      ["#center-forward", "Center forward guide", "Hold the spot, pick the shot, earn the kickout"],
-      ["#center-defender", "Center defender guide", "Front, play behind, and stay in the game"],
+      ["#center-forward", "Center forward guide", "How to hold your position, pick a shot and earn a kickout"],
+      ["#center-defender", "Center defender guide", "How to guard center forward without getting kicked out"],
     ],
   },
   "comp-6on5": {
@@ -275,7 +275,7 @@ export const HOW = {
   "comp-man-up-clock": {
     how: [
       "When the exclusion is called, look at both clocks and say the smaller number out loud.",
-      "Work for one clean shot. The first good one is better than a perfect one at zero.",
+      "Work for one clean shot. Take the first good one, and don't wait for a perfect one.",
       "With five seconds left, say who takes the defender coming back in.",
       "As the shot goes up, two of you start swimming back.",
     ],

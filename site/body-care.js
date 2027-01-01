@@ -40,7 +40,7 @@ const PARTS = {
     name: "Head",
     says: "Look after this one.",
     why:
-      "Elbows, balls and other heads all end up in the same place. In a survey of USA Water Polo members, about one in three " +
+      "Elbows, balls and other people's heads can all hit yours. In a survey of USA Water Polo members, about one in three " +
       "said they'd had a concussion, and so did almost half of the goalies.",
     before: "Tie your cap so the ear guards stay over your ears. A mouthguard helps protect your teeth.",
     after:
@@ -112,7 +112,7 @@ const PARTS = {
     says: "Head up, they said. For an hour, they said.",
     why: "Swimming with your head up bends your neck and lower back the whole time.",
     before: "Turn your upper body slowly each way a few times.",
-    after: "Finish with an easy length on your back, looking at the ceiling. You've earned the ceiling.",
+    after: "Finish with an easy length on your back, looking at the ceiling.",
     art: "openBook",
     source: () => study("injuries", "on water polo"),
     nowFrom: () => [study("neck", "on neck injuries in the pool"), study("nhsBack", "on back pain")],
@@ -315,7 +315,7 @@ const BACK = [
   ["After time away", [
     "Start with the easier side of the pool and add a little each week.",
     "Rest when you need to, and tell whoever is leading practice that you're easing back in.",
-    "Expect your legs to go first. They always make a scene.",
+    "Expect your legs to get tired first.",
   ]],
   ["After being sick", [
     "Wait until you're feeling better and your fever has been gone for a full day without medicine.",
@@ -339,10 +339,10 @@ const CHAPTERS = [
   {
     id: "looks",
     title: "Hair, skin, eyes and teeth",
-    line: "What the pool does to them, and what helps",
+    line: "How to look after them when you swim a lot",
     words: LOOKS,
     draw: () => [
-      p("Water polo is hard on the parts people see.", "guide-lead"),
+      p("Here's what to do before and after you swim.", "guide-lead"),
       panel(
         LOOKS.map((/** @type {any[]} */ [name, line, text, source], i) =>
           h(
@@ -361,7 +361,7 @@ const CHAPTERS = [
     line: "Easing back in, and after being sick",
     words: BACK,
     draw: () => [
-      p("We kept your spot warm. Take your time getting back to it.", "guide-lead"),
+      p("Welcome back. Take it slowly for the first few practices.", "guide-lead"),
       BACK.map(([title, items]) => panel(big(title), list(items))),
       whereFrom([
         from("sick", "Waiting a full day after a fever, without medicine."),

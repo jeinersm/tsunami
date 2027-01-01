@@ -1,7 +1,7 @@
 // @ts-check
 // The Classes tab on Train at home: today's class, the ski trip planner and trail map, every class, and the page for one.
 // home-training.js shows it and keeps the log; home-class.js runs a class.
-import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
+import { pictureOf } from "./exercise-art.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
 import {
   classById,
@@ -275,7 +275,7 @@ export function studio(
           h(
             "div",
             {},
-            stations(c)(b).map((x) => fold(x.name, x.levels[saved.level], [exerciseArt(x.art, x.name), howTo(x)])),
+            stations(c)(b).map((x) => fold(x.name, x.levels[saved.level], [pictureOf(x, saved.level), howTo(x)])),
           ),
         )
       ),
