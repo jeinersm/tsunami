@@ -284,5 +284,7 @@ rollback;
 
 -- ---- Behind sign-in (20270107290000) ----
 \ir db/behind_sign_in.sql
+-- ---- The swim to San Diego Pride (20270107325000) ----
+\ir db/san_diego.sql
 
 \echo ALL DB TESTS PASSED

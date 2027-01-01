@@ -241,6 +241,8 @@ const imports = {
   "set-ideas.js": ["team-sets.js"],
   "set-maker.js": ["set-ideas.js", "view-helpers.js"],
   "photo-finish.js": ["home-today.js", "home-workout.js", "swimmers.js", "view-helpers.js"],
+  "own-swims.js": ["home-log.js", "supabase-client.js"],
+  "san-diego.js": ["app-state.js", "guide-parts.js", "own-swims.js", "pool-svg.js", "view-helpers.js"],
   "solo-swims.js": ["home-log.js", "solo-sets.js", "team-sets.js", "view-helpers.js"],
   "team-swims.js": ["home-class.js", "home-today.js", "swimmers.js", "team-sets.js", "view-helpers.js"],
   "swimmers.js": [
@@ -574,6 +576,7 @@ const loadedLater = {
     "pull.js",
     "rules-guide.js",
     "safety.js",
+    "san-diego.js",
     "season-plan.js",
     "search.js",
     "seasonal.js",
@@ -640,7 +643,7 @@ const loadedLater = {
   "seasonal.js": ["milestone-art.js"],
   "skills.js": ["skill-guide.js"],
   "swim-sets.js": ["my-position.js", "photo-finish.js", "set-maker.js", "solo-swims.js", "team-swims.js"],
-  "solo-swims.js": ["team-swims.js"],
+  "solo-swims.js": ["own-swims.js", "team-swims.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(

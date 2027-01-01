@@ -8,6 +8,7 @@ const { testCoaching } = require("../coaching.cjs");
 const { testPastNews } = require("../past-news.cjs");
 const { testSetMaker } = require("../set-maker.cjs");
 const { testPhotoFinish } = require("../photo-finish.cjs");
+const { testSanDiego } = require("../san-diego.cjs");
 const { testSoloSwims } = require("../solo-swims.cjs");
 
 async function testTraining({ browser, base }) {
@@ -17,5 +18,6 @@ async function testTraining({ browser, base }) {
   await testSetMaker({ browser, base });
   await testPhotoFinish({ browser, base });
   await testSoloSwims({ browser, base });
+  await testSanDiego({ browser, base });
 }
 module.exports = { testTraining };

@@ -604,6 +604,37 @@ end;
 $$;
 
 --
+-- Name: add_own_swims(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.add_own_swims(p_swims jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); today date := (now() at time zone 'America/Los_Angeles')::date;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if jsonb_typeof(p_swims) is distinct from 'array' or jsonb_array_length(p_swims) > 100 then
+    raise exception 'Send up to 100 swims.';
+  end if;
+  if public.been_to_practice(me) then
+    insert into public.own_swims (user_id, swum_on, kind, yards)
+      select distinct on (x.swum_on, x.kind) me, x.swum_on, x.kind, x.yards
+      from jsonb_to_recordset(p_swims) as x(swum_on date, kind text, yards integer)
+      where x.swum_on between greatest(today - 30, date '2027-01-01') and least(today, date '2027-07-18')
+        and length(x.kind) between 1 and 40 and x.yards between 1 and 6000
+      order by x.swum_on, x.kind, x.yards
+      on conflict do nothing;
+    -- Nobody swims more than three of these in a day.
+    delete from public.own_swims o where o.user_id = me and (o.swum_on, o.kind) in (
+      select r.swum_on, r.kind from (select s.swum_on, s.kind, row_number() over (partition by s.swum_on
+        order by s.created_at, s.kind) as n from public.own_swims s where s.user_id = me) r where r.n > 3);
+  end if;
+  return public.san_diego_swim();
+end;
+$$;
+
+--
 -- Name: admin_board_summary(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11727,6 +11758,20 @@ end;
 $$;
 
 --
+-- Name: forget_closed_own_swims(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_own_swims() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.own_swims where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_player_help(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13343,6 +13388,8 @@ begin
                                           'started_at', c.created_at, 'closed_at', c.closed_at) order by c.id desc)
       from public.problem_cases c where c.user_id = me), '[]'::jsonb),
     'positions', public.my_positions(),
+    'own_swims', coalesce((select jsonb_agg(jsonb_build_object('swum_on', o.swum_on, 'kind', o.kind, 'yards', o.yards)
+        order by o.swum_on, o.kind) from public.own_swims o where o.user_id = me), '[]'::jsonb),
     'asked_to_watch', public.my_watches() -> 'asked',
     'watched_for_others', public.my_watches() -> 'watching',
     'weekly_challenges', coalesce((select jsonb_agg(jsonb_build_object('week', c.week, 'score', c.score,
@@ -15895,6 +15942,8 @@ begin
   get diagnostics n = row_count; gone := gone || jsonb_build_object('watch_requests', n);
   delete from public.challenge_scores where week < current_date - 60;
   get diagnostics n = row_count; gone := gone || jsonb_build_object('challenge_scores', n);
+  delete from public.own_swims where swum_on < current_date - 365;
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('own_swims', n);
   return gone;
 end;
 $_$;
@@ -17954,6 +18003,34 @@ $$;
 --
 
 COMMENT ON FUNCTION public.run_tournament_payments() IS 'Scheduled every morning: payment reminders, and spots that were not paid for in time.';
+
+--
+-- Name: san_diego_swim(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.san_diego_swim() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); each constant integer := 700;
+  starts constant timestamptz := timestamp '2027-01-01' at time zone 'America/Los_Angeles';
+  ends constant timestamptz := timestamp '2027-07-19' at time zone 'America/Los_Angeles';
+  came bigint; mine bigint; week bigint; own bigint; own_mine bigint; own_week bigint;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  select coalesce(sum(s.came), 0), count(*) filter (where 'u:' || me = any (s.people)),
+      coalesce(sum(s.came) filter (where s.starts_at > now() - interval '7 days'), 0)
+    into came, mine, week
+    from public.attendance_sessions(starts) s
+    where s.starts_at >= starts and s.starts_at < ends and s.kind is distinct from 'event';
+  select coalesce(sum(o.yards), 0), coalesce(sum(o.yards) filter (where o.user_id = me), 0),
+      coalesce(sum(o.yards) filter (where o.swum_on > (now() at time zone 'America/Los_Angeles')::date - 7), 0)
+    into own, own_mine, own_week
+    from public.own_swims o;
+  return jsonb_build_object('yards', came * each + own, 'week', week * each + own_week,
+    'mine', mine * each + own_mine, 'practice', came * each, 'own', own, 'each', each);
+end;
+$$;
 
 --
 -- Name: save_after_practice(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -25336,6 +25413,26 @@ CREATE TABLE public.off_stripe_entries (
 COMMENT ON TABLE public.off_stripe_entries IS 'Club money outside Stripe. Scholarship payouts and expenses go out; the other categories come in.';
 
 --
+-- Name: own_swims; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.own_swims (
+    user_id uuid NOT NULL,
+    swum_on date NOT NULL,
+    kind text NOT NULL,
+    yards integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT own_swims_kind_check CHECK (((length(kind) >= 1) AND (length(kind) <= 40))),
+    CONSTRAINT own_swims_yards_check CHECK (((yards >= 1) AND (yards <= 6000)))
+);
+
+--
+-- Name: TABLE own_swims; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.own_swims IS 'Swims a player did without the team, for the swim to San Diego. The same swim counts once a day. Written by add_own_swims, and read only as totals (san_diego_swim) and in the player''s own download.';
+
+--
 -- Name: pack_purchases; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -27948,6 +28045,13 @@ ALTER TABLE ONLY public.off_stripe_entries
     ADD CONSTRAINT off_stripe_entries_pkey PRIMARY KEY (id);
 
 --
+-- Name: own_swims own_swims_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.own_swims
+    ADD CONSTRAINT own_swims_pkey PRIMARY KEY (user_id, swum_on, kind);
+
+--
 -- Name: pack_purchases pack_purchases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30211,6 +30315,12 @@ CREATE TRIGGER profiles_closed_letters AFTER UPDATE OF closed_at ON public.profi
 CREATE TRIGGER profiles_closed_level_up BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_level_up();
 
 --
+-- Name: profiles profiles_closed_own_swims; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_own_swims BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_own_swims();
+
+--
 -- Name: profiles profiles_closed_player_help; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -31104,6 +31214,13 @@ ALTER TABLE ONLY public.news_pictures
 
 ALTER TABLE ONLY public.off_stripe_entries
     ADD CONSTRAINT off_stripe_entries_added_by_fkey FOREIGN KEY (added_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: own_swims own_swims_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.own_swims
+    ADD CONSTRAINT own_swims_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: pack_purchases pack_purchases_credit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -32324,6 +32441,12 @@ ALTER TABLE public.news_pictures ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.off_stripe_entries ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: own_swims; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.own_swims ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: pack_purchases; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -32976,6 +33099,14 @@ GRANT ALL ON FUNCTION public.activity_trigger() TO service_role;
 REVOKE ALL ON FUNCTION public.add_award_note(p_note text, p_title text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO service_role;
 GRANT ALL ON FUNCTION public.add_award_note(p_note text, p_title text) TO authenticated;
+
+--
+-- Name: FUNCTION add_own_swims(p_swims jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.add_own_swims(p_swims jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.add_own_swims(p_swims jsonb) TO service_role;
+GRANT ALL ON FUNCTION public.add_own_swims(p_swims jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION admin_board_summary(p_month date); Type: ACL; Schema: public; Owner: -
@@ -35868,6 +35999,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_lifecycle() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_lifecycle() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_own_swims(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_own_swims() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_own_swims() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_player_help(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -37772,6 +37910,14 @@ GRANT ALL ON FUNCTION public.roster_access() TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.run_tournament_payments() FROM PUBLIC;
+
+--
+-- Name: FUNCTION san_diego_swim(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.san_diego_swim() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.san_diego_swim() TO service_role;
+GRANT ALL ON FUNCTION public.san_diego_swim() TO authenticated;
 
 --
 -- Name: FUNCTION save_after_practice(p_practice uuid, p_plan uuid, p_place text, p_details text); Type: ACL; Schema: public; Owner: -
@@ -39704,6 +39850,12 @@ GRANT ALL ON TABLE public.news_pictures TO service_role;
 --
 
 GRANT ALL ON TABLE public.off_stripe_entries TO service_role;
+
+--
+-- Name: TABLE own_swims; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.own_swims TO service_role;
 
 --
 -- Name: TABLE pack_purchases; Type: ACL; Schema: public; Owner: -

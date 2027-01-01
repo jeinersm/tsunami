@@ -126,6 +126,12 @@ export function pages() {
       ["fouled", "Right after a foul", "direct shot free throw 6 meters"],
     ].map(([id, title, more]) => page(title, "Shooting guide", "#shooting/" + id, more)),
     page("Watch a game like a player", "One thing to look for in each quarter", "#watch", "video full game youtube"),
+    page(
+      "Swim to San Diego Pride",
+      "Our yards move the narwhal down the coast",
+      "#san-diego",
+      "team yards miles map total distance",
+    ),
     page("Level up", "Games, a plan and teammates to get better with", "#level-up", "advanced experienced improve"),
     ...[
       [

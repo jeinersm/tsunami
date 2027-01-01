@@ -12,6 +12,7 @@ export interface DbFunctions {
   account_credit_of: { p_user: string | null };
   activity_trigger: Record<string, never>;
   add_award_note: { p_note: string | null; p_title: string | null };
+  add_own_swims: { p_swims: Json | null };
   admin_board_summary: { p_month: string | null };
   admin_cases_sent: Record<string, never>;
   admin_deferred_revenue: { p_as_of: string | null };
@@ -338,6 +339,7 @@ export interface DbFunctions {
   forget_closed_letters: Record<string, never>;
   forget_closed_level_up: Record<string, never>;
   forget_closed_lifecycle: Record<string, never>;
+  forget_closed_own_swims: Record<string, never>;
   forget_closed_player_help: Record<string, never>;
   forget_closed_recurring_checkout: Record<string, never>;
   forget_closed_referee: Record<string, never>;
@@ -567,6 +569,7 @@ export interface DbFunctions {
   reset_practice_teams: Record<string, never>;
   restore_membership_before: { p_user: string | null; p_sub: string | null };
   roster_access: Record<string, never>;
+  san_diego_swim: Record<string, never>;
   save_after_practice: { p_practice: string | null; p_plan: string | null; p_place: string | null; p_details?: string | null };
   save_board_card: { p_user: string | null; p_email: string | null; p_show_pronouns: boolean | null; p_said_yes: boolean | null };
   save_booking_checkout: { p_kind: string | null; p_booking: string | null; p_reservation: string | null; p_session: string | null };
@@ -725,6 +728,7 @@ export interface DbFunctionReturns {
   account_credit_of: Json;
   activity_trigger: unknown;
   add_award_note: null;
+  add_own_swims: Json;
   admin_board_summary: Json;
   admin_cases_sent: { case_id: number | null; asked_at: string | null; failed: boolean | null; words: string | null }[];
   admin_deferred_revenue: { plan: string | null; memberships: number | null; estimated_memberships: number | null; deferred_cents: number | null }[];
@@ -1051,6 +1055,7 @@ export interface DbFunctionReturns {
   forget_closed_letters: unknown;
   forget_closed_level_up: unknown;
   forget_closed_lifecycle: unknown;
+  forget_closed_own_swims: unknown;
   forget_closed_player_help: unknown;
   forget_closed_recurring_checkout: unknown;
   forget_closed_referee: unknown;
@@ -1280,6 +1285,7 @@ export interface DbFunctionReturns {
   reset_practice_teams: unknown;
   restore_membership_before: boolean | null;
   roster_access: string | null;
+  san_diego_swim: Json;
   save_after_practice: null;
   save_board_card: null;
   save_booking_checkout: boolean | null;

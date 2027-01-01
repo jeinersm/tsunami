@@ -988,6 +988,7 @@ const GUIDE = {
   lessons: () => import("./game-lessons.js?v=__BUILD__"),
   rules: () => import("./rules-guide.js?v=__BUILD__"),
   "new-player": () => import("./new-player.js?v=__BUILD__"),
+  "san-diego": () => import("./san-diego.js?v=__BUILD__"),
 };
 const GUIDES = Object.keys(GUIDE);
 const PRIDE_SCREENS = new Set([

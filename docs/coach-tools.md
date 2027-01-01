@@ -99,6 +99,9 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   for everyone; six weeks of extra swims that get harder; every swim on a list; and Tsunami Swim's practices. Each runs on the
   same clock, and goes in the Train at home log on the player's own device. Tsunami Swim's times are in
   `site/solo-sets.js`. Check them against sftsunami.org/swim now and then.
+- **Swim to San Diego Pride** (Training, In the water): a map where the team's yards move a narwhal from the Golden Gate to
+  San Diego, 496 miles. Everyone who comes to practice adds 700 yards, an estimate, once attendance is in. Swims logged
+  in On your own count too. It shows the team's total and your own, never anyone else's.
 - **Deck timer** (Training, Swim sets & drills): 30 s, 20 s and 1:00, or any length in 5-second steps, with a beep
   and a flash at zero. **Repeat** makes it an interval timer that counts rounds. It works with no connection. The swim
   sets above it switch between 25 yd, 25 m and 30 m pools.
