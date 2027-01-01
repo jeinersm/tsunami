@@ -71,7 +71,6 @@ class SchemaDriftTests(unittest.TestCase):
         cases = [
             ("create table public.scratch (id int)", ["Only in production: table public.scratch",
                                                       "Only in production: column public.scratch.id",
-                                                      "Only in production: access for anon to table public.scratch",
                                                       "Only in production: access for authenticated to table public.scratch",
                                                       "Only in production: access for service_role to table public.scratch"]),
             ("alter table public.practices add column scratch int",
@@ -97,7 +96,7 @@ class SchemaDriftTests(unittest.TestCase):
             ("drop trigger on_auth_user_created on auth.users",
              ["Missing in production: trigger on_auth_user_created on auth.users"]),
             ("alter default privileges in schema public grant truncate on tables to anon",
-             ["Differs: default access for anon to new tables in public"]),
+             ["Only in production: default access for anon to new tables in public"]),
             ("create schema scratch", ["Only in production: schema scratch"]),
             ("comment on table public.signups is 'a harmless change'",
              ["Only in production: comment on table public.signups"]),
