@@ -2,7 +2,7 @@
 // Watch a game like a player (#watch): full games to watch for free, one thing to look for in each quarter, and a short
 // question after it. How far someone got stays on this device. The games are on other sites, so they open there.
 import { FIELD } from "./field-sources.js?v=__BUILD__";
-import { big, choose, list, p, quiz, readDone, saveDone, styled } from "./guide-parts.js?v=__BUILD__";
+import { backFrom, big, choose, list, p, quiz, readDone, saveDone, styled } from "./guide-parts.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
@@ -184,7 +184,7 @@ export const view = ({ open }) => {
   draw();
   return fill(
     root,
-    h("a", { href: "#training", class: "link", text: "← Training" }),
+    backFrom("watch"),
     h("h2", { class: "page-title", text: "Watch a game like a player", tabindex: -1 }),
     p("Look for one thing in each quarter, then answer a question about it.", "guide-lead"),
     h(

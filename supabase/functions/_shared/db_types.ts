@@ -405,6 +405,7 @@ export interface DbFunctions {
   my_new_players: Record<string, never>;
   my_owed: Record<string, never>;
   my_pack: Record<string, never>;
+  my_past_teams: Record<string, never>;
   my_pause_options: Record<string, never>;
   my_payment_agreement_required: Record<string, never>;
   my_play_suggestions: Record<string, never>;
@@ -620,7 +621,7 @@ export interface DbFunctions {
   staff_save_superlatives: { p_last_day: string | null; p_titles: string[] | null };
   staff_set_no_check_ins: { p_user: string | null; p_no: boolean | null };
   staff_set_referee: { p_user: string | null; p_level: string | null };
-  staff_set_teams: { p_teams: Json | null; p_expected?: Json | null };
+  staff_set_teams: { p_teams: Json | null; p_expected?: Json | null; p_names?: Json | null };
   staff_share_superlatives: { p_awards: string[] | null };
   staff_team_hints: { p_practice: string | null };
   staff_thank_visitors: { p_practice: string | null; p_note: string | null; p_tournament: string | null };
@@ -1083,6 +1084,7 @@ export interface DbFunctionReturns {
   my_new_players: Json;
   my_owed: Json;
   my_pack: Json;
+  my_past_teams: Json;
   my_pause_options: Json;
   my_payment_agreement_required: boolean | null;
   my_play_suggestions: Json;

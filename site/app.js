@@ -1060,16 +1060,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "training") {
-    import("./training.js?v=__BUILD__").then(async (tr) => {
-      await tr.styled();
-      if (S.view === "training" && !$("#training-hub")) {
-        fill(
-          app,
-          ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView()].filter(Boolean),
-        );
-      }
-      if (S.view === "training") tr.checkToday();
-    });
+    import("./training.js?v=__BUILD__").then((tr) => tr.show(app, top));
     return;
   }
   if (S.view === "intro") {

@@ -216,6 +216,7 @@
 .live-acts .live-wide{grid-column:1/-1}
 .live-acts .btn[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--solid-ink)}
 .live-steps{display:flex;flex-wrap:wrap;gap:var(--sp-4)}
+.live-teach .live-bar{min-height:calc(var(--fs-4)*3.75)}
 .live-teach .live-steps{display:flex;min-height:50px}
 .live-steps .btn{flex:1}
 .live-keys{display:none}

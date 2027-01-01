@@ -94,6 +94,7 @@ const signup = (id, practice_id, extra) => ({
   checked_in_at: null,
   checked_in_by: null,
   team: null,
+  team_name: null,
   credit_cents: 0,
   refund_owed_cents: null,
   refund_tries: 0,

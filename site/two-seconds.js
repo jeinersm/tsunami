@@ -3,7 +3,7 @@
 // harder. The plays are in two-seconds-plays.js. The center forward and center defender guides have a round of their own.
 // The best scores stay on this device.
 import { FIELD, SAYS } from "./field-sources.js?v=__BUILD__";
-import { choose, confetti, p, styled } from "./guide-parts.js?v=__BUILD__";
+import { backFrom, choose, confetti, p, styled } from "./guide-parts.js?v=__BUILD__";
 import { still } from "./guide-people.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, place, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { MIRROR_MAP, swapWords } from "./play-mirror.js?v=__BUILD__";
@@ -362,7 +362,7 @@ export const view = ({ open }) => {
   const who = WHO.some(([id]) => id === open && id !== "all") ? open : "";
   return fill(
     root,
-    h("a", { href: "#training", class: "link", text: "← Training" }),
+    backFrom("two-seconds"),
     h("h2", { class: "page-title", text: "Two seconds", tabindex: -1 }),
     p("The play stops, and you decide: pass, shoot or swim.", "guide-lead"),
     twoSeconds({ who }),

@@ -939,7 +939,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
 
   draw();
   return [
-    offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
+    offline ? null : h("a", { href: "#training/water", class: "link", text: "← In the water" }),
     h("h2", { class: "page-title", text: "Swim sets & drills" }),
     h("p", { class: "sub", text: "For practice or on your own. This page opens without a signal too." }),
     host,
