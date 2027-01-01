@@ -252,8 +252,8 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
       }],
       custom_text: {
         submit: {
-          message: (from ? `Your current membership covers you until ${from}; this one starts then. ` : "") +
-            "Bank payments take up to 4 business days to clear; the membership starts once it has.",
+          message: (from ? `Your current membership covers you until ${from}, and this one starts then. ` : "") +
+            "Bank payments take up to 4 business days to clear. Your membership starts once they do.",
         },
       },
     };
@@ -283,7 +283,7 @@ async function membershipCheckout(planId: string, profile: Profile, base: string
           custom_text: {
             submit: {
               message:
-                `Nothing is charged today. Your current membership covers you until ${from}; this one starts and is first charged then.`,
+                `Nothing is charged today. Your current membership covers you until ${from}. This one starts then, and that's when you're first charged.`,
             },
           },
         }

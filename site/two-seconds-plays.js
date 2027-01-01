@@ -147,7 +147,8 @@ export const PLAYS = [
     from: "3",
     options: [["Follow X6 around", [300, 170]], ["Swim out", [250, 330]], ["Hold this side, and show your hand"]],
     right: 2,
-    why: "The ball is on the wing and X6 is on the wrong side of you. Hold still, and there's nothing between you.",
+    why:
+      "The ball is on the wing and X6 is on the wrong side of you. Hold still, and nobody is between you and the ball.",
     src: "forward",
   },
   {
@@ -162,7 +163,7 @@ export const PLAYS = [
     from: "2",
     options: [["Swim out, and let 4 come in", [540, 180]], ["Push harder"], ["Wait for a lob"]],
     right: 0,
-    why: "Move your team's trouble somewhere else. X6 has to follow you or switch, and then you can drive.",
+    why: "When you swim out, X6 has to follow you or switch. Then you can drive.",
     src: "forward",
   },
   {
@@ -191,7 +192,7 @@ export const PLAYS = [
     from: [326, 190],
     options: [["Wait for the whistle"], ["Pick it up and shoot", LOW_LEFT], ["Pass out to 3", [360, 345]]],
     right: 1,
-    why: "X6 let go and put both hands up. There won't be a whistle, but there's a shot.",
+    why: "X6 let go and put both hands up. You won't get the whistle now, so shoot.",
     src: "forward",
   },
   // ---- center defender ----
@@ -295,7 +296,7 @@ export const PLAYS = [
     from: "4",
     options: [["Take the middle side", [402, 124]], ["Take the outside", [498, 124]], ["Get in front", [446, 215]]],
     right: 0,
-    why: "Give 6 the short side of the goal. From there they have a post, a goalie and very little else.",
+    why: "Give 6 the short side of the goal. From there, the post and your goalie leave them very little to shoot at.",
     src: "defender",
   },
   {
@@ -371,7 +372,7 @@ export const PLAYS = [
     from: "1",
     options: [["Shoot", LOW_RIGHT], ["Pass back to 3", [375, 355]], ["Swim in with it", [480, 200]]],
     right: 0,
-    why: "The goalie is still on the other side. In one second they won't be.",
+    why: "The goalie is still on the other side, so shoot before they get across.",
   },
   {
     id: "sealed",
@@ -586,7 +587,7 @@ export const PLAYS = [
     from: "5",
     options: [["Stay with 5"], ["Go toward 4, one arm up", [262, 258]], ["Drop to the post", [330, 160]]],
     right: 1,
-    why: "Get your arm up on the way. You don't have to arrive, you only have to be in the shooter's eyes.",
+    why: "Get your arm up on the way. Even if you don't get all the way there, your arm is in the shooter's way.",
     src: "tactics",
   },
   {
