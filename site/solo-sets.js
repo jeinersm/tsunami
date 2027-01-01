@@ -279,6 +279,76 @@ export const WITH_TSUNAMI_SWIM = [
   { day: 6, start: "09:00", minutes: 60, pool: "King Pool" },
   { day: 6, start: "10:00", minutes: 60, pool: "King Pool" },
 ];
+const MINDBODY = "https://clients.mindbodyonline.com/classic/ws?studioid=157147&stype=";
+/** Their practices on Mindbody's newer site, which is easier on a phone. Mindbody doesn't let an app read the schedule, so the
+ * next practice comes from the list above. */
+export const SCHEDULE = "https://www.mindbodyonline.com/explore/locations/san-francisco-tsunami-aquatics";
+// The same schedule on the older site, where the steps below make the account and get the pass.
+const OLD_SCHEDULE = MINDBODY + "-7&sTG=22&sView=week&sLoc=0";
+export const TSUNAMI_SWIM = "https://www.sftsunami.org/swim";
+const ACCOUNT = ["Create a Mindbody account", MINDBODY + "-98"];
+const BILLING = ["billing@sftsunami.org", "mailto:billing@sftsunami.org"];
+const ETIQUETTE = ["Practice Etiquette", TSUNAMI_SWIM];
+const UPLOAD =
+  " to Tsunami Swim's Mindbody site. At the top of the page, choose My Info, then Documents. This only works on a computer, not a phone.";
+/** How to sign up with them, step by step, from their page. Each piece of a step is words, or a link as [words, address].
+ * @type {{ id: string, title: string, about: string, steps: (string | string[])[][] }[]} */
+export const JOIN_TSUNAMI_SWIM = [
+  {
+    id: "first",
+    title: "Your first time",
+    about: "One free practice",
+    steps: [
+      [ACCOUNT, "."],
+      [
+        ["Request a free U.S. Masters Swimming trial membership", "https://www.usms.org/join-usms/trial-membership"],
+        " if you're not already a member. Everyone who swims with them needs a membership, for insurance. When it asks for a club, search for TSUN.",
+      ],
+      ["Upload proof of your trial membership", UPLOAD],
+      [
+        "Email ",
+        BILLING,
+        " to say you uploaded it. Include the trial's confirmation email or your U.S. Masters number, and ask for a free drop-in pass.",
+      ],
+      ["Wait for the billing manager to tell you the free pass is in your Mindbody account."],
+      [["Sign up for a practice", OLD_SCHEDULE], " with your free pass, and read their ", ETIQUETTE, "."],
+      ["Arrive early, and introduce yourself to the coach before you get in."],
+    ],
+  },
+  {
+    id: "member",
+    title: "Becoming a member",
+    about: "$17.50 a practice, or $70 a month",
+    steps: [
+      [ACCOUNT, "."],
+      [
+        ["Buy a U.S. Masters Swimming membership", "https://www.usms.org/join"],
+        " with the club code TSUN. If you belong to another country's swimming federation, fill out the ",
+        [
+          "Foreign Guest Membership Application",
+          "https://www.usms.org/volunteer-central/guide-to-local-operations/lmsc-operations/registration/registration-procedures/foreign-guest",
+        ],
+        " instead.",
+      ],
+      ["Upload proof of your membership", UPLOAD],
+      [
+        "Email ",
+        BILLING,
+        " to say you uploaded it. Include the membership's confirmation email or your U.S. Masters number, and ask for a free drop-in pass.",
+      ],
+      [
+        "Once the billing manager confirms, buy a ",
+        // Their page's own link to this leaves out which club it's for.
+        ["drop-in pass for $17.50 a practice", MINDBODY + "41&sTG=22"],
+        " or a ",
+        ["monthly membership for $70", MINDBODY + "40&prodId=111"],
+        ".",
+      ],
+      [["Sign up for practices", OLD_SCHEDULE], ", and read their ", ETIQUETTE, "."],
+      ["Arrive early, and introduce yourself to the coach before you get in."],
+    ],
+  },
+];
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const hour = (/** @type {string} */ hhmm) => {
   const [h, m] = hhmm.split(":").map(Number);

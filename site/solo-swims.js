@@ -9,11 +9,14 @@ import {
   EXTRA,
   extraSwims,
   hour,
+  JOIN_TSUNAMI_SWIM,
   MISSED_MINUTES,
   missedSwim,
   nextPractice,
   onClock,
+  SCHEDULE,
   stepsOf,
+  TSUNAMI_SWIM,
   WITH_TSUNAMI_SWIM,
   yardsOf,
 } from "./solo-sets.js?v=__BUILD__";
@@ -251,8 +254,6 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
     const now = Date.now(), day = new Date(today() + "T12:00:00Z").getUTCDay();
     const next = nextPractice(day, F(now, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
     const out = (/** @type {string} */ href) => ({ target: "_blank", rel: "noopener noreferrer", href });
-    // Their public schedule, this week. Mindbody doesn't let an app read it, so the next practice comes from their usual week.
-    const schedule = "https://clients.mindbodyonline.com/classic/ws?studioid=157147&stype=-7&sTG=22&sView=week&sLoc=0";
     const practice = WITH_TSUNAMI_SWIM.find((p) => p.day === day);
     return h(
       "section",
@@ -265,31 +266,56 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
       next &&
         h("p", {}, h("small", { class: "muted", text: "Their next practice" }), h("br"), h("b", { text: next.text })),
       h("p", { class: "muted", text: "That's from their usual week. Mindbody has this week's practices." }),
-      h("a", { class: "btn", ...out(schedule), text: "Sign up on Mindbody" }),
+      h("p", {
+        text:
+          "Never swum with them? Start a few days ahead. You need a U.S. Masters Swimming membership, a computer to upload proof of it, and a pass from them before you can sign up.",
+      }),
+      h("a", { class: "btn", ...out(SCHEDULE), text: "Sign up on Mindbody" }),
+      JOIN_TSUNAMI_SWIM.map((part) =>
+        h(
+          "details",
+          { class: "fold", "data-join": part.id },
+          h("summary", {}, h("span", {}, h("b", { text: part.title }), h("small", { text: part.about }))),
+          h(
+            "div",
+            { class: "fold-body" },
+            h(
+              "ol",
+              { class: "set-steps solo-small" },
+              part.steps.map((step) =>
+                h(
+                  "li",
+                  {},
+                  step.map((x) =>
+                    typeof x === "string"
+                      ? x
+                      : h("a", x[1].startsWith("mailto:") ? { href: x[1], text: x[0] } : { ...out(x[1]), text: x[0] })
+                  ),
+                )
+              ),
+            ),
+            h(
+              "p",
+              { class: "muted" },
+              "From ",
+              h("a", { ...out(TSUNAMI_SWIM), text: "Tsunami Swim's website" }),
+              ". Steps and prices can change, so check there too.",
+            ),
+          ),
+        )
+      ),
       h(
         "details",
         { class: "fold" },
-        h("summary", {}, h("span", {}, h("b", { text: "Your first time with them" }))),
+        h("summary", {}, h("span", {}, h("b", { text: "Their usual week" }))),
         h(
           "div",
           { class: "fold-body" },
           h(
             "ul",
             { class: "set-steps solo-small" },
-            [
-              "Your first practice is free. After that it's $17.50 each, or $70 a month.",
-              "You need a U.S. Masters Swimming membership. There's a free trial.",
-              "Sign up before you go. Setting it up takes a few emails, so start a few days ahead.",
-            ].map((text) => h("li", { text })),
-          ),
-          h("b", { text: "Their usual week" }),
-          h(
-            "ul",
-            { class: "set-steps solo-small" },
             WITH_TSUNAMI_SWIM.map((p) => h("li", { text: `${DAYS[p.day]}, ${hour(p.start)} at ${p.pool}` })),
           ),
-          h("p", { class: "muted", text: "Times and prices can change, so check before you go." }),
-          h("a", { class: "btn", ...out("https://www.sftsunami.org/swim"), text: "How to join, on their website" }),
         ),
       ),
       h("button", {

@@ -30,9 +30,24 @@ exports.testSoloSwims = async ({ browser, base }) => {
   const them = solo.locator("#tsunami-swim");
   ok(/Today, 9 AM at King Pool/.test(await them.innerText()), "on your own: it shows Tsunami Swim's next practice");
   ok(
-    /studioid=157147&stype=-7/.test(await them.getByRole("link", { name: "Sign up on Mindbody" }).getAttribute("href")),
-    "on your own: the sign-up button opens their class schedule",
+    /san-francisco-tsunami-aquatics$/.test(
+      await them.getByRole("link", { name: "Sign up on Mindbody" }).getAttribute("href"),
+    ),
+    "on your own: the sign-up button opens their page on Mindbody",
   );
+  const first = them.locator('[data-join="first"]'), member = them.locator('[data-join="member"]');
+  ok(
+    !(await first.locator("ol").isVisible()) && !(await member.locator("ol").isVisible()),
+    "on your own: joining steps start closed",
+  );
+  await first.locator("summary").click();
+  ok(
+    (await first.locator("li").count()) === 7 && /not a phone/.test(await first.innerText()) &&
+      !(await member.locator("ol").isVisible()),
+    "on your own: a first visit shows its seven steps",
+  );
+  await member.locator("summary").click();
+  ok(/\$17\.50[\s\S]*\$70/.test(await member.locator("ol").innerText()), "on your own: joining shows both prices");
   await them.getByRole("button", { name: "I swam with them today" }).click();
   await them.getByText("Logged. Good work.").waitFor();
   ok((await logged())[0].minutes === 60, "on your own: a practice with Tsunami Swim counts too");
