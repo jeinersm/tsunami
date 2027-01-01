@@ -522,12 +522,9 @@ function whistles() {
     h(
       "p",
       { class: "muted" },
-      "For every signal there is, see the ",
-      out(
-        "https://assets.nfhs.org/storyblok/f/1022696/x/82e4847e4e/2026-28-nfhs-water-polo-official-signals.pdf",
-        "official chart of hand signals",
-      ),
-      " or watch the ",
+      "Want more? The ",
+      h("a", { href: "#rules", text: "rules and referee guide" }),
+      " has every signal, and plays where you make the call. You can also watch the ",
       out("https://www.youtube.com/watch?v=uVnRwsBAwTo", "CWPA referee education video"),
       ".",
     ),

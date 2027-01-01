@@ -28,6 +28,8 @@ const PAGES = [
   ["watch", "Training", "Training", "Watch a game like a player"],
   ["lessons", "Training", "Training", "Game lessons"],
   ["lessons/score-desk", "Training", "Game lessons", "Keep score at the desk"],
+  ["rules", "Training", "Training", "Rules guide"],
+  ["rules/scrimmage", "Training", "Rules guide", "Before you referee a scrimmage"],
   ["body-care", "Training", "Training", "Body care"],
   ["new-player", "Training", "Training", "New player guide"],
   ["new-player/whistles", "Training", "New player guide", "Whistles"],

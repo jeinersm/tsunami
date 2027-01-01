@@ -39,7 +39,7 @@ const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4",
 /** Skin, hair, build and clothes are mixed on purpose, so nobody has to look one way to be on the team. wide and hips are
  * the shoulders and hips, deep is the trunk from front to back, limb is how thick the arms and legs are. top is clothes:
  * tee, tank, crop or none, and legs is shorts, brief or long.
- * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string,
+ * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string, wet?: boolean,
  *   legs: string, shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
  *   beard?: boolean, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
  *   bust?: number, belly?: number }} Player */
@@ -327,19 +327,24 @@ function limb(m, l, who, leg, color, inward, ref, i, ball) {
     m.tube(rings, { ref, sides: 26, round: [0.05, 0.05] });
   };
   if (leg) {
-    cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
-    wrap(1.5, 1.97, 0.4, who.socks);
-    shoe(m, l, color, 1.1 * g);
+    if (who.wet) {
+      cloth(-0.02, 0.36, 0.5, 0.15, who.pants, who.trim);
+      shoe(m, l, who.skin, 1.02 * g, true);
+    } else {
+      cloth(-0.02, 0.54, 0.9, 0.5, who.pants, who.trim);
+      wrap(1.5, 1.97, 0.4, who.socks);
+      shoe(m, l, color, 1.1 * g);
+    }
   } else {
     if (who.top === "tee") cloth(-0.02, 0.56, 0.75, 0.5, who.shirt, who.trim);
-    wrap(1.68, 1.9, 0.75, [color, "#ffffff", color]);
+    if (!who.wet) wrap(1.68, 1.9, 0.75, [color, "#ffffff", color]);
     hand(m, l, who.skin, 1.08 * g, inward, i, ball);
   }
 }
 
 /** Sneakers with a white sole and toe. The toes bend when the heel is up and they are on the floor.
  * @param {Maker} m @param {Bones["legs"][0]} l @param {string} color @param {number} g */
-function shoe(m, l, color, g) {
+function shoe(m, l, color, g, bare = false) {
   const toe = unit(l.end), shin = minus(l.mid, l.to), up = unit(minus(shin, times(toe, dot(shin, toe))));
   const ball = plus(l.to, plus(times(toe, 6.4), times(up, -2.5))), side = cross(toe, up);
   // On the ball of the foot, the toes bend to stay flat on the floor. With the top of the foot on the floor, they don't.
@@ -370,6 +375,7 @@ function shoe(m, l, color, g) {
       16,
       fill,
     );
+  if (bare) return slab(0.6, -0.5, (x) => curve(TALL, x) * 0.8, () => color); // in the pool, a bare foot
   slab(0.9, 0, (x) => curve(TALL, x), (r) => r > 0.8 ? "#ffffff" : color);
   slab(0, 0.45, () => 2, () => "#ffffff");
   // Laces.
@@ -428,7 +434,7 @@ export function heldFrame(l, i) {
   return { f: way, u: thin, r: times(across, i ? -1 : 1) };
 }
 /** A cartoon hand: three fingers and a thumb, or closed around something. With a ball against it, the fingers spread over
- * the ball. inward is the way to the other hand.
+ * the ball. fold closes the three fingers and the thumb one by one, and a fifth number opens them wide. inward is the way to the other hand.
  * @param {Maker} m @param {Bones["arms"][0]} l @param {string} skin @param {number} g @param {V} inward @param {number} i @param {V} [ball] */
 function hand(m, l, skin, g, inward, i, ball) {
   const { way, across, thin } = palmOf(l, i, inward);
@@ -451,9 +457,9 @@ function hand(m, l, skin, g, inward, i, ball) {
   const wrap = (open, dir, turn, thick) => near ? mix(open, over(dir, turn, thick), near) : open;
   const lie = (/** @type {number} */ a) => wrap(at(a, 0), way, (a - 3.2) * 8, 1.9);
   // An open hand and a closed one have the same parts, so one can turn into the other.
-  /** @param {[V, number, number?][]} open @param {[V, number, number?][]} shut @param {number} [sides] */
-  const either = (open, shut, sides) => {
-    const k = l.grip, go = (/** @type {number} */ x, /** @type {number} */ y) => x + (y - x) * k;
+  /** @param {[V, number, number?][]} open @param {[V, number, number?][]} shut @param {number} [sides] @param {number} [k] */
+  const either = (open, shut, sides, k = l.grip) => {
+    const go = (/** @type {number} */ x, /** @type {number} */ y) => x + (y - x) * k;
     if (k === 0 || k === 1) return run(k ? shut : open, sides);
     run(
       open.map(([p, a, b = a], j) => [mix(p, shut[j][0], k), go(a, shut[j][1]), go(b, shut[j][2] ?? shut[j][1])]),
@@ -466,22 +472,34 @@ function hand(m, l, skin, g, inward, i, ball) {
     [at(3.4, 0), 3.5, 2.5],
     [at(4.6, 0), 3.3, 2.3],
   ], 18);
-  for (const [c, long] of [[-2.05, 7.7], [0, 8.6], [2.05, 7.9]]) {
-    const dir = plus(way, times(across, c * 0.24)), z = c * 1.07;
+  // With the others closed, a finger or thumb held up is straighter and longer, so it's easy to count.
+  const count = l.fold ? max(...l.fold) : 0;
+  for (const [f, [c, reach]] of [[-2.05, 7.7], [0, 8.6], [2.05, 7.9]].entries()) {
+    const long = reach * (1 + count * 0.45), dir = plus(way, times(across, c * 0.24)), z = c * 1.07;
     const joint = (/** @type {number} */ q) => 3.6 + (long - 3.6) * q;
-    either([
-      [wrap(at(3.6, c * 0.95), plus(way, times(across, c * 0.9)), 14 + abs(c) * 3, 1.3), 1.45],
-      [wrap(at(joint(0.4), c * 1.04), plus(way, times(across, c * 0.5)), 32, 1.25), 1.42],
-      [wrap(at(joint(0.72), c * 1.09), plus(way, times(across, c * 0.34)), 49, 1.15), 1.36],
-      [wrap(at(long, c * 1.14), dir, 10 + long * 7, 1.1), 1.25],
-    ], [[at(4.4, z, -1.2), 1.4], [at(6.4, z, 0.2), 1.45], [at(5.9, z, 2.4), 1.4], [at(4, z, 3), 1.25]]);
+    either(
+      [
+        [wrap(at(3.6, c * 0.95), plus(way, times(across, c * 0.9)), 14 + abs(c) * 3, 1.3), 1.45],
+        [wrap(at(joint(0.4), c * (1.04 + count * 0.2)), plus(way, times(across, c * 0.5)), 32, 1.25), 1.42],
+        [wrap(at(joint(0.72), c * (1.09 + count * 0.5)), plus(way, times(across, c * 0.34)), 49, 1.15), 1.36],
+        [wrap(at(long, c * (1.14 + count * 0.8)), dir, 10 + long * 7, 1.1), 1.25],
+      ],
+      [[at(4.4, z, -1.2), 1.4], [at(6.4, z, 0.2), 1.45], [at(5.9, z, 2.4), 1.4], [at(4, z, 3), 1.25]],
+      undefined,
+      l.fold?.[f],
+    );
   }
   const thumb = plus(times(across, 1), times(way, 0.35));
-  either([
-    [wrap(at(1.6, 1.6), plus(across, times(way, -0.6)), 18, 1.4), 1.6],
-    [wrap(at(3, 3.5), thumb, 36, 1.2), 1.4],
-    [wrap(at(4.8, 4.7), thumb, 60, 1.1), 1.2],
-  ], [[at(1.4, 2, 1), 1.5], [at(3, 3, 2.8), 1.35], [at(4.6, 1.4, 4), 1.2]]);
+  either(
+    [
+      [wrap(at(1.6, 1.6), plus(across, times(way, -0.6)), 18, 1.4), 1.6],
+      [wrap(at(3 - count * 0.6, 3.5 + count * 1.7), thumb, 36, 1.2), 1.4],
+      [wrap(at(4.8 - count * 2.2, 4.7 + count * 4.2), thumb, 60, 1.1), 1.2],
+    ],
+    [[at(1.4, 2, 1), 1.5], [at(3, 3, 2.8), 1.35], [at(4.6, 1.4, 4), 1.2]],
+    undefined,
+    l.fold?.[3],
+  );
 }
 
 // ---- The trunk -----------------------------------------------------------------------------------------------------

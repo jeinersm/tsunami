@@ -710,7 +710,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
     !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
     S.view === "new-player" || S.view === "visit" || S.view === "goalie" || FIELD_PAGES.includes(S.view) ||
     S.view === "body-care" ||
-    S.view === "lessons"
+    S.view === "lessons" || S.view === "rules"
   ) {
     render();
     if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
@@ -933,6 +933,7 @@ function primaryNav() {
         ...FIELD_PAGES,
         "body-care",
         "lessons",
+        "rules",
         "new-player",
       ]
         .includes(
@@ -1017,6 +1018,7 @@ const PRIDE_SCREENS = new Set([
   ...FIELD_PAGES,
   "body-care",
   "lessons",
+  "rules",
   "new-player",
   "news",
   "tournaments",
@@ -1107,7 +1109,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (
-    ["goalie", ...FIELD_PAGES, "body-care", "new-player"].includes(S.view) ||
+    ["goalie", ...FIELD_PAGES, "body-care", "rules", "new-player"].includes(S.view) ||
     (S.view === "lessons" && S.authKnown)
   ) {
     const guide = S.view === "goalie"
@@ -1124,6 +1126,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       ? import("./new-player.js?v=__BUILD__")
       : S.view === "lessons"
       ? import("./game-lessons.js?v=__BUILD__")
+      : S.view === "rules"
+      ? import("./rules-guide.js?v=__BUILD__")
       : import("./body-care.js?v=__BUILD__");
     Promise.all([guide, readCoachMarks()]).then(async ([page, mark]) => {
       await page.styled();
@@ -1606,6 +1610,7 @@ function route() {
       ...FIELD_PAGES,
       "body-care",
       "lessons",
+      "rules",
       "news",
       "past-news",
       "tournaments",

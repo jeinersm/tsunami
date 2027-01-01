@@ -16,6 +16,7 @@ const showSchedule = () =>
     h("button", { class: "btn", text: "Open swim sets & drills", onclick: openSets }),
     h("button", { class: "btn", text: "Open Train at home", onclick: openHome }),
     h("button", { class: "btn", text: "Open Keep score at the desk", onclick: openDesk }),
+    h("button", { class: "btn", text: "Open Before you referee a scrimmage", onclick: openReferee }),
     list,
   );
 async function openSets() {
@@ -37,22 +38,31 @@ async function openHome() {
     ...homeTrainingView({ offline: true, open: location.hash.split("/")[1] }),
   );
 }
-async function openDesk() {
-  const [{ deskLesson }, { styled }] = await Promise.all([
-    import("./score-desk.js?v=__BUILD__"),
-    import("./guide-parts.js?v=__BUILD__"),
-  ]);
+/** One page of a guide. @param {string} title @param {() => Promise<unknown>} read */
+async function openPage(title, read) {
+  const [page, { styled }] = await Promise.all([read(), import("./guide-parts.js?v=__BUILD__")]);
   await styled();
   fill(
     app,
     offlineBanner(list && saved.at, again),
     h("button", { class: "btn ghost sm", text: "← Back to schedule", onclick: showSchedule }),
-    h("h2", { class: "page-title", text: "Keep score at the desk" }),
-    deskLesson(),
+    h("h2", { class: "page-title", text: title }),
+    page,
   );
 }
+const openDesk = () =>
+  openPage(
+    "Keep score at the desk",
+    () => import("./score-desk.js?v=__BUILD__").then(({ deskLesson }) => deskLesson()),
+  );
+const openReferee = () =>
+  openPage(
+    "Before you referee a scrimmage",
+    () => import("./rules-deck.js?v=__BUILD__").then(({ deckPage }) => h("div", { class: "guide-page" }, deckPage())),
+  );
 if (location.hash === "#sets") openSets();
 else if (location.hash === "#lessons/score-desk") openDesk();
+else if (location.hash === "#rules/scrimmage") openReferee();
 else if (location.hash.startsWith("#at-home")) openHome();
 else showSchedule();
 addEventListener("online", again);

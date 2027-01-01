@@ -232,6 +232,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .who-in ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-4) var(--sp-6)}
 .link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;border:0;background:none;padding:0 var(--sp-3);font-weight:700;color:var(--text);border-radius:var(--r-1)}
 .link:hover{background:var(--bg)}
+small>.link{padding-inline:0}
 .roster{padding:0 var(--sp-6) var(--sp-5);display:grid;gap:var(--sp-3)}
 .roster .r{display:flex;justify-content:space-between;gap:var(--sp-5);font-size:var(--fs-3);padding:var(--sp-3) 0;border-bottom:1px solid var(--line)}
 .roster .r>span:last-child{color:var(--muted)}

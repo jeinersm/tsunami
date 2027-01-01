@@ -35,6 +35,7 @@ export function trainingView() {
         { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
         { href: "#two-seconds", title: "Two seconds", desc: "A play stops, and you decide before time's up" },
         { href: "#watch", title: "Watch a game like a player", desc: "One thing to look for in each quarter" },
+        { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
       ]),
       rowLinks("Play your position", [
