@@ -93,7 +93,7 @@ async function testPasswordRecovery(browser, origin, backend) {
 
   try {
     const page = await createPage();
-    await page.goto(origin);
+    await page.goto(origin + "/#sign-in");
     await page.getByLabel("Email", { exact: true }).fill(user.email);
     await page.getByRole("button", { name: "Forgot password?" }).click();
     await page.getByText("Check your email for a reset link.").waitFor();
