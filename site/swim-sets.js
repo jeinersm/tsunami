@@ -5,7 +5,7 @@ import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
-import { swimMinutes, TEAM_SWIMS } from "./team-sets.js?v=__BUILD__";
+import { FOCUS, swimMinutes, TEAM_SWIMS, WRITTEN_MINUTES, WRITTEN_SETS } from "./team-sets.js?v=__BUILD__";
 import { add, fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
@@ -744,6 +744,7 @@ const ON_DECK = [
 /** @type {any[]} */
 export const PLAN_ITEMS = [
   ...ON_DECK,
+  ...WRITTEN_SETS.map((s) => ({ ...s, group: "Written swim sets" })),
   ...GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
     g.sets.map((s) => ({
       ...s,
@@ -917,7 +918,14 @@ const PARTS = [
  * swim a link asked for, such as #sets/goalie or #sets/swim-sprint */
 export function swimSetsView({ offline = false, open = "", mark } = {}) {
   const linked = PARTS.some(([, ids]) => ids.includes(open));
-  const state = { group: linked ? open : "team", big: readBig(), course: readCourse(), timer: null };
+  const state = {
+    group: linked ? open : "team",
+    big: readBig(),
+    course: readCourse(),
+    timer: null,
+    minutes: 15,
+    focus: "sprints",
+  };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
   // The pictures move, so the cards stay the same ones when the rest of the page is drawn again.
   let cards = null;
@@ -928,6 +936,56 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         big: state.big,
       })
     );
+  /** A set to read out, for however long there is. */
+  function written() {
+    const s = WRITTEN_SETS.find((x) => x.id === `written-${state.focus}-${state.minutes}`);
+    const line = (/** @type {string} */ text) => forCourse(text, state.course);
+    const choose = (/** @type {string} */ label, /** @type {[any, string][]} */ of, /** @type {string} */ key) =>
+      h(
+        "div",
+        { class: "seg three", role: "group", "aria-label": label },
+        of.map(([value, text]) =>
+          h("button", {
+            text,
+            "aria-pressed": String(state[key] === value),
+            onclick: () => {
+              state[key] = value;
+              if (key === "course") saveCourse(value);
+              draw();
+            },
+          })
+        ),
+      );
+    const said = h("span", { role: "status", class: "muted" });
+    return h(
+      "div",
+      { class: "swim-written" },
+      h("h3", { text: "A set to read out" }),
+      h("p", { class: "muted", text: "For whoever is leading practice. Pick one, and call it from the deck." }),
+      choose("How long", WRITTEN_MINUTES.map((n) => [n, n + " min"]), "minutes"),
+      choose("What to work on", Object.entries(FOCUS), "focus"),
+      choose("Pool length", Object.entries(COURSES).map(([key, c]) => [key, c.label]), "course"),
+      setCard(s, line, 0, mark),
+      h(
+        "div",
+        { class: "row" },
+        h("button", {
+          class: "btn sm",
+          text: "Copy the set",
+          onclick: async () => {
+            const text = [s.title, ...s.steps.map((x) => "• " + line(x)), "Easier: " + s.levels.Easier].join("\n");
+            try {
+              await navigator.clipboard.writeText(text);
+              said.textContent = "Copied. Paste it into WhatsApp or a note.";
+            } catch (_) {
+              said.textContent = "It couldn't be copied. Press and hold the set to copy it yourself.";
+            }
+          },
+        }),
+        said,
+      ),
+    );
+  }
   const pick = (/** @type {string} */ id) => () => {
     state.group = id;
     draw();
@@ -1026,7 +1084,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
             text: "Distances and send-offs match this pool length. Add rest if you need it to hold form.",
           }),
         )
-        : active.hint
+        : active.hint && active.id !== "team"
         ? h("p", { class: "muted", text: active.hint })
         : null,
       active.id === "solo" ? h("p", { class: "muted", text: active.hint }) : null,
@@ -1038,7 +1096,12 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         })
         : null,
       active.id === "team"
-        ? h("div", { class: "swim-cards" }, teamCards())
+        ? [
+          written(),
+          h("h3", { text: "Or let the phone run it" }),
+          h("p", { class: "muted", text: active.hint }),
+          h("div", { class: "swim-cards" }, teamCards()),
+        ]
         : active.sets.map((s) => setCard(s, swim, 0, mark)),
       active.id === "solo"
         ? whereFrom([FIELD.sets, ...books(SET_FROM.solo.from)], SET_FROM.solo.note)

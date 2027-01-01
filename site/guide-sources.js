@@ -259,6 +259,7 @@ export const SET_FROM = {
   team: {
     from: [
       SPRINTS,
+      ["manual", "page 85", "Long Program: 5 to 10 swims of 100, with 30 seconds of rest."],
       [
         "snyder",
         "pages 34 to 41",

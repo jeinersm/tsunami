@@ -309,6 +309,9 @@ function training() {
         })
       )
     ),
+    item("Training", "A swim set to read out", "Swim sets & drills, for whoever is leading practice", "#sets", {
+      more: "written list coach sprints endurance 100s laps",
+    }),
     ...CLASSES.map((c) =>
       item("Training", c.name, "Home class, " + c.kind + ", " + classMinutes(c) + " min", "#at-home/" + c.id, {
         more: c.about + (c.ski ? " ski" : "") + (c.easy ? " easy" : ""),

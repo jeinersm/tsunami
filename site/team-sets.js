@@ -3,7 +3,8 @@
 // so this file stays small. team-swims.js draws the swimmers and runs the clock.
 //
 // They follow page 37 of USA Water Polo's coaching manual: 5 to 15 seconds at a time, heads up, starting flat in the water
-// and not off the wall, with at least as much rest as swimming, and 10 or more sprints.
+// and not off the wall, with at least as much rest as swimming, and 10 or more sprints. Long Program is the one for endurance, from page 85: 5 to 10
+// swims of 100, with 30 seconds of rest.
 
 /** One thing to do on the clock. group is who's working, a or b. people are the swimmers in the picture, the one in front first.
  * call is the big word on the screen, and words say what to do.
@@ -343,6 +344,43 @@ export const TEAM_SWIMS = [
     }],
   },
   {
+    id: "swim-long",
+    title: "Long Program",
+    kind: "endurance",
+    light: "purple",
+    cover: [{ who: "sky", move: "sprint" }],
+    sizes: { label: "Swims of 4 lengths", unit: "swims", of: [5, 7, 10], usual: 5 },
+    steps: [
+      "Swim 4 lengths, which is 100 yards in most pools. Any freestyle, and push off the wall this time.",
+      "It beeps every 2 and a half minutes, and everyone starts again on the beep.",
+      "Swim hard enough that you get about 30 seconds of rest before the next beep.",
+      "Put the fastest swimmers at the front of each lane, and leave 5 seconds between people.",
+      "Once a week is enough. The sprints are the ones to do most often.",
+    ],
+    levels: {
+      Easier: "Swim 2 or 3 lengths each time. You should still get your 30 seconds of rest.",
+      Standard: "Swim all 4, and keep every one the same speed.",
+      Harder: "Swim the last length of each one with your head up.",
+    },
+    turns: {
+      hundred: {
+        name: "Another 4 lengths",
+        call: "Go!",
+        words: "The same speed every time. Rest until the next beep.",
+        people: [{ who: "sky", move: "sprint" }],
+      },
+    },
+    parts: (n) => [{
+      title: "Endurance",
+      unit: "swim",
+      turns: ["hundred"],
+      work: 150,
+      rest: 0,
+      rounds: n,
+      say: "Get in order, with the fastest in front.",
+    }],
+  },
+  {
     id: "swim-cool-down",
     title: "Last Call",
     kind: "cool-down",
@@ -372,6 +410,62 @@ export const TEAM_SWIMS = [
     parts: () => [{ title: "Cool-down", turns: ["easy", "back", "egg", "last"], work: 60, rest: 5, rounds: 1 }],
   },
 ];
+/** Written sets, for whoever leads practice to read out from the deck. Practice plans keep these ids too.
+ * forCourse in swim-sets.js changes the distances for a longer pool. */
+const SPRINTS = (/** @type {number} */ n) => [
+  `${n} sprints each, from flags to flags`,
+  "↳ All out, head up. Start flat, without the wall.",
+  "↳ Group A goes, then group B 10 seconds later",
+  ...(n > 10 ? ["↳ Rest for a minute after the first 10"] : []),
+];
+const LEGS = "4 × :15 eggbeater with both hands out of the water / :15 rest";
+const HUNDREDS = (/** @type {number} */ n) => [
+  `${n} × 100 on 2:30`,
+  "↳ The same speed every time, with about 30 seconds of rest",
+];
+const EASIER = {
+  sprints: "Swim every other sprint.",
+  endurance: "Swim 2 or 3 lengths in place of each 100.",
+  both: "Swim every other sprint, and 2 or 3 lengths in place of each 100.",
+};
+/** @type {Record<"sprints" | "endurance" | "both", Record<number, string[]>>} */
+const WRITTEN = {
+  sprints: {
+    10: ["100 easy", ...SPRINTS(10), LEGS, "50 easy"],
+    15: ["200 easy", ...SPRINTS(20), "50 easy"],
+    20: [
+      "200 easy",
+      "4 × 25 on :45: start on your back, then roll onto your front halfway",
+      ...SPRINTS(20),
+      LEGS,
+      "100 easy",
+    ],
+  },
+  endurance: {
+    10: ["100 easy", ...HUNDREDS(3)],
+    15: ["100 easy", ...HUNDREDS(4), "50 easy"],
+    20: ["200 easy", ...HUNDREDS(5), "100 easy"],
+  },
+  both: {
+    10: ["100 easy", ...HUNDREDS(2), ...SPRINTS(6)],
+    15: ["100 easy", ...HUNDREDS(3), ...SPRINTS(10), "50 easy"],
+    20: ["200 easy", ...HUNDREDS(3), ...SPRINTS(10), LEGS, "50 easy"],
+  },
+};
+export const FOCUS = /** @type {const} */ ({ sprints: "Sprints", endurance: "Endurance", both: "Both" });
+export const WRITTEN_MINUTES = [10, 15, 20];
+export const WRITTEN_SETS = Object.entries(WRITTEN).flatMap(([focus, sets]) =>
+  Object.entries(sets).map(([minutes, steps]) => ({
+    id: `written-${focus}-${minutes}`,
+    title: { sprints: "Sprint set", endurance: "Endurance set", both: "Sprints and endurance" }[focus] +
+      `, ${minutes} minutes`,
+    time: `${minutes} min`,
+    steps,
+    levels: { Easier: EASIER[focus] },
+    swim: true,
+  }))
+);
+
 const READY = 10;
 /** How many seconds a swim takes on the clock. @param {TeamSwim} swim @param {number} [size] */
 export const swimSeconds = (swim, size = swim.sizes?.usual ?? 1) =>

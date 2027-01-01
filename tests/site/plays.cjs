@@ -280,7 +280,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const sets = t.p.locator("#swim-sets");
   await sets.waitFor();
   ok(
-    await sets.locator(".swim-card").count() === 7 && /Lip Sprint for Your Life/.test(await sets.innerText()) &&
+    await sets.locator(".swim-card").count() === 8 && /Lip Sprint for Your Life/.test(await sets.innerText()) &&
       await sets.getByRole("button", { name: "Goalie", exact: true }).isVisible(),
     "swim-sets: opens on the swims for a whole practice without requiring sign-in",
   );
@@ -290,6 +290,32 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       !await sets.getByRole("button", { name: /Dryland|Competitive/ }).count(),
     "swim-sets: four parts, without the levels the swims replaced, and workouts on land are only in Train at home",
   );
+  const written = sets.locator(".swim-written");
+  ok(
+    /20 sprints each, from flags to flags/.test(await written.innerText()),
+    "swim-sets: a written set for whoever leads practice comes first",
+  );
+  await written.getByRole("button", { name: "Endurance" }).click();
+  await written.getByRole("button", { name: "20 min" }).click();
+  await written.getByRole("button", { name: "30 m", exact: true }).click();
+  ok(
+    /5 × 120 on 3:20/.test(await written.innerText()) && /240 easy/.test(await written.innerText()),
+    "swim-sets: the written set changes with the time, what to work on and the pool length",
+  );
+  await t.p.evaluate(() => {
+    window.copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (text) => (window.copied = text, Promise.resolve()) },
+    });
+  });
+  await written.getByRole("button", { name: "Copy the set" }).click();
+  await written.getByText("Copied.", { exact: false }).waitFor();
+  ok(
+    /^Endurance set, 20 minutes\n• 240 easy\n• 5 × 120/.test(await t.p.evaluate(() => window.copied)),
+    "swim-sets: the written set copies as plain text",
+  );
+  await written.getByRole("button", { name: "25 yd" }).click();
   const sprint = sets.locator("#swim-sprint");
   await sprint.getByRole("button", { name: "10", exact: true }).click();
   ok(/4 min/.test(await sprint.innerText()), "swim-sets: fewer sprints take less time");
@@ -336,7 +362,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       }
       // USA Water Polo: 5 to 15 seconds of hard work, with as much rest for each person.
       for (const part of s.parts(s.sizes?.usual ?? 1)) {
-        const hard = s.kind.startsWith("warm-up") || s.kind === "cool-down" || s.id === "swim-relay" ? 0 : part.work;
+        const hard =
+          s.kind.startsWith("warm-up") || ["cool-down", "endurance"].includes(s.kind) || s.id === "swim-relay"
+            ? 0
+            : part.work;
         const shares = part.turns.every((x) => s.turns[x].group) && part.turns.length === 2;
         if (hard > 15 || hard && !shares && part.rest < hard) wrong.push(`${s.id}: ${part.title} has too little rest`);
       }

@@ -65,7 +65,6 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
   const first = t.p.locator(".set-card").first();
   await first.waitFor();
   const title = await first.locator("h3").innerText();
-  await first.getByText("How it works").click();
   await first.getByRole("button", { name: "Mark as checked" }).click();
   await first.getByText(BADGE).waitFor();
   ok(
@@ -90,7 +89,8 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
     "coach reads: every set has its own fingerprint",
   );
   await done(t);
-  const reads = { ["set:" + prints[0][0]]: prints[0][1], ["set:" + prints[1][0]]: "old0old0old0" };
+  const print = Object.fromEntries(prints);
+  const reads = { "set:swim-warm-up": print["swim-warm-up"], "set:swim-sprint": "old0old0old0" };
   t = await page(browser, base, fixtures({ reads }), "#sets");
   await t.p.locator("#swim-sets").waitFor();
   ok(

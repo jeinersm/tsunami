@@ -18,3 +18,6 @@
 @media (orientation:portrait) and (max-height:760px){.home-class.swim-class .home-beat{font-size:min(13vw,8vh)}.home-class.swim-class .guide-stage{max-width:min(100%,32vh)}}
 @media (orientation:landscape) and (max-height:600px){.home-class.swim-class .home-beat{font-size:min(8vw,15vh)}.home-class.swim-class .guide-stage{max-width:min(100%,58vh)}}
 @media (orientation:landscape) and (max-height:460px){.home-class.swim-class .guide-stage{max-width:min(100%,38svh)}}
+/* the written set: read from the deck, so it is bigger than the other cards */
+.swim-written{display:grid;gap:var(--sp-4)}
+.swim-written .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}
