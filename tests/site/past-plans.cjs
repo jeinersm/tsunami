@@ -1,5 +1,5 @@
 // Past practice plans (#past-plans): players search the plans of practices that are over, open one, and follow its links.
-// Who sees which plan is in tests/db/past_practice_plans.sql. Called by scenarios/training.cjs.
+// Who sees which plan is in tests/db/past_practice_plans.sql. Called by scenarios/plans.cjs.
 async function testPastPlans({ browser, base, page, done, ok, fixtures, practice }) {
   const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
   const skill = (id, tier, title) => ({ id, tier, category: "Legs", title, summary: "Stay high in the water." });

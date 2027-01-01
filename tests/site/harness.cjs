@@ -286,6 +286,7 @@ const widerThanScreen = (p) =>
   });
 async function done(t, { picture = true } = {}) {
   const name = screenName(firstCheck);
+  if (stopped.has(t.p)) await t.p.clock.resume(); // the checks below wait for the page to draw
   if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) {
     setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
   }
@@ -357,6 +358,14 @@ async function done(t, { picture = true } = {}) {
   await t.ctx.close();
 }
 
+// Stops a clock that clock.install() started. It runs at the normal speed until then, so on a slow computer a ball lands or
+// a second passes between two steps of a test. From here on only the test moves it, until done().
+const stopped = new WeakSet();
+async function stopClock(p) {
+  await p.clock.pauseAt(await p.evaluate(() => Date.now()) + 1000);
+  stopped.add(p);
+}
+
 // Whether pages get pictures, from here on.
 const photographPages = (on) => {
   photographing = on;
@@ -398,5 +407,6 @@ module.exports = {
   shows,
   sideways,
   SITE,
+  stopClock,
   widerThanScreen,
 };

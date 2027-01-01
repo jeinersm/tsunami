@@ -70,7 +70,20 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
   const names = async () => (await live.locator(".live-acts button").allInnerTexts()).join();
   const press6 = await names();
   await again("attack", "yes", "counter");
+  // The play stops after 60 pictures, each as long as the last, so the screen is the same every time.
+  await t.p.evaluate(() => {
+    const draw = window.requestAnimationFrame;
+    let frames = 0;
+    performance.now = () => frames * 16;
+    window.requestAnimationFrame = (f) => {
+      if (frames < 60) return draw(() => f(++frames * 16));
+      window.requestAnimationFrame = draw; // the rest of the page goes on
+      window.__still = true;
+      return 0;
+    };
+  });
   await press("Play a whole play");
+  await t.p.waitForFunction(() => window.__still, null, { polling: 100 });
   const four = await names();
   ok(
     ["Fake", "Lob", "Let it go", "Sprint", "Pick for me"].every((x) => press6.includes(x)) &&
