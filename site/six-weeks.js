@@ -3,7 +3,8 @@
 // read or play, a swim, something on land, and one thing to try at practice. What to try comes from the guides, which say
 // where it comes from. Kept on this device.
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
-import { big, choose, confetti, keptAs, p } from "./guide-parts.js?v=__BUILD__";
+import { big, choose, confetti, p } from "./guide-parts.js?v=__BUILD__";
+import { keptAs } from "./kept-as.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {{ name: string, read: [string, string], swim: string, land: string, attempt: string }} Week

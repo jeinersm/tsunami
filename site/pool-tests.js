@@ -2,7 +2,8 @@
 // Test yourself, in Level up (level-up.js): four pool tests that studies of top players use, with a timer for a teammate to
 // run, your results over time, and what to work on next. Kept on this device. How much a score has to move before it means
 // something (noise) comes from how much it moved from try to try in the study.
-import { keptAs, list, p } from "./guide-parts.js?v=__BUILD__";
+import { list, p } from "./guide-parts.js?v=__BUILD__";
+import { keptAs } from "./kept-as.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";

@@ -857,7 +857,7 @@ export function createAccount({
     try {
       const id = S.session?.user.id;
       await fn("close-account", {});
-      // Level up's plan and test results are kept under their id (keptAs in guide-parts.js).
+      // Level up's plan and test results are kept under their id (kept-as.js).
       for (const k of ["six-weeks", "pool-tests"]) localStorage.removeItem(k + ":" + id);
       onClosed();
       setBusy(false);

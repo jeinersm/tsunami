@@ -1,7 +1,6 @@
 // @ts-check
 // Pieces the training guides share (goalie-guide.js, body-care.js, game-lessons.js, new-player.js): the cover, the list of
 // chapters, a page for one chapter, and a quiz.
-import { S } from "./app-state.js?v=__BUILD__";
 import { exerciseArt } from "./exercise-art.js?v=__BUILD__";
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
@@ -22,19 +21,6 @@ export const styled = () =>
       add(document.head, h("link", { rel: "stylesheet", href: "guides.css?v=__BUILD__", onload: done, onerror: done }))
     ),
   ]);
-
-/** Where something someone wrote down for themselves is kept on this device. Once they're signed in it has their id, so the
- * next person to sign in here doesn't see it. What was there before that goes to them. @param {string} name */
-export function keptAs(name) {
-  const who = S.session?.user.id, before = localStorage.getItem(name);
-  if (!who) return name;
-  const key = name + ":" + who;
-  if (before && !localStorage.getItem(key)) {
-    localStorage.setItem(key, before);
-    localStorage.removeItem(name);
-  }
-  return key;
-}
 
 export const big = (text) => h("h3", { class: "guide-big", text });
 export const p = (text, cls) => h("p", { text: text && meters(text), class: cls });
