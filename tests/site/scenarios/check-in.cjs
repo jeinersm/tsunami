@@ -331,7 +331,7 @@ async function testCheckIn({ browser, base }) {
   );
   await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
   ok(
-    (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue") &&
+    (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && /^(The|For) /.test(a.p_names?.blue)) &&
       await t.p.evaluate(() =>
         document.activeElement === window.__teamNodes.button &&
         window.__teamNodes.board === document.querySelector(".team-board")
