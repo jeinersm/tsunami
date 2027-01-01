@@ -74,6 +74,69 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
     "six weeks: the last week compares your answers",
   );
 
+  // Test yourself: the timer fills in the boxes, and the second result says if the change is real.
+  await t.p.evaluate(() => location.hash = "#level-up/test");
+  await open(t, "test");
+  const tests = t.p.locator("#pool-tests");
+  await tests.getByRole("button", { name: /^One sprint/ }).click();
+  await tests.getByRole("button", { name: "Start try 1" }).click();
+  await tests.getByText("Try 1 of 3").waitFor();
+  await tests.getByRole("button", { name: "Stop" }).click();
+  ok(
+    /^\d+\.\d$/.test(await tests.getByLabel("Try 1, in seconds").inputValue()) &&
+      await tests.getByText(/^Rest \d+$/).waitFor().then(() => true),
+    "test yourself: the timer writes down the time, then counts your rest",
+  );
+  await tests.getByLabel("Try 1, in seconds").fill("2");
+  await tests.getByRole("button", { name: "Save" }).click();
+  ok(
+    await tests.getByText("Each one should be a number from 7 to 90.").isVisible(),
+    "test yourself: it doesn't save a time nobody could swim",
+  );
+  for (
+    const [time, says] of [["14.0", /^Do it again in about six weeks/], ["13.9", /about the same/], [
+      "13",
+      /6 percent faster/,
+    ]]
+  ) {
+    await tests.getByLabel("Try 1, in seconds").fill(time);
+    await tests.getByRole("button", { name: "Save" }).click();
+    await tests.getByText(says).waitFor();
+  }
+  await t.p.reload();
+  await open(t, "test");
+  await tests.getByRole("button", { name: /^One sprint.*Last time: 13\.0 seconds/ }).click();
+  await tests.getByText("Every result").click();
+  await tests.getByRole("button", { name: /^Delete .*13\.0 seconds/ }).click();
+  await tests.getByText("13.9 seconds.", { exact: true }).waitFor();
+  ok(true, "test yourself: a small change isn't called real, results are kept, and you can delete one");
+  await tests.getByRole("button", { name: /The four tests/ }).click();
+  await tests.getByRole("button", { name: /^Eight sprints/ }).click();
+  for (let n = 1; n <= 8; n++) await tests.getByLabel(`Sprint ${n}, in seconds`).fill(n === 1 ? "8" : "9");
+  await tests.getByRole("button", { name: "Save" }).click();
+  ok(
+    await tests.getByText("71.0 seconds for all eight.").isVisible() &&
+      await tests.getByText("You slowed down by 11 percent.").isVisible(),
+    "test yourself: eight sprints give a total and how much you slowed down",
+  );
+
+  // What the numbers say: guess all five, and the bars agree with the list under them.
+  await t.p.evaluate(() => location.hash = "#level-up/numbers");
+  await open(t, "numbers");
+  const numbers = t.p.locator("#numbers");
+  for (
+    const pick of ["An extra player", "Right after a foul", "A kickout on the defense", "About half", "Counterattack"]
+  ) {
+    await numbers.getByRole("button", { name: pick, exact: true }).click();
+    await numbers.getByText("You got it.").waitFor();
+    await numbers.getByRole("button", { name: /^(Next|See how you did)$/ }).click();
+  }
+  ok(
+    await numbers.getByText("5 of 5").isVisible() && await t.p.locator("#all-numbers section").count() === 5 &&
+      await t.p.locator("#sources a[href]").count() === 2,
+    "what the numbers say: you guess first, and both studies are linked",
+  );
+
   // Signed out, the two that take a teammate ask you to sign in.
   await t.p.evaluate(() => location.hash = "#level-up/weekly");
   await t.p.locator("#guide").getByRole("link", { name: "Sign in" }).waitFor();

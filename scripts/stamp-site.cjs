@@ -365,6 +365,8 @@ const imports = {
     "beat-goalie.js",
     "guide-parts.js",
     "level-up-team.js",
+    "match-numbers.js",
+    "pool-tests.js",
     "six-weeks.js",
     "view-helpers.js",
   ],
@@ -376,6 +378,8 @@ const imports = {
     "sources.js",
     "view-helpers.js",
   ],
+  "match-numbers.js": ["field-sources.js", "guide-parts.js", "sources.js", "view-helpers.js"],
+  "pool-tests.js": ["field-sources.js", "guide-parts.js", "pool-svg.js", "sources.js", "view-helpers.js"],
   "six-weeks.js": ["guide-parts.js", "home-classes.js", "view-helpers.js"],
   "level-up-team.js": ["app-state.js", "guide-parts.js", "supabase-client.js", "two-seconds.js", "view-helpers.js"],
   "two-seconds.js": [

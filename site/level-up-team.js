@@ -348,7 +348,7 @@ export function weekly(act) {
             )
             : p("Nobody is on the list yet."),
           p(`${count} The list has only people who chose to be on it.`, "muted"),
-          last.length ? p(`Last week's best: ${last.join(", ")}.`) : null,
+          last.length ? p(`Last week's best: ${last.join(", ").replace(/\.$/, "")}.`) : null,
         )
         : null,
       h("a", { class: "btn", href: "#two-seconds", text: "Practice with other plays" }),

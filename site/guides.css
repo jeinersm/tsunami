@@ -155,3 +155,33 @@
 .week-list li::before{content:counter(n);color:var(--muted);font-weight:700}
 .week-list li:first-child{border-top:0}
 .week-list .me span{font-weight:700}
+/* What the numbers say */
+.num-game,.num-all,.num-bars{display:grid;gap:var(--sp-5)}
+.num-game p,.num-all p,.num-all h3{margin:0}
+.num-right,.num-wrong{font-weight:700}
+.num-right{color:var(--good)}
+.num-bars dl{margin:0;display:grid;gap:var(--sp-4)}
+.num-bars dl>div{display:grid;gap:var(--sp-1)}
+.num-bars dt{font-size:var(--fs-2)}
+.num-bars dd{margin:0;display:grid;grid-template-columns:minmax(0,1fr) 2.5em;align-items:center;gap:var(--sp-4)}
+.num-bars i{height:14px;min-width:3px;background:var(--chart);border-radius:0 4px 4px 0}
+.num-bars .num{font-weight:700}
+.num-all section{padding-top:var(--sp-5);border-top:1px solid var(--line);display:grid;gap:var(--sp-4)}
+.num-all section:first-child{border-top:0}
+/* Test yourself */
+.test-page,.test-form,.test-go{display:grid;gap:var(--sp-5)}
+.test-page p,.test-page ol{margin:0}
+.test-go{text-align:center}
+.test-clock{font:700 var(--fs-6)/1.1 var(--body);font-variant-numeric:tabular-nums}
+.test-times{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4)}
+.test-times label,.test-form label{display:grid;gap:var(--sp-2);font-size:var(--fs-2)}
+.test-times input{min-width:0;width:100%}
+.test-line{display:block;width:100%;height:auto;overflow:visible}
+.test-line path{fill:none;stroke:var(--chart);stroke-width:2}
+.test-line circle{fill:var(--chart);stroke:var(--card);stroke-width:2}
+.test-line text{font:700 14px var(--body);fill:var(--text)}
+.test-list{list-style:none;margin:0;padding:0}
+.test-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--sp-4);border-top:1px solid var(--line)}
+.test-list li:first-child{border-top:0}
+.test-times input{min-height:44px;padding:var(--sp-4);border:1px solid var(--muted);border-radius:var(--r-1);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-3)}
+#pool-tests li .link{padding-inline:0}

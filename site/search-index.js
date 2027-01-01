@@ -126,6 +126,8 @@ export function pages() {
     ...[
       ["beat-the-goalie", "Beat the goalie", "shooting game where to shoot read hands fake corner advanced"],
       ["weekly", "Weekly challenge", "leaderboard scores ten plays this week"],
+      ["test", "Test yourself", "pool tests fitness sprint jump throwing speed radar timer results progress"],
+      ["numbers", "What the numbers say", "statistics stats studies percent goals shots kickouts counterattack"],
       [
         "six-weeks",
         "Six weeks to one goal",

@@ -4,6 +4,8 @@
 import { beatGoalie, READS } from "./beat-goalie.js?v=__BUILD__";
 import { guide, p, styled } from "./guide-parts.js?v=__BUILD__";
 import { TOPICS, watchMe, weekly } from "./level-up-team.js?v=__BUILD__";
+import { FINDINGS, matchNumbers } from "./match-numbers.js?v=__BUILD__";
+import { poolTests, TESTS } from "./pool-tests.js?v=__BUILD__";
 import { GOALS, sixWeeks } from "./six-weeks.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
@@ -27,6 +29,13 @@ export const view = ({ open, act }) =>
         draw: beatGoalie,
       },
       {
+        id: "test",
+        title: "Test yourself",
+        line: "Four pool tests that studies of top players use",
+        words: TESTS,
+        draw: poolTests,
+      },
+      {
         id: "six-weeks",
         title: "Six weeks to one goal",
         line: "Pick one thing, and get a plan for each week",
@@ -46,6 +55,13 @@ export const view = ({ open, act }) =>
         line: "The same ten plays for the whole team",
         words: null,
         draw: () => weekly(act),
+      },
+      {
+        id: "numbers",
+        title: "What the numbers say",
+        line: "Guess where goals come from, then see",
+        words: FINDINGS,
+        draw: matchNumbers,
       },
     ],
   });
