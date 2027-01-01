@@ -22,7 +22,7 @@ Prices of Salt | The 1952 lesbian novel that became "Carol".
 White Hankies | One color in the 1970s hanky code.
 Frost Fairs | Where Virginia Woolf's Orlando falls in love.
 White Tanks | The ribbed tank top.
-Harvey Milks | The San Francisco supervisor elected in 1977.
+Harvey Milks | The Mayor of Castro Street.
 Elsas | Her "Let It Go" became a coming-out song.
 Cricket Whites | From the match in E. M. Forster's "Maurice".
 Snowbirds | Northerners who winter in Palm Springs.
@@ -63,7 +63,7 @@ Silver Foxes | Older gay men with gray hair.
 White Ties | Marlene Dietrich wore one in "Morocco" in 1930.
 Marble Davids | Michelangelo's statue.
 White Crows | Ballet star Rudolf Nureyev's childhood nickname.
-White Horses | One of the oldest gay bars in the country, in Oakland.
+White Horses | Still pouring on Telegraph in Oakland.
 Lab Coats | For Dr. Magnus Hirschfeld's Berlin institute.
 Clutched Pearls | What you do when you're shocked.
 White Towels | What you wear at a bathhouse.
@@ -97,7 +97,7 @@ Bi Lights | Pink, purple and blue lighting.
 Blue Stars | A tattoo some lesbians wore in 1950s Buffalo.
 Bluestockings | A queer feminist bookstore in New York.
 Warmest Colors | "Blue Is the Warmest Color".
-501s | The Levi's of 1970s Castro Street.
+501s | What the Castro clones wore.
 Blue Boxes | The TARDIS from "Doctor Who".
 Smalltown Boys | Bronski Beat's 1984 song about leaving home.
 Royal Blues | "Red, White & Royal Blue".
@@ -116,7 +116,7 @@ Bathhouse Bettes | Bette Midler got started at a gay bathhouse.
 Channel Oranges | Frank Ocean's 2012 album.
 Ziggy Stardusts | David Bowie's red-haired alien rock star.
 Peaches | The fruit in "Call Me by Your Name".
-International Oranges | The color of the Golden Gate Bridge.
+International Oranges | The bridge isn't red.
 Velmas | The orange sweater in "Scooby-Doo".
 Clownfish | They're all born male, and some become female.
 Leeloos | The orange-haired hero of "The Fifth Element".
@@ -138,7 +138,7 @@ Orange Aprons | Home Depot, a lesbian favorite.
 Sunset Boulevards | The Norma Desmond movie.
 Saffys | Saffron on "Absolutely Fabulous".
 Sanderson Sisters | The witches in "Hocus Pocus".
-Peaches Christs | The San Francisco drag queen.
+Peaches Christs | Your host for Midnight Mass.
 Mimosas | The drag brunch drink.
 Williams of Orange | King William III, rumored to love men.
 Screwdrivers | Vodka and orange juice, or the tool.
@@ -146,7 +146,7 @@ Hard Hats | The Village People's construction worker.
 Aperol Spritzes | The gay vacation drink.
 Torch Songs | Harvey Fierstein's "Torch Song Trilogy".
 Firebirds | The 1910 ballet from Diaghilev's company.
-Monarchs | The butterfly, and Empress José Sarria.
+Monarchs | José Sarria, the Widow Norton.
 Spray Tans | For Pride weekend.
 Sunflowers | Oscar Wilde's favorite flower.
 `,
@@ -156,11 +156,11 @@ Tuxedos | Stormé DeLarverie's stage outfit.
 Babadooks | The movie monster who became a gay icon.
 Leather Jackets | The look of 1950s gay motorcycle clubs.
 Black Swans | The Natalie Portman ballet thriller.
-Darkrooms | Harvey Milk owned a camera shop.
+Darkrooms | Harvey's camera shop at 575 Castro.
 Joan Jetts | Sang "Crimson and Clover" to a "her".
 Morticias | Morticia Addams and the black dress.
 Ace Rings | A black ring some asexual people wear.
-Motorcycle Contingents | The women who lead San Francisco's Pride parade.
+Motorcycle Contingents | Dykes on Bikes, always first at Pride.
 Twelve Inches | The long version of a disco record.
 Black Hankies | One of the hanky code colors.
 Carmillas | The lesbian vampire of an 1872 story.
@@ -169,8 +169,8 @@ Drag Kings | A suit and a drawn-on mustache.
 Hungers | The 1983 vampire film with Catherine Deneuve.
 Sontag Streaks | Susan Sontag's white streak in black hair.
 Blackouts | Justin Torres's prizewinning 2023 novel.
-Harnesses | Worn at the Folsom Street Fair.
-Black Cats | Where José Sarria sang opera in drag.
+Harnesses | The one you save for Folsom and Dore.
+Black Cats | José's stage on Montgomery Street.
 Trinitys | Black leather in "The Matrix".
 Midnight Cowboys | The only X-rated Best Picture winner.
 Smoky Eyes | The eye makeup.
@@ -180,13 +180,13 @@ Sea Witches | Ursula, drawn to look like Divine.
 Lestats | The vampire in love with Louis.
 Catwomen | Eartha Kitt played the part.
 Wednesdays | Christina Ricci's Wednesday Addams.
-Maltese Falcons | The San Francisco detective story.
+Maltese Falcons | Sam Spade, with dinner at John's Grill.
 Batwomen | Kate Kane, a lesbian superhero since 2006.
 Blackbeards | The pirate in "Our Flag Means Death".
 Combat Boots | A lesbian classic.
 Black Sails | The pirate show with a love story between men.
 Vampire Lesbians | From Charles Busch's off-Broadway play.
-Eagles | Leather bars all over the world.
+Eagles | Sunday beer bust on 12th Street.
 Fishnets | The stockings.
 San Juniperos | The "Black Mirror" love story.
 Jolly Rogers | For pirates Anne Bonny and Mary Read.
@@ -200,12 +200,12 @@ Iced Coffees | The gay drink, even in winter.
 Desert Hearts | The 1985 film about two women in Reno.
 Thelmas and Louises | The 1991 road movie.
 Tweeds | What lesbian writers wore in the 1920s.
-Lone Stars | A bear bar on Harrison Street since 1989.
+Lone Stars | Bears on the Harrison Street patio.
 Squirrelfriends | What RuPaul calls the queens.
-Mustaches | The 1970s Castro look.
+Mustaches | What every Castro clone grew.
 Acoustic Guitars | For lesbian folk singers.
 Catcher's Mitts | "A League of Their Own".
-Hot Coffees | One was thrown to start the Compton's uprising.
+Hot Coffees | Compton's, at Turk and Taylor, in 1966.
 Birkenstocks | The classic lesbian sandal.
 Beards | A fake girlfriend or boyfriend.
 Tool Belts | For lesbians who fix things.
@@ -217,13 +217,13 @@ Cubs | Younger bears.
 Timberlands | The tan work boots.
 Toklas Brownies | From Alice B. Toklas's 1954 cookbook.
 Satyrs | A gay motorcycle club that started in 1954.
-Brownie Marys | Baked cannabis brownies for AIDS patients.
+Brownie Marys | Mary Rathbun's treats for Ward 86.
 Hiking Boots | Lesbians love a hike.
 Brokebacks | "Brokeback Mountain", from 2005.
 Fauns | Nijinsky's spotted costume from 1912.
 Otters | Slimmer, hairy gay men.
 Priscillas | The drag queens' bus across Australia.
-Redwoods | The trees around Guerneville.
+Redwoods | A weekend at the River.
 Rita Mae Browns | The author of "Rubyfruit Jungle".
 Horse Girls | Girls who love horses.
 Brown Bears | Big, hairy gay men.
@@ -246,7 +246,7 @@ Frogs and Toads | Arnold Lobel's "Frog and Toad" books.
 Ms. Greens | The green M&M.
 Hunter Hankies | In the hanky code, it means daddies.
 Foresters | The Subaru with the "XENA LVR" plates.
-Dolores Parks | The park corner known as the Gay Beach.
+Dolores Parks | Gay Beach, up at 20th and Church.
 Elphabas | The green witch in "Wicked".
 Calamuses | Whitman's poems about loving men.
 Emerald Cities | Where Dorothy is headed in Oz.
@@ -259,7 +259,7 @@ Hulklings | The Marvel hero who married Wiccan.
 Green Carnations | Oscar Wilde's secret sign, the story goes.
 Ladies on Fire | "Portrait of a Lady on Fire".
 Matchas | The green tea drink.
-Mints | The Mint, a gay karaoke bar on Market Street.
+Mints | Karaoke at 1942 Market.
 Jarman Gardens | Filmmaker Derek Jarman's beach garden.
 Shegos | The villain in "Kim Possible".
 Kale Salads | Lunch before a circuit party.
@@ -292,7 +292,7 @@ Happy Togethers | Wong Kar-wai's 1997 film.
 Wedding Banquets | Ang Lee's 1993 comedy.
 Handmaidens | Park Chan-wook's 2016 film.
 
-High Fives | Often credited to gay ballplayer Glenn Burke.
+High Fives | Glenn Burke's, before the Castro knew him.
 Billie Jeans | Billie Jean King, who beat Bobby Riggs.
 Renées | Renée Richards, who played the 1977 US Open.
 Babes | Babe Didrikson Zaharias, Olympian and golfer.
@@ -312,10 +312,10 @@ Baby Janes | "What Ever Happened to Baby Jane?"
 Showgirls | The 1995 cult movie.
 Valley Dolls | "Valley of the Dolls".
 
-Cockettes | San Francisco's hippie drag troupe.
-Sisters | The Sisters of Perpetual Indulgence.
-Finocchios | A drag nightclub on Broadway until 1999.
-Imperial Courts | The drag royal family José Sarria started.
+Cockettes | Midnight at the Palace in North Beach.
+Sisters | Easter in Dolores Park with Hunky Jesus.
+Finocchios | Upstairs at 506 Broadway.
+Imperial Courts | José's court, still crowning empresses.
 
 Marshas | Marsha P. Johnson, of the Stonewall uprising.
 Sylvias | Sylvia Rivera, who fought for trans people.
@@ -352,7 +352,7 @@ Korras | The Avatar who walks off with Asami.
 Heartstoppers | Nick and Charlie.
 Willows | The witch on "Buffy the Vampire Slayer".
 
-Gay Games | Started in San Francisco in 1982.
+Gay Games | Opened at Kezar Stadium in 1982.
 EuroGames | Europe's LGBTQ sports championships.
 IGLAs | Our sport's yearly LGBTQ+ championships.
 Outgames | The Gay Games' rival.
@@ -372,15 +372,15 @@ Patrocluses | The one Achilles loved.
 Sacred Bands | Ancient Thebes's army of male couples.
 Amazons | Wonder Woman's people.
 
-Sylvesters | The San Francisco disco star.
+Sylvesters | Mighty real at the Opera House in 1979.
 Weather Girls | They sang "It's Raining Men".
-Cowleys | Patrick Cowley, a San Francisco disco producer.
+Cowleys | The man behind Sylvester's synthesizers.
 Mirror Balls | The disco ball.
 
-Twin Peaks | The Castro bar with the big clear windows.
-Studs | The Stud, a San Francisco gay bar since 1966.
-El Rios | The Mission bar with the patio.
-Esta Noches | The gay Latino bar on 16th Street.
+Twin Peaks | The big windows at Castro and Market.
+Studs | Started on Folsom, and back on Folsom.
+El Rios | Salsa on the patio.
+Esta Noches | On 16th Street until 2014.
 
 Bonas | "Good" in Polari, old British gay slang.
 Zhooshes | To fix your hair or outfit, in Polari.
@@ -398,8 +398,8 @@ Padams | Kylie's 2023 hit.
 Monteros | Lil Nas X's number one.
 
 Mattachines | A gay group that started in 1950.
-Bilitises | The country's first lesbian rights group.
-Vanguards | Queer street kids in the 1966 Tenderloin.
+Bilitises | Del and Phyllis's group, from 1955.
+Vanguards | The Tenderloin kids with the brooms.
 Lavender Menaces | Lesbians who took over a 1970 feminist meeting.
 
 Cheerleaders | "But I'm a Cheerleader", the 1999 comedy.
@@ -408,7 +408,7 @@ Hedwigs | "Hedwig and the Angry Inch".
 Wong Foos | "To Wong Foo", the drag road trip.
 
 Giovannis | James Baldwin's "Giovanni's Room".
-Barbary Lanes | The address in "Tales of the City".
+Barbary Lanes | Mrs. Madrigal's house on Russian Hill.
 Zamis | Audre Lorde's 1982 book.
 Dancers | Andrew Holleran's "Dancer from the Dance".
 
@@ -417,10 +417,10 @@ Bettes | The art director on "The L Word".
 Alices | The one who drew the Chart on "The L Word".
 Danas | The tennis player on "The L Word".
 
-Mauds | A lesbian bar in Cole Valley until 1989.
-Amelias | A lesbian bar on Valencia Street until 1991.
-Pegs | A lesbian bar in the Richmond District.
-Wild Side Wests | The Bernal Heights bar, open since 1962.
+Mauds | On Cole Street until 1989.
+Amelias | On Valencia, before it was the Elbo Room.
+Pegs | Out on Geary, in the Richmond.
+Wild Side Wests | On Cortland, with the toilets in the garden.
 
 Sally Rides | The first American woman in space.
 Turings | Alan Turing, who helped break Nazi codes.
