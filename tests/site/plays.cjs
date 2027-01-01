@@ -308,7 +308,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await written.getByRole("button", { name: "Tsunami sprints" }).click();
   ok(
-    /2 × Tsunami sprint/.test(await written.innerText()) &&
+    /2 × Tsunami sprint[\s\S]*2-meter line[\s\S]*far wall/.test(await written.innerText()) &&
       !await written.getByRole("button", { name: "Show different sprints" }).count(),
     "swim-sets: Tsunami sprints are one of the written sets",
   );

@@ -569,13 +569,14 @@ const HUNDREDS = (/** @type {number} */ n) => [
 /** The ones the team already knows, from its own practice plans. @param {number} n */
 const TSUNAMI = (n) => [
   `${n} × Tsunami sprint, with 1:00 of rest after each`,
-  "↳ Sprint to the flags and back, the middle and back, the far flags and back, then the wall and back",
+  "↳ Start at the 2-meter line. Go to the flags and back to 2 meters, the middle and back, the far flags and back, then all the way to the far wall",
+  "↳ Start the next one from that end",
 ];
 const WHISTLE = "2 × :30 swim hard, and turn around every time I whistle / :30 rest";
 const EASIER = {
   sprints: "Swim every other sprint, or leave out the ball.",
   endurance: "Swim 2 or 3 lengths in place of each 100.",
-  tsunami: "Stop after the far flags, and rest while the others finish.",
+  tsunami: "Leave out the far flags, so you finish with everyone else.",
   both: "Swim every other sprint, and 2 or 3 lengths in place of each 100.",
 };
 /** @param {string[]} mix @returns {Record<"sprints" | "tsunami" | "endurance" | "both", Record<number, string[]>>} */
