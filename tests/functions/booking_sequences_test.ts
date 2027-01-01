@@ -77,6 +77,7 @@ const EXPECTED_PACK_PROBLEMS = [
   "changed while it was being confirmed",
   // They paid, and the message saying so was lost. Stripe sends it again.
   "That checkout already completed",
+  "The previous bootcamp checkout completed",
 ];
 
 function random(seed: number) {
