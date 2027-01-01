@@ -1,11 +1,12 @@
 // @ts-check
-// The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Thirteen chapters (five of them in goalie-more.js), a
-// tool that shows how much of the goal you cover, and a game of ten shots. Works signed out, and asks the database only
-// which chapters have been checked.
+// The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Thirteen chapters
+// (five of them in goalie-more.js), a tool that shows how much of the goal you cover, and a game of ten shots. Works signed
+// out, and asks the database only which chapters have been checked.
 import { S } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { big, choose, confetti, drawing, guide, list, p, quiz, series, styled } from "./guide-parts.js?v=__BUILD__";
 import { more } from "./goalie-more.js?v=__BUILD__";
+import { fromBooks } from "./guide-sources.js?v=__BUILD__";
 import { goalkeeper, savesDemo, shotAt, still, ZONES } from "./guide-people.js?v=__BUILD__";
 import { runClass } from "./home-class.js?v=__BUILD__";
 import { classMinutes } from "./home-classes.js?v=__BUILD__";
@@ -423,7 +424,8 @@ const FIRST = [
 const READY = [
   "Lean forward a little, with your hips high and behind you, so your legs can push you up or sideways.",
   "Keep your eggbeater wide and steady. Save the hard kicks for the shot.",
-  "Rest your hands just under the surface, in front of your shoulders, and scull.",
+  "Keep your hands in front of your shoulders and scull. When the ball is past 6 meters they're just under the surface. " +
+  "From 6 to 4 meters they're on it, and closer than that they're out of the water.",
   "When the shooter picks the ball up, get your weight onto your legs and let your hands go light.",
   "To reach a corner, push off the opposite leg. Your hand goes last.",
 ];
@@ -467,9 +469,11 @@ const SHOTS = [
     line: "From 5 meters, only you and them",
     zones: [0, 2, 3, 5],
     how:
-      "Stay on the goal line until the whistle. Keep your hands wide, watch the shoulder of their throwing arm, and " +
-      "go when the ball does.",
-    wrong: "Guessing a corner before they shoot. Good shooters wait for you to move.",
+      "Stay on the goal line until the whistle. Then spread wide and low, because most penalty shots go to the low corners. " +
+      "Watch their throwing arm, and go when the ball does.",
+    wrong:
+      "Moving before you mean to. Good shooters wait for it. Some goalies do pick a side on purpose, and you can read " +
+      "about that in One on one, and penalties.",
   },
 ];
 const CALLS = [
@@ -510,7 +514,8 @@ const QUESTIONS = [
 const AFTER = [
   "Get the ball under control first. A calm second is worth more than a wild throw.",
   "Look far, then near. The best pass goes to someone swimming away from their defender.",
-  "Throw it onto the water about an arm's length ahead of them, so they can keep swimming.",
+  "Throw it onto the water about an arm's length ahead of them, so they can keep swimming. If nobody can reach them, throw " +
+  "it to their hand.",
   "Nobody free? Keep the ball, call for someone to come back, and let your team catch its breath.",
   "Swim out a few meters behind your team, and keep talking.",
 ];
@@ -630,6 +635,10 @@ const CHAPTERS = [
         class: "guide-bubble",
         text: '"It\'s one night. How hard can it be?" Said by every goalie on this team.',
       }),
+      fromBooks([
+        ["rules", "WP 4.1 and 21.8", "The red cap, and two hands only within 6 meters of your own goal."],
+        ["wilson", "", "Facing the ball, keeping your hands ready, and getting any part of you in front of it."],
+      ], "An arm's length from the line is where we'd start. Move up as you get used to it."),
     ],
   },
   {
@@ -651,8 +660,18 @@ const CHAPTERS = [
       panel(
         big("Practice it in the water"),
         p("Swim sets has four sets for goalies: legs, a warm-up swim, jumps and passes. Add a little more each week."),
+        p("Sore muscles are fine. Stop if your knees or hips hurt."),
         h("a", { class: "btn", href: "#sets/goalie", text: "Open Swim sets" }),
       ),
+      fromBooks([
+        [
+          "wilson",
+          "",
+          "How you hold yourself, where your hands go, letting your legs take over, and stopping when it hurts.",
+        ],
+        ["manual", "pages 65 to 67", "High knees, and pushing off your legs first."],
+        ["elite", "", "In 15 players on Germany's national teams, a stronger eggbeater went with higher jumps."],
+      ]),
     ],
   },
   {
@@ -664,6 +683,12 @@ const CHAPTERS = [
     draw: () => [
       p("Stay on the line from the ball to the middle of the goal, a little in front of it.", "guide-lead"),
       angle(),
+      fromBooks(
+        [
+          ["wilson", "", "The line from the ball to the middle of the goal, and covering the near side first."],
+        ],
+        "The green and red are drawn from the size of the goal, which is 3 meters wide. They leave out your legs and the water.",
+      ),
     ],
   },
   {
@@ -689,6 +714,10 @@ const CHAPTERS = [
           )
         ),
       ),
+      fromBooks([
+        ["wilson", "", "One hand or two, how to turn for a lob, and where penalty shots go."],
+        ["rules", "WP 24.2", "Where you have to be before a penalty shot."],
+      ]),
     ],
   },
   {
@@ -721,6 +750,10 @@ const CHAPTERS = [
             ? "Good. Now say it louder."
             : "You're too polite for this. We can fix that.",
       ),
+      fromBooks([
+        ["wilson", "", "Short, positive words, names, and calling the shot clock."],
+        ["snyder", "page 75", "Why your defenders wait to hear from you."],
+      ], "The words themselves are the ones we use."),
     ],
   },
   {
@@ -732,6 +765,9 @@ const CHAPTERS = [
       p("Your save is the start of your team's next attack.", "guide-lead"),
       panel(big("You stopped it"), list(AFTER)),
       panel(big("It went in"), list(LET_IN)),
+      fromBooks([
+        ["wilson", "", "Getting control first, looking far and then near, and what to do with a goal."],
+      ]),
     ],
   },
   ...more({ pass: () => angle(true) }),

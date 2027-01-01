@@ -1,5 +1,7 @@
 // The goalie guide and body care (goalie-guide.js, body-care.js): every chapter opens, the tools and the game work with a
 // keyboard, the timers run, and the Player Development Committee can mark a chapter as checked.
+const { fastTurns } = require("./guide-turns.cjs");
+
 async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
   const go = async (t, hash) => {
@@ -202,6 +204,15 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   ok(
     await t.p.getByRole("link", { name: /For trans and nonbinary players/ }).getAttribute("href") === "#at-home/trans",
     "body care: a row leads to the part of Train at home for trans and nonbinary players",
+  );
+  await done(t);
+
+  // Hands and elbows that flip over in a blink. Still pictures can't show it.
+  t = await page(browser, base, {}, "#goalie");
+  const turns = await fastTurns(t.p);
+  ok(
+    !turns.found.length && turns.PARTS.length > 7 && turns.SIGNALS.length > 4,
+    `guides: no hand or elbow flips over between poses${turns.found.length ? ": " + turns.found.join(", ") : ""}`,
   );
   await done(t);
 

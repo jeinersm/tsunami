@@ -218,14 +218,14 @@ export const LESSONS = [
         jobs: { 4: "Go now. It may get you a shot, and it moves the defense either way.", 5: "Slide up behind 4." },
       },
       {
-        say: "At five seconds, get a shot off. If there isn't one, put the ball in the far corner and swim back.",
+        say: "At five seconds, get a shot off, even from far out. Then swim back.",
         at: { ...US, 4: [450, 190], 5: [545, 285], G: [370, 49] },
         ball: [262, 70],
         line: [[375, 345], [270, 80]],
         from: "3",
         clock: 5,
         jobs: {
-          3: "Shoot, or place it where their goalie has to swim for it.",
+          3: "Shoot low at the far corner, so their goalie has to work for it. Throwing the ball away on purpose is a foul.",
           2: "Start back on defense as the shot goes up.",
         },
       },
@@ -395,11 +395,12 @@ export const LESSONS = [
         },
       },
       {
-        say: "The player with the ball feels rushed. Everyone else takes away the next pass.",
+        say:
+          "The player with the ball feels rushed. Everyone else moves to the side the ball is on, which is called ball side.",
         at: { ...ALL, X2: [235, 290], X4: [485, 290], X3: [360, 313] },
         ball: [386, 340],
         jobs: {
-          X2: "Move toward the ball a little, so you can reach the pass.",
+          X2: "Get your hips up and your hand between 2 and the ball. Look back and forth between them.",
           X4: "The same as X2, on the other side.",
           X3: "Keep your legs going and your hands off them. Don't lunge.",
         },
@@ -586,8 +587,8 @@ export const LESSONS = [
         ball: [240, 278],
         jobs: {
           X5: "You have two people. Go toward the ball with your arm up.",
-          X2: "Stay with 2 at the post, whatever happens.",
-          X3: "Stay with 3 at the post.",
+          X2: "Stay with 2 at the post. If you go out to block, come straight back.",
+          X3: "The same as X2, with 3 at the other post.",
           G: "Call out the seconds.",
         },
       },
@@ -623,9 +624,9 @@ export const LESSONS = [
     miss: "Chasing the ball. The pass is always faster than you, and it has better legs.",
     tryIt: "Look at your goalie's feet. Fine, you can't. Listen to their voice instead.",
     q: "You're guarding the post on a 5-on-6 and the ball is outside. Do you go out?",
-    answers: ["Yes, someone has to", "No. The post is yours", "Only if they're cute"],
+    answers: ["Yes, and stay out there", "Only to help block, then straight back", "Only if they're cute"],
     right: 1,
-    why: "A shot from the post is the easiest one there is. Let X5 worry about the outside.",
+    why: "A shot from the post is the easiest one there is. The outside is mostly X5's job.",
   },
 ];
 export const DESK = {
