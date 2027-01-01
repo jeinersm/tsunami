@@ -20,7 +20,7 @@ Ghosts | White sheets, and the last three people you messaged on Grindr.
 Prices of Salt | "The Price of Salt", the 1952 lesbian novel with a hopeful ending that became the movie "Carol".
 Cricket Whites | Maurice and Alec play a match together in E. M. Forster's "Maurice", published in 1971.
 Cloud Nines | Caryl Churchill's 1979 play, in which men play women, women play men and everyone is confused.
-White Hankies | One color in the hanky code, the pocket signals of the 1970s. Ask an older gay.
+White Hankies | One color in the hanky code, the pocket signals of the 1970s.
 Bianca Del Rios | The "Drag Race" winner with the sharpest tongue. "Bianca" is Italian for white.
 White Tanks | The ribbed tank top, claimed by lesbians and gay men alike.
 Gandalfs | Gandalf the White was played by Ian McKellen, who came out in 1988.
