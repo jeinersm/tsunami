@@ -76,7 +76,7 @@ Never Nudes | Tobias Fünke of "Arrested Development".
 Bigger Splashes | David Hockney's 1967 pool painting.
 Blue Crushes | The 2002 surfing movie.
 Springboards | For diver Greg Louganis.
-Blue Pawprints | From the Pride parade on "Blue's Clues & You!"
+Blue Pawprints | Did you know "Blue's Clues" had a Pride parade?
 Navy Hankies | A color in the hanky code.
 Blue Hairs | Dyed hair, popular with queer people.
 Blue Angels | The film that made Marlene Dietrich a star.
