@@ -428,7 +428,7 @@ Turings | Alan Turing, who helped break Nazi codes.
 Lynn Conways | The trans computer chip pioneer.
 Ben Barreses | The trans Stanford brain scientist.
 
-Finger Guns | How bi people say hello.
+Brendas | Brenda Howard, the bi "Mother of Pride".
 Lemon Bars | The unofficial bisexual dessert.
 Bad Sitters | The joke that bi people can't sit in a chair.
 Cuffed Jeans | The bi way to wear jeans.
