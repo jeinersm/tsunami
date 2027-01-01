@@ -80,15 +80,7 @@ import {
   savedSignIn,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import {
-  authView,
-  closedGoodbyePanel,
-  ifNew,
-  introFor,
-  introPage,
-  recoveryCodeView,
-  recoveryDialog,
-} from "./sign-in-view.js?v=__BUILD__";
+import { authView, ifNew, introFor, introPage, recoveryCodeView, recoveryDialog } from "./sign-in-view.js?v=__BUILD__";
 import {
   coachCheckin,
   coachData,
@@ -1053,18 +1045,13 @@ function showJunePride() {
 function signInPage(app) {
   const kept = savedSignIn(), saved = kept ? savedSchedule() : null, list = savedList(saved);
   const offline = kept || navigator.onLine === false ? offlineBanner(list && saved.at, () => refresh()) : null;
-  const atFront = () => !kept && !S.session && !S.signUpSent && ["", "#", "#practices"].includes(location.hash);
+  const atFront = () =>
+    !kept && !S.session && !S.signUpSent && !SIGN_IN_PAGES.includes(S.view) &&
+    (S.closedNotice || ["", "#practices"].includes(location.hash));
   if (atFront()) {
-    const key = [!!offline, S.closedNotice].join();
-    frontDoor().then((door) => {
-      if (!atFront() || $("#welcome")?.dataset.view === key) return;
-      const goodbye = S.closedNotice ? closedGoodbyePanel() : null;
-      fill(app, ...[testNotice(), offline, goodbye, ...door.firstPage()].filter(Boolean));
-      $("#welcome").dataset.view = key;
-      keepProblems();
-      if (S.toTop) scrollTo(0, 0);
-      S.toTop = false;
-    });
+    frontDoor().then((door) =>
+      atFront() && door.show(app, () => [testNotice(), offline, ...door.firstPage()], keepProblems, !!offline)
+    );
     return;
   }
   fill(app, ...[testNotice(), offline, ...authView(), list].filter(Boolean));
@@ -1109,9 +1096,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (DOOR_PAGES.includes(S.view) && S.authKnown) {
     frontDoor().then((door) => {
-      if (!DOOR_PAGES.includes(S.view) || $("#door-title")?.dataset.view === doorKey()) return;
-      fill(app, ...top(), ...door.doorPage(S.view));
-      arriveAtDoor();
+      if (DOOR_PAGES.includes(S.view)) door.show(app, () => [...top(), ...door.doorPage(S.view)]);
     });
     return;
   }
@@ -1380,13 +1365,6 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   drawn = screen;
   S.toTop = false;
 }
-const doorKey = () => [S.view, S.session?.user.id, S.door].join();
-function arriveAtDoor() {
-  const title = $("#door-title");
-  title.dataset.view = doorKey();
-  scrollTo(0, 0);
-  S.toTop = false;
-}
 // The page an account sees until an admin approves it, and its short Account page.
 function renderWaiting(app) {
   const mine = S.view === "account";
@@ -1397,15 +1375,13 @@ function renderWaiting(app) {
   }
   frontDoor().then((door) => {
     if (!isWaiting() || canOpen() || mine !== (S.view === "account")) return;
-    if ($("#door-title")?.dataset.view === doorKey()) return;
-    const page = mine ? accountInst.waitingView(S.me) : door.waitingPage({
-      name: S.me?.first_name || "",
-      signOut: () => signOutHere("global"),
-      connect: () => getHelp("My TeamUp account uses a different email"),
-    });
-    fill(app, ...[testNotice(), ...page].filter(Boolean));
-    keepProblems();
-    arriveAtDoor();
+    door.show(app, () => [
+      testNotice(),
+      ...mine ? accountInst.waitingView(S.me) : door.waitingPage({
+        signOut: () => signOutHere("global"),
+        connect: () => getHelp("My TeamUp account uses a different email"),
+      }),
+    ], keepProblems);
   });
 }
 function renderSafety(app) {

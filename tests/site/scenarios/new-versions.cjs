@@ -4,7 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const os = require("node:os");
 const { execFileSync } = require("child_process");
-const { done, ok, openCoach, page, photographPages, ROOT, SCREENS, serve, SITE } = require("../harness.cjs");
+const { done, keepSignIn, ok, openCoach, page, photographPages, ROOT, SCREENS, serve, SITE } = require(
+  "../harness.cjs",
+);
 const { fixtures } = require("../fixtures.cjs");
 const { coachFixtures, members } = require("../staff-fixtures.cjs");
 const { testSentErrors } = require("../app-errors.cjs");
@@ -102,6 +104,7 @@ async function testNewVersions({ browser }) {
     await new Promise((resolve) => stampedServer.close(resolve));
     stampedServer = null;
     const errorsBefore = t.errors.length;
+    await keepSignIn(t.p);
     await t.p.goto("about:blank");
     await t.p.goto(stampedBase + "/#account");
     await t.p.locator("#offline").waitFor();

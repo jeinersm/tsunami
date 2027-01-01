@@ -2,8 +2,8 @@
 // The front door: the first page a signed-out person sees, the pages behind its links (I'm new, I used to play here,
 // Visiting from another club, How bootcamp works), and the page an account sees until an admin approves it. The
 // database decides who waits (20270107300000_approval_door.sql, door()); these pages only show it.
-import { getHelpButton, S } from "./app-state.js?v=__BUILD__";
-import { h } from "./view-helpers.js?v=__BUILD__";
+import { $, getHelpButton, S } from "./app-state.js?v=__BUILD__";
+import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 // Where new people tell us about themselves. The one place to change it.
 export const JOIN_FORM =
@@ -37,7 +37,60 @@ const kindOfTeam = () =>
     ),
   );
 
+// Draws one of these pages once, so drawing the app again doesn't lose a tap or the keyboard's place.
+export function show(app, page, drawn = () => {}, also = false) {
+  const view = [S.view, S.session?.user.id, S.door, S.closedNotice, also].join();
+  if ($("#welcome, #door-title")?.dataset.view === view) return;
+  fill(app, ...page().filter(Boolean));
+  $("#welcome, #door-title").dataset.view = view;
+  drawn();
+  scrollTo(0, 0);
+  S.toTop = false;
+}
+
+function closedGoodbyePanel() {
+  return h(
+    "section",
+    { class: "panel", id: "closed-goodbye", role: "status" },
+    h("h2", { text: "Your account is closed" }),
+    h("p", {
+      class: "sub",
+      text: "Thanks for playing with SF Tsunami. You're welcome back anytime.",
+    }),
+    h("h3", { text: "What was removed" }),
+    h(
+      "ul",
+      { class: "tips" },
+      h("li", { text: "Your sign-in and active sessions." }),
+      h("li", {
+        text:
+          "Your profile details: name, email, phone, address, birthday, emergency contacts, medical notes, allergies, the USA Water Polo details on your profile, and cap numbers.",
+      }),
+      h("li", { text: "Your saved card, any renewing membership, and any unused session credits." }),
+      h("li", { text: "Your imported TeamUp history (a one-way code keeps future imports from adding it back)." }),
+      h("li", { text: "Your notifications, event RSVPs, volunteer shifts, and notes about your skills." }),
+    ),
+    h("h3", { text: "What the club keeps" }),
+    h("p", { class: "muted", text: "Without your name or email:" }),
+    h(
+      "ul",
+      { class: "tips" },
+      h("li", { text: "Payment, refund, and account credit records, for club accounting." }),
+      h("li", { text: "Past practice signups." }),
+      h("li", { text: "Tournament spots and payments." }),
+      h("li", { text: "Club agreements you accepted." }),
+      h("li", { text: 'Club activity log entries, with your name and email replaced by "Closed account".' }),
+    ),
+    h("p", {
+      class: "muted",
+      text:
+        "Your entry in the club's USA Water Polo membership list, which includes your name, birthday and member number.",
+    }),
+  );
+}
+
 export const firstPage = () => [
+  S.closedNotice ? closedGoodbyePanel() : null,
   h(
     "section",
     { class: "door-hero", id: "welcome" },
@@ -124,7 +177,7 @@ const visiting = () => [
     p(
       "You need an active USA Water Polo Athlete membership, or its free 14-day trial, before you get in the water. Sign up for the trial at least two days before your first practice.",
     ),
-    h("a", { class: "linkish", href: "#new-player", text: "Pool locations and what to bring" }),
+    h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring" }),
   ),
 ];
 
@@ -147,9 +200,9 @@ const PAGES = { "im-new": imNew, "played-before": playedBefore, visiting, bootca
 /** @param {string} view */
 export const doorPage = (view) => [back(), ...PAGES[view]()];
 
-/** @param {{ name: string, signOut: () => void, connect: () => void }} who */
-export const waitingPage = ({ name, signOut, connect }) => [
-  title((name ? "Hi, " + name + ". " : "") + "You're almost in."),
+/** @param {{ signOut: () => void, connect: () => void }} who */
+export const waitingPage = ({ signOut, connect }) => [
+  title((S.me?.first_name ? "Hi, " + S.me.first_name + ". " : "") + "You're almost in."),
   h(
     "div",
     { class: "banner info", role: "status" },

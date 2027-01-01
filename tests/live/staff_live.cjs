@@ -82,7 +82,7 @@ async function signIn(browser, base, who, name) {
   p.on("console", (m) => {
     if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text());
   });
-  await p.goto(base + "/");
+  await p.goto(base + "/#sign-in");
   await p.getByRole("heading", { name: "Sign in" }).waitFor();
   await p.getByLabel("Email").fill(who.email);
   await p.getByLabel("Password").fill(who.password);

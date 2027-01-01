@@ -39,7 +39,7 @@ function approvedCard(entry) {
     entry.host
       ? h("p", { text: entry.host + " is your host. They'll say hello and look out for you at practice." })
       : null,
-    entry.for === "bootcamp" ? h("a", { class: "linkish", href: "#bootcamp", text: "How bootcamp works" }) : null,
+    entry.for === "bootcamp" ? h("a", { class: "link", href: "#bootcamp", text: "How bootcamp works" }) : null,
   );
 }
 

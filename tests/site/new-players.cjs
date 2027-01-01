@@ -38,7 +38,11 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
       ["invited", "Sign up for it in TeamUp."],
     ]
   ) {
-    const fx = withOn(fixtures({ newPlayer: { show: true, entry: { ...entry, stage } } }));
+    const fx = withOn(
+      fixtures({
+        newPlayer: { show: true, entry: { ...entry, stage, practice: stage === "applied" ? null : saturday } },
+      }),
+    );
     Object.assign(fx.tables.settings[0], {
       teamup_signups_at: new Date().toISOString(),
       teamup_url: "https://goteamup.com/p/1-tsunami",

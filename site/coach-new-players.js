@@ -30,7 +30,7 @@ export function newPlayersPanel(act) {
 
 const approve = (act, p, to, name) =>
   h("button", {
-    class: "btn sm" + (to === "practice" ? "" : " primary"),
+    class: "btn sm",
     text: to === "practice" ? "Approve for practice" : "Approve for bootcamp",
     "aria-label": (to === "practice" ? "Approve for practice: " : "Approve for bootcamp: ") + name,
     onclick: () =>

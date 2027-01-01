@@ -4,4 +4,7 @@ const { fixtures } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 const { testFrontDoor } = require("../front-door.cjs");
 
-module.exports = ({ browser, base }) => testFrontDoor({ browser, base, page, done, ok, fixtures, coachFixtures });
+const testFrontDoorPages = ({ browser, base }) =>
+  testFrontDoor({ browser, base, page, done, ok, fixtures, coachFixtures });
+
+module.exports = { testFrontDoorPages };

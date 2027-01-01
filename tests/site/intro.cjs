@@ -10,7 +10,7 @@ async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
       await t.p.locator(".primary-nav a[href='#coach']").waitFor();
       await t.p.locator(".mebtn").click();
       await t.p.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
-      await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
+      await t.p.locator("#welcome").waitFor();
     }
     ok(true, "first page: " + hash + " shows who is signed in");
     await done(t);

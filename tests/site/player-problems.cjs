@@ -26,7 +26,7 @@ async function testPlayerProblems({ browser, base, page, done, ok, fixtures, coa
   );
   await done(t);
 
-  t = await page(browser, base, fixtures({ session: null }), "#practices");
+  t = await page(browser, base, fixtures({ session: null }), "#sign-in");
   await t.p.locator("#auth").getByRole("button", { name: "Get help" }).click();
   await t.p.getByLabel("What do you need help with?").fill("I can't sign in");
   await t.p.getByRole("button", { name: "Send", exact: true }).click();

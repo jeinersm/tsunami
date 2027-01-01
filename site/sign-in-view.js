@@ -171,46 +171,6 @@ function checkEmailPanel() {
     ),
   );
 }
-export function closedGoodbyePanel() {
-  return h(
-    "section",
-    { class: "panel", id: "closed-goodbye", role: "status" },
-    h("h2", { text: "Your account is closed" }),
-    h("p", {
-      class: "sub",
-      text: "Thanks for playing with SF Tsunami. You're welcome back anytime.",
-    }),
-    h("h3", { text: "What was removed" }),
-    h(
-      "ul",
-      { class: "tips" },
-      h("li", { text: "Your sign-in and active sessions." }),
-      h("li", {
-        text:
-          "Your profile details: name, email, phone, address, birthday, emergency contacts, medical notes, allergies, the USA Water Polo details on your profile, and cap numbers.",
-      }),
-      h("li", { text: "Your saved card, any renewing membership, and any unused session credits." }),
-      h("li", { text: "Your imported TeamUp history (a one-way code keeps future imports from adding it back)." }),
-      h("li", { text: "Your notifications, event RSVPs, volunteer shifts, and notes about your skills." }),
-    ),
-    h("h3", { text: "What the club keeps" }),
-    h("p", { class: "muted", text: "Without your name or email:" }),
-    h(
-      "ul",
-      { class: "tips" },
-      h("li", { text: "Payment, refund, and account credit records, for club accounting." }),
-      h("li", { text: "Past practice signups." }),
-      h("li", { text: "Tournament spots and payments." }),
-      h("li", { text: "Club agreements you accepted." }),
-      h("li", { text: 'Club activity log entries, with your name and email replaced by "Closed account".' }),
-    ),
-    h("p", {
-      class: "muted",
-      text:
-        "Your entry in the club's USA Water Polo membership list, which includes your name, birthday and member number.",
-    }),
-  );
-}
 export function authView() {
   const d = S.authDraft || (S.authDraft = { email: "", password: "", first: "", last: "" });
   const inp = (label, key, type, ac) =>
