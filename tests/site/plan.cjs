@@ -142,7 +142,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     await copy.getByLabel("Minutes for UCLA triangle").inputValue() === "10" &&
       await copy.getByLabel("Minutes for 6 on 5: 6 in").inputValue() === "20" &&
       await copy.getByLabel(/^6-on-5 plays/).isChecked() &&
-      await copy.getByText("62 of 120 minutes planned.").isVisible(),
+      await copy.getByText("67 of 120 minutes planned.").isVisible(),
     "plan: a starter plan fills in its focus, drills, minutes and the plays the club has",
   );
   await copy.getByLabel("Minutes for UCLA triangle").fill("500");
@@ -151,7 +151,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   ok(!t.calls.some((c) => c.name === "coach_save_plan"), "plan: minutes that can't be right stay in the dialog");
   await copy.getByLabel("Minutes for UCLA triangle").fill("90");
   ok(
-    await copy.getByText("142 minutes planned, 22 more than this practice has.").isVisible(),
+    await copy.getByText("147 minutes planned, 27 more than this practice has.").isVisible(),
     "plan: a plan longer than the practice says by how much",
   );
   await copy.getByLabel("Start from another plan").selectOption({ index: 2 });
