@@ -76,7 +76,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Plays** (the menu's Plays page, admins and coaches): add plays from a file and remove them. A play with the same
   name is replaced. **Mirror** on a play shows it from the other side, with a note for left- and right-handers; in the
   editor, **Mirror L/R** changes the play itself. Tag a play "Best with a left-hander on the right wing" when it needs
-  one. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
+  one. A play can also say why it works, what we want the other team to do and what to do when they run it on us, with
+  its sources. The editor has a box for each, under the drawing. Generic starter playbooks live in `docs/plays/`, and `demo-playbook.json` there has six made-up plays (press,
   zone, man-down, 5 m penalty, after a timeout, weak-side drive); keep custom or tournament-scouted club playbooks private and never commit them to this public repo.
 - **Check-in with no signal**: taps still count on the coach's screen, marked "Not sent yet". The device keeps them,
   even if the app is closed, and sends them when the connection is back. Signing out drops any that haven't gone.

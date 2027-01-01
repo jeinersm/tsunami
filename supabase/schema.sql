@@ -14045,7 +14045,7 @@ CREATE FUNCTION public.play_problem(p_body jsonb) RETURNS text
     LANGUAGE plpgsql IMMUTABLE
     SET search_path TO 'public'
     AS $_$
-declare step jsonb; n int := 0; part record; point jsonb;
+declare step jsonb; n int := 0; part record; point jsonb; about jsonb := p_body -> 'about'; source jsonb;
   spot constant text := '^(X?[1-6]|G)$';
 begin
   if jsonb_typeof(p_body) is distinct from 'object' or jsonb_typeof(p_body -> 'steps') is distinct from 'array' then
@@ -14053,6 +14053,38 @@ begin
   end if;
   if length(p_body::text) > 60000 then return 'This play is too big.'; end if;
   if jsonb_array_length(p_body -> 'steps') not between 1 and 40 then return 'A play needs 1 to 40 steps.'; end if;
+  if p_body ? 'about' then
+    if jsonb_typeof(about) <> 'object' then
+      return 'The explanation of this play isn''t written in a way this app can read.';
+    end if;
+    for part in select key, value from jsonb_each(about) loop
+      if part.key in ('why', 'hope', 'stop', 'note') then
+        if jsonb_typeof(part.value) <> 'string' or length(part.value #>> '{}') > 1500 then
+          return 'The explanation of this play has text that is too long or isn''t text.';
+        end if;
+      elsif part.key = 'sources' then
+        if jsonb_typeof(part.value) <> 'array' or jsonb_array_length(part.value) > 8 then
+          return 'A play can list up to 8 sources.';
+        end if;
+      else
+        return format('The explanation of this play has something this app doesn''t know: %s.', left(part.key, 20));
+      end if;
+    end loop;
+    for source in select jsonb_array_elements(about -> 'sources') where about ? 'sources' loop
+      if jsonb_typeof(source) <> 'object' or not source ?& array['name', 'by', 'backs', 'read']
+        or exists (select 1 from jsonb_each(source) s where s.key not in ('name', 'by', 'date', 'link', 'backs', 'read')
+          or jsonb_typeof(s.value) <> 'string' or length(s.value #>> '{}') not between 1 and 300) then
+        return 'Each source needs a name, who made it, what it backs and the day it was read.';
+      end if;
+      if source ->> 'read' !~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$' then
+        return 'The day a source was read is written like 2027-01-31.';
+      end if;
+      -- The link opens from the play's page, so nothing but a web address is kept.
+      if source ? 'link' and source ->> 'link' !~* '^https?://[^\s]+$' then
+        return 'A source''s link has to start with https://.';
+      end if;
+    end loop;
+  end if;
   for step in select jsonb_array_elements(p_body -> 'steps') loop
     n := n + 1;
     if jsonb_typeof(step) <> 'object' or jsonb_typeof(step -> 'at') is distinct from 'object'

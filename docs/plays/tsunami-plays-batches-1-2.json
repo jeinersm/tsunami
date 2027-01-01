@@ -57,40 +57,45 @@
             176
           ],
           "jobs": {
-            "6": "Hold on right wing with the ball, eyes on middle and 2.",
-            "5": "Top right, ready to slide toward the ball.",
-            "4": "Top left, ready to shift toward the ball.",
-            "3": "Right post, pinned low.",
+            "1": "Left wing, ready to curl up.",
             "2": "Left post, ready to slide across.",
-            "1": "Left wing, ready to curl up."
+            "3": "Right post, pinned low.",
+            "4": "Top left, ready to shift toward the ball.",
+            "5": "Top right, ready to slide toward the ball.",
+            "6": "Hold on right wing with the ball, eyes on middle and 2.",
+            "X1": "Stay by 2. You'll have time to get to 1 while a long pass is in the air.",
+            "X2": "Watch both posts, with an arm ready for a shot across the goal.",
+            "X3": "Cover the near side of the goal, and stay close enough to get back to 3.",
+            "X4": "Stay between 4 and 2, in the passing lane from 6.",
+            "X5": "Stay between 5 and 3, in the passing lane from 6."
           }
         },
         {
           "say": "6 drives hard into the pocket (outside the 2m box). 3 pops up to the elbow; 2 slides across; 4 and 5 shift right.",
           "at": {
-            "6": [
-              565,
-              85
-            ],
-            "3": [
-              485,
-              230
+            "1": [
+              95,
+              215
             ],
             "2": [
               305,
               125
             ],
-            "5": [
-              515,
-              333
+            "3": [
+              485,
+              230
             ],
             "4": [
               325,
               343
             ],
-            "1": [
-              95,
-              215
+            "5": [
+              515,
+              333
+            ],
+            "6": [
+              565,
+              85
             ],
             "X3": [
               510,
@@ -118,40 +123,45 @@
             101
           ],
           "jobs": {
-            "6": "Attack the pocket outside the 2m box to force X3 and X2 to collapse.",
-            "3": "Pop up to the right elbow for the quick shot.",
+            "1": "Curl up slightly to occupy X1 and stay open backdoor.",
             "2": "Slide across toward the middle-left post for a tip-in.",
-            "5": "Shift right to keep a short outlet angle.",
+            "3": "Pop up to the right elbow for the quick shot.",
             "4": "Shift toward the ball into the shooting window.",
-            "1": "Curl up slightly to occupy X1 and stay open backdoor."
+            "5": "Shift right to keep a short outlet angle.",
+            "6": "Attack the pocket outside the 2m box to force X3 and X2 to collapse.",
+            "X1": "2 is sliding in front of the goal. Stay close to 2 and let 1 go.",
+            "X2": "Get an arm up for the shot across the goal. If you go all the way to 6, you leave the middle open.",
+            "X3": "Meet 6 with your arm up and cover the near side of the goal.",
+            "X4": "4 is moving into the middle to shoot. Stay in front with an arm up.",
+            "X5": "3 is coming up off the post toward you. Drop back to them."
           }
         },
         {
           "say": "Read 1: If X2 commits to 6, hit 3 at the elbow for a quick release.",
           "at": {
-            "6": [
-              565,
-              85
-            ],
-            "3": [
-              485,
-              230
+            "1": [
+              95,
+              215
             ],
             "2": [
               305,
               125
             ],
-            "5": [
-              515,
-              333
+            "3": [
+              485,
+              230
             ],
             "4": [
               325,
               343
             ],
-            "1": [
-              95,
-              215
+            "5": [
+              515,
+              333
+            ],
+            "6": [
+              565,
+              85
             ],
             "X3": [
               515,
@@ -194,36 +204,45 @@
           ],
           "shooter": "3",
           "jobs": {
+            "1": "Stay wide. X1 has to choose between you and 2.",
+            "2": "Keep a hand up by the post for a rebound or the next pass.",
+            "3": "Catch and shoot immediately before X5 recovers.",
+            "4": "Be ready to shoot if 3 passes back.",
+            "5": "Get ready to swim back on defense if it's saved.",
             "6": "Crisp dry pass up to 3.",
-            "3": "Catch and shoot immediately before X5 recovers."
+            "X1": "Keep 2 away from the rebound.",
+            "X2": "Get back from 6 and put your arm up toward 3. Don't block the goalie's view.",
+            "X3": "Hold the near side of the goal and keep 6 off the rebound.",
+            "X4": "Watch for the pass back to 4.",
+            "X5": "Get to 3 while the pass is in the air, arm up."
           }
         },
         {
           "say": "Read 2: If X1 stays wide or cheats up, drive the skip pass across to 2.",
           "at": {
-            "6": [
-              565,
-              85
-            ],
-            "3": [
-              485,
-              230
+            "1": [
+              95,
+              215
             ],
             "2": [
               305,
               125
             ],
-            "5": [
-              515,
-              333
+            "3": [
+              485,
+              230
             ],
             "4": [
               325,
               343
             ],
-            "1": [
-              95,
-              215
+            "5": [
+              515,
+              333
+            ],
+            "6": [
+              565,
+              85
             ],
             "X3": [
               510,
@@ -266,36 +285,45 @@
           ],
           "shooter": "2",
           "jobs": {
+            "1": "Stay out wide, which keeps X1 out there with you.",
+            "2": "Immediate tip-in or quick wrist shot.",
+            "3": "Stay high so X5 can't drop to help.",
+            "4": "Be ready for a rebound that comes out to you.",
+            "5": "Get ready to swim back on defense if it's saved.",
             "6": "Drive a hard pass across the cage face to 2.",
-            "2": "Immediate tip-in or quick wrist shot."
+            "X1": "This is what happens when you go out too far. Get back to 2, with a hand in the passing lane.",
+            "X2": "The pass goes right past you. Get a hand up in front of the goal.",
+            "X3": "Stay on 6. A fake pass can turn into a shot.",
+            "X4": "Drop back toward 2 to help X1.",
+            "X5": "Stay close to 3. If 2 can't shoot, 3 is the next pass."
           }
         },
         {
           "say": "Read 3: If the middle collapses completely, kick up to 4 for the catch-and-shoot.",
           "at": {
-            "6": [
-              565,
-              85
-            ],
-            "3": [
-              485,
-              230
+            "1": [
+              95,
+              215
             ],
             "2": [
               305,
               125
             ],
-            "5": [
-              515,
-              333
+            "3": [
+              485,
+              230
             ],
             "4": [
               325,
               343
             ],
-            "1": [
-              95,
-              215
+            "5": [
+              515,
+              333
+            ],
+            "6": [
+              565,
+              85
             ],
             "X3": [
               510,
@@ -338,11 +366,52 @@
           ],
           "shooter": "4",
           "jobs": {
+            "1": "Stay wide and look for a rebound on your side.",
+            "2": "Hold X1 low by the post and look for a rebound.",
+            "3": "Call for the ball so X5 has to stay with you.",
+            "4": "Catch and shoot high corner while the goalie moves across.",
+            "5": "Get ready to swim back on defense if it's saved.",
             "6": "Kick the ball up to 4 in the open window.",
-            "4": "Catch and shoot high corner while the goalie moves across."
+            "X1": "Hold 2 off and cover the left side of the goal.",
+            "X2": "Get your arm up too, so 4 has two blockers to shoot past.",
+            "X3": "Get back by the post and keep 6 off the rebound.",
+            "X4": "Dropping this low is what opened the shot. Get out to 4 with your arm up as the pass leaves.",
+            "X5": "Move toward the middle with an arm up, and watch the pass to 3."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "6 starts wide, then swims in with the ball. A wing has only one defender and the goalie to beat, so as 6 gets close, X3 and X2 both have to help.\nOnce two defenders are busy with 6, three are left for the other five of us. 3, 2 and 4 each move to a spot those three can't all reach.\nThe reads go by who left. If X2 comes over, 3 is open. If X1 stays out with 1, 2 is open. If the top defenders drop to the goal, 4 is open.\nThe goalie has to follow 6 to the near post. That's why the pass across to 2 works: the ball gets there before the goalie can.",
+        "hope": "X2 comes all the way over to 6 and leaves the middle.\nX1 drifts out toward 1, and 2 is alone by the post.\nThe top defenders sink toward the goal and give 4 time to shoot.\nThe goalie leans toward 6's near post.",
+        "stop": "X3 takes 6 and covers the near side of the goal. X2 blocks the shot across, but doesn't go all the way to 6.\nX1 stays closer to 2 than to 1. The pass to 1 is longer, which gives you time to get out there.\nKnow which hand 6 shoots with. A right-hander on the right wing is usually there to pass. A left-hander can shoot too, so X3 has to get an arm up sooner.\nIf they get a shot, make it 4's. It has the most arms to get past.\nOnce the shot goes up, get between your player and the ball. No second shots.",
+        "note": "The drawing and the order of the reads are Tsunami's.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 53 to 56",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=53",
+            "backs": "The 6 in, 5 wide, 4 center shift, and why X2 helps when a wing swims in.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "Going out to block and getting back, and sending the shot to the top.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 95 to 104",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=95",
+            "backs": "What right- and left-handers do on the wing, and each defender's part of the goal.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 5: 1 in",
@@ -350,28 +419,28 @@
       "steps": [
         {
           "at": {
-            "6": [
-              665,
-              162
-            ],
-            "3": [
-              477,
+            "1": [
+              54,
               162
             ],
             "2": [
               241,
               161
             ],
-            "5": [
-              478,
-              366
+            "3": [
+              477,
+              162
             ],
             "4": [
               241,
               366
             ],
-            "1": [
-              54,
+            "5": [
+              478,
+              366
+            ],
+            "6": [
+              665,
               162
             ],
             "X3": [
@@ -402,11 +471,16 @@
           "say": "Set up in 4-2. 1 has the ball on the left wing. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "jobs": {
             "1": "Hold on left wing with the ball, eyes on middle and 3.",
-            "4": "Top left, ready to slide toward the ball.",
-            "5": "Top right, ready to shift toward the ball.",
             "2": "Left post, pinned low.",
             "3": "Right post, ready to slide across.",
-            "6": "Right wing, ready to curl up."
+            "4": "Top left, ready to slide toward the ball.",
+            "5": "Top right, ready to shift toward the ball.",
+            "6": "Right wing, ready to curl up.",
+            "X3": "Stay by 3. You'll have time to get to 6 while a long pass is in the air.",
+            "X2": "Watch both posts, with an arm ready for a shot across the goal.",
+            "X1": "Cover the near side of the goal, and stay close enough to get back to 2.",
+            "X5": "Stay between 5 and 3, in the passing lane from 1.",
+            "X4": "Stay between 4 and 2, in the passing lane from 1."
           }
         },
         {
@@ -467,7 +541,12 @@
             "3": "Slide across toward the middle-right post for a tip-in.",
             "4": "Shift left to keep a short outlet angle.",
             "5": "Shift toward the ball into the shooting window.",
-            "6": "Curl up slightly to occupy X3 and stay open backdoor."
+            "6": "Curl up slightly to occupy X3 and stay open backdoor.",
+            "X3": "3 is sliding in front of the goal. Stay close to 3 and let 6 go.",
+            "X2": "Get an arm up for the shot across the goal. If you go all the way to 1, you leave the middle open.",
+            "X1": "Meet 1 with your arm up and cover the near side of the goal.",
+            "X5": "5 is moving into the middle to shoot. Stay in front with an arm up.",
+            "X4": "2 is coming up off the post toward you. Drop back to them."
           }
         },
         {
@@ -539,7 +618,16 @@
           "say": "Read 1: If X2 commits to 1, hit 2 at the elbow for a quick release.",
           "jobs": {
             "1": "Crisp dry pass up to 2.",
-            "2": "Catch and shoot immediately before X4 recovers."
+            "2": "Catch and shoot immediately before X4 recovers.",
+            "3": "Keep a hand up by the post for a rebound or the next pass.",
+            "4": "Get ready to swim back on defense if it's saved.",
+            "5": "Be ready to shoot if 2 passes back.",
+            "6": "Stay wide. X3 has to choose between you and 3.",
+            "X3": "Keep 3 away from the rebound.",
+            "X2": "Get back from 1 and put your arm up toward 2. Don't block the goalie's view.",
+            "X1": "Hold the near side of the goal and keep 1 off the rebound.",
+            "X5": "Watch for the pass back to 5.",
+            "X4": "Get to 2 while the pass is in the air, arm up."
           }
         },
         {
@@ -611,7 +699,16 @@
           "say": "Read 2: If X3 stays wide or cheats up, drive the skip pass across to 3.",
           "jobs": {
             "1": "Drive a hard pass across the cage face to 3.",
-            "3": "Immediate tip-in or quick wrist shot."
+            "2": "Stay high so X4 can't drop to help.",
+            "3": "Immediate tip-in or quick wrist shot.",
+            "4": "Get ready to swim back on defense if it's saved.",
+            "5": "Be ready for a rebound that comes out to you.",
+            "6": "Stay out wide, which keeps X3 out there with you.",
+            "X3": "This is what happens when you go out too far. Get back to 3, with a hand in the passing lane.",
+            "X2": "The pass goes left past you. Get a hand up in front of the goal.",
+            "X1": "Stay on 1. A fake pass can turn into a shot.",
+            "X5": "Drop back toward 3 to help X3.",
+            "X4": "Stay close to 2. If 3 can't shoot, 2 is the next pass."
           }
         },
         {
@@ -683,10 +780,51 @@
           "say": "Read 3: If the middle collapses completely, kick up to 5 for the catch-and-shoot.",
           "jobs": {
             "1": "Kick the ball up to 5 in the open window.",
-            "5": "Catch and shoot high corner while the goalie moves across."
+            "2": "Call for the ball so X4 has to stay with you.",
+            "3": "Hold X3 low by the post and look for a rebound.",
+            "4": "Get ready to swim back on defense if it's saved.",
+            "5": "Catch and shoot high corner while the goalie moves across.",
+            "6": "Stay wide and look for a rebound on your side.",
+            "X3": "Hold 3 off and cover the right side of the goal.",
+            "X2": "Get your arm up too, so 5 has two blockers to shoot past.",
+            "X1": "Get back by the post and keep 1 off the rebound.",
+            "X5": "Dropping this low is what opened the shot. Get out to 5 with your arm up as the pass leaves.",
+            "X4": "Move toward the middle with an arm up, and watch the pass to 2."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "1 starts wide, then swims in with the ball. A wing has only one defender and the goalie to beat, so as 1 gets close, X1 and X2 both have to help.\nOnce two defenders are busy with 1, three are left for the other five of us. 2, 3 and 5 each move to a spot those three can't all reach.\nThe reads go by who left. If X2 comes over, 2 is open. If X3 stays out with 6, 3 is open. If the top defenders drop to the goal, 5 is open.\nThe goalie has to follow 1 to the near post. That's why the pass across to 3 works: the ball gets there before the goalie can.",
+        "hope": "X2 comes all the way over to 1 and leaves the middle.\nX3 drifts out toward 6, and 3 is alone by the post.\nThe top defenders sink toward the goal and give 5 time to shoot.\nThe goalie leans toward 1's near post.",
+        "stop": "X1 takes 1 and covers the near side of the goal. X2 blocks the shot across, but doesn't go all the way to 1.\nX3 stays closer to 3 than to 6. The pass to 6 is longer, which gives you time to get out there.\nKnow which hand 1 shoots with. A left-hander on the left wing is usually there to pass. A right-hander can shoot too, so X1 has to get an arm up sooner.\nIf they get a shot, make it 5's. It has the most arms to get past.\nOnce the shot goes up, get between your player and the ball. No second shots.",
+        "note": "The drawing and the order of the reads are Tsunami's.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 53 to 56",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=53",
+            "backs": "The 6 in, 5 wide, 4 center shift, and why X2 helps when a wing swims in.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "Going out to block and getting back, and sending the shot to the top.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 95 to 104",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=95",
+            "backs": "What right- and left-handers do on the wing, and each defender's part of the goal.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "1-2 (set clear-out) iso",
@@ -749,12 +887,18 @@
             333
           ],
           "jobs": {
-            "6": "Hold set inside 2-4m, ready to clear right.",
-            "3": "Hold ball at point, read the clear-out.",
             "1": "Left wing, ready to drive ballside.",
             "2": "Left flat, ready to drive or fill behind.",
+            "3": "Hold ball at point, read the clear-out.",
             "4": "Right flat, hold width.",
-            "5": "Right wing, hold width."
+            "5": "Right wing, hold width.",
+            "6": "Hold set inside 2-4m, ready to clear right.",
+            "X1": "Stay on the side toward the ball, about an arm's length from 1.",
+            "X2": "Stay tight on 2, on the side toward the ball, with your hips up.",
+            "X3": "Press the ball. Make 3 turn away from the goal to keep it.",
+            "X4": "Stay tight on 4, on the side toward the ball.",
+            "X5": "Stay on the side toward the ball, about an arm's length from 5.",
+            "X6": "If 6 starts to swim out, tell X2 the middle is about to be empty."
           }
         },
         {
@@ -814,11 +958,18 @@
             333
           ],
           "jobs": {
-            "6": "Swim out deliberately toward 4-5 to pull X6 out of the middle.",
+            "1": "Stay wide, so X1 is as far from the lane as possible.",
+            "2": "Set up your defender to drive hard ballside.",
+            "3": "Hold ball patiently, eyes on the vacated left-middle space.",
             "4": "Hold high on the right to keep X4 from dropping into the lane.",
             "5": "Stay wide on the right wing.",
-            "3": "Hold ball patiently, eyes on the vacated left-middle space.",
-            "2": "Set up your defender to drive hard ballside."
+            "6": "Swim out deliberately toward 4-5 to pull X6 out of the middle.",
+            "X1": "Keep the empty middle in sight, and 1 too.",
+            "X2": "There's nobody behind you now. Hold the side toward the ball, because 2 is about to drive.",
+            "X3": "Stay on the ball so the pass is late.",
+            "X4": "6 is right by you. Call the switch so X6 can go back.",
+            "X5": "Stay in the passing lane to 5.",
+            "X6": "Don't go farther than you have to, and keep looking back at the middle."
           }
         },
         {
@@ -893,13 +1044,61 @@
           ],
           "shooter": "2",
           "jobs": {
+            "1": "Fill up to the left flat to hold X1 and give a safety outlet.",
             "2": "Hard ballside drive with hips up, inside hand ready for the dry entry pass.",
             "3": "Lead 2 with a dry pass ahead of their shoulder.",
-            "1": "Fill up to the left flat to hold X1 and give a safety outlet.",
-            "6": "Stay wide on 4-5 side so X6 cannot help."
+            "4": "Stay high. If they steal it, you're the first one back.",
+            "5": "Stay wide and keep X5 with you.",
+            "6": "Stay wide on 4-5 side so X6 cannot help.",
+            "X1": "1 is moving away from the goal. If X2 is beaten, go help on 2.",
+            "X2": "Stay between 2 and the ball. If 2 gets past you, get a hand in the lane, and don't grab from behind.",
+            "X3": "Get an arm up in the passing lane. If 2 is free, drop back.",
+            "X4": "Take 4 and 6, so X6 can go.",
+            "X5": "Move in toward the goal for the rebound.",
+            "X6": "Get back to the middle. 2 by the goal is more dangerous than 6 out here."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "Against a press, each of us has one defender, and the middle is crowded by 6 and X6. When 6 swims out to the right, X6 has to follow or leave 6 open. Either way, the space in front of the goal is empty.\nNow 2 has a clear lane and one defender to beat. A driver who gets the side toward the ball can catch it in the air and shoot.\nTiming decides it. Run it early, while they're still pressing. Later in the shot clock they drop back into a zone, and the lane fills up.\nThere's a cost. With this many of us on the right, they can cover that side with one fewer defender, and the extra one comes back to help. 2 has to go before they see it.",
+        "hope": "X6 follows 6 all the way out.\nX2 is on the wrong side of 2, away from the ball, or has dropped hips.\nX2 backs up to stop the drive. Then 2 doesn't need to drive. Stop at 5 m or 6 m, come up, and shoot.\nThe other defenders watch the ball and not the empty lane.",
+        "stop": "X2 stays between 2 and the ball, with hips up. That makes 2 go the long way.\nKeep asking which is more dangerous, the player in front of you or the space behind you. Once 6 is far out, X6 and X4 can share 6 and 4, and X6 can get back to the middle.\nPress the ball. If X3 is on 3, the pass comes late or lands on the water.\nIf 2 gets free, X3 can foul 3 lightly and drop into the lane. It holds up the pass for a moment.\nX1 is the next closest. If X2 is beaten, take 2 and let 1 go.",
+        "note": "The sources cover clearing the middle, isolating a player and driving. This exact version, with 6 going right and 2 driving, is Tsunami's.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 44 to 50",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=44",
+            "backs": "Isolating a player, what it costs, and when a defender should leave their player and drop back.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "A Better Way: the Drive-First Attack",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2014",
+            "link": "https://www.waterpoloplanet.com/a-better-way-the-drive-first-attack-part-2/",
+            "backs": "Clearing the space in front of the goal, and why to drive while they're pressing.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Driving 101",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2014",
+            "link": "https://www.waterpoloplanet.com/drives-101-part-4/",
+            "backs": "Getting the side toward the ball, and what to do if the defender backs up.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Pressure Defense: Tactical Component",
+            "by": "Guy Baker, US women's national team coach",
+            "date": "2007",
+            "link": "https://www.waterpoloplanet.com/pressure-defense-tactical-component/",
+            "backs": "Where to be when the ball is one or two players away, and fouling to drop back.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "M Zone",
@@ -963,6 +1162,12 @@
             ]
           },
           "jobs": {
+            "1": "Stay wide so X1 can't help in the middle.",
+            "2": "Watch X2. When X2 turns to the ball, there's room behind.",
+            "3": "X3 has left you. Move in with the ball until someone comes out.",
+            "4": "Watch X4. When X4 turns to the ball, there's room behind.",
+            "5": "Stay wide so X5 can't help in the middle.",
+            "6": "You're holding two defenders. Be ready to slide to a post when a wing swims in.",
             "X6": "Stay behind hole set (6) and shift to the ball side.",
             "X3": "Drop in front of set to double-team and shut down entry passes.",
             "X2": "Hold the left gap between 2 and 3, ready to challenge strong side.",
@@ -1034,6 +1239,12 @@
             170
           ],
           "jobs": {
+            "1": "Look in at 6 first, so X1 and X2 stay low. Then pass back out to 2 or 3.",
+            "2": "X2 has dropped off you. Move in and be ready to shoot as the ball arrives.",
+            "3": "Nobody is on you. Call for the ball and face the goal.",
+            "4": "Drive in behind X4 when X4 looks at the ball, then stop.",
+            "5": "Move toward the far post when X5 looks away.",
+            "6": "Hold your spot. X3 and X6 both have to stay with you.",
             "X1": "Light press with hands up to take away the wet pass into set.",
             "X2": "Drop into the 1-2 passing lane and help on set.",
             "X3": "Hold the front double-team on set's left shoulder.",
@@ -1105,6 +1316,12 @@
             283
           ],
           "jobs": {
+            "1": "Swim in to the near post. X1 has to come with you, which leaves 2 more room.",
+            "2": "Fake the shot. If X2 comes out to you, pass to 3. If X2 stays back, move in.",
+            "3": "X4 has to choose between you and 4. Be ready to shoot.",
+            "4": "Move wider, so X4 can't cover you and 3.",
+            "5": "Swim in behind X5 for a pass across to the far post.",
+            "6": "Slide to the far post if 1 comes in. X3 and X6 have to sort it out.",
             "X2": "Step up and challenge 2 on their shooting arm; live shot block.",
             "X1": "Stay slightly sagged to stop a wing drive.",
             "X3": "Stay dropped in front of set.",
@@ -1176,6 +1393,12 @@
             333
           ],
           "jobs": {
+            "1": "Move in toward the post when X1 looks at the ball.",
+            "2": "Drive in behind X2 when X2 looks at the ball, then stop and call for it.",
+            "3": "X4 is coming out to you, so 4 is open. Fake, then pass.",
+            "4": "X4 just left you. Move in and be ready to shoot.",
+            "5": "Stay wide. If X5 comes in to help on 4, you're open.",
+            "6": "If X3 comes up to block, show your hand and call for the ball.",
             "X4": "Step up to challenge 3 from their strong side with a blocking arm.",
             "X2": "Hold the 2-3 gap and watch for a drive from 2.",
             "X3": "Stay dropped in front of set to complete the M.",
@@ -1247,6 +1470,12 @@
             283
           ],
           "jobs": {
+            "1": "Swim in behind X1 for a pass across to the far post.",
+            "2": "Move wider, so X2 can't cover you and 3.",
+            "3": "X2 has to choose between you and 2. Be ready to shoot.",
+            "4": "Fake the shot. If X4 comes out to you, pass to 3. If X4 stays back, move in.",
+            "5": "Swim in to the near post. X5 has to come with you, which leaves 4 more room.",
+            "6": "Slide to the far post if 5 comes in. X3 and X6 have to sort it out.",
             "X4": "Challenge 4 with a live shot-blocking arm.",
             "X5": "Stay slightly sagged to stop a wing drive.",
             "X3": "Stay dropped in front of set.",
@@ -1318,6 +1547,12 @@
             170
           ],
           "jobs": {
+            "1": "Move toward the far post when X1 looks away.",
+            "2": "Drive in behind X2 when X2 looks at the ball, then stop.",
+            "3": "Nobody is on you. Call for the ball and face the goal.",
+            "4": "X4 has dropped off you. Move in and be ready to shoot as the ball arrives.",
+            "5": "Look in at 6 first, so X5 and X4 stay low. Then pass back out to 4 or 3.",
+            "6": "Hold your spot. X3 and X6 both have to stay with you.",
             "X5": "Light press with hands up to deny the wet entry into set.",
             "X4": "Drop into the 4-5 passing lane and help on set.",
             "X3": "Hold the front double-team on set's right shoulder.",
@@ -1327,7 +1562,55 @@
             "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "Their center is the most dangerous player in the pool. Dante Dettamanti, who coached Stanford to eight titles, says a center with a real chance to shoot scores more than half the time. So the first job is to keep the ball from getting there.\nX3 leaves 3 and sits in front of set, and X6 stays behind. With one in front and one behind, a pass in has almost nowhere to land.\nX2 and X4 split the three players on top. They can't block every shot, and we accept that. We give up a longer shot that our goalie can see, and take away the close one.\nIt's also how our counterattack starts. X2 and X4 are in the gaps with room in front of them, so they're ahead as soon as the other team misses.",
+        "hope": "They force the pass in anyway, and X3 gets to it first.\nThey pass around the outside until the shot clock runs down.\nThey shoot from far out, past an arm, where the goalie is ready for it.\nThey shoot with nobody getting back, and X2 or X4 is gone the other way.",
+        "stop": "Keep moving. This zone is hard to beat by floating and passing. Do a short drive into the space behind X2 or X4, stop, and catch the ball ready to shoot.\nSend two players low. 1 swims in to the near post, 6 slides to the other one, and 2 steps in. X1 can't cover both 1 and 2.\nIf X3 comes out to the shooter, 6 has only one defender. Pass it in right away.\nLook like you're going to shoot before you pass in. A defender who is ready to block can't also reach for the pass.\nBefore anyone shoots from outside, know who is getting back. X2 and X4 leave on the shot.",
+        "note": "Where our defenders go at each spot is Tsunami's version.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 44 to 45",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=44",
+            "backs": "What the M zone is, what it gives up, and how it helps the counterattack.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Attacking the M Zone, part 2",
+            "by": "Dave Maynard",
+            "date": "2010",
+            "link": "http://www.waterpoloplanet.com/HTML_Dave_pages/dm18_water_polo_tactics.html",
+            "backs": "Short drives behind the zone, and posting up 1 while the center slides over.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Do We Really Need a 2-Meter Player?",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2014",
+            "link": "https://www.waterpoloplanet.com/do-we-really-need-a-2-meter-player-part-1/",
+            "backs": "How often a center scores, and why teams drop in front of one.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Bring Back the 3-3",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2011",
+            "link": "https://www.waterpoloplanet.com/bring-back-bring-back-bring-back-the-3-3-to-me/",
+            "backs": "Defenders in the gaps leaving early on the shot.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Good Water Polo Entry Pass",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/good-water-polo-entry-pass-fundamentals/",
+            "backs": "Looking like a shooter before a pass in to the center.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "2/4 Drop",
@@ -1391,6 +1674,12 @@
             ]
           },
           "jobs": {
+            "1": "X1 is tight. Keep moving so you can catch a pass in the air.",
+            "2": "When the ball is on the right, X2 leaves you. That's your shot.",
+            "3": "You're the way from one side to the other. Pass it on before they trade jobs.",
+            "4": "When the ball is on the left, X4 leaves you. That's your shot.",
+            "5": "X5 is tight. Keep moving so you can catch a pass in the air.",
+            "6": "Call for the ball while X2 and X4 are trading places.",
             "X6": "Play behind hole set (6).",
             "X2": "Drop to set when ball is on the right (4 or 5); press when ball is at 2.",
             "X4": "Drop to set when ball is on the left (1, 2, or 3); press when ball is at 4.",
@@ -1462,6 +1751,12 @@
             170
           ],
           "jobs": {
+            "1": "X1 is tight, so protect the ball. 4 is open, straight across or through 3.",
+            "2": "Move to get open, or X2 can sit in the passing lane.",
+            "3": "Get open for 1. Your next pass is to 4.",
+            "4": "X4 left you. Move in and be ready to shoot as the ball arrives.",
+            "5": "Stay wide so X5 can't cover both you and 4.",
+            "6": "X4 is in front of you. If X4 goes out to 4, you have one defender. Call for it.",
             "X4": "Call 'I got drop!' and sit deep in front of set with hands high.",
             "X1": "Press 1 tightly with arms up.",
             "X2": "Press 2 and stunt toward the passing lane.",
@@ -1533,6 +1828,12 @@
             283
           ],
           "jobs": {
+            "1": "Swim in behind X1 if X1 watches the ball.",
+            "2": "X2 is on you. Fake the shot, then look across to 5 or 4.",
+            "3": "Drive, or pull X3 up with you. Either one clears the pass across to 4.",
+            "4": "X4 left you. Move in and be ready to shoot as the ball arrives.",
+            "5": "Be ready for a long pass from 2, and shoot right away.",
+            "6": "Keep X4 in front of you. That's what leaves 4 open.",
             "X2": "Never leave the ball: step up hard to press and block 2's shot.",
             "X4": "Drop deep into set; be ready to sprint out if the ball swings to 4.",
             "X1": "Press 1.",
@@ -1604,6 +1905,12 @@
             333
           ],
           "jobs": {
+            "1": "Stay wide so X1 can't help in the middle.",
+            "2": "Drive when X2 looks at the ball. X4 has to choose between you and 6.",
+            "3": "X3 is on you. One quick pass to 4 beats the drop.",
+            "4": "X4 left you. Call for it now, before X4 gets back.",
+            "5": "If X5 jumps out to 4, you're open by the goal.",
+            "6": "When the ball goes to 4, X4 has to leave you. Call for it then.",
             "X3": "Press 3 with live shot-blocking arm.",
             "X4": "Hold the drop in front of set.",
             "X2": "Press 2 and stay ready to switch drop if ball goes right.",
@@ -1675,6 +1982,12 @@
             283
           ],
           "jobs": {
+            "1": "Be ready for a long pass from 4, and shoot right away.",
+            "2": "X2 left you. Move in and be ready to shoot as the ball arrives.",
+            "3": "Drive, or pull X3 up with you. Either one clears the pass across to 2.",
+            "4": "X4 is on you. Fake the shot, then look across to 1 or 2.",
+            "5": "Swim in behind X5 if X5 watches the ball.",
+            "6": "Keep X2 in front of you. That's what leaves 2 open.",
             "X4": "Close out fast on 4 with blocking arm up.",
             "X2": "Call 'I got drop!' and drop deep in front of set.",
             "X3": "Press 3.",
@@ -1746,6 +2059,12 @@
             170
           ],
           "jobs": {
+            "1": "Stay wide so X1 can't cover both you and 2.",
+            "2": "X2 left you. Move in and be ready to shoot as the ball arrives.",
+            "3": "Get open for 5. Your next pass is to 2.",
+            "4": "Move to get open, or X4 can sit in the passing lane.",
+            "5": "X5 is tight, so protect the ball. 2 is open, straight across or through 3.",
+            "6": "X2 is in front of you. If X2 goes out to 2, you have one defender. Call for it.",
             "X2": "Drop deep in front of set's shoulder.",
             "X4": "Tighten up on 4 to stop a quick catch-and-shoot.",
             "X5": "Press 5 tightly.",
@@ -1755,7 +2074,39 @@
             "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "The aim is the same as the M Zone: two defenders on their center, so the ball doesn't get in. What changes is who leaves their player to help.\nHere it's the flat on the side away from the ball. To use that open player, they need a long pass across or two short ones through 3. Either way we have time to get back, and the goalie can move with the ball.\nWhen the ball changes sides, X2 and X4 trade jobs. One goes out to the shooter and the other drops. The whole defense depends on that trade being fast and loud.\nEveryone else stays tight. A loose defender on a wing is how this gets beaten.",
+        "hope": "They keep trying to get it in to set, and the drop gets there first.\nThey go around the top with short passes, and the goalie keeps up.\nTheir weaker shooter takes the open shot. We can leave more room at 2 or 4 for whoever shoots worse.",
+        "stop": "The flat across from the ball is open. Get it there before X2 and X4 trade jobs.\nLook wing first. A quick pass from 2 to 5, or from 4 to 1, with a shot right away, gets there while the goalie is still on the other side.\nDrive at the goal. The defender in front of set has to choose between you and 6.\nPut a strong shooter at 2 and at 4. This defense leaves one of them open every time.\nFake the shot before you pass in. Make the blocker worry about you first.",
+        "note": "Richard Hunkler has X3 stay in the passing lane between 2 and 4. Ours presses 3 tightly. Hunkler also calls this the strong side, weak side drop.",
+        "sources": [
+          {
+            "name": "To Drop, or Not to Drop",
+            "by": "Richard Hunkler, Slippery Rock University",
+            "date": "2005",
+            "link": "https://www.waterpoloplanet.com/drop-not-drop-question/",
+            "backs": "Who drops when, why the wings have to be tight, and giving the weaker shooter room.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "USA Water Polo Coaching Manual, pages 44 to 51",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=44",
+            "backs": "When to leave your player and drop, and making zone defenders do two jobs at once.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Good Water Polo Entry Pass",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/good-water-polo-entry-pass-fundamentals/",
+            "backs": "Looking like a shooter before a pass in against a drop.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "Wing Out & Counter-Attack 3v2",
@@ -1795,9 +2146,11 @@
           ],
           "jobs": {
             "1": "Break wide toward the left sideline early, head up.",
-            "5": "Break wide toward the right sideline early, head up.",
             "3": "Drive straight down the middle lane with eyes on both wings.",
-            "G": "Opposing goalie: square to the ball and talk to both defenders as the break develops."
+            "5": "Break wide toward the right sideline early, head up.",
+            "G": "Opposing goalie: square to the ball and talk to both defenders as the break develops.",
+            "X2": "Get back to the middle first, on your back so you can see all three.",
+            "X4": "Get back to the middle first. Say out loud who you have."
           }
         },
         {
@@ -1834,8 +2187,11 @@
           ],
           "jobs": {
             "1": "Stay wide to stretch X2—don't bunch into the middle.",
+            "3": "Attack straight at the 5m line until a defender commits.",
             "5": "Stay wide to stretch X4.",
-            "3": "Attack straight at the 5m line until a defender commits."
+            "G": "Stay square to 3, and tell X2 and X4 who to take.",
+            "X2": "Stay between 1 and 3. Take a stroke at 3, then back off.",
+            "X4": "Stay between 5 and 3. Take a stroke at 3, then back off."
           }
         },
         {
@@ -1886,9 +2242,12 @@
           ],
           "shooter": "1",
           "jobs": {
-            "3": "As soon as X2 commits, make a crisp pass to 1 (no risky cross-pool heave).",
             "1": "Slide inside with ball and finish high corner.",
-            "5": "Crash for the rebound."
+            "3": "As soon as X2 commits, make a crisp pass to 1 (no risky cross-pool heave).",
+            "5": "Crash for the rebound.",
+            "G": "Move across with the pass and get set before 1 shoots.",
+            "X2": "Going out to 3 leaves 1 free. If you have to go, get an arm in the lane to 1.",
+            "X4": "Come into the middle. Watch 5 by the far post for the rebound."
           }
         },
         {
@@ -1939,12 +2298,47 @@
           ],
           "shooter": "3",
           "jobs": {
-            "3": "Take the open lane to 5m, fake once, slide across cage for the 1v0 finish.",
             "1": "Stay wide to keep X2 from crashing.",
-            "5": "Stay wide to keep X4 from crashing."
+            "3": "Take the open lane to 5m, fake once, slide across cage for the 1v0 finish.",
+            "5": "Stay wide to keep X4 from crashing.",
+            "G": "3 fakes once to get you to jump. Stay up and wait for the real shot.",
+            "X2": "You're too wide, and 3 has the whole middle. Come in and make 3 pass.",
+            "X4": "You're too wide as well. One of you has to take 3."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "It's three against two, so someone is free as long as we stay spread out. With 1 and 5 wide, neither defender can stay close to two of us.\n3 makes them choose. If a defender comes to the ball, that defender's wing is open. If both stay out with the wings, 3 keeps going and shoots.\nSpeed is what forces the choice. Good defenders wait, because every second brings a teammate back. So nobody slows down, and nobody passes early just to be safe.\nDecide before you get there. By the time you reach 5 m, you should know which one it is.",
+        "hope": "X2 comes out to 3 and leaves 1 alone.\nBoth defenders stay with the wings and give 3 the middle.\nThe goalie jumps at the first fake.",
+        "stop": "Slow them down. Take a couple of quick strokes at the ball, then get back to the middle. Every second helps.\nGuard the open player closest to the goal first.\nLook at where the free player is. Behind the ball: foul, then drop back to them. Even with the ball: swim at it and back off. Ahead of the ball: press, but don't foul.\nGet back through the middle, on your back so you can see everyone. It's the shortest way to any of them.\nThe goalie can see the whole pool, so the goalie says who takes whom.",
+        "note": "The spots are Tsunami's. USA Water Polo's manual also covers what to do when the ball comes down a side lane.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 59 to 61",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=59",
+            "backs": "The three rules for a counterattack: ball pressed, ball not pressed, and nobody committed.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Pressure Defense: Tactical Component",
+            "by": "Guy Baker, US women's national team coach",
+            "date": "2007",
+            "link": "https://www.waterpoloplanet.com/pressure-defense-tactical-component/",
+            "backs": "How to defend when they have an extra player, by where the free player is.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 132 to 137",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=132",
+            "backs": "Three against two, helping in the middle, and slowing down the ball.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 5: Fast Snap (3-3 to 4-2)",
@@ -2003,11 +2397,17 @@
             283
           ],
           "jobs": {
+            "1": "Hold wide on the left wing outside the 2m box.",
             "2": "Secure the ball safely on the perimeter—don't rush a bad pass.",
             "3": "Get ready to drive to the right post (the one big move).",
+            "4": "Get ready to slide to the top right. If you're open right now, call for it.",
+            "5": "Hold wide on the right wing outside the 2m box.",
             "6": "Prepare to slide to the left post.",
-            "1": "Hold wide on the left wing outside the 2m box.",
-            "5": "Hold wide on the right wing outside the 2m box."
+            "X1": "Move in to the left post. You're one of the three low defenders.",
+            "X2": "Drop to the middle now. Nobody is guarding 6.",
+            "X3": "Get low, toward the right post. 3 is about to swim there.",
+            "X4": "Slide across to the top left and get an arm up.",
+            "X5": "Come in off the wing to the top right."
           }
         },
         {
@@ -2074,40 +2474,45 @@
           ],
           "shooter": "3",
           "jobs": {
-            "3": "Drive to the right post. You have the longest swim.",
-            "6": "Slide to the left post.",
-            "2": "Slide into top-left of the 4-2 box with the ball.",
-            "4": "Slide into top-right of the 4-2 box.",
             "1": "Hold left wing outside the 2m box.",
-            "5": "Hold right wing outside the 2m box."
+            "2": "Slide into top-left of the 4-2 box with the ball.",
+            "3": "Drive to the right post. You have the longest swim.",
+            "4": "Slide into top-right of the 4-2 box.",
+            "5": "Hold right wing outside the 2m box.",
+            "6": "Slide to the left post.",
+            "X1": "6 is coming to your post. Stay between 6 and the goal.",
+            "X2": "Stay in the middle, between both posts, with an arm up.",
+            "X3": "Get to the right post before 3 does, and stay on the goal side.",
+            "X4": "2 has the ball. Get an arm up and make them pass.",
+            "X5": "Stay between 4 and the right post."
           }
         },
         {
           "say": "Snapped into 4-2 in under 3 seconds. Swing to 1 on the left wing and run your 6-on-5.",
           "at": {
-            "5": [
-              665,
+            "1": [
+              54,
               162
-            ],
-            "3": [
-              477,
-              162
-            ],
-            "6": [
-              241,
-              161
-            ],
-            "4": [
-              478,
-              366
             ],
             "2": [
               241,
               366
             ],
-            "1": [
-              54,
+            "3": [
+              477,
               162
+            ],
+            "4": [
+              478,
+              366
+            ],
+            "5": [
+              665,
+              162
+            ],
+            "6": [
+              241,
+              161
             ],
             "X3": [
               476,
@@ -2137,13 +2542,58 @@
           "jobs": {
             "1": "Catch cleanly on the left wing (4-2 spot 1) and start the stagger or 1-in.",
             "2": "Top left (4-2 spot 4), balanced and ready.",
-            "4": "Top right (4-2 spot 5), balanced and ready.",
-            "6": "Left post (4-2 spot 2), hands ready.",
             "3": "Right post (4-2 spot 3), hands ready.",
-            "5": "Right wing (4-2 spot 6), balanced and ready."
+            "4": "Top right (4-2 spot 5), balanced and ready.",
+            "5": "Right wing (4-2 spot 6), balanced and ready.",
+            "6": "Left post (4-2 spot 2), hands ready.",
+            "X1": "Cover 1's near side of the goal. If 1 swims in, 1 is yours.",
+            "X2": "Cover 6 at the left post, with an arm up for a shot across.",
+            "X3": "Cover 3 and the right side of the goal.",
+            "X4": "Drop toward 6 and stay in the passing lanes.",
+            "X5": "Drop toward 3 and stay in the passing lanes."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "The best seconds of a 6-on-5 are the first ones. The defense just lost a player and hasn't sorted out who covers whom. If we're set before they are, they're a step behind for the whole 20 seconds.\nOnly 3 has a long swim. Everyone else moves one spot, so we're ready sooner and there's less to get wrong.\nThe ball stays outside with a safe passer while people move. A forced pass in these seconds gives the chance away.\nWe finish in a 4-2 because it has two post players. The defenders have to stay home with both of them, so they can't wait between our shooters and take off on a counterattack.",
+        "hope": "They turn to look at the referee or the player who was kicked out, and lose track of 6.\nNobody goes with 3, who gets to the right post alone.\nAll five rush to the goal, and 2 or 4 has an open look from the top.",
+        "stop": "If you're kicked out, say so loudly. Everyone else starts moving right away.\nCover 6 first. The quickest goal is a pass out and straight back in to a center nobody is guarding.\nFill the three low spots before the two top ones.\nOnce you're in your spots, play it like 6-on-5 defense by spot.",
+        "note": "The sources agree on attacking right away. Who swims where is Tsunami's. The defenders' swims follow our drawing, and the PDC may find shorter ones.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 53 to 54",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=53",
+            "backs": "Attacking before the defense is organized, and how the defense stops the quick one.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "Looking for the quick pass, getting to your positions, and covering the center first.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Bring Back the 3-3",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2011",
+            "link": "https://www.waterpoloplanet.com/bring-back-bring-back-bring-back-the-3-3-to-me/",
+            "backs": "Why two posts keep the top defenders from leaving on a counterattack.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 94 to 101",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=94",
+            "backs": "The quick pass back to the center, and the defense covering the middle first.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 5: 2-Post Pop-Out",
@@ -2202,40 +2652,45 @@
             176
           ],
           "jobs": {
-            "6": "Hold on right wing, look across at 2.",
+            "1": "Left wing, hold wide.",
             "2": "Left post, get ready to pop up into the 4-5m gap.",
             "3": "Right post, seal X3 low.",
             "4": "Top left, shift slightly left to clear space for 2.",
             "5": "Top right, hold X5 high.",
-            "1": "Left wing, hold wide."
+            "6": "Hold on right wing, look across at 2.",
+            "X1": "Watch 2 and 1. One of them is about to move.",
+            "X2": "Keep an arm up in the lane from 6 to 2.",
+            "X3": "Cover 6's near side of the goal, and lean on 3.",
+            "X4": "4 doesn't have the ball, so your job is back toward 2.",
+            "X5": "Stay between 5 and 3."
           }
         },
         {
           "say": "2 pops out toward 4-5m on the ball-side gap; 4 shifts wide to pull X4 away.",
           "at": {
-            "6": [
-              635,
-              140
-            ],
-            "3": [
-              479,
-              140
+            "1": [
+              55,
+              162
             ],
             "2": [
               310,
               240
             ],
-            "5": [
-              495,
-              360
+            "3": [
+              479,
+              140
             ],
             "4": [
               185,
               350
             ],
-            "1": [
-              55,
-              162
+            "5": [
+              495,
+              360
+            ],
+            "6": [
+              635,
+              140
             ],
             "X3": [
               490,
@@ -2278,38 +2733,45 @@
           ],
           "shooter": "2",
           "jobs": {
+            "1": "Watch X1. If X1 follows 2, swim in to the post.",
             "2": "Pop out with hips up; catch dry and shoot immediately if X1 stays low.",
-            "6": "Deliver a flat, dry pass into 2's shooting hand.",
+            "3": "Pin X3 low for a rebound or quick dish.",
             "4": "Pull X4 wider to open the pop-out lane.",
-            "3": "Pin X3 low for a rebound or quick dish."
+            "5": "Keep X5 up with you by looking ready to shoot.",
+            "6": "Deliver a flat, dry pass into 2's shooting hand.",
+            "X1": "Stay low and tell X4 that 2 is coming up. 1 is still behind you.",
+            "X2": "Get an arm in the passing lane, then up against 2's shot.",
+            "X3": "Hold 3 off and cover 6's near side.",
+            "X4": "Let 4 go. Turn back to 2 with your arm up.",
+            "X5": "Stay near 5, and shift toward the middle on the pass."
           }
         },
         {
           "say": "Read 2: If X1 follows 2 out high, 6 or 2 hits 1 sneaking into the open left post.",
           "at": {
-            "6": [
-              635,
-              140
-            ],
-            "3": [
-              479,
-              140
+            "1": [
+              155,
+              100
             ],
             "2": [
               310,
               240
             ],
-            "5": [
-              495,
-              360
+            "3": [
+              479,
+              140
             ],
             "4": [
               185,
               350
             ],
-            "1": [
-              155,
-              100
+            "5": [
+              495,
+              360
+            ],
+            "6": [
+              635,
+              140
             ],
             "X3": [
               490,
@@ -2352,11 +2814,52 @@
           ],
           "shooter": "1",
           "jobs": {
+            "1": "Step in outside the 2m box for the quick finish.",
             "2": "If X1 follows you up, touch-pass down to 1.",
-            "1": "Step in outside the 2m box for the quick finish."
+            "3": "Hold X3 low and look for a rebound.",
+            "4": "Stay wide. You're a safe pass back for 2.",
+            "5": "Get ready to swim back on defense if it's saved.",
+            "6": "Stay ready. If 2 is covered, the ball can come back to you.",
+            "X1": "You followed 2 too far, and 1 is alone at the post. Leave 2 to X4 and get back.",
+            "X2": "You're the closest one to 1. Drop toward the left post with an arm up.",
+            "X3": "Stay on the right side of the goal and keep 3 off the rebound.",
+            "X4": "Take 2 so X1 can go back.",
+            "X5": "Stay near 5 and look for a rebound."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "Our post players sit low, so their low defenders do too. That leaves a gap four to five meters out, between the three low defenders and the two on top. 2 swims up into it.\n4 drifts wide at the same time. If X4 goes along, nobody is waiting in the gap when 2 gets there.\nNow X1 has two players to guard. If X1 stays low, 2 shoots. If X1 follows 2 up, 1 swims in behind to the post. That's two of us against one of them.\nIt's a good one when the defense has packed in tight and the usual pass to the post is gone.",
+        "hope": "X1 stays by the goal and lets 2 go.\nX1 follows 2 all the way up and forgets about 1.\nX4 goes wide with 4, who doesn't have the ball.",
+        "stop": "X4 doesn't follow 4. When the ball is somewhere else, the top defenders drop back toward the posts, and that's exactly where 2 is headed.\nX1 passes 2 on to X4 and stays low, out loud: \"2's coming up.\"\nX2 keeps an arm in the lane between 6 and 2. It's a long pass.\nIf X1 does get pulled up, X2 is the closest one to 1.",
+        "note": "USA Water Polo's manual shows this idea too, with one player staying low and one popping up. The drawing is Tsunami's.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, page 56",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=56",
+            "backs": "The 2 pop from a 4-2, and making two against one away from the ball.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 101 to 104",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=101",
+            "backs": "Top defenders dropping back to the posts when their player doesn't have the ball.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "Releasing each other: every defender getting back after each pass.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 5: 3-3 Man-Up",
@@ -2365,29 +2868,29 @@
         {
           "say": "3-3 Man-Up: three players on the 2m line (wings outside the box + center post) and three shooters at 5-6m. Count down the 20-second exclusion, take the first clean look, and call the returning defender at re-entry.",
           "at": {
-            "6": [
-              660,
+            "1": [
+              60,
               155
+            ],
+            "2": [
+              195,
+              337
             ],
             "3": [
               360,
               145
             ],
-            "1": [
-              60,
-              155
+            "4": [
+              360,
+              363
             ],
             "5": [
               525,
               337
             ],
-            "4": [
-              360,
-              363
-            ],
-            "2": [
-              195,
-              337
+            "6": [
+              660,
+              155
             ],
             "X3": [
               485,
@@ -2415,40 +2918,45 @@
             337
           ],
           "jobs": {
-            "4": "Point shooter at 5-6m: swing ball fast to stretch the top defenders.",
-            "5": "Right perimeter shooter: step in on a dry pass.",
+            "1": "Left wing: stay outside the 2m box, ready for a skip or step-in.",
             "2": "Left perimeter shooter: step in on a dry pass.",
             "3": "Center post: hold inside water to pin X2 and grab rebounds.",
+            "4": "Point shooter at 5-6m: swing ball fast to stretch the top defenders.",
+            "5": "Right perimeter shooter: step in on a dry pass.",
             "6": "Right wing: stay outside the 2m box, ready for a skip or step-in.",
-            "1": "Left wing: stay outside the 2m box, ready for a skip or step-in."
+            "X1": "Stay low between 1 and the goal, and help on 3.",
+            "X2": "Stay with 3. Don't come out to the shooters.",
+            "X3": "Stay low between 6 and the goal, and help on 3.",
+            "X4": "Stay between 4 and 2. One of them is your next shooter.",
+            "X5": "Stay between 4 and 5. One of them is your next shooter."
           }
         },
         {
           "say": "Quick perimeter swing stretches X5 and X4 wide, opening the catch-and-shoot at 5.",
           "at": {
-            "6": [
-              645,
+            "1": [
+              75,
               130
+            ],
+            "2": [
+              195,
+              320
             ],
             "3": [
               360,
               145
             ],
-            "1": [
-              75,
-              130
+            "4": [
+              360,
+              357
             ],
             "5": [
               525,
               320
             ],
-            "4": [
-              360,
-              357
-            ],
-            "2": [
-              195,
-              320
+            "6": [
+              645,
+              130
             ],
             "X3": [
               495,
@@ -2491,13 +2999,52 @@
           ],
           "shooter": "5",
           "jobs": {
+            "1": "Stay low and look for a rebound on the far side.",
+            "2": "Be ready for the ball to come back. X4 is moving away from you.",
+            "3": "Hold X2 deep so they can't step up to block.",
             "4": "Snap a crisp dry pass to 5 while X5 is shaded middle.",
             "5": "Step in and shoot before X5 can recover.",
-            "3": "Hold X2 deep so they can't step up to block.",
-            "6": "Stay ready for a quick dump-down if X3 jumps up."
+            "6": "Stay ready for a quick dump-down if X3 jumps up.",
+            "X1": "Stay in front of the goal and watch for a long pass to 1.",
+            "X2": "Stay with 3, even when X5 is beaten. Keep an arm up.",
+            "X3": "Cover the near side of the goal. 6 is the next pass.",
+            "X4": "Move to the middle and get an arm up against 5's shot too.",
+            "X5": "You're late. Move while the ball is in the air, and get an arm up on 5."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "We have three shooters on top, and they have two defenders up there. If the ball moves faster than those two can slide, one shooter is open.\n3 keeps X2 in front of the goal. The wings keep X1 and X3 low. So X4 and X5 are on their own.\nThe passes are short and only a few people handle the ball. That makes it easier to run than a 4-2, which needs a good long pass from wing to wing.\nThere's a risk. If X4 and X5 sit in the gaps between our shooters, they're already ahead of us when we miss. So look first. If they're back with their hands up, shoot. If they're in the gaps, drive in behind one of them instead.",
+        "hope": "X5 is late getting from 4 to 5.\nBoth top defenders go to the ball and leave a shooter.\nA defender in the gap turns to look at the ball. The shooter next to them drives in behind.\nX2 comes up to help, and 3 is open in front of the goal.",
+        "stop": "X4 and X5 move on every pass, while the ball is in the air. The closer one goes to the shooter and the other gets an arm up too, so the shooter sees two blockers.\nIf you play in the gaps, you're ahead on the counterattack. But look behind you, because that's where they'll drive.\nX2 stays with 3, and doesn't block the goalie's view.\nFind their left-handers. On the right side, they can catch and shoot without turning.",
+        "note": "If nothing opens, Dante Dettamanti moves the center to the left post and drives a shooter to the right post. That turns it into a 4-2. It isn't drawn here.",
+        "sources": [
+          {
+            "name": "Bring Back the 3-3",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2011",
+            "link": "https://www.waterpoloplanet.com/bring-back-bring-back-bring-back-the-3-3-to-me/",
+            "backs": "When to shoot and when to drive, why short passes help, and the counterattack risk.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 99 to 100",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=99",
+            "backs": "Three shooters against two defenders, and using left-handers.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "USA Water Polo Coaching Manual, pages 53 to 54",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=53",
+            "backs": "Two blockers on any shot from the top of a 3-3.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 5: 4-1 Man-Down",
@@ -2507,29 +3054,29 @@
           "name": "Set",
           "say": "4-1 Man-Down vs 3-3: four lane defenders form a tight shell around deep post defender X2.",
           "at": {
-            "6": [
-              660,
+            "1": [
+              60,
               155
+            ],
+            "2": [
+              195,
+              337
             ],
             "3": [
               360,
               145
             ],
-            "1": [
-              60,
-              155
+            "4": [
+              360,
+              363
             ],
             "5": [
               525,
               337
             ],
-            "4": [
-              360,
-              363
-            ],
-            "2": [
-              195,
-              337
+            "6": [
+              660,
+              155
             ],
             "X2": [
               360,
@@ -2557,6 +3104,12 @@
             ]
           },
           "jobs": {
+            "1": "Stay wide and low so X1 can't help on 3.",
+            "2": "Get ready to shoot before the pass arrives.",
+            "3": "Stay in front of the goal and keep X2 on you.",
+            "4": "Move the ball quickly to 5 or 2, before X4 and X5 are set.",
+            "5": "Get ready to shoot before the pass arrives.",
+            "6": "Stay wide and low so X3 can't help on 3.",
             "X2": "Anchor deep behind center post (3) and protect the goal mouth.",
             "X5": "Guard top-right shooter (5) and top passing lanes.",
             "X4": "Guard top-left shooter (2) and top passing lanes.",
@@ -2569,29 +3122,29 @@
           "name": "4",
           "say": "Ball at 4 (point). X5 and X4 pinch up to block; X3 and X1 choke the inside lanes.",
           "at": {
-            "6": [
-              660,
+            "1": [
+              60,
               155
+            ],
+            "2": [
+              195,
+              337
             ],
             "3": [
               360,
               145
             ],
-            "1": [
-              60,
-              155
+            "4": [
+              360,
+              363
             ],
             "5": [
               525,
               337
             ],
-            "4": [
-              360,
-              363
-            ],
-            "2": [
-              195,
-              337
+            "6": [
+              660,
+              155
             ],
             "X2": [
               360,
@@ -2623,6 +3176,12 @@
             337
           ],
           "jobs": {
+            "1": "X1 has moved in toward 3. Be ready for a quick pass down to you.",
+            "2": "X4 has moved off you toward 4. Call for the ball and shoot.",
+            "3": "Slide toward a post. If X2 doesn't come, you're open.",
+            "4": "Walk in until X4 or X5 comes to you, then pass to the one they left.",
+            "5": "X5 has moved off you toward 4. Call for the ball and shoot.",
+            "6": "X3 has moved in toward 3. Be ready for a quick pass down to you.",
             "X5": "Pinch toward 4 with shot-blocking arm up.",
             "X4": "Pinch toward 4 with shot-blocking arm up.",
             "X3": "Stay in the passing lane between 5/6 and 3.",
@@ -2635,29 +3194,29 @@
           "name": "5",
           "say": "Ball at 5 (right top). X5 steps out to shot-block; X3, X4, X1 shift ball-side.",
           "at": {
-            "6": [
-              660,
+            "1": [
+              60,
               155
+            ],
+            "2": [
+              195,
+              337
             ],
             "3": [
               360,
               145
             ],
-            "1": [
-              60,
-              155
+            "4": [
+              360,
+              363
             ],
             "5": [
               525,
               337
             ],
-            "4": [
-              360,
-              363
-            ],
-            "2": [
-              195,
-              337
+            "6": [
+              660,
+              155
             ],
             "X2": [
               375,
@@ -2689,6 +3248,12 @@
             310
           ],
           "jobs": {
+            "1": "You're far from everyone. Be ready for the long pass across.",
+            "2": "X4 is in the middle. Move in a little and call for the ball.",
+            "3": "Slide toward the left post, away from the block.",
+            "4": "X5 just left you. Call for it back and shoot.",
+            "5": "X5 is on you. Fake, then pass back to 4 or down to 6.",
+            "6": "Step out from behind X3 for a pass down from 5.",
             "X5": "Step out to 5 with blocking arm high.",
             "X3": "Cover 6 and block the wing dump-down.",
             "X4": "Shift right into the middle lane to stop the pass to 3 or 4.",
@@ -2701,29 +3266,29 @@
           "name": "2",
           "say": "Ball at 2 (left top). Mirror of 5: X4 steps out to block; X1, X5, X3 shift left.",
           "at": {
-            "6": [
-              660,
+            "1": [
+              60,
               155
+            ],
+            "2": [
+              195,
+              337
             ],
             "3": [
               360,
               145
             ],
-            "1": [
-              60,
-              155
+            "4": [
+              360,
+              363
             ],
             "5": [
               525,
               337
             ],
-            "4": [
-              360,
-              363
-            ],
-            "2": [
-              195,
-              337
+            "6": [
+              660,
+              155
             ],
             "X2": [
               345,
@@ -2755,6 +3320,12 @@
             310
           ],
           "jobs": {
+            "1": "Step out from behind X1 for a pass down from 2.",
+            "2": "X4 is on you. Fake, then pass back to 4 or down to 1.",
+            "3": "Slide toward the right post, away from the block.",
+            "4": "X4 just left you. Call for it back and shoot.",
+            "5": "X5 is in the middle. Move in a little and call for the ball.",
+            "6": "You're far from everyone. Be ready for the long pass across.",
             "X4": "Step out to 2 with blocking arm high.",
             "X1": "Cover 1 and block the wing dump-down.",
             "X5": "Shift left into the middle lane.",
@@ -2763,7 +3334,47 @@
             "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "A 3-3 has one player in front of the goal, where a 4-2 has two posts. So one defender, X2, can take 3, and the other four can work on the shooters and the wings.\nWhen the ball is on top, two of us can block the same shot. The shooter sees two arms and a goalie.\nWe'd rather give up that shot than any other. It comes from the farthest out, and the goalie can see it.\nThe four move together with the ball. If one stays behind, there's a gap in the shell.",
+        "hope": "They shoot from the top, past two arms.\nThey try to get it in to 3, and a hand gets there first.\nThey keep passing until our sixth player is back.",
+        "stop": "Pass faster than they can slide. Three shooters on top have only two defenders up there.\nWalk in with the ball until someone has to come out to you. Then pass to the shooter they left.\nIf X4 or X5 turns to look at the ball, drive in behind them.\nMove 3 to a post. If X2 doesn't follow, 3 is open. If X2 follows, that side of the goal is open for a shot.\nHave someone ready to swim back. A miss can turn into a counterattack.",
+        "note": "We didn't find a source that uses the name 4-1. This matches what USA Water Polo's manual says about defending a 3-3. The PDC should check it.",
+        "sources": [
+          {
+            "name": "USA Water Polo Coaching Manual, pages 53 to 54",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=53",
+            "backs": "Two blockers on any shot from the top of a 3-3, and sending the ball to the goalie.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo Tactics: 6-on-5 and 5-man defense",
+            "by": "Terry Schroeder, US men's national team coach",
+            "date": "2009",
+            "link": "https://www.waterpoloplanet.com/water-polo-tactics/",
+            "backs": "Moving in and out, and why to make the shot come from the top.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Bring Back the 3-3",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2011",
+            "link": "https://www.waterpoloplanet.com/bring-back-bring-back-bring-back-the-3-3-to-me/",
+            "backs": "How a 3-3 attacks this: shooting, moving the center, and driving behind a defender.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 99 to 100",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=99",
+            "backs": "Walking in from the point until a defender comes out.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 6: 2-1 Pick Play",
@@ -2826,10 +3437,18 @@
             333
           ],
           "jobs": {
-            "3": "Hold ball at point, read whether X1/X2 switch or get caught on the pick.",
             "1": "Left wing: curl up toward 2 to set a legal screen on X2.",
             "2": "Left flat: wait for 1's screen, then pop out or drive hard ballside.",
-            "6": "Hold set low to keep X6 pinned."
+            "3": "Hold ball at point, read whether X1/X2 switch or get caught on the pick.",
+            "4": "Stay wide and keep X4 with you.",
+            "5": "Stay wide and keep X5 with you.",
+            "6": "Hold set low to keep X6 pinned.",
+            "X1": "1 is swimming toward X2. Call \"pick\" now.",
+            "X2": "Keep your hips up and some space around you, so 1 can't get up against you.",
+            "X3": "Press the ball. 3 needs a second to throw this pass.",
+            "X4": "Stay on the side toward the ball, between 3 and 4.",
+            "X5": "Stay in the lane to 5, and keep the middle in sight.",
+            "X6": "Stay with 6. If someone rolls in from the left, call it."
           }
         },
         {
@@ -2906,7 +3525,16 @@
           "jobs": {
             "1": "Hold your legal screen (no grabbing) on X2.",
             "2": "Pop around the screen with hips up for the catch-and-shoot.",
-            "3": "Hit 2 on the dry hand as soon as X2 is screened."
+            "3": "Hit 2 on the dry hand as soon as X2 is screened.",
+            "4": "Stay wide. You're the safe pass if nothing opens.",
+            "5": "Look for a rebound on the far side.",
+            "6": "Hold X6 in front of the goal.",
+            "X1": "If X2 is stuck, 2 is yours. Go now, with your arm up.",
+            "X2": "You're caught on the pick. Yell \"switch\" and get on the goal side of 1.",
+            "X3": "Get an arm up in the lane from 3 to 2.",
+            "X4": "Move toward the middle if 1 rolls in.",
+            "X5": "Move in toward the goal for the rebound.",
+            "X6": "Stay with 6, and watch for 1 rolling in."
           }
         },
         {
@@ -2982,11 +3610,52 @@
           "shooter": "1",
           "jobs": {
             "1": "Roll inside with inside water after the switch.",
+            "2": "Stay out here so X1 has to stay with you.",
             "3": "Feed 1 rolling down the open lane.",
-            "6": "Slide slightly right to give 1 room inside."
+            "4": "Stay high. If they steal it, you're one of the first back.",
+            "5": "Look for a rebound on the far side.",
+            "6": "Slide slightly right to give 1 room inside.",
+            "X1": "You have 2 now. Stay there, and don't both go to 1.",
+            "X2": "1 is rolling to the goal. Get between 1 and the goal, not behind.",
+            "X3": "Drop into the passing lane if you can't get to the ball.",
+            "X4": "Move toward the middle to help on 1.",
+            "X5": "Move in toward the goal for the rebound.",
+            "X6": "6 moved over to clear the lane. If 1 gets past X2, 1 is yours."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "X2 can't swim through 1. For a second, X1 and X2 have to choose: switch players, or try to keep up. Either choice opens something.\nIf X2 gets stuck, 2 comes around the pick alone and shoots. If they switch, 1 already has X2 behind and rolls to the goal.\nIt works best against a press, because the defenders are close enough to run into the pick.\nThe pick has to be legal. 1's side or back is against the defender and 1's hands are free. If 1 faces the defender or holds on, it's an offensive foul.",
+        "hope": "X1 and X2 don't talk, and they both follow the same player.\nThey switch late, and 1 gets to the goal side of X2.\nThey back up to stay clear of the pick. Then 2 has an open shot from outside.",
+        "stop": "Talk first. X1 sees the pick coming, so X1 calls it.\nDon't let 1 touch you. A pick needs contact, so keep your hips up and slide past before it's set.\nIf you switch, do it early and completely. X1 takes 2, and X2 gets between 1 and the goal. The roll is the dangerous half.\nPress the ball. If 3 can't throw in that one second, the pick is over.\nIf you back up to avoid it, you're giving 2 the outside shot. Have an arm ready.",
+        "note": "USA Water Polo's manual and Dettamanti name a pick by who sets it first, so they'd put 1's number first here. In the manual's version both players swim down to the goal. In ours, 2 comes up for the shot.",
+        "sources": [
+          {
+            "name": "Pick and Screen Attack",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2014",
+            "link": "https://www.waterpoloplanet.com/pick-and-screen-attacks/",
+            "backs": "How to set a legal pick, what to do if they switch, and what to do if they back up.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "USA Water Polo Coaching Manual, pages 48 to 49",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=48",
+            "backs": "Picks between 1 and 2, and how each one makes two against one.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 66 and 78",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=66",
+            "backs": "The pick between 1 and 2, and when defenders should switch.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 6: Driving Through a Stuck Set",
@@ -3049,9 +3718,18 @@
             283
           ],
           "jobs": {
+            "1": "Stay wide and keep X1 with you.",
             "2": "Ball at left flat: read that 6 is fronted and hold patiently.",
             "3": "Get ready to drive hard straight through the middle.",
-            "6": "Prepare to release out to the right wing/flat as 3 drives through."
+            "4": "Be ready to move to the point when 3 goes.",
+            "5": "Stay wide and leave room for 6 to come out.",
+            "6": "Prepare to release out to the right wing/flat as 3 drives through.",
+            "X1": "Stay between 1 and the ball. You're next to 2, so stay tight.",
+            "X2": "Press 2 without fouling. A foul gives them a free pass.",
+            "X3": "Stay on the side toward the ball with your hips up. 3 is about to drive.",
+            "X4": "Stay on the side toward the ball, about an arm's length from 4.",
+            "X5": "About an arm's length from 5, with the middle in sight.",
+            "X6": "You're in front of 6, and it's working. If 6 leaves, decide fast whether to follow."
           }
         },
         {
@@ -3122,10 +3800,18 @@
           ],
           "shooter": "3",
           "jobs": {
+            "1": "Stay wide and keep X1 out of the middle.",
+            "2": "Hold ball and look for 3 sealing inside.",
             "3": "Drive through set with inside water and post up as the fresh hole set.",
-            "6": "Swim out cleanly to the right flat to pull X6 out of the hole.",
             "4": "Rotate up to point to keep the umbrella balanced.",
-            "2": "Hold ball and look for 3 sealing inside."
+            "5": "Stay low and wide. Keep X5 with you.",
+            "6": "Swim out cleanly to the right flat to pull X6 out of the hole.",
+            "X1": "Stay with 1, and watch 3 coming through the middle.",
+            "X2": "Keep the pressure on so 2 can't throw it in yet.",
+            "X3": "Get back on the side toward the ball. If you're behind, call for X6 to switch.",
+            "X4": "4 is going to the point. Go along, but keep the middle in sight.",
+            "X5": "You're far from the ball. Be ready to drop in front of the goal.",
+            "X6": "Let 6 go out to the right and take 3, who is more dangerous by the goal."
           }
         },
         {
@@ -3196,12 +3882,61 @@
           ],
           "shooter": "3",
           "jobs": {
+            "1": "Stay wide. You're a safe pass for 2, and another way in to 3.",
             "2": "Deliver the entry pass to the fresh set (3).",
             "3": "Seal X3 behind you and finish or draw the exclusion.",
-            "6": "Rest on the right flat and stay ready to shoot."
+            "4": "Stay high. If they steal it, you're the first one back.",
+            "5": "Look for a rebound on the far side.",
+            "6": "Rest on the right flat and stay ready to shoot.",
+            "X1": "Stay tight on 1, so 2 has one less pass.",
+            "X2": "Arm up in the lane, no foul. Make the pass go high or wide.",
+            "X3": "You're behind 3 now. Arms up, play the ball, and wait for help.",
+            "X4": "Drop in front of 3, who is more dangerous by the goal than 4 is at the point.",
+            "X5": "Move in toward the goal for the rebound.",
+            "X6": "6 is out of range. Get back to the middle and help."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "X6 is in front of 6, so a pass in has to go over X6 with the goalie waiting behind. Wrestling for a better spot uses up the shot clock.\nSo we change who is there. 6 swims out to the right and takes X6 along. 3 drives in from the point and becomes the new set.\n3 comes in moving, with X3 chasing from outside. If 3 keeps X3 behind, 3 is between the defender and the ball. X3 may also never guard anyone at set.\n4 moves to the point while this happens, so we stay balanced and someone is home if we lose the ball.",
+        "hope": "X6 follows 6 out to the right.\nX3 ends up behind 3 on the drive.\nX2 presses so hard that 2 gets a foul and a free pass in.\nThey stay in the press, and nobody drops in front of 3.",
+        "stop": "Switch. X6 stays in the middle and takes 3, and X3 takes 6 on the way out.\nIf you don't switch, X3 stays on the side toward the ball the whole way. Being behind 3 is the worst place to end up.\nPress 2 without fouling. Make it a hard pass on the water.\nOnce 3 has position, the defenders away from the ball stop pressing and drop in front of set.",
+        "note": "The sources cover moving a stuck center out and driving someone in. Having 3 go and 4 fill behind is Tsunami's version.",
+        "sources": [
+          {
+            "name": "A Better Way: the Drive-First Attack",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2014",
+            "link": "https://www.waterpoloplanet.com/a-better-way-the-drive-first-attack-part-2/",
+            "backs": "Moving a fronted center out to the side, and driving into the open space.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "USA Water Polo Coaching Manual, pages 44 to 45",
+            "by": "USA Water Polo",
+            "date": "2021",
+            "link": "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf#page=44",
+            "backs": "Ball pressed at 2 and the center open: who stays and who drops.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Pressure Defense: Tactical Component",
+            "by": "Guy Baker, US women's national team coach",
+            "date": "2007",
+            "link": "https://www.waterpoloplanet.com/pressure-defense-tactical-component/",
+            "backs": "Staying on the side toward the ball, and switching to a zone once a press is beaten.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, page 78",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=78",
+            "backs": "When two defenders should switch players.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     },
     {
       "title": "6 on 6: 4-5 Drop",
@@ -3265,6 +4000,12 @@
             ]
           },
           "jobs": {
+            "1": "X1 is tight. Hold your spot and keep X1 busy.",
+            "2": "X2 is tight. Hold your spot and keep X2 busy.",
+            "3": "Get the ball to the right side quickly. That's where the room is.",
+            "4": "X4 has left you. Move in and be ready to shoot.",
+            "5": "Move away from 4, so X5 can't cover both of you.",
+            "6": "X4 is in front and X6 is behind. Hold them both there.",
             "X6": "Stay behind hole set (6).",
             "X4": "Drop deep in front of set's right shoulder when ball is left/top.",
             "X5": "Cheat high into the 4-5 gap to discourage cross-pool skips.",
@@ -3336,11 +4077,19 @@
             170
           ],
           "jobs": {
+            "1": "X1 is tight, so protect the ball. The open side is across the pool.",
+            "2": "Get open so 1 has a safe pass.",
+            "3": "Get open for 1. Your next pass is to 4.",
+            "4": "X4 left you. Call for the ball and face the goal.",
+            "5": "Swim in toward the far post if X5 moves up to 4.",
+            "6": "Hold X6 behind you. If X4 leaves, call for the ball.",
             "X1": "Tight press on 1, arms up.",
             "X4": "Hold the front double-team on set.",
             "X5": "Split the 4-5 gap and watch for a skip pass.",
             "X6": "Shift ball-side behind set.",
-            "G": "Square to the ball. Call the corner X1 blocks, take the other corner, and count down the clock."
+            "G": "Square to the ball. Call the corner X1 blocks, take the other corner, and count down the clock.",
+            "X2": "Press 2 and stay in the passing lane from 1.",
+            "X3": "Press 3, so the ball can't get across to 4 through the point."
           }
         },
         {
@@ -3405,11 +4154,19 @@
             283
           ],
           "jobs": {
+            "1": "Move in behind X1 if X1 watches the ball.",
+            "2": "X2 is on you. Fake the shot, then get it to the right side.",
+            "3": "Get open. You're the way across to 4.",
+            "4": "X4 left you. Be ready to shoot as the ball arrives.",
+            "5": "Move away from 4, so X5 can't cover both of you.",
+            "6": "Keep X4 in front of you. That's what leaves 4 open.",
             "X2": "Press 2 with a live shot-blocking arm.",
             "X4": "Hold the drop in front of set.",
             "X5": "Stay in the 4-5 gap.",
             "X6": "Hold behind set.",
-            "G": "Square to the ball. Call the corner X2 blocks, take the other corner, and count down the clock."
+            "G": "Square to the ball. Call the corner X2 blocks, take the other corner, and count down the clock.",
+            "X1": "Press 1. A quick pass down to the wing is the easy one to miss.",
+            "X3": "Press 3, and stay in the lane between 2 and 4."
           }
         },
         {
@@ -3474,11 +4231,19 @@
             333
           ],
           "jobs": {
+            "1": "Stay wide so X1 can't help in the middle.",
+            "2": "Drive if X2 looks at the ball.",
+            "3": "One quick pass to 4 beats the drop. If you're left-handed, look to shoot too.",
+            "4": "X4 left you. Call for it now.",
+            "5": "If X5 jumps up to 4, you're open by the goal.",
+            "6": "When X4 goes out to 4, call for the ball.",
             "X3": "Press 3 with hips up and a live shot-blocking arm.",
             "X4": "Hold the drop in front of set.",
             "X5": "Split the 4-5 gap and watch the cross-pool skip.",
             "X6": "Stay behind set.",
-            "G": "Square to the ball. Call the corner X3 blocks, take the other corner, and count down the clock."
+            "G": "Square to the ball. Call the corner X3 blocks, take the other corner, and count down the clock.",
+            "X1": "Press 1. Don't let a quick pass get to the wing.",
+            "X2": "Press 2 and be ready for a drive."
           }
         },
         {
@@ -3543,11 +4308,19 @@
             283
           ],
           "jobs": {
+            "1": "Swim in behind X1 for a pass across to the far post.",
+            "2": "X2 has moved in to help. Call for the ball and face the goal.",
+            "3": "Get open so 4 has a safe pass back.",
+            "4": "Shoot before X4 gets there. If X4 does, pass to 5 and drive at 6.",
+            "5": "Get open for 4. X5 is still on the way to you.",
+            "6": "X4 just left. You have one defender for a moment, so call for it.",
             "X4": "Close out fast on 4 with blocking arm up.",
             "X5": "Recover cleanly to 5.",
             "X2": "Stunt toward the middle to slow down any entry while X4 closes out.",
             "X6": "Hold behind set, right shoulder.",
-            "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock."
+            "G": "Square to the ball. Call the corner X4 blocks, take the other corner, and count down the clock.",
+            "X1": "Move in a little to help on set, and keep 1 in sight.",
+            "X3": "Press 3, so 4 can't pass it back easily."
           }
         },
         {
@@ -3612,14 +4385,54 @@
             170
           ],
           "jobs": {
+            "1": "You're a long way from the ball, so X1 may stop watching. Swim in to the far post.",
+            "2": "X2 has moved in to help. You're open for a long pass.",
+            "3": "Move to get open. A pass through you reaches 2.",
+            "4": "Drive straight at 6, swim past, and look for the pass at the far post.",
+            "5": "Watch 4's drive. If 4 gets free, pass. If X6 takes 4, pass to 6.",
+            "6": "As 4 drives at you, turn toward the goal and stay in X4's way. Don't use your hands.",
             "X5": "Press 5 tightly with arms up.",
             "X4": "Stay tight on 4.",
             "X2": "Stunt toward set from the weak side.",
             "X6": "Hold behind set, right shoulder.",
-            "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock."
+            "G": "Square to the ball. Call the corner X5 blocks, take the other corner, and count down the clock.",
+            "X1": "Move in to help on set, and keep 1 in sight.",
+            "X3": "Press 3, and watch for the pass back to the top."
           }
         }
-      ]
+      ],
+      "about": {
+        "why": "Right-handers have the better shooting angle on the left side of the pool, so we stay tight on 1, 2 and 3. On the right, a right-hander has a harder shot. That's the side where we can spare someone.\nX4 drops in front of set, and X5 covers 4 and 5 alone by staying between them. The passes over there are long, so there's time to get to them.\nIt's a bet on who they have. Against a center who scores and a team of right-handers, it's a good one. With a strong left-hander at 4 or 5, it's a bad one, so stay tight there and drop from the other side.",
+        "hope": "A right-hander at 4 or 5 takes the shot.\nThey force the pass in to set, and X4 gets there first.\nThey throw a long pass across, and X5 picks it off.",
+        "stop": "Put a left-hander at 4 or 5. This drop is built for teams that don't have one.\nPass to 4 while X4 is in front of set. X4 has a long way to come, so shoot before the block is up.\nHave 4 pass to 5, then drive straight at 6. 6 turns toward the goal and gets in the defender's way, and 4 swims past to the far post for the pass.\nIf X6 switches to take 4, 6 is facing the goal with nobody in between. Pass it there.\n4 and 5 move apart, so X5 can't stay between them.",
+        "note": "The sources do one thing differently. Hunkler and Snyder both drop X5 when the ball is at 4, and X4 when it's at 5. Ours has both stay with their players, and X2 moves in to help. The PDC should decide which one we want.",
+        "sources": [
+          {
+            "name": "To Drop, or Not to Drop",
+            "by": "Richard Hunkler, Slippery Rock University",
+            "date": "2005",
+            "link": "https://www.waterpoloplanet.com/drop-not-drop-question/",
+            "backs": "When a 4-5 drop is the right one, who drops when, and why left-handers beat it.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Water Polo for Players and Teachers of Aquatics, pages 76 to 77",
+            "by": "Pete Snyder, Fullerton College",
+            "date": "updated 2021",
+            "link": "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf#page=76",
+            "backs": "The 4-5 drop, and why shots from the sides are the ones to give up.",
+            "read": "2027-01-01"
+          },
+          {
+            "name": "Pick and Screen Attack",
+            "by": "Dante Dettamanti, eight-time college champion coach at Stanford",
+            "date": "2014",
+            "link": "https://www.waterpoloplanet.com/pick-and-screen-attacks/",
+            "backs": "Driving at the center to beat a 4-5 zone.",
+            "read": "2027-01-01"
+          }
+        ]
+      }
     }
   ]
 }
