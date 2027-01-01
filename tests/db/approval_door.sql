@@ -57,10 +57,11 @@ select pg_temp.chk('door: a new account waits, and so does a TeamUp account that
   public.door(:'AD_NEW') = 'waiting' and public.door(:'AD_NEVER') = 'waiting');
 
 -- Every request, whatever page it comes from.
-select pg_temp.chk('door: someone waiting can''t read or book anything of the club''s',
+select pg_temp.chk('door: someone waiting can read and book nothing',
   (select bool_and(pg_temp.asks(:'AD_NEW', path) like 'Someone from the team needs to approve%')
    from unnest(array['/practices', '/club_alerts', '/rpc/claim_spot', '/rpc/my_plays', '/rpc/club_events',
-     '/rpc/graphql', '/rpc/board', '/rpc/practice_card_summaries', '/rest/v1/practices', '/', '/settingsx', '/tiers']) path));
+     '/rpc/graphql', '/rpc/board', '/rpc/practice_card_summaries', '/rest/v1/practices', '/', '/settingsx',
+     '/tiers']) path));
 select pg_temp.chk('door: ...but reaches their own account, help and leaving',
   (select bool_and(pg_temp.asks(:'AD_NEW', path) is null)
    from unnest(array['/rpc/my_profile', '/rpc/my_door', '/settings', '/rpc/my_data', '/rpc/my_account_closing',
@@ -158,7 +159,8 @@ select pg_temp.fails('door: an approval needs an email', 'select public.admin_ap
   'Enter the email from their form');
 select pg_temp.chk('door: approving an email says there''s no account yet',
   not public.admin_approve_email('  Fern@Door.example ', 'bootcamp'));
-select pg_temp.chk('door: ...and lists it until the account is made', public.admin_door() -> 'emails' @> '[{"email": "fern@door.example", "for": "bootcamp"}]');
+select pg_temp.chk('door: ...and lists it until the account is made',
+  public.admin_door() -> 'emails' @> '[{"email": "fern@door.example", "for": "bootcamp"}]');
 select public.admin_approve_email('gone@door.example', 'practice');
 select public.admin_remove_approved_email('gone@door.example');
 reset role;
