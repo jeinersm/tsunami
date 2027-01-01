@@ -27,11 +27,11 @@ export const KINDS = {
   straight: {
     title: "Straight",
     ball: false,
-    work: 10,
-    words: "Head up, all out, to the far flags.",
-    written: "flags to flags",
+    work: 15,
+    words: "Head up, all out, to the other 2-meter line.",
+    written: "2 meters to 2 meters",
     move: "sprint",
-    say: "Lie flat under the flags.",
+    say: "Lie flat at the 2-meter line.",
   },
   handoff: {
     title: "Handoff",
@@ -40,16 +40,16 @@ export const KINDS = {
     words: "To the middle and back, then hand it over.",
     written: "to the middle and back, then give it to your partner",
     move: "sprint",
-    say: "Back to the flags.",
+    say: "Back to the 2-meter line.",
   },
   bursts: {
     title: "Bursts",
     ball: false,
-    work: 10,
+    work: 15,
     words: "4 fast strokes, stop, then 4 more.",
     written: "4 fast strokes, stop, 4 more",
     move: "sprint",
-    say: "Lie flat under the flags.",
+    say: "Lie flat at the 2-meter line.",
   },
   fake: {
     title: "Fake-out",
@@ -58,7 +58,7 @@ export const KINDS = {
     words: "At the middle, pick it up and fake 3 times.",
     written: "stop in the middle, fake 3 times, swim back",
     move: "high",
-    say: "Back to the flags.",
+    say: "Back to the 2-meter line.",
   },
   turn: {
     title: "There and back",
@@ -67,7 +67,7 @@ export const KINDS = {
     words: "Turn around at the middle, without the wall.",
     written: "turn around in the middle, not at the wall",
     move: "sprint",
-    say: "Lie flat under the flags.",
+    say: "Lie flat at the 2-meter line.",
   },
   spin: {
     title: "Spin",
@@ -76,25 +76,25 @@ export const KINDS = {
     words: "At the middle, pick it up and turn all the way around.",
     written: "stop in the middle, spin all the way around, swim back",
     move: "high",
-    say: "Back to the flags.",
+    say: "Back to the 2-meter line.",
   },
   rise: {
     title: "Pop up",
     ball: false,
-    work: 10,
+    work: 15,
     words: "Both hands out of the water, then sprint.",
     written: "both hands out of the water, then sprint",
     move: "high",
-    say: "Start in eggbeater under the flags.",
+    say: "Start in eggbeater at the 2-meter line.",
   },
   flip: {
     title: "Flip",
     ball: false,
-    work: 10,
+    work: 15,
     words: "3 strokes on your front, 3 on your back.",
     written: "3 strokes on your front, 3 on your back",
     move: "sprint",
-    say: "Lie flat under the flags.",
+    say: "Lie flat at the 2-meter line.",
   },
   race: {
     title: "Race for the ball",
@@ -110,7 +110,7 @@ export const KINDS = {
     title: "Get it back",
     ball: true,
     race: true,
-    work: 10,
+    work: 15,
     words: "One swims the ball. The other chases, and taps it.",
     written: "one of you swims it, the other chases. Switch every time",
     move: "sprint",
@@ -223,8 +223,8 @@ export const TEAM_SWIMS = [
     steps: [
       "Find a partner about your speed. One of you is in group A and the other is in group B. Share a ball.",
       "You do 2 of each kind, then switch. Group A goes, then group B while A rests.",
-      "Start flat in the water under the backstroke flags. Don't hold the wall or push off it.",
-      "First without a ball, such as straight to the far flags, or bursts of 4 strokes.",
+      "Start flat in the water at the 2-meter line, and sprint to the other one. That's about 20 yards in a 25-yard pool. Don't hold the wall or push off it.",
+      "First without a ball, such as straight to the other 2-meter line, or bursts of 4 strokes.",
       "Then with a ball, such as a handoff to your partner, or a stop to fake 3 times.",
       "With 10 sprints you do five kinds, and with 20 you do all ten, with two races for the ball at the end. With 30 you " +
       "then start again.",
@@ -246,7 +246,7 @@ export const TEAM_SWIMS = [
     cover: [{ who: "narwhal", move: "sprint", ball: true }, { who: "axolotl", move: "sprint" }],
     sizes: { label: "Races", unit: "races", of: [8, 12, 16], usual: 12 },
     steps: [
-      "Find a partner about your speed, and share a ball. Start flat in the water under the flags.",
+      "Find a partner about your speed, and share a ball. Start flat in the water at the 2-meter line.",
       "Two races: float the ball in the middle. On the beep you both sprint to it, and the first hand on it wins.",
       "The winner swims it back. Take 20 seconds to set it up again.",
       "Then two chases: one of you swims the ball, and the other starts a body length behind and tries to tap it.",
@@ -269,29 +269,29 @@ export const TEAM_SWIMS = [
     sizes: { label: "Chases", unit: "chases", of: [10, 16, 20], usual: 10 },
     steps: [
       "Find a partner about your speed. One of you is A and the other is B.",
-      "Lie flat in the water under the backstroke flags, with one of you a body length in front.",
-      "On the beep, you both sprint to the flags at the other end with your heads up.",
-      "The one behind wins by tapping a foot before the flags. Tap it, don't grab it.",
+      "Lie flat in the water at the 2-meter line, with one of you a body length in front.",
+      "On the beep, you both sprint to the other 2-meter line with your heads up.",
+      "The one behind wins by tapping a foot before the line. Tap it, don't grab it.",
       "Take 20 seconds to line up again, and switch who's in front every time.",
     ],
     levels: {
       Easier: "Start two body lengths ahead, or chase every other one.",
       Standard: "Start one body length ahead.",
-      Harder: "Start facing away from the far flags, and turn around when you hear the beep.",
+      Harder: "Start facing away from the other end, and turn around when you hear the beep.",
     },
     turns: {
       a: {
         name: "A is in front",
         call: "Go!",
         group: "a",
-        words: "B chases. Tap a foot before the flags.",
+        words: "B chases. Tap a foot before the line.",
         people: [{ who: "sealion", move: "sprint" }, { who: "shark", move: "sprint" }],
       },
       b: {
         name: "B is in front",
         call: "Go!",
         group: "b",
-        words: "A chases. Tap a foot before the flags.",
+        words: "A chases. Tap a foot before the line.",
         people: [{ who: "shark", move: "sprint" }, { who: "sealion", move: "sprint" }],
       },
     },
@@ -299,10 +299,10 @@ export const TEAM_SWIMS = [
       title: "Chases",
       unit: "round",
       turns: ["a", "b"],
-      work: 10,
+      work: 15,
       rest: 20,
       rounds: n / 2,
-      say: "Line up under the flags.",
+      say: "Line up at the 2-meter line.",
     }],
   },
   {
@@ -559,7 +559,7 @@ const SPRINTS = (kinds, again) => [
     }`
   ),
   ...(again ? ["↳ Then go through them all again"] : []),
-  "↳ Heads up, all out. Start flat, not off the wall.",
+  "↳ Heads up, all out. Start flat at the 2-meter line, not off the wall.",
 ];
 const LEGS = "4 × :15 eggbeater with both hands out of the water / :15 rest";
 const HUNDREDS = (/** @type {number} */ n) => [
@@ -581,7 +581,7 @@ const EASIER = {
 /** @param {string[]} mix @returns {Record<"sprints" | "tsunami" | "endurance" | "both", Record<number, string[]>>} */
 const written = (mix) => ({
   sprints: {
-    10: ["100 easy", ...SPRINTS(mix), LEGS, "50 easy"],
+    10: ["100 easy", ...SPRINTS(mix), "50 easy"],
     15: ["100 easy", ...SPRINTS(mix, true), "50 easy"],
     20: [
       "100 easy",
@@ -602,9 +602,9 @@ const written = (mix) => ({
     20: ["200 easy", ...HUNDREDS(5), "100 easy"],
   },
   both: {
-    10: ["100 easy", ...HUNDREDS(2), ...SPRINTS(three(mix))],
-    15: ["100 easy", ...HUNDREDS(2), ...SPRINTS(mix), "100 easy"],
-    20: ["200 easy", ...HUNDREDS(3), ...SPRINTS(mix), LEGS, "50 easy"],
+    10: ["50 easy", ...HUNDREDS(2), ...SPRINTS(three(mix))],
+    15: ["100 easy", ...HUNDREDS(2), ...SPRINTS(mix), "50 easy"],
+    20: ["200 easy", ...HUNDREDS(3), ...SPRINTS(mix), "50 easy"],
   },
 });
 export const FOCUS =

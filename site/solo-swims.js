@@ -316,7 +316,8 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
       ),
       h("p", {
         class: "muted",
-        text: "For a lap pool, with no ball and no partner. Swim only when a lifeguard is on duty.",
+        text:
+          "For a lap pool, with no ball and no partner. Start sprints about a body length off the wall, where a 2-meter line would be. Swim only when a lifeguard is on duty.",
       }),
       course.tools,
       state.choice === "missed" ? missed() : state.choice === "extra" ? extra() : all(),

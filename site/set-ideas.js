@@ -29,7 +29,7 @@ const sprints = (ball) =>
       id,
       k.title,
       k.written,
-      k.race ? 30 : k.work * 2,
+      k.race ? k.work + 20 : k.work * 2,
       (n) => `${n} × ${k.title}${id === "race" ? "" : ball ? ", with the ball" : ", no ball"}: ${k.written}`,
       EACH,
     )
@@ -148,9 +148,9 @@ export const IDEAS = [
     idea(
       "chase",
       "Foot tag",
-      "Start a body length behind, and tap a foot before the flags",
-      30,
-      (n) => `${n} × Foot tag, in pairs: start a body length behind, and tap a foot before the flags`,
+      "Start a body length behind, and tap a foot before the other 2-meter line",
+      35,
+      (n) => `${n} × Foot tag, in pairs: start a body length behind, and tap a foot before the other 2-meter line`,
       2,
     ),
     idea(
