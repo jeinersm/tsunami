@@ -193,6 +193,26 @@ async function testSearch({ browser, base }) {
     await t.p.goBack();
     await results(t).first().waitFor();
   }
+  // The guide opens with the signal already chosen. Choosing it a moment later moved everything below it.
+  await look(t, "kickout corner");
+  await t.p.evaluate(() => {
+    const seen = new Set();
+    window.__chosen = new Promise((done) => {
+      const frame = () => {
+        const on = document.querySelector('[aria-label="Signal"] [aria-pressed=true]');
+        if (on) seen.add(on.textContent);
+        if (on && document.querySelector(".found")) done([...seen].join());
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  });
+  await results(t).filter({ has: t.p.getByText("Exclusion", { exact: true }) }).first().click();
+  await arrived(t).waitFor();
+  const chosen = await t.p.evaluate(() => window.__chosen);
+  ok(chosen === "Exclusion", "search: a signal is already chosen when its page first shows: " + chosen);
+  await t.p.goBack();
+  await results(t).first().waitFor();
   await look(t, "two whistles");
   await results(t).filter({ hasText: "Two referees, two whistles" }).first().click();
   await t.p.locator(".guide-ask", { hasText: "Two referees, two whistles" }).waitFor();
@@ -315,6 +335,7 @@ async function testSearch({ browser, base }) {
     parts.length > 30 && !lost.length,
     "search: every part of a page it lists is on that page" + (lost.length ? ": not " + lost.join("; ") : ""),
   );
-  for (const tab of tabs) await done(tab);
+  // Each tab ends on whichever part it got to last, so none of them gets a picture.
+  for (const tab of tabs) await done(tab, { picture: false });
 }
 module.exports = { testSearch };

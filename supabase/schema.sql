@@ -3417,6 +3417,9 @@ begin
   loop
     perform pg_advisory_xact_lock(bucket);
   end loop;
+  -- Held until commit, so an account can't close while it books.
+  perform 1 from public.profiles where id = me.id and closed_at is null for key share;
+  if not found then raise exception 'Sign in first.'; end if;
   -- Holds that have lapsed here, anyone's: cancel them as the hold worker would, and let the waitlist take those spots
   -- in order before this claim is decided.
   update public.signups
@@ -3993,6 +3996,9 @@ begin
 
   -- Lock order matches claim_spot / claim_held_spot: practices -> membership bucket -> signups.
   perform public.lock_membership_bucket(p_user, pr.starts_at);   -- 019
+  -- Held until commit, so the account can't close while they are added.
+  perform 1 from public.profiles where id = p_user and closed_at is null for key share;
+  if not found then raise exception 'No account for that player.'; end if;
   select * into s from public.signups where practice_id = p_practice and user_id = p_user
     and status in ('pending', 'confirmed', 'waitlist') for update;
   if found and s.status = 'confirmed' then raise exception 'They are already on the list.'; end if;
@@ -19569,6 +19575,9 @@ begin
   select * into pp from public.pack_purchases where user_id = p_user and status = 'pending';
   if found then return to_jsonb(pp) || jsonb_build_object('problem', null); end if;
 
+  -- Held until commit, so an account can't close while its payment page opens.
+  perform 1 from public.profiles where id = p_user and closed_at is null for key share;
+  if not found then return jsonb_build_object('problem', 'Sign in first.'); end if;
   problem := public.pack_problem(p_user);
   if problem is not null then return jsonb_build_object('problem', problem); end if;
   insert into public.pack_purchases (user_id, bootcamp, sessions, price_cents, amount_cents, hold_expires_at)

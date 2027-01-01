@@ -35,6 +35,12 @@ function freezeClock() {
   };
 }
 
+// What a page picks at random, such as the order of a quiz, comes out the same every time. Runs in the page.
+function sameLuck() {
+  let n = 0;
+  Math.random = () => (n = (n * 16807 + 12345) % 2147483647) / 2147483647;
+}
+
 // Named after the scenario's first check, so adding a scenario doesn't rename the pictures after it.
 const used = new Map();
 function screenName(label) {
@@ -67,6 +73,12 @@ function pageName() {
 const WHOLE_PAGE = `html{position:relative!important;min-height:100vh}
   header.top,.ci-foot{position:static!important}
   @media (max-width:560px){.primary-nav{position:absolute!important}}`;
+
+// While a page loads, its picture of a pool moves by itself, even with Reduce Motion turned on from here, and the line
+// under it changes every few seconds.
+const LOADING = `.loads img{visibility:hidden}
+  .loads>p{font-size:0!important}
+  .loads>p::after{content:"A line about the pool";font-size:16px}`;
 
 // The scenarios run without the app's web fonts, but the pictures have them: with a wider font a word can break in two
 // that never does in the app. The page only accepts fonts from Google's address, so that is where these seem to be.
@@ -133,7 +145,8 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
           animations: "disabled",
           // Toasts leave after 4 seconds, so whether one is still up is a matter of timing. The debug log names lines
           // of code, which move with any edit.
-          style: "#toast,#debug-panel{visibility:hidden!important}" + (whole ? WHOLE_PAGE : dialog ? DIALOG_ONLY : ""),
+          style: "#toast,#debug-panel{visibility:hidden!important}" + LOADING +
+            (whole ? WHOLE_PAGE : dialog ? DIALOG_ONLY : ""),
         });
       // Chromium sometimes takes the picture before it has drawn all of the page: a practice card came out blank, and
       // so did a table that scrolls sideways. A screen can also still be scrolling. So take it until two in a row match.
@@ -249,7 +262,7 @@ figure{margin:0;flex:1;min-width:0}img{max-width:100%;display:block;outline:1px 
   );
 }
 
-module.exports = { FIXED_NOW, freezeClock, photograph, screenName };
+module.exports = { FIXED_NOW, freezeClock, photograph, sameLuck, screenName };
 
 if (require.main === module) {
   const [command, ...args] = process.argv.slice(2);

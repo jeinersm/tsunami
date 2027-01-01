@@ -294,6 +294,10 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await spot.getByText(hold).waitFor();
   await spot.getByRole("button", { name: "Hold your first spot" }).click();
   const short = t.p.getByRole("dialog");
+  ok(
+    /Sign up for the trial at least two days before practice/.test(await short.innerText()),
+    "first spot: the form says to sign up for the trial two days ahead",
+  );
   await short.getByLabel("Emergency contact", { exact: true }).fill("Sam");
   await short.getByRole("button", { name: "Hold my spot" }).click();
   await t.p.getByText("Please fill in: emergency contact phone number.").first().waitFor();

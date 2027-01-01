@@ -80,8 +80,11 @@ select pg_temp.as_user(:'CE_B');
 select public.set_my_abc_certificate(date '2028-01-31');
 select pg_temp.chk('volunteers: a member sees their shifts and certificate',
   (public.my_volunteering() ->> 'this_quarter')::int between 1 and 2
-  and public.my_volunteering() @> '{"shifts": [{"what": "Picnic: Setup"}, {"what": "Lookout booth"}],
-    "abc_cert_expires": "2028-01-31"}');
+  and public.my_volunteering() @> '{"shifts": [{"what": "Lookout booth"}], "abc_cert_expires": "2028-01-31"}'
+  -- The picnic was 5 hours ago, which is last year in the first hours of January 1. Only this year's shifts are listed.
+  and public.my_volunteering() @> '{"shifts": [{"what": "Picnic: Setup"}]}' = (
+    date_trunc('year', (now() - interval '5 hours') at time zone 'America/Los_Angeles')
+      = date_trunc('year', now() at time zone 'America/Los_Angeles')));
 select pg_temp.chk('volunteers: the shifts, event and certificate are in their own data',
   (select count(*) from jsonb_array_elements(public.my_data() -> 'club_records') r
    where r ->> 'record' in ('Volunteer shift', 'Club event', 'ABC certificate')) = 4);
