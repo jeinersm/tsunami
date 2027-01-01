@@ -33,7 +33,7 @@ Start with these five. Everything else is a screen, or a part of one.
 | Search | `search.js` (the page, and going to what someone tapped), `search-index.js` (what it can find: add new pages here), `search-words.js` (typos and words for the same thing, for every search box) |
 | Safety and feedback | `safety.js`, `feedback.js`, `get-help.js`, `player-problems.js` |
 | On the pool deck | `coach-checkin.js`, `checkin-queue.js` (taps saved when there is no signal), `deck-sheet.js`, `deck-timer.js`, `team-builder.js` (the Teams page, with `teams.css`), `team-plan.js` (who goes on which team), `team-names.js`, `referees.js`, `walk-in.js` |
-| Planning practices | `practice-scheduling.js`, `practice-plan.js`, `season-plan.js`, `pool-closure-dialog.js` |
+| Planning practices | `practice-scheduling.js`, `practice-plan.js`, `pdc-practices.js` (the PDC's chalk talks, drills, scrimmage rules and plans to copy), `plan-message.js` (a plan as a WhatsApp message), `season-plan.js`, `pool-closure-dialog.js` |
 | Club tools | `staff-view.js` (the menu and two-step sign-in), then one file for each screen: `coach-practices.js`, `coach-members.js` (with `coach-new-players.js`), `coach-payments.js`, `coach-reports.js`, `coach-setup.js`, `coach-club.js`, `coach-teamup.js`, `coach-usawp.js` |
 | Reports | `treasurer-reports.js`, `practice-costs.js`, `board-summary.js`, `off-stripe.js`, `checkin-radar.js` |
 | Settings | `coach-setup.js` with `coach-setup-plans.js`, `coach-setup-club.js`, `coach-cohorts.js`, `coach-features.js` |

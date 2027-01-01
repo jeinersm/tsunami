@@ -51,6 +51,20 @@ const BOOKS = {
     link: "https://www.waterpoloplanet.com/HTML_Dennis_pages/bc01_POLO_the_Manual.html",
     read: "2027-01-01",
   },
+  anttila: {
+    name: "Bill Anttila's Favorite Water Polo Drills",
+    short: "Bill Anttila's drills",
+    by: "Bill Anttila, Water Polo Planet",
+    link: "https://www.waterpoloplanet.com/HTML_Bill_Pages/16_drill_for_gold_bill.html",
+    read: "2027-01-01",
+  },
+  bowen: {
+    name: "Goalkeeper Handbook",
+    short: "Jack Bowen's goalkeeper handbook",
+    by: "Jack Bowen",
+    date: "2013",
+    read: "2027-01-01",
+  },
   wilson: {
     name: "Craig Wilson's Guide to Goalkeeping",
     short: "Craig Wilson's Guide to Goalkeeping",
@@ -87,7 +101,7 @@ const BOOKS = {
 /** Snyder's manual opens in the browser, so the link goes straight to the page. @param {string} book @param {string} where */
 const at = (book, where) => {
   const page = book === "snyder" && where.match(/\d+/);
-  return BOOKS[book].link + (page ? "#page=" + page[0] : "");
+  return (BOOKS[book].link || "") + (page ? "#page=" + page[0] : "");
 };
 /** The books as a list, for a page that has other sources too. @param {From} from @returns {Source[]} */
 export const books = (from) =>
@@ -322,8 +336,28 @@ export const SET_FROM = {
       ["snyder", "page 135", "Chasers who start after everyone else."],
       ["snyder", "page 38", "Turning and sprinting on the whistle."],
       ["manual", "pages 59 and 60", "How to play a 2-on-1 and a 3-on-2."],
+      [
+        "anttila",
+        "drills 3.4, 3.15 and 9.10",
+        "Passing over a defender, passing with a chaser, and a 3-on-2 with a chaser.",
+      ],
+      ["bowen", "", "Moving along the goal line, lunges, and outlet passes for goalies."],
     ],
-    note: "Monkey in the middle, the distances, and the easier and harder versions are Tsunami's own.",
+    note:
+      "The Player Development Committee (PDC) made the three-team 6-on-5, wing out, 2-on-1 to 4-on-3, blocking, wet shot " +
+      "and press drills. Monkey in the middle, the distances, and the easier and harder versions are Tsunami's own.",
+  },
+  talk: {
+    from: [
+      ["snyder", "pages 69 to 77", "Pressing on the ball side, and dropping to help on set."],
+      ["manual", "pages 43 to 50", "When to press and when to help, and sliding up when someone drives."],
+      ["rules", "WP 24.2 and 24.4", "Where everyone waits for a penalty shot, and shooting in one movement."],
+      ["rules", "WP 22.9", "Holding someone who doesn't have the ball is an exclusion."],
+      ["bowen", "", "Matching hands on a block, and covering about a foot on each side for the goalie."],
+    ],
+    note:
+      "The topics, and the points on counterattacks, blocking, wet shots and beating a press, are from the Player " +
+      "Development Committee (PDC). The PDC hasn't checked the other points yet.",
   },
   scrimmage: {
     from: [
@@ -335,6 +369,6 @@ export const SET_FROM = {
       ["snyder", "page 64", "Talking, moving the ball, and knowing the time left."],
       ["rules", "WP 22.3", "The 20 seconds a player waits after a kickout."],
     ],
-    note: "The scrimmage rules are Tsunami's own.",
+    note: "The scrimmage rules are Tsunami's own, some of them from the Player Development Committee (PDC).",
   },
 };

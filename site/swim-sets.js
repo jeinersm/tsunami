@@ -4,6 +4,7 @@
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
+import { PDC_DRILLS, PDC_RULES, TALKS } from "./pdc-practices.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
 import {
   FOCUS,
@@ -511,6 +512,12 @@ export const GROUPS = [
     ],
   },
   {
+    id: "talk",
+    label: "Chalk talks",
+    hint: "What to say before people get in, and clips to watch.",
+    sets: TALKS,
+  },
+  {
     id: "drills",
     label: "Drills",
     hint: "Each drill has three versions, so newer and stronger players can do it side by side.",
@@ -617,6 +624,7 @@ export const GROUPS = [
           Harder: "Swim with a ball. Keep it with you through the hip-pivots, and leave it when you hear three.",
         },
       },
+      ...PDC_DRILLS,
     ],
   },
   {
@@ -722,6 +730,7 @@ export const GROUPS = [
           "With fewer players, take one defender out the same way.",
         ],
       },
+      ...PDC_RULES,
     ],
   },
 ];
@@ -749,6 +758,7 @@ const ON_DECK = [
 
 // Everything a coach can put in a plan: the warm-up and stretch, each set, each drill and each scrimmage rule. The swims
 // to do alone aren't for a practice. A set marked old is offered only for a plan that has it.
+const PLAN_NAME = { scrimmage: "Scrimmage: ", talk: "Chalk talk: " };
 /** @type {any[]} */
 export const PLAN_ITEMS = [
   ...ON_DECK,
@@ -756,7 +766,7 @@ export const PLAN_ITEMS = [
   ...GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
     g.sets.map((s) => ({
       ...s,
-      title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
+      title: (PLAN_NAME[g.id] || "") + s.title,
       group: g.plan || g.label,
       swim: swims(g),
       old: !!g.old,
@@ -796,7 +806,7 @@ function saveCourse(key) {
 }
 
 /** What a coach reads on a card, for the mark that says so (coach-reads.js). */
-const setText = (s) => [s.time, s.steps, s.levels];
+const setText = (s) => s.clips ? [s.time, s.steps, s.clips] : [s.time, s.steps, s.levels];
 /** @param {any} s @param {(line: string) => string} [swim] @param {number} [minutes]
  * @param {import("./coach-reads.js").Mark} [mark] @param {boolean} [button] */
 export const setCard = (
@@ -825,6 +835,15 @@ export const setCard = (
         "dl",
         { class: "set-levels" },
         Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
+      )
+      : null,
+    s.clips
+      ? h(
+        "div",
+        { class: "row-links" },
+        s.clips.map(([text, href]) =>
+          h("a", { href, target: "_blank", rel: "noopener noreferrer" }, h("span", { text: "Watch: " + text }))
+        ),
       )
       : null,
     s.href
@@ -922,7 +941,7 @@ export const styled = () =>
 const PARTS = [
   ["At practice", ["team", "goalie"]],
   ["On your own", ["solo"]],
-  ["Drills", ["drills"]],
+  ["Drills", ["drills", "talk"]],
   ["Scrimmages", ["scrimmage"]],
 ];
 
