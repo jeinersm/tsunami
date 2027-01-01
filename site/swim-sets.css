@@ -21,3 +21,5 @@
 /* the written set: read from the deck, so it is bigger than the other cards */
 .swim-written{display:grid;gap:var(--sp-4)}
 .swim-written .set-steps{font-size:var(--fs-4);gap:var(--sp-4)}
+/* a line that belongs to the one above it has an arrow, so no dot */
+.set-steps .under{list-style:none}

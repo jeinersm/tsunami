@@ -280,7 +280,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   const sets = t.p.locator("#swim-sets");
   await sets.waitFor();
   ok(
-    await sets.locator(".swim-card").count() === 8 && /Lip Sprint for Your Life/.test(await sets.innerText()) &&
+    await sets.locator(".swim-card").count() === 9 && /Lip Sprint for Your Life/.test(await sets.innerText()) &&
       await sets.getByRole("button", { name: "Goalie", exact: true }).isVisible(),
     "swim-sets: opens on the swims for a whole practice without requiring sign-in",
   );
@@ -292,8 +292,18 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   const written = sets.locator(".swim-written");
   ok(
-    /20 sprints each, from flags to flags/.test(await written.innerText()),
+    /20 sprints each, in pairs with one ball/.test(await written.innerText()),
     "swim-sets: a written set for whoever leads practice comes first",
+  );
+  const mixes = new Set();
+  for (let i = 0; i < 3; i++) {
+    const text = await written.innerText();
+    if (/5 × .*the ball/.test(text) && /5 × .*no ball/.test(text)) mixes.add(text);
+    await written.getByRole("button", { name: "Show different sprints" }).click();
+  }
+  ok(
+    mixes.size === 3 && mixes.has(await written.innerText()),
+    "swim-sets: there are three mixes of sprints, and each has some with a ball and some without",
   );
   await written.getByRole("button", { name: "Endurance" }).click();
   await written.getByRole("button", { name: "20 min" }).click();
@@ -318,7 +328,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await written.getByRole("button", { name: "25 yd" }).click();
   const sprint = sets.locator("#swim-sprint");
   await sprint.getByRole("button", { name: "10", exact: true }).click();
-  ok(/4 min/.test(await sprint.innerText()), "swim-sets: fewer sprints take less time");
+  ok(/5 min/.test(await sprint.innerText()), "swim-sets: fewer sprints take less time");
   await sprint.locator("canvas").waitFor();
   await sprint.getByText("How it works").click();
   ok(
@@ -333,7 +343,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   ok(await call.innerText() === "Get ready", "swim timer: it starts with time to get ready");
   await swim.getByRole("button", { name: "Skip" }).click();
   ok(
-    await call.innerText() === "Group A" && /Next, group B sprints/.test(await swim.innerText()) &&
+    await call.innerText() === "Group A" && /Next, group B: straight/.test(await swim.innerText()) &&
       await swim.getAttribute("data-light") === "pink",
     "swim timer: group A goes, and it says that group B is next",
   );
@@ -342,10 +352,10 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     await call.innerText() === "Group B" && await swim.getAttribute("data-light") === "blue",
     "swim timer: group B goes right after, in its own color",
   );
-  for (let i = 0; i < 19; i++) await swim.getByRole("button", { name: "Skip" }).click();
+  for (let i = 0; i < 20; i++) await swim.getByRole("button", { name: "Skip" }).click();
   await swim.waitFor({ state: "detached" });
   ok(
-    await sprint.getByText(/done in 4 minutes/).isVisible(),
+    await sprint.getByText(/done in 5 minutes/).isVisible(),
     "swim timer: after ten sprints each, it ends and says so on the card",
   );
   const swims = await t.p.evaluate(async () => {
