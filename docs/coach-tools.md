@@ -168,10 +168,11 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Polo, agreements and membership in one list above the practices.
 - **New accounts to clear** (shown once Setup limits what new accounts can book): who is waiting, how often each has
   come, and a Clear button. One player's own page has the same choice, under Booking.
-- **New player waitlist** (off until an admin turns it on): new people join from the Practices page. Members lists them
-  by stage: Applied, Invited, Tried it, then cleared. For each person an admin can send an invitation to a practice in
-  the next five weeks (they get an email), choose a host, clear them to book any practice, or take them off the list.
-  The host gets an email too, and sees the person's name, email and answers above their practices.
+- **New players** (off until an admin turns it on): new accounts wait here until an admin approves them for bootcamp or
+  for practice. If TeamUp has someone with the same name, the list says so and offers to connect them. An admin can also
+  approve the email from someone's form before they have an account. After that an admin can send an invitation to a
+  practice in the next five weeks, choose a host, say they've settled in, or remove them. The host gets an email, and
+  sees the person's name and email above their practices.
 - **Tournament extras** (off until an admin turns them on): divisions, a USA Water Polo Silver check, volunteer shifts,
   rides and housing. **Player details** shows the roster and its division, Silver, shift and travel details. In
   **Divisions and travel**, use the note to explain whether players enter with the host on their own or as a Tsunami team.

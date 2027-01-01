@@ -381,7 +381,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       h("h2", { text: "What new accounts can book" }),
       explain(
         "Limit what new accounts can book until an admin clears them.",
-        "Admins clear people on the Members page. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. An admin can still invite them to a practice, and the PDC or an admin can add them as a walk-in. Spots they booked before you set a limit stay booked.",
+        "Admins clear people on the Members page. While new accounts wait for approval (Features), approving someone for practice clears them too. Staff, players from TeamUp and anyone whose account is older than this setting don't need clearing. With either limit, new players can't enter tournaments until they're cleared. An admin can still invite them to a practice, and the PDC or an admin can add them as a walk-in. Spots they booked before you set a limit stay booked.",
       ),
       radios(
         "new_account_booking",

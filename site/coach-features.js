@@ -135,9 +135,9 @@ export const FEATURES = [
   {
     key: "waitlist_intake",
     group: "Community",
-    name: "New player waitlist",
+    name: "Approve new players",
     about:
-      "New players join a waitlist before their first practice. Admins invite them to a practice, give each one a host, and clear them to book on their own. Find it on the Members page.",
+      "New accounts wait until an admin approves them for practice or bootcamp. Until then they can only open the new player guide and a few other pages. Anyone who has been to a practice gets in without waiting. Find it on the Members page.",
   },
   {
     key: "tournaments_igla",

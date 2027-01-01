@@ -1,7 +1,7 @@
 // @ts-check
-// The new player waitlist, above the practices: joining it and seeing where you are, and for a host, who they look
-// after (20270103010000_new_player_waitlist.sql). The admins' side is coach-new-players.js.
-import { ask, S } from "./app-state.js?v=__BUILD__";
+// Above the practices: what is next for someone an admin approved, and for a host, who they look after
+// (20270103010000_new_player_waitlist.sql, 20270107300000_approval_door.sql). The admins' side is coach-new-players.js.
+import { S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
@@ -12,144 +12,34 @@ export const EXPERIENCE = {
   club: "Playing at another club",
 };
 
-const field = (label, input) => h("label", { class: "f" }, label, input);
-
-let typed = null; // answers not saved yet, kept if saving fails
-function answersForm(saved, act) {
-  const me = S.session?.user.id;
-  const v = (typed?.me === me && typed) || saved || { experience: "", swim_member: false, about: "" };
-  const experience = h(
-    "select",
-    {},
-    h("option", { value: "", text: "Choose one" }),
-    Object.entries(EXPERIENCE).map(([value, text]) => h("option", { value, text, selected: value === v.experience })),
-  );
-  const swim = h("input", { type: "checkbox", checked: v.swim_member });
-  const about = h("textarea", { maxLength: 500, rows: 3 });
-  about.value = v.about;
-  const keep = () => {
-    typed = { me, experience: experience.value, swim_member: swim.checked, about: about.value };
-  };
-  const leave = async () => {
-    const sure = await ask(
-      "Leave the waitlist?",
-      "This deletes your answers and any invitation you haven't used. A spot you've booked stays yours.",
-      "Leave the waitlist",
-      true,
-      "Stay on it",
-    );
-    if (sure) act(() => rpc("leave_new_player_waitlist"), "You've left the waitlist.");
-  };
-  return h(
-    "div",
-    { class: "gaps", oninput: keep },
-    field("Water polo experience", experience),
-    h("label", { class: "check" }, swim, h("span", { text: "I'm a Tsunami Swim member" })),
-    field("About you (optional)", about),
-    h("p", { class: "muted", text: "Admins and your host can read this and see your email." }),
-    h(
-      "div",
-      { class: "row end" },
-      saved ? h("button", { class: "btn ghost", text: "Leave the waitlist", onclick: leave }) : null,
-      h("button", {
-        class: "btn",
-        text: saved ? "Save changes" : "Join the waitlist",
-        onclick: () =>
-          act(
-            () =>
-              rpc("join_new_player_waitlist", {
-                p_experience: experience.value || null,
-                p_swim_member: swim.checked,
-                p_about: about.value,
-              }).then(() => {
-                typed = null;
-              }),
-            saved ? "Answers saved." : "You're on the waitlist.",
-          ),
-      }),
-    ),
-  );
-}
-
-const joinCard = (act) =>
-  h(
-    "details",
-    {
-      class: "panel gaps",
-      id: "new-player",
-      "data-k": "new-player",
-      open: S.settings?.new_account_booking === "none",
-    },
-    h("summary", { text: "Join the new player waitlist" }),
-    h("p", {
-      class: "muted",
-      text: "Tell us a little about yourself. An admin will invite you to a practice.",
-    }),
-    answersForm(null, act),
-  );
-
-const STAGES = ["applied", "invited", "tried", "cleared"];
-// What is next for someone on the list, in a sentence.
-function whatNext({ stage, practice }) {
+// What is next for someone an admin approved, in a sentence or two.
+function whatNext({ stage, practice, for: to }) {
   const when = practice ? dt(ms(practice.starts_at)) : "";
-  if (stage === "tried") {
-    return practice?.state === "coming" && !practice.booked
-      ? "You're invited to " + practice.title + ", " + when + "."
-      : "An admin will clear you to book any practice.";
+  if (to === "bootcamp") return "You start at bootcamp. We'll email you when the next one opens.";
+  if (practice?.state === "coming" && practice.booked) {
+    return "You have a spot at " + practice.title + ", " + when + ".";
   }
-  if (stage === "invited") {
-    return practice.booked
-      ? "You have a spot at " + practice.title + ", " + when + "."
-      : "You're invited to " + practice.title + ", " + when +
-        (S.teamup?.url ? ". Sign up for it in TeamUp." : ". Book it below.") + " The invitation doesn't hold a spot.";
+  if (practice?.state === "coming") {
+    return "You're invited to " + practice.title + ", " + when + ". " +
+      (S.teamup?.url ? "Sign up for it in TeamUp." : "Book it below.") + " The invitation doesn't hold a spot.";
   }
-  return practice?.state === "canceled"
-    ? "The practice on " + when + " was canceled. An admin will invite you to another one."
-    : "An admin will invite you to a practice. You'll get an email.";
+  if (stage === "tried") return null;
+  return (practice?.state === "canceled" ? "The practice on " + when + " was canceled. " : "") +
+    (S.teamup?.url ? "Pick a practice and sign up for it in TeamUp." : "Pick a practice below and book your spot.");
 }
-const MEANWHILE = {
-  teamup: "You can sign up for practices in TeamUp while you wait.",
-  any: "You can book any practice while you wait.",
-  saturdays: "You can book Saturday practices while you wait.",
-};
 
-function progressCard(entry, act) {
-  const at = STAGES.indexOf(entry.stage);
-  const meanwhile = entry.stage !== "applied"
-    ? null
-    : MEANWHILE[S.teamup?.url ? "teamup" : S.settings?.new_account_booking || "any"];
+function approvedCard(entry) {
+  const next = whatNext(entry);
+  if (!next && !entry.host) return null;
   return h(
     "section",
-    { class: "first-steps", id: "new-player" },
-    h("h3", { text: "You're on the new player waitlist" }),
-    h(
-      "ol",
-      {},
-      [
-        "Join the waitlist",
-        "Get invited to a practice",
-        "Come to your first practice",
-        "Get cleared to book any practice",
-      ]
-        .map((name, i) =>
-          h(
-            "li",
-            { class: i <= at ? "done" : "" },
-            h("span", { class: "tick", "aria-hidden": "true", text: i <= at ? "✓" : "" }),
-            h("span", {}, name, i <= at ? h("span", { class: "sr", text: " (done)" }) : null),
-          )
-        ),
-    ),
-    h("p", { text: [whatNext(entry), meanwhile].filter(Boolean).join(" ") }),
+    { class: "panel", id: "new-player" },
+    h("h2", { text: "Welcome to Tsunami" }),
+    next ? h("p", { text: next }) : null,
     entry.host
       ? h("p", { text: entry.host + " is your host. They'll say hello and look out for you at practice." })
       : null,
-    h(
-      "details",
-      { class: "more-info", "data-k": "new-player-answers" },
-      h("summary", { text: "Your answers" }),
-      answersForm(entry, act),
-    ),
+    entry.for === "bootcamp" ? h("a", { class: "linkish", href: "#bootcamp", text: "How bootcamp works" }) : null,
   );
 }
 
@@ -159,7 +49,7 @@ function hostCard(people) {
       ? "Has been to a practice"
       : p.practice?.state === "coming"
       ? (p.practice.booked ? "Has a spot on " : "Invited to ") + dt(ms(p.practice.starts_at))
-      : "Waiting for an invitation";
+      : "Hasn't been to a practice yet";
   return h(
     "section",
     { class: "panel", id: "hosting" },
@@ -222,17 +112,16 @@ function hostQuestion(p, act) {
   );
 }
 
-// Returns what draws the cards. The join form is kept between redraws, so typing isn't lost.
+// Returns what draws the cards.
 export async function readNewPlayers(act) {
   const [mine, hosting, asked] = await Promise.all([
     rpc("my_new_player_waitlist"),
     rpc("my_new_players"),
     rpc("my_host_questions"),
   ]);
-  let card = null;
   return () => [
     (asked || []).map((p) => hostQuestion(p, act)),
     hosting?.length ? hostCard(hosting) : null,
-    mine?.show ? card ||= mine.entry ? progressCard(mine.entry, act) : joinCard(act) : null,
+    mine?.show && mine.entry ? approvedCard(mine.entry) : null,
   ];
 }

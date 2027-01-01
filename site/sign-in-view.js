@@ -10,16 +10,14 @@ import {
   modal,
   normPractice,
   passwordProblem,
-  rel,
   S,
   sectionName,
 } from "./app-state.js?v=__BUILD__";
-import { shortCard } from "./practice-card.js?v=__BUILD__";
 import { installButton } from "./practices-view.js?v=__BUILD__";
 import { clearProblems, fieldError, showProblem } from "./problems.js?v=__BUILD__";
 import { noAnswer, saveSchedule } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
-import { getAppCtx, h, money } from "./view-helpers.js?v=__BUILD__";
+import { getAppCtx, h } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -30,29 +28,7 @@ const PITCH =
   "SF Tsunami is an LGBTQ+ water polo team in San Francisco. Trans and nonbinary players belong here, and allies are " +
   "welcome. " + APP_NAME +
   " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
-const GOALS = [
-  ["Practices", "Pick a day, book your spot and pay online."],
-  ["Training", "Learn our plays, find drills and swim sets, and work out at home."],
-  ["Tournaments", "See which tournaments are coming up and tell us you want to go."],
-  ["Team", "Hear about socials and team news, and meet the people who run the team."],
-];
-const whatYouCanDo = () =>
-  h(
-    "section",
-    { class: "panel", id: "what-you-can-do" },
-    h("h2", { text: "What you can do here" }),
-    h(
-      "div",
-      { class: "list" },
-      GOALS.map(([title, about]) =>
-        h("div", { class: "li" }, h("div", {}, h("b", { text: title }), h("p", { text: about })))
-      ),
-    ),
-    h("p", { text: "The app works in your browser. You don't have to download anything." }),
-    h("a", { class: "link", href: "#new-player", text: "What to expect at your first practice →" }),
-  );
-
-// The same with links, signed in: a page in the account menu (#intro) for everyone. Someone new also has the "If you're
+// What you can do here: a page in the account menu (#intro) for everyone. Someone new also has the "If you're
 // new" cards from it on Practices, until they have been to three. Here and not in a file of its own, so that a new
 // player's first screen doesn't wait for one more file.
 const NEW_UNTIL = 3;
@@ -195,7 +171,7 @@ function checkEmailPanel() {
     ),
   );
 }
-function closedGoodbyePanel() {
+export function closedGoodbyePanel() {
   return h(
     "section",
     { class: "panel", id: "closed-goodbye", role: "status" },
@@ -281,7 +257,7 @@ export function authView() {
         const mismatch = error.message === "Invalid login credentials";
         throw fieldError(
           mismatch
-            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?".'
+            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Set up my account" first. Otherwise, use "Forgot password?".'
             : error.message,
           mismatch ? "Password" : null,
         );
@@ -290,29 +266,19 @@ export function authView() {
     }, (m) =>
       m, { doing: creating ? "Creating your account…" : "Signing in…" });
   if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, getHelpButton())];
-  const welcome = h(
-    "section",
-    { class: "panel", id: "welcome" },
-    h("h2", { text: "Welcome to SF Tsunami Water Polo" }),
-    h("p", { text: PITCH }),
-  );
   return [
-    S.closedNotice ? closedGoodbyePanel() : null,
-    welcome,
+    h("a", { class: "link", href: "#", text: "← Back" }),
     h(
       "section",
       { class: "panel auth", id: "auth" },
-      h("h2", { text: creating ? "Create account" : "Sign in" }),
-      h("p", {
-        class: "sub",
-        text: creating
-          ? S.teamup
-            ? "You'll use it for training, tournaments, team news and the practice schedule."
-            : "You'll use it to book practices and pay."
-          : S.teamup
-          ? "New here? Create an account to see everything in The Pod."
-          : "New here? Create an account to book your first practice.",
-      }),
+      h("h2", { text: creating ? "Set up your account" : "Sign in" }),
+      creating
+        ? h("p", {
+          class: "sub",
+          text: "Use the email you use on TeamUp. If we approved you from our form, use the one you gave us there.",
+        })
+        : null,
+      h("p", { class: "sub" }, "New to Tsunami? ", h("a", { href: "#im-new", text: "Start here" }), "."),
       cfg.google
         ? h("button", {
           class: "btn block google",
@@ -336,7 +302,7 @@ export function authView() {
         { class: "row between" },
         h("button", {
           class: "linkish",
-          text: creating ? "I already have an account" : "Create an account",
+          text: creating ? "I already have an account" : "Set up my account",
           onclick: () => {
             S.authMode = creating ? "signin" : "signup";
             clearProblems();
@@ -359,25 +325,6 @@ export function authView() {
       h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
     ),
-    whatYouCanDo(),
-    h(
-      "details",
-      { class: "panel", id: "visiting-dropin" },
-      h("summary", { text: "Visiting from another IGLA water polo club?" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). A drop-in spot is $15. " +
-          (S.teamup ? "Sign up for one in TeamUp." : "Create an account above to book one online."),
-      }),
-      h("p", {
-        class: "sub",
-        text:
-          "You'll need an active USA Water Polo Athlete membership or a free 14-day USA Water Polo trial before getting in the water. Sign up for the trial at least two days before your first practice.",
-      }),
-      h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
-    ),
-    publicSchedule(),
   ];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
@@ -397,48 +344,6 @@ export async function loadPublic(current) {
       saveSchedule(S.pub);
     }
   } catch (_) { /* keep what we had; the sign-in box works either way */ }
-}
-function publicSchedule() {
-  if (!S.pub) return null;
-  const spots = (p) => {
-    const c = p.counts, wait = c.waiting ? " · " + c.waiting + " waiting" : "";
-    return (p.goalieCap === 0
-      ? c.field_taken + "/" + p.fieldCap + " spots taken"
-      : c.field_taken + "/" + p.fieldCap + " field · " + c.goalie_taken + "/" + p.goalieCap + " goalies") + wait;
-  };
-  const row = (p) => {
-    const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
-    const chip = p.cancelled
-      ? ["Canceled", "bad"]
-      : S.now < p.opensAt
-      ? ["Opens in " + rel(p.opensAt), ""]
-      : S.teamup
-      ? S.teamup.chip
-      : isFull
-      ? ["Full", "warn"]
-      : ["Open", "blue"];
-    const price = p.fee ? money(p.fee) + " drop-in" : "Free";
-    return shortCard(
-      p,
-      chip,
-      p.cancelled ? null : [p.address, (S.teamup ? "" : spots(p) + " · ") + price].filter(Boolean),
-    );
-  };
-  return h(
-    "section",
-    { class: "panel", id: "schedule" },
-    h("h2", { text: "Coming up" }),
-    h("p", {
-      class: "sub",
-      text: S.teamup
-        ? "The next four weeks. Practice signups are in TeamUp right now."
-        : "The next four weeks. Sign in or create an account to sign up.",
-    }),
-    S.teamup?.visitors(),
-    S.pub.length
-      ? h("div", { class: "list" }, S.pub.map(row))
-      : h("div", { class: "empty", text: "Nothing on the schedule for the next four weeks. Check back soon." }),
-  );
 }
 export function recoveryCodeView() {
   const email = h("input", { type: "email", autocomplete: "email", required: true });

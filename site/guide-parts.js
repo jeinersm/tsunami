@@ -64,6 +64,7 @@ const LISTED = {
 };
 /** @param {string} id */
 export function backFrom(id) {
+  if (S.door === "waiting") return h("a", { href: "#", class: "link", text: "← Back" }); // front-door.js
   if (id === "two-seconds") return h("a", { href: "#level-up", class: "link", text: "← Level up" });
   const [part, [name]] = Object.entries(LISTED).find(([, [, ids]]) => ids.includes(id)) || ["", ["Training"]];
   return h("a", { href: "#training" + (part && "/" + part), class: "link", text: "← " + name });

@@ -52,6 +52,7 @@ export const sectionTitle = (plain, section) =>
 
 export const S = {
   session: null,
+  door: null, // what they may open: "open", "bootcamp" or "waiting" for approval (my_door; front-door.js)
   me: null,
   settings: null,
   practices: [],

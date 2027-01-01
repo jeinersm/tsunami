@@ -1262,24 +1262,32 @@
     // The new player waitlist (20270103010000_new_player_waitlist.sql).
     my_new_player_waitlist: () => F.newPlayer || null,
     my_new_players: () => F.hosting || [],
-    join_new_player_waitlist: (a) => {
-      if (!a.p_experience) return { error: { message: "Choose your experience." } };
-      F.newPlayer = {
-        show: true,
-        entry: {
+    // The door (20270107300000_approval_door.sql).
+    my_door: () => F.door || "open",
+    admin_door: () => F.atDoor || { waiting: [], emails: [] },
+    admin_approve_account: (a) => {
+      const x = F.atDoor.waiting.find((p) => p.user_id === a.p_user);
+      F.atDoor.waiting = F.atDoor.waiting.filter((p) => p !== x);
+      const known = F.newPlayers.people.find((p) => p.user_id === a.p_user);
+      if (known) known.for = a.p_for;
+      else {
+        F.newPlayers.people.push({
+          ...x,
+          for: a.p_for,
+          experience: a.p_for === "bootcamp" ? "new" : "played",
           stage: "applied",
           practice: null,
           host: null,
-          ...F.newPlayer.entry,
-          experience: a.p_experience,
-          swim_member: a.p_swim_member,
-          about: a.p_about,
-        },
-      };
+        });
+      }
       return null;
     },
-    leave_new_player_waitlist: () => {
-      F.newPlayer = { show: true, entry: null };
+    admin_approve_email: (a) => {
+      F.atDoor.emails.push({ email: a.p_email, for: a.p_for, approved_on: "2027-01-02" });
+      return false;
+    },
+    admin_remove_approved_email: (a) => {
+      F.atDoor.emails = F.atDoor.emails.filter((e) => e.email !== a.p_email);
       return null;
     },
     coach_new_players: () => F.newPlayers || { people: [], practices: [] },

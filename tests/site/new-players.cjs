@@ -1,5 +1,5 @@
-// The new player waitlist (20270103010000): joining it, each stage, the host's card, and the admins' list on the Members
-// tab. The rules are tested in tests/db/new_player_waitlist.sql.
+// After an admin approves someone (20270103010000, 20270107300000): what they see next, the host's card, and the admins'
+// list on the Members tab. Approving is in front-door.cjs. The rules are tested in tests/db/new_player_waitlist.sql.
 const { OTHER } = require("./fixtures.cjs");
 const { ALEX } = require("./safety.cjs");
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
@@ -10,48 +10,11 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
     Object.assign(fx.tables.settings[0], { features: { waitlist_intake: true }, new_account_booking: booking });
     return fx;
   };
-  let t = await page(browser, base, withOn(fixtures({ newPlayer: { show: true, entry: null } })));
-  const card = t.p.locator("#new-player");
-  await card.getByText("Join the new player waitlist").click();
-  await card.getByLabel("I'm a Tsunami Swim member").check();
-  await card.getByLabel("About you (optional)").fill("Swam in college.");
-  await card.getByRole("button", { name: "Join the waitlist" }).click();
-  await t.p.getByText("Choose your experience.").waitFor();
-  await t.p.locator("#app:not(.busy)").waitFor();
-  await card.getByLabel("Water polo experience").selectOption("swimmer");
-  ok(
-    await card.getByLabel("About you (optional)").inputValue() === "Swam in college.",
-    "new players: what they typed stays when it can't be saved yet",
-  );
-  await card.getByRole("button", { name: "Join the waitlist" }).click();
-  await card.getByText("You're on the new player waitlist").waitFor();
-  const sent = t.calls.findLast((c) => c.name === "join_new_player_waitlist").values;
-  ok(
-    sent.p_experience === "swimmer" && sent.p_swim_member && sent.p_about === "Swam in college." &&
-      await card.locator("li.done").count() === 1 &&
-      /An admin will invite you to a practice.*You can book any practice while you wait/.test(await flat(card)),
-    "new players: they join, and see the four steps and what they can do meanwhile",
-  );
-  const roster = t.p.locator(".card .roster").first(), quiet = t.errors.length;
-  await t.p.getByRole("button", { name: /See roster/ }).first().click();
-  await roster.locator(".who").first().waitFor();
-  ok(t.errors.length === quiet, "new players: a roster opens below their waitlist card");
-  await card.getByText("Your answers").click();
-  await card.getByRole("button", { name: "Leave the waitlist" }).click();
-  await t.p.getByRole("dialog").getByRole("button", { name: "Leave the waitlist" }).click();
-  await t.p.getByText("You've left the waitlist.").waitFor();
-  await card.getByText("Join the new player waitlist").waitFor();
-  ok(true, "new players: they can leave the list");
-  await done(t);
-
-  t = await page(browser, base, withOn(fixtures({ newPlayer: { show: true, entry: null } }), "none"));
-  await t.p.locator("#new-player").getByLabel("Water polo experience").waitFor();
-  ok(true, "new players: the form is already open when new accounts can't book anything");
-  await done(t);
-
+  let t;
   const saturday = { id: "p-sat", title: "CCSF", starts_at: SAT, state: "coming", booked: false };
   const entry = {
-    experience: "new",
+    for: "practice",
+    experience: "played",
     swim_member: false,
     about: "",
     stage: "invited",
@@ -63,7 +26,7 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   ok(
     /You're invited to CCSF, Sat, Jan 9 at 10:00 AM\. Book it below\..*Harper H\. is your host\./.test(
       await flat(t.p.locator("#new-player")),
-    ) && await t.p.locator("#new-player li.done").count() === 2,
+    ),
     "new players: someone invited sees the practice and their host",
   );
   await done(t);
@@ -71,7 +34,7 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   // 20270107260000: while practice signups are in TeamUp, the card sends them there.
   for (
     const [stage, says] of [
-      ["applied", "You can sign up for practices in TeamUp while you wait."],
+      ["applied", "Pick a practice and sign up for it in TeamUp."],
       ["invited", "Sign up for it in TeamUp."],
     ]
   ) {
@@ -83,13 +46,14 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
     t = await page(browser, base, fx);
     await t.p.locator("#new-player").getByText(says).waitFor();
     ok(
-      !/book (it|any practice while)/i.test(await flat(t.p.locator("#new-player"))),
+      !/book/i.test(await flat(t.p.locator("#new-player"))),
       "new players: someone " + stage + " is sent to TeamUp while signups are there",
     );
     await done(t);
   }
 
   const casey = {
+    for: "practice",
     user_id: "u-9",
     name: "Casey Lane",
     email: "casey@example.test",
@@ -149,21 +113,22 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
     "#coach/members",
   );
   const list = t.p.locator("#new-players");
-  await list.getByText("New player waitlist (2)").click();
+  await list.getByText("New players", { exact: true }).click();
   const before = await flat(list);
   await list.getByRole("button", { name: "Invite: Casey Lane" }).click();
   const dialog = t.p.getByRole("dialog");
   ok(
-    /Tried it \(1\) Dana Tried.*First practice Dec 26, 2026 · Host: Harper Host.*Applied \(1\) Casey Lane/.test(
-      before,
-    ) &&
+    /Been to a practice \(1\) Dana Tried.*First practice Dec 26, 2026 · Host: Harper Host.*Approved for practice \(1\) Casey Lane/
+      .test(
+        before,
+      ) &&
       (await dialog.getByLabel("Practice").locator("option").allInnerTexts()).join("|") ===
         "Sat, Jan 9 at 10:00 AM, CCSF|Mon, Jan 11 at 6:45 PM, MLK (field is full)",
     "new players: an admin sees each stage, and Saturdays come first when inviting someone",
   );
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   await t.p.getByText("Casey Lane is invited.").waitFor();
-  await list.getByText("Invited (1)").waitFor();
+  await list.getByText("Invited to a practice (1)").waitFor();
   await list.getByRole("button", { name: "Choose host: Casey Lane" }).click();
   await dialog.getByLabel("Find a teammate").fill("park");
   await dialog.getByRole("button", { name: /Alex Park/ }).click();
@@ -175,19 +140,19 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
       calls("coach_set_new_player_host")[0].p_host === OTHER,
     "new players: an admin invites someone and picks their host by name",
   );
-  await list.getByRole("button", { name: "Clear: Dana Tried" }).click();
-  await t.p.getByText("Dana Tried can book any practice now.").waitFor();
-  await list.getByText("New player waitlist (1)").waitFor();
+  await list.getByRole("button", { name: "Settled in: Dana Tried" }).click();
+  await t.p.getByText("Dana Tried is off the new player list.").waitFor();
+  await list.getByText("Been to a practice (1)").waitFor({ state: "detached" });
   await list.getByRole("button", { name: "Remove: Casey Lane" }).click();
-  await dialog.getByRole("button", { name: "Take off the waitlist" }).click();
-  await list.getByText("Nobody is on the waitlist.").waitFor();
-  await list.getByText("Cleared or removed in the last 30 days (2)").click();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await list.getByText("Settled in or removed in the last 30 days (2)").waitFor();
+  await list.getByText("Settled in or removed in the last 30 days (2)").click();
   await list.getByRole("button", { name: "Put back: Casey Lane" }).click();
-  await list.getByText("New player waitlist (1)").waitFor();
+  await list.getByText("Invited to a practice (1)").or(list.getByText("Approved for practice (1)")).first().waitFor();
   ok(
     calls("coach_set_cleared")[0].p_cleared === true &&
       calls("coach_remove_new_player").map((v) => v.p_removed).join() === "true,false",
-    "new players: an admin clears someone, takes someone off the list and puts them back",
+    "new players: an admin says someone has settled in, removes someone and puts them back",
   );
   await done(t);
 }
