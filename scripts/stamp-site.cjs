@@ -256,6 +256,7 @@ const imports = {
     "home-studio.js",
     "home-today.js",
     "home-workout.js",
+    "sources.js",
     "swim-sets.js",
     "view-helpers.js",
   ],
@@ -287,7 +288,11 @@ const imports = {
     "pool-svg.js",
     "view-helpers.js",
   ],
+  "sources.js": ["view-helpers.js"],
+  "goalie-more.js": ["guide-parts.js", "sources.js", "view-helpers.js"],
+  "body-comeback.js": ["guide-parts.js", "guide-people.js", "sources.js", "view-helpers.js"],
   "goalie-guide.js": [
+    "goalie-more.js",
     "guide-parts.js",
     "guide-people.js",
     "home-class.js",
@@ -295,7 +300,7 @@ const imports = {
     "pool-svg.js",
     "view-helpers.js",
   ],
-  "body-care.js": ["guide-parts.js", "guide-people.js", "pool-svg.js", "view-helpers.js"],
+  "body-care.js": ["body-comeback.js", "guide-parts.js", "guide-people.js", "pool-svg.js", "view-helpers.js"],
   "lessons.js": [],
   "game-lessons.js": [
     "app-state.js",

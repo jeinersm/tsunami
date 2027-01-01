@@ -458,6 +458,37 @@ function showing(part, time) {
       [1, 0, 0],
     ]);
   }
+  if (part === "elbows") {
+    // One arm bends and straightens in front of them.
+    const bend = (1 + sin(t * 0.9)) / 2;
+    return pose((s) =>
+      s > 0
+        ? [mix([33, 84, 19], [15, 99, 17], bend), [-0.2, -1, 0.5], mix([1, 0, 0], [-0.1, 1, 0], bend), [0, 0, -1]]
+        : hang(s)
+    );
+  }
+  // The four moves in the shoulder check.
+  if (part === "overhead") {
+    return pose((s) => [[1, 121 + slow, s * 12], [0.3, 0, s], [0, 1, 0], [0, 0, -s]]);
+  }
+  if (part === "behindHead") {
+    return pose((s) => [[-7, 97, s * 6], [-0.4 + slow * 0.1, 0.1, s], [0, 0.4, -s], [1, 0, 0]]);
+  }
+  if (part === "upBack") {
+    const turn = 150 * PI / 180, [c, d] = [cos(turn), sin(turn)]; // turned around, so their back shows
+    const spin = (/** @type {number[]} */ [x, y, z]) => [x * c - z * d, y, x * d + z * c];
+    const it = pose((s) => s > 0 ? [[-9, 70 + slow * 2, 2], [-0.5, -0.5, 1], [0, 1, -0.3], [-1, 0, 0]] : hang(s));
+    return {
+      ...it,
+      root: [0, 0, 150, 0],
+      head: [2, 0, 0, 0],
+      arms: it.arms.map((arm) => arm.map(spin)),
+      legs: it.legs.map((leg) => leg.map(spin)),
+    };
+  }
+  if (part === "pressOut") {
+    return pose((s) => [[19, 69, s * (17 + max(0, slow) * 4)], [-0.3, -1, s * 0.1], [1, 0, s * 0.2], [0, 0, -s]]);
+  }
   if (part === "back") {
     return pose((s) => [[-8.6, 63, s * 9.6], [-1, 0.1, s * 1.1], [0.1, -0.4, -s], [1, 0, 0]], undefined, {
       chest: [-13 + slow * 3, 0, 0],
@@ -525,6 +556,7 @@ export function bodySwimmer(first, onMove) {
         head: spot(plus(head, times(b.skull.u, 10.5))),
         ears: spot(plus(head, times(cam.right, -11.6))),
         fingers: part === "back" ? null : spot(plus(hand.to, times(hand.end, 8))), // behind them
+        elbows: part === "elbows" ? spot(b.arms[0].mid) : spot(b.arms[1].mid),
         back: spot(plus(b.at[3].at, times(cam.right, 8.4))),
         hips: spot(plus(b.hips[0], times(b.pelvis.f, 6))),
         knees: spot(plus(b.legs[0].mid, times(b.pelvis.f, 4))),
