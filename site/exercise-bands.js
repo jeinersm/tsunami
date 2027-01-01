@@ -13,6 +13,9 @@ import { fist, outside, smooth } from "./exercise-players.js?v=__BUILD__";
 /** @typedef {{ list: Spot[], long: number, free: number, hands: { i: number, core: V, way: V, end: V }[], tails: Spot[][] }} Strip */
 
 const { min, max, abs, sqrt } = Math;
+/** A band's color, and its color when it is stretched. A light one is yellow and a heavy one is purple.
+ * @param {{ pull?: number }} art @returns {[string, string]} */
+const colorsOf = ({ pull = 0 }) => pull < 0 ? ["#f2b01e", "#ffdf80"] : pull ? ["#6b3fb5", "#ab8ee6"] : [BAND, PALE];
 const BAND = "#e0218a", PALE = "#ff86c4";
 export const TOWEL = "#f6c945";
 /** How tall a door is next to a player who is 100. */
@@ -149,8 +152,8 @@ export function bandsOf(art, b, who) {
 export function drawBands(m, art, strips, rest) {
   strips.forEach((strip, k) => {
     const pull = min(1, max(0, strip.free / rest[k] - 1)), towel = !!art.strap;
-    const color = towel ? TOWEL : blend(BAND, PALE, pull * 0.55),
-      wide = towel ? 2.9 : 1.85 - 0.6 * pull,
+    const color = towel ? TOWEL : blend(...colorsOf(art), pull * 0.55),
+      wide = towel ? 2.9 : (1.85 - 0.6 * pull) * (1 + (art.pull || 0) * 0.3),
       flat = towel ? 0.8 : 0.62;
     const last = strip.list.length - 1;
     // It is gathered where a hand holds it.
@@ -239,7 +242,7 @@ export function handleOf(m, art) {
   });
   m.tube([{ at: at(0, 0, 0), a: 1.1, color: metal }, { at: at(0, 0, 5.4), a: 1.1, color: metal }], { round: [0, 0.6] });
   m.tube([{ at: at(0.6, 0, 5.2), a: 1.3, color: metal }, { at: at(-10, 0, 5.2), a: 1.15, color: metal }]);
-  m.egg(at(0, 0, 5.4), { f: [1, 0, 0], u: [0, 1, 0], r: [0, 0, 1] }, [2.5, 2.7, 2.3], BAND);
+  m.egg(at(0, 0, 5.4), { f: [1, 0, 0], u: [0, 1, 0], r: [0, 0, 1] }, [2.5, 2.7, 2.3], colorsOf(art)[0]);
   for (const q of [-1, 1]) {
     m.tube(
       [[0, 0], [q * 1.6, -3], [q * 2.6, -6.4]].map(([a, y]) => ({
@@ -247,7 +250,7 @@ export function handleOf(m, art) {
         n: [1, 0, 0],
         a: 1.2,
         b: 0.5,
-        color: BAND,
+        color: colorsOf(art)[0],
       })),
       { sides: 8, fine: 2, round: [0.2, 0.2] },
     );

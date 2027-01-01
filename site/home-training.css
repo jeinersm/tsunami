@@ -10,6 +10,8 @@
 /* the drawings: like the plays, their water is light in dark mode too, so the player keeps the same colors */
 .ex-art,.home-lane{--wave:#436e5b;--buoy:#6aaa92;--text:#111111;--card:#ffffff;--bad:#a3123f}
 .ex{display:grid;gap:var(--sp-3);justify-items:start}
+.home-versions,.home-versions>div:last-child{display:grid;gap:var(--sp-4)}
+.home-versions p{margin:0}
 .ex-frames{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--sp-4);width:100%}
 .ex-frames.one{justify-items:center}
 .ex-frames figure{margin:0;display:grid;gap:var(--sp-2);align-content:start}

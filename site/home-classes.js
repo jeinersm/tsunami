@@ -131,7 +131,7 @@ export const CLASSES = [
         work: 30,
         rest: 20,
         rounds: 2,
-        say: "Quick feet, calm shoulders.",
+        say: "Move your feet fast and keep your shoulders still.",
       },
       cool("calfWall", "standQuad", "figureFour", "child"),
     ],
@@ -146,7 +146,7 @@ export const CLASSES = [
     light: "teal",
     kind: "Core & balance",
     about: "Core and one-leg work with no jumping. Good for the days between hard classes.",
-    polo: "A steady middle is what your shot turns on.",
+    polo: "Your shot turns around your middle, so it helps to keep that steady.",
     blocks: [
       warm("march", "openBook", "plusPushUp"),
       {
@@ -177,7 +177,7 @@ export const CLASSES = [
     light: "red",
     kind: "Everything",
     about: "The big one. Holds, jumps and core, one after the other.",
-    polo: "Hard legs, a short rest, then go again. That's a fourth quarter.",
+    polo: "Hard legs, a short rest, then go again, like a fourth quarter.",
     blocks: [
       warm("run", "inchworm", "lateralLunge", "bridge"),
       {
@@ -418,7 +418,7 @@ export const CLASSES = [
     light: "red",
     kind: "Goalie legs & reach",
     about: "Strong legs, big pushes sideways and arms that stay up. You don't have to be a goalie.",
-    polo: "Sit high, push across the goal and get your hands there. That's a save, and it's also this class.",
+    polo: "Sit high, push across the goal and get your hands there. It's the same thing you do on a save.",
     blocks: [
       warm("march", "lateralLunge", "wallSlide"),
       {
@@ -518,7 +518,7 @@ export const CLASSES = [
     polo: "Eggbeater needs hips that turn in and out, and feet that turn out on every kick. This works on all of it.",
     blocks: [
       ease("Wash", 30, "Slow circles. Start on delicate.", ["hipCircle", "hipSwitch", "rockBack"]),
-      ease("Rinse", 30, "Your ankles do half the work and get none of the credit.", [
+      ease("Rinse", 30, "You turn your feet out on every eggbeater kick, so your ankles work hard too.", [
         "ankleRock",
         "ankleCircles",
         "heelSit",
@@ -633,10 +633,10 @@ export const CLASSES = [
     stretch: true,
     light: "red",
     kind: "Hip & leg stretch",
-    about: "Everything around your hips, front, back and in between. Yours have been trying to tell you something.",
+    about: "Everything around your hips, front, back and in between.",
     polo: "Eggbeater needs hips that open wide and turn easily. This works on both.",
     blocks: [
-      ease("Warm them up", 40, "Small and easy to start. Let your hips have the first word.", [
+      ease("Warm them up", 40, "Small and easy to start.", [
         "hipSwitch",
         "rockBack",
       ]),
@@ -674,7 +674,7 @@ export const CLASSES = [
     light: "blue",
     kind: "Bedtime stretch",
     about: "Slow and easy, mostly lying down. You can do most of it in bed.",
-    polo: "Rest is part of training. Yes, this counts.",
+    polo: "Rest is part of training, so this counts.",
     blocks: [
       ease("Wind down", 40, "Put your phone where you can see it, and leave everyone on read.", [
         "neckSide",

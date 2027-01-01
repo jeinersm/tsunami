@@ -101,6 +101,13 @@ For everything people read: screens, emails, notifications and database error me
   person from it is "a board member". Tsunami charges cards. The people who help with practices are the Player Development
   Committee: write the full name first on each page or email, then PDC. Whoever runs tonight's practice is "the person
   leading practice". Lines about who can see private details name everyone who can.
+- Say the useful thing and stop. These all read as written by AI, so rewrite them:
+  - A closing line that sounds wise and tells the reader nothing: "Your hips are the shot", "A pass that never arrives can't
+    hurt you".
+  - A contrast for effect: "You don't have to get all the way around. You have to get somewhere better." Say the second half.
+  - Three short parts in a row as a description: "Hold the spot, pick the shot, earn the kickout". Say what the page teaches.
+  - A description that teases: "The part of the job they hate". Say what's in it.
+  - A joke added to the end of an instruction. Keep jokes for the places below, where nobody needs the line to know what to do.
 - Pool talk is how people say it on deck. No "crisp passes", "communicate and execute" or "pass patience".
 - Notifications are "notifications", never "phone alerts" (a tester looked for a place to enter a phone number) or
   "in-app".

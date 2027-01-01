@@ -105,17 +105,17 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
         (r) => {
           showPoolClosureChecklist(p, { act, modal });
           if (r.already) return "This practice is already canceled.";
-          if (!r.refunds_queued) return "Pool closure sent to the notification queue.";
+          if (!r.refunds_queued) return "Practice canceled. Everyone signed up is being told.";
           if (r.refunds_sent) {
             const s = r.refunds_sent;
             const done = s.done || 0;
             const issues = (s.failed || 0) + (s.needs_review || 0);
             return "Pool closure sent. " + done + " refund" + (done === 1 ? "" : "s") + " sent." +
-              (s.pending ? " " + s.pending + " awaiting Stripe." : "") +
-              (issues ? " " + issues + " failed; check Practices or Reports." : "");
+              (s.pending ? " " + s.pending + " waiting on Stripe." : "") +
+              (issues ? " " + issues + " failed. Check Practices or Reports." : "");
           }
           return "Pool closure sent. " + r.refunds_queued + " refund" + (r.refunds_queued === 1 ? "" : "s") +
-            " queued and will go out within the hour.";
+            " will go out within the hour.";
         },
       );
       return;
@@ -125,8 +125,8 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
       (r) => {
         if (canClosePool) showPoolClosureChecklist(p, { act, modal });
         return "Canceled. " + r.refunded + " refund" + (r.refunded === 1 ? "" : "s") + " sent." +
-          (r.pending ? " " + r.pending + " awaiting Stripe." : "") +
-          (r.failed && r.failed.length ? " " + r.failed.length + " failed; check Practices or Reports." : "");
+          (r.pending ? " " + r.pending + " waiting on Stripe." : "") +
+          (r.failed && r.failed.length ? " " + r.failed.length + " failed. Check Practices or Reports." : "");
       },
     );
   };
@@ -134,13 +134,19 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
     h("h3", { text: urgentOnly ? "Report a pool closure?" : "Cancel this " + what(p) + "?" }),
     h("p", {
       text: !admin && canClosePool
-        ? "Everyone signed up is canceled. Card payments are queued for a full refund within the hour and members get the practice back."
-        : "Everyone signed up is canceled. Card payments are refunded in full and members get the practice back.",
+        ? "This takes everyone off the list. Card payments are refunded in full within the hour, and members get the practice back."
+        : "This takes everyone off the list. Card payments are refunded in full, and members get the practice back.",
     }),
-    canClosePool ? h("label", { class: "f" }, "Urgent pool closure / pivot note", note) : null,
-    canClosePool ? h("label", { class: "check" }, pin, "Pin the pool closure banner until practice ends") : null,
+    canClosePool ? h("label", { class: "f" }, "Note about the closure, or where to go instead", note) : null,
     canClosePool
-      ? h("p", { class: "muted", text: "A pinned note is public. Booked and waitlisted players are notified." })
+      ? h("label", { class: "check" }, pin, "Show the note at the top of Practices until practice ends")
+      : null,
+    canClosePool
+      ? h("p", {
+        class: "muted",
+        text:
+          "Everyone who opens the app can see that note. Players with a spot or on the waitlist get a notification or an email.",
+      })
       : null,
     h(
       "div",

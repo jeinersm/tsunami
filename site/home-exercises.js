@@ -1467,7 +1467,7 @@ export const EXERCISES = {
     how: [
       "Start on your hands and knees. Slide one knee forward, and turn that shin so the foot points to your other side.",
       "Slide your other leg straight back and let your hips sink.",
-      "Sit tall on your hands, then fold forward over your shin. Hold and breathe, then switch sides.",
+      "Sit tall on your hands. Hold and breathe, then switch sides.",
     ],
     feel: "Deep in your butt, on the side of your front leg.",
     avoid: "Feeling it in your knee. Bring that heel closer to you, or do the lying figure four.",
