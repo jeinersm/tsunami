@@ -113,7 +113,16 @@ export function createCoachReports(
 
   const stripeObjUrl = (id) =>
     "https://dashboard.stripe.com/" + (stripeMode === "live" ? "" : "test/") +
-    (/^evt_/.test(id) ? "events/" : /^in_/.test(id) ? "invoices/" : /^cus_/.test(id) ? "customers/" : "payments/") + id;
+    (/^evt_/.test(id)
+      ? "events/"
+      : /^in_/.test(id)
+      ? "invoices/"
+      : /^cus_/.test(id)
+      ? "customers/"
+      : /^sub_/.test(id)
+      ? "subscriptions/"
+      : "payments/") +
+    id;
   function moneyRange(now) {
     const today = isoDay(now), y = +today.slice(0, 4), m = +today.slice(5, 7);
     if (period === "last_year") return [(y - 1) + "-01-01", (y - 1) + "-12-31"];

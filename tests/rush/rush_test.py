@@ -776,6 +776,160 @@ def scenario_close_while_given_credit(c, rounds=25):
     check(f"{label}: neither stops the other", not stuck, f"{len(stuck)} deadlocks")
 
 
+def scenario_settling(c, rounds=25):
+    """Settling what someone owes lets the waitlists they are on move again, so it reaches other practices too."""
+    label = "An admin settles what someone owes while another gives them a credit"
+    admin = players(c, 1, 0, "settleadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    bad = []
+    for n in range(rounds):
+        u, other = players(c, 2, 0, f"settle{n}")
+        owed, full = sorted((practice(c, 4, 1, 30), practice(c, 1, 1, 54)), reverse=True)
+        c.execute("insert into public.signups (practice_id, user_id, role, status, amount_cents, owed_since) "
+                  "values (%s, %s, 'field', 'confirmed', 1500, now())", (owed, u))
+        c.execute("insert into public.signups (practice_id, user_id, role, status) values (%s, %s, 'field', 'waitlist')",
+                  (full, u))
+        sid = c.execute("select id::text from public.signups where practice_id = %s and user_id = %s",
+                        (owed, u)).fetchone()[0]
+        grant = as_admin(admin, "select public.coach_grant_credits(%s, '{practice}', 1, null, 'x')::text", (other,))
+        settle = [as_server("select public.cancel_signup_db(%s, %s, true)::text", (sid, admin)),
+                  as_server("select public.confirm_paid(%s, %s, null, 1500, null)::text", (sid, f"pi_settle{n}")),
+                  as_admin(admin, "select public.coach_waive_owed(%s)", (sid,))][n % 3]
+        bad += [x[1] for x in all_at_once([settle, grant, grant, grant]) if x[0] == "error"]
+    check(f"{label}: neither stops the other", not bad, str(bad[:2])[:300])
+
+
+def scenario_mix(c, seconds=12, workers=20, seed=None):
+    """Everyone does anything: players book, switch, cancel and pay (Stripe's messages come twice), admins add people,
+    move limits, give credit and pause memberships, and the hold timer and refund worker run, all at once."""
+    label = f"{workers} people doing anything at once for {seconds} seconds"
+    seed = seed or int(os.environ.get("RUSH_SEED", 1))
+    rnd = random.Random(seed)
+    people = players(c, 24, 8, "mix")
+    admin = players(c, 1, 0, "mixadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    places = [practice(c, rnd.choice([2, 3, 4]), 1, hours) for hours in (10, 30, 54, 80)]
+    # One that starts soon, for walk-ins at the pool.
+    soon = practice(c, 4, 1, 1)
+    c.execute("update public.practices set starts_at = now() + interval '20 minutes' where id = %s", (soon,))
+    places.append(soon)
+    for u in people[8:14]:
+        c.execute("insert into public.account_credit (user_id, cents, reason, note) values (%s, %s, 'added', 'x')",
+                  (u, rnd.choice([500, 1500, 4000])))
+    for u in people[14:17]:
+        c.execute("insert into public.credits (user_id, kinds, granted, source, note) "
+                  "values (%s, '{practice}', 2, 'coach', 'x')", (u,))
+    lock, done, broken, paid = threading.Lock(), {}, set(), {}
+    until = time.time() + seconds
+    usual = {"claim": 30, "switch": 4, "cancel": 14, "pay": 18, "again": 4, "credit": 8, "timer": 6, "refunds": 6,
+             "admin cancel": 3, "limit": 4, "add": 4, "grant": 2, "give": 2, "pause": 1, "member": 2, "pack": 3}
+
+    def one(k, sql, args=()):
+        return k.execute(sql, args).fetchone()
+
+    def act(k, r, what):
+        u, pid = r.choice(people), r.choice(places)
+        if what == "claim":
+            return tap(u, pid, r.choice(["field", "field", "goalie"]))(k)
+        if what == "add":
+            return as_admin(admin, "select public.coach_add_player(%s, %s, 'field')::text", (soon, u))(k)
+        if what == "grant":
+            return as_admin(admin, "select public.coach_grant_credits(%s, '{practice}', 1, null, 'x')::text", (u,))(k)
+        if what == "give":
+            return as_admin(admin, "select public.coach_change_account_credit(%s, %s, 'x')",
+                            (u, r.choice([500, -300, 1500])))(k)
+        if what == "pause":
+            return as_admin(admin, "select public.coach_save_pause(%s, current_date + 1, current_date + 5, 'x')::text",
+                            (u,))(k)
+        if what == "limit":
+            return k.execute("update public.practices set field_cap = %s where id = %s", (r.choice([2, 3, 4, 5]), pid))
+        if what == "timer":
+            # Some holds run out a moment from now, as they do by themselves.
+            k.execute("update public.signups set hold_expires_at = clock_timestamp() + interval '60 milliseconds' "
+                      "where id in (select id from public.signups where status = 'pending' and hold_expires_at > now() "
+                      "and practice_id = any(%s::uuid[]) order by random() limit 1 for update skip locked)", (places,))
+            return one(k, "select public.expire_holds()")
+        if what == "refunds":
+            for sid, cents in k.execute("select signup_id, amount_cents from public.refunds_due() limit 3").fetchall():
+                one(k, "select public.record_refund(%s, %s, %s, true)", (sid, "re_" + uuid.uuid4().hex[:12], cents))
+            return None
+        if what == "member":
+            return one(k, "select public.apply_subscription(%s, null, '11111111-1111-1111-1111-111111111111', %s, %s, "
+                          "now() + interval '20 days', false)::text",
+                       (u, "sub_mix" + u[:8], r.choice(["active", "active", "canceled", "past_due"])))
+        if what == "pack":
+            pack = one(k, "select public.start_pack_purchase(%s) ->> 'id'", (u,))[0]
+            return pack and one(k, "select public.complete_pack_purchase(%s, %s, null, 6500, null)::text",
+                                (pack, "pi_mixpack" + uuid.uuid4().hex[:12]))
+        if what == "again":
+            with lock:
+                known = list(paid.items())
+            if known:
+                pi, (sid, cents, _) = r.choice(known)
+                one(k, "select public.confirm_paid(%s, %s, null, %s, null)::text", (sid, pi, cents))
+            return None
+        found = one(k, "select id::text, status::text, amount_cents, user_id::text from public.signups "
+                       "where practice_id = %s and status in ('pending', 'confirmed', 'waitlist') "
+                       "order by random() limit 1", (pid,))
+        if not found:
+            return None
+        sid, status, cents, owner = found
+        if what == "switch":
+            return tap(owner, pid, "goalie")(k)
+        if what == "cancel":
+            return one(k, "select public.cancel_signup_db(%s, %s)::text", (sid, owner))
+        if what == "admin cancel":
+            return one(k, "select public.cancel_signup_db(%s, %s, true)::text", (sid, admin))
+        if what == "credit":
+            return one(k, "select public.use_account_credit(%s)::text", (sid,))
+        if what == "pay" and status == "pending" and cents:
+            pi = "pi_mix" + uuid.uuid4().hex[:12]
+            said = one(k, "select (public.confirm_paid(%s, %s, null, %s, null))::jsonb", (sid, pi, cents))[0]
+            with lock:
+                paid[pi] = (sid, cents, said)
+        return None
+
+    def person(i):
+        r = random.Random(seed * 1000 + i)
+        with psycopg.connect(DSN, autocommit=True) as k:
+            while time.time() < until:
+                what = r.choices(list(usual), list(usual.values()))[0]
+                try:
+                    act(k, r, what)
+                    with lock:
+                        done[what] = done.get(what, 0) + 1
+                except psycopg.Error as e:
+                    if e.sqlstate != "P0001":  # a refusal in words is fine; anything else is a fault
+                        with lock:
+                            broken.add(f"{what}: {e.sqlstate} {e.diag.message_primary}")
+                back_to_server(k)
+
+    threads = [threading.Thread(target=person, args=(i,)) for i in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    time.sleep(0.1)
+    c.execute("select public.expire_holds()")
+    print(f"      ({sum(done.values())} things done, {len(paid)} payments; RUSH_SEED={seed})")
+    check(f"{label}: no deadlocks or faults", not broken, "; ".join(sorted(broken))[:400])
+    for what in usual:
+        check(f"{label}: '{what}' happened", done.get(what, 0) > 0)
+    for i, pid in enumerate(places):
+        if pid != soon:  # people at the pool can be added over the limit, on purpose
+            check_practice(f"{label}: practice {i + 1}", c, pid)
+    wrong = [pi for pi, (_, cents, said) in paid.items() if said.get("ok") and c.execute(
+        "select coalesce(sum(amount_cents), 0) from public.payments where stripe_id = %s", (pi,)).fetchone()[0] != cents]
+    check(f"{label}: every payment that bought a spot is recorded once", not wrong, str(wrong[:3]))
+    below = c.execute("select count(*) from unnest(%s::uuid[]) u where public.account_balance(u) < 0", (people,))
+    check(f"{label}: nobody's account credit goes below zero", below.fetchone()[0] == 0)
+    below = c.execute("select count(*) from public.credits k where public.credits_left(k.id) < 0")
+    check(f"{label}: no session credit is used twice", below.fetchone()[0] == 0)
+    over = c.execute("select count(*) from (select payment_intent from public.payments where payment_intent is not null "
+                     "group by 1 having sum(amount_cents) < 0) x")
+    check(f"{label}: nothing is refunded twice", over.fetchone()[0] == 0)
+
+
 def scenario_big(c):
     scenario_rush(c, 100, 30)
 
@@ -804,6 +958,8 @@ if __name__ == "__main__":
         scenario_pack_refund_fails(conn)
         scenario_close_while_booking(conn)
         scenario_close_while_given_credit(conn)
+        scenario_settling(conn)
+        scenario_mix(conn)
         scenario_big(conn)
     print()
     if failures:

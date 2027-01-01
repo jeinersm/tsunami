@@ -164,6 +164,9 @@ select public.save_my_cap_numbers('{7}');
 insert into public.tournament_payments (tournament_id, user_id, status, method, role, amount_cents, paid_at)
   values (:'cup', :'QUILLON', 'paid', 'card', 'field', 9000, now());
 insert into public.discount_uses (code_id, user_id, ref) values (:'code', :'QUILLON', 'nc');
+insert into public.extra_subscriptions (stripe_subscription_id, user_id) values ('sub_nc_second', :'QUILLON');
+insert into public.membership_before (user_id, status, current_period_end, cancel_at_period_end, source)
+  values (:'QUILLON', 'active', now() + interval '9 days', true, 'stripe');
 
 -- ---- Ada does things about Quillon, whose name the activity log then holds ----
 select pg_temp.act_as(:'ADA');

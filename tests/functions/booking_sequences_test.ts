@@ -9,7 +9,7 @@
 // Stripe is faked. Run: deno task test:functions
 import { applyAccountCredit } from "../../supabase/functions/_shared/account_credit.ts";
 import { packCheckout, packRefund, PackRefundOpen } from "../../supabase/functions/_shared/pack.ts";
-import { refundSignupWith, sendOwedRefunds } from "../../supabase/functions/_shared/refund_core.ts";
+import { coachRefund, refundSignupWith, sendOwedRefunds } from "../../supabase/functions/_shared/refund_core.ts";
 import { makeWebhookHandler } from "../../supabase/functions/stripe-webhook/handler.ts";
 import { bookingDiagram } from "./diagrams.ts";
 import {
@@ -26,7 +26,7 @@ import {
   WEBHOOK_SECRET,
 } from "./harness.ts";
 
-const sql: Sql = await freshDatabase("tsunami_fn_sequences");
+const sql: Sql = await freshDatabase(`tsunami_fn_sequences${Deno.env.get("SEQUENCE_FROM") ?? ""}`);
 // Cancelling more than 24 hours ahead refunds in full; from then until 3 hours before, a card payment gets half back.
 // Quiet hours off so nothing depends on the time of day the tests run. The bootcamp pack is on sale for the bootcamp
 // below (four sessions for $65).
@@ -43,10 +43,15 @@ const CODE_PERCENT = 20;
 const CODE_MAX_USES = 1; // so the limit is reached
 const STEPS = 150;
 const BASE = "https://signup.example.test";
-// SEQUENCE_SEED=17 replays one run; SEQUENCE_RUNS=500 searches wider than CI does.
+// SEQUENCE_SEED=17 replays one run; SEQUENCE_RUNS=500 searches wider than CI does. SEQUENCE_FROM=1001 starts at another
+// seed, in its own database, so several can search at the same time.
 const SEEDS = Deno.env.get("SEQUENCE_SEED")
   ? [Number(Deno.env.get("SEQUENCE_SEED"))]
-  : Array.from({ length: Number(Deno.env.get("SEQUENCE_RUNS") ?? 40) }, (_, i) => i + 1);
+  : Array.from({ length: Number(Deno.env.get("SEQUENCE_RUNS") ?? 40) }, (_, i) =>
+    i + Number(Deno.env.get("SEQUENCE_FROM") ?? 1));
+// SEQUENCE_FAULTS=0.05: that share of the database calls Stripe's messages and the refund worker make are lost, half of
+// them before anything happened and half after it was saved. Stripe and the worker try again.
+const FAULTS = Deno.env.get("SEQUENCE_FAULTS");
 const ROLES = ["field", "goalie"] as const;
 type Role = typeof ROLES[number];
 const PAID_VIA = ["stripe", "membership", "credit", "credit_account"];
@@ -64,11 +69,15 @@ const EXPECTED_REFUSALS = [
   "They have no membership to pause.",
   "That overlaps a pause they already have.",
   "Every session of this pack is used or booked, so there is nothing to refund.",
+  "They disputed this payment with their bank, so refunding it could pay them twice.",
 ];
 const EXPECTED_PACK_PROBLEMS = [
   "one per person per bootcamp",
   "goes on sale when a bootcamp is scheduled",
   "changed while it was being confirmed",
+  // They paid, and the message saying so was lost. Stripe sends it again.
+  "That checkout already completed",
+  "The previous bootcamp checkout completed",
 ];
 
 function random(seed: number) {
@@ -124,6 +133,11 @@ const MUST_REACH = [
   "discount code used up",
   "practice moved",
   "practice moved into another month",
+  "payment disputed",
+  "canceled while disputed",
+  "dispute won",
+  "dispute lost",
+  "admin refunded part",
 ];
 
 function trackRefundRetries(stripe: FakeStripe) {
@@ -178,9 +192,23 @@ async function run(seed: number) {
   const stripe = new FakeStripe();
   const refundRetried = trackRefundRetries(stripe);
   const answers: string[] = []; // what the webhook said when it did not accept a delivery
+  const faults = random(seed + 7919);
+  const lossRate = FAULTS === undefined ? (seed % 4 ? 0 : 0.05) : Number(FAULTS); // every fourth run loses some answers
+  let faultRate = lossRate;
+  const shakyRpc = (async (fn: string, args: Record<string, unknown>) => {
+    const lost = faultRate > 0 && faults.next() < faultRate;
+    if (lost && faults.next() < 0.5) throw new Error(`lost before ${fn}`);
+    // deno-lint-ignore no-explicit-any
+    const answer = await (rpc as any)(fn, args);
+    if (lost) {
+      count("database answer lost");
+      throw new Error(`lost after ${fn}`);
+    }
+    return answer;
+  }) as typeof rpc;
   const handle = makeWebhookHandler({
     stripe: stripe.asStripe(),
-    rpc,
+    rpc: shakyRpc,
     webhookSecret: WEBHOOK_SECRET,
     cryptoProvider,
     log: (what: string, why: unknown) => answers.push(`${what.replace(/ evt_\S+/, "")}: ${why}`),
@@ -192,6 +220,8 @@ async function run(seed: number) {
   };
   // deno-lint-ignore no-explicit-any
   const deps = { stripe: stripe as any, rpc };
+  // deno-lint-ignore no-explicit-any
+  const shakyDeps = { stripe: stripe as any, rpc: shakyRpc };
   const packDeps = { ...deps, customer: async () => "cus_pack" };
 
   // Practices A (two days away) and B (inside the late-cancellation window), and the bootcamp C.
@@ -248,9 +278,9 @@ async function run(seed: number) {
     stripe.subs.set(id, sub);
     if (status === "active") subs.set(who, id);
     else subs.delete(who);
-    const answer = await send(
-      event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub),
-    );
+    const news = event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub);
+    let answer = await send(news);
+    for (let again = 0; lossRate && answer !== 200 && again < 20; again++) answer = await send(news);
     if (answer !== 200) {
       fail(`Stripe's subscription ${status} event for player ${players.indexOf(who)} was refused (${answer})`);
     }
@@ -264,6 +294,8 @@ async function run(seed: number) {
   const paid: Session[] = []; // every booking Checkout Stripe took money for
   const packPays: PackPay[] = []; // every pack Checkout Stripe took money for
   const openPacks: { purchase: string; session: string; amount: number; who: string }[] = [];
+  const disputes = new Map<string, { id: string; amount: number; status: "open" | "won" | "lost" }>(); // by payment
+  const adminRefunded = new Set<string>(); // payments an admin refunded part of by hand
   const stalled: Delivery[] = []; // webhook deliveries that failed, which Stripe sends again
   const expectedPct = new Map<string, number>(); // the refund share each paid booking was cancelled with
   const log: string[] = [];
@@ -330,7 +362,7 @@ async function run(seed: number) {
         if (s.discount_code_id) count("discount applied");
         if (s.paid_via === "credit") {
           const [k] = await sql`select source, exists (select 1 from public.pack_purchases where credit_id = c.id
-                                  and refund_planned_at is not null) as refunding from public.credits c where id = ${s.credit_id}`;
+                                  and status = 'paid' and refund_planned_at is not null) as refunding from public.credits c where id = ${s.credit_id}`;
           count(k.source === "pack" ? "booked with a pack session" : "session credit used");
           if (k.refunding) {
             fail(`player ${players.indexOf(who)} booked with a session of a pack that is being refunded`);
@@ -425,6 +457,7 @@ async function run(seed: number) {
             : t.late_refund_pct,
         );
       }
+      if (disputes.get(mine.stripe_payment_intent ?? "")?.status === "open") count("canceled while disputed");
       const out = await rpc<{ refund: boolean; pct: number | null }>("cancel_signup_db", {
         p_signup: mine.id,
         p_actor: byCoach ? coach : who,
@@ -448,7 +481,9 @@ async function run(seed: number) {
     },
     worker: async () => {
       await rpc("expire_holds", {});
-      await sendOwedRefunds(deps, 50);
+      await sendOwedRefunds(shakyDeps, 50).catch((e) => {
+        if (!String(e).includes("lost ")) throw e;
+      });
       for (const s of [...stalled]) await deliver(s);
     },
     moveLimit: async (_who, where) => {
@@ -594,6 +629,7 @@ async function run(seed: number) {
         return `${r.sessions} sessions: card ${r.card_cents}, credit ${r.credit_cents}`;
       } catch (e) {
         if (e instanceof PackRefundOpen) return e.message;
+        if (/charged back/.test((e as Error).message)) return "disputed, and the app hasn't heard yet";
         if ((e as { type?: string }).type === "StripeConnectionError") return "Stripe dropped it";
         refused(e);
       }
@@ -644,6 +680,91 @@ async function run(seed: number) {
     dropCode: async (who) => {
       await asUser(who, (tx) => tx`select public.clear_my_discount_code()`);
     },
+    // A player disputes a payment with their bank, which then decides. Stripe's message can come late or not at first.
+    dispute: async () => {
+      const mine = players.flatMap(paidBy).filter((s) =>
+        !disputes.has(s.intent) && s.amount > stripe.refundedSoFar(s.intent)
+      );
+      if (!mine.length) return "nothing to dispute";
+      const s = rnd.pick(mine);
+      disputes.set(s.intent, { id: uniq("dp"), amount: s.amount - stripe.refundedSoFar(s.intent), status: "open" });
+      stripe.disputed.add(s.intent);
+      count("payment disputed");
+      const news = await disputeNews(s.intent);
+      // Often they cancel the spot too.
+      const booking = (await rows()).find((r) => r.stripe_payment_intent === s.intent && r.status === "confirmed");
+      const then = booking && rnd.next() < 0.5 ? `, ${await actions.cancel(booking.user_id, booking.practice_id)}` : "";
+      return `${news} ${s.intent}${then}`;
+    },
+    decideDispute: async () => {
+      const open = players.flatMap(paidBy).filter((s) => disputes.get(s.intent)?.status === "open");
+      if (!open.length) return "no dispute";
+      return await decide(rnd.pick(open).intent);
+    },
+    // An admin refunds part of a payment from Payments, or tries to.
+    adminRefund: async () => {
+      const mine = players.flatMap((p) => sessions.get(p)!).filter((s) => s.event);
+      if (!mine.length) return "no payment";
+      const s = rnd.pick(mine);
+      const [pay] = await sql`select id from public.payments where stripe_id = ${s.intent} and kind <> 'refund'`;
+      if (!pay) return "no record of it";
+      const amount = rnd.pick([100, 500, 1500]);
+      // Sometimes an earlier try that got no answer is long over.
+      if (rnd.next() < 0.5) {
+        await sql`update public.coach_refund_attempts set updated_at = now() - interval '11 minutes'
+                  where payment_id = ${pay.id} and status = 'reserved'`;
+      }
+      try {
+        await coachRefund(deps, { paymentId: pay.id, amount, requestId: crypto.randomUUID(), actor: coach });
+        adminRefunded.add(s.intent);
+        count("admin refunded part");
+        return `${amount} of ${s.intent}`;
+      } catch (e) {
+        const message = (e as Error).message;
+        if (
+          !/left to refund|already been refunded|disputed|charged back|already in progress|Stripe is unreachable/.test(
+            message,
+          )
+        ) {
+          fail(`unexpected refund error: ${message}`);
+        }
+        return message;
+      }
+    },
+  };
+  const paidBy = (who: string): Delivery[] => [
+    ...sessions.get(who)!.filter((s) => s.event),
+    ...packPays.filter((p) => p.who === who),
+  ];
+  const disputeNews = async (intent: string, closed = false) => {
+    const d = disputes.get(intent)!;
+    const news: Delivery = {
+      intent,
+      amount: d.amount,
+      event: event(closed ? "charge.dispute.closed" : "charge.dispute.created", {
+        id: d.id,
+        object: "dispute",
+        charge: `ch_${intent}`,
+        payment_intent: intent,
+        amount: d.amount,
+        currency: "usd",
+        reason: "general",
+        status: d.status === "open" ? "needs_response" : d.status,
+        evidence_details: { due_by: Math.floor(Date.now() / 1000) + 7 * 86400 },
+      }),
+    };
+    if (rnd.next() < 0.3) {
+      stalled.push(news);
+      return "late";
+    }
+    return await deliver(news);
+  };
+  const decide = async (intent: string) => {
+    const d = disputes.get(intent)!;
+    d.status = rnd.next() < 0.5 ? "won" : "lost";
+    if (d.status === "won") stripe.disputed.delete(intent);
+    count(`dispute ${d.status}`);
+    return `${d.status} ${await disputeNews(intent, true)} ${intent}`;
   };
   // Card payments stay the most common step: most of the money rules are about them.
   const weighted = [
@@ -678,7 +799,7 @@ async function run(seed: number) {
     ["grantSessionCredit", 0.015],
     ["buyPack", 0.03],
     ["payPack", 0.03],
-    ["refundPack", 0.02],
+    ["refundPack", 0.03],
     ["pause", 0.015],
     ["endPause", 0.015],
     ["joinMembership", 0.012],
@@ -686,6 +807,9 @@ async function run(seed: number) {
     ["useCode", 0.02],
     ["dropCode", 0.008],
     ["moveTime", 0.02],
+    ["dispute", 0.03],
+    ["decideDispute", 0.03],
+    ["adminRefund", 0.02],
   ];
 
   for (let step = 0; step < STEPS && !problems.length; step++) {
@@ -871,6 +995,7 @@ async function run(seed: number) {
   // Let everything finish: Stripe answers again, deliveries and pack refunds are retried, the workers run until nothing
   // is owed. Then every payment Stripe took is kept for exactly what it paid for, and the rest returned.
   async function settle() {
+    faultRate = 0;
     const unsettled = await rows();
     try {
       await settleSteps();
@@ -880,6 +1005,7 @@ async function run(seed: number) {
   }
   async function settleSteps() {
     stripe.failRefunds = 0;
+    for (const [intent, d] of disputes) if (d.status === "open") log.push(`settle: ${await decide(intent)}`);
     for (let i = 0; i < 5; i++) {
       for (const s of [...stalled]) await deliver(s);
       await rpc("expire_holds", {});
@@ -901,25 +1027,38 @@ async function run(seed: number) {
     await checkMoney(after);
     const ledgerMatches = async (intent: string) => {
       const [ledger] = await sql`select public.refunded_so_far(${intent}) as back`;
-      if (Number(ledger.back) !== stripe.refundedSoFar(intent)) {
+      if (Number(ledger.back) !== stripe.refundedSoFar(intent) + takenBack(intent)) {
         fail(
           `payment ${intent}: the database records ${ledger.back} cents returned, Stripe ${
             stripe.refundedSoFar(intent)
-          }`,
+          } and the bank ${takenBack(intent)}`,
         );
       }
     };
+    const takenBack = (intent: string) => disputes.get(intent)?.status === "lost" ? disputes.get(intent)!.amount : 0;
+    // 16. Nobody gets more back than they paid, by refund and through their bank together.
+    for (const s of [...paid, ...packPays]) {
+      const back = stripe.refundedSoFar(s.intent) + takenBack(s.intent);
+      if (back > s.amount) fail(`payment ${s.intent}: ${back} of ${s.amount} cents went back`);
+    }
     // 12. Every booking payment keeps exactly its booking's share: all of it for a confirmed booking, what the
     //     cancellation didn't refund for a cancelled one, and nothing if it pays for no booking.
     for (const s of paid) {
       const kept = s.amount - stripe.refundedSoFar(s.intent);
       const booking = after.find((r) => r.stripe_payment_intent === s.intent);
+      // Disputed before the app could send it back, and won by the club: an admin is told to.
+      if (!booking && disputes.get(s.intent)?.status === "won" && kept > 0) {
+        const [told] = await sql`select 1 from public.dispute_problems() where payment_intent = ${s.intent}`;
+        if (!told) fail(`payment ${s.intent} pays for no booking and no admin is told`);
+        continue;
+      }
       const should = !booking
         ? 0
         : booking.status === "confirmed"
         ? s.amount
         : s.amount - Math.floor((s.amount * (booking.refund_pct ?? 0)) / 100);
-      if (kept !== should) {
+      const byHand = adminRefunded.has(s.intent); // then the club can keep less than its share, never more
+      if (takenBack(s.intent) ? false : byHand ? kept > should : kept !== should) {
         const what = !booking
           ? "pays for no booking"
           : `pays for a ${booking.status} booking (refund ${booking.refund_pct ?? 0}%)`;
@@ -934,7 +1073,7 @@ async function run(seed: number) {
       const kept = s.amount - stripe.refundedSoFar(s.intent);
       const [pp] = await sql`select refund_cents from public.pack_purchases where payment_intent = ${s.intent}`;
       const should = pp ? s.amount - (pp.refund_cents ?? 0) : 0;
-      if (kept !== should) {
+      if (!takenBack(s.intent) && kept !== should) {
         fail(`pack payment ${s.intent}: the club kept ${kept} of ${s.amount} cents, should keep ${should}`);
       }
       await ledgerMatches(s.intent);
@@ -1006,7 +1145,13 @@ Deno.test("generated booking sequences keep the spot, waitlist and payment rules
   const logError = console.error;
   console.error = (...args: unknown[]) => String(args[0]).startsWith("refund for signup") || logError(...args);
   try {
-    for (const seed of SEEDS) problems.push(...await run(seed));
+    for (const [i, seed] of SEEDS.entries()) {
+      const found = await run(seed);
+      problems.push(...found);
+      // A wide search can run for an hour: say what it finds as it goes.
+      if (found.length) console.log(found.join("\n"));
+      if (SEEDS.length > 100 && i % 50 === 49) console.log(`${i + 1} of ${SEEDS.length} runs done`);
+    }
   } finally {
     console.error = logError;
   }

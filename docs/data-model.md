@@ -43,6 +43,7 @@ erDiagram
   public__event_rsvps
   public__event_shift_people
   public__event_shifts
+  public__extra_subscriptions
   public__feedback_openings
   public__feedback_passes
   public__first_practice_blessings
@@ -51,6 +52,7 @@ erDiagram
   public__going_easy
   public__invites
   public__member_feedback
+  public__membership_before
   public__membership_checkout_attempts
   public__membership_pauses
   public__memberships
@@ -93,6 +95,7 @@ erDiagram
   public__skills
   public__staff_invites
   public__staff_notes
+  public__stripe_disputes
   public__superlative_awards
   public__superlative_players
   public__superlative_seasons
@@ -186,6 +189,7 @@ erDiagram
   public__event_shifts ||--o{ public__event_shift_people : "shift_id"
   public__profiles ||--o{ public__event_shift_people : "user_id"
   public__club_events ||--o{ public__event_shifts : "event_id"
+  public__profiles ||--o{ public__extra_subscriptions : "user_id"
   public__profiles ||--o{ public__feedback_openings : "user_id"
   public__profiles ||--o{ public__first_practice_blessings : "from_user"
   public__first_practice_news ||--o{ public__first_practice_blessings : "signup_id"
@@ -198,6 +202,8 @@ erDiagram
   public__profiles ||--o{ public__invites : "user_id"
   public__profiles |o--o{ public__member_feedback : "author"
   public__profiles |o--o{ public__member_feedback : "done_by"
+  public__plans |o--o{ public__membership_before : "plan_id"
+  public__profiles ||--o{ public__membership_before : "user_id"
   public__plans |o--o{ public__membership_checkout_attempts : "plan_id"
   public__profiles ||--o{ public__membership_checkout_attempts : "user_id"
   public__profiles |o--o{ public__membership_pauses : "created_by"

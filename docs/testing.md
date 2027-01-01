@@ -135,7 +135,9 @@ loads.
 The [practice checkout and refund transitions](payment-state-transitions.md) document the lifecycle invariants and
 the generated event-ordering and credit-conservation cases covered by the refund tests.
 The [practice booking transitions](booking-state-transitions.md) list the booking states, the rules that hold
-after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run).
+after every step, and the generated booking sequences that check them (`SEQUENCE_SEED=n` replays one run). In every
+fourth run some of the database's answers to Stripe's messages are lost (`SEQUENCE_FAULTS=0.06` does it in every run).
+`membership_sequences_test.ts` does the same for memberships: renewals, declines, plan changes and refunds in any order.
 The Database job also checks the [bounded TLA+ booking model](formal/README.md) for every ordering
 of the modeled practice and Checkout operations.
 
@@ -247,8 +249,17 @@ python3 tests/rush/rush_test.py
 ```
 
 Rush test: dozens of players tap at the same instant against a local database. It checks a practice never holds more
-people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. Never point it at
-the real project. Set Postgres `max_connections` above 100 to cover the largest scenario and its coordinator.
+people than it has spots, the waitlist keeps the order people tapped, and nobody gets a deadlock. In its longest part,
+20 people book, pay, cancel and change limits at random for 12 seconds (`RUSH_SEED=n` picks other choices). Never point
+it at the real project. Set Postgres `max_connections` above 100 to cover the largest scenario and its coordinator.
+
+```bash
+python3 tests/access/access_test.py
+```
+
+Access test: a visitor, a player and an admin without two-step sign-in try every table, view and function with someone
+else's ids. It fails if a private detail comes back or someone else's row changes. The top of the file says what to do
+then.
 
 **Times of day.** The database runs in UTC, so from 4 or 5 PM Pacific its date is already tomorrow, and on a month's
 last evening its month is already the next one. Two kinds of check cover this:
