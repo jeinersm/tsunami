@@ -30,7 +30,8 @@ const HFILTERS = [["all", "All"], ["came", "Attended"], ["cancels", "Cancels"], 
 const hdt = (msv) => F(msv, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + " · " + tm(msv);
 const histMatch = (f, x) =>
   f === "all" || (f === "cancels" ? x.status === "cancelled" || x.status === "late cancel" : x.status === f);
-export function sessionsBlock(hist, st, redraw) {
+// `more` adds something under a session, such as the player's own team.
+export function sessionsBlock(hist, st, redraw, more = (_session) => null) {
   const t = hist.totals || {};
   const rows = (hist.sessions || []).filter((x) => histMatch(st.filter, x));
   const stat = (n, label) => h("div", {}, h("b", { text: n }), h("span", { text: label }));
@@ -78,6 +79,7 @@ export function sessionsBlock(hist, st, redraw) {
                   PAID_WITH[x.paid_with] || x.paid_with,
                 ].filter(Boolean).join(" · "),
               }),
+              more(x),
             ),
             h(
               "span",

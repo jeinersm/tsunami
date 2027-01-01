@@ -85,6 +85,7 @@ Dec 22, 2026, without changes to the wording.
 | `20270107200000_why_each_play_works.sql` | A play can explain why it works, what we hope the other team does and how to stop it, with sources (`about` in a play's body). `play_problem` checks it, links included. |
 | `20270107210000_watch_me_and_weekly_challenge.sql` | A player asks a teammate to watch one thing at a practice, and reads what they saw (`watch_requests`, `ask_to_watch`, `answer_watch`, `tell_watched`, `my_watches`). A weekly challenge of ten plays, with a list players choose to be on (`challenge_scores`, `save_challenge`, `challenge_board`). |
 | `20270107220000_close_while_booking.sql` | `claim_spot`, `coach_add_player` and `start_pack_purchase` hold the profile until they are done, so an account can't close while one of them saves a booking for it (#361). |
+| `20270107230000_past_teams.sql` | Practice history shows your team's name and who was on it (`my_past_teams`). The name is saved with the team (`signups.team_name`, a third argument of `staff_set_teams`). |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

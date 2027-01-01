@@ -128,6 +128,13 @@ async function testAccountsFromTeamUp({ browser, base }) {
     fixtures({
       teamup,
       hist,
+      pastTeams: [{
+        starts_at: "2026-12-02T02:45:00+00:00",
+        venue: "MLK Pool",
+        team: "white",
+        name: "The Harvey Milks",
+        with: ["Alex A.", "Blair B.", "Casey C."],
+      }],
       tables: {
         profiles: [{
           id: ME,
@@ -340,6 +347,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
       /\nLate cancel\n/.test(tp),
     "practice history shows sessions here and in TeamUp together, with how many they attended and since when" +
       (process.env.DEBUG ? JSON.stringify(tp) : ""),
+  );
+  const team = t.p.locator("#history .list details");
+  await team.getByText("White caps · The Harvey Milks", { exact: true }).click();
+  ok(
+    await team.count() === 1 && await team.getByText("With Alex A., Blair B., and Casey C.").isVisible(),
+    "a past practice says which team they were on, and opens to who else was on it",
   );
   const pp = await t.p.locator("section.panel").filter({
     has: t.p.getByRole("heading", { name: "Payment history" }),
