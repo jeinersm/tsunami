@@ -351,6 +351,8 @@ export function authView() {
           })
           : null,
       ),
+      // In the box, not at the foot of the page: below the schedule nobody found it (James, Dec 31 2026).
+      h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
     ),
     whatYouCanDo(),
@@ -371,7 +373,6 @@ export function authView() {
       h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
     publicSchedule(),
-    h("div", { class: "row" }, getHelpButton()),
   ];
 }
 // What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.

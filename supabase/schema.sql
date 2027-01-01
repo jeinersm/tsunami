@@ -630,6 +630,21 @@ end;
 $$;
 
 --
+-- Name: admin_cases_sent(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_cases_sent() RETURNS TABLE(case_id bigint, asked_at timestamp with time zone, failed boolean, words text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  return query select c.id, c.claude_asked_at, c.claude_failed, c.claude_words from public.problem_cases c
+    where c.claude_asked_at is not null order by c.id desc limit 200;
+end;
+$$;
+
+--
 -- Name: admin_deferred_revenue(date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2376,6 +2391,43 @@ CREATE FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text D
     'failed', exists (select 1 from public.refund_failures where refund_id = p_refund)
   );
 $$;
+
+--
+-- Name: case_for_claude(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.case_for_claude(p_case bigint) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare c public.problem_cases; who text[]; said text; n text;
+begin
+  select * into c from public.problem_cases where id = p_case;
+  if not found then return null; end if;
+  said := concat_ws(E'\n',
+    'Case ' || c.id,
+    'Kind: ' || case c.kind when 'help' then 'asked for help' when 'note' then 'reported a problem with the app'
+      when 'renewal' then 'membership payment declined' else 'refund sent back by the bank' end,
+    'Signed in: ' || case when c.kind = 'note' then 'not recorded' when c.user_id is null then 'no' else 'yes' end,
+    'What the app showed or recorded: ' || nullif(public.app_error_clean(c.what_happened, 500), ''),
+    'What they wrote: ' || nullif(public.app_error_clean(c.message, 2000), ''),
+    'Practice: ' || case when c.practice_id is not null then public.session_label(c.practice_id) end,
+    'Times: ' || c.times,
+    'First and last: ' || public.fmt_when(c.created_at) || ', ' || public.fmt_when(c.last_at) || ' Pacific',
+    'Screen: ' || nullif(c.screen, ''), 'App version: ' || nullif(c.build, ''), 'Phone: ' || nullif(c.browser, ''),
+    'Steps before it:' || E'\n' || nullif(c.details, ''));
+  select array[p.first_name, p.last_name, p.drag_name] || regexp_split_to_array(
+      concat_ws(' ', p.first_name, p.last_name, p.drag_name), '[^[:alnum:]]+')
+    into who from public.profiles p where p.id = c.user_id;
+  -- The longest first, so a part of a name isn't left behind.
+  for n in select btrim(x) from unnest(who) x where char_length(btrim(x)) > 1
+    group by 1 order by max(char_length(btrim(x))) desc loop
+    said := regexp_replace(said, '(^|\W)' || regexp_replace(n, '([^[:alnum:][:space:]])', '\\\1', 'g') || '(?=\W|$)',
+      '\1<name>', 'gi');
+  end loop;
+  return said;
+end;
+$_$;
 
 --
 -- Name: case_for_failed_renewal(); Type: FUNCTION; Schema: public; Owner: -
@@ -10532,7 +10584,8 @@ CREATE FUNCTION public.feature_defaults() RETURNS jsonb
     "superlatives": false,
     "award_jar": false,
     "after_practice": false,
-    "board_page": false}'::jsonb
+    "board_page": false,
+    "cases_to_claude": false}'::jsonb
 $$;
 
 --
@@ -17597,6 +17650,42 @@ CREATE FUNCTION public.self_pauses_used(p_user uuid) RETURNS integer
 $$;
 
 --
+-- Name: send_cases_to_claude(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.send_cases_to_claude() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare url text; token text; words text; c record; sent integer := 0; today integer; req bigint;
+begin
+  if not public.feature_enabled('cases_to_claude') or to_regclass('vault.decrypted_secrets') is null then
+    return 0;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('send_cases_to_claude'));
+  -- The last round's answers, so that the list says when Claude didn't get one.
+  update public.problem_cases p set claude_failed = true from net._http_response r
+    where r.id = p.claude_request and p.claude_asked_at > now() - interval '6 hours' and not p.claude_failed
+      and coalesce(r.status_code, 0) not between 200 and 299;
+  select decrypted_secret into url from vault.decrypted_secrets where name = 'case_task_url';
+  select decrypted_secret into token from vault.decrypted_secrets where name = 'case_task_token';
+  if url is null or token is null or url not like 'https://api.anthropic.com/%' then return 0; end if;
+  select count(*) into today from public.problem_cases where claude_asked_at > now() - interval '24 hours';
+  for c in select id from public.problem_cases where claude_asked_at is null and closed_at is null
+      and created_at > now() - interval '24 hours' order by id limit least(5, greatest(20 - today, 0)) loop
+    words := public.case_for_claude(c.id);
+    select net.http_post(url := url, headers := jsonb_build_object('Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || token, 'anthropic-version', '2023-06-01',
+        'anthropic-beta', 'experimental-cc-routine-2026-04-01'),
+      body := jsonb_build_object('text', words), timeout_milliseconds := 30000) into req;
+    update public.problem_cases set claude_asked_at = now(), claude_request = req, claude_words = words where id = c.id;
+    sent := sent + 1;
+  end loop;
+  return sent;
+end;
+$$;
+
+--
 -- Name: send_feedback(text, text, boolean, uuid[], uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -24432,6 +24521,10 @@ CREATE TABLE public.problem_cases (
     closed_at timestamp with time zone,
     closed_by uuid,
     outcome text DEFAULT ''::text NOT NULL,
+    claude_asked_at timestamp with time zone,
+    claude_request bigint,
+    claude_failed boolean DEFAULT false NOT NULL,
+    claude_words text DEFAULT ''::text NOT NULL,
     CONSTRAINT problem_cases_contact_check CHECK ((char_length(contact) <= 200)),
     CONSTRAINT problem_cases_kind_check CHECK ((kind = ANY (ARRAY['help'::text, 'note'::text, 'renewal'::text, 'refund'::text]))),
     CONSTRAINT problem_cases_message_check CHECK ((char_length(message) <= 4000)),
@@ -24444,6 +24537,12 @@ CREATE TABLE public.problem_cases (
 --
 
 COMMENT ON TABLE public.problem_cases IS 'Problems players ran into: asked for help, reported, a declined renewal or a refund the bank sent back.';
+
+--
+-- Name: COLUMN problem_cases.claude_words; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.problem_cases.claude_words IS 'Exactly what was sent to Claude about the case.';
 
 --
 -- Name: problem_cases_id_seq; Type: SEQUENCE; Schema: public; Owner: -
@@ -30582,6 +30681,14 @@ GRANT ALL ON FUNCTION public.admin_board_summary(p_month date) TO service_role;
 GRANT ALL ON FUNCTION public.admin_board_summary(p_month date) TO authenticated;
 
 --
+-- Name: FUNCTION admin_cases_sent(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.admin_cases_sent() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_cases_sent() TO service_role;
+GRANT ALL ON FUNCTION public.admin_cases_sent() TO authenticated;
+
+--
 -- Name: FUNCTION admin_deferred_revenue(p_as_of date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31043,6 +31150,13 @@ GRANT ALL ON FUNCTION public.cancellation_quote_for(p_signup uuid, p_user uuid) 
 
 REVOKE ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancellation_refund_status(p_signup uuid, p_refund text) TO service_role;
+
+--
+-- Name: FUNCTION case_for_claude(p_case bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.case_for_claude(p_case bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.case_for_claude(p_case bigint) TO service_role;
 
 --
 -- Name: FUNCTION case_for_failed_renewal(); Type: ACL; Schema: public; Owner: -
@@ -35334,6 +35448,13 @@ GRANT ALL ON FUNCTION public.self_check_in(p_practice uuid, p_code text) TO auth
 
 REVOKE ALL ON FUNCTION public.self_pauses_used(p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.self_pauses_used(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION send_cases_to_claude(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.send_cases_to_claude() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_cases_to_claude() TO service_role;
 
 --
 -- Name: FUNCTION send_feedback(p_kind text, p_body text, p_named boolean, p_kept_from uuid[], p_pass uuid); Type: ACL; Schema: public; Owner: -

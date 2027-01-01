@@ -27,7 +27,7 @@ async function testPlayerProblems({ browser, base, page, done, ok, fixtures, coa
   await done(t);
 
   t = await page(browser, base, fixtures({ session: null }), "#practices");
-  await t.p.getByRole("button", { name: "Get help" }).click();
+  await t.p.locator("#auth").getByRole("button", { name: "Get help" }).click();
   await t.p.getByLabel("What do you need help with?").fill("I can't sign in");
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   await t.p.getByText("Add your email or phone number so we can answer you.").waitFor();
@@ -124,6 +124,24 @@ async function testPlayerProblems({ browser, base, page, done, ok, fixtures, coa
       await at(14).getByText(/Closed .* by Test Coach/).isVisible() &&
       await at(14).getByRole("button", { name: "Reopen" }).isVisible(),
     "problems: a closed case moves out of the way, says what was done, and can be reopened",
+  );
+  ok(!(await calls(t, "admin_cases_sent")).length, "problems: nothing about Claude while that switch is off");
+  await done(t);
+
+  const casesSent = [
+    { case_id: 14, asked_at: "2026-12-12T18:05:00Z", failed: false, words: "Case 14\nKind: asked for help" },
+    { case_id: 13, asked_at: "2026-12-12T18:05:00Z", failed: true, words: "Case 13" },
+  ];
+  const on = coachFixtures({ cases, refusals, casesSent });
+  on.tables.settings = on.tables.settings.map((r) => ({ ...r, features: { cases_to_claude: true } }));
+  t = await page(browser, base, on, "#coach/reports");
+  await t.p.locator("#cases-waiting").getByRole("button", { name: "Open" }).click();
+  await at(14).getByText("What Claude got").click();
+  ok(
+    await at(14).getByText("Kind: asked for help").isVisible() &&
+      await at(13).getByText("Claude didn't get this case").isVisible() &&
+      !await at(12).getByText(/Claude/).count(),
+    "problems: an admin can read exactly what Claude got, and sees when it didn't get one",
   );
   await done(t);
 }
