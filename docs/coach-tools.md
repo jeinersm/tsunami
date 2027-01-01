@@ -274,6 +274,20 @@ stateDiagram-v2
   waiting --> not_now: coach_answer_play says why not
 ```
 
+**What a player asked a teammate to watch**, `public.watch_requests.status`. Taking it back, or asking somebody else,
+deletes it.
+
+<!-- states: public.watch_requests.status -->
+```mermaid
+stateDiagram-v2
+  [*] --> asked: ask_to_watch
+  asked --> watching: answer_watch says yes
+  asked --> not_now: answer_watch says not this time
+  watching --> not_now: answer_watch, they can't after all
+  not_now --> watching: answer_watch, they can after all
+  watching --> told: tell_watched
+```
+
 **A player's place at a tournament**, `public.tournament_players.status`. Players who answered Maybe or Out have none.
 
 <!-- states: public.tournament_players.status -->

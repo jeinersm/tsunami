@@ -7,6 +7,38 @@
 const PLANET = "https://www.waterpoloplanet.com/", read = "2026-12-31", later = "2027-01-01";
 /** @type {Record<string, Source>} */
 export const FIELD = {
+  knockouts: {
+    name: "Analysis of the game statistics of the top eight teams at the European and World Championships 2020/24",
+    by: "Vladan Marković and others, Biomedical Human Kinetics",
+    date: "2025",
+    link: "https://doi.org/10.2478/bhk-2025-0011",
+    backs: "Where goals come from and how often each shot goes in, in 24 knockout games.",
+    read: later,
+  },
+  rome: {
+    name: "Notational Analysis of Elite Men's Water Polo Related to Specific Margins of Victory",
+    by: "Corrado Lupo and others, Journal of Sports Science and Medicine",
+    date: "2012",
+    link: "https://www.jssm.org/volume11/iss3/cap/jssm-11-516.pdf",
+    backs: "How attacks end, who finishes them, and close games, in 42 games at the 2009 World Championships.",
+    read: later,
+  },
+  fitness: {
+    name: "Sport-Specific Motor Fitness Tests in Water Polo",
+    by: "Ognjen Uljević and others, Journal of Sports Science and Medicine",
+    date: "2013",
+    link: "https://www.jssm.org/volume12/iss4/cap/jssm-12-646.pdf",
+    backs: "The 20 meter sprint, the jump and the throw, and how much each one moves from try to try, in 54 players.",
+    read: later,
+  },
+  repeats: {
+    name: "Repeated Sprint Ability in Elite Water Polo Players and Swimmers",
+    by: "Yoav Meckel and others, Journal of Sports Science and Medicine",
+    date: "2013",
+    link: "https://www.jssm.org/volume12/iss4/cap/jssm-12-738.pdf",
+    backs: "The eight sprints, the rest between them, and how to work out how much you slowed down, in 19 players.",
+    read: later,
+  },
   forward: {
     name: "Fundamentals of the Center, parts 1 to 4",
     by: "Terry Schroeder, US men's national team coach",

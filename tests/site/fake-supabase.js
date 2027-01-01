@@ -686,6 +686,40 @@
       if (p_add) F.plays = [...(F.plays || []), { ...sent, id: "play-" + p_title, title: p_title }];
       return p_add ? "play-" + p_title : null;
     },
+    my_watches: () => F.watches || { practices: [], asked: [], watching: [] },
+    ask_to_watch: ({ p_practice, p_watcher, p_topic, p_note }) => {
+      const at = F.watches.practices.find((x) => x.id === p_practice), who = at.going.find((x) => x.id === p_watcher);
+      if (!who) return { error: { message: "Choose someone who is going to that practice." } };
+      const row = { id: "ask", practice: p_practice, starts_at: at.starts_at, name: who.name, topic: p_topic };
+      F.watches.asked = [{ ...row, note: p_note, status: "asked", saw: "" }];
+      return null;
+    },
+    stop_asking: ({ p_id }) => {
+      F.watches.asked = F.watches.asked.filter((x) => x.id !== p_id);
+      return null;
+    },
+    answer_watch: ({ p_id, p_yes }) => {
+      F.watches.watching.find((x) => x.id === p_id).status = p_yes ? "watching" : "not_now";
+      F.watches.watching = F.watches.watching.filter((x) => x.status !== "not_now");
+      return null;
+    },
+    tell_watched: ({ p_id, p_saw }) => {
+      Object.assign(F.watches.watching.find((x) => x.id === p_id), { status: "told", saw: p_saw });
+      return null;
+    },
+    challenge_board: () => F.challenge,
+    save_challenge: ({ p_score, p_shown }) => {
+      F.challenge.mine = { score: p_score, shown: p_shown };
+      F.challenge.players++;
+      if (p_shown) F.challenge.list.push({ name: "Test P.", score: p_score, me: true });
+      return F.challenge;
+    },
+    show_challenge: ({ p_shown }) => {
+      F.challenge.mine.shown = p_shown;
+      F.challenge.list = F.challenge.list.filter((x) => !x.me);
+      if (p_shown) F.challenge.list.push({ name: "Test P.", score: F.challenge.mine.score, me: true });
+      return F.challenge;
+    },
     skill_helpers: () => F.helpers || { can_offer: false, mine: {}, practices: [], helpers: [] },
     offer_skill: ({ p_practice, p_skill }) => {
       if (p_skill) F.helpers.mine[p_practice] = p_skill;

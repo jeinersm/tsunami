@@ -265,4 +265,7 @@ rollback;
 -- ---- The waiver (20270107190000) ----
 \ir db/waiver.sql
 
+-- ---- Watch one thing for me, and the weekly challenge (20270107210000) ----
+\ir db/level_up.sql
+
 \echo ALL DB TESTS PASSED

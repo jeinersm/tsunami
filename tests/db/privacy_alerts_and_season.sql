@@ -236,7 +236,8 @@ select pg_temp.chk('retention: it says how many of each it deleted',
   public.prune_old_records() = '{"emails": 2, "phone_alerts": 2, "discount_code_tries": 1, "activity_log": 1,
     "member_feedback": 0, "after_practice": 0, "check_ins": 1, "first_practice_news": 0,
     "going_easy": 0, "problem_cases": 0, "refusals": 0,
-    "skill_offers": 0, "play_suggestions": 0, "waiver_signatures": 0}');
+    "skill_offers": 0, "play_suggestions": 0, "waiver_signatures": 0,
+    "watch_requests": 0, "challenge_scores": 0}');
 select pg_temp.chk('retention: emails go after 90 days, sent or not, and newer ones stay',
   (select array_agg(subject order by subject) from public.email_outbox) = array['kept', 'waiting']);
 select pg_temp.chk('retention: phone alerts go after 90 days, sent or not, and newer ones stay',
@@ -253,7 +254,8 @@ select pg_temp.chk('retention: a second run finds nothing more',
   public.prune_old_records() = '{"emails": 0, "phone_alerts": 0, "discount_code_tries": 0, "activity_log": 0,
     "member_feedback": 0, "after_practice": 0, "check_ins": 0, "first_practice_news": 0,
     "going_easy": 0, "problem_cases": 0, "refusals": 0,
-    "skill_offers": 0, "play_suggestions": 0, "waiver_signatures": 0}');
+    "skill_offers": 0, "play_suggestions": 0, "waiver_signatures": 0,
+    "watch_requests": 0, "challenge_scores": 0}');
 select pg_temp.chk('retention: nobody can call it but the scheduled job',
   not has_function_privilege('anon', 'public.prune_old_records()', 'execute')
   and not has_function_privilege('authenticated', 'public.prune_old_records()', 'execute')

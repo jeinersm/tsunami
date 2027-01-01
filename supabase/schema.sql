@@ -1493,6 +1493,28 @@ $$;
 COMMENT ON FUNCTION public.answer_tournament(p_tournament uuid, p_answer text, p_role text) IS 'The signed-in player answers In (as field or goalie), Maybe or Out. In takes a free spot or joins the waitlist.';
 
 --
+-- Name: answer_watch(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_watch(p_id uuid, p_yes boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); w public.watch_requests;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if p_yes is null then raise exception 'Say yes or not this time.'; end if;
+  update public.watch_requests set status = case when p_yes then 'watching' else 'not_now' end
+    where id = p_id and watcher_id = me and status <> 'told' returning * into w;
+  if w.id is null then raise exception 'They took this back. Reload the page.'; end if;
+  if p_yes then
+    perform public.queue_push(w.user_id, 'watch_answer', public.short_name(me) || ' will watch for you', w.topic,
+      '/#level-up/watch');
+  end if;
+end;
+$$;
+
+--
 -- Name: app_error_clean(text, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1671,6 +1693,55 @@ begin
   if p_on then perform public.tell_first_practice(p_signup, true); end if;
   update public.first_practice_news n set wants_walk = p_on, walker = case when p_on then n.walker end
     from public.signups s where n.signup_id = p_signup and s.id = n.signup_id and s.user_id = auth.uid();
+end;
+$$;
+
+--
+-- Name: ask_to_watch(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ask_to_watch(p_practice uuid, p_watcher uuid, p_topic text, p_note text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); what text := btrim(coalesce(p_topic, '')); words text := btrim(coalesce(p_note, ''));
+  starts timestamptz; before text;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if length(what) not between 1 and 80 then raise exception 'Choose what they should watch.'; end if;
+  if length(words) > 140 then raise exception 'Keep the note to 140 characters.'; end if;
+  select p.starts_at into starts from public.practices p where p.id = p_practice and p.kind <> 'event'
+    and not p.cancelled and p.ends_at > now();
+  if starts is null then raise exception 'That practice is over or was canceled.'; end if;
+  if not exists (select 1 from public.signups s where s.practice_id = p_practice and s.user_id = me
+      and s.status = 'confirmed') then
+    raise exception 'Book a spot in that practice first.';
+  end if;
+  if p_watcher is null or p_watcher = me or not exists (select 1 from public.practice_roster r
+      where r.practice_id = p_practice and r.user_id = p_watcher and r.status = 'confirmed') then
+    raise exception 'Choose someone who is going to that practice.';
+  end if;
+  -- One at a time for each practice, so two people asking at once can't get past the limit.
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.watch_requests:' || p_practice, 0));
+  select w.status into before from public.watch_requests w where w.practice_id = p_practice and w.user_id = me;
+  if before in ('watching', 'told') then
+    raise exception 'Someone is already watching for you at that practice.';
+  end if;
+  if (select count(*) from public.watch_requests w where w.practice_id = p_practice and w.watcher_id = p_watcher
+      and w.user_id <> me and w.status <> 'not_now') >= 2 then
+    raise exception 'They''re already watching two people at that practice. Ask someone else.';
+  end if;
+  delete from public.watch_requests w where w.practice_id = p_practice and w.user_id = me;
+  insert into public.watch_requests (practice_id, user_id, watcher_id, topic, note)
+    values (p_practice, me, p_watcher, what, words);
+  perform public.queue_push(p_watcher, 'watch_request', public.short_name(me) || ' asked you to watch one thing', what,
+    '/#level-up/watch');
+  perform public.queue_email(p_watcher, 'watch_request', public.short_name(me) || ' asked you to watch one thing',
+    public.short_name(me) || ' would like you to watch one thing at practice on '
+      || to_char(starts at time zone 'America/Los_Angeles', 'FMDay, FMMonth FMDD') || ': ' || what || E'.\n\n'
+      || case when words <> '' then 'They wrote: ' || words || E'\n\n' else '' end
+      || E'Say yes, or not this time:\n' || (select st.site_url from public.settings st where st.id = 1)
+      || '/#level-up/watch', p_practice);
 end;
 $$;
 
@@ -2509,6 +2580,47 @@ begin
     where source_key = 'refund:' || new.stripe_id and closed_at is null;
   return null;
 end;
+$$;
+
+--
+-- Name: challenge_board(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.challenge_board() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); this_week date := public.challenge_week();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  return jsonb_build_object(
+    'week', this_week,
+    'can_play', public.been_to_practice(me),
+    'mine', (select jsonb_build_object('score', c.score, 'shown', c.shown) from public.challenge_scores c
+      where c.week = this_week and c.user_id = me),
+    'shown_before', coalesce((select c.shown from public.challenge_scores c where c.user_id = me
+      order by c.week desc limit 1), false),
+    'players', (select count(*) from public.challenge_scores c where c.week = this_week),
+    'list', case when public.been_to_practice(me) then (
+      select coalesce(jsonb_agg(jsonb_build_object('name', public.short_name(c.user_id), 'score', c.score,
+        'me', c.user_id = me) order by c.score desc, c.created_at, c.user_id), '[]'::jsonb)
+      from public.challenge_scores c where c.week = this_week and c.shown) else '[]'::jsonb end,
+    'last', case when public.been_to_practice(me) then (
+      select coalesce(jsonb_agg(public.short_name(c.user_id) order by c.created_at, c.user_id), '[]'::jsonb)
+      from public.challenge_scores c where c.week = this_week - 7 and c.shown and c.score = (select max(x.score)
+        from public.challenge_scores x where x.week = this_week - 7 and x.shown)) else '[]'::jsonb end);
+end;
+$$;
+
+--
+-- Name: challenge_week(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.challenge_week() RETURNS date
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select date_trunc('week', now() at time zone 'America/Los_Angeles')::date;
 $$;
 
 --
@@ -11182,6 +11294,21 @@ end;
 $$;
 
 --
+-- Name: forget_closed_level_up(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forget_closed_level_up() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  delete from public.watch_requests where user_id = new.id or watcher_id = new.id;
+  delete from public.challenge_scores where user_id = new.id;
+  return new;
+end;
+$$;
+
+--
 -- Name: forget_closed_lifecycle(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12681,6 +12808,11 @@ begin
                                           'started_at', c.created_at, 'closed_at', c.closed_at) order by c.id desc)
       from public.problem_cases c where c.user_id = me), '[]'::jsonb),
     'positions', public.my_positions(),
+    'asked_to_watch', public.my_watches() -> 'asked',
+    'watched_for_others', public.my_watches() -> 'watching',
+    'weekly_challenges', coalesce((select jsonb_agg(jsonb_build_object('week', c.week, 'score', c.score,
+        'on_the_list', c.shown) order by c.week)
+      from public.challenge_scores c where c.user_id = me), '[]'::jsonb),
     'suggested_plays', public.my_play_suggestions(),
     'skills_offered', coalesce((select jsonb_agg(jsonb_build_object('practice_starts_at', pr.starts_at,
         'skill', sk.title) order by pr.starts_at)
@@ -13219,6 +13351,38 @@ begin
         order by v.done_on desc, v.id) from public.volunteer_shifts v
       where v.user_id = auth.uid() and v.done_on >= date_trunc('year', today)::date), '[]'::jsonb),
     'abc_cert_expires', (select p.abc_cert_expires from public.profiles p where p.id = auth.uid()));
+end;
+$$;
+
+--
+-- Name: my_watches(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_watches() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  return jsonb_build_object(
+    'practices', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'starts_at', p.starts_at, 'going',
+        (select coalesce(jsonb_agg(jsonb_build_object('id', r.user_id, 'name', r.display_name, 'pronouns', r.pronouns)
+            order by r.display_name, r.user_id), '[]'::jsonb)
+          from public.practice_roster r where r.practice_id = p.id and r.status = 'confirmed' and r.user_id <> me))
+        order by p.starts_at, p.id), '[]'::jsonb)
+      from public.signups s join public.practices p on p.id = s.practice_id
+      where s.user_id = me and s.status = 'confirmed' and p.kind <> 'event' and not p.cancelled and p.ends_at > now()),
+    'asked', (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'practice', w.practice_id,
+        'starts_at', p.starts_at, 'name', public.short_name(w.watcher_id), 'topic', w.topic, 'note', w.note,
+        'status', w.status, 'saw', w.saw) order by p.starts_at desc, w.id), '[]'::jsonb)
+      from public.watch_requests w join public.practices p on p.id = w.practice_id
+      where w.user_id = me and (w.status = 'told' or not p.cancelled)),
+    'watching', (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'starts_at', p.starts_at,
+        'name', public.short_name(w.user_id), 'topic', w.topic, 'note', w.note, 'status', w.status, 'saw', w.saw,
+        'started', p.starts_at <= now()) order by p.starts_at desc, w.id), '[]'::jsonb)
+      from public.watch_requests w join public.practices p on p.id = w.practice_id
+      where w.watcher_id = me and w.status <> 'not_now' and not p.cancelled));
 end;
 $$;
 
@@ -15069,6 +15233,12 @@ begin
   delete from public.waiver_signatures w using public.profiles p
     where p.id = w.user_id and p.closed_at < now() - interval '3 years';
   get diagnostics n = row_count; gone := gone || jsonb_build_object('waiver_signatures', n);
+  delete from public.watch_requests w using public.practices p
+    where p.id = w.practice_id and p.ends_at < now() - case when w.status = 'told' then interval '1 year'
+      else interval '14 days' end;
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('watch_requests', n);
+  delete from public.challenge_scores where week < current_date - 60;
+  get diagnostics n = row_count; gone := gone || jsonb_build_object('challenge_scores', n);
   return gone;
 end;
 $_$;
@@ -17135,6 +17305,28 @@ end;
 $$;
 
 --
+-- Name: save_challenge(date, integer, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_challenge(p_week date, p_score integer, p_shown boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if not public.been_to_practice(me) then raise exception 'This opens after your first practice.'; end if;
+  if p_week is distinct from public.challenge_week() then
+    raise exception 'A new week has started. Reload the page for this week''s plays.';
+  end if;
+  if p_score is null or p_score not between 0 and 10 then raise exception 'The score must be from 0 to 10.'; end if;
+  insert into public.challenge_scores (week, user_id, score, shown)
+    values (p_week, me, p_score, coalesce(p_shown, false)) on conflict (week, user_id) do nothing;
+  return public.challenge_board();
+end;
+$$;
+
+--
 -- Name: save_coach_charge_refund(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18341,6 +18533,35 @@ CREATE FUNCTION public.shift_membership_end(p_user uuid, p_days integer) RETURNS
 $$;
 
 --
+-- Name: short_name(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.short_name(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce(nullif(btrim(p.first_name || case when p.last_name <> ''
+    then ' ' || left(p.last_name, 1) || '.' else ''
+    end), ''), 'Player') from public.profiles p where p.id = p_user;
+$$;
+
+--
+-- Name: show_challenge(boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.show_challenge(p_shown boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  update public.challenge_scores set shown = coalesce(p_shown, false)
+    where user_id = auth.uid() and week = public.challenge_week();
+  return public.challenge_board();
+end;
+$$;
+
+--
 -- Name: sign_waiver(uuid, integer[], text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19413,6 +19634,21 @@ $$;
 COMMENT ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) IS 'For create-checkout: the payment to open Checkout for, or why this player can''t pay now.';
 
 --
+-- Name: stop_asking(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stop_asking(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  delete from public.watch_requests where id = p_id and user_id = auth.uid() and status <> 'told';
+  if not found then raise exception 'They''ve already told you what they saw. Reload the page.'; end if;
+end;
+$$;
+
+--
 -- Name: suggest_play(text, text, jsonb, text, text, boolean, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19816,6 +20052,34 @@ CREATE FUNCTION public.tell_tournament_spot(p_tournament uuid, p_user uuid) RETU
       || 'If you can''t make it, change your answer to Out: '
       || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments')
   from public.tournaments t where t.id = p_tournament
+$$;
+
+--
+-- Name: tell_watched(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.tell_watched(p_id uuid, p_saw text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); words text := btrim(coalesce(p_saw, '')); w public.watch_requests;
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  if length(words) not between 1 and 500 then raise exception 'Write what you saw, in up to 500 characters.'; end if;
+  select r.* into w from public.watch_requests r where r.id = p_id and r.watcher_id = me for update;
+  if w.id is null then raise exception 'They took this back. Reload the page.'; end if;
+  if w.status <> 'watching' then raise exception 'You''ve already answered this one. Reload the page.'; end if;
+  if not exists (select 1 from public.practices p where p.id = w.practice_id and p.starts_at <= now()) then
+    raise exception 'You can write this once practice starts.';
+  end if;
+  update public.watch_requests set status = 'told', saw = words, told_at = now() where id = p_id;
+  perform public.queue_push(w.user_id, 'watch_answer', public.short_name(me) || ' wrote what they saw', w.topic,
+    '/#level-up/watch');
+  perform public.queue_email(w.user_id, 'watch_answer', public.short_name(me) || ' wrote what they saw',
+    'You asked them to watch: ' || w.topic || E'.\n\nRead it here:\n'
+      || (select st.site_url from public.settings st where st.id = 1) || '/#level-up/watch',
+    w.practice_id);
+end;
 $$;
 
 --
@@ -23056,6 +23320,26 @@ CREATE TABLE public.carried_terms (
 COMMENT ON TABLE public.carried_terms IS 'Terms carried over from TeamUp, at our price for the plan. Kept when a membership bought here replaces one.';
 
 --
+-- Name: challenge_scores; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.challenge_scores (
+    week date NOT NULL,
+    user_id uuid NOT NULL,
+    score smallint NOT NULL,
+    shown boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT challenge_scores_score_check CHECK (((score >= 0) AND (score <= 10))),
+    CONSTRAINT challenge_scores_week_check CHECK ((EXTRACT(isodow FROM week) = (1)::numeric))
+);
+
+--
+-- Name: TABLE challenge_scores; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.challenge_scores IS 'How many of the week''s ten plays a player got right the first time. The app counts them, so it''s for fun. Others see a score only when shown is true (challenge_board).';
+
+--
 -- Name: checkin_codes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -25358,6 +25642,35 @@ CREATE TABLE public.waiver_signatures (
 COMMENT ON TABLE public.waiver_signatures IS 'The name each player typed to sign the waiver. Kept for 3 years after an account closes, then deleted.';
 
 --
+-- Name: watch_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.watch_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    practice_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    watcher_id uuid NOT NULL,
+    topic text NOT NULL,
+    note text DEFAULT ''::text NOT NULL,
+    status text DEFAULT 'asked'::text NOT NULL,
+    saw text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    told_at timestamp with time zone,
+    CONSTRAINT watch_requests_check CHECK ((user_id <> watcher_id)),
+    CONSTRAINT watch_requests_check1 CHECK (((status = 'told'::text) = (told_at IS NOT NULL))),
+    CONSTRAINT watch_requests_note_check CHECK ((length(note) <= 140)),
+    CONSTRAINT watch_requests_saw_check CHECK ((length(saw) <= 500)),
+    CONSTRAINT watch_requests_status_check CHECK ((status = ANY (ARRAY['asked'::text, 'watching'::text, 'not_now'::text, 'told'::text]))),
+    CONSTRAINT watch_requests_topic_check CHECK (((length(topic) >= 1) AND (length(topic) <= 80)))
+);
+
+--
+-- Name: TABLE watch_requests; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.watch_requests IS 'What a player asked one teammate to watch at a practice, and what they saw. Only the two of them can read it (my_watches).';
+
+--
 -- Name: account_credits; Type: TABLE; Schema: teamup; Owner: -
 --
 
@@ -25828,6 +26141,13 @@ ALTER TABLE ONLY public.calendar_links
 
 ALTER TABLE ONLY public.carried_terms
     ADD CONSTRAINT carried_terms_pkey PRIMARY KEY (user_id, starts_on);
+
+--
+-- Name: challenge_scores challenge_scores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.challenge_scores
+    ADD CONSTRAINT challenge_scores_pkey PRIMARY KEY (week, user_id);
 
 --
 -- Name: checkin_codes checkin_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -26607,6 +26927,20 @@ ALTER TABLE ONLY public.waiver_signatures
     ADD CONSTRAINT waiver_signatures_pkey PRIMARY KEY (user_id, agreement_id);
 
 --
+-- Name: watch_requests watch_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.watch_requests
+    ADD CONSTRAINT watch_requests_pkey PRIMARY KEY (id);
+
+--
+-- Name: watch_requests watch_requests_practice_id_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.watch_requests
+    ADD CONSTRAINT watch_requests_practice_id_user_id_key UNIQUE (practice_id, user_id);
+
+--
 -- Name: account_credits account_credits_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -26877,6 +27211,12 @@ CREATE INDEX board_summary_notes_updated_by ON public.board_summary_notes USING 
 --
 
 CREATE INDEX booking_checkout_reservations_user_idx ON public.booking_checkout_reservations USING btree (user_id);
+
+--
+-- Name: challenge_scores_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX challenge_scores_user ON public.challenge_scores USING btree (user_id);
 
 --
 -- Name: club_alerts_practice_id_idx; Type: INDEX; Schema: public; Owner: -
@@ -27731,6 +28071,18 @@ CREATE INDEX voting_lists_saved_by_idx ON public.voting_lists USING btree (saved
 CREATE INDEX waiver_signatures_agreement_id_idx ON public.waiver_signatures USING btree (agreement_id);
 
 --
+-- Name: watch_requests_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX watch_requests_user ON public.watch_requests USING btree (user_id);
+
+--
+-- Name: watch_requests_watcher; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX watch_requests_watcher ON public.watch_requests USING btree (watcher_id);
+
+--
 -- Name: customers_linked_by_idx; Type: INDEX; Schema: teamup; Owner: -
 --
 
@@ -28223,6 +28575,12 @@ CREATE TRIGGER profiles_closed_feedback BEFORE UPDATE OF closed_at ON public.pro
 CREATE TRIGGER profiles_closed_letters AFTER UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_letters();
 
 --
+-- Name: profiles profiles_closed_level_up; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER profiles_closed_level_up BEFORE UPDATE OF closed_at ON public.profiles FOR EACH ROW WHEN (((old.closed_at IS NULL) AND (new.closed_at IS NOT NULL))) EXECUTE FUNCTION public.forget_closed_level_up();
+
+--
 -- Name: profiles profiles_closed_player_help; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -28699,6 +29057,13 @@ ALTER TABLE ONLY public.calendar_links
 
 ALTER TABLE ONLY public.carried_terms
     ADD CONSTRAINT carried_terms_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: challenge_scores challenge_scores_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.challenge_scores
+    ADD CONSTRAINT challenge_scores_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 
 --
 -- Name: checkin_codes checkin_codes_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -29695,6 +30060,27 @@ ALTER TABLE ONLY public.waiver_signatures
     ADD CONSTRAINT waiver_signatures_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE RESTRICT;
 
 --
+-- Name: watch_requests watch_requests_practice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.watch_requests
+    ADD CONSTRAINT watch_requests_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE CASCADE;
+
+--
+-- Name: watch_requests watch_requests_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.watch_requests
+    ADD CONSTRAINT watch_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
+-- Name: watch_requests watch_requests_watcher_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.watch_requests
+    ADD CONSTRAINT watch_requests_watcher_id_fkey FOREIGN KEY (watcher_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: aliases aliases_added_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -29953,6 +30339,12 @@ ALTER TABLE public.calendar_links ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.carried_terms ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: challenge_scores; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.challenge_scores ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: checkin_codes; Type: ROW SECURITY; Schema: public; Owner: -
@@ -30683,6 +31075,12 @@ ALTER TABLE public.waiver_signatures ENABLE ROW LEVEL SECURITY;
 CREATE POLICY waiver_signatures_read ON public.waiver_signatures FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT public.is_admin() AS is_admin)));
 
 --
+-- Name: watch_requests; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.watch_requests ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: aliases; Type: ROW SECURITY; Schema: teamup; Owner: -
 --
 
@@ -31063,6 +31461,14 @@ GRANT ALL ON FUNCTION public.answer_tournament(p_tournament uuid, p_answer text,
 GRANT ALL ON FUNCTION public.answer_tournament(p_tournament uuid, p_answer text, p_role text) TO authenticated;
 
 --
+-- Name: FUNCTION answer_watch(p_id uuid, p_yes boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_watch(p_id uuid, p_yes boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_watch(p_id uuid, p_yes boolean) TO service_role;
+GRANT ALL ON FUNCTION public.answer_watch(p_id uuid, p_yes boolean) TO authenticated;
+
+--
 -- Name: FUNCTION app_error_clean(p_text text, p_max integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -31112,6 +31518,14 @@ GRANT ALL ON FUNCTION public.ask_for_help(p_message text, p_what_happened text, 
 REVOKE ALL ON FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) TO service_role;
 GRANT ALL ON FUNCTION public.ask_to_walk_in(p_signup uuid, p_on boolean) TO authenticated;
+
+--
+-- Name: FUNCTION ask_to_watch(p_practice uuid, p_watcher uuid, p_topic text, p_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ask_to_watch(p_practice uuid, p_watcher uuid, p_topic text, p_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ask_to_watch(p_practice uuid, p_watcher uuid, p_topic text, p_note text) TO service_role;
+GRANT ALL ON FUNCTION public.ask_to_watch(p_practice uuid, p_watcher uuid, p_topic text, p_note text) TO authenticated;
 
 --
 -- Name: FUNCTION attendance_sessions(p_from timestamp with time zone); Type: ACL; Schema: public; Owner: -
@@ -31339,6 +31753,21 @@ GRANT ALL ON FUNCTION public.case_for_returned_refund() TO service_role;
 
 REVOKE ALL ON FUNCTION public.case_for_reviewed_refund() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.case_for_reviewed_refund() TO service_role;
+
+--
+-- Name: FUNCTION challenge_board(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.challenge_board() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.challenge_board() TO service_role;
+GRANT ALL ON FUNCTION public.challenge_board() TO authenticated;
+
+--
+-- Name: FUNCTION challenge_week(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.challenge_week() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.challenge_week() TO service_role;
 
 --
 -- Name: FUNCTION check_app_health(); Type: ACL; Schema: public; Owner: -
@@ -33646,6 +34075,13 @@ REVOKE ALL ON FUNCTION public.forget_closed_letters() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_closed_letters() TO service_role;
 
 --
+-- Name: FUNCTION forget_closed_level_up(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forget_closed_level_up() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_closed_level_up() TO service_role;
+
+--
 -- Name: FUNCTION forget_closed_lifecycle(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -34368,6 +34804,14 @@ GRANT ALL ON FUNCTION public.my_video_clips() TO authenticated;
 REVOKE ALL ON FUNCTION public.my_volunteering() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_volunteering() TO service_role;
 GRANT ALL ON FUNCTION public.my_volunteering() TO authenticated;
+
+--
+-- Name: FUNCTION my_watches(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_watches() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_watches() TO service_role;
+GRANT ALL ON FUNCTION public.my_watches() TO authenticated;
 
 --
 -- Name: FUNCTION my_welcome_back(); Type: ACL; Schema: public; Owner: -
@@ -35478,6 +35922,14 @@ REVOKE ALL ON FUNCTION public.save_carried_term() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.save_carried_term() TO service_role;
 
 --
+-- Name: FUNCTION save_challenge(p_week date, p_score integer, p_shown boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_challenge(p_week date, p_score integer, p_shown boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_challenge(p_week date, p_score integer, p_shown boolean) TO service_role;
+GRANT ALL ON FUNCTION public.save_challenge(p_week date, p_score integer, p_shown boolean) TO authenticated;
+
+--
 -- Name: FUNCTION save_coach_charge_refund(p_attempt uuid, p_refund text, p_status text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -35809,6 +36261,21 @@ REVOKE ALL ON FUNCTION public.shift_membership_end(p_user uuid, p_days integer) 
 GRANT ALL ON FUNCTION public.shift_membership_end(p_user uuid, p_days integer) TO service_role;
 
 --
+-- Name: FUNCTION short_name(p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.short_name(p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.short_name(p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION show_challenge(p_shown boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.show_challenge(p_shown boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.show_challenge(p_shown boolean) TO service_role;
+GRANT ALL ON FUNCTION public.show_challenge(p_shown boolean) TO authenticated;
+
+--
 -- Name: FUNCTION sign_waiver(p_agreement uuid, p_checked integer[], p_name text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36098,6 +36565,14 @@ REVOKE ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament
 GRANT ALL ON FUNCTION public.start_tournament_payment(p_user uuid, p_tournament uuid) TO service_role;
 
 --
+-- Name: FUNCTION stop_asking(p_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stop_asking(p_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stop_asking(p_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.stop_asking(p_id uuid) TO authenticated;
+
+--
 -- Name: FUNCTION suggest_play(p_title text, p_kind text, p_body jsonb, p_formation text, p_note text, p_show_name boolean, p_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36210,6 +36685,14 @@ REVOKE ALL ON FUNCTION public.tell_tournament_refund(p_payment uuid, p_why text)
 
 REVOKE ALL ON FUNCTION public.tell_tournament_spot(p_tournament uuid, p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tell_tournament_spot(p_tournament uuid, p_user uuid) TO service_role;
+
+--
+-- Name: FUNCTION tell_watched(p_id uuid, p_saw text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.tell_watched(p_id uuid, p_saw text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tell_watched(p_id uuid, p_saw text) TO service_role;
+GRANT ALL ON FUNCTION public.tell_watched(p_id uuid, p_saw text) TO authenticated;
 
 --
 -- Name: TABLE plans; Type: ACL; Schema: public; Owner: -
@@ -36982,6 +37465,12 @@ GRANT ALL ON TABLE public.calendar_links TO service_role;
 GRANT ALL ON TABLE public.carried_terms TO service_role;
 
 --
+-- Name: TABLE challenge_scores; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.challenge_scores TO service_role;
+
+--
 -- Name: TABLE checkin_codes; Type: ACL; Schema: public; Owner: -
 --
 
@@ -37566,6 +38055,12 @@ GRANT ALL ON TABLE public.voting_lists TO service_role;
 
 GRANT ALL ON TABLE public.waiver_signatures TO service_role;
 GRANT SELECT ON TABLE public.waiver_signatures TO authenticated;
+
+--
+-- Name: TABLE watch_requests; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.watch_requests TO service_role;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
