@@ -129,7 +129,7 @@ Only Fruits | "Oranges Are Not the Only Fruit".
 Ms. Frizzles | Lily Tomlin on "The Magic School Bus".
 Carrots | Gilbert's name for Anne of Green Gables.
 Healers | What orange stood for on the 1978 rainbow flag.
-Chuckys | The killer doll with a genderfluid child.
+Castro Halloweens | The street party that filled Castro Street.
 Jinkx Monsoons | The red-haired queen who won "Drag Race" twice.
 Querelles | Fassbinder's last film, about a sailor.
 Litchfields | The prison in "Orange Is the New Black".
@@ -161,7 +161,7 @@ Joan Jetts | Sang "Crimson and Clover" to a "her".
 Morticias | Morticia Addams and the black dress.
 Ace Rings | A black ring some asexual people wear.
 Motorcycle Contingents | Dykes on Bikes, always first at Pride.
-Twelve Inches | The long version of a disco record.
+Twelve Inches | A disco record, officially.
 Black Hankies | One of the hanky code colors.
 Carmillas | The lesbian vampire of an 1872 story.
 Nightwoods | Djuna Barnes's 1936 novel.
@@ -195,37 +195,38 @@ Elviras | The Mistress of the Dark.
 Bowler Hats | Sally Bowles in "Cabaret".
 `,
     brown: `
-Calamity Janes | Doris Day's cowgirl, who sang "Secret Love".
-Iced Coffees | The gay drink, even in winter.
-Desert Hearts | The 1985 film about two women in Reno.
-Thelmas and Louises | The 1991 road movie.
-Tweeds | What lesbian writers wore in the 1920s.
 Lone Stars | Bears on the Harrison Street patio.
-Squirrelfriends | What RuPaul calls the queens.
-Mustaches | What every Castro clone grew.
-Acoustic Guitars | For lesbian folk singers.
 Catcher's Mitts | "A League of Their Own".
-Hot Coffees | Compton's, at Turk and Taylor, in 1966.
+Redwoods | A weekend at the River.
+Thelmas and Louises | The 1991 road movie.
+Fauns | Nijinsky's spotted costume from 1912.
 Birkenstocks | The classic lesbian sandal.
-Beards | A fake girlfriend or boyfriend.
-Tool Belts | For lesbians who fix things.
+Squirrelfriends | What RuPaul calls the queens.
+Hot Coffees | Compton's, at Turk and Taylor, in 1966.
+Tweeds | What lesbian writers wore in the 1920s.
+Toads | Frog's best friend in Arnold Lobel's books.
+Acoustic Guitars | For lesbian folk singers.
 Xenas | The warrior, and Gabrielle's close friend.
-Gay Rodeos | The first one was held in Reno in 1976.
+Tool Belts | For lesbians who fix things.
+Desert Hearts | The 1985 film about two women in Reno.
+Mustaches | What every Castro clone grew.
 Lumberjacks | Flannel and a beard.
+Gay Rodeos | The first one was held in Reno in 1976.
+Beards | A fake girlfriend or boyfriend.
 Carhartts | The brown work pants.
 Cubs | Younger bears.
 Timberlands | The tan work boots.
 Toklas Brownies | From Alice B. Toklas's 1954 cookbook.
-Satyrs | A gay motorcycle club that started in 1954.
+Iced Coffees | The gay drink, even in winter.
 Brownie Marys | Mary Rathbun's treats for Ward 86.
 Hiking Boots | Lesbians love a hike.
 Brokebacks | "Brokeback Mountain", from 2005.
-Fauns | Nijinsky's spotted costume from 1912.
+Satyrs | A gay motorcycle club that started in 1954.
 Otters | Slimmer, hairy gay men.
 Priscillas | The drag queens' bus across Australia.
-Redwoods | A weekend at the River.
-Rita Mae Browns | The author of "Rubyfruit Jungle".
 Horse Girls | Girls who love horses.
+Rita Mae Browns | The author of "Rubyfruit Jungle".
+Calamity Janes | Doris Day's cowgirl, who sang "Secret Love".
 Brown Bears | Big, hairy gay men.
 Corduroys | The brown pants.
 Brown Paper Wrappers | The gay magazine "ONE" won the right to be mailed.
@@ -235,44 +236,44 @@ Leather Sandals | Gay writer Edward Carpenter made his own.
 Cigar Smokers | For poet Amy Lowell, who smoked them in public.
 `,
     green: `
-Naturals | Green stood for nature on the first rainbow flag.
-Cucumbers | Russell T Davies's 2015 series.
-Ramblers | The Ramble in Central Park.
+Hunter Hankies | In the hanky code, it means daddies.
 Cherry Groves | Fire Island's other gay town.
+Fried Green Tomatoes | The movie about Idgie and Ruth.
+Shamrocks | Ireland voted in marriage equality in 2015.
 Sissinghursts | The garden Vita Sackville-West planted.
 Leaves of Grass | Walt Whitman's life's work.
 Lokis | The trickster in green, who is bi and genderfluid.
-Frogs and Toads | Arnold Lobel's "Frog and Toad" books.
+Frogs | Toad's best friend in Arnold Lobel's books.
+Aros | The aromantic flag is green.
 Ms. Greens | The green M&M.
-Hunter Hankies | In the hanky code, it means daddies.
-Foresters | The Subaru with the "XENA LVR" plates.
 Dolores Parks | Gay Beach, up at 20th and Church.
+Ramblers | The Ramble in Central Park.
 Elphabas | The green witch in "Wicked".
 Calamuses | Whitman's poems about loving men.
-Emerald Cities | Where Dorothy is headed in Oz.
 Queen Annes | The queen in "The Favourite".
-Shamrocks | Ireland voted in marriage equality in 2015.
+Matchas | The green tea drink.
+Naturals | Green stood for nature on the first rainbow flag.
+Foresters | The Subaru with the "XENA LVR" plates.
 Poison Ivys | Harley Quinn's girlfriend.
 Radical Faeries | Gay men gathering in the woods since 1979.
-Aros | The aromantic flag is green.
-Hulklings | The Marvel hero who married Wiccan.
+Emerald Cities | Where Dorothy is headed in Oz.
+Succulents | The easy houseplant.
 Green Carnations | Oscar Wilde's secret sign, the story goes.
 Ladies on Fire | "Portrait of a Lady on Fire".
-Matchas | The green tea drink.
+Cucumbers | Russell T Davies's 2015 series.
 Mints | Karaoke at 1942 Market.
 Jarman Gardens | Filmmaker Derek Jarman's beach garden.
 Shegos | The villain in "Kim Possible".
-Kale Salads | Lunch before a circuit party.
+Green Dresses | Keira Knightley's in "Atonement".
 Green Fairies | Absinthe, loved by Verlaine and Rimbaud.
 Chartreuses | One of the three colors on the genderqueer flag.
-Fried Green Tomatoes | The movie about Idgie and Ruth.
+Hulklings | The Marvel hero who married Wiccan.
 Brats | Charli xcx's bright green summer of 2024.
 Green Lanterns | Alan Scott, the gay first Green Lantern.
 Pines | The gay beach town on Fire Island.
-Green Dresses | Keira Knightley's in "Atonement".
+Kale Salads | Lunch before a circuit party.
 Monsteras | The houseplant.
 Plant Parents | People with a lot of houseplants.
-Succulents | The easy houseplant.
 `,
   }).map(([color, text]) => [color, lines(text)]),
 );
