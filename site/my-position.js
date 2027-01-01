@@ -1,7 +1,8 @@
 // @ts-check
 // Your position (#training/position): someone says once what they play, and the page opens with the guide, the plays
-// and the sets for it. Kept on this device, and changed or taken off right there. It isn't the list in Account that helps
+// and the sets for it. Kept on this device under who they are (kept-as.js), and changed or taken off right there. It isn't the list in Account that helps
 // make teams (positions.js).
+import { keptAs } from "./kept-as.js?v=__BUILD__";
 import { fill, h, rowLinks } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {{ id: string, name: string, rows: import("./view-helpers.js").RowLink[] }} Position */
@@ -98,11 +99,17 @@ const STORE = "tsunami.position";
 /** @returns {Position | undefined} */
 export function myPosition() {
   try {
-    return POSITIONS.find((x) => x.id === localStorage.getItem(STORE));
+    return POSITIONS.find((x) => x.id === localStorage.getItem(keptAs(STORE)));
   } catch (_) {
     return undefined;
   }
 }
+
+/** On the guide for your own position, the way to change it. @param {string} id the guide's page */
+export const yourPosition = (id) =>
+  myPosition()?.rows[0].href === "#" + id
+    ? h("a", { href: "#training/position/change", class: "link", text: "This is your position. Change it" })
+    : null;
 
 /** What an experienced player can do for the team. */
 const SHARE = [
@@ -120,8 +127,8 @@ export function positionPage(isNew, change = false) {
     now = to;
     asking = false;
     try {
-      if (to) localStorage.setItem(STORE, to.id);
-      else localStorage.removeItem(STORE);
+      if (to) localStorage.setItem(keptAs(STORE), to.id);
+      else localStorage.removeItem(keptAs(STORE));
     } catch (_) { /* no storage: it lasts until the page closes */ }
     draw();
     /** @type {HTMLElement} */ (top.querySelector("button"))
