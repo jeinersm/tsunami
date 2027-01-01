@@ -39,8 +39,10 @@ async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
   await mine.getByRole("button", { name: "Change your position" }).click();
   await mine.getByRole("button", { name: "Don't show a position" }).click();
   await t.p.evaluate(() => location.hash = "#training");
+  const offAgain = hub.getByRole("link", { name: "Your position A guide for each one" });
+  await offAgain.waitFor().catch(() => {});
   ok(
-    await hub.getByRole("link", { name: "Your position A guide for each one" }).isVisible(),
+    await offAgain.isVisible(),
     "Training: you can take your position off again",
   );
 

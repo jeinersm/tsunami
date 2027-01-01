@@ -216,6 +216,10 @@ jobs:
           python3 -m pip install -r tests/rush/requirements.txt
           python3 -u tests/rush/rush_test.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/concurrency.log"
 
+      - name: Test that nobody reaches someone else's data
+        if: matrix.suite == 'concurrency'
+        run: python3 -u tests/access/access_test.py 2>&1 | tee "$RUNNER_TEMP/tsunami-test/access.log"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

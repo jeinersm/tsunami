@@ -174,6 +174,7 @@ export interface DbFunctions {
   coach_refund_reserve: { p_payment: string | null; p_actor: string | null; p_amount: number | null; p_request_id: string | null };
   coach_refund_reserved: { p_payment: string | null };
   coach_refunds_due: Record<string, never>;
+  coach_refunds_unanswered: { p_payment: string | null };
   coach_remove_compliance: { p_id: string | null };
   coach_remove_new_player: { p_user: string | null; p_removed: boolean | null };
   coach_remove_news_picture: { p_id: string | null };
@@ -284,6 +285,7 @@ export interface DbFunctions {
   discount_subscription_actions: Record<string, never>;
   discount_use_reason: Record<string, never>;
   discounted: { p_amount: number | null; p_percent: number | null };
+  dispute_problems: Record<string, never>;
   drop_old_pauses: Record<string, never>;
   dropin_exempt: { p_user: string | null };
   dropin_standing: { p_user: string | null; p_practice: string | null };
@@ -353,6 +355,7 @@ export interface DbFunctions {
   join_after_practice: { p_plan: string | null; p_in: boolean | null };
   join_new_player_waitlist: { p_experience: string | null; p_swim_member: boolean | null; p_about: string | null };
   join_problem: { p_user: string | null; p_practice: string | null };
+  keep_membership_before: { p_user: string | null; p_sub: string | null; p_status: string | null; p_end: string | null; p_ending: boolean | null };
   keep_new_accounts_since: Record<string, never>;
   leave_after_practice: Record<string, never>;
   leave_new_player_waitlist: Record<string, never>;
@@ -362,6 +365,7 @@ export interface DbFunctions {
   lock_member: { p_user: string | null };
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
   lock_recurring_checkout: { p_user: string | null };
+  lock_to_settle: { p_signup: string | null; p_practice?: string | null };
   log_action: { p_actor: string | null; p_action: string | null; p_subject: string | null; p_practice: string | null; p_summary: string | null; p_details?: Json | null };
   log_cohort_settings: Record<string, never>;
   log_comeback_settings: Record<string, never>;
@@ -461,7 +465,9 @@ export interface DbFunctions {
   pause_stripe_target: { p_user: string | null };
   paused_on: { p_user: string | null; p_at: string | null };
   pay_problem: { p_signup: string | null };
+  payment_after_dispute: Record<string, never>;
   payment_agreement_required: { p_user: string | null };
+  payment_disputed: { p_intent: string | null };
   person_name: { p: string | null };
   play_details: { p_play: string | null };
   player_pictures: { p_users: string[] | null };
@@ -483,6 +489,7 @@ export interface DbFunctions {
   profile_delete_guard: Record<string, never>;
   profile_missing: { p_user: string | null };
   profile_problem: { p_user: string | null };
+  profile_text_limits: Record<string, never>;
   promote_waitlist: { p_practice: string | null };
   prune_app_errors: Record<string, never>;
   prune_booking_checkout_requests: Record<string, never>;
@@ -500,6 +507,7 @@ export interface DbFunctions {
   queue_push: { p_user: string | null; p_kind: string | null; p_title: string | null; p_body: string | null; p_url: string | null };
   record_cancellation_refund_pending: { p_signup: string | null; p_intent: string | null; p_refund: string | null };
   record_discount_use: { p_user: string | null; p_customer: string | null; p_code: string | null; p_ref: string | null; p_plan: string | null };
+  record_lost_dispute: { d: unknown | null };
   record_membership_checkout_refund: { p_session: string | null; p_refund: string | null; p_state: string | null };
   record_membership_invoice: { p_user: string | null; p_customer: string | null; p_invoice: string | null; p_amount: number | null; p_receipt: string | null; p_description: string | null; p_intent?: string | null; p_period_start?: string | null; p_period_end?: string | null };
   record_membership_once: { p_user: string | null; p_customer: string | null; p_plan: string | null; p_session: string | null; p_intent: string | null; p_amount: number | null; p_receipt: string | null };
@@ -544,6 +552,7 @@ export interface DbFunctions {
   reserve_recurring_checkout: { p_user: string | null; p_plan: string | null; p_terms: Json | null; p_params: Json | null; p_replace?: string | null };
   reset_closed_member_status: Record<string, never>;
   reset_practice_teams: Record<string, never>;
+  restore_membership_before: { p_user: string | null; p_sub: string | null };
   roster_access: Record<string, never>;
   save_after_practice: { p_practice: string | null; p_plan: string | null; p_place: string | null; p_details?: string | null };
   save_board_card: { p_user: string | null; p_email: string | null; p_show_pronouns: boolean | null; p_said_yes: boolean | null };
@@ -562,6 +571,7 @@ export interface DbFunctions {
   save_push_subscription: { p_endpoint: string | null; p_p256dh: string | null; p_auth: string | null };
   save_recurring_checkout: { p_user: string | null; p_attempt: string | null; p_session: string | null };
   save_signup_checkout: { p_signup: string | null; p_session: string | null; p_intent?: string | null };
+  save_stripe_dispute: { p_details: Json | null; p_closed: boolean | null };
   saves_card: { p_user: string | null };
   sees_after_practice: { p_practice: string | null; p_user: string | null };
   self_check_in: { p_practice: string | null; p_code: string | null };
@@ -597,6 +607,7 @@ export interface DbFunctions {
   signup_cancellation_matches: { p_signup: string | null; p_actor: string | null; p_quote: Json | null; p_session: string | null; p_status: string | null };
   signup_credit_back: Record<string, never>;
   signup_discount_code: Record<string, never>;
+  signup_refund_disputed: { p_signup: string | null };
   signup_refund_owed: Record<string, never>;
   signup_save_aid: Record<string, never>;
   signups_goalie_no_team: Record<string, never>;
@@ -854,6 +865,7 @@ export interface DbFunctionReturns {
   coach_refund_reserve: Json;
   coach_refund_reserved: number | null;
   coach_refunds_due: { signup_id: string | null; player: string | null; amount_cents: number | null; failed: boolean | null; payment_intent: string | null; starts_at: string | null; title: string | null; pending: boolean | null }[];
+  coach_refunds_unanswered: { request_id: string | null; stripe_id: string | null; payment_intent: string | null }[];
   coach_remove_compliance: null;
   coach_remove_new_player: null;
   coach_remove_news_picture: null;
@@ -964,6 +976,7 @@ export interface DbFunctionReturns {
   discount_subscription_actions: { sub: string | null; action: string | null }[];
   discount_use_reason: unknown;
   discounted: number | null;
+  dispute_problems: { review_id: string | null; payment_intent: string | null; message: string | null }[];
   drop_old_pauses: unknown;
   dropin_exempt: string | null;
   dropin_standing: Json;
@@ -1033,6 +1046,7 @@ export interface DbFunctionReturns {
   join_after_practice: null;
   join_new_player_waitlist: null;
   join_problem: string | null;
+  keep_membership_before: null;
   keep_new_accounts_since: unknown;
   leave_after_practice: unknown;
   leave_new_player_waitlist: null;
@@ -1042,6 +1056,7 @@ export interface DbFunctionReturns {
   lock_member: null;
   lock_membership_bucket: null;
   lock_recurring_checkout: null;
+  lock_to_settle: null;
   log_action: null;
   log_cohort_settings: unknown;
   log_comeback_settings: unknown;
@@ -1141,7 +1156,9 @@ export interface DbFunctionReturns {
   pause_stripe_target: Json;
   paused_on: boolean | null;
   pay_problem: string | null;
+  payment_after_dispute: unknown;
   payment_agreement_required: boolean | null;
+  payment_disputed: boolean | null;
   person_name: string | null;
   play_details: Json;
   player_pictures: { user_id: string | null; avatar: string | null; thumb: string | null; photo_at: string | null; birthday_hat: boolean | null; hat_off: boolean | null }[];
@@ -1163,6 +1180,7 @@ export interface DbFunctionReturns {
   profile_delete_guard: unknown;
   profile_missing: string[] | null;
   profile_problem: string | null;
+  profile_text_limits: unknown;
   promote_waitlist: null;
   prune_app_errors: number | null;
   prune_booking_checkout_requests: null;
@@ -1180,6 +1198,7 @@ export interface DbFunctionReturns {
   queue_push: null;
   record_cancellation_refund_pending: null;
   record_discount_use: Json;
+  record_lost_dispute: null;
   record_membership_checkout_refund: null;
   record_membership_invoice: Json;
   record_membership_once: Json;
@@ -1224,6 +1243,7 @@ export interface DbFunctionReturns {
   reserve_recurring_checkout: Json;
   reset_closed_member_status: unknown;
   reset_practice_teams: unknown;
+  restore_membership_before: boolean | null;
   roster_access: string | null;
   save_after_practice: null;
   save_board_card: null;
@@ -1242,6 +1262,7 @@ export interface DbFunctionReturns {
   save_push_subscription: null;
   save_recurring_checkout: null;
   save_signup_checkout: null;
+  save_stripe_dispute: null;
   saves_card: boolean | null;
   sees_after_practice: boolean | null;
   self_check_in: string | null;
@@ -1277,6 +1298,7 @@ export interface DbFunctionReturns {
   signup_cancellation_matches: boolean | null;
   signup_credit_back: unknown;
   signup_discount_code: unknown;
+  signup_refund_disputed: boolean | null;
   signup_refund_owed: unknown;
   signup_save_aid: unknown;
   signups_goalie_no_team: unknown;

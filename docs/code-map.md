@@ -99,6 +99,7 @@ sign-in, and `refunds.ts` sends refunds without sending one twice.
 | `functions/` | Edge Functions with a real database and a fake Stripe, and [the architecture rules](architecture.md#rules-the-tests-enforce) |
 | `site/` | The site in a browser. `scenarios/` has one file per area |
 | `rush/` | Many players tapping at once |
+| `access/` | Nobody can read or change someone else's data |
 | `clock/` | The rules at awkward moments, such as the end of a month |
 | `live/` | Checks against a real project, run by hand |
 
