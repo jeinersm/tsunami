@@ -327,7 +327,12 @@ async function subscriptionChanged(eventSub: Stripe.Subscription, deps: Deps) {
   if (checkout && res.ok && res.active && res.user_id) {
     await deps.rpc("link_subscription_checkout", { p_user: res.user_id, p_attempt: checkout, p_sub: sub.id });
   }
-  if (checkout && ((res.ok && res.active) || sub.status === "canceled" || sub.status === "incomplete_expired")) {
+  // "superseded": it was bought, and then set to end before this message came.
+  if (
+    checkout &&
+    ((res.ok && res.active) || res.reason === "superseded" || sub.status === "canceled" ||
+      sub.status === "incomplete_expired")
+  ) {
     await deps.rpc("finish_recurring_checkout", { p_user: res.user_id ?? sub.metadata.user_id, p_attempt: checkout });
   }
   // A discount code: the database counts the use, and says whether the subscription must stop renewing because the code
@@ -434,6 +439,9 @@ function invoiceSubscription(inv: Stripe.Invoice) {
 async function invoiceFailed(inv: Stripe.Invoice, deps: Deps) {
   const { sub, plan } = invoiceSubscription(inv);
   if (!sub) return { ignored: "not a membership invoice" };
+  // Stripe's message can come after the subscription is over. Then it won't try again, and nobody has to follow up.
+  const now = await deps.stripe.subscriptions.retrieve(sub).catch(() => null);
+  if (now && ["canceled", "incomplete_expired"].includes(now.status)) return { ignored: "the subscription is over" };
   let reason: string | null = null;
   try {
     const intent = await invoiceIntentOrRetrieve(inv, deps);

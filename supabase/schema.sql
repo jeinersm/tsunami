@@ -1598,7 +1598,13 @@ begin
   end if;
   if plan is not null and not exists (select 1 from public.plans where id = plan) then plan := null; end if;
   delete from public.extra_subscriptions where stripe_subscription_id = p_sub;
+  perform public.keep_membership_before(uid, p_sub, p_status, p_period_end, p_cancel_at_end);
   select * into cur from public.memberships where user_id = uid for update;
+  if cur.stripe_subscription_id = p_sub and p_status in ('canceled', 'unpaid', 'incomplete_expired')
+     and public.restore_membership_before(uid, p_sub) then
+    return jsonb_build_object('ok', true, 'user_id', uid, 'active', true, 'restored', true);
+  end if;
+  select * into cur from public.memberships where user_id = uid;
   -- Keep the subscription this player is already using if an old Checkout completes after deployment.
   -- A planned switch is still valid once the existing subscription is set to end.
   if found and cur.stripe_subscription_id is not null and cur.stripe_subscription_id <> p_sub
@@ -1623,8 +1629,24 @@ begin
     -- An old subscription that someone turned back on doesn't replace what they have already paid for past its end. It
     -- takes over once a renewal runs longer. (One bought to follow this membership is 'trialing' until it starts.)
     if p_status = 'active' and p_period_end < cur.current_period_end - interval '1 day' then
+      if not coalesce(p_cancel_at_end, false) then
+        insert into public.extra_subscriptions (stripe_subscription_id, user_id) values (p_sub, uid);
+      end if;
       return jsonb_build_object('ok', false, 'reason', 'superseded');
     end if;
+  end if;
+  -- One that waits for the current one to end. If that one is waiting too, the one before it is still running.
+  -- Stripe's first message can be late, so the new one may already say active.
+  if p_status in ('trialing', 'active') and cur.stripe_subscription_id is distinct from p_sub
+     and cur.current_period_end > now() and public.member_covers(uid, now()) and (cur.status <> 'trialing'
+       or not exists (select 1 from public.membership_before where user_id = uid)) then
+    insert into public.membership_before as b (user_id, plan_id, stripe_subscription_id, status, current_period_end,
+        cancel_at_period_end, source, note)
+      values (uid, cur.plan_id, cur.stripe_subscription_id, cur.status, cur.current_period_end,
+        cur.cancel_at_period_end, cur.source, coalesce(cur.note, ''))
+      on conflict (user_id) do update set plan_id = excluded.plan_id, status = excluded.status,
+        stripe_subscription_id = excluded.stripe_subscription_id, current_period_end = excluded.current_period_end,
+        cancel_at_period_end = excluded.cancel_at_period_end, source = excluded.source, note = excluded.note;
   end if;
   insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
                                   cancel_at_period_end, source, note, teamup_customer, reminded_at, past_due_since,
@@ -3779,6 +3801,8 @@ begin
 
   -- What only matters to an open account.
   delete from public.invites where user_id = p_user;
+  delete from public.membership_before where user_id = p_user;
+  delete from public.extra_subscriptions where user_id = p_user;
   delete from public.email_outbox where user_id = p_user;
   delete from public.push_outbox where user_id = p_user;
   delete from public.push_subscriptions where user_id = p_user;
@@ -11966,6 +11990,31 @@ end;
 $$;
 
 --
+-- Name: keep_membership_before(uuid, text, text, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.keep_membership_before(p_user uuid, p_sub text, p_status text, p_end timestamp with time zone, p_ending boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare cur public.memberships;
+begin
+  if p_status in ('active', 'trialing', 'past_due') then
+    update public.membership_before set status = p_status, current_period_end = coalesce(p_end, current_period_end),
+        cancel_at_period_end = coalesce(p_ending, false)
+      where user_id = p_user and stripe_subscription_id = p_sub;
+  else
+    delete from public.membership_before where user_id = p_user and stripe_subscription_id = p_sub;
+  end if;
+  select * into cur from public.memberships where user_id = p_user;
+  if cur.stripe_subscription_id = p_sub and p_status = 'active' then
+    -- The newer one has started. An earlier one with paid time left stays, in case the newer one is ended early.
+    delete from public.membership_before where user_id = p_user and current_period_end <= now();
+  end if;
+end;
+$$;
+
+--
 -- Name: keep_new_accounts_since(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -17248,6 +17297,28 @@ CREATE FUNCTION public.reset_practice_teams() RETURNS trigger
 begin
   update public.signups set team = null where practice_id = new.id and team is not null;
   return new;
+end;
+$$;
+
+--
+-- Name: restore_membership_before(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.restore_membership_before(p_user uuid, p_sub text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare b public.membership_before;
+begin
+  delete from public.membership_before where user_id = p_user returning * into b;
+  if b.user_id is null or b.current_period_end <= now() or b.status not in ('active', 'trialing')
+     or b.stripe_subscription_id is not distinct from p_sub then return false; end if;
+  update public.memberships set plan_id = b.plan_id, stripe_subscription_id = b.stripe_subscription_id,
+      status = b.status, current_period_end = b.current_period_end, cancel_at_period_end = b.cancel_at_period_end,
+      source = b.source, note = b.note, reminded_at = null, past_due_since = null, updated_at = now()
+    where user_id = p_user and stripe_subscription_id = p_sub;
+  delete from public.extra_subscriptions where stripe_subscription_id = b.stripe_subscription_id;
+  return true;
 end;
 $$;
 
@@ -24094,6 +24165,27 @@ COMMENT ON TABLE public.member_feedback IS 'Questions, comments and concerns for
 COMMENT ON COLUMN public.member_feedback.kept_from IS 'Admins who must not see this message or learn that it exists.';
 
 --
+-- Name: membership_before; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.membership_before (
+    user_id uuid NOT NULL,
+    plan_id uuid,
+    stripe_subscription_id text,
+    status text NOT NULL,
+    current_period_end timestamp with time zone NOT NULL,
+    cancel_at_period_end boolean NOT NULL,
+    source text NOT NULL,
+    note text DEFAULT ''::text NOT NULL
+);
+
+--
+-- Name: TABLE membership_before; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.membership_before IS 'The membership that is running while a newer one waits to start. Only the database''s own functions read it.';
+
+--
 -- Name: membership_checkout_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -26688,6 +26780,13 @@ ALTER TABLE ONLY public.member_feedback
     ADD CONSTRAINT member_feedback_pkey PRIMARY KEY (id);
 
 --
+-- Name: membership_before membership_before_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.membership_before
+    ADD CONSTRAINT membership_before_pkey PRIMARY KEY (user_id);
+
+--
 -- Name: membership_checkout_attempts membership_checkout_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27760,6 +27859,12 @@ CREATE INDEX member_feedback_author ON public.member_feedback USING btree (autho
 --
 
 CREATE INDEX member_feedback_done_by ON public.member_feedback USING btree (done_by);
+
+--
+-- Name: membership_before_plan_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX membership_before_plan_id ON public.membership_before USING btree (plan_id);
 
 --
 -- Name: membership_checkout_attempts_attempt_idx; Type: INDEX; Schema: public; Owner: -
@@ -29706,6 +29811,20 @@ ALTER TABLE ONLY public.member_feedback
     ADD CONSTRAINT member_feedback_done_by_fkey FOREIGN KEY (done_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
+-- Name: membership_before membership_before_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.membership_before
+    ADD CONSTRAINT membership_before_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.plans(id);
+
+--
+-- Name: membership_before membership_before_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.membership_before
+    ADD CONSTRAINT membership_before_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+--
 -- Name: membership_checkout_attempts membership_checkout_attempts_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30891,6 +31010,12 @@ CREATE POLICY invites_read ON public.invites FOR SELECT TO authenticated USING (
 --
 
 ALTER TABLE public.member_feedback ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: membership_before; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.membership_before ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: membership_checkout_attempts; Type: ROW SECURITY; Schema: public; Owner: -
@@ -34682,6 +34807,13 @@ REVOKE ALL ON FUNCTION public.join_problem(p_user uuid, p_practice uuid) FROM PU
 GRANT ALL ON FUNCTION public.join_problem(p_user uuid, p_practice uuid) TO service_role;
 
 --
+-- Name: FUNCTION keep_membership_before(p_user uuid, p_sub text, p_status text, p_end timestamp with time zone, p_ending boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.keep_membership_before(p_user uuid, p_sub text, p_status text, p_end timestamp with time zone, p_ending boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_membership_before(p_user uuid, p_sub text, p_status text, p_end timestamp with time zone, p_ending boolean) TO service_role;
+
+--
 -- Name: FUNCTION keep_new_accounts_since(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -36263,6 +36395,13 @@ GRANT ALL ON FUNCTION public.reset_closed_member_status() TO service_role;
 
 REVOKE ALL ON FUNCTION public.reset_practice_teams() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reset_practice_teams() TO service_role;
+
+--
+-- Name: FUNCTION restore_membership_before(p_user uuid, p_sub text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.restore_membership_before(p_user uuid, p_sub text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_membership_before(p_user uuid, p_sub text) TO service_role;
 
 --
 -- Name: FUNCTION roster_access(); Type: ACL; Schema: public; Owner: -
@@ -38065,6 +38204,12 @@ GRANT ALL ON TABLE public.invites TO service_role;
 --
 
 GRANT ALL ON TABLE public.member_feedback TO service_role;
+
+--
+-- Name: TABLE membership_before; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.membership_before TO service_role;
 
 --
 -- Name: TABLE membership_checkout_attempts; Type: ACL; Schema: public; Owner: -

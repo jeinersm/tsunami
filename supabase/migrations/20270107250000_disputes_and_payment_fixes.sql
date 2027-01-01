@@ -147,6 +147,66 @@ create index extra_subscriptions_user_id on public.extra_subscriptions (user_id)
 alter table public.extra_subscriptions enable row level security;
 revoke all on public.extra_subscriptions from public, anon, authenticated;
 
+-- ---- A membership bought to follow the current one ----
+-- Someone can buy the next membership before the current one ends. Stripe keeps the new one waiting, and the app shows
+-- it. If it's canceled before it starts, they still have what they paid for first, so that is kept here meanwhile.
+create table public.membership_before (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  plan_id uuid references public.plans (id),
+  stripe_subscription_id text,
+  status text not null,
+  current_period_end timestamptz not null,
+  cancel_at_period_end boolean not null,
+  source text not null,
+  note text not null default ''
+);
+comment on table public.membership_before is
+  'The membership that is running while a newer one waits to start. Only the database''s own functions read it.';
+create index membership_before_plan_id on public.membership_before (plan_id);
+alter table public.membership_before enable row level security;
+revoke all on public.membership_before from public, anon, authenticated;
+
+-- Keeps what Stripe says about the running one up to date. Called for every subscription, in use or not.
+create function public.keep_membership_before(p_user uuid, p_sub text, p_status text, p_end timestamptz,
+  p_ending boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare cur public.memberships;
+begin
+  if p_status in ('active', 'trialing', 'past_due') then
+    update public.membership_before set status = p_status, current_period_end = coalesce(p_end, current_period_end),
+        cancel_at_period_end = coalesce(p_ending, false)
+      where user_id = p_user and stripe_subscription_id = p_sub;
+  else
+    delete from public.membership_before where user_id = p_user and stripe_subscription_id = p_sub;
+  end if;
+  select * into cur from public.memberships where user_id = p_user;
+  if cur.stripe_subscription_id = p_sub and p_status = 'active' then
+    -- The newer one has started. An earlier one with paid time left stays, in case the newer one is ended early.
+    delete from public.membership_before where user_id = p_user and current_period_end <= now();
+  end if;
+end;
+$$;
+revoke all on function public.keep_membership_before(uuid, text, text, timestamptz, boolean)
+  from public, anon, authenticated;
+
+-- The newer one is over before it started: back to the one that is still running. False if there is none.
+create function public.restore_membership_before(p_user uuid, p_sub text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare b public.membership_before;
+begin
+  delete from public.membership_before where user_id = p_user returning * into b;
+  if b.user_id is null or b.current_period_end <= now() or b.status not in ('active', 'trialing')
+     or b.stripe_subscription_id is not distinct from p_sub then return false; end if;
+  update public.memberships set plan_id = b.plan_id, stripe_subscription_id = b.stripe_subscription_id,
+      status = b.status, current_period_end = b.current_period_end, cancel_at_period_end = b.cancel_at_period_end,
+      source = b.source, note = b.note, reminded_at = null, past_due_since = null, updated_at = now()
+    where user_id = p_user and stripe_subscription_id = p_sub;
+  delete from public.extra_subscriptions where stripe_subscription_id = b.stripe_subscription_id;
+  return true;
+end;
+$$;
+revoke all on function public.restore_membership_before(uuid, text) from public, anon, authenticated;
+
 -- ---- Changes to functions that stay as they are otherwise ----
 do $do$
 declare source text; fix record; disputed constant text := $x$
@@ -193,7 +253,39 @@ begin
     ('public.apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean)',
       $x$  select * into cur from public.memberships where user_id = uid for update;$x$,
       $x$  delete from public.extra_subscriptions where stripe_subscription_id = p_sub;
-  select * into cur from public.memberships where user_id = uid for update;$x$),
+  perform public.keep_membership_before(uid, p_sub, p_status, p_period_end, p_cancel_at_end);
+  select * into cur from public.memberships where user_id = uid for update;
+  if cur.stripe_subscription_id = p_sub and p_status in ('canceled', 'unpaid', 'incomplete_expired')
+     and public.restore_membership_before(uid, p_sub) then
+    return jsonb_build_object('ok', true, 'user_id', uid, 'active', true, 'restored', true);
+  end if;
+  select * into cur from public.memberships where user_id = uid;$x$),
+    ('public.apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean)',
+      $x$    if p_status = 'active' and p_period_end < cur.current_period_end - interval '1 day' then$x$,
+      $x$    if p_status = 'active' and p_period_end < cur.current_period_end - interval '1 day' then
+      if not coalesce(p_cancel_at_end, false) then
+        insert into public.extra_subscriptions (stripe_subscription_id, user_id) values (p_sub, uid);
+      end if;$x$),
+    ('public.apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean)',
+      $x$  insert into public.memberships (user_id, plan_id,$x$,
+      $x$  -- One that waits for the current one to end. If that one is waiting too, the one before it is still running.
+  -- Stripe's first message can be late, so the new one may already say active.
+  if p_status in ('trialing', 'active') and cur.stripe_subscription_id is distinct from p_sub
+     and cur.current_period_end > now() and public.member_covers(uid, now()) and (cur.status <> 'trialing'
+       or not exists (select 1 from public.membership_before where user_id = uid)) then
+    insert into public.membership_before as b (user_id, plan_id, stripe_subscription_id, status, current_period_end,
+        cancel_at_period_end, source, note)
+      values (uid, cur.plan_id, cur.stripe_subscription_id, cur.status, cur.current_period_end,
+        cur.cancel_at_period_end, cur.source, coalesce(cur.note, ''))
+      on conflict (user_id) do update set plan_id = excluded.plan_id, status = excluded.status,
+        stripe_subscription_id = excluded.stripe_subscription_id, current_period_end = excluded.current_period_end,
+        cancel_at_period_end = excluded.cancel_at_period_end, source = excluded.source, note = excluded.note;
+  end if;
+  insert into public.memberships (user_id, plan_id,$x$),
+    ('public.close_account(uuid)', $x$  delete from public.invites where user_id = p_user;$x$,
+      $x$  delete from public.invites where user_id = p_user;
+  delete from public.membership_before where user_id = p_user;
+  delete from public.extra_subscriptions where user_id = p_user;$x$),
     ('public.apply_subscription(uuid, text, uuid, text, text, timestamp with time zone, boolean)',
       $x$    return jsonb_build_object('ok', false, 'reason',
       case when p_status in ('active', 'trialing', 'incomplete')$x$,

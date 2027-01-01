@@ -355,6 +355,7 @@ export interface DbFunctions {
   join_after_practice: { p_plan: string | null; p_in: boolean | null };
   join_new_player_waitlist: { p_experience: string | null; p_swim_member: boolean | null; p_about: string | null };
   join_problem: { p_user: string | null; p_practice: string | null };
+  keep_membership_before: { p_user: string | null; p_sub: string | null; p_status: string | null; p_end: string | null; p_ending: boolean | null };
   keep_new_accounts_since: Record<string, never>;
   leave_after_practice: Record<string, never>;
   leave_new_player_waitlist: Record<string, never>;
@@ -547,6 +548,7 @@ export interface DbFunctions {
   reserve_recurring_checkout: { p_user: string | null; p_plan: string | null; p_terms: Json | null; p_params: Json | null; p_replace?: string | null };
   reset_closed_member_status: Record<string, never>;
   reset_practice_teams: Record<string, never>;
+  restore_membership_before: { p_user: string | null; p_sub: string | null };
   roster_access: Record<string, never>;
   save_after_practice: { p_practice: string | null; p_plan: string | null; p_place: string | null; p_details?: string | null };
   save_board_card: { p_user: string | null; p_email: string | null; p_show_pronouns: boolean | null; p_said_yes: boolean | null };
@@ -1040,6 +1042,7 @@ export interface DbFunctionReturns {
   join_after_practice: null;
   join_new_player_waitlist: null;
   join_problem: string | null;
+  keep_membership_before: null;
   keep_new_accounts_since: unknown;
   leave_after_practice: unknown;
   leave_new_player_waitlist: null;
@@ -1232,6 +1235,7 @@ export interface DbFunctionReturns {
   reserve_recurring_checkout: Json;
   reset_closed_member_status: unknown;
   reset_practice_teams: unknown;
+  restore_membership_before: boolean | null;
   roster_access: string | null;
   save_after_practice: null;
   save_board_card: null;

@@ -52,6 +52,7 @@ erDiagram
   public__going_easy
   public__invites
   public__member_feedback
+  public__membership_before
   public__membership_checkout_attempts
   public__membership_pauses
   public__memberships
@@ -200,6 +201,8 @@ erDiagram
   public__profiles ||--o{ public__invites : "user_id"
   public__profiles |o--o{ public__member_feedback : "author"
   public__profiles |o--o{ public__member_feedback : "done_by"
+  public__plans |o--o{ public__membership_before : "plan_id"
+  public__profiles ||--o{ public__membership_before : "user_id"
   public__plans |o--o{ public__membership_checkout_attempts : "plan_id"
   public__profiles ||--o{ public__membership_checkout_attempts : "user_id"
   public__profiles |o--o{ public__membership_pauses : "created_by"

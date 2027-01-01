@@ -126,6 +126,27 @@ select public.apply_subscription(:'DQ_M', null, null, 'sub_old', 'active', now()
 select pg_temp.chk('two memberships: ...until one is set to end',
   not exists (select 1 from public.extra_subscriptions where user_id = :'DQ_M'));
 
+-- A membership bought to follow the current one, and canceled before it started.
+insert into auth.users (id, email) values (gen_random_uuid(), 'dq-next@example.test') returning id as dq_next \gset
+select id as dq_plan from public.plans order by id limit 1 \gset
+create function pg_temp.dq_sub(p_sub text, p_status text, p_days int, p_ending boolean) returns jsonb language sql as $$
+  select public.apply_subscription((select id from auth.users where email = 'dq-next@example.test'), null,
+    (select id from public.plans order by id limit 1), p_sub, p_status, now() + make_interval(days => p_days),
+  p_ending);
+$$;
+select pg_temp.dq_sub('sub_dq_now', 'active', 200, true), pg_temp.dq_sub('sub_dq_next', 'trialing', 200, false);
+select pg_temp.dq_sub('sub_dq_next', 'canceled', 0, false) as dq_back \gset
+select pg_temp.chk('the next membership is canceled before it starts: back to the one that is running',
+  (:'dq_back'::jsonb ->> 'restored')::boolean and public.member_covers(:'dq_next', now() + interval '190 days')
+  and (select stripe_subscription_id = 'sub_dq_now' and cancel_at_period_end from public.memberships
+    where user_id = :'dq_next') and not exists (select 1 from public.membership_before where user_id = :'dq_next'));
+select pg_temp.dq_sub('sub_dq_late', 'active', 230, false), pg_temp.dq_sub('sub_dq_late', 'canceled', 0, false);
+select pg_temp.chk('...also when Stripe''s first message about it already said active',
+  (select stripe_subscription_id = 'sub_dq_now' from public.memberships where user_id = :'dq_next'));
+select pg_temp.dq_sub('sub_dq_3', 'trialing', 200, false), pg_temp.dq_sub('sub_dq_now', 'canceled', 0, true),
+  pg_temp.dq_sub('sub_dq_3', 'canceled', 0, false);
+select pg_temp.chk('...and not when that one is over too', not public.member_covers(:'dq_next', now()));
+
 -- The money check and a payment sent back in full.
 create function pg_temp.dq_check(p_refunded int) returns int language sql as $$
   select jsonb_array_length(public.record_money_check(now() - interval '1 hour', 1, jsonb_build_array(
