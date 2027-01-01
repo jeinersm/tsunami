@@ -9,6 +9,7 @@ import { signals } from "./home-workout.js?v=__BUILD__";
 import { lane } from "./narwhal-lane.js?v=__BUILD__";
 import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
+import { trialSource } from "./usawp-trial.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
 
@@ -69,6 +70,7 @@ function packing() {
           h("span", {}, h("b", { text: name }), h("br"), line),
         )
       ),
+      h("p", {}, trialSource()),
     ),
     panel(
       big("What we bring"),

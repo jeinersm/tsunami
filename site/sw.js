@@ -46,6 +46,7 @@ const OFFLINE_FILES = [
   "seasonal/narwhal-crown.svg",
   "deck-timer.js?v=__BUILD__",
   "field-sources.js?v=__BUILD__",
+  "guide-sources.js?v=__BUILD__",
   "sources.js?v=__BUILD__",
   "view-helpers.js?v=__BUILD__",
   "styles.css?v=__BUILD__",

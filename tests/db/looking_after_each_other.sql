@@ -48,6 +48,10 @@ select public.set_my_news('goalies', true);
 select pg_temp.fails('goalie call: players can''t send it', 'select public.queue_goalie_calls()', 'permission denied');
 reset role;
 select pg_temp.chk('goalie call: not before noon the day before', pg_temp.call_goalies('11:45') = 0);
+update public.practices set opens_at = now() + interval '2 hours' where id = pg_temp.lap(1);
+select pg_temp.chk('goalie call: not before the practice can be booked', pg_temp.call_goalies('12:15') = 0
+  and not exists (select 1 from public.goalie_calls where practice_id = pg_temp.lap(1)));
+update public.practices set opens_at = now() - interval '2 days' where id = pg_temp.lap(1);
 select pg_temp.chk('goalie call: with one goalie, a player who asked hears, and the one already in goal doesn''t',
   pg_temp.call_goalies('12:15') = 1 and pg_temp.mail(3, 'goalie_call') = '' and pg_temp.mail(5, 'goalie_call') = ''
   and pg_temp.mail(4, 'goalie_call') like '%needs a goalie / Look Pool at 7:00 PM. There''s one so far.%/#account');
@@ -121,9 +125,28 @@ select public.offer_to_walk_in(:'la_new', true), public.offer_to_walk_in(:'la_ne
 select pg_temp.chk('walking in: a teammate can take it back', pg_temp.la_hello() #>> '{newcomers,0,walk}' = 'open');
 select pg_temp.as_user(pg_temp.la(1)::text);
 select public.ask_to_walk_in(:'la_new', false);
+select public.ask_to_walk_in(:'la_new', true);
+select pg_temp.as_user(pg_temp.la(2)::text);
+select public.offer_to_walk_in(:'la_new', true);
+select pg_temp.as_user(pg_temp.la(1)::text);
+select public.ask_to_walk_in(:'la_new', false);
 select pg_temp.chk('walking in: the newcomer can stop asking, and people still know it is their first practice',
   pg_temp.la_hello() @> '{"told": true, "wants_walk": false}');
 reset role;
+select pg_temp.chk('walking in: whoever offered hears that they don''t have to wait in the lobby, with no name',
+  pg_temp.mail(2, 'walk_in_with') like 'You don''t need to meet anyone%' and pg_temp.mail(2, 'walk_in_with')
+    not like '%Look1%' and pg_temp.mail(2, 'walk_in_with') not like '% || %');
+savepoint newcomer_out;
+set role authenticated;
+select public.ask_to_walk_in(:'la_new', true);
+select pg_temp.as_user(pg_temp.la(2)::text);
+select public.offer_to_walk_in(:'la_new', true);
+reset role;
+update public.signups set status = 'cancelled', cancelled_at = now() where id = :'la_new';
+select pg_temp.chk('walking in: the same when the newcomer gives up their spot',
+  (select walker is null and not wants_walk from public.first_practice_news where signup_id = :'la_new')
+  and pg_temp.mail(2, 'walk_in_with') like '% || You don''t need to meet anyone%');
+rollback to newcomer_out;
 
 -- Who's going out, before you book.
 insert into public.after_practice (practice_id, place, details, posted_by)
