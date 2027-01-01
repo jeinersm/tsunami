@@ -66,6 +66,174 @@ const STUDIES = {
       "keeping-the-water-polo-player-out-of-the-clinic-and-in-the-water",
     read: READ,
   },
+  injuries: {
+    name: "Prevalence and mechanisms of injuries in water polo: a systematic review",
+    by: "BMJ Open Sport & Exercise Medicine",
+    date: "2021",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8183217/",
+    read: READ,
+  },
+  hips: {
+    name: "Quantifying the Burden of Shoulder and Hip Pain In Water Polo Players Across Different Playing Levels",
+    by: "International Journal of Sports Physical Therapy",
+    date: "2021",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7872447/",
+    read: READ,
+  },
+  swimmers: {
+    name: "Medical Care for Swimmers",
+    by: "Sports Medicine - Open",
+    date: "2016",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4960281/",
+    read: READ,
+  },
+  teeth: {
+    name:
+      "Knowledge and Self-Assessment of Dental Injuries and Oral Health among Croatian Professional Water Polo Players",
+    by: "Sports",
+    date: "2023",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10675522/",
+    read: READ,
+  },
+  fever: {
+    name: "Febrile Illness in the Athlete",
+    by: "Sports Health",
+    date: "2014",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4000470/",
+    read: READ,
+  },
+  crypto: {
+    name: "Cryptosporidiosis Outbreaks, United States, 2009-2017",
+    by: "Centers for Disease Control and Prevention",
+    date: "2019",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6597118/",
+    read: READ,
+  },
+  cramps: {
+    name: "Primary care approach to calf cramps",
+    by: "Singapore Medical Journal",
+    date: "2022",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9875875/",
+    read: READ,
+  },
+  headSigns: {
+    name: "Signs and Symptoms of Concussion",
+    by: "Centers for Disease Control and Prevention",
+    date: "September 2025",
+    link: "https://www.cdc.gov/heads-up/signs-symptoms/index.html",
+    read: READ,
+  },
+  headBack: {
+    name: "Returning to Sports",
+    by: "Centers for Disease Control and Prevention",
+    date: "September 2025",
+    link: "https://www.cdc.gov/heads-up/guidelines/returning-to-sports.html",
+    read: READ,
+  },
+  nhsHead: {
+    name: "Head injury and concussion",
+    by: "NHS",
+    date: "May 2025",
+    link: "https://www.nhs.uk/conditions/head-injury-and-concussion/",
+    read: READ,
+  },
+  ears: {
+    name: "Preventing Swimmer's Ear",
+    by: "Centers for Disease Control and Prevention",
+    date: "May 2025",
+    link: "https://www.cdc.gov/healthy-swimming/prevention/preventing-swimmers-ear.html",
+    read: READ,
+  },
+  lenses: {
+    name: "About Acanthamoeba Keratitis",
+    by: "Centers for Disease Control and Prevention",
+    date: "2025",
+    link: "https://www.cdc.gov/acanthamoeba/about/about-acanthamoeba-keratitis.html",
+    read: READ,
+  },
+  sick: {
+    name: "Preventing Spread of Respiratory Viruses When You're Sick",
+    by: "Centers for Disease Control and Prevention",
+    date: "August 2025",
+    link: "https://www.cdc.gov/respiratory-viruses/prevention/precautions-when-sick.html",
+    read: READ,
+  },
+  nhsShoulder: {
+    name: "Dislocated shoulder",
+    by: "NHS",
+    date: "September 2026",
+    link: "https://www.nhs.uk/conditions/dislocated-shoulder/",
+    read: READ,
+  },
+  nhsFinger: {
+    name: "Broken finger or thumb",
+    by: "NHS",
+    date: "November 2025",
+    link: "https://www.nhs.uk/conditions/broken-finger/",
+    read: READ,
+  },
+  nhsBack: {
+    name: "Back pain",
+    by: "NHS",
+    date: "March 2026",
+    link: "https://www.nhs.uk/conditions/back-pain/",
+    read: READ,
+  },
+  nhsStomach: {
+    name: "Diarrhoea and vomiting",
+    by: "NHS",
+    date: "December 2023",
+    link: "https://www.nhs.uk/symptoms/diarrhoea-and-vomiting/",
+    read: READ,
+  },
+  nhsPiercing: {
+    name: "Infected piercings",
+    by: "NHS",
+    date: "April 2023",
+    link: "https://www.nhs.uk/conditions/infected-piercings/",
+    read: READ,
+  },
+  neck: {
+    name: "Injuries in Water Polo",
+    by: "Croatian Medical Journal",
+    date: "2007",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC2080536/",
+    read: READ,
+  },
+  hair: {
+    name: "Must-try summer hair care",
+    by: "American Academy of Dermatology",
+    date: "2021",
+    link: "https://www.aad.org/public/everyday-care/hair-scalp-care/hair/summer-hair-care",
+    read: READ,
+  },
+  sun: {
+    name: "How to apply sunscreen",
+    by: "American Academy of Dermatology",
+    date: "December 2026",
+    link: "https://www.aad.org/public/everyday-care/sun-protection/shade-clothing-sunscreen/how-to-apply-sunscreen",
+    read: READ,
+  },
+  guards: {
+    name: "Mouthguards",
+    by: "American Dental Association",
+    link: "https://www.mouthhealthy.org/all-topics-a-z/mouthguards",
+    read: READ,
+  },
+  tooth: {
+    name: "Dental Emergencies",
+    by: "American Dental Association",
+    link: "https://www.mouthhealthy.org/all-topics-a-z/dental-emergencies",
+    read: READ,
+  },
+  meals: {
+    name:
+      "Pre-Exercise Nutrition: The Role of Macronutrients, Modified Starches and Supplements on Metabolism and Endurance Performance",
+    by: "Nutrients",
+    date: "2014",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4042570/",
+    read: READ,
+  },
   self: {
     name:
       "Agreement between patient self-assessment and physician assessment of shoulder motion (summary of the study)",
@@ -75,10 +243,13 @@ const STUDIES = {
     read: READ,
   },
 };
-const from = (/** @type {string} */ id, /** @type {string} */ backs) => ({ ...STUDIES[id], backs });
-
-/** For the elbow, in body-care.js. */
-export const ELBOW_CITE = () => cite("Aspetar Sports Medicine Journal, on water polo injuries", STUDIES.aspetar.link);
+/** How a small line names the ones with long or unfamiliar names. @type {Record<string, string>} */
+const SHORT = { "Centers for Disease Control and Prevention": "CDC", NHS: "Britain's NHS" };
+/** @param {string} id @param {string} backs */
+export const from = (id, backs) => ({ ...STUDIES[id], backs });
+/** The small line for one of them: who wrote it, then what it's about. @param {string} id @param {string} [about] */
+export const study = (id, about) =>
+  cite((SHORT[STUDIES[id].by] || STUDIES[id].by) + (about ? ", " + about : ""), STUDIES[id].link);
 
 /* ---------- coming back from an injury ---------- */
 const READY = [

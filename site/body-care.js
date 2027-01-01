@@ -1,45 +1,61 @@
 // @ts-check
 // Body care (#body-care): a swimmer to tap for each part of the body, what to do before, during and after practice, and
-// coming back after time away. Coming back from an injury, how much to throw and the shoulder check are in body-comeback.js. Anything to do on land, such as a stretch, opens in Train at home, which has the timers. General advice only. The "See a doctor" lines have no jokes in them.
-import { COMEBACK, ELBOW_CITE } from "./body-comeback.js?v=__BUILD__";
+// coming back after time away. Coming back from an injury, how much to throw and the shoulder check are in body-comeback.js,
+// with the studies behind all of it. Anything to do on land, such as a stretch, opens in Train at home, which has the timers.
+// General advice only. The "See a doctor" lines have no jokes in them.
+import { COMEBACK, from, study } from "./body-comeback.js?v=__BUILD__";
 import { big, choose, drawing, guide, list, p, series, styled } from "./guide-parts.js?v=__BUILD__";
 import { bodySwimmer } from "./guide-people.js?v=__BUILD__";
+import { fromLines } from "./guide-sources.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
+import { whereFrom } from "./sources.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 export { styled };
 
 const panel = (...kids) => h("section", { class: "panel" }, ...kids);
 
-/** more is the series in Train at home for that part.
+/** more is the series in Train at home for that part, from is where the
+ * advice comes from, and nowFrom is where the emergency advice comes from.
  * @type {Record<string, { name: string, says: string, why: string, before: string, after: string,
- *   art?: string, more?: string[], see: string, now?: string, from?: () => HTMLElement }>} */
+ *   art?: string, more?: string[], see: string, now?: string, from: () => HTMLElement | HTMLElement[],
+ *   nowFrom?: () => HTMLElement | HTMLElement[] }>} */
 const PARTS = {
   shoulders: {
     name: "Shoulders",
     says: "I carry this team.",
-    why: "You swim with them and throw with them, so they get sore more than anything else in water polo.",
+    why: "You swim with them and throw with them, so nothing else in water polo wears out as often.",
     before: "Do arm circles and easy passes before anyone shoots hard.",
     after: "Do two gentle stretches while you're still warm. Skip the last hard shots when your shoulder is tired.",
     art: "rotation",
+    from: () => study("injuries", "on water polo"),
+    nowFrom: () => study("nhsShoulder", "on a dislocated shoulder"),
     more: ["season", "cold"],
     see:
       "Pain that wakes you at night, an arm that feels weak or numb, or a shoulder that slipped out and went back in.",
     now:
-      "If your shoulder is still out of place, go to an emergency room. Keep the arm still, put ice on it, and don't let " +
-      "anyone push it back in.",
+      "If your shoulder is still out of place, have someone take you to an emergency room. Keep the arm still, put ice on it, and " +
+      "don't let anyone push it back in.",
   },
   head: {
     name: "Head",
     says: "Look after this one.",
-    why: "Elbows, balls and other heads all end up in the same place.",
+    why:
+      "Elbows, balls and other heads all end up in the same place. In a survey of USA Water Polo members, about one in three " +
+      "said they'd had a concussion, and so did almost half of the goalies.",
     before: "Tie your cap so the ear guards stay over your ears. A mouthguard helps protect your teeth.",
     after:
       "If you hit your head and feel off, get out and tell whoever is leading practice. Stay out of the water for " +
-      "the rest of the day, and see a doctor before you play again.",
+      "the rest of the day, and see a doctor before you play again. Britain's health service, the NHS, says no contact sports for at least three weeks.",
+    from: () => [
+      study("injuries", "on water polo"),
+      study("concussion", "on concussion"),
+      study("nhsHead", "on head injuries"),
+    ],
+    nowFrom: () => study("headSigns", "on when to call 911"),
     see: "Any headache, dizziness, foggy thinking or trouble with light after a hit.",
     now:
-      "Call 911 for passing out, vomiting more than once, a seizure, a headache that keeps getting worse, confusion, " +
-      "weakness, slurred speech, or someone who is hard to wake.",
+      "Call 911 for passing out, vomiting more than once, a seizure, a headache that keeps getting worse, confusion, weakness, " +
+      "numbness, slurred speech, double vision, one pupil bigger than the other, or someone who is hard to wake.",
   },
   ears: {
     name: "Ears",
@@ -47,7 +63,9 @@ const PARTS = {
     why: "Water that stays in your ear can start an infection called swimmer's ear.",
     before: "Pull your cap on so the guards sit flat over your ears.",
     after:
-      "Tilt your head each way to let the water out, then dry your ears with a towel. Don't put cotton swabs in them.",
+      "Tilt your head each way and tug gently on your earlobe to let the water out, then dry your ears with a towel. Don't put " +
+      "cotton swabs in them.",
+    from: () => study("ears", "on swimmer's ear"),
     see:
       "Pain when you tug on your ear, itching inside it, fluid coming out, or a hit that leaves you with ringing or " +
       "muffled hearing.",
@@ -57,10 +75,16 @@ const PARTS = {
     says: "Short nails, please. Some of us came prepared.",
     why: "They get jammed blocking shots and grabbed in a crowd.",
     before: "Take off your rings. Trim your nails, for your sake and everyone else's.",
-    after: "Put ice on a jammed finger. For a mild one, taping it to the finger next to it can help.",
+    after:
+      "Wrap some ice in a towel and hold it on a jammed finger for 15 to 20 minutes. Taping it to the finger next to it can help.",
     art: "ballFingers",
+    from: () => study("aspetar", "on water polo injuries"),
+    nowFrom: () => study("nhsFinger", "on broken fingers"),
     see:
-      "A finger that looks crooked, that you can't bend or straighten, or that's still swollen after two days. Don't " +
+      "A finger that's swollen and bruised, or that you can't bend or straighten. It's hard to tell a jam from a break without an " +
+      "X-ray.",
+    now:
+      "Go to an emergency room if a finger points the wrong way, looks blue, feels numb or has a cut where you can see bone. Don't " +
       "try to straighten it yourself.",
   },
   elbows: {
@@ -75,7 +99,7 @@ const PARTS = {
     after:
       "Stop throwing for the night when your elbow aches. If you've hurt it before, ask a physical therapist about tape.",
     art: "wrists",
-    from: ELBOW_CITE,
+    from: () => study("aspetar", "on water polo injuries"),
     see:
       "Pain on the inside of your elbow when you throw, tingling in your ring finger and little finger, or an elbow you can't " +
       "bend or straighten all the way.",
@@ -90,20 +114,25 @@ const PARTS = {
     before: "Turn your upper body slowly each way a few times.",
     after: "Finish with an easy length on your back, looking at the ceiling. You've earned the ceiling.",
     art: "openBook",
+    from: () => study("injuries", "on water polo"),
+    nowFrom: () => [study("neck", "on neck injuries in the pool"), study("nhsBack", "on back pain")],
     more: ["cannon"],
     see: "Pain that runs down your arm or leg, or any numbness or weakness, even with no hit.",
     now:
-      "After a hit to the head, neck or back, call 911 for bad neck or back pain, numbness, weakness or trouble moving. Tell " +
+      "After a hit to the head, neck or back, call 911 for neck pain, bad back pain, numbness, weakness or trouble moving. Tell " +
       "the lifeguard. Hold their head and neck still with their face out of the water, and don't lift them out yourself. " +
-      "Also go to an emergency room if you lose control of your bladder or bowels.",
+      "Also go to an emergency room if your back hurts and you lose control of your bladder or bowels, or go numb between your legs " +
+      "or in both legs.",
   },
   hips: {
     name: "Hips and groin",
     says: "We don't lie, but we do complain.",
-    why: "Eggbeater asks a lot of the inside of your thighs.",
+    why:
+      "Eggbeater asks a lot of the inside of your thighs. In a study of 153 players, a third had sore hips or groins at the time.",
     before: "Do a minute of slow, wide eggbeater before you go hard.",
     after: "Kneel wide on a towel and rock back slowly for a minute.",
     art: "rockBack",
+    from: () => study("hips"),
     more: ["hips"],
     see: "Groin pain that's still there after a week or two of taking it easy, or a bulge near your groin.",
   },
@@ -114,6 +143,7 @@ const PARTS = {
     before: "Build up your eggbeater a little each week, and stop a set early when your knees ache.",
     after: "Finish with easy flutter kick instead of more eggbeater.",
     art: "seatedEgg",
+    from: () => study("aspetar", "on water polo injuries"),
     more: ["spin"],
     see: "Swelling, a pop when it happened, or a knee that locks, gives way or won't take your weight.",
   },
@@ -177,10 +207,11 @@ function swimmer(first) {
         h("div", {}, h("b", { text: "Before you play" }), p(x.before)),
         h("div", {}, h("b", { text: "Afterward" }), p(x.after)),
       ),
-      x.from?.(),
+      x.from(),
       x.art ? drawing(x.art) : null,
       x.more ? [h("b", { text: "In Train at home" }), series(x.more)] : null,
       x.now ? h("div", { class: "msg err" }, h("b", { text: "Get help right away" }), x.now) : null,
+      x.nowFrom?.(),
       h("div", { class: "msg warn" }, h("b", { text: "See a doctor" }), x.see),
     );
     if (focus) /** @type {HTMLElement} */ (words.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
@@ -191,7 +222,7 @@ function swimmer(first) {
 
 const DAY = {
   before: [
-    "Eat something about two hours before. Bring a snack if you're coming from work.",
+    "Eat something two or three hours before. Bring a snack if you're coming from work.",
     "Fill a water bottle. You sweat in the pool and don't notice.",
     "Do Bend and Snap on the pool deck. You stay on your feet the whole time.",
   ],
@@ -209,6 +240,11 @@ const DAY = {
     "Eat dinner, with teammates if you can. We're counting that as recovery.",
   ],
 };
+const DAY_FROM = {
+  before: () => [study("meals", "on eating before exercise"), ...fromLines([["manual", "page 33", ""]])],
+  during: () => [study("cramps"), study("teeth", "on mouthguards")],
+  after: () => study("ears", "on ears"),
+};
 function practiceDay() {
   let when = "before";
   const host = h("div", { class: "guide-page" });
@@ -219,7 +255,7 @@ function practiceDay() {
         when = key;
         draw(true);
       }),
-      panel(list(DAY[when])),
+      panel(list(DAY[when]), DAY_FROM[when]()),
       when === "during" ? null : series(when === "before" ? ["snap"] : ["wring", "loose"]),
     );
     if (focus) /** @type {HTMLElement} */ (host.querySelector("[aria-pressed=true]")).focus({ preventScroll: true });
@@ -232,38 +268,47 @@ const LOOKS = [
   [
     "Hair",
     "Chlorine dries it out",
-    "Wet your hair and put in some conditioner before you get in, so it soaks up less pool water. Shampoo soon after. " +
-    "Bleached hair can turn a little green, which is only a problem if green isn't your color.",
+    "Put in some leave-in conditioner before you get in, so less chlorine gets to your hair. Rinse right after, then use a " +
+    "swimmers' shampoo and a conditioner. Blond and bleached hair can turn a little green from copper in the water, which is only a " +
+    "problem if green isn't your color.",
+    () => study("hair"),
   ],
   [
     "Skin",
     "Rinse, then moisturize",
     "Shower with soap right after practice, and use lotion while your skin is still damp. See a doctor for a rash that " +
     "doesn't clear up in a few days.",
+    () => study("swimmers", "on skin"),
   ],
   [
     "Sun",
     "For outdoor pools",
-    "Put on water-resistant sunscreen, SPF 30 or higher, 15 minutes before you go out. Put on more every two hours, and " +
-    "after you swim. Ask a friend to do your back. That's how some of us met.",
+    "Put on a water-resistant, broad-spectrum sunscreen, SPF 30 or higher, 15 minutes before you go out. Put on more every two " +
+    "hours, and right after you swim. Ask a friend to do your back. That's how some of us met.",
+    () => study("sun"),
   ],
   [
     "Eyes",
     "Take your contact lenses out",
-    "The CDC says to take contact lenses out before you swim, because water can carry a germ that causes a serious eye " +
-    "infection. Prescription goggles work for warm-up, and your eye doctor can tell you what's safe for scrimmages. " +
-    "See a doctor the same day for eye pain, or if you can't see clearly after a hit.",
+    "Take contact lenses out before you swim, because water can carry a germ that causes a serious eye infection. " +
+    "Prescription goggles work for warm-up, and your eye doctor can tell you what's safe for scrimmages. " +
+    "See an eye doctor right away for eye pain, redness, blurry vision or trouble with light, and after a hit if you can't see " +
+    "clearly.",
+    () => study("lenses", "on contact lenses"),
   ],
   [
     "Teeth",
     "A mouthguard is worth it",
-    "One from a drugstore that you shape in hot water is fine to start with. If a tooth gets knocked out, keep it in milk " +
-    "and see a dentist right away.",
+    "One from a drugstore that you shape in hot water is fine to start with. If an adult tooth gets knocked out, hold it by the " +
+    "white part and put it back in the gap. If you can't, keep it in milk. Either way, get to a dentist right away.",
+    () => [study("guards", "on mouthguards"), study("tooth", "on knocked-out teeth")],
   ],
   [
     "Tape, piercings and jewelry",
     "Take out what can catch",
-    "Take jewelry out before you play. Keep new piercings and tattoos out of the pool until they've healed.",
+    "Take jewelry out before you play. The rules say so too. Keep a new piercing or tattoo out of the pool until it's healed, " +
+    "and ask whoever did it how long that takes. For a piercing, the NHS says 24 hours at the very least.",
+    () => [...fromLines([["rules", "WP 5.4", ""]]), study("nhsPiercing", "on new piercings")],
   ],
 ];
 const BACK = [
@@ -273,8 +318,11 @@ const BACK = [
     "Expect your legs to go first. They always make a scene.",
   ]],
   ["After being sick", [
-    "Wait until your fever has been gone for a full day without medicine.",
-    "Stay out of the pool while you have diarrhea, so nobody else gets it.",
+    "Wait until you're feeling better and your fever has been gone for a full day without medicine.",
+    "Stay out of the pool until two days after diarrhea stops, so nobody else gets it. If it was crypto, a germ that lives through " +
+    "chlorine, make that two weeks.",
+    "If you had mono, stay out for at least three weeks from your first symptoms, and ask your doctor before you play. A hit " +
+    "can damage your spleen.",
     "Keep the first practice easy, even if you feel great.",
   ]],
 ];
@@ -296,12 +344,12 @@ const CHAPTERS = [
     draw: () => [
       p("Water polo is hard on the parts people see.", "guide-lead"),
       panel(
-        LOOKS.map(([name, line, text], i) =>
+        LOOKS.map((/** @type {any[]} */ [name, line, text, source], i) =>
           h(
             "details",
             { class: "fold", open: !i },
             h("summary", {}, h("span", {}, name, h("small", { text: line }))),
-            h("div", { class: "fold-body" }, p(text)),
+            h("div", { class: "fold-body" }, p(text), source?.()),
           )
         ),
       ),
@@ -315,6 +363,12 @@ const CHAPTERS = [
     draw: () => [
       p("We kept your spot warm. Take your time getting back to it.", "guide-lead"),
       BACK.map(([title, items]) => panel(big(title), list(items))),
+      whereFrom([
+        from("sick", "Waiting a full day after a fever, without medicine."),
+        from("fever", "Coming back a little at a time, and mono."),
+        from("nhsStomach", "Two days out of the pool after diarrhea."),
+        from("crypto", "Two weeks out of the pool after crypto."),
+      ], "The advice on coming back after time away is our own."),
     ],
   },
   ...COMEBACK,

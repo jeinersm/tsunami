@@ -6,6 +6,7 @@ import { ballOf } from "./exercise-art.js?v=__BUILD__";
 import {
   blend,
   camera,
+  dot,
   frame,
   minus,
   mix,
@@ -59,10 +60,20 @@ function springy(first, speed) {
     },
   };
 }
+/** A hand bends back no farther than a wrist goes. @param {Bones} b */
+function easyWrists(b) {
+  for (const l of b.arms) {
+    const fore = unit(minus(l.to, l.mid)), end = unit(l.end), along = dot(fore, end), most = -0.2;
+    if (along >= most) continue;
+    const side = unit(minus(end, times(fore, along)));
+    l.end = plus(times(fore, most), times(side, Math.sqrt(1 - most * most)));
+  }
+  return b;
+}
 /** @param {Pose} k @param {Player} who */
 function bonesOf(k, who) {
   const v = (/** @type {number[]} */ x) => /** @type {V} */ (x);
-  return tidy(
+  return easyWrists(tidy(
     skeleton({
       p: v(k.p),
       root: k.root,
@@ -79,7 +90,7 @@ function bonesOf(k, who) {
       legs: k.legs.map(([to, way, end]) => ({ to: v(to), way: v(way), end: unit(v(end)) })),
     }, who),
     who,
-  );
+  ));
 }
 
 /** A picture that moves while it can be seen: a canvas, and lines or buttons over it. With motion turned off it holds still,

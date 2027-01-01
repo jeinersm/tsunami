@@ -1,0 +1,245 @@
+// @ts-check
+// Where the training guides' advice comes from: the rulebook, two coaching manuals, and Craig Wilson's guide for goalies.
+// Each lesson, skill and page lists what it took from which one. The words themselves are in lessons.js, skill-guide.js and
+// the guides. sources.js shows them. A page number is the one a reader types to get there.
+import { cite, whereFrom } from "./sources.js?v=__BUILD__";
+
+/** @typedef {import("./sources.js").Source} Source
+ * @typedef {[book: string, where: string, backs: string][]} From */
+
+const USAWP = "USA Water Polo", READ = "2026-12-31";
+/** The rules guide marks every rule with its number in this one. */
+export const RULEBOOK = {
+  name: "USA Water Polo Rules 2027-2028",
+  by: USAWP,
+  date: "posted December 21, 2026",
+  link: "https://usawaterpolo.org/documents/2026/12/21/LevonUSAWPRulesEdit2027.pdf",
+  backs: "Every call, signal and number marked WP.",
+  read: READ,
+};
+/** short is what the small line under a skill calls it.
+ * @type {Record<string, Omit<Source, "backs"> & { short: string }>} */
+const BOOKS = {
+  rules: { ...RULEBOOK, short: "USA Water Polo's rules" },
+  manual: {
+    name: "USA Water Polo Coaching Manual",
+    short: "USA Water Polo's coaching manual",
+    by: USAWP,
+    date: "2021",
+    link: "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf",
+    read: READ,
+  },
+  snyder: {
+    name: "Water Polo for Players and Teachers of Aquatics",
+    short: "Pete Snyder's water polo manual",
+    by: "Pete Snyder, Fullerton College",
+    date: "updated 2021",
+    link: "https://collegiatewaterpolo.org/wp-content/uploads/2023/05/Snyder-water-polo-book.pdf",
+    read: READ,
+  },
+  wilson: {
+    name: "Craig Wilson's Guide to Goalkeeping",
+    short: "Craig Wilson's Guide to Goalkeeping",
+    by: "Craig Wilson, U.S. Olympic goalie",
+    link: "https://www.waterpoloplanet.com/HTML_Mike_pages/pdf/Craig_Wilsons_Goalkeeping_Guide.pdf",
+    read: READ,
+  },
+  elite: {
+    name: "Strength, Endurance, Throwing Velocity and in-Water Jump Performance of Elite German Water Polo Players",
+    short: "a study of Germany's national teams",
+    by: "Journal of Human Kinetics",
+    date: "2015",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC4415827/",
+    read: READ,
+  },
+  picks: {
+    name: "Clarifications Regarding Picks",
+    short: "College water polo's notes on picks",
+    by: "NCAA",
+    date: "February 18, 2026",
+    link: "https://collegiatewaterpolo.org/wp-content/uploads/2026/04/" +
+      "2025-26PRXWP_RulesInterpretationsPicksBallOverSideline.pdf",
+    read: READ,
+  },
+  desk: {
+    name: "Instructions for the Scorekeeper",
+    short: "College water polo's scorekeeper instructions",
+    by: "Collegiate Water Polo Association",
+    date: "May 2023",
+    link: "https://collegiatewaterpolo.org/wp-content/uploads/2024/12/Scoresheet-Explanation_5_25_23.pdf",
+    read: READ,
+  },
+};
+/** Snyder's manual opens in the browser, so the link goes straight to the page. @param {string} book @param {string} where */
+const at = (book, where) => {
+  const page = book === "snyder" && where.match(/\d+/);
+  return BOOKS[book].link + (page ? "#page=" + page[0] : "");
+};
+/** @param {From} from @param {string} [note] what didn't come from any of them */
+export const fromBooks = (from, note) =>
+  whereFrom(
+    from.map(([book, where, backs]) => {
+      const { short: _, ...source } = BOOKS[book];
+      return { ...source, name: source.name + (where && ", " + where), link: at(book, where), backs };
+    }),
+    note,
+  );
+/** One small line for each, for a place with no room for the list. @param {From} from */
+export const fromLines = (from) =>
+  from.map(([book, where]) => cite("From " + BOOKS[book].short + (where && ", " + where), at(book, where)));
+
+/** Each game lesson: what it took, then what is Tsunami's own.
+ * @type {Record<string, { from: From, note?: string }>} */
+export const LESSON_FROM = {
+  drive: {
+    from: [
+      ["manual", "page 49", "1 slides up when 2 drives, and the pass goes to whoever the defenders leave."],
+      ["snyder", "page 65", "The drive, swimming out when the pass doesn't come, and filling the empty spot."],
+    ],
+    note: "Four hard strokes is our own number.",
+  },
+  drop: {
+    from: [
+      ["manual", "pages 44 and 50", "Why a defender drops, and how to make one of them come out."],
+      ["snyder", "page 77", "What a drop looks like from above."],
+    ],
+  },
+  pressure: {
+    from: [
+      [
+        "snyder",
+        "pages 49 to 51",
+        "Keeping your body between the defender and the ball, making room, and when to pass wet.",
+      ],
+    ],
+  },
+  clock: {
+    from: [
+      ["rules", "WP 21.14", "The 30 seconds, and what resets the clock to 20."],
+      ["rules", "WP 21.16", "Giving the ball away on purpose is a foul."],
+    ],
+    note: "How to spend the seconds is our own advice.",
+  },
+  pick: {
+    from: [
+      ["manual", "page 48", "The pick that 1 sets for 2, and what opens up when the defenders switch."],
+      ["snyder", "page 66", "Picks between other pairs."],
+      ["rules", "WP 22.9", "Holding someone who doesn't have the ball is an exclusion."],
+      [
+        "picks",
+        "",
+        "Standing still before they reach you. It's a college rule, and USA Water Polo's rules don't describe picks.",
+      ],
+    ],
+  },
+  center: {
+    from: [
+      ["manual", "page 50", "Moving the ball to the center's side before you pass it in."],
+      ["snyder", "pages 59 to 63", "Where the center sets up, and passing back out when the ball lands in a bad spot."],
+    ],
+  },
+  help: {
+    from: [
+      [
+        "snyder",
+        "pages 75 to 77",
+        "Dropping when the ball is on the other side, going out when it comes, and where the arm goes.",
+      ],
+      ["manual", "pages 44 and 45", "When to help and when to press."],
+    ],
+    note: "The shouting is all ours.",
+  },
+  press: {
+    from: [
+      ["manual", "pages 43 and 44", "Ball side, and taking away the pass."],
+      ["snyder", "pages 69 to 72", "Goal side, ball side, and how to put pressure on the ball without fouling."],
+      ["rules", "WP 22.9", "Holding someone who doesn't have the ball is an exclusion."],
+    ],
+  },
+  go: {
+    from: [
+      [
+        "snyder",
+        "pages 127, 128 and 136",
+        "Not watching the shot, passing ahead of the swimmer, and defending from the middle.",
+      ],
+      ["manual", "pages 58 and 59", "The three lanes, with someone wide on each side."],
+    ],
+    note: "The three strokes are our own way to put it.",
+  },
+  "two-one": {
+    from: [
+      ["manual", "pages 59 and 60", "Staying wide, and swimming at the defender until they choose."],
+      ["snyder", "page 131", "One player at each post, then the pass or the shot."],
+    ],
+  },
+  "six-five": {
+    from: [
+      [
+        "manual",
+        "pages 54 and 55",
+        "Being ready to shoot before the ball gets to you, and quick passes that make someone late.",
+      ],
+      ["snyder", "pages 95 to 98", "Where the best shots come from, and why the goalie loses to a pass across."],
+      ["rules", "WP 22.3", "The 20 seconds, and what ends them early."],
+    ],
+    note: "One second for each pass is our own number.",
+  },
+  "five-six": {
+    from: [
+      ["manual", "page 53", "Guarding the posts, going out to block, and coming straight back."],
+      ["snyder", "pages 100 to 105", "Arms up, no rebounds, and waiting for the sixth player to get there."],
+      ["rules", "WP 22.3", "When the excluded player can come back in."],
+    ],
+    note:
+      "Those two have three defenders in front of the goal and two outside. Ours has four and one, the way our plays do.",
+  },
+  "score-desk": {
+    from: [
+      ["desk", "", "Writing the list first, the codes, and one line for each thing that happens."],
+      [
+        "rules",
+        "WP 4, 10, 12 and 25",
+        "Cap numbers, what the desk writes down, the four quarters, and the third personal foul.",
+      ],
+    ],
+    note:
+      "College sheets look a little different. They write D for dark, put dark's score first, and write E/1 where we write E1. " +
+      "Follow the sheet in front of you.",
+  },
+};
+
+/** Each skill in the checklist. The ones that aren't here are how Tsunami teaches them.
+ * @type {Record<string, From>} */
+export const SKILL_FROM = {
+  "rec-eggbeater": [["snyder", "pages 24, 113 and 114", ""]],
+  "rec-ball-handling": [["snyder", "pages 43 to 47", ""]],
+  "rec-free-throw": [["rules", "WP 20", ""]],
+  "rec-passing": [["snyder", "pages 47 to 51", ""]],
+  "rec-treading-pass": [["snyder", "page 51", ""]],
+  "rec-shooting": [["snyder", "pages 20 to 24, and 55", ""]],
+  "rec-defense": [["snyder", "pages 69 to 72", ""], ["manual", "page 43", ""]],
+  "rec-rules": [["rules", "WP 15.3, 21.8, 21.10 and 24.1", ""]],
+  "rec-desk": [["desk", "", ""]],
+  "int-dribbling": [["snyder", "pages 34 and 42", ""]],
+  "int-contact-legs": [["snyder", "pages 59 to 61", ""], ["rules", "WP 21.9", ""]],
+  "int-sprint": [["snyder", "pages 34 and 35", ""]],
+  "int-pressure-pass": [["snyder", "pages 49 to 51", ""]],
+  "int-drives": [["snyder", "page 65", ""], ["manual", "page 49", ""]],
+  "int-fakes": [["snyder", "pages 58 and 122", ""]],
+  "int-man-down": [["manual", "page 53", ""], ["snyder", "pages 100 to 105", ""]],
+  "int-drop-manup": [["snyder", "pages 77 and 95", ""], ["manual", "page 54", ""]],
+  "int-field-block": [["snyder", "pages 75 and 76", ""], ["rules", "WP 22.6 and 23.2", ""]],
+  "int-counter-d": [["snyder", "pages 136 and 137", ""]],
+  "comp-draw-exclusions": [["snyder", "pages 59 to 61", ""], ["rules", "WP 21.17 and 22.9", ""]],
+  "comp-off-hand-shot": [["snyder", "pages 55 to 58, and 98", ""]],
+  "comp-set-od": [["snyder", "pages 59 to 63, 73 and 74", ""]],
+  "comp-6on5": [["snyder", "pages 95 to 98", ""], ["manual", "pages 54 and 55", ""]],
+  "comp-6on6": [["manual", "pages 44, 45 and 50", ""]],
+  "comp-counter-iq": [["manual", "pages 58 to 61", ""], ["snyder", "page 131", ""]],
+  "comp-field-block": [["snyder", "pages 75, 101 and 104", ""]],
+  "goalie-base": [["wilson", "", ""]],
+  "goalie-angles": [["wilson", "", ""]],
+  "goalie-lunges": [["wilson", "", ""], ["manual", "page 67", ""]],
+  "goalie-outlets": [["wilson", "", ""]],
+};
