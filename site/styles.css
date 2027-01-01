@@ -75,6 +75,7 @@ a{color:var(--wave)}
 :is(.btn,button.tile,.link,.mebtn,.tabs button):active:not(:disabled){transform:scale(.97);filter:brightness(.92)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}:active{transform:none!important}}
 header.top{position:sticky;top:0;z-index:5;background:var(--head);border-bottom:1px solid var(--line)}
+.iced header.top{border-bottom:0}.iced header.top::after{content:"";display:block;height:46px;background:var(--bg)}
 header.top.pride-accent{
   background-image:linear-gradient(90deg,var(--pride-red) 0 16.67%,var(--pride-orange) 16.67% 33.33%,
     var(--pride-yellow) 33.33% 50%,var(--pride-green) 50% 66.67%,var(--pride-blue) 66.67% 83.33%,

@@ -7,7 +7,13 @@ const { fixtures, ME, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
 // The fixtures' practices are dated from now, so they are built, and the page opened, at the same moment.
-async function openAt(browser, base, iso, over = {}, { features = {}, going = 0, hash = "", mine, birthday } = {}) {
+async function openAt(
+  browser,
+  base,
+  iso,
+  over = {},
+  { features = {}, going = 0, hash = "", mine, birthday, before } = {},
+) {
   const now = RealDate.parse(iso);
   let fx;
   globalThis.Date = class extends RealDate {
@@ -46,6 +52,7 @@ async function openAt(browser, base, iso, over = {}, { features = {}, going = 0,
   const t = await page(browser, base, fx, hash, "", async (p) => {
     p.on("request", (r) => files.push(new URL(r.url()).pathname));
     await p.clock.setFixedTime(new RealDate(now));
+    await before?.(p);
   });
   await t.p.locator(hash === "#account" ? "#your-data" : "#p-p-open").waitFor();
   return Object.assign(t, { files });
@@ -389,6 +396,23 @@ async function testSeasonal({ browser, base }) {
     );
     await done(t);
   }
+  // The icing's code can come in after the practices are drawn. The page keeps the room for it, so nothing moves down.
+  let arrive;
+  const held = new Promise((go) => arrive = go);
+  t = await at("2027-02-09T18:00:00Z", {}, {
+    birthday: "1990-02-11",
+    before: (p) => p.route(/\/seasonal\.js/, (r) => held.then(() => r.continue())),
+  });
+  const contentTop = () => t.p.evaluate(() => document.querySelector("#app").getBoundingClientRect().top + scrollY);
+  const early = [await iced(t), await contentTop()];
+  arrive();
+  await t.p.locator("#birthday-card").waitFor();
+  const late = [await iced(t), await contentTop()];
+  ok(
+    !early[0] && late[0] && Math.abs(early[1] - late[1]) <= 1,
+    "birthday: the page stays where it is when the icing arrives late (" + early + " then " + late + ")",
+  );
+  await done(t);
   for (
     const [birthday, iso] of [
       ["1990-02-11", "2027-02-05T07:59:00Z"],

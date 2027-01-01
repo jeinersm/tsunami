@@ -314,6 +314,8 @@ function dressUp(gate) {
       HOLIDAYS.test(isoDay(S.now).slice(5)) ||
       S.tournaments?.some((t) => /montr[eé]al/i.test(t.name + t.pool_name)))
   ) return;
+  // Room for the icing, so the page doesn't move down when it arrives.
+  if (isMyBirthdayWeek()) document.documentElement.classList.add("iced");
   dressing = import("./seasonal.js?v=__BUILD__").then(async (m) => {
     await m.styled();
     S.seasonal = m;
