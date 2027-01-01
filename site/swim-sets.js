@@ -3,6 +3,7 @@
 // Zero database calls. Precached by sw.js so players can open sets on deck with no signal.
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
+import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
@@ -32,6 +33,8 @@ export function forCourse(line, key) {
     .replace(/(^|[^:\d])(25|50|100|200|300)\b/g, (_, before, n) => before + n * course.length / 25);
 }
 
+// The swims follow USA Water Polo's coaching manual, page 37 (James, January 1, 2027): sprints of 5 to 15 seconds with the
+// head up, started without the wall, and about as much easy swimming or rest as sprinting. Half a length is about 8 seconds.
 // Practice plans keep these ids (practice_plans.sets), so don't change one. A drill's "levels" are the
 // same drill made easier or harder, all shown on its card.
 export const GROUPS = [
@@ -65,7 +68,7 @@ export const GROUPS = [
         title: "Base leg & short sprint set",
         time: "12 min · 250 yd / m",
         steps: [
-          "6 × 25 on :45: odd: fast first half into easy finish, even: easy out, fast last half",
+          "6 × 25 on :45, head up: odd: sprint the first half, even: sprint the last half",
           "3 rounds: :20 easy eggbeater → :10 hands-up high eggbeater → :20 rest",
           "100 easy cool-down",
         ],
@@ -93,7 +96,7 @@ export const GROUPS = [
         time: "15 min · 550 yd / m",
         steps: [
           "3 rounds (30 s rest between rounds):",
-          "↳ 2 × 50 on :55: strong counter pace",
+          "↳ 4 × 25 on :35: start from eggbeater without the wall, sprint to half with your head up, then easy",
           "↳ 2 × 25 on :30: all-out sprint, head up into the wall",
           "100 easy choice cool-down",
         ],
@@ -112,7 +115,7 @@ export const GROUPS = [
           "300 warm-up (mix free, back, head-up)",
           "8 × 25 on :30: 4 explosive head-up strokes, 4 easy, repeat to wall",
           "6 × 25 on :35: start in eggbeater with your elbows high, pop up and sprint past midpoint, hold 5 s",
-          "6 × 50 on :55: odd: fast length / controlled length, even: controlled length / fast length",
+          "12 × 25 on :30: odd: all-out with your head up, even: easy",
           "5 × :30 eggbeater / :15 rest: elbows out, 3 explosive jumps per round",
         ],
       },
@@ -124,7 +127,7 @@ export const GROUPS = [
           "4 rounds (45 s rest between rounds):",
           "↳ 1 × 25 sprint from dead stop on :30",
           "↳ :20 hands-high eggbeater in deep end (or with ball)",
-          "↳ 1 × 50 game-pace counter on :55",
+          "↳ 2 × 25 on :30: game-pace counter with your head up",
           "100 easy swim down",
         ],
       },
@@ -210,15 +213,14 @@ export const GROUPS = [
       },
       {
         id: "solo-steady",
-        title: "Steady 100s",
-        time: "35 min · 1200 yd / m",
+        title: "Short sprints",
+        time: "30 min · 900 yd / m",
         steps: [
           "200 easy",
-          "4 × 25 on :45: start easy and finish fast",
-          "6 × 100 on 2:20: the same steady speed for all six",
-          "4 × :40 eggbeater / :20 rest, hands at the surface",
-          "4 × 25 on :50: breaststroke kick with your head up",
-          "200 easy",
+          "4 × 25 on :45: head-up freestyle, each one a little faster",
+          "2 rounds of 10 × 25 on :40: start from eggbeater without the wall, sprint to half with your head up, then easy. Rest 2 minutes between rounds.",
+          "4 × :30 eggbeater / :30 rest, hands at the surface",
+          "100 easy",
         ],
       },
       {
@@ -230,18 +232,18 @@ export const GROUPS = [
           "4 × 50 on 1:15: get faster from the first to the fourth",
           "12 × 25 on :50: odd ones are head-up sprints, even ones are easy backstroke",
           "4 × :20 eggbeater with your hands out of the water / :40 rest",
-          "2 × 100 on 2:20: steady",
+          "8 × 25 on :45: easy to half, change direction twice, then 6 hard strokes toward the wall",
           "100 easy",
         ],
       },
       {
         id: "solo-counter",
-        title: "Counterattack 50s",
+        title: "Counterattack starts",
         time: "35 min · 1200 yd / m",
         steps: [
           "300 easy",
           "4 × 25 on :45: start easy and finish fast",
-          "2 rounds of 4 × 50 on 1:15: six all-out strokes, then hold a hard pace. Rest 1 minute between rounds.",
+          "2 rounds of 8 × 25 on :45: start on your back, turn over, six all-out strokes, then easy. Rest 1 minute between rounds.",
           "8 × 25 on :50: start from eggbeater without the wall, sprint to half, then easy",
           "5 × :30 eggbeater with 3 jumps / :30 rest",
           "200 easy",
@@ -254,10 +256,9 @@ export const GROUPS = [
         steps: [
           "300 easy",
           "4 rounds, with 1 minute of rest between rounds:",
-          "↳ 1 × 50 on 1:05 hard",
-          "↳ 2 × 25 on :35 head-up sprints",
+          "↳ 4 × 25 on :35: head-up sprint to half, then easy",
           "↳ :30 eggbeater with your hands up",
-          "6 × 50 on 1:15: steady, breathing to both sides",
+          "12 × 25 on :45: 4 hard strokes, 4 easy, all the way down",
           "4 × 25 on :50: breaststroke kick on your back",
           "200 easy",
         ],
@@ -286,7 +287,7 @@ export const GROUPS = [
           "200 easy",
           "4 × 50 on 1:15: head-up for the first half of each length",
           "8 × 25 on :45: start on your back, turn to your stomach after 6 strokes, then sprint",
-          "10 × 50 on 1:05: hard. If the lane is yours, start in the middle and turn without the walls.",
+          "20 × 25 on :35: odd ones hard, even ones easy. If the lane is yours, start in the middle and turn without the walls.",
           "4 × :40 eggbeater / :20 rest, hips up, moving a little from side to side",
           "200 easy",
         ],
@@ -313,7 +314,7 @@ export const GROUPS = [
           "200 easy",
           "4 × 50 on 1:15: easy down, fast back",
           "12 × 25 on :45: 4 hard strokes, stop and get up high for 3 seconds as if to shoot, then sprint in",
-          "8 × 50 on 1:05: one length hard, one steady",
+          "16 × 25 on :35: odd ones hard, even ones easy",
           "4 × :20 eggbeater as high as you can / :40 rest",
           "200 easy",
         ],
@@ -326,7 +327,7 @@ export const GROUPS = [
           "200 easy",
           "4 × 50 on 1:15: one length backstroke, one freestyle",
           "10 × 25 on :45: 6 strokes on your back with your eyes on the ball, then turn and sprint",
-          "10 × 50 on 1:00: hard, and the last three as fast as the first three",
+          "20 × 25 on :35: odd ones hard, even ones easy, and the last hard one as fast as the first",
           "6 × :15 eggbeater with your hands out of the water / :15 rest",
           "200 easy",
         ],
@@ -929,11 +930,8 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
         : null,
       ...active.sets.map((s) => setCard(s, swim, 0, mark)),
       active.id === "solo"
-        ? whereFrom(
-          [FIELD.sets],
-          "It backs the harder sets, one for each position. The distances, the rests and the other sets are Tsunami's own.",
-        )
-        : null,
+        ? whereFrom([FIELD.sets, ...books(SET_FROM.solo.from)], SET_FROM.solo.note)
+        : fromBooks(SET_FROM[active.id].from, SET_FROM[active.id].note),
     );
   }
 

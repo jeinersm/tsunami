@@ -414,7 +414,7 @@ Migration from TeamUp
   mix of who is here (or signed up, before the first check-in) shows at the top of check-in. **Big screen** shows the
   teams in large type, with no cohorts or positions.
 - Each team has an LGBTQ+ name beside its cap color, the same for everyone at a practice (`site/team-names.js`). A tap says
-  what it refers to. Two days in three the names play on the cap colors, and on the third they come from one matching set
+  what it refers to, and links the Wikipedia article that backs it when there is one. Two days in three the names play on the cap colors, and on the third they come from one matching set
   (James, Dec 31). In the weeks of Trans Day of Remembrance and World AIDS Day, teams are named for people we remember. There are no scores or win records (James, Dec 31).
 - Preferred cap numbers (James, Dec 23): each player can save a ranking of up to three on their Account page. Field
   players wear 2 to 15; goalies wear 1, 1A or 13. They are only for tournaments, never practices, Olympic Club or

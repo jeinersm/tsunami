@@ -43,7 +43,7 @@ export const GOALS = [
       {
         name: "Use a teammate",
         read: ["#flat/pick", "Set a pick"],
-        swim: "Counterattack 50s",
+        swim: "Counterattack starts",
         land: "stage",
         attempt: "Before practice, agree on one pick with the person next to you. Run it twice in the scrimmage.",
       },
@@ -86,7 +86,7 @@ export const GOALS = [
       {
         name: "Know your shot",
         read: ["#center-forward/shots", "Three shots"],
-        swim: "Steady 100s",
+        swim: "Short sprints",
         land: "cannon",
         attempt: "Each time you get the ball, feel which shoulder they're on and take the shot that goes with it.",
       },
@@ -150,7 +150,7 @@ export const GOALS = [
       {
         name: "Around a hand",
         read: ["#shooting/block", "Around the block"],
-        swim: "Steady 100s",
+        swim: "Short sprints",
         land: "stage",
         attempt: "Ask a teammate to hold up one hand and move it each time. Say what's open, then shoot there.",
       },
@@ -179,7 +179,7 @@ export const GOALS = [
       {
         name: "Move on every pass",
         read: ["#flat/press", "Press"],
-        swim: "Steady 100s",
+        swim: "Short sprints",
         land: "chair",
         attempt: "Change where you are on every pass, even when your player stays still.",
       },
@@ -222,14 +222,14 @@ export const GOALS = [
       {
         name: "Go right away",
         read: ["#flat/counter", "Counterattack"],
-        swim: "Steady 100s",
+        swim: "Short sprints",
         land: "bunny",
         attempt: "Every time the ball turns over, take three hard strokes before you look around.",
       },
       {
         name: "Your own lane",
         read: ["#flat/counter", "Counterattack"],
-        swim: "Counterattack 50s",
+        swim: "Counterattack starts",
         land: "chair",
         attempt: "Pick a lane with nobody in it, and stay in it all the way down.",
       },
@@ -250,7 +250,7 @@ export const GOALS = [
       {
         name: "Finish it",
         read: ["#level-up/beat-the-goalie", "Beat the goalie"],
-        swim: "Counterattack 50s",
+        swim: "Counterattack starts",
         land: "eggs",
         attempt: "When you're alone with the goalie, get your legs under you before you shoot.",
       },
