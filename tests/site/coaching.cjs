@@ -5,6 +5,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   let t = await page(browser, base, {}, "#sets");
   const sets = t.p.locator("#swim-sets");
   await sets.waitFor();
+  await sets.getByRole("button", { name: "On your own" }).click();
   const first = () => sets.locator(".set-card").first().innerText();
   const yards = await first();
   await sets.getByRole("button", { name: "25 m", exact: true }).click();
@@ -12,12 +13,13 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   await sets.getByRole("button", { name: "30 m", exact: true }).click();
   const long = await first();
   ok(
-    /400 yd/.test(yards) && /4 × 25 on :45/.test(yards) &&
-      /400 m/.test(meters) && /200 easy/.test(meters) && /4 × 25 on :50/.test(meters) &&
-      /480 m/.test(long) && /240 easy/.test(long) && /4 × 30 on 1:00/.test(long) &&
-      /4 × :30 eggbeater \/ :15/.test(long),
+    /800 yd/.test(yards) && /8 × 25 on :45/.test(yards) &&
+      /800 m/.test(meters) && /200 easy/.test(meters) && /8 × 25 on :50/.test(meters) &&
+      /960 m/.test(long) && /240 easy/.test(long) && /8 × 30 on 1:00/.test(long) &&
+      /4 × :30 eggbeater \/ :30/.test(long),
     "swim-sets: 25 yd, 25 m and 30 m change distances and send-offs, and leave eggbeater times alone",
   );
+  await sets.getByRole("button", { name: "At practice" }).click();
   await sets.getByRole("button", { name: "Goalie", exact: true }).click();
   ok(
     await sets.locator(".set-card").count() === 4 &&
@@ -119,7 +121,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
     await timer.getByRole("button", { name: "Pause" }).isVisible(),
     "timer: choosing a length while it runs resets the clock and keeps it going",
   );
-  await t.p.locator("#swim-sets").getByRole("button", { name: "Competitive" }).click();
+  await t.p.locator("#swim-sets").getByRole("button", { name: "On your own" }).click();
   ok(
     await timer.getByRole("button", { name: "Pause" }).isVisible(),
     "timer: keeps running while a coach looks through the sets",

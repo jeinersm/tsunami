@@ -192,7 +192,7 @@
 
 /* Play it live (live.js) */
 .live,.live-stage,.live-after,.live-setup{display:grid;gap:var(--sp-5)}
-.live p,.live h3{margin:0}
+.live p,.live h3,.live h4{margin:0}
 .live-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-4);grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}
 .live-list .play-link{width:100%;height:100%;text-align:left;font:inherit;cursor:pointer}
 .live-list small{display:block}
@@ -210,10 +210,14 @@
 .live-waves{animation:live-drift 14s linear infinite}
 @keyframes live-drift{to{transform:translateX(120px)}}
 @media(prefers-reduced-motion:reduce){.live-waves{animation:none}}
-.live-acts{display:grid;gap:var(--sp-3);grid-template-columns:repeat(10,minmax(0,1fr))}
-.live-acts .btn{grid-column:span 2;margin:0;padding-inline:var(--sp-1)}
-.live-acts .live-half{grid-column:span 5}
+.live-acts{display:grid;gap:var(--sp-3);grid-template-columns:repeat(30,minmax(0,1fr))}
+.live-acts .btn{grid-column:span 6;margin:0;padding-inline:var(--sp-1)}
+.live-acts .live-half{grid-column:span 15}
+.live-acts .live-shot{border:2px solid var(--wave);font-weight:700}
 .live-acts .live-wide{grid-column:1/-1}
+.live-acts .live-third{grid-column:span 10}
+.live-pair{display:grid;gap:var(--sp-4);grid-template-columns:1fr 1fr}
+.live-pair .btn{margin:0}
 .live-acts .btn[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--solid-ink)}
 .live-steps{display:flex;flex-wrap:wrap;gap:var(--sp-4)}
 .live-teach .live-bar{min-height:calc(var(--fs-4)*3.75)}

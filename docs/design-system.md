@@ -83,7 +83,8 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 - Each thing lives on one page, and the others link to it. Workouts, stretches and warm-ups on land, with their clock and
   log, are in Train at home. The guides explain, and open Train at home for the doing.
 - The swimmers from Train at home show how to do something. The narwhal is for posters, loading and jokes.
-- A link can open one part of Swim sets & drills: `#sets/goalie`, `#sets/drills`, `#sets/scrimmage`.
+- A link can open one part of Swim sets & drills: `#sets/goalie`, `#sets/solo`, `#sets/drills`, `#sets/scrimmage`, or one
+  swim for a whole practice, such as `#sets/swim-sprint`.
 
 ## Words
 
@@ -130,7 +131,8 @@ James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` 
   them. Keep other lists beside the page's words.
 - A team name's explanation in `team-names.js` ends with the Wikipedia article that backs it. Leave the article out when it
   doesn't.
-- Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
+- Cite only a page that somebody opened and read. `read` is the day, kept in the code and never shown (James, January 1,
+  2027). `backs` says in one plain sentence what the source
   backs on this page.
 - When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an
   opinion needs no source.

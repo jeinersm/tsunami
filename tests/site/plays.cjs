@@ -275,48 +275,146 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   await done(t);
 
-  // D6: Swim sets & drills: swim sets by level, drills, scrimmage rules and arm's-length mode.
+  // D6: Swim sets & drills: swims with a clock, swims on your own, drills, scrimmage rules and arm's-length mode.
   t = await page(browser, base, {}, "#sets");
   const sets = t.p.locator("#swim-sets");
   await sets.waitFor();
   ok(
-    /Pool warm-up & hip pivots/.test(await sets.innerText()) &&
-      await sets.getByRole("button", { name: "Intermediate" }).isVisible() &&
-      await sets.getByRole("button", { name: "Competitive" }).isVisible(),
-    "swim-sets: opens on Recreational Fundamentals without requiring sign-in",
+    await sets.locator(".swim-card").count() === 9 && /Lip Sprint for Your Life/.test(await sets.innerText()) &&
+      await sets.getByRole("button", { name: "Goalie", exact: true }).isVisible(),
+    "swim-sets: opens on the swims for a whole practice without requiring sign-in",
   );
-  ok(
-    /Eggbeater with a ball/.test(await sets.innerText()) && /match this pool length/.test(await sets.innerText()),
-    "swim-sets: recreational training includes a ball set and says distances match the pool",
-  );
-  await sets.getByRole("button", { name: "Competitive" }).click();
-  ok(/Explosive polo quickness/.test(await sets.innerText()), "swim-sets: switches to Competitive sets");
   ok(
     (await sets.getByRole("group", { name: "Show" }).getByRole("button").allInnerTexts()).join() ===
-        "Swim sets,Drills,Scrimmages" && !await sets.getByRole("button", { name: "Dryland" }).count(),
-    "swim-sets: three parts, and workouts on land are only in Train at home",
+        "At practice,On your own,Drills,Scrimmages" &&
+      !await sets.getByRole("button", { name: /Dryland|Competitive/ }).count(),
+    "swim-sets: four parts, without the levels the swims replaced, and workouts on land are only in Train at home",
   );
-  await sets.getByRole("button", { name: "Swim on your own" }).click();
+  const written = sets.locator(".swim-written");
   ok(
-    await sets.getByRole("link", { name: "Open Train at home" }).getAttribute("href") === "#at-home",
-    "swim-sets: swimming on your own links to Train at home",
+    /20 sprints each, in pairs with one ball/.test(await written.innerText()),
+    "swim-sets: a written set for whoever leads practice comes first",
+  );
+  const mixes = new Set();
+  for (let i = 0; i < 3; i++) {
+    const text = await written.innerText();
+    if (/5 × .*the ball/.test(text) && /5 × .*no ball/.test(text)) mixes.add(text);
+    await written.getByRole("button", { name: "Show different sprints" }).click();
+  }
+  ok(
+    mixes.size === 3 && mixes.has(await written.innerText()),
+    "swim-sets: there are three mixes of sprints, and each has some with a ball and some without",
+  );
+  await written.getByRole("button", { name: "Endurance" }).click();
+  await written.getByRole("button", { name: "20 min" }).click();
+  await written.getByRole("button", { name: "30 m", exact: true }).click();
+  ok(
+    /5 × 120 on 3:20/.test(await written.innerText()) && /240 easy/.test(await written.innerText()),
+    "swim-sets: the written set changes with the time, what to work on and the pool length",
+  );
+  await t.p.evaluate(() => {
+    window.copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (text) => (window.copied = text, Promise.resolve()) },
+    });
+  });
+  await written.getByRole("button", { name: "Copy the set" }).click();
+  await written.getByText("Copied.", { exact: false }).waitFor();
+  ok(
+    /^Endurance set, 20 minutes\n• 240 easy\n• 5 × 120/.test(await t.p.evaluate(() => window.copied)),
+    "swim-sets: the written set copies as plain text",
+  );
+  await written.getByRole("button", { name: "25 yd" }).click();
+  const sprint = sets.locator("#swim-sprint");
+  await sprint.getByRole("button", { name: "10", exact: true }).click();
+  ok(/5 min/.test(await sprint.innerText()), "swim-sets: fewer sprints take less time");
+  await sprint.locator("canvas").waitFor();
+  await sprint.getByText("How it works").click();
+  ok(
+    await sprint.getByText(/Don't hold the wall or push off it/).isVisible() &&
+      await sprint.getByText("Swim every other sprint", { exact: false }).isVisible(),
+    "swim-sets: a swim says how it works, and how to make it easier",
+  );
+  await sprint.getByRole("button", { name: "Start Lip Sprint for Your Life" }).click();
+  const swim = t.p.getByRole("dialog", { name: "Lip Sprint for Your Life" });
+  await swim.waitFor();
+  const call = swim.locator(".home-beat");
+  ok(await call.innerText() === "Get ready", "swim timer: it starts with time to get ready");
+  await swim.getByRole("button", { name: "Skip" }).click();
+  ok(
+    await call.innerText() === "Group A" && /Next, group B: straight/.test(await swim.innerText()) &&
+      await swim.getAttribute("data-light") === "pink",
+    "swim timer: group A goes, and it says that group B is next",
+  );
+  await swim.getByRole("button", { name: "Skip" }).click();
+  ok(
+    await call.innerText() === "Group B" && await swim.getAttribute("data-light") === "blue",
+    "swim timer: group B goes right after, in its own color",
+  );
+  for (let i = 0; i < 20; i++) await swim.getByRole("button", { name: "Skip" }).click();
+  await swim.waitFor({ state: "detached" });
+  ok(
+    await sprint.getByText(/done in 5 minutes/).isVisible(),
+    "swim timer: after ten sprints each, it ends and says so on the card",
+  );
+  const swims = await t.p.evaluate(async () => {
+    const [{ TEAM_SWIMS, swimSeconds }, { timed }, { timeline }] = await Promise.all([
+      import("/team-sets.js?v=__BUILD__"),
+      import("/team-swims.js?v=__BUILD__"),
+      import("/home-classes.js?v=__BUILD__"),
+    ]);
+    const wrong = [];
+    for (const s of TEAM_SWIMS) {
+      for (const n of s.sizes?.of || [1]) {
+        const beats = timeline(timed(s, n)), all = beats.reduce((sum, b) => sum + b.seconds, 0);
+        if (all !== swimSeconds(s, n)) wrong.push(`${s.id} ${n}: ${all} seconds, not ${swimSeconds(s, n)}`);
+      }
+      // USA Water Polo: 5 to 15 seconds of hard work, with as much rest for each person.
+      for (const part of s.parts(s.sizes?.usual ?? 1)) {
+        const hard =
+          s.kind.startsWith("warm-up") || ["cool-down", "endurance"].includes(s.kind) || s.id === "swim-relay"
+            ? 0
+            : part.work;
+        const shares = part.turns.every((x) => s.turns[x].group) && part.turns.length === 2;
+        if (hard > 15 || hard && !shares && part.rest < hard) wrong.push(`${s.id}: ${part.title} has too little rest`);
+      }
+    }
+    return wrong;
+  });
+  ok(
+    !swims.length,
+    "swims: the times add up, and everyone rests as long as they sprint" + swims.map((x) => "\n  " + x),
+  );
+  await sets.getByRole("button", { name: "On your own" }).click();
+  ok(
+    await sets.getByRole("link", { name: "Open Train at home" }).getAttribute("href") === "#at-home" &&
+      /match this pool length/.test(await sets.innerText()),
+    "swim-sets: swimming on your own links to Train at home and says distances match the pool",
   );
   await sets.getByRole("button", { name: "Large text" }).click();
   ok(
     await sets.evaluate((el) => el.classList.contains("deck-big")),
     "swim-sets: Large text toggles larger high-contrast deck mode",
   );
+  await sets.getByRole("button", { name: "At practice" }).click();
+  ok(
+    await sets.locator(".swim-card details:not([open])").count() === 0,
+    "swim-sets: Large text opens how every swim works",
+  );
   await done(t);
 
-  // A link can open one part, and the page follows when the address changes.
+  // A link can open one part or one swim, and the page follows when the address changes.
   t = await page(browser, base, {}, "#sets/goalie");
   const linked = t.p.locator("#swim-sets");
   await linked.getByRole("heading", { name: "Goalie legs & corner lunges" }).waitFor();
   await t.p.evaluate(() => location.hash = "#sets/drills");
   await linked.getByRole("heading", { name: "Monkey in the middle" }).waitFor();
   await t.p.evaluate(() => location.hash = "#sets/dryland");
-  await linked.getByRole("heading", { name: "Pool warm-up & hip pivots" }).waitFor();
-  ok(true, "swim-sets: a link opens one part, and one that isn't there opens the first");
+  await linked.getByRole("heading", { name: "Opening Number" }).waitFor();
+  await t.p.evaluate(() => location.hash = "#sets/swim-chase");
+  await linked.locator("#swim-chase details[open]").waitFor();
+  ok(true, "swim-sets: a link opens one part or one swim, and one that isn't there opens the first");
   await done(t);
 
   // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
@@ -324,7 +422,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await off.goto(base + "/offline.html#sets");
   await off.locator("#swim-sets").waitFor();
   ok(
-    /Pool warm-up & hip pivots/.test(await off.locator("#swim-sets").innerText()) &&
+    /Opening Number/.test(await off.locator("#swim-sets").innerText()) &&
       await off.getByRole("button", { name: "← Back to schedule" }).isVisible(),
     "swim-sets: offline page auto-opens #sets with a back-to-schedule button",
   );

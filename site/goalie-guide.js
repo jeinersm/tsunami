@@ -2,6 +2,7 @@
 // The goalie guide (#goalie): for regular goalies, and for the night somebody asks who can go in goal. Thirteen chapters
 // (five of them in goalie-more.js), a tool that shows how much of the goal you cover, and a game of ten shots. Works signed
 // out, and asks the database only which chapters have been checked.
+import { yourPosition } from "./my-position.js?v=__BUILD__";
 import { S } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { big, choose, confetti, drawing, guide, list, p, quiz, series, styled } from "./guide-parts.js?v=__BUILD__";
@@ -787,6 +788,7 @@ const CHAPTERS = [
 export const view = ({ open, mark, act }) =>
   guide({
     id: "goalie",
+    after: yourPosition("goalie"),
     name: "Goalie guide",
     cover: () => [
       ...cover(),

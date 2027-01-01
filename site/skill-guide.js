@@ -24,7 +24,7 @@ export const HOW = {
       "To pivot, lean the way you want to go and swing your hips up behind you.",
     ],
     got: "you can hold both hands up for 20 seconds and keep telling your story.",
-    water: "rec-warm-up",
+    water: "swim-warm-up",
   },
   "rec-ball-handling": {
     how: [
@@ -34,7 +34,7 @@ export const HOW = {
       "Hold it without squeezing. A squeezed ball jumps, like soap.",
     ],
     got: "you pick it up ten times with each hand and never need the other one.",
-    water: "rec-ball-legs",
+    water: "swim-legs",
   },
   "rec-free-throw": {
     how: [
@@ -64,7 +64,7 @@ export const HOW = {
       "Your hand is already behind your head now, so turn and throw.",
     ],
     got: "you can pass back and forth for a minute with a dry chin.",
-    water: "rec-ball-legs",
+    water: "swim-legs",
   },
   "rec-shooting": {
     how: [
@@ -118,7 +118,7 @@ export const HOW = {
       "To turn, put one hand on the ball and swing your hips around first.",
     ],
     got: "you swim a length with the ball and can say how many fingers your friend held up.",
-    water: "int-transitions",
+    water: "swim-circuit",
   },
   "int-contact-legs": {
     how: [
@@ -127,7 +127,7 @@ export const HOW = {
       "When they push, kick harder. Pushing back with your hands makes it your foul.",
     ],
     got: "a friend leans on you for 15 seconds and you're both still where you started.",
-    water: "comp-in-out",
+    water: "swim-legs",
   },
   "int-sprint": {
     how: [
@@ -137,7 +137,7 @@ export const HOW = {
       "Breathe whenever you like. Your face is already out.",
     ],
     got: "your last five strokes look like your first five.",
-    water: "comp-quickness",
+    water: "swim-sprint",
   },
   "int-pressure-pass": {
     how: [
@@ -216,7 +216,7 @@ export const HOW = {
       "Point and say who you have, so two of you don't pick the same person.",
     ],
     got: "nobody on the other team ever gets to be alone with your goalie.",
-    water: "int-counter",
+    water: "swim-chase",
     lessons: ["go"],
   },
   "comp-release": {
@@ -374,7 +374,11 @@ const GROUP = { drill: "drills", scrim: "scrimmage" };
 const inWater = (id) =>
   PLAN_ITEMS.filter((item) => item.id === id).map((item) => {
     const kind = id.split("-")[0];
-    return ["#sets/" + (GROUP[kind] || kind), item.title, kind === "drill" ? "Drill" : item.time];
+    return [
+      "#sets/" + (kind === "swim" ? id : GROUP[kind] || kind),
+      item.title,
+      kind === "drill" ? "Drill" : item.time,
+    ];
   });
 const rows = (items) =>
   h(
