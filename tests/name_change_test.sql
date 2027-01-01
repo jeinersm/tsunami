@@ -92,6 +92,7 @@ insert into public.signups (practice_id, user_id, role, status, paid_via, amount
   values (:'LAST', :'QUILLON', 'field', 'confirmed', 'manual', 1500, now() - interval '3 hours', :'QUILLON'),
     (:'LAST', :'PAT', 'field', 'confirmed', 'free', 0, null, null);
 select id as last_signup from public.signups where practice_id = :'LAST' and user_id = :'QUILLON' \gset
+update public.signups set team = 'white', team_name = 'The Test Team' where practice_id = :'LAST';
 -- TeamUp knows Quillon by the old name, with 100 practices there and a booking for the next one.
 insert into teamup.customers (email, name, linked_user, linked_by)
   values ('player@nc.example', 'Quillon Zephyrine', :'QUILLON', :'QUILLON') returning id as customer \gset

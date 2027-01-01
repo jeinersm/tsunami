@@ -1060,16 +1060,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     return;
   }
   if (S.view === "training") {
-    import("./training.js?v=__BUILD__").then(async (tr) => {
-      await tr.styled();
-      if (S.view === "training" && !$("#training-hub")) {
-        fill(
-          app,
-          ...[...clubAlertsBanner(), primaryNav(), ...tr.trainingView()].filter(Boolean),
-        );
-      }
-      if (S.view === "training") tr.checkToday();
-    });
+    import("./training.js?v=__BUILD__").then((tr) => tr.show(app, top));
     return;
   }
   if (S.view === "intro") {
@@ -1085,7 +1076,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "sets") {
     const link = () => location.hash.split("/")[1] || "", drawn = () => $("#swim-sets")?.dataset.open === link();
     if (drawn()) return;
-    Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(([sets, mark]) => {
+    Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(async ([sets, mark]) => {
+      await sets.styled();
       if (S.view === "sets" && !drawn()) fill(app, ...top(), ...sets.swimSetsView({ mark, open: link() }));
     });
     return;

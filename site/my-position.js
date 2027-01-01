@@ -1,5 +1,5 @@
 // @ts-check
-// Your position, at the top of Training: someone says once what they play, and Training opens with the guide, the plays
+// Your position (#training/position): someone says once what they play, and the page opens with the guide, the plays
 // and the sets for it. Kept on this device, and changed or taken off right there. It isn't the list in Account that helps
 // make teams (positions.js).
 import { fill, h, rowLinks } from "./view-helpers.js?v=__BUILD__";
@@ -96,7 +96,7 @@ export const POSITIONS = [
 
 const STORE = "tsunami.position";
 /** @returns {Position | undefined} */
-function chosen() {
+export function myPosition() {
   try {
     return POSITIONS.find((x) => x.id === localStorage.getItem(STORE));
   } catch (_) {
@@ -110,12 +110,12 @@ const SHARE = [
   { href: "#plays", title: "Draw a play", desc: "Send it to the Player Development Committee" },
 ];
 
-/** The position goes above what to do today once there is one, and the question goes below it until then.
- * @param {Element} today @param {boolean} isNew they haven't been to a practice yet, or aren't signed in */
-export function withPosition(today, isNew) {
-  const top = h("div", { id: "my-position" }), ask = h("div", { id: "ask-position" });
-  const root = h("div", { class: "row-groups" }, top, today, ask);
-  let now = chosen(), asking = false;
+/** Your position, then the guide for every other one.
+ * @param {boolean} isNew they haven't been to a practice yet, or aren't signed in @param {boolean} [change] they came to change it */
+export function positionPage(isNew, change = false) {
+  const top = h("div", { id: "my-position" }), others = h("div", { class: "row-groups", id: "positions" });
+  const root = h("div", { class: "row-groups" }, top, others);
+  let now = myPosition(), asking = change;
   function pick(/** @type {Position | undefined} */ to) {
     now = to;
     asking = false;
@@ -124,7 +124,7 @@ export function withPosition(today, isNew) {
       else localStorage.removeItem(STORE);
     } catch (_) { /* no storage: it lasts until the page closes */ }
     draw();
-    /** @type {HTMLElement} */ (root.querySelector(to ? "#my-position button" : "#ask-position button"))
+    /** @type {HTMLElement} */ (top.querySelector("button"))
       ?.focus({ preventScroll: true });
     if (to) scrollTo(0, 0);
   }
@@ -132,8 +132,8 @@ export function withPosition(today, isNew) {
     h(
       "section",
       { class: "panel" },
-      h("h3", { text: now ? "Change your position" : isNew ? "If you've played before" : "Your position" }),
-      h("p", { text: "Pick a position, and Training opens with the guides and plays for it." }),
+      h("h3", { text: now ? "Change your position" : "What do you play?" }),
+      h("p", { text: "Pick a position, and this page opens with its guide, plays and sets." }),
       h(
         "div",
         { class: "filters", role: "group", "aria-label": "Your position" },
@@ -156,10 +156,10 @@ export function withPosition(today, isNew) {
   function draw() {
     fill(
       top,
-      !now ? null : asking ? question() : h(
+      !now || asking ? question() : h(
         "section",
         { class: "row-groups" },
-        ...rowLinks("Your position: " + now.name.toLowerCase(), now.rows),
+        ...rowLinks(now.name, now.rows),
         ...(isNew ? [] : rowLinks("Share what you know", SHARE)),
         h("button", {
           class: "btn",
@@ -172,9 +172,14 @@ export function withPosition(today, isNew) {
         }),
       ),
     );
-    top.hidden = !now;
-    ask.hidden = !!now;
-    fill(ask, now ? null : question());
+    const mine = now?.rows.map((x) => x.href) || [];
+    fill(
+      others,
+      rowLinks(
+        now ? "Other guides" : "Every guide",
+        [...POSITIONS.map((x) => x.rows[0]), shoot].filter((x) => !mine.includes(x.href)),
+      ),
+    );
   }
   draw();
   return root;

@@ -218,7 +218,7 @@ const imports = {
     "supabase-client.js",
     "view-helpers.js",
   ],
-  "training.js": ["app-state.js", "my-position.js", "today-card.js", "view-helpers.js"],
+  "training.js": ["app-state.js", "my-position.js", "pool-svg.js", "today-card.js", "view-helpers.js"],
   "team.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
@@ -320,6 +320,7 @@ const imports = {
     "home-exercises.js",
     "home-posters.js",
     "home-today.js",
+    "my-position.js",
     "view-helpers.js",
   ],
   "guide-people.js": [

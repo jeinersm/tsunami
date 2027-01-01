@@ -61,7 +61,9 @@ export function createTeamBuilder({
     setBusy(true);
     try {
       if (Object.keys(changes).length) {
-        await rpc("staff_set_teams", { p_teams: changes, p_expected: before });
+        // The names are saved too, so Practice history keeps them if the lists change.
+        const names = Object.fromEntries((p.raw.team_colors || []).map((k) => [k, campName(p, k)?.name]));
+        await rpc("staff_set_teams", { p_teams: changes, p_expected: before, p_names: names });
         for (const s of c.rows) if (Object.hasOwn(changes, s.signup_id)) s.team = changes[s.signup_id];
         // Giving someone a team, or undoing, puts them back in play.
         for (const [id, team] of Object.entries(changes)) if (team && c.out) delete c.out[id];

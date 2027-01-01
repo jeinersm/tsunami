@@ -167,6 +167,7 @@
 .home-poster>:not(svg){margin-inline:var(--sp-6)}
 .home-poster .btn{justify-self:start}
 .home-poster h3{font:400 var(--fs-6)/1.05 var(--display)}
+#training-today .home-pic{height:104px}
 @media (min-width:700px){
 #training-today .home-poster{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr repeat(4,auto) 1fr;padding:0}
 #training-today svg{grid-row:1/-1;height:100%;min-height:230px}
@@ -221,9 +222,20 @@
 .home-drops i:nth-child(6n){background:#8d61bd}
 @keyframes drop{to{transform:translateY(420px) rotate(400deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.home-drops{display:none}}
-/* A swim at practice: the phone is on the deck, so who goes now is the biggest thing after the clock */
-.swim-class .home-beat{font-size:min(15vw,11vh);line-height:1}
-.swim-class .guide-stage{width:100%;max-width:min(100%,46vh);border-radius:var(--r-2)}
-@media (orientation:portrait) and (max-height:760px){.swim-class .home-beat{font-size:min(13vw,8vh)}.swim-class .guide-stage{max-width:min(100%,32vh)}}
-@media (orientation:landscape) and (max-height:600px){.swim-class .home-beat{font-size:min(8vw,15vh)}.swim-class .guide-stage{max-width:min(100%,58vh)}}
-@media (orientation:landscape) and (max-height:460px){.swim-class .guide-stage{max-width:min(100%,38svh)}}
+.doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.door{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;column-gap:var(--sp-3);min-height:76px;padding:var(--sp-4);background:var(--foam);border:1px solid var(--line);border-radius:var(--r-2);color:var(--text);text-decoration:none;overflow-wrap:anywhere}
+.door:last-child{grid-column:1/-1}
+.door:hover{border-color:var(--wave)}
+.door small{grid-column:1/-1;color:var(--muted)}
+@media (max-height:720px) and (max-width:699px){
+.page-title.training.low::after{display:none}
+.page-title.section-top.training.low{padding-bottom:var(--sp-5)}
+#training-today .home-pic{height:56px}
+.door{min-height:64px;padding-block:var(--sp-3)}
+}
+.door-icon{width:22px;height:22px;fill:none;stroke:var(--wave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:700px){
+.doors{grid-template-columns:repeat(5,minmax(0,1fr))}
+.door{align-content:start;padding:var(--sp-5)}
+.door:last-child{grid-column:auto}
+}

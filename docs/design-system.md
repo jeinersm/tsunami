@@ -62,8 +62,12 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 
 - The bar is on every page once someone is signed in: Practices, Training, Tournaments, Team, and Club for staff. It marks
   the section the page is in.
-- Each section's own page starts with its drawing and its name, and has no back link. Practices has a low one
-  (`.low`), so the first practice is near the top.
+- Each section's own page starts with its drawing and its name, and has no back link. Practices and
+  Training have a low one (`.low`), so what people come for is near the top.
+- Training is what to do today and five buttons, and it fits on one phone screen. A new page goes behind a button
+  (`PARTS` in `site/training.js`, or Level up), not on Training itself. Its back link goes to the page that lists it
+  (`LISTED` in `site/guide-parts.js`). Someone new has Learn the game first, and a position someone picked opens its
+  guide from the button.
 - Every other page has one link back, first on the page, to the page above it. That page is in the section the bar marks.
   Its title has no drawing.
 - A page is called the same thing in its title, in the row that opens it and in the menu.
@@ -127,7 +131,8 @@ James (2026-12-31): the more sourcing in the app, the better. `site/sources.js` 
   them. Keep other lists beside the page's words.
 - A team name's explanation in `team-names.js` ends with the Wikipedia article that backs it. Leave the article out when it
   doesn't.
-- Cite only a page that somebody opened and read. `read` is the day, and `backs` says in one plain sentence what the source
+- Cite only a page that somebody opened and read. `read` is the day, kept in the code and never shown (James, January 1,
+  2027). `backs` says in one plain sentence what the source
   backs on this page.
 - When two sources disagree, say so on the page. When something is only how Tsunami does it, say that in `note`. A joke or an
   opinion needs no source.

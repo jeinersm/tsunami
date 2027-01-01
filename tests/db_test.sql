@@ -268,4 +268,7 @@ rollback;
 -- ---- Watch one thing for me, and the weekly challenge (20270107210000) ----
 \ir db/level_up.sql
 
+-- ---- Past teams in Practice history (20270107230000) ----
+\ir db/past_teams.sql
+
 \echo ALL DB TESTS PASSED

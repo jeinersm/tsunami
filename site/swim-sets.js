@@ -6,7 +6,7 @@ import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
 import { swimMinutes, TEAM_SWIMS } from "./team-sets.js?v=__BUILD__";
-import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
+import { add, fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
 const COURSE_KEY = "tsunami.course";
@@ -897,6 +897,13 @@ function swimCard(s, mark, { open, big }) {
   );
 }
 
+let styles;
+/** This page's own styles. Wait for them before showing it. */
+export const styled = () =>
+  styles ??= new Promise((done) =>
+    add(document.head, h("link", { rel: "stylesheet", href: "swim-sets.css?v=__BUILD__", onload: done, onerror: done }))
+  );
+
 // The grey bar: each part, and the groups in it.
 /** @type {[string, string[]][]} */
 const PARTS = [
@@ -1044,7 +1051,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
     requestAnimationFrame(() => document.getElementById(open)?.scrollIntoView({ block: "start" }));
   }
   return [
-    offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
+    offline ? null : h("a", { href: "#training/water", class: "link", text: "← In the water" }),
     h("h2", { class: "page-title", text: "Swim sets & drills" }),
     h("p", { class: "sub", text: "For practice or on your own. This page opens without a signal too." }),
     host,

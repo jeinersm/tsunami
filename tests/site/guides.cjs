@@ -10,8 +10,8 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   };
 
   // Signed out, from Training, through every chapter with Next.
-  let t = await page(browser, base, {}, "#training");
-  await t.p.locator("#training-hub").getByRole("link", { name: /Goalie guide/ }).click();
+  let t = await page(browser, base, {}, "#training/position");
+  await t.p.locator("#training-part").getByRole("link", { name: /Goalie guide/ }).click();
   await guide(t, "goalie/");
   const chapters = await t.p.locator("#guide .play-link").evaluateAll((links) => links.map((a) => a.hash));
   await t.p.locator("#guide .play-link").first().click();
@@ -179,8 +179,8 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   await t.p.locator("#sources summary").click();
   ok(
     await t.p.locator("#sources a[href^='https://']").count() === 6 &&
-      await t.p.locator("#sources").getByText("We read it on December 31, 2026.").count() === 6,
-    "body care: a chapter lists where its advice comes from, and when we read it",
+      await t.p.locator("#sources").getByText("We read it").count() === 0,
+    "body care: a chapter lists where its advice comes from, without the day we read it",
   );
   await go(t, "body-care/shoulder-check");
   const check = t.p.locator("#shoulder-check"), title = () => check.locator("h3").innerText();

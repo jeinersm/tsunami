@@ -430,7 +430,7 @@ export function skillsPage(act) {
 
   draw();
   return [
-    h("a", { href: "#training", class: "link", text: "← Training" }),
+    h("a", { href: "#training/learn", class: "link", text: "← Learn the game" }),
     h("h2", { class: "page-title", text: "Skills checklist" }),
     h("p", { class: "sub", text: "Mark where you are. Open a skill to see how to do it." }),
     root,

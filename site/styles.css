@@ -675,19 +675,6 @@ ul.plain li{margin:var(--sp-2) 0}
 .set-levels dt{font-weight:700}
 .set-levels dd{margin:0}
 .sets-course{display:grid;gap:var(--sp-4)}
-.sets-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.sets-parts button{padding:var(--sp-4) var(--sp-1)}
-@media (max-width:480px){.sets-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-/* the swims for a whole practice. The picture keeps its place while it loads, and shows the top of the pool, not the bottom */
-.swim-cards{display:grid;gap:var(--sp-5);align-items:start}
-@media (min-width:720px){.swim-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.swim-card{padding-top:0;overflow:hidden;scroll-margin-top:90px}
-.swim-card .btn{width:100%}
-.swim-pic{margin-inline:calc(-1*var(--sp-5));aspect-ratio:8/5;overflow:hidden;background:var(--water)}
-.swim-sizes{display:grid;gap:var(--sp-2)}
-.swim-said:empty{display:none}
-.sets-panel.deck-big .swim-card{padding-top:0}
-.sets-panel.deck-big .swim-pic{margin-inline:calc(-1*var(--sp-6))}
 /* The deck timer: white on black in every theme, and reversed at zero, to read from the water. */
 .deck-timer{background:var(--clock);color:var(--white);border-radius:var(--r-2);padding:var(--sp-6);display:grid;gap:var(--sp-5)}
 .deck-timer.timer-zero{background:var(--white);color:var(--clock);outline:4px solid var(--clock)}

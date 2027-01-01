@@ -51,13 +51,13 @@ async function testPastPlans({ browser, base, page, done, ok, fixtures, practice
     ],
   };
 
-  let t = await page(browser, base, player(full), "#training");
+  let t = await page(browser, base, player(full), "#training/water");
   await t.p.getByRole("link", { name: /^Past practice plans/ }).click();
   const list = t.p.locator("#past-plan-list"), links = list.locator("a.play-link");
   await links.first().waitFor();
   ok(
     await links.count() === 3 && /Tue, Jul 7, 2026/.test(await flat(links.first())),
-    "past plans: the Training page opens the list, the newest first, on the day in California",
+    "past plans: In the water in Training opens the list, the newest first, on the day in California",
   );
   const search = t.p.getByLabel("Search by word");
   await search.fill("6 ON 5 monk");
