@@ -58,7 +58,7 @@
   --pride-blue:#438bc9;--pride-violet:#8d61bd}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:400 var(--fs-3)/1.45 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:break-word}
-/* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. Short words (table headings, counts, the check-in code) keep their full width instead. */
+/* Text that can hold a long name, email or place breaks anywhere, so it never widens its box past the screen. */
 h2,h3,b,small,table:not(.scrollx table) td,.chip,.head .t,.head .a,.roster .who{overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
@@ -67,7 +67,7 @@ h2,h3{text-wrap:balance}
 button{font:inherit;color:inherit;cursor:pointer}
 a{color:var(--wave)}
 :focus-visible{outline:3px solid var(--wave);outline-offset:2px}
-/* Motion says what happened: a screen fades in when it changes (comeIn in app.js), a dialog or message rises from the foot of the screen, a pressed button gives a little. With Reduce Motion on, nothing moves. */
+/* Motion (comeIn in app.js). With Reduce Motion on, nothing moves. */
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
 @keyframes appear{from{opacity:0}}
 @keyframes breathe{50%{opacity:.55}}
@@ -154,7 +154,7 @@ main{max-width:680px;margin:0 auto;padding:var(--sp-6) var(--sp-6) var(--sp-8);d
 .loading.rows{gap:var(--sp-4)}
 .loading.rows i{height:96px}
 .loading.rows i::after{content:none}
-/* A whole page loading (loadingPage in view-helpers.js): the pool, a line about what's going on, then the grey shapes. On a page change it waits a moment, so a quick page never flashes it. */
+/* A whole page loading (loadingPage in view-helpers.js). It waits a moment, so a quick page never flashes it. */
 .loads{display:grid;gap:var(--sp-5)}
 .loads.later{animation:appear .2s .3s backwards}
 .loads img{display:block;width:100%;height:180px;object-fit:cover;border-radius:var(--r-3);background:var(--swell)}

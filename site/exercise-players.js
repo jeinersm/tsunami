@@ -53,9 +53,9 @@ const TEAL = "#17898b", NAVY = "#2c3870", ORANGE = "#f4682e", CREAM = "#fff6e4",
 
 /** Skin, hair, build and clothes are mixed on purpose, so nobody has to look one way to be on the team. wide and hips are
  * the shoulders and hips, deep is the trunk from front to back, limb is how thick the arms and legs are. top is clothes:
- * tee, tank, crop or none, and legs is shorts, brief or long.
+ * tee, tank, crop or none.
  * @typedef {{ kind: string, skin: string, pale?: string, spot?: string, hair?: string, color?: string, top: string, wet?: boolean,
- *   legs: string, shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
+ *   shirt: string, pants: string, trim: string, socks: string[], smile?: string, glasses?: boolean,
  *   beard?: boolean, scars?: boolean, wide?: number, hips?: number, deep?: number, limb?: number, waist?: number,
  *   bust?: number, belly?: number }} Player */
 /** @type {Record<string, Player>} */
