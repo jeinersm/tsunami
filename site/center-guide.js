@@ -81,7 +81,8 @@ const READS = [
       "Push water forward with your left hand from beside your hip, and let your hips turn you a quarter of the way.",
       "The ball stays low and goes to the right corner. Tilt your hand back a little to go high.",
     ],
-    wrong: "Pulling your arm back first. It adds nothing, and the ball goes wide. Your hips are the shot.",
+    wrong:
+      "Pulling your arm back first. It adds nothing, and the ball goes wide. The power comes from turning your hips.",
     src: "shots",
   },
   {
@@ -121,7 +122,7 @@ const READS = [
       "Hold one side, and let your team take the ball around to that wing.",
       "From there nobody is between you and the ball, and you have the inside.",
     ],
-    wrong: "Following the ball back and forth. That's the game they're good at.",
+    wrong: "Following the ball back and forth. They can do that as well as you can.",
     src: "forward",
   },
 ];
@@ -191,7 +192,7 @@ const ASK = [
   "Show the hand that's farther from your defender, even when it's the one you never throw with.",
   "Hold them off with the near arm. If you reach with that one, you've let them go.",
   "A good pass lands about an arm's length from you, firm, with no lob. Close is better than far.",
-  "Expect a bad pass every time. Then you're ready to knock it down, and pleased when it's good.",
+  "Expect a bad pass every time, so you're ready to knock it down.",
   "Set up on the side of whoever passes in to you best.",
 ];
 const TURN = /** @type {[string, string][]} */ ([
@@ -208,10 +209,10 @@ const TURNED = [
   "Don't push off them to get there. Pushing off somebody who isn't holding the ball gives it to the other team.",
 ];
 const OUT = [
-  "Know where the help comes from before you get the ball. It comes from the same place most of the night.",
+  "Know where the help comes from before you get the ball. It usually comes from the same place all game.",
   "If it's from the top, pass back to the top. If it's from the wing, that wing is alone.",
   "Pull them in a little closer before you pass. It gives your teammate another second.",
-  "Know who your best shooters are, and where. They're who you're looking for.",
+  "Know who your best shooters are and where they are, so you can look for them first.",
   "If you get an ordinary foul, get to the ball fast. Somebody is usually open for a moment.",
 ];
 const EARN = [
@@ -219,7 +220,7 @@ const EARN = [
   "Show the referee two things: you have the ball under control, and you just got somewhere better.",
   "Backing in and waiting shows neither, so it's hard to call.",
   "Keep your seal low, under their arm. A high elbow is a foul on you.",
-  "Lost one? Keep your face still and play on. You'll lose some, and so does everybody.",
+  "If you don't get the call, don't react. Keep playing.",
 ];
 const FRONT = /** @type {[string, string][]} */ ([
   ["one-way", "Swim a stroke or two past one side of them. They have to stop treading water and swim too."],
@@ -238,16 +239,19 @@ const MATCH = [
   ["You're about even", "Get them swimming one way, then go the other. The three steps below are how."],
 ];
 const DROPPED = [
-  "Two of them on you means one of your team is alone. You've already done something good.",
+  "When two of them are on you, one of your teammates is open.",
   "Hold both of them there. If you swim out, the person dropping goes back to their player.",
   "If a pass gets in, it goes straight back out to whoever they left.",
 ];
 const GAME = [
   [
     "Your first time down",
-    "Score, or earn a kickout. It tells everybody, the referee included, what kind of night it'll be.",
+    "Try to score or earn a kickout right away. It shows the other team and the referee that you're a threat.",
   ],
-  ["Tired", "Let someone else set for one possession. A fresh second choice is better than you, exhausted."],
+  [
+    "Tired",
+    "Let someone else set for one possession. A teammate with fresh legs will do better there than you will when you're worn out.",
+  ],
   ["Ahead, late", "They'll press. Set up at 3 meters, use the clock, and don't wait for a call."],
   ["Behind, late", "Get the ball, protect it, and turn. Don't rush the pass before it."],
   ["The ball turns over", "Your first three strokes matter most. Get in front of your defender and show your hands."],
@@ -256,7 +260,7 @@ const FORWARD_TRAIN = [
   "Three of you, two together and one 8 meters away. Push for the 2 meter line for 12 to 15 seconds. The defender then sprints to the third player and does it again. Do five each.",
   "Hold your spot for 30 seconds while a defender jumps from side to side. Rest 30 seconds. Do it 3 to 5 times.",
   "Take 10 sweeps and 10 backhands with nobody on you. Then do it with a defender who picks a shoulder, and choose.",
-  "Do the same with your other hand. Yes, that one.",
+  "Do the same with your other hand.",
 ];
 
 /** @param {string[]} ids @param {string} [note] */
@@ -269,10 +273,10 @@ const FORWARD = [
   {
     id: "spot",
     title: "Win the spot",
-    line: "Legs first, then one low elbow",
+    line: "What to do with your legs and your elbow",
     words: [SPOT, SIDES],
     draw: () => [
-      p("Whoever holds the 2 meter line usually wins the game. It's won with legs.", "guide-lead"),
+      p("Whoever holds the 2 meter line usually wins the game, and it takes strong legs to hold it.", "guide-lead"),
       panel(above("hold"), list(SPOT), says("forward", ", part 1")),
       panel(
         big("Which leg, which arm"),
@@ -286,10 +290,10 @@ const FORWARD = [
   {
     id: "ask",
     title: "Ask for the ball",
-    line: "Show the far hand, and expect a bad pass",
+    line: "Which hand to show, and how to catch a bad pass",
     words: ASK,
     draw: () => [
-      p("The arm nearest your defender has a job already.", "guide-lead"),
+      p("Keep the arm nearest your defender on them, and catch with the other one.", "guide-lead"),
       panel(above("left"), list(ASK), says("forward", ", parts 2 and 4"), says("entry")),
       panel(
         big("Tell your passers"),
@@ -306,7 +310,7 @@ const FORWARD = [
     line: "Say where your defender is, and see what's open",
     words: READS.map(({ name, title, how, wrong }) => [name, title, how, wrong]),
     draw: () => [
-      p("Feel which shoulder your defender is on. That picks the shot.", "guide-lead"),
+      p("Feel which shoulder your defender is on. That tells you which shot to take.", "guide-lead"),
       whichShot(),
       panel(
         big("Fast beats perfect"),
@@ -319,10 +323,10 @@ const FORWARD = [
   {
     id: "turn",
     title: "Turn",
-    line: "A quarter of the way is enough",
+    line: "You don't have to turn all the way around",
     words: [TURN, TURNED],
     draw: () => [
-      p("You don't have to get all the way around. You have to get somewhere better.", "guide-lead"),
+      p("Turning a quarter of the way toward the goal already puts you in a better spot.", "guide-lead"),
       panel(steps("How to turn", TURN), says("forward", ", part 2")),
       panel(big("What comes next"), list(TURNED), says("forward", ", part 2"), rule("23.9 and 21.9")),
       from(["forward", "rules"]),
@@ -331,10 +335,13 @@ const FORWARD = [
   {
     id: "pass-out",
     title: "Pass it back out",
-    line: "Someone came to help, so someone is open",
+    line: "What to do when a second defender comes",
     words: OUT,
     draw: () => [
-      p("Aim for three or four assists a game. They come from being hard to guard.", "guide-lead"),
+      p(
+        "Aim for three or four assists a game. When you're hard to guard, a second defender comes over and leaves someone open.",
+        "guide-lead",
+      ),
       panel(above("drop"), list(OUT), says("forward", ", parts 2 and 4")),
       from(["forward"]),
     ],
@@ -370,7 +377,7 @@ const FORWARD = [
     line: "What to do depends on who's stronger",
     words: [MATCH, FRONT, DROPPED],
     draw: () => [
-      p("Every center forward asks this one. First be honest about who you're up against.", "guide-lead"),
+      p("Work out which of you is stronger, then find it in this list.", "guide-lead"),
       panel(
         h("dl", { class: "np-dl" }, MATCH.flatMap(([a, b]) => [h("dt", { text: a }), h("dd", { text: b })])),
         says("forward", ", part 3"),
@@ -389,10 +396,10 @@ const FORWARD = [
   {
     id: "game",
     title: "Through a whole game",
-    line: "Your first time down, your last, and when you're tired",
+    line: "What to do early, late and when you're tired",
     words: GAME,
     draw: () => [
-      p("You won't win every one. You're there for the next one.", "guide-lead"),
+      p("You won't win every possession, so save some energy for the next one.", "guide-lead"),
       panel(
         h("dl", { class: "np-dl" }, GAME.flatMap(([a, b]) => [h("dt", { text: a }), h("dd", { text: b })])),
         says("forward", ", part 4"),
@@ -417,7 +424,7 @@ const FORWARD = [
     line: "In the water, at home, and in our plays",
     words: FORWARD_TRAIN,
     draw: () => [
-      p("The best leg drill is the thing itself, with somebody leaning on you.", "guide-lead"),
+      p("The best leg drill is holding your position while somebody leans on you.", "guide-lead"),
       panel(big("In the water, with others"), list(FORWARD_TRAIN), says("forward", ", part 1")),
       training(),
       from(["forward"], "The shots at the end of the first list are Tsunami's own."),
@@ -448,7 +455,7 @@ const training = () => [
 
 /* ---------- center defender ---------- */
 const EARLY = [
-  "Find them in your half, and stay a small problem the whole way down.",
+  "Find them in your half, and stay in their way the whole way down.",
   "Think about the ball side before you get there. It's easier to keep than to win back.",
   "Use your body and where you are. Holding them out here is a kickout that stops nothing.",
 ];
@@ -459,7 +466,7 @@ const BODY = [
   "Keep moving a little, in control, so they never get a still target to seal.",
 ];
 const FRONTING = [
-  "Get into the lane between the ball and them. A pass that never arrives can't hurt you.",
+  "Get into the lane between the ball and them. If you're there early, nobody can pass to them.",
   "Keep your head turning: the ball, then them, then the ball.",
   "Don't jump for a pass unless you're sure. Miss, and they roll you.",
   "Your team has to press the ball. If the passer has time, nobody can front.",
@@ -490,9 +497,9 @@ const SWIM = [
   "It counts double late in a game, when their legs are gone and yours are better.",
 ];
 const CALM = [
-  "You'll lose some. Decide that before the game, and it won't surprise you.",
-  "Look easy. Thrashing around makes the referee look at you.",
-  "Don't argue. Think of all the calls you've seen changed. Exactly.",
+  "Sometimes they'll beat you. Expect it, and get ready for the next play.",
+  "Stay calm. Thrashing around makes the referee look at you.",
+  "Don't argue with the referee. It won't change the call.",
   "Some referees call everything, and some let you wrestle. Find out in the first quarter, and play that game.",
   "Learn what they like: which way they turn, their favorite shot, their bad side.",
 ];
@@ -507,10 +514,10 @@ const DEFENDER = [
   {
     id: "early",
     title: "Start before they set up",
-    line: "Most of the work is done on the way there",
+    line: "Why to get in their way while they swim in",
     words: EARLY,
     draw: () => [
-      p("By the time they're comfortable at 2 meters, you're late.", "guide-lead"),
+      p("It's much harder to move them once they're set up at 2 meters.", "guide-lead"),
       panel(above("ball-side"), list(EARLY), says("defender", ", parts 1 and 3"), rule("22.9")),
       from(["defender", "rules"], PDC),
     ],
@@ -518,10 +525,10 @@ const DEFENDER = [
   {
     id: "body",
     title: "Hips up, hands light",
-    line: "Win with your legs, and stay in the game",
+    line: "How to push with your legs and avoid a kickout",
     words: BODY,
     draw: () => [
-      p("You're trying to get them to 4 meters without anybody noticing how.", "guide-lead"),
+      p("Try to push them out to 4 meters without getting called for it.", "guide-lead"),
       panel(
         list(BODY),
         wrong(
@@ -550,7 +557,7 @@ const DEFENDER = [
     line: "When you have help in front",
     words: BEHIND,
     draw: () => [
-      p("There are two of you now. Your half of it is the back.", "guide-lead"),
+      p("Your teammate takes the front, and you guard from behind.", "guide-lead"),
       panel(above("drop"), list(BEHIND), says("defender", ", part 1")),
       from(["defender"], "Asking your goalie which side they want is how Tsunami plays it."),
     ],
@@ -564,7 +571,7 @@ const DEFENDER = [
       "Off to one side of the goal, stay on the middle side.",
     ],
     draw: () => [
-      p("Your body picks their shot. Give them the one they're worse at.", "guide-lead"),
+      p("Where you put your body decides which shot they can take. Leave them the one they're worse at.", "guide-lead"),
       panel(
         big("On a right-hander"),
         h(
@@ -608,10 +615,10 @@ const DEFENDER = [
   {
     id: "kickouts",
     title: "Spend your kickouts well",
-    line: "You get three, and one of them might save a goal",
+    line: "You get three in a game, so here's when to use one",
     words: [COUNT, LAST],
     draw: () => [
-      p("The best defender in the pool is no use on the bench.", "guide-lead"),
+      p("After your third one, you're out for the rest of the game.", "guide-lead"),
       panel(
         big("How many you have"),
         h("dl", { class: "np-dl" }, COUNT.flatMap(([a, b]) => [h("dt", { text: a }), h("dd", { text: b })])),
@@ -632,10 +639,10 @@ const DEFENDER = [
   {
     id: "swim",
     title: "Make them swim",
-    line: "The part of the job they hate",
+    line: "Swim hard every time the ball turns over",
     words: SWIM,
     draw: () => [
-      p("You can't always outwrestle them. You can nearly always outswim them.", "guide-lead"),
+      p("They may be stronger than you, but you can nearly always outswim them.", "guide-lead"),
       panel(list(SWIM), says("defender", ", parts 2 and 3")),
       from(["defender"]),
     ],
@@ -643,10 +650,10 @@ const DEFENDER = [
   {
     id: "calm",
     title: "Stay calm",
-    line: "The next play, the score, and nothing else",
+    line: "How to move on after a goal or a bad call",
     words: CALM,
     draw: () => [
-      p("Nobody will thank you for the goal that didn't happen. We will.", "guide-lead"),
+      p("Everyone who guards center forward gets beaten sometimes.", "guide-lead"),
       panel(list(CALM), says("defender", ", parts 2 and 3")),
       from(["defender"]),
     ],
@@ -657,7 +664,7 @@ const DEFENDER = [
     line: "Ten plays against the clock",
     words: "Ten plays from Two seconds, all at center defender.",
     draw: () => [
-      p("You're X6. Everybody else is a problem.", "guide-lead"),
+      p("You're X6 in all ten.", "guide-lead"),
       twoSeconds({ who: "defender" }),
       from(["defender", "rules"]),
     ],
@@ -668,7 +675,7 @@ const DEFENDER = [
     line: "In the water, at home, and in our plays",
     words: DEFENDER_TRAIN,
     draw: () => [
-      p("Find a center forward who'll lean on you, and thank them.", "guide-lead"),
+      p("Ask a center forward to practice with you. It helps them too.", "guide-lead"),
       panel(big("In the water, with others"), list(DEFENDER_TRAIN), says("defender", ", part 1")),
       training(),
       from(["defender"], "The last drill in the first list is Tsunami's own."),
@@ -678,15 +685,15 @@ const DEFENDER = [
 
 const forwardCover = () => [
   h("h2", { class: "page-title", text: "Center forward guide" }),
-  p("For people who already play it, and want the defender to worry more.", "guide-lead"),
+  p("For people who already play it and want to be harder to guard.", "guide-lead"),
   centerShot("sweep"),
   p("Also called set, or hole set. It's 6 on our plays.", "muted"),
 ];
 const defenderCover = () => [
   h("h2", { class: "page-title", text: "Center defender guide" }),
-  p("For whoever gets the hardest job in the pool, and wants to keep it.", "guide-lead"),
+  p("For people who already guard center forward and want to get better at it.", "guide-lead"),
   centerShot("backhand"),
-  p("Also called hole D. It's X6 on our plays. In this picture you're the one in blue. Sorry.", "muted"),
+  p("Also called hole D. It's X6 on our plays. In this picture you're the one in blue.", "muted"),
 ];
 
 /** @param {{ open: string, mark?: import("./coach-reads.js").Mark, page?: string }} options */

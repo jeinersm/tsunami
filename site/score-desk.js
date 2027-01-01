@@ -69,7 +69,7 @@ const QUESTIONS = [
     q: "Three things happen at once and you've fallen behind. What do you keep up?",
     answers: ["The list of what happened, in order", "Each player's fouls", "Your composure"],
     right: 0,
-    why: "Everything else can be filled in from that list later. Composure is a bonus.",
+    why: "Everything else can be filled in from that list later.",
   },
   {
     q: "The goalie makes a spectacular save. What do you write?",

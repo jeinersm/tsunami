@@ -15,9 +15,9 @@ const ANSWERS = { soon: "Coming back soon", not_season: "Not this season", injur
 
 // First lines to choose from. None of them mentions how long someone has been away.
 const OPENERS = [
-  "How have you been? I'd love to hear what's new with you.",
-  "I was thinking of you today and wanted to say hi. How are things?",
-  "There's always a cap for you at the pool. Want to get in the water with us sometime soon?",
+  "How have you been? It'd be great to catch up.",
+  "Just saying hi. How are things?",
+  "Want to come play with us sometime soon? We'd love to see you.",
 ];
 // Picking a line opens the coach's own email with it filled in, and marks the player as contacted, so that the player
 // can answer from the link and no other coach writes too.
