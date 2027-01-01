@@ -4,6 +4,8 @@
 import { beatGoalie, READS } from "./beat-goalie.js?v=__BUILD__";
 import { guide, p, styled } from "./guide-parts.js?v=__BUILD__";
 import { TOPICS, watchMe, weekly } from "./level-up-team.js?v=__BUILD__";
+import { playLive } from "./live.js?v=__BUILD__";
+import { CHALLENGES } from "./live-challenges.js?v=__BUILD__";
 import { FINDINGS, matchNumbers } from "./match-numbers.js?v=__BUILD__";
 import { poolTests, TESTS } from "./pool-tests.js?v=__BUILD__";
 import { GOALS, sixWeeks } from "./six-weeks.js?v=__BUILD__";
@@ -21,6 +23,13 @@ export const view = ({ open, act }) =>
       p("For anyone who wants to get better, however long you've played.", "guide-lead"),
     ],
     chapters: [
+      {
+        id: "play-it-live",
+        title: "Play it live",
+        line: "Swim, pass and shoot in a play that moves",
+        words: CHALLENGES.map(({ title, goal, how, done }) => [title, goal, how, done]),
+        draw: () => [playLive()],
+      },
       {
         id: "beat-the-goalie",
         title: "Beat the goalie",

@@ -47,7 +47,7 @@ export const FINDINGS = [
     shows: "Goals out of every 100 shots",
     means: "A shot with an extra player goes in almost twice as often as a shot in regular play.",
     doIt:
-      "In regular play, one more pass is often worth it. Counterattack shots are rare, less than one a game for each team, so that number is rougher than the others.",
+      "In regular play, one more pass is often worth it. Counterattack shots are rare, less than one a game for each team, so that number is rougher than the others. Those were men's games. In the semifinals and finals of five big women's tournaments, the extra-player number was about the same: 54 for the winners and 44 for the losers.",
     link: ["#shooting/where", "From where you are"],
     from: "knockouts",
   },
@@ -234,7 +234,7 @@ export const matchNumbers = () => [
     ),
   ),
   whereFrom(
-    [FIELD.knockouts, FIELD.rome],
-    "We worked out the percentages for goals and shots from the first study's averages. For how an attack ends, we averaged the winners and losers of close games, so it adds up to 99 after rounding. Both studies are of men's national teams, and the games in Rome were in 2009, when some rules were different. We haven't read one about a mixed team or a club like ours, so our games may look different. What to do about each number is our own advice.",
+    [FIELD.knockouts, FIELD.rome, FIELD.women],
+    "We worked out the percentages for goals and shots from the first study's averages. For how an attack ends, we averaged the winners and losers of close games, so it adds up to 99 after rounding. Those two studies are of men's national teams, and the games in Rome were in 2009, when some rules were different. We haven't read one about a mixed team or a club like ours, so our games may look different. What to do about each number is our own advice.",
   ),
 ];
