@@ -223,7 +223,23 @@ const imports = {
   "team.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "team-news.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "video-clips.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "swim-sets.js": ["deck-timer.js", "field-sources.js", "guide-sources.js", "sources.js", "view-helpers.js"],
+  "swim-sets.js": [
+    "deck-timer.js",
+    "field-sources.js",
+    "guide-sources.js",
+    "sources.js",
+    "team-sets.js",
+    "view-helpers.js",
+  ],
+  "team-sets.js": [],
+  "team-swims.js": ["home-class.js", "home-today.js", "swimmers.js", "team-sets.js", "view-helpers.js"],
+  "swimmers.js": [
+    "exercise-art.js",
+    "exercise-figure.js",
+    "exercise-mesh.js",
+    "exercise-players.js",
+    "guide-people.js",
+  ],
   "home-exercises.js": [],
   "home-gear.js": ["home-exercises.js", "pool-svg.js", "view-helpers.js"],
   "home-classes.js": [],
@@ -305,7 +321,6 @@ const imports = {
     "home-exercises.js",
     "home-posters.js",
     "home-today.js",
-    "my-position.js",
     "view-helpers.js",
   ],
   "guide-people.js": [
@@ -327,6 +342,7 @@ const imports = {
     "guide-sources.js",
     "home-class.js",
     "home-classes.js",
+    "my-position.js",
     "pool-svg.js",
     "view-helpers.js",
   ],
@@ -351,6 +367,7 @@ const imports = {
     "field-sources.js",
     "guide-center.js",
     "guide-parts.js",
+    "my-position.js",
     "sources.js",
     "two-seconds.js",
     "view-helpers.js",
@@ -358,6 +375,7 @@ const imports = {
   "outside-guide.js": [
     "field-sources.js",
     "guide-parts.js",
+    "my-position.js",
     "pool-above.js",
     "sources.js",
     "two-seconds.js",
@@ -389,7 +407,6 @@ const imports = {
     "field-sources.js",
     "guide-parts.js",
     "live-challenges.js",
-    "live-defenses.js",
     "live-engine.js",
     "live-pool.js",
     "pool-svg.js",
@@ -418,7 +435,7 @@ const imports = {
     "two-seconds-plays.js",
     "view-helpers.js",
   ],
-  "my-position.js": ["view-helpers.js"],
+  "my-position.js": ["kept-as.js", "view-helpers.js"],
   "body-care.js": [
     "body-comeback.js",
     "guide-parts.js",
@@ -606,6 +623,7 @@ const loadedLater = {
   "practice-scheduling.js": ["pool-closure-dialog.js"],
   "seasonal.js": ["milestone-art.js"],
   "skills.js": ["skill-guide.js"],
+  "swim-sets.js": ["team-swims.js"],
 };
 const files = ["index.html", "offline.html", "sw.js", ...Object.keys(imports)];
 const source = Object.fromEntries(

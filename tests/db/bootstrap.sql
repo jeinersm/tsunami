@@ -15,6 +15,7 @@
 \i supabase/migrations/20270107220000_close_while_booking.sql
 \i supabase/migrations/20270107230000_past_teams.sql
 \i supabase/migrations/20270107240000_tenth_bug_hunt_fixes.sql
+\i supabase/migrations/20270107250000_disputes_and_payment_fixes.sql
 \i supabase/migrations/20270107260000_teamup_signups.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).

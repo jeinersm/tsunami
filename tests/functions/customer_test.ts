@@ -14,8 +14,11 @@ const row = {
 };
 const asked: { key: string | null; body: string }[] = [];
 const byKey = new Map<string, { id: string; body: string }>();
+const deleted = new Set<string>(); // gone from Stripe: still answers, marked as deleted
+const missing = new Set<string>(); // never in this Stripe account
 const details = new Map<string, URLSearchParams>(); // what Stripe holds for each customer after an update
 let failSave = 0;
+let stripeDown = false;
 const stripeVersions = new Set<string | null>(); // the Stripe-Version header on every request to Stripe
 
 const realFetch = globalThis.fetch;
@@ -28,6 +31,15 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
     stripeVersions.add(req.headers.get("Stripe-Version"));
     const body = await req.text();
     const update = url.pathname.match(/^\/v1\/customers\/(cus_\w+)$/);
+    if (update && req.method === "GET") {
+      if (stripeDown) return reply({ error: { type: "api_error", message: "Try again." } }, 500);
+      if (missing.has(update[1])) {
+        return reply({
+          error: { type: "invalid_request_error", code: "resource_missing", message: "No such customer" },
+        }, 404);
+      }
+      return reply({ id: update[1], object: "customer", ...(deleted.has(update[1]) ? { deleted: true } : {}) });
+    }
     if (update) {
       details.set(update[1], new URLSearchParams(body));
       return reply({ id: update[1], object: "customer" });
@@ -59,6 +71,11 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
         details: "The result contains 0 rows",
         message: "JSON object requested, multiple (or no) rows returned",
       }, 406);
+    }
+    // ...or only while the customer that was deleted is still the saved one.
+    const was = url.searchParams.get("stripe_customer_id");
+    if (was?.startsWith("eq.") && was !== `eq.${row.stripe_customer_id}`) {
+      return reply({ code: "PGRST116", details: "The result contains 0 rows", message: "no rows" }, 406);
     }
     row.stripe_customer_id = (await req.json()).stripe_customer_id;
     return reply({ stripe_customer_id: row.stripe_customer_id });
@@ -107,6 +124,32 @@ Deno.test("a customer saved meanwhile is used, not replaced", opts, async () => 
   row.stripe_customer_id = "cus_saved";
   assertEquals(await ensureCustomer({ ...row, stripe_customer_id: null }), "cus_saved");
   assertEquals(row.stripe_customer_id, "cus_saved");
+});
+
+Deno.test("a customer deleted in Stripe is replaced once, and a healthy one never is", opts, async () => {
+  for (const [id, gone] of [["cus_deleted", deleted], ["cus_missing", missing]] as const) {
+    gone.add(id);
+    row.id = `p-${id}`;
+    row.stripe_customer_id = id;
+    const before = { ...row }, made = byKey.size;
+    const ids = await Promise.all([ensureCustomer(before), ensureCustomer(before)]);
+    assertEquals([ids[0] === ids[1], ids[0] !== id, row.stripe_customer_id, byKey.size], [
+      true,
+      true,
+      ids[0],
+      made + 1,
+    ]);
+    assertEquals(await ensureCustomer({ ...row }), ids[0], "the next payment uses the new one");
+    assertEquals(byKey.size, made + 1);
+  }
+});
+
+Deno.test("when Stripe doesn't answer, the saved customer is kept", opts, async () => {
+  row.stripe_customer_id = "cus_saved";
+  stripeDown = true;
+  assertEquals(await ensureCustomer({ ...row }), "cus_saved");
+  assertEquals(row.stripe_customer_id, "cus_saved");
+  stripeDown = false;
   globalThis.fetch = realFetch;
 });
 

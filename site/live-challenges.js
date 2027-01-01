@@ -98,6 +98,69 @@ export const CHALLENGES = [
       inFront(g.P["2"].at) ? "You're in front. Stay on the ball side." : "Swim past X2 to the front of the goal.",
   },
   {
+    id: "speed",
+    title: "Stop and start",
+    you: "2",
+    defense: "press",
+    speed: "0.45",
+    tools: ["sprint"],
+    miss: "Stop swimming for a moment first. Then drag toward the goal and press Sprint.",
+    goal: "Slow right down, then sprint past your defender and catch the ball.",
+    how:
+      "If you swim at one speed, your defender can match it. Swim slowly or stop, so they settle next to you. Then press Sprint and go. You need a rest after each sprint, so choose the moment.",
+    done: "You changed speed, and they couldn't.",
+    from: "drives",
+    check(g, e, m) {
+      if (e?.kind === "sprint" && e.from === "2") {
+        m.go = e.slow ? g.t : 0;
+        return e.slow ? null : "You were already swimming fast. Stop first, then sprint.";
+      }
+      if (e?.kind === "catch" && e.to === "2") {
+        return m.go && g.t - m.go < 4.5 && (gap(g, "2") > 70 || inFront(g.P["2"].at))
+          ? "done"
+          : "Pass it back, then stop and sprint again.";
+      }
+      if (g.over?.kind === "penalty" && g.over.from === "2" && m.go) return "done";
+    },
+    hint: (g, m) =>
+      m.go && g.t - m.go < 3
+        ? "Go. Keep swimming."
+        : g.rest() < 1
+        ? "Rest. Swim slowly until you can sprint again."
+        : g.P["2"].pace > 42
+        ? "Stop for a moment."
+        : "Now drag toward the goal and press Sprint.",
+  },
+  {
+    id: "pick",
+    title: "Use a pick",
+    you: "1",
+    defense: "press",
+    speed: "0.45",
+    tools: ["pick"],
+    miss: "Press Pick for me, wait until your teammate has stopped next to X1, then swim around them to the goal.",
+    goal: "Ask for a pick, swim around it, and catch the ball.",
+    how:
+      "A pick is a teammate who stops next to your defender, so your defender can't follow you. You're on the wing here, where a pick works best. Press Pick for me and hold still until they get there. Then swim around your teammate to the front of the goal.",
+    done: "The pick held your defender, and you got the ball.",
+    from: "driveIn",
+    check(g, e, m) {
+      if (e?.kind === "pick") m.set = g.t;
+      if (e?.kind === "catch" && e.to === "1") {
+        return m.set && g.t - m.set < 6 && (gap(g, "1") > 60 || inFront(g.P["1"].at))
+          ? "done"
+          : "Pass it back, then press Pick for me.";
+      }
+      if (g.over?.kind === "penalty" && g.over.from === "1" && m.set) return "done";
+    },
+    hint: (g, m) =>
+      g.picker?.set || m.set && g.t - m.set < 4
+        ? "The pick is set. Swim around your teammate to the goal."
+        : g.picker
+        ? `Wait. Number ${g.picker.who} is coming.`
+        : "Press Pick for me.",
+  },
+  {
     id: "side",
     miss: "When the ball moves, swim around X6 before the next pass comes.",
     title: "Win the ball side",
@@ -132,13 +195,15 @@ export const CHALLENGES = [
     you: "6",
     defense: "press",
     speed: "0.45",
-    more: true,
+    tools: ["letgo"],
     goal: "Get your defender kicked out, or earn a penalty shot.",
     how:
       "Catch the ball, then turn and move toward the goal with your defender on you. Once you're closer than where you caught it, press Let it go. If they're still holding you, they're kicked out. Backing into them without turning doesn't earn a call.",
     done: "They held you, and the referee called it.",
     from: "forward",
-    check(g, e) {
+    check(g, e, m) {
+      if (e?.kind === "let go") m.let = true;
+      if (e?.kind === "kickout" && !m.let) return "X6 held you before you had the ball. Now try it with the ball.";
       if (e?.kind === "kickout" || g.over?.kind === "penalty" && g.over.from === "6") return "done";
     },
     hint: (g) => {
@@ -162,7 +227,7 @@ export const CHALLENGES = [
     by: "1",
     defense: "m",
     speed: "0.45",
-    more: true,
+    tools: ["lob"],
     goal: "Lob it once the goalie has come to your side.",
     how:
       "When you have the ball out wide, the goalie comes over to the near post and leaves the far side open. Wait until they get there, turn on Lob, then shoot. Shoot too early and the goalie is still in the middle.",
@@ -182,6 +247,69 @@ export const CHALLENGES = [
         : g.lean(g.P["1"].at) < 0.85
         ? "Wait for the goalie to come over."
         : "Now lob it.",
+  },
+  {
+    id: "fake",
+    title: "Fake, then shoot",
+    you: "4",
+    by: "4",
+    defense: "d45",
+    speed: "0.45",
+    tools: ["fake"],
+    miss: "Press Fake and watch the goalie. If they move, shoot at the side they left.",
+    goal: "Make the goalie move with a fake, then shoot at the other side.",
+    how:
+      "Press Fake to look like you're shooting. If the goalie goes for it, they slide to one side and the other side is open for about a second. A goalie who has seen one fake is less likely to go for the next one.",
+    done: "You moved the goalie, then shot where they weren't.",
+    from: "goalie",
+    check(g, e) {
+      if (e?.kind === "fake") {
+        return e.bit ? null : "The goalie didn't move. Pass it, and try again when it comes back.";
+      }
+      if (e?.kind === "shot" && e.from === "4") {
+        return g.faked?.bit && g.t - g.faked.t < 1.3 && e.side !== g.faked.side ? "done" : null;
+      }
+    },
+    hint: (g) => gap(g, "4") > 60 ? "You're open. Wait for the pass." : "Drag to open water.",
+    ball: (g) =>
+      g.faked && g.t - g.faked.t < 1.3
+        ? g.faked.bit
+          ? `The goalie went ${g.faked.side}. Shoot ${g.faked.side === "left" ? "right" : "left"}.`
+          : "They didn't go for it."
+        : g.fakes
+        ? "Pass it, and get it back."
+        : "Press Fake.",
+  },
+  {
+    id: "counter",
+    title: "Four on three",
+    you: "2",
+    by: "2",
+    defense: "counter",
+    speed: "0.45",
+    miss: "Swim at the goal with the ball until a defender comes to you. Then pass to whoever they left.",
+    goal: "On a counterattack, make a defender come to you, then pass to the open player.",
+    how:
+      "You have four players against three, but only until two more defenders get back. Swim toward the goal with the ball. When a defender comes to you, someone else is open. Pass to them right away.",
+    done: "You drew the defender and found the open player.",
+    from: "counter",
+    look(g, m) {
+      if (g.ball.by !== "2") return;
+      m.c = g.choices("2").filter((c) => c.to !== "shoot" && !c.lob);
+      m.near = gap(g, "2");
+    },
+    check(_g, e, m) {
+      if (e?.kind === "shot" && e.from === "2") return e.odds > 0.5 ? "done" : null;
+      if (e?.kind !== "pass" || e.from !== "2" || !m.c) return;
+      const c = m.c.find((x) => x.to === e.to);
+      if (m.near > 84) return "Nobody had come to you yet, so nobody was open. Get it back and swim at them.";
+      return c && c.worth > 0.24 && c.worth > m.c[0].worth * 0.85 ? "done" : `Number ${m.c[0].to} was more open.`;
+    },
+    ball: (g) =>
+      gap(g, "2") > 84
+        ? "Swim at the goal until someone comes to you."
+        : "A defender is on you. Pass to the open player.",
+    hint: () => "Keep swimming. The ball may come back.",
   },
   {
     id: "guard",
@@ -258,6 +386,67 @@ export const CHALLENGES = [
         : "Stay close to 2, on the goal side.",
     lost: "Number 6 caught it.",
     after: "Get close to number 2 while the ball is in the air, so you can foul as soon as they have it.",
+  },
+  {
+    id: "steal",
+    title: "Win the ball",
+    you: "X2",
+    feed: "2",
+    defense: "press",
+    speed: "0.45",
+    tools: ["steal"],
+    miss: "Get close while the ball is in the air, and press Steal the moment number 2 catches it.",
+    goal: "Take the ball away without fouling first.",
+    how:
+      "Stay close to number 2. While the ball is in the air, or just as they catch it, press Steal. If you miss, you're out of position for a second, or it's a foul, so you only get three tries.",
+    done: "You won the ball.",
+    from: "press",
+    spot: (g) => {
+      const a = g.P["2"].at, d = far(a, [360, 58]) || 1;
+      return [a[0] + (360 - a[0]) / d * 52, a[1] + (58 - a[1]) / d * 52];
+    },
+    check(g, e, m) {
+      if (["stolen", "intercepted"].includes(g.over?.kind) && g.over.by === "X2") return m.n ? "done" : null;
+      if (e?.kind === "reach") m.n = (m.n || 0) + 1;
+      if (m.n >= 3 && g.t > (m.last ||= g.t + 0.5)) return "lost";
+      if (e?.kind === "foul" && e.from === "X2") return "That was a foul. Wait for the next pass.";
+    },
+    hint: (g) =>
+      g.ball.fly?.who === "2"
+        ? "It's coming to 2. Press Steal as it gets there."
+        : g.ball.by === "2"
+        ? g.hold < 0.7 ? "Press Steal now." : "Stay close, on the goal side."
+        : "Stay close to 2, on the goal side.",
+    lost: "Three tries, and no steal.",
+    after: "Press it once, just as the ball arrives.",
+  },
+  {
+    id: "back",
+    title: "Slow down a counterattack",
+    you: "X2",
+    defense: "counter",
+    speed: "0.45",
+    tools: ["arm"],
+    goal: "Three of you against four. Don't let them score for 8 seconds.",
+    how:
+      "Two teammates are swimming back to help, so all you need is time. Stay between the attackers and the goal, and only go to the ball when it's close enough to shoot. When they're about to shoot near you, press Arm up.",
+    done: "You held them until help arrived.",
+    from: "tactical",
+    check(g, _e, m) {
+      m.swum = (m.swum || 0) + Math.hypot(...g.P.X2.v) / 30;
+      m.n = (m.n || 0) + 1;
+      if (far(g.rightSpot("X2"), g.P.X2.at) < 60) m.ok = (m.ok || 0) + 1;
+      if (g.over?.kind === "goal") return "lost";
+      if (
+        (g.t >= 8 || g.over && g.over.kind !== "out" && g.over.kind !== "penalty") && m.swum > 50 && m.ok > m.n * 0.55
+      ) {
+        return "done";
+      }
+      if (g.t > 8) return "lost";
+    },
+    lost: "They got through.",
+    after: "Stay near the dashed circle, between the attackers and the goal.",
+    hint: (g) => far(g.rightSpot("X2"), g.P.X2.at) > 55 ? "Swim to the dashed circle." : "Good spot. Hold it.",
   },
   {
     id: "last",

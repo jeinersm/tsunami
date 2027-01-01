@@ -21,10 +21,11 @@ const STARTERS = [
   {
     name: "6-on-5",
     skills: ["int-drop-manup", "comp-6on5"],
-    sets: ["rec-warm-up", "drill-triangle", "drill-post-to-post"],
+    sets: ["swim-warm-up", "swim-sprint", "drill-triangle", "drill-post-to-post"],
     plays: ["6 on 5: 6 in", "6 on 5: 1 in"],
     minutes: {
-      "rec-warm-up": 15,
+      "swim-warm-up": 7,
+      "swim-sprint": 10,
       "drill-triangle": 10,
       "drill-post-to-post": 15,
       "6 on 5: 6 in": 20,
@@ -35,9 +36,9 @@ const STARTERS = [
   {
     name: "Passing under pressure",
     skills: ["int-pressure-pass", "int-contact-legs"],
-    sets: ["rec-ball-legs", "drill-3s", "drill-monkey", "drill-counter"],
+    sets: ["swim-legs", "drill-3s", "drill-monkey", "drill-counter"],
     plays: [],
-    minutes: { "rec-ball-legs": 10, "drill-3s": 10, "drill-monkey": 20, "drill-counter": 20 },
+    minutes: { "swim-legs": 10, "drill-3s": 10, "drill-monkey": 20, "drill-counter": 20 },
     note: "Passing under pressure today. Change partners each round so you face different defenders.",
   },
 ];

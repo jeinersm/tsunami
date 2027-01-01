@@ -696,6 +696,69 @@ Deno.test(
   },
 );
 
+Deno.test("a refund whose answer was lost doesn't block the next one for good", opts, async () => {
+  const boss = await coach();
+  for (const reached of [false, true]) {
+    const { stripe, send, deps } = setup();
+    const { pi } = await paidSpot(send, 72);
+    const [pay] = await sql`select id from public.payments where stripe_id = ${pi}`;
+    const ask = (amount: number, requestId: string) =>
+      coachRefund(deps, { paymentId: pay.id, amount, requestId, actor: boss });
+    const first = uniq("req-lost").replaceAll("_", "-");
+    // Either Stripe never got the request, or it made the refund and only the answer was lost.
+    if (reached) await stripe.refunds.create({ payment_intent: pi, amount: 1000, metadata: { request_id: first } });
+    stripe.failRefunds = 1;
+    if (reached) {
+      await rpc("coach_refund_reserve", { p_payment: pay.id, p_actor: boss, p_amount: 1000, p_request_id: first });
+    } else await assertRejects(() => ask(1000, first), Error, "unreachable");
+    stripe.failRefunds = 0;
+    // Another browser, straight away: the first could still be on its way.
+    await assertRejects(() => ask(1000, "req-next-1"), CoachRefundConflict, "already in progress");
+    await sql`update public.coach_refund_attempts set updated_at = now() - interval '11 minutes' where request_id = ${first}`;
+    if (reached) {
+      await assertRejects(() => ask(1000, `req-after-${pay.id}`.slice(0, 60)), Error, "Only $5.00");
+    } else assertEquals((await ask(1000, `req-after-${pay.id}`.slice(0, 60))).amount, 1000);
+    assertEquals(stripe.refundedSoFar(pi), 1000, "one refund, whichever it was");
+    assertEquals(await listed(pi), { status: "partly_refunded", refunded_cents: 1000 });
+  }
+});
+
+Deno.test("a disputed payment isn't refunded as well", opts, async () => {
+  const { stripe, send, deps } = setup();
+  const { who, signup, pi } = await paidSpot(send, 72);
+  const dispute = (type: "created" | "closed", status: string) =>
+    send(event(`charge.dispute.${type}`, {
+      id: `dp_${pi}`,
+      object: "dispute",
+      payment_intent: pi,
+      amount: 1500,
+      currency: "usd",
+      reason: "general",
+      status,
+      evidence_details: {},
+    }));
+  stripe.disputed.add(pi);
+  assertEquals(await dispute("created", "needs_response"), 200);
+  await rpc("cancel_signup_db", { p_signup: signup, p_actor: who, p_force_refund: false });
+  assertEquals(await refundSignupWith(deps, signup), { ok: false, disputed: true });
+  await sendOwedRefunds(deps, 50);
+  assertEquals(stripe.refundsMade.length, 0, "Stripe isn't asked every hour");
+  // The club wins, so it still owes the refund for the canceled spot.
+  stripe.disputed.delete(pi);
+  assertEquals(await dispute("closed", "won"), 200);
+  assertEquals(await refundSignupWith(deps, signup), { ok: true });
+  assertEquals(stripe.refundedSoFar(pi), 1500);
+});
+
+Deno.test("a late payment that was disputed doesn't fail Stripe's message again and again", opts, async () => {
+  const { stripe, send } = setup();
+  const { signup } = await paidSpot(send, 72);
+  const second = uniq("pi");
+  stripe.disputed.add(second);
+  const [s] = await sql`select user_id from public.signups where id = ${signup}`;
+  assertEquals(await send(event("checkout.session.completed", checkoutSession(signup, s.user_id, second))), 200);
+});
+
 Deno.test({
   name: "close database",
   ...opts,

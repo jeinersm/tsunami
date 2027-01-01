@@ -2,6 +2,7 @@
 // The shooting guide (#shooting) and the guides for wings (#wing), flats (#flat) and the point (#point), for people who
 // already play. The three positions share how to drive, press and counterattack, and each has its own first chapter,
 // its own shots and its own plays. They work signed out.
+import { yourPosition } from "./my-position.js?v=__BUILD__";
 import { FIELD, SAYS } from "./field-sources.js?v=__BUILD__";
 import { big, guide, list, p, quiz, styled } from "./guide-parts.js?v=__BUILD__";
 import { only, pool, usual } from "./pool-above.js?v=__BUILD__";
@@ -791,6 +792,7 @@ export const view = ({ open, mark, page = location.hash.slice(1).split("/")[0] }
   const id = /** @type {keyof typeof PAGES} */ (Object.hasOwn(PAGES, page) ? page : "shooting"), x = PAGES[id];
   return guide({
     id,
+    after: yourPosition(id),
     name: x.name,
     chapters: x.chapters,
     open,

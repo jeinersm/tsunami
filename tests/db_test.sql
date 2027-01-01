@@ -271,6 +271,9 @@ rollback;
 -- ---- Past teams in Practice history (20270107230000) ----
 \ir db/past_teams.sql
 
+-- ---- Disputes, and other fixes from the Stripe test (20270107250000) ----
+\ir db/disputes_and_payment_fixes.sql
+
 -- ---- Practice signups in TeamUp (20270107260000) ----
 \ir db/teamup_signups.sql
 

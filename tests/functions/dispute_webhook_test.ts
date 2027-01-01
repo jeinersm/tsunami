@@ -17,7 +17,9 @@ function makeStubStripe(event?: Stripe.Event): StripeLike {
     } as unknown as StripeLike["webhooks"],
     paymentIntents: {} as StripeLike["paymentIntents"],
     refunds: {} as StripeLike["refunds"],
-    subscriptions: {} as StripeLike["subscriptions"],
+    subscriptions: {
+      retrieve: () => Promise.reject(new Error("no such subscription")),
+    } as unknown as StripeLike["subscriptions"],
     invoices: {} as StripeLike["invoices"],
   };
 }

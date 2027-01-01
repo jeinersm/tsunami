@@ -22,9 +22,10 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
   await live.getByRole("button", { name: /Lob from the wing/ }).click();
   await press("Start");
   ok(
-    await live.getByRole("button", { name: "Let it go" }).count() === 1 &&
-      await live.getByRole("button", { name: /^To \d$/ }).count() === 5,
-    "play it live: you can pass to five teammates, lob, and let the ball go",
+    await live.getByRole("button", { name: "Lob", exact: true }).count() === 1 &&
+      await live.getByRole("button", { name: /^To \d$/ }).count() === 5 &&
+      await live.locator(".live-acts button").count() === 8,
+    "play it live: a challenge shows passes, shots and only the extra move it's about",
   );
   const water = live.locator(".live-pool"), size = await water.boundingBox();
   await water.click({ position: { x: size.width * 0.6, y: size.height * 0.08 } });
@@ -42,9 +43,39 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
   await press("X2");
   await press("Play a whole play");
   ok(
-    await live.locator(".live-acts button").count() === 1 &&
-      await live.getByRole("button", { name: /^Foul/ }).isVisible(),
-    "play it live: on defense, you swim and foul",
+    await live.locator(".live-acts button").count() === 2 &&
+      await live.getByRole("button", { name: /^Foul/ }).isVisible() &&
+      await live.getByRole("button", { name: "Steal", exact: true }).isVisible(),
+    "play it live: on defense, you swim, foul and steal",
+  );
+  // A penalty shot, from both ends, and every move once "Extra moves" is on.
+  const again = (side, more, defense) =>
+    t.p.evaluate(([side, more, defense]) => {
+      const kept = JSON.parse(localStorage.getItem("tsunami.live") || "{}");
+      kept.set = { ...kept.set, side, more, defense, you: "2" };
+      localStorage.setItem("tsunami.live", JSON.stringify(kept));
+    }, [side, more, defense]).then(() => t.p.reload()).then(() => open(t, "play-it-live"));
+  await again("attack", "yes", "press");
+  await press("Take a penalty shot");
+  await press("Shoot left");
+  await live.getByRole("heading", { level: 3, name: /^(You scored|The goalie saved it|Your shot went wide)/ })
+    .waitFor();
+  await press("Change the setup");
+  await press("Stop a penalty shot");
+  await press("Jump right");
+  await live.getByRole("heading", { level: 3, name: /^(They scored|You saved it|The shot went wide)/ }).waitFor();
+  ok(true, "play it live: you can take a penalty shot, and be the goalie for one");
+  await press("Change the setup");
+  await press("Play a whole play");
+  const names = async () => (await live.locator(".live-acts button").allInnerTexts()).join();
+  const press6 = await names();
+  await again("attack", "yes", "counter");
+  await press("Play a whole play");
+  const four = await names();
+  ok(
+    ["Fake", "Lob", "Let it go", "Sprint", "Pick for me"].every((x) => press6.includes(x)) &&
+      four.includes("Fake") && !four.includes("Pick") && (four.match(/To \d/g) || []).length === 3,
+    `play it live: extra moves show when you turn them on, and only where they make sense (${press6} / ${four})`,
   );
   // The game without the screen: nobody wins by doing nothing, and the calls follow the rules.
   const calls = await t.p.evaluate(async () => {
@@ -70,19 +101,50 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
       }
       if (won > 3) idle.push(c.id + " " + won);
     }
+    // Penalty shots and steals reward watching, not tapping.
+    const penalties = (you, act) => {
+      let won = 0;
+      for (let seed = 1; seed <= 200; seed++) {
+        const g = newGame({ defense: "press", you, penalty: true, seed: seed * 977 });
+        while (!g.over) {
+          act(g);
+          g.step();
+        }
+        if ((g.over.kind === "goal") === (you === "2")) won++;
+      }
+      return won;
+    };
+    const blind = penalties("2", (g) => g.penalty("left"));
+    const reading = penalties("2", (g) => g.penalty(g.P.G.at[0] < 352 ? "right" : "left"));
+    const early = penalties("X2", (g) => g.penalty("left"));
+    const waiting = penalties("X2", (g) => {
+      if (g.pen?.tell && g.t - g.pen.whistle > 0.5) g.penalty(g.pen.way);
+    });
+    const mashing = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((seed) => {
+      const g = newGame({ defense: "press", you: "X2", seed: seed * 977 });
+      while (!g.over) {
+        g.want = g.rightSpot("X2");
+        g.steal();
+        g.step();
+      }
+      return g.over.kind === "stolen";
+    }).length;
     const fouls = (ball, behind) => {
       const g = newGame({ defense: "press", you: "X2", by: ball, seed: 5 });
       g.P.X2.at = [g.P["2"].at[0] + 5, g.P["2"].at[1] + (behind ? 40 : -40)];
       g.foul();
-      return g.over?.kind || g.events.at(-1)?.kind;
+      return g.over?.kind || g.events.find((e) => e.kind !== "sprint")?.kind;
     };
     return {
       idle,
+      watching: [blind < reading, early < waiting, mashing < 5].every(Boolean),
+      numbers: [blind, reading, early, waiting, mashing].join(),
       calls: [fouls("2", false), fouls("2", true), fouls("3", false)].join(),
       defenses: Object.values(DEFENSES).every((d) => d.at.Set && Object.keys(d.at).length > 4),
     };
   });
   ok(!calls.idle.length, "play it live: you can't finish a challenge by doing nothing " + calls.idle.join(", "));
+  ok(calls.watching, "play it live: watching first beats tapping fast " + calls.numbers);
   ok(
     calls.calls === "foul,penalty,out" && calls.defenses,
     "play it live: fouling the ball is a free throw, from behind a penalty, and without the ball a kickout " +

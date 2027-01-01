@@ -1846,7 +1846,10 @@
           },
         },
         auth: {
-          getSession: async () => ({ data: { session } }),
+          getSession: async () => {
+            if (F.slowSession) await new Promise((done) => setTimeout(done, F.slowSession));
+            return { data: { session } };
+          },
           onAuthStateChange: (cb) => {
             listeners.push(cb);
             return { data: { subscription: { unsubscribe() {} } } };

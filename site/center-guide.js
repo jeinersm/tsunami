@@ -2,6 +2,7 @@
 // The center forward guide (#center-forward) and the center defender guide (#center-defender), for people who already play.
 // Two sides of the same few meters, so they share their drawings (guide-center.js) and their sources (field-sources.js).
 // Each ends with a round of Two seconds and what to train. They work signed out.
+import { yourPosition } from "./my-position.js?v=__BUILD__";
 import { DRIVER } from "./center-driver.js?v=__BUILD__";
 import { FIELD, SAYS } from "./field-sources.js?v=__BUILD__";
 import { above, centerShot } from "./guide-center.js?v=__BUILD__";
@@ -438,8 +439,8 @@ const FORWARD = [
 const training = () => [
   panel(
     big("In the water, on your own"),
-    p("The Competitive sets have head-up sprints, and eggbeater with jumps."),
-    h("a", { class: "btn", href: "#sets/comp", text: "Open Swim sets" }),
+    p("Bay to Breakers has sprints, hip turns, and eggbeater with your hands up. Swim it at practice or by yourself."),
+    h("a", { class: "btn", href: "#sets/swim-circuit", text: "Open Bay to Breakers" }),
   ),
   panel(
     big("At home"),
@@ -703,6 +704,7 @@ export const view = ({ open, mark, page = location.hash.slice(1).split("/")[0] }
   page === "center-defender"
     ? guide({
       id: page,
+      after: yourPosition(page),
       name: "Center defender guide",
       cover: defenderCover,
       chapters: DEFENDER,
@@ -712,6 +714,7 @@ export const view = ({ open, mark, page = location.hash.slice(1).split("/")[0] }
     })
     : guide({
       id: "center-forward",
+      after: yourPosition("center-forward"),
       name: "Center forward guide",
       cover: forwardCover,
       chapters: FORWARD,

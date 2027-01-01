@@ -6,7 +6,6 @@ import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { EXERCISES } from "./home-exercises.js?v=__BUILD__";
 import { poster } from "./home-posters.js?v=__BUILD__";
 import { styled as homeStyles } from "./home-today.js?v=__BUILD__";
-import { myPosition } from "./my-position.js?v=__BUILD__";
 import { add, fill, h } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {import("./coach-reads.js").Mark} Mark */
@@ -72,9 +71,9 @@ export function backFrom(id) {
 
 /** A guide: its cover and chapters, or one chapter with the way to the next.
  * @param {{ id: string, name: string, cover: () => unknown[], chapters: Chapter[], open: string, mark?: Mark,
- *   more?: { title: string, line: string, href: string }[], rows?: boolean }} guide more is what the list also leads to, on
+ *   more?: { title: string, line: string, href: string }[], rows?: boolean, after?: Element | null }} guide after goes below the cover. more is what the list also leads to, on
  *   other pages. rows is false when the cover has its own list of chapters */
-export function guide({ id, name, cover, chapters, open, mark = () => null, more = [], rows = true }) {
+export function guide({ id, name, cover, chapters, open, mark = () => null, more = [], rows = true, after = null }) {
   const at = chapters.findIndex((c) => c.id === open), here = chapters[at];
   const root = h("div", { class: "guide-page", id: "guide" });
   root.dataset.open = id + "/" + open;
@@ -83,8 +82,7 @@ export function guide({ id, name, cover, chapters, open, mark = () => null, more
       root,
       backFrom(id),
       cover(),
-      myPosition()?.rows[0].href === "#" + id &&
-        h("a", { href: "#training/position/change", class: "link", text: "This is your position. Change it" }),
+      after,
       rows && h(
         "nav",
         { class: "play-list", "aria-label": name },

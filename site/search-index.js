@@ -90,7 +90,7 @@ export function pages() {
     ),
     page("Before you referee a scrimmage", "Rules guide", "#rules/scrimmage", "ref whistle how to referee"),
     page("Train at home", "Home workouts and a 12-week program", "#at-home", "gym strength fitness exercise ski"),
-    page("Swim sets & drills", "Sets, drills and a deck timer", "#sets", "workout laps stopwatch clock"),
+    page("Swim sets & drills", "Swims with a timer, drills and scrimmages", "#sets", "workout laps stopwatch clock"),
     page(
       "For trans and nonbinary players",
       "Train at home",
@@ -301,15 +301,18 @@ function adminPages() {
 /* ---------- what doesn't change between visits ---------- */
 function training() {
   return [
-    // The dryland sets are only for practice plans. Train at home has the exercises people do on land.
-    ...GROUPS.filter((g) => g.id !== "dryland").flatMap((g) =>
+    // The old sets are only for practice plans that have them. Train at home has the exercises people do on land.
+    ...GROUPS.filter((g) => !g.old).flatMap((g) =>
       g.sets.map((s) =>
-        item("Training", s.title, "Swim sets & drills, " + g.label, "#sets/" + g.id, {
+        item("Training", s.title, "Swim sets & drills, " + g.label, "#sets/" + (g.id === "team" ? s.id : g.id), {
           at: s.title,
           more: s.steps.join(" "),
         })
       )
     ),
+    item("Training", "A swim set to read out", "Swim sets & drills, for whoever is leading practice", "#sets", {
+      more: "written list coach sprints endurance 100s laps",
+    }),
     ...CLASSES.map((c) =>
       item("Training", c.name, "Home class, " + c.kind + ", " + classMinutes(c) + " min", "#at-home/" + c.id, {
         more: c.about + (c.ski ? " ski" : "") + (c.easy ? " easy" : ""),

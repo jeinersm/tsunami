@@ -160,6 +160,7 @@ export class FakeStripe {
   amounts = new Map<string, number>();
   subs = new Map<string, Record<string, unknown>>();
   failRefunds = 0; // the next refunds get no answer from Stripe
+  disputed = new Set<string>(); // payments a bank is looking at, or took back: Stripe refuses to refund them
   refuseRefunds = 0; // the next refunds are answered with an error
   nextRefundStatus: string | null = null; // override status on the next created refund (e.g. "pending", "failed")
   private refusedKeys = new Set<string>();
@@ -351,6 +352,13 @@ export class FakeStripe {
         );
       }
       if (existing) return existing.refund;
+      if (this.disputed.has(params.payment_intent)) {
+        throw Object.assign(new Error("The charge has been charged back; cannot issue a refund."), {
+          type: "StripeInvalidRequestError",
+          code: "charge_disputed",
+          statusCode: 400,
+        });
+      }
       const left = (this.amounts.get(params.payment_intent) ?? 1500) - this.refundedSoFar(params.payment_intent);
       if (left <= 0) {
         throw Object.assign(new Error("Charge has already been refunded."), { code: "charge_already_refunded" });
