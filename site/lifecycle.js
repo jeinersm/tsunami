@@ -235,7 +235,7 @@ export async function readCards(act, render, settings) {
   const undone = back && (back.status !== "active" || Object.values(back.steps).includes(false));
   const cards = { back: undone ? back : null };
   cards.view = () => [
-    lastOn ? freePractice(lastOn, act) : null,
+    lastOn && !S.teamup?.url ? freePractice(lastOn, act) : null,
     cards.back ? welcomeBack(cards.back, act, render) : null,
     ...(newPlayers?.() || []),
   ];

@@ -6,6 +6,7 @@ import { fill, h } from "./view-helpers.js?v=__BUILD__";
 const parts = {
   lifecycle: () => import("./lifecycle.js?v=__BUILD__"),
   "my-picture": () => import("./my-picture.js?v=__BUILD__"),
+  "teamup-signups": () => import("./teamup-signups.js?v=__BUILD__"),
   "coach-new-players": () => import("./coach-new-players.js?v=__BUILD__"),
 };
 const loaded = {};

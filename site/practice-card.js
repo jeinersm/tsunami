@@ -77,12 +77,15 @@ import {
 const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
 const refresh = (...a) => getAppCtx().refresh(...a);
 const render = (...a) => getAppCtx().render(...a);
+// While signups are in TeamUp, the numbers here leave out everyone who signed up there, so they aren't shown.
+const noCount = () => S.bookingErrors?.counts || S.teamup?.url;
 
 /* ---------- practices view ---------- */
 function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
+  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip;
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
@@ -257,7 +260,7 @@ function justInBlock(p, s) {
 // counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
 // says "so far". Events and bootcamps aren't scrimmages.
 const FULL = 15;
-const isScrimmage = (p) => !isEvent(p) && p.kind !== "bootcamp" && !S.bookingErrors?.counts;
+const isScrimmage = (p) => !isEvent(p) && p.kind !== "bootcamp" && !noCount();
 function gameOn(p, b) {
   if (!isScrimmage(p) || b.total < FULL) return null;
   return h(
@@ -307,10 +310,13 @@ const easyButton = (p, s) =>
     onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
   });
 function spotPanel(p, b) {
+  if (S.teamup?.url && !p.cancelled && b.mine !== "going" && !paymentConfirming(b.me || {})) {
+    return S.teamup.signUp({ label: label(p), over: isPast(p), mine: b.mine, giveUp: () => cancelMine(b.me) });
+  }
   const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
   const kids = [
     h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }),
-    h(
+    S.teamup?.url && b.mine ? h("b", { text: noGoalies ? "You have a spot" : roleName(b.me.role) + " spot" }) : h(
       "div",
       { class: "tiles" + (noGoalies ? " one" : "") },
       tile(p, b, "field"),
@@ -347,6 +353,7 @@ function spotPanel(p, b) {
   }
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
+    const there = s.from_teamup && S.teamup?.cancel(label(p));
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
     kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
@@ -354,7 +361,7 @@ function spotPanel(p, b) {
       h(
         "div",
         { class: "acts" },
-        !S.bookingErrors?.counts && !full(b, other)
+        !noCount() && !full(b, other)
           ? h("button", {
             class: "btn sm",
             text: "Switch to " + roleName(other) + " · Free",
@@ -363,12 +370,14 @@ function spotPanel(p, b) {
           : null,
         // The database won't cancel a spot they still owe for.
         easyButton(p, s),
-        owesFor(s) ? null : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
+        owesFor(s) || there
+          ? null
+          : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
       ),
     );
     kids.push(myCheckinLine(p, s));
-    kids.push(paidLine(s));
-    if (!owesFor(s)) kids.push(refundLine(p, s));
+    if (!there) kids.push(paidLine(s));
+    if (!owesFor(s)) kids.push(there || refundLine(p, s));
     if (!justIn) {
       kids.push(
         h(
@@ -757,7 +766,15 @@ export function card(p) {
           going.slice(0, 3).map((x) => picture(x.user_id, x.display_name, "av tiny")),
         )
         : null,
-      h("span", { text: S.bookingErrors?.counts ? "Count unavailable" : b.total ? b.total + " going" : "No one yet" }),
+      h("span", {
+        text: S.teamup?.url
+          ? "Signups are in TeamUp"
+          : noCount()
+          ? "Count unavailable"
+          : b.total
+          ? b.total + " going"
+          : "No one yet",
+      }),
       h("button", {
         class: "link",
         "data-k": "roster:" + p.id,
@@ -871,10 +888,9 @@ const openCard = (p, open) => {
 export function rowCard(p) {
   const b = /** @type {any} */ (build(p)), [state, tone] = openState(p, b), price = S.prices[p.id];
   const goalies = !isEvent(p) && !isPast(p) && p.goalieCap > 0 && b.goalie.taken < Math.min(2, p.goalieCap);
-  const going = S.bookingErrors?.counts
-    ? null
-    : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
-  const can = !b.mine && !isPast(p) && !p.cancelled && !S.bookingErrors?.counts && S.now >= opensFor(p);
+  const going = noCount() ? null : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
+  const can = !b.mine && !isPast(p) && !p.cancelled && !S.bookingErrors?.counts &&
+    (S.teamup?.url || S.now >= opensFor(p));
   return h(
     "article",
     { class: "card short row-card" + (isPast(p) ? " past" : ""), id: "p-" + p.id },
@@ -888,7 +904,7 @@ export function rowCard(p) {
         h("b", { text: label(p) }),
         h("span", {
           class: "t",
-          text: whenText(p) + (can && price?.via === "stripe" ? " · " + money(price.amount) : ""),
+          text: whenText(p) + (can && !S.teamup?.url && price?.via === "stripe" ? " · " + money(price.amount) : ""),
         }),
         p.types.length || p.cohort
           ? h("small", { text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
@@ -897,7 +913,7 @@ export function rowCard(p) {
         S.afterPractice?.(p, true) || null,
       ),
       can
-        ? h("span", { class: "btn sm", text: state === "Full" ? "Waitlist" : "Book" })
+        ? h("span", { class: "btn sm", text: S.teamup?.url ? "Sign up" : state === "Full" ? "Waitlist" : "Book" })
         : h("span", { class: "chip " + tone, text: state }),
     ),
   );
@@ -943,13 +959,13 @@ export function nextCard(p) {
       h("span", {
         text: [
           p.goalieCap ? "You're " + (s.role === "goalie" ? "a goalie" : "in the field") : null,
-          S.bookingErrors?.counts ? null : b.total + " going",
+          noCount() ? null : b.total + " going",
           lead ? "Led by " + lead : null,
         ].filter(Boolean).join(" · "),
       }),
       focus ? h("a", { href: "#plan/" + p.id, text: "The plan: " + focus }) : null,
       p.note ? h("span", {}, h("b", { text: "Practice note: " }), p.note) : null,
-      S.now < p.fullRefundBy
+      S.now < p.fullRefundBy && !(s.from_teamup && S.teamup)
         ? h("small", {
           class: "muted",
           text: "Cancel for free until " + dt(p.fullRefundBy),
@@ -980,7 +996,7 @@ export function nextCard(p) {
     ),
     S.hellos?.(p) || null,
     S.afterPractice?.(p) || null,
-    S.bookingErrors?.counts ? null : h(
+    noCount() ? null : h(
       "div",
       { class: "strip" },
       spots("field"),
@@ -992,7 +1008,7 @@ export function nextCard(p) {
 // A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the
 // next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
 export const notOpenYet = (p) =>
-  !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] &&
+  !S.teamup?.url && !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] &&
   !(S.counts[p.id]?.field_taken || S.counts[p.id]?.goalie_taken) &&
   !(S.counts[p.id]?.field_waitlist || S.counts[p.id]?.goalie_waitlist);
 // The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.

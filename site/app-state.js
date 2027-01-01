@@ -313,7 +313,14 @@ function cachedRead(key, load) {
 }
 
 export const readSettings = () =>
-  cachedRead("settings", () => q(sb.from("settings").select("*").maybeSingle()).then((row) => row || {}));
+  cachedRead("settings", () =>
+    q(sb.from("settings").select("*").maybeSingle()).then(async (row) => {
+      // Practice signups are in TeamUp: what to show instead of booking here (teamup-signups.js).
+      S.teamup = row?.teamup_signups_at
+        ? await import("./teamup-signups.js?v=__BUILD__").then((m) => m.readTeamup(row.teamup_url)).catch(() => null)
+        : null;
+      return row || {};
+    }));
 export const practiceCutoff = () => new Date(S.now - 21 * 864e5).toISOString();
 export const readPractices = () =>
   q(

@@ -2,7 +2,7 @@
 // Called by smoke.cjs.
 const crypto = require("crypto");
 const { done, ok, page } = require("../harness.cjs");
-const { fixtures, OTHER, practice } = require("../fixtures.cjs");
+const { fixtures, ME, OTHER, practice } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testSchedule({ browser, base }) {
@@ -518,6 +518,77 @@ async function testSchedule({ browser, base }) {
   ok(
     !t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
     "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout",
+  );
+  await done(t);
+
+  // 20270107260000: while practice signups are in TeamUp, every practice and the Membership section open TeamUp.
+  const TEAMUP = "https://goteamup.com/p/4721647-sf-tsunami-water-polo";
+  const inTeamup = (signupsHere = []) => {
+    const fx = fixtures();
+    Object.assign(fx.tables.settings[0], { teamup_signups_at: new Date().toISOString(), teamup_url: TEAMUP });
+    const spot = (practice, status, more) => ({
+      id: "s-" + practice,
+      practice_id: practice,
+      user_id: ME,
+      role: "field",
+      status,
+      created_at: new Date().toISOString(),
+      amount_cents: 0,
+      ...more,
+    });
+    fx.tables.signups = [
+      spot("p-member", "confirmed", { paid_via: "teamup", from_teamup: true }),
+      spot("p-free", "waitlist"),
+    ];
+    fx.signupsHere = signupsHere;
+    return fx;
+  };
+  t = await page(browser, base, inTeamup());
+  const openCard = t.p.locator("#p-p-open");
+  const toTeamup = openCard.getByRole("link", { name: /^Sign up in TeamUp/ });
+  await toTeamup.waitFor();
+  ok(
+    await toTeamup.getAttribute("href") === TEAMUP && await toTeamup.getAttribute("target") === "_blank" &&
+      await openCard.getByRole("button", { name: /Reserve a/ }).count() === 0 &&
+      await openCard.getByText(/\d going|needs goalies|\$15/).count() === 0,
+    "signups in TeamUp: a practice opens TeamUp, with no spots to tap and no count that leaves people out",
+  );
+  ok(
+    await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).getAttribute("href") === TEAMUP &&
+      await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).count() === 0,
+    "signups in TeamUp: a spot from TeamUp is canceled there",
+  );
+  ok(
+    await t.p.locator("#p-p-free").getByText("It isn't moving right now.").isVisible() &&
+      await t.p.locator("#p-p-free").getByRole("button", { name: "Leave waitlist" }).isVisible(),
+    "signups in TeamUp: someone on a waitlist reads that it stopped, and can leave it",
+  );
+  await t.p.evaluate(() => location.hash = "#account");
+  await t.p.locator("#teamup-plans").waitFor();
+  ok(
+    await t.p.locator("#membership").getByRole("button", { name: /^(Join|Renew)/ }).count() === 0 &&
+      await t.p.locator("#my-code").count() === 0,
+    "signups in TeamUp: the Membership section opens TeamUp and sells nothing here",
+  );
+  await done(t);
+
+  t = await page(browser, base, inTeamup([ME]));
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
+  ok(
+    await t.p.getByText("Sign up in TeamUp").count() === 0 &&
+      await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).isVisible(),
+    "signups in TeamUp: a player an admin named books here, and still cancels a TeamUp spot in TeamUp",
+  );
+  await done(t);
+
+  const visitor = inTeamup();
+  visitor.signInAs = null;
+  visitor.session = null;
+  t = await page(browser, base, visitor);
+  await t.p.locator("#schedule").getByRole("link", { name: "Sign up in TeamUp" }).waitFor();
+  ok(
+    await t.p.locator("#schedule").getByText(/spots taken|goalies/).count() === 0,
+    "signups in TeamUp: visitors get the link before signing in",
   );
   await done(t);
 

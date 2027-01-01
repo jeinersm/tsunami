@@ -176,6 +176,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Open Reports _(staff-view.js)_
 - need… review. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
+- On since …. _(teamup-signups.js)_
 - Payment missed: _(tournaments.js)_
 - This practice is canceled. Choose another one from the schedule. _(visitor-letter.js)_
 
@@ -500,6 +501,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Address saved. _(teamup-signups.js)_
+- Practice signups are here again. _(teamup-signups.js)_
+- Practice signups are in TeamUp. _(teamup-signups.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
@@ -634,6 +638,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- Send signups to TeamUp? _(teamup-signups.js)_
+- Take signups here again? _(teamup-signups.js)_
+- Turn off _(teamup-signups.js)_
+- Turn on _(teamup-signups.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_

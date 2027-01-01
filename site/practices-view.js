@@ -584,7 +584,9 @@ export function practicesView(ifNew) {
     out.push(...(S.intro?.(S.boardFaces) || []));
   }
   // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
-  const late = past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
+  const late = S.teamup?.url
+    ? []
+    : past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
   if (S.tab === "all" && late.length) {
     out.push(h("div", { class: "eyebrow", text: "Book a session you went to" }));
     out.push(...late.map(card));

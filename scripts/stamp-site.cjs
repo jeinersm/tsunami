@@ -107,6 +107,7 @@ const imports = {
   "my-picture.js": ["app-state.js", "avatar.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "after-practice.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
+  "teamup-signups.js": ["supabase-client.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": [
     "app-state.js",
@@ -510,7 +511,7 @@ const imports = {
 const loadedLater = {
   "account.js": ["my-picture.js", "positions.js", "team-chat.js"],
   "coach-setup-club.js": ["waiver.js"],
-  "app-state.js": ["avatar.js", "get-help.js", "notification-help.js", "password.js"],
+  "app-state.js": ["avatar.js", "get-help.js", "notification-help.js", "password.js", "teamup-signups.js"],
   "app.js": [
     "account.js",
     "award-jar.js",
@@ -554,6 +555,7 @@ const loadedLater = {
     "blessing.js",
   ],
   "booking.js": ["just-booked.js"],
+  "sign-in-view.js": ["teamup-signups.js"],
   "events-view.js": ["home-today.js", "practice-scheduling.js"],
   "practice-card.js": ["first-spot.js", "going-easy.js", "team-names.js"],
   "practices-view.js": ["install-help.js", "season.js", "team-chat.js"],
@@ -574,7 +576,13 @@ const loadedLater = {
     "practice-scheduling.js",
     "walk-in.js",
   ],
-  "coach-shared.js": ["coach-new-players.js", "lifecycle.js", "my-picture.js", "search-words.js"],
+  "coach-shared.js": [
+    "coach-new-players.js",
+    "lifecycle.js",
+    "my-picture.js",
+    "search-words.js",
+    "teamup-signups.js",
+  ],
   "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "team-chat.js"],
   "lifecycle.js": ["new-players.js"],
   "coach-teamup.js": ["csv.js"],

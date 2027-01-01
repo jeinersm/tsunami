@@ -658,3 +658,20 @@ Doc (linked from agreement version 1 on the project).
 - A screen has one main button at most, for the most urgent thing on it. Everything else is a plain or a quiet button.
 - Not built yet: goalie alerts, invite requests, email/text notifications. (Built since: tiers, member list, invoices
   with partial refunds, events, invites, agreements with versions.)
+
+## Practice signups in TeamUp
+
+An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_teamup_signups`,
+`20270107260000_teamup_signups.sql`). It starts off. While it is on:
+
+- Nobody can take, claim or pay for a new spot here, join a waitlist, be invited or added, or buy a membership or pack.
+  This covers everything on the Practices page: practices, Olympic Club days, bootcamps and events. Every message gives
+  the TeamUp address. A practice that started before the change can still have someone added.
+- Players keep the spots they have here. They can cancel them, get their refund and be checked in, and money owed for one
+  can still be paid. A spot that came from TeamUp is canceled in TeamUp; an admin can still take it off the list here.
+- Waitlists stop, and everyone keeps their place. Turning the setting off moves them again.
+- Nobody is emailed to renew a membership, to play goalie or about why a new player hasn't been back. Memberships already
+  paid for through Stripe keep renewing.
+- Players an admin names (`teamup_exceptions`) sign up and pay here as usual, and a free spot goes to them even if someone
+  else has waited longer. TeamUp doesn't know about their spots.
+- Tournaments and everything else work as usual.
