@@ -188,6 +188,24 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     await passes.getByText("Your best: 14 of 60 points").isVisible(),
     "goalie guide: deleting a result changes the best one",
   );
+  // A browser with no room left: nothing says Saved or goes away, and what was typed stays.
+  await t.p.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await score("6", "1");
+  ok(
+    await passes.getByText("write it down: 19 of 60 points").isVisible() &&
+      await passes.getByLabel("Landed on the board").inputValue() === "6" &&
+      await passes.locator("li b").count() === 1 && !await passes.getByText("Saved:").isVisible(),
+    "goalie guide: a result the browser can't keep isn't called saved",
+  );
+  await passes.getByRole("button", { name: /^Delete / }).click();
+  ok(
+    await passes.getByText("Nothing changed.").isVisible() && await passes.locator("li b").count() === 1,
+    "goalie guide: a result the browser can't delete stays in the list",
+  );
   await done(t);
 
   t = await page(browser, base, {}, "#body-care/head");

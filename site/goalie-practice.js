@@ -226,10 +226,15 @@ const day = (/** @type {string} */ iso) =>
 
 function tests() {
   let all = read();
-  const save = () => {
+  /** Whether the browser kept them. If not, the list stays as it was. @param {Kept[]} next */
+  const save = (next) => {
     try {
-      localStorage.setItem(keptAs(STORE), JSON.stringify(all));
-    } catch (_) { /* private browsing: they last until the page closes */ }
+      localStorage.setItem(keptAs(STORE), JSON.stringify(next));
+    } catch (_) {
+      return false;
+    }
+    all = next;
+    return true;
   };
   return GOALIE_TESTS.map((t) => {
     const fields = t.parts.map(
@@ -237,6 +242,10 @@ function tests() {
     );
     const wrong = h("p", { class: "msg err", role: "alert", hidden: true });
     const said = h("p", { role: "status" }), results = h("div", {});
+    const problem = (/** @type {string} */ text) => {
+      wrong.textContent = text;
+      wrong.hidden = !text;
+    };
     const draw = () => {
       const mine = all.filter((r) => r.id === t.id);
       const scores = mine.map((r) => r.score), best = t.less ? Math.min(...scores) : Math.max(...scores);
@@ -258,8 +267,10 @@ function tests() {
                   text: "Delete",
                   "aria-label": `Delete ${day(r.day)}, ${t.say(r.score)}`,
                   onclick: () => {
-                    all = all.filter((x) => x !== r);
-                    save();
+                    said.textContent = "";
+                    const gone = save(all.filter((x) => x !== r));
+                    problem(gone ? "" : "This browser couldn't delete that. Nothing changed.");
+                    if (!gone) return;
                     draw();
                     said.textContent = "Deleted.";
                     fields[0].focus({ preventScroll: true });
@@ -274,12 +285,12 @@ function tests() {
     const keep = () => {
       const typed = fields.map((f) => f.value.trim().replace(",", "."));
       const n = typed.map(Number), good = typed.every(Boolean) && t.ok(n);
-      wrong.textContent = good ? "" : t.wrong;
-      wrong.hidden = good;
+      problem(good ? "" : t.wrong);
       said.textContent = "";
       if (!good) return;
-      all = [...all, { id: t.id, day: new Date().toLocaleDateString("en-CA"), score: t.total(n) }];
-      save();
+      if (!save([...all, { id: t.id, day: new Date().toLocaleDateString("en-CA"), score: t.total(n) }])) {
+        return problem(`This browser couldn't save that, so write it down: ${t.say(t.total(n))}.`);
+      }
       for (const f of fields) f.value = "";
       said.textContent = `Saved: ${t.say(t.total(n))}.`;
       draw();
