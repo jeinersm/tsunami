@@ -1814,15 +1814,21 @@ CREATE FUNCTION public.attendance_sessions(p_from timestamp with time zone) RETU
       and not exists (select 1 from public.signups s
                       where s.practice_id = a.practice_id and s.from_teamup and s.user_id = c.linked_user)
   ),
+  pr_on as materialized (
+    select id, starts_at, (starts_at at time zone 'America/Los_Angeles')::date as day from pr
+  ),
+  times as materialized (
+    select distinct starts_at, (starts_at at time zone 'America/Los_Angeles')::date as day from tu
+  ),
+  nearest as materialized (
+    select distinct on (t.starts_at) t.starts_at, p.id
+    from times t join pr_on p on p.day = t.day
+    where abs(extract(epoch from p.starts_at - t.starts_at)) <= 45 * 60
+    order by t.starts_at, abs(extract(epoch from p.starts_at - t.starts_at)), p.id
+  ),
   tu_at as (
-    select tu.*, coalesce(
-      (select pr.id from pr where pr.id = tu.practice_id),
-      (select pr.id from pr
-       where (pr.starts_at at time zone 'America/Los_Angeles')::date = (tu.starts_at at time zone 'America/Los_Angeles')::date
-         and abs(extract(epoch from pr.starts_at - tu.starts_at)) <= 45 * 60
-       order by abs(extract(epoch from pr.starts_at - tu.starts_at)), pr.id
-       limit 1)) as pid
-    from tu
+    select tu.*, coalesce(own.id, nearest.id) as pid
+    from tu left join pr_on own on own.id = tu.practice_id left join nearest on nearest.starts_at = tu.starts_at
   ),
   app as (
     select pr.id, pr.starts_at, pr.kind, pr.title, pr.cap,
@@ -22298,26 +22304,34 @@ $_$;
 
 CREATE FUNCTION teamup.match_registrations() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public', 'teamup'
+    SET search_path TO ''
     AS $$
 declare n int;
 begin
-  update teamup.attendances a set
-    role = case when a.class_type ilike '%goalie%' then 'goalie' else 'field' end,
-    practice_id = (
-      select pr.id from public.practices pr
-      left join teamup.practice_times was on was.practice_id = pr.id and was.starts_at = a.starts_at
-      where not pr.cancelled
-        and pr.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
-                           when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end
-        and (was.practice_id is not null
-          or ((pr.starts_at at time zone 'America/Los_Angeles')::date
-                = (a.starts_at at time zone 'America/Los_Angeles')::date
-              and abs(extract(epoch from pr.starts_at - a.starts_at)) <= 5400))
-      order by was.practice_id is null, abs(extract(epoch from pr.starts_at - a.starts_at)), pr.id limit 1)
-  where a.starts_at is not null;
+  with times as materialized (
+    select distinct a.starts_at, case when a.class_type ilike '%bootcamp%' then 'bootcamp'
+      when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end as kind
+    from teamup.attendances a where a.starts_at is not null
+  ), found as materialized (
+    select t.starts_at, t.kind, coalesce(
+      (select pr.id from teamup.practice_times was join public.practices pr on pr.id = was.practice_id
+       where was.starts_at = t.starts_at and not pr.cancelled and pr.kind::text = t.kind
+       order by abs(extract(epoch from pr.starts_at - t.starts_at)), pr.id limit 1),
+      (select pr.id from public.practices pr
+       where pr.starts_at between t.starts_at - interval '90 minutes' and t.starts_at + interval '90 minutes'
+         and not pr.cancelled and pr.kind::text = t.kind
+         and (pr.starts_at at time zone 'America/Los_Angeles')::date
+           = (t.starts_at at time zone 'America/Los_Angeles')::date
+       order by abs(extract(epoch from pr.starts_at - t.starts_at)), pr.id limit 1)) as practice
+    from times t
+  )
+  update teamup.attendances a
+    set role = case when a.class_type ilike '%goalie%' then 'goalie' else 'field' end, practice_id = f.practice
+    from found f
+    where a.starts_at = f.starts_at and f.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
+      when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end;
   select count(*) into n from teamup.attendances
-  where status = 'registered' and starts_at > now() and practice_id is not null;
+    where status = 'registered' and starts_at > now() and practice_id is not null;
   return n;
 end;
 $$;

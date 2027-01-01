@@ -388,3 +388,74 @@ begin
   execute replace(source, old_, $x$lower(left(coalesce(p_typed, ''), 100))$x$);
 end;
 $do$;
+
+-- ---- Attendance and TeamUp matching, with years of practices ----
+-- Both looked through every practice once for each TeamUp record. People at one session share a start time, so each
+-- time is looked up once, and only among practices near it. The answers are the same.
+do $do$
+declare
+  source text := pg_get_functiondef('public.attendance_sessions(timestamp with time zone)'::regprocedure);
+  old_ constant text := $x$  tu_at as (
+    select tu.*, coalesce(
+      (select pr.id from pr where pr.id = tu.practice_id),
+      (select pr.id from pr
+       where (pr.starts_at at time zone 'America/Los_Angeles')::date = $x$ ||
+      $x$(tu.starts_at at time zone 'America/Los_Angeles')::date
+         and abs(extract(epoch from pr.starts_at - tu.starts_at)) <= 45 * 60
+       order by abs(extract(epoch from pr.starts_at - tu.starts_at)), pr.id
+       limit 1)) as pid
+    from tu
+  ),$x$;
+  new_ constant text := $x$  pr_on as materialized (
+    select id, starts_at, (starts_at at time zone 'America/Los_Angeles')::date as day from pr
+  ),
+  times as materialized (
+    select distinct starts_at, (starts_at at time zone 'America/Los_Angeles')::date as day from tu
+  ),
+  nearest as materialized (
+    select distinct on (t.starts_at) t.starts_at, p.id
+    from times t join pr_on p on p.day = t.day
+    where abs(extract(epoch from p.starts_at - t.starts_at)) <= 45 * 60
+    order by t.starts_at, abs(extract(epoch from p.starts_at - t.starts_at)), p.id
+  ),
+  tu_at as (
+    select tu.*, coalesce(own.id, nearest.id) as pid
+    from tu left join pr_on own on own.id = tu.practice_id left join nearest on nearest.starts_at = tu.starts_at
+  ),$x$;
+begin
+  if strpos(source, old_) = 0 then raise exception 'The text to change in attendance_sessions was not found.'; end if;
+  execute replace(source, old_, new_);
+end;
+$do$;
+
+create or replace function teamup.match_registrations() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  with times as materialized (
+    select distinct a.starts_at, case when a.class_type ilike '%bootcamp%' then 'bootcamp'
+      when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end as kind
+    from teamup.attendances a where a.starts_at is not null
+  ), found as materialized (
+    select t.starts_at, t.kind, coalesce(
+      (select pr.id from teamup.practice_times was join public.practices pr on pr.id = was.practice_id
+       where was.starts_at = t.starts_at and not pr.cancelled and pr.kind::text = t.kind
+       order by abs(extract(epoch from pr.starts_at - t.starts_at)), pr.id limit 1),
+      (select pr.id from public.practices pr
+       where pr.starts_at between t.starts_at - interval '90 minutes' and t.starts_at + interval '90 minutes'
+         and not pr.cancelled and pr.kind::text = t.kind
+         and (pr.starts_at at time zone 'America/Los_Angeles')::date
+           = (t.starts_at at time zone 'America/Los_Angeles')::date
+       order by abs(extract(epoch from pr.starts_at - t.starts_at)), pr.id limit 1)) as practice
+    from times t
+  )
+  update teamup.attendances a
+    set role = case when a.class_type ilike '%goalie%' then 'goalie' else 'field' end, practice_id = f.practice
+    from found f
+    where a.starts_at = f.starts_at and f.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
+      when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end;
+  select count(*) into n from teamup.attendances
+    where status = 'registered' and starts_at > now() and practice_id is not null;
+  return n;
+end;
+$$;

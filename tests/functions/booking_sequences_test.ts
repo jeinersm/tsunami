@@ -49,6 +49,9 @@ const SEEDS = Deno.env.get("SEQUENCE_SEED")
   ? [Number(Deno.env.get("SEQUENCE_SEED"))]
   : Array.from({ length: Number(Deno.env.get("SEQUENCE_RUNS") ?? 40) }, (_, i) =>
     i + Number(Deno.env.get("SEQUENCE_FROM") ?? 1));
+// SEQUENCE_FAULTS=0.05: that share of the database calls Stripe's messages and the refund worker make are lost, half of
+// them before anything happened and half after it was saved. Stripe and the worker try again.
+const FAULTS = Number(Deno.env.get("SEQUENCE_FAULTS") ?? 0);
 const ROLES = ["field", "goalie"] as const;
 type Role = typeof ROLES[number];
 const PAID_VIA = ["stripe", "membership", "credit", "credit_account"];
@@ -186,9 +189,22 @@ async function run(seed: number) {
   const stripe = new FakeStripe();
   const refundRetried = trackRefundRetries(stripe);
   const answers: string[] = []; // what the webhook said when it did not accept a delivery
+  const faults = random(seed + 7919);
+  let faultRate = FAULTS;
+  const shakyRpc = (async (fn: string, args: Record<string, unknown>) => {
+    const lost = faultRate > 0 && faults.next() < faultRate;
+    if (lost && faults.next() < 0.5) throw new Error(`lost before ${fn}`);
+    // deno-lint-ignore no-explicit-any
+    const answer = await (rpc as any)(fn, args);
+    if (lost) {
+      count("database answer lost");
+      throw new Error(`lost after ${fn}`);
+    }
+    return answer;
+  }) as typeof rpc;
   const handle = makeWebhookHandler({
     stripe: stripe.asStripe(),
-    rpc,
+    rpc: shakyRpc,
     webhookSecret: WEBHOOK_SECRET,
     cryptoProvider,
     log: (what: string, why: unknown) => answers.push(`${what.replace(/ evt_\S+/, "")}: ${why}`),
@@ -200,6 +216,8 @@ async function run(seed: number) {
   };
   // deno-lint-ignore no-explicit-any
   const deps = { stripe: stripe as any, rpc };
+  // deno-lint-ignore no-explicit-any
+  const shakyDeps = { stripe: stripe as any, rpc: shakyRpc };
   const packDeps = { ...deps, customer: async () => "cus_pack" };
 
   // Practices A (two days away) and B (inside the late-cancellation window), and the bootcamp C.
@@ -256,9 +274,9 @@ async function run(seed: number) {
     stripe.subs.set(id, sub);
     if (status === "active") subs.set(who, id);
     else subs.delete(who);
-    const answer = await send(
-      event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub),
-    );
+    const news = event(status === "active" ? "customer.subscription.created" : "customer.subscription.deleted", sub);
+    let answer = await send(news);
+    for (let again = 0; FAULTS && answer !== 200 && again < 20; again++) answer = await send(news);
     if (answer !== 200) {
       fail(`Stripe's subscription ${status} event for player ${players.indexOf(who)} was refused (${answer})`);
     }
@@ -459,7 +477,9 @@ async function run(seed: number) {
     },
     worker: async () => {
       await rpc("expire_holds", {});
-      await sendOwedRefunds(deps, 50);
+      await sendOwedRefunds(shakyDeps, 50).catch((e) => {
+        if (!String(e).includes("lost ")) throw e;
+      });
       for (const s of [...stalled]) await deliver(s);
     },
     moveLimit: async (_who, where) => {
@@ -966,6 +986,7 @@ async function run(seed: number) {
   // Let everything finish: Stripe answers again, deliveries and pack refunds are retried, the workers run until nothing
   // is owed. Then every payment Stripe took is kept for exactly what it paid for, and the rest returned.
   async function settle() {
+    faultRate = 0;
     const unsettled = await rows();
     try {
       await settleSteps();
@@ -1115,7 +1136,13 @@ Deno.test("generated booking sequences keep the spot, waitlist and payment rules
   const logError = console.error;
   console.error = (...args: unknown[]) => String(args[0]).startsWith("refund for signup") || logError(...args);
   try {
-    for (const seed of SEEDS) problems.push(...await run(seed));
+    for (const [i, seed] of SEEDS.entries()) {
+      const found = await run(seed);
+      problems.push(...found);
+      // A wide search can run for an hour: say what it finds as it goes.
+      if (found.length) console.log(found.join("\n"));
+      if (SEEDS.length > 100 && i % 50 === 49) console.log(`${i + 1} of ${SEEDS.length} runs done`);
+    }
   } finally {
     console.error = logError;
   }
