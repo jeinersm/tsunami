@@ -2,7 +2,7 @@
 // Player Account screen and its actions. Membership, credit, and close-account decisions come from the server.
 import { createAccountDetails } from "./account-details.js?v=__BUILD__";
 import { createAccountMembership } from "./account-membership.js?v=__BUILD__";
-import { APP_NAME, ask, getHelpButton, notificationHelpButton } from "./app-state.js?v=__BUILD__";
+import { APP_NAME, ask, getHelpButton, notificationHelpButton, S } from "./app-state.js?v=__BUILD__";
 import { neutralCalendarTitle, reminderPicker, setNeutralCalendarTitle } from "./booking.js?v=__BUILD__";
 import { calendarLinkPart } from "./calendar-link.js?v=__BUILD__";
 import { newsPanel } from "./club-news.js?v=__BUILD__";
@@ -855,7 +855,10 @@ export function createAccount({
     setBusy(true);
     render();
     try {
+      const id = S.session?.user.id;
       await fn("close-account", {});
+      // Level up's plan and test results are kept under their id (keptAs in guide-parts.js).
+      for (const k of ["six-weeks", "pool-tests"]) localStorage.removeItem(k + ":" + id);
       onClosed();
       setBusy(false);
       await signOutHere("local"); // closing already ended every session of the deleted sign-in

@@ -13,6 +13,7 @@
 \i supabase/migrations/20270107200000_why_each_play_works.sql
 \i supabase/migrations/20270107210000_watch_me_and_weekly_challenge.sql
 \i supabase/migrations/20270107220000_close_while_booking.sql
+\i supabase/migrations/20270107240000_tenth_bug_hunt_fixes.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,

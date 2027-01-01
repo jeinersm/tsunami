@@ -297,6 +297,7 @@ const imports = {
     "view-helpers.js",
   ],
   "guide-parts.js": [
+    "app-state.js",
     "exercise-art.js",
     "home-classes.js",
     "home-exercises.js",

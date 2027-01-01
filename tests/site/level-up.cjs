@@ -48,6 +48,41 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
       await plan.getByRole("heading", { name: "Week 1: Win the spot" }).isVisible(),
     "six weeks: your week and what you ticked are still there after a reload",
   );
+  // Two people on one device, and what the page shows once the first one is signed out from somewhere else.
+  const shared = await page(browser, base, {
+    ...fixtures(),
+    watches: {
+      practices: [],
+      asked: [{
+        id: "w",
+        starts_at: "2026-12-20T03:00:00Z",
+        name: "Ana B.",
+        topic: "My hips",
+        note: "",
+        status: "told",
+        saw: "They drop.",
+      }],
+      watching: [],
+    },
+  }, "#level-up/watch");
+  await shared.p.getByText("They drop.").waitFor();
+  await shared.p.evaluate(async () => {
+    localStorage.setItem("six-weeks", JSON.stringify({ goal: "center", week: 2, done: [], rates: {} }));
+    const { client } = await import("./supabase-client.js?v=__BUILD__");
+    const { readPlan } = await import("./six-weeks.js?v=__BUILD__");
+    window.__plans = [readPlan()?.week];
+    await client.auth.signOut();
+    window.__plans.push(readPlan()?.week ?? "none");
+  });
+  await shared.p.getByText("Sign in to ask a teammate.").waitFor();
+  ok(
+    !await shared.p.getByText("They drop.").count(),
+    "level up: what a teammate wrote goes from the page when the session ends",
+  );
+  const plans = await shared.p.evaluate(() => window.__plans.join());
+  ok(plans === "2,none", "six weeks: a plan belongs to who was signed in, not to the next person here: " + plans);
+  await done(shared);
+
   const shots = await t.p.evaluate(async () => {
     const { landing, READS } = await import("./beat-goalie.js?v=__BUILD__");
     const at = [[46, 62], [4, 80], [100, 42], [-15, 80], [100, 10], [20, 140], [14, 54]].map((x) => landing(x));
