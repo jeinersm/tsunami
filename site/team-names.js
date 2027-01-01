@@ -34,7 +34,7 @@ Harvey Milks | Harvey Milk, the San Francisco supervisor elected in 1977. Milk i
 Vanillas | The opposite of kinky, and nothing to be ashamed of.
 Polar Bears | In bear slang, a bear whose hair has gone white.
 Tighty-Whities | White briefs, the star of many underwear parties.
-Elsas | The snow queen whose "Let It Go" became a coming-out song for a lot of people.
+Elsas | Her "Let It Go" became a coming-out song.
 Unicorns | White in the old tapestries, and the bi woman every couple says they're looking for.
 Marilyns | The white dress over the subway grate, a drag standard.
 Antinouses | Emperor Hadrian loved Antinous, and filled the Roman Empire with statues of him.
