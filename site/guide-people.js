@@ -19,7 +19,7 @@ import {
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
-import { CAST, headAt, palmOf, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import { CAST, headAt, palmOf, player, smooth, tidy } from "./exercise-players.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
@@ -741,7 +741,10 @@ const AFTER_KICKOUT = ["minor", "misconduct", "brutality"];
  * @param {string} signal @param {number} time @returns {Pose} */
 function signalling(signal, time) {
   const beat = sin(time / 260), go = still() ? 1 : min(1, max(0, (time % 2600) / 700 - 0.5));
-  if (AFTER_KICKOUT.includes(signal) && !still() && time % 4200 < 1300) signal = "exclusion";
+  const round = time % 4200;
+  // Hands that go around each other or cross start apart and end apart, so neither arm goes through the other or the body.
+  const apart = still() ? 0 : 1 - smooth(1500, 1800, round) + smooth(3650, 3850, round);
+  if (AFTER_KICKOUT.includes(signal) && !still() && round < 1300) signal = "exclusion";
   /** One arm does something, and the other hangs. @param {number[][]} arm */
   const one = (...arm) => standing((s) => s > 0 ? arm : null, time);
   /** Both do the same, each on its own side. @param {(s: number) => number[][]} arm */
@@ -778,14 +781,20 @@ function signalling(signal, time) {
       return one([20 + cos(turn) * 6, 75 + sin(turn) * 6, 4], [-0.4, -0.8, 1], [0.1, 0, -1], [-1, 0, 0]);
     case "misconduct": // Fig. F, the hands go around each other
       return two((s) => [
-        [20 + s * cos(turn) * 6, 75 + s * sin(turn) * 6, s * 4],
+        [20 + s * cos(turn) * 6, 75 + s * sin(turn) * 6, s * (4 + apart * 9)],
         [-0.4, -0.8, s],
         [0.1, 0, -s],
         [-1, 0, 0],
       ]);
     case "brutality": { // Fig. G, crossed arms
       const q = swing(time, 1500) * 0.35;
-      return two((s) => [[20 + s * 2, 75, -s * (9 - q * 12)], [-0.3, -1, s], [0, 0.8, -s * 0.5], [1, 0, 0], FIST]);
+      return two((s) => [
+        mix([16 + s * 5.7, 77.9 - s * 0.9, -s * (3.6 - q)], [25, 75, s * 13], apart), // the right arm is in front
+        mix([0.7, -0.95, s * 0.1], [-0.3, -1, s], apart),
+        mix([0.4, 0.8, -s * 0.25], [0, 0.8, 0], apart),
+        [1, 0, 0],
+        FIST,
+      ]);
     }
     case "penalty": // Fig. H, the hand wide open
       return one([5, 119 + beat, 22], [-0.4, -0.3, 1], [0, 1, 0.06], [1, 0, 0], [0, 0, 0, 0, 1]);
@@ -868,6 +877,18 @@ function signalling(signal, time) {
   );
 }
 
+/** Every signal in turn, for one referee. Crossed arms come apart before the next signal starts.
+ * @param {string} first @returns {(signal: string, time: number, ms: number) => Pose} */
+function signals(first) {
+  let shown = first, crossed = 0;
+  return (signal, time, ms) => {
+    if (signal !== shown && shown === "brutality") crossed = 260;
+    shown = signal;
+    crossed = ms ? max(0, crossed - ms) : 0;
+    return crossed ? signalling("brutality", 4100) : signalling(signal, time);
+  };
+}
+
 /** A stage with people standing on the pool deck. @param {string} glow the circle behind them
  * @param {(ms: number) => number} closer from 0, everyone from head to toe, to 1, only from the waist up
  * @param {(cam: import("./exercise-figure.js").Camera, time: number, ms: number) => void} people puts them in the picture */
@@ -901,14 +922,14 @@ const blinking = (/** @type {number} */ time, /** @type {number} */ from) => ({
  * does the signal. @param {string} first @param {boolean} [near] */
 export function referee(first, near = false) {
   const who = { ...CAST.honey, shirt: "#ffffff", pants: "#ffffff", trim: "#2c3870", socks: ["#ffffff"] };
-  const move = mover(signalling(first, 0), 11, who);
+  const move = mover(signalling(first, 0), 11, who), pose = signals(first);
   let signal = first;
   const close = () => near && signal !== "kicking" && signal !== "standing" ? 1 : 0;
   let k = close();
   const closer = (/** @type {number} */ ms) => k = ms ? k + (close() - k) * (1 - Math.exp(-ms / 90)) : close();
   const it = {
     ...deck("#f0cb4b", closer, (cam, time, ms) => {
-      const b = move(signalling(signal, time), ms), c = headAt(b), o = b.skull;
+      const b = move(pose(signal, time, ms), ms), c = headAt(b), o = b.skull;
       player(solid, cam, b, who, "#2c3870", blinking(time, 900));
       // The whistle, in their mouth the whole time.
       const at = (/** @type {number[]} */ v) => plus(c, out(o, v));

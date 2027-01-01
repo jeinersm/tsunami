@@ -213,6 +213,11 @@ number in the log.
 - The players are solid 3D models, built from code for each picture. `site/exercise-players.js` shapes the cartoon swimmers and
   sea creatures, and `site/exercise-mesh.js` draws them with WebGL, or by hand on a phone that has it turned off. One
   drawing surface serves the whole page, because a phone allows only a few.
+- `site/exercise-outfits.js` has what three of the swimmers wear. The headscarf covers hair, ears and neck, with long sleeves
+  and leggings, so keep them that way in every exercise. There are two drag queens. `queen` is an aerobics queen, with big
+  rolled curls, a padded leotard over leopard tights, a belt and leg warmers. `elf` is an ice elf, with long ears, pale
+  blue skin, blonde pigtails with pompoms and zebra tights. Give both of them exercises where their face stays in view,
+  because their hair hides it when they look down. None of the three is ever the joke.
 - `who` in `exercise-moves.js` picks the player, and `socks` gives them another pair. Most socks are pride flags: rainbow,
   trans, lesbian, gay men's, bi, pan, asexual, aromantic, nonbinary, genderqueer, genderfluid, agender, intersex and bear.
   Two players stay in plain white so the flags stand out. The Progress Pride flag is on the towel in one exercise, and

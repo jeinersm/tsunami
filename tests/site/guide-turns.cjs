@@ -1,5 +1,6 @@
 // The moving people in the training guides: no hand or elbow may flip over from one picture to the next. Still pictures
-// don't show it, so this goes through every pose a sixtieth of a second at a time and measures how fast each one turns.
+// don't show it, so this goes through every pose a sixtieth of a second at a time and measures how fast each one turns. For
+// the referee it also measures how deep a hand or a forearm goes into the other arm or the body.
 const { existsSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
@@ -11,7 +12,7 @@ async function measure({ fast, scenes: water }) {
     ["exercise-figure", "exercise-players", "guide-people"].map((f) => import(`/${f}.js?v=__BUILD__`)),
   );
   const scenes = water ? await import("/rules-scenes.js?v=__BUILD__") : null;
-  const { cross, dot, minus, size, times, unit } = body, each = 1000 / 60, found = [];
+  const { cross, dot, minus, mix, plus, size, times, unit } = body, each = 1000 / 60, found = [], through = [];
   const WHERE = ["right hand", "right elbow", "left hand", "left elbow"];
   const spots = (b) =>
     b.arms.flatMap((l, i) => {
@@ -39,21 +40,53 @@ async function measure({ fast, scenes: water }) {
       end: () => worst[0] > fast && found.push(`${name} ${worst.join(" ")}`),
     };
   };
-  const through = (name, pose, states, [speed, who, most], long) => {
+  /** How deep a hand or a forearm is in the other arm or in the body. Each is a row of balls. A person is about 100 tall. */
+  const deepest = (b, who) => {
+    const away = players.outside(b, who), sleeve = who.covered ? 0.7 : 0;
+    const hands = b.arms.map((l) =>
+      [[2, 2.6], [5, 2.8], [8, 2]].map(([q, r]) => [plus(l.to, times(unit(l.end), q)), r])
+    );
+    const arms = b.arms.map((l) =>
+      [0, 1, 2, 3, 4, 5, 6, 7, 8].map((q) => [mix(l.mid, l.to, q / 8), 3.3 - q * 0.09 + sleeve])
+    );
+    const high = b.arms.map((l) => [3, 4, 5, 6, 7, 8].map((q) => [mix(l.from, l.mid, q / 8), 4.5 - q * 0.15 + sleeve]));
+    const both = (x, y) => Math.max(...x.flatMap(([p, r]) => y.map(([q, s]) => r + s - size(minus(p, q)))));
+    const inBody = (x) => Math.max(...x.map(([p, r]) => size(away(p, r))));
+    return Math.max(
+      both(arms[0], arms[1]),
+      both(hands[0], arms[1]),
+      both(hands[1], arms[0]),
+      both(hands[0], hands[1]),
+      both([...hands[0], ...arms[0]], high[1]),
+      both([...hands[1], ...arms[1]], high[0]),
+      ...[...hands, ...arms.map((x) => x.slice(3))].map(inBody),
+    );
+  };
+  const turns = (name, pose, states, [speed, who, most], long) => {
     const go = people.forTests.mover(pose(states[0], 0), speed, who, most), eye = watch(name);
     let t = 0;
     for (const state of states) for (let k = 0; k < long / each; k++) eye.see(go(pose(state, t += each), each));
     eye.end();
   };
-  const { CAST } = players, { saving, showing, signalling, PARTS, SIGNALS } = people.forTests;
+  const { CAST } = players, { saving, showing, signalling, signals, PARTS, SIGNALS } = people.forTests;
   for (const zone of people.ZONES.keys()) {
-    through(`goalie ${zone}`, saving, [null, zone, null], [15, CAST.mint, 700], 1000);
+    turns(`goalie ${zone}`, saving, [null, zone, null], [15, CAST.mint, 700], 1000);
   }
   PARTS.forEach((part, i) =>
-    through(`swimmer ${part}`, showing, [part, PARTS[(i + 1) % PARTS.length]], [9, CAST.rose], 1200)
+    turns(`swimmer ${part}`, showing, [part, PARTS[(i + 1) % PARTS.length]], [9, CAST.rose], 1200)
   );
   for (const signal of SIGNALS) {
-    through(`referee ${signal}`, signalling, ["none", signal, "none"], [11, CAST.honey], 1500);
+    turns(`referee ${signal}`, signalling, ["none", signal, "none"], [11, CAST.honey], 1500);
+    const pose = signals("none"), go = people.forTests.mover(signalling("none", 0), 11, CAST.honey);
+    let t = 0, worst = 0;
+    for (const [state, long] of [["none", 500], [signal, 4700], ["none", 700]]) {
+      for (let k = 0; k < long / each; k++) {
+        // With motion off, the page goes straight to each pose and never draws the way there.
+        const ms = people.still() ? 0 : each;
+        worst = Math.max(worst, deepest(go(pose(state, t += each, ms), ms), CAST.honey));
+      }
+    }
+    if (worst > 1.8) through.push(`${signal} ${worst.toFixed(1)}`);
   }
   for (const [name, moment] of Object.entries(scenes?.forTests.MOMENTS || {})) {
     const { WHITE, BLUE } = scenes.forTests,
@@ -67,7 +100,7 @@ async function measure({ fast, scenes: water }) {
     }
     eyes.forEach((eye) => eye.end());
   }
-  return { found };
+  return { found, through };
 }
 
 /** What turns too fast, in a page from harness.cjs. The poses aren't exported, so they're added to the files on the way in.
@@ -88,7 +121,7 @@ async function fastTurns(p) {
   await serve(
     "guide-people.js",
     people,
-    `{ mover, saving, showing, signalling, PARTS: ${JSON.stringify(lists.PARTS)}, SIGNALS: ${
+    `{ mover, saving, showing, signalling, signals, PARTS: ${JSON.stringify(lists.PARTS)}, SIGNALS: ${
       JSON.stringify(lists.SIGNALS)
     } }`,
   );

@@ -607,7 +607,7 @@ function frames(m, art) {
 
 /** Where the camera stands, so the whole exercise fits. @type {Map<string, any>} */
 const views = new Map();
-function viewOf(id) {
+export function viewOf(id) {
   const known = views.get(id);
   if (known) return known;
   const loop = loopOf(id), { art, who, total } = loop, cam = camera(art.cam, 1, 0, 0);
@@ -623,11 +623,13 @@ function viewOf(id) {
   const low = [1e9, -1e9, 1e9, -1e9];
   for (let i = 0; i < 24; i++) {
     const m = loop.moment(total * i / 24), b = skeleton(m, who), move = /** @type {V} */ ([-m.x, 0, 0]);
-    seen(plus(headAt(b), move), who.kind === "axolotl" ? 21 : 17);
+    seen(plus(headAt(b), move), who.wig || (who.kind === "axolotl" ? 21 : 17));
     if (who.kind === "narwhal") seen(plus(plus(headAt(b), out(b.skull, [15, 28, 0])), move), 3);
-    for (const l of b.arms) seen(plus(plus(l.to, times(unit(l.end), 7)), move), 2), seen(plus(l.mid, move), 3);
+    for (const l of b.arms) {
+      seen(plus(plus(l.to, times(unit(l.end), who.drag ? 10 : 7)), move), 2), seen(plus(l.mid, move), 3); // long nails
+    }
     for (const l of b.legs) {
-      const tip = plus(l.to, times(unit(l.end), 9));
+      const tip = plus(l.to, times(unit(l.end), 12));
       seen(plus(tip, move), 2), seen(plus(l.mid, move), 4), seen(plus(l.to, move), 4);
       for (const p of [l.to, l.mid]) {
         if (p[1] < 12) {

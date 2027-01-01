@@ -258,6 +258,37 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     !bent.length,
     "at home: every joint bends the way a body does, and no hand hides a face" + (bent.length ? ": " + bent : ""),
   );
+  // Big hair, long ears and long nails fit in the picture. The shapes are measured, which is quicker than painting them.
+  const outside = await t.p.evaluate(async () => {
+    const [art, mesh, players] = await Promise.all(
+      ["exercise-art", "exercise-mesh", "exercise-players"].map((f) => import(`/${f}.js?v=__BUILD__`)),
+    );
+    const bad = [], m = mesh.maker(), step = m.data.length / 60000;
+    for (const id of Object.keys(art.ART)) {
+      const { loop, cam } = art.viewOf(id);
+      if (!loop.who.wig) continue;
+      for (const share of [0, 0.2, 0.4, 0.6, 0.8]) {
+        const { m: pose, b, ball } = art.scene(loop, loop.total * share);
+        m.clear();
+        players.player(m, cam, b, loop.who, "#2c3870", { blink: 0, time: 0 }, ball?.at);
+        const shift = loop.art.travel ? pose.x : 0;
+        let out = 0;
+        for (let v = 0; v < m.count; v += 3) {
+          const [x, y] = cam.see([m.data[v * step] - shift, m.data[v * step + 1], m.data[v * step + 2]]);
+          out = Math.max(out, 1 - x, x - 199, 1 - y);
+        }
+        if (out > 0) {
+          bad.push(`${id} by ${out.toFixed(1)}`);
+          break;
+        }
+      }
+    }
+    return bad;
+  });
+  ok(
+    !outside.length,
+    "at home: big hair and long nails aren't cut off at the edge" + (outside.length ? ": " + outside : ""),
+  );
 
   ok(
     await home.getByRole("heading", { name: "Next: week 1, Legs & hips" }).isVisible() &&
@@ -634,7 +665,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   await tap(gym, "Start class");
   await room.waitFor();
   ok(
-    await room.getByText("Welcome to Bunny Slope. First up, march and reach.").isVisible() &&
+    await room.getByText("First up, march and reach. Welcome to Bunny Slope.").isVisible() &&
       await room.getAttribute("data-beat") === "ready",
     "at home: a class opens on the whole screen and says what's first",
   );
@@ -766,7 +797,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   const first = await room.innerText();
   await t.p.clock.runFor(10_500);
   ok(
-    /Welcome to Pool warm-up\. First up, easy legs\./.test(first) &&
+    /First up, easy legs\.\s+Welcome to Pool warm-up\./.test(first) &&
       /A goal moving\s+Nothing fancy yet\./.test(first) &&
       !await room.getByRole("button", { name: "Harder" }).count() &&
       await room.getByRole("timer").innerText() === "1:00",
