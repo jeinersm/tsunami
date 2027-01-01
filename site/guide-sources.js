@@ -256,30 +256,18 @@ const SPRINTS = [
 /** Each page of swim sets, drills and scrimmages.
  * @type {Record<string, { from: From, note: string }>} */
 export const SET_FROM = {
-  rec: {
+  team: {
     from: [
+      SPRINTS,
       [
         "snyder",
         "pages 34 to 41",
-        "Swimming with your head up, turning onto your back, dribbling, and eggbeater drills.",
+        "Swimming with your head up, turning onto your back, quick starts without the wall, and jumping out of eggbeater.",
       ],
-      SPRINTS,
     ],
-    note: "The distances and times are Tsunami's own.",
-  },
-  int: {
-    from: [
-      ["snyder", "pages 34 to 41", "Turning from front to back, stopping and starting, and lunges in eggbeater."],
-      SPRINTS,
-    ],
-    note: "The distances and times are Tsunami's own.",
-  },
-  comp: {
-    from: [
-      ["snyder", "pages 38 and 41", "Quick starts without the wall, and jumping out of eggbeater."],
-      SPRINTS,
-    ],
-    note: "The distances and times are Tsunami's own.",
+    note:
+      "The manual asks for 10 to 40 sprints of 10 to 30 yards, all out, and for people to race each other. The names, " +
+      "the times and the number of rounds are Tsunami's own.",
   },
   goalie: {
     from: [

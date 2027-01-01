@@ -221,3 +221,9 @@
 .home-drops i:nth-child(6n){background:#8d61bd}
 @keyframes drop{to{transform:translateY(420px) rotate(400deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.home-drops{display:none}}
+/* A swim at practice: the phone is on the deck, so who goes now is the biggest thing after the clock */
+.swim-class .home-beat{font-size:min(15vw,11vh);line-height:1}
+.swim-class .guide-stage{width:100%;max-width:min(100%,46vh);border-radius:var(--r-2)}
+@media (orientation:portrait) and (max-height:760px){.swim-class .home-beat{font-size:min(13vw,8vh)}.swim-class .guide-stage{max-width:min(100%,32vh)}}
+@media (orientation:landscape) and (max-height:600px){.swim-class .home-beat{font-size:min(8vw,15vh)}.swim-class .guide-stage{max-width:min(100%,58vh)}}
+@media (orientation:landscape) and (max-height:460px){.swim-class .guide-stage{max-width:min(100%,38svh)}}

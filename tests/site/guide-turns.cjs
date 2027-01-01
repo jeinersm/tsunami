@@ -100,6 +100,20 @@ async function measure({ fast, scenes: water }) {
     }
     eyes.forEach((eye) => eye.end());
   }
+  // The swimmers in Swim sets go around in a loop, so each one is measured as it's drawn.
+  const swimmers = await import("/swimmers.js?v=__BUILD__");
+  for (const [move, pose] of Object.entries(swimmers.POSES)) {
+    for (const name of ["rose", "honey"]) {
+      const who = swimmers.swimmerOf(name), eye = watch(`swimming ${move} ${name}`);
+      let worst = 0;
+      for (let t = 0; t < 3000; t += each) {
+        const b = people.bonesOf(pose(t), who);
+        eye.see(b), worst = Math.max(worst, deepest(b, who));
+      }
+      eye.end();
+      if (worst > 1.8) through.push(`swimming ${move} ${name} ${worst.toFixed(1)}`);
+    }
+  }
   return { found, through };
 }
 

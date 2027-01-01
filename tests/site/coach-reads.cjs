@@ -65,6 +65,7 @@ async function testCoachReads({ browser, base, page, done, ok, coachOnly, fixtur
   const first = t.p.locator(".set-card").first();
   await first.waitFor();
   const title = await first.locator("h3").innerText();
+  await first.getByText("How it works").click();
   await first.getByRole("button", { name: "Mark as checked" }).click();
   await first.getByText(BADGE).waitFor();
   ok(

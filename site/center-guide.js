@@ -438,8 +438,8 @@ const FORWARD = [
 const training = () => [
   panel(
     big("In the water, on your own"),
-    p("The Competitive sets have head-up sprints, and eggbeater with jumps."),
-    h("a", { class: "btn", href: "#sets/comp", text: "Open Swim sets" }),
+    p("Bay to Breakers has sprints, hip turns, and eggbeater with your hands up. Swim it at practice or by yourself."),
+    h("a", { class: "btn", href: "#sets/swim-circuit", text: "Open Bay to Breakers" }),
   ),
   panel(
     big("At home"),

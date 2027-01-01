@@ -5,6 +5,7 @@ import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { books, fromBooks, SET_FROM } from "./guide-sources.js?v=__BUILD__";
 import { whereFrom } from "./sources.js?v=__BUILD__";
+import { swimMinutes, TEAM_SWIMS } from "./team-sets.js?v=__BUILD__";
 import { fill, h, isSunTheme, toggleSunTheme } from "./view-helpers.js?v=__BUILD__";
 
 const DECK_KEY = "tsunami.deck_big";
@@ -37,7 +38,16 @@ export function forCourse(line, key) {
 // same drill made easier or harder, all shown on its card.
 export const GROUPS = [
   {
+    id: "team",
+    label: "Everyone",
+    plan: "Swims",
+    hint: "One phone on the deck runs the swim for everyone. It beeps, counts, and says who goes next.",
+    sets: TEAM_SWIMS.map((s) => ({ ...s, time: `${swimMinutes(s)} min · ${s.kind}` })),
+  },
+  {
+    // The sets for three levels that the swims above replaced. Only plans that already have one still show it.
     id: "rec",
+    old: true,
     label: "Recreational Fundamentals",
     sets: [
       {
@@ -75,6 +85,7 @@ export const GROUPS = [
   },
   {
     id: "int",
+    old: true,
     label: "Intermediate",
     sets: [
       {
@@ -103,6 +114,7 @@ export const GROUPS = [
   },
   {
     id: "comp",
+    old: true,
     label: "Competitive",
     sets: [
       {
@@ -182,7 +194,7 @@ export const GROUPS = [
   },
   {
     id: "solo",
-    label: "Swim on your own",
+    label: "On your own",
     hint: "Lap pool swims with no ball or partner. Swim only when a lifeguard is on duty.",
     sets: [
       {
@@ -338,6 +350,7 @@ export const GROUPS = [
     // Only for plans that already have one. Train at home has these exercises with drawings and a timer, and new plans
     // take its warm-up and stretch (ON_DECK).
     id: "dryland",
+    old: true,
     label: "Dryland",
     sets: [
       {
@@ -735,9 +748,9 @@ export const PLAN_ITEMS = [
     g.sets.map((s) => ({
       ...s,
       title: g.id === "scrimmage" ? "Scrimmage: " + s.title : s.title,
-      group: g.label,
+      group: g.plan || g.label,
       swim: swims(g),
-      old: g.id === "dryland",
+      old: !!g.old,
     }))
   ),
 ];
@@ -803,23 +816,111 @@ export const setCard = (
       : null,
     s.href
       ? h("a", { class: "btn sm", href: s.href, text: "Open " + s.title })
-      : mark("set:" + s.id, s.title, setText(s), { button }),
+      : s.parts
+      ? [h("a", { class: "btn sm", href: "#sets/" + s.id, text: "Open the swim's timer" }), marked(s, mark, button)]
+      : marked(s, mark, button),
   );
+/** @param {any} s @param {import("./coach-reads.js").Mark} mark @param {boolean} [button] */
+const marked = (s, mark, button) => mark("set:" + s.id, s.title, setText(s), { button });
+
+/** A swim for the whole practice: the team in the water, how many to do, and the button that starts the clock.
+ * team-swims.js draws it and runs it, and loads only when it's needed.
+ * @param {import("./team-sets.js").TeamSwim & { time: string }} s @param {any} mark @param {{ open: boolean, big: boolean }} how */
+function swimCard(s, mark, { open, big }) {
+  let size = s.sizes?.usual ?? 1;
+  const pic = h("div", { class: "swim-pic" }), said = h("p", { role: "status", class: "swim-said" });
+  import("./team-swims.js?v=__BUILD__").then((m) => m.cover(s)).then((art) => fill(pic, art)).catch(() => {});
+  const minutes = h("span", { class: "muted", text: s.time });
+  const go = h("button", { class: "btn", text: "Start", "aria-label": "Start " + s.title, onclick: run });
+  async function run() {
+    said.textContent = "";
+    try {
+      const { start } = await import("./team-swims.js?v=__BUILD__");
+      await start(s, size, (done) => {
+        said.textContent = done
+          ? `That's ${s.title}, done in ${done} minute${done === 1 ? "" : "s"}. Good work, everyone.`
+          : "";
+        go.focus({ preventScroll: true });
+      });
+    } catch (_) {
+      said.textContent =
+        "The timer didn't load. Check your connection and try again. The Deck timer above works without one.";
+    }
+  }
+  const sizes = s.sizes && h(
+    "div",
+    { class: "swim-sizes" },
+    h("b", { text: s.sizes.label }),
+    h(
+      "div",
+      { class: "seg three", role: "group", "aria-label": s.sizes.label + ", " + s.title },
+      s.sizes.of.map((n) =>
+        h("button", {
+          text: String(n),
+          "aria-pressed": String(n === size),
+          onclick: (e) => {
+            size = n;
+            for (const b of e.currentTarget.parentNode.children) {
+              b.setAttribute("aria-pressed", String(b === e.currentTarget));
+            }
+            minutes.textContent = `${swimMinutes(s, n)} min · ${s.kind}`;
+          },
+        })
+      ),
+    ),
+  );
+  return h(
+    "article",
+    { class: "set-card swim-card", id: s.id },
+    pic,
+    h("div", { class: "row sets-head" }, h("h3", { text: s.title }), minutes),
+    sizes,
+    go,
+    said,
+    h(
+      "details",
+      { class: "fold", open: open || big },
+      h("summary", {}, h("span", {}, h("b", { text: "How it works" }))),
+      h(
+        "div",
+        { class: "fold-body" },
+        h("ul", { class: "set-steps" }, s.steps.map((line) => h("li", { text: line }))),
+        s.levels &&
+          h(
+            "dl",
+            { class: "set-levels" },
+            Object.entries(s.levels).map(([name, text]) => h("div", {}, h("dt", { text: name }), h("dd", { text }))),
+          ),
+        marked(s, mark),
+      ),
+    ),
+  );
+}
 
 // The grey bar: each part, and the groups in it.
 /** @type {[string, string[]][]} */
 const PARTS = [
-  ["Swim sets", ["rec", "int", "comp", "goalie", "solo"]],
+  ["At practice", ["team", "goalie"]],
+  ["On your own", ["solo"]],
   ["Drills", ["drills"]],
   ["Scrimmages", ["scrimmage"]],
 ];
 
-/** @param {{ offline?: boolean, open?: string, mark?: import("./coach-reads.js").Mark }} [options] open is the group a link
- * asked for, such as #sets/goalie */
+/** @param {{ offline?: boolean, open?: string, mark?: import("./coach-reads.js").Mark }} [options] open is the group or the
+ * swim a link asked for, such as #sets/goalie or #sets/swim-sprint */
 export function swimSetsView({ offline = false, open = "", mark } = {}) {
   const linked = PARTS.some(([, ids]) => ids.includes(open));
-  const state = { group: linked ? open : "rec", big: readBig(), course: readCourse(), timer: null };
+  const state = { group: linked ? open : "team", big: readBig(), course: readCourse(), timer: null };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
+  // The pictures move, so the cards stay the same ones when the rest of the page is drawn again.
+  let cards = null;
+  const teamCards = () =>
+    cards ??= TEAM_SWIMS.map((s) =>
+      swimCard({ ...s, time: GROUPS[0].sets.find((x) => x.id === s.id)?.time || "" }, mark || (() => null), {
+        open: s.id === open,
+        big: state.big,
+      })
+    );
   const pick = (/** @type {string} */ id) => () => {
     state.group = id;
     draw();
@@ -834,7 +935,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
       host,
       h(
         "div",
-        { class: "seg three", role: "group", "aria-label": "Show" },
+        { class: "seg sets-parts", role: "group", "aria-label": "Show" },
         PARTS.map(([text, ids]) =>
           h("button", { text, "aria-pressed": String(part[1] === ids), onclick: pick(ids[0]) })
         ),
@@ -842,7 +943,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
       part[1].length > 1
         ? h(
           "div",
-          { class: "filters", role: "group", "aria-label": "Set level" },
+          { class: "filters", role: "group", "aria-label": "Who it's for" },
           part[1].map((id) =>
             h("button", {
               class: "fchip",
@@ -879,6 +980,7 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
           onclick: () => {
             state.big = !state.big;
             saveBig(state.big);
+            if (state.big) { for (const card of cards || []) card.querySelector("details").open = true; }
             draw();
           },
         }),
@@ -928,7 +1030,9 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
           text: "Open Train at home",
         })
         : null,
-      ...active.sets.map((s) => setCard(s, swim, 0, mark)),
+      active.id === "team"
+        ? h("div", { class: "swim-cards" }, teamCards())
+        : active.sets.map((s) => setCard(s, swim, 0, mark)),
       active.id === "solo"
         ? whereFrom([FIELD.sets, ...books(SET_FROM.solo.from)], SET_FROM.solo.note)
         : fromBooks(SET_FROM[active.id].from, SET_FROM[active.id].note),
@@ -936,6 +1040,9 @@ export function swimSetsView({ offline = false, open = "", mark } = {}) {
   }
 
   draw();
+  if (TEAM_SWIMS.some((s) => s.id === open)) {
+    requestAnimationFrame(() => document.getElementById(open)?.scrollIntoView({ block: "start" }));
+  }
   return [
     offline ? null : h("a", { href: "#training", class: "link", text: "← Training" }),
     h("h2", { class: "page-title", text: "Swim sets & drills" }),

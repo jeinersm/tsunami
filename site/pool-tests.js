@@ -60,7 +60,7 @@ export const TESTS = [
     others: "Boys of 15 to 17 from three top Croatian clubs averaged 11.4 seconds.",
     women: ["Women in Greece's first division took about 14.2 seconds, swimming with their heads up.", "greece"],
     better: [
-      ["#sets/comp", "Swim sets, Competitive", "“Explosive polo quickness” works on your first few strokes."],
+      ["#sets/swim-sprint", "Lip Sprint for Your Life", "Short sprints from a flat start, for a whole practice."],
       ["#at-home/counter", "Counterattack", "This class builds the legs for it on land."],
     ],
     from: "fitness",

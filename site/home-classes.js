@@ -5,7 +5,7 @@
  * people who share a screen all do the same thing, such as the warm-up. each means that work is the time for each side of
  * a stretch that has two, so nothing gets cut in half.
  * @typedef {{ title: string, stations: string[], work: number, rest: number, rounds: number, say?: string,
- *   together?: boolean, each?: boolean }} Block */
+ *   together?: boolean, each?: boolean, before?: number, unit?: string }} Block */
 /** light is the color of the room while you work. run is how hard a ski class is, as on a trail map. count is the exercise
  * whose reps people count in its last round, so they have a score to beat next time. stretch is a class with only stretches, and moves
  * is one of those that keeps you moving and doesn't hold them.
@@ -14,9 +14,13 @@
  *   count?: { id: string, what: string }, blocks: Block[] }} Class */
 /** A station that isn't one of the exercises, for something else that runs on the same clock, such as a warm-up in the
  * water. words says what to do. picture draws it, moving or still. seconds is for one that's longer or shorter than the rest.
- * @typedef {{ name: string, words: string, seconds?: number, picture: (moving: boolean) => Element }} Own */
+ * call is the big word over the clock when it isn't "Go", such as "Group A", and light is its own color for the room.
+ * @typedef {{ name: string, words: string, seconds?: number, call?: string, light?: string,
+ *   picture: (moving: boolean) => Element }} Own */
 /** What the clock needs. own has the stations of its own, by the id in its blocks.
- * @typedef {Pick<Class, "name" | "light" | "blocks" | "count" | "stretch"> & { own?: Record<string, Own> }} Timed */
+ * lines are what it says halfway through a long one, in place of the ones for exercises on land.
+ * @typedef {Pick<Class, "name" | "light" | "blocks" | "count" | "stretch"> & { own?: Record<string, Own>,
+ *   lines?: string[] }} Timed */
 
 const warm = (...stations) => ({ title: "Warm-up", stations, work: 40, rest: 10, rounds: 1, together: true });
 const cool = (...stations) => ({ title: "Cool-down", stations, work: 45, rest: 10, rounds: 1, together: true });
@@ -752,7 +756,9 @@ export function timeline(c) {
     const seconds = !before ? READY : water ? WATER : c.blocks[before.block].rest;
     /** @type {Beat["kind"]} */
     const kind = !before ? "ready" : water ? "water" : "rest";
-    return [{ ...beat, count: false, kind, seconds: fresh && !water ? Math.max(20, seconds) : seconds }, beat];
+    const wait = c.blocks[beat.block].before, pause = fresh && !water ? wait ?? Math.max(20, seconds) : seconds;
+    // Without a rest, one turn follows the other: two groups that take turns rest while the other one swims.
+    return pause ? [{ ...beat, count: false, kind, seconds: pause }, beat] : [beat];
   });
 }
 /** @param {Timed} c */
