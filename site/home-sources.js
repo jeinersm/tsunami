@@ -320,7 +320,9 @@ export const SOURCES = {
     name: "Binding, from the Trans Lifeline library",
     by: "Trans Lifeline, kept by Stand with Trans",
     link: "https://standwithtrans.org/trans-lifeline-library-healthcare-binding/",
-    backs: "Exercise only in a binder made for it or a size up. Some people wear a sports bra instead.",
+    backs:
+      "Exercise or swim only in a binder made for it or a size up, because a wet one gets tighter. Some people wear a " +
+      "sports bra instead.",
     read: JAN,
   },
   bindingReview: {

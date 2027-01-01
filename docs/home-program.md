@@ -213,6 +213,10 @@ number in the log.
 - The players are solid 3D models, built from code for each picture. `site/exercise-players.js` shapes the cartoon swimmers and
   sea creatures, and `site/exercise-mesh.js` draws them with WebGL, or by hand on a phone that has it turned off. One
   drawing surface serves the whole page, because a phone allows only a few.
+- `who` in `exercise-moves.js` picks the player, and `socks` gives them another pair. Most socks are pride flags: rainbow,
+  trans, lesbian, gay men's, bi, pan, asexual, aromantic, nonbinary, genderqueer, genderfluid, agender, intersex and bear.
+  Two players stay in plain white so the flags stand out. The Progress Pride flag is on a towel in two exercises, and no
+  more than that. Check a new flag's stripes and their order against two sources.
 - `site/exercise-bands.js` has the bands and towels: around a hand, under a foot, over a door. A band gets thinner and paler
   as it stretches. Where its two ends face different ways, it turns into a cord instead of folding over itself.
 - `tests/site/exercise-overlaps.cjs` finds hands, legs, balls, weights, bands and furniture that go through each other, in

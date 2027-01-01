@@ -25,7 +25,20 @@ import {
   trunk,
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
-import { BALL, CAST, fist, grasp, headAt, heldFrame, palmOf, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import {
+  BALL,
+  CAST,
+  fist,
+  grasp,
+  headAt,
+  heldFrame,
+  palmOf,
+  player,
+  PROGRESS,
+  RAINBOW,
+  SOCKS,
+  tidy,
+} from "./exercise-players.js?v=__BUILD__";
 import { bandsOf, drawBands, handleOf, TOWEL, wallOf } from "./exercise-bands.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
 
@@ -57,7 +70,10 @@ const BELL = "#4a3f6b",
   FRAME = "#b9cfc5",
   SHADE = "#bcd2c8";
 /** Each exercise always has the same player. */
-const playerOf = (/** @type {string} */ id) => CAST[ART[id].who];
+const playerOf = (/** @type {string} */ id) => {
+  const { who, socks } = ART[id];
+  return socks ? { ...CAST[who], socks: SOCKS[socks] } : CAST[who];
+};
 const colorOf = (/** @type {string} */ id) => COLORS[EXERCISES[id.split("-")[0]].group];
 
 // ---- From poses to a moment ----------------------------------------------------------------------------------------
@@ -577,8 +593,43 @@ function furniture(m, art) {
 /** @returns {number[][]} */
 const pillowsOf = ({ pillow }) => !pillow ? [] : Array.isArray(pillow[0]) ? pillow : [pillow];
 const PILLOW = "#f4f6fd";
+/** A towel with the Progress Pride flag, on a bar on the wall at the side. The arrow starts on the left for whoever is
+ * watching. @param {Maker} m @param {number} x its middle @param {number} y its top @param {number} z the wall */
+function towelOn(m, x, y, z) {
+  const wide = 34, high = 23, band = 3.1, tip = 6.4;
+  /** A place on it: how far from the left, and how far up. @returns {V} */
+  const at = (/** @type {number} */ a, /** @type {number} */ b, near = 0) => [
+    x + wide / 2 - a,
+    y - high + b,
+    z - 2.3 - near - (1 - b / high) * (0.5 + 0.55 * Math.sin(a * 0.62)),
+  ];
+  const arrow = (/** @type {number} */ k, /** @type {number} */ b) => max(0, tip + k * band - abs(b - high / 2));
+  /** One color, from one edge to another. @param {(b: number) => number} from @param {(b: number) => number} to */
+  const part = (from, to, low, top, color) =>
+    m.sheet(
+      (r, c) => {
+        const b = low + (top - low) * r;
+        return at(from(b) + (to(b) - from(b)) * c, b, 0.5);
+      },
+      12,
+      12,
+      color,
+      { loop: false, line: 0 },
+    );
+  m.sheet((r, c) => at(wide * c, high * r), 12, 24, "#ffffff", { loop: false });
+  PROGRESS.forEach((color, k) => part(k ? (b) => arrow(k - 1, b) : () => 0, (b) => arrow(k, b), 0, high, color));
+  RAINBOW.forEach((color, k) => part((b) => arrow(4, b), () => wide, high * (5 - k) / 6, high * (6 - k) / 6, color));
+  const rail = (/** @type {number} */ q) => /** @type {V} */ ([x + q, y, z - 2.6]);
+  m.tube([-19.5, 19.5].map((q) => ({ at: rail(q), a: 1, color: "#aab2c6" })), { sides: 10 });
+  for (const q of [-18, 18]) {
+    m.tube([rail(q), /** @type {V} */ ([x + q, y, z - 0.2])].map((p) => ({ at: p, a: 0.9, color: "#8d95ac" })), {
+      sides: 8,
+    });
+  }
+}
 /** A doorway, a post or a goal. They are too tall for a shadow. @param {Maker} m */
 function frames(m, art) {
+  if (art.towel) towelOn(m, art.towel[0], art.towel[1], art.side);
   if (art.door) {
     const [x, z, wide = 6] = art.door;
     for (const q of [z, z - 70]) m.box([x, 0, q], [x + wide, 150, q + wide], FRAME, 0.8);
