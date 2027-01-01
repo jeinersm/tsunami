@@ -1376,7 +1376,7 @@ export const MOVES = {
   },
   ballFakes: {
     who: "deep",
-    cam: [25, 15],
+    cam: [20, 15],
     says: ["Ball back, elbow high", "Start to throw, then stop"],
     cue: [0, 1, 0, 1],
     still: [0, 1],
@@ -1405,7 +1405,7 @@ export const MOVES = {
         hold: 200,
         ball: "R",
         arms: [
-          { from: [16, 22, 12], way: [0.3, -0.6, 1], end: [-0.05, 1, 0], palm: [1, 0.05, 0] },
+          { from: [20, 22, 10], way: [0.3, -0.6, 1], end: [-0.05, 1, 0], palm: [1, 0.05, 0] },
           { from: [15, -15, 3], way: [-0.8, -0.8, 0.7] },
         ],
       };
@@ -2040,7 +2040,7 @@ export const MOVES = {
   },
   happyBaby: {
     who: "axolotl",
-    cam: [80, 28],
+    cam: [62, 38],
     says: ["Knees toward your armpits", "Hold your feet and pull"],
     arrow: "R-knee",
     still: [0, 1],
@@ -2191,7 +2191,7 @@ export const MOVES = {
         arch: 4,
         hd: [34, 0, 0],
         ms: 1300,
-        arms: { from: [25, -19, 1], way: [-0.6, -0.6, 0.6] },
+        arms: { from: [31, -5, 1], way: [-0.4, -0.6, 0.8] },
         legs: { on: [0, 6.5] },
       },
     ],
@@ -2346,7 +2346,7 @@ export const MOVES = {
       const flat = { ...PALMS, at: [4, 2.2, 10] };
       const hand = (/** @type {number[]} */ way) => ({ from: [-9.5, 14.5, -5], way, end: [-0.1, 0.35, -1] });
       return [
-        { ...FOURS, c: [2, 0, -28], hd: [-4, 0, -6], ms: 1100, hold: 400, arms: [hand([1, 0, 0.7]), flat] },
+        { ...FOURS, c: [2, 0, -28], hd: [-4, 0, -6], ms: 1100, hold: 400, arms: [hand([0.8, 0, 1]), flat] },
         { ...FOURS, c: [-16, 0, 44], hd: [0, 0, 20], ms: 1200, hold: 700, arms: [hand([-0.5, 0, 1]), flat] },
       ];
     })(),
@@ -2419,25 +2419,40 @@ export const MOVES = {
     who: "otter",
     cam: [50, 18],
     says: ["Hands and knees", "One shin in front, sit tall"],
-    arrow: "R-knee",
+    arrow: "hips",
+    still: [0, 2],
+    cue: [0, 1, 1, 0],
     poses: (() => {
       const legs = [{ at: [-6, 4.8, -9], way: [0.6, 1, 1], end: [0.35, -0.1, -1] }, {
         at: [-76, 4.4, 6],
         way: [1, -0.1, 0.05],
         end: [-0.93, -0.36, 0],
       }];
+      const arms = { ...PALMS, at: [9, 2.4, 13] };
+      // The knee comes through under the chest, and the other leg slides back.
+      const step = {
+        p: [-25, 24, 0],
+        r: [68],
+        c: [-2, 0, 0],
+        hd: [-16, 0, 0],
+        ms: 900,
+        arms,
+        legs: [{ at: [-19, 8, -3], way: [1, 0.5, 0.8], end: [0, -0.2, -1] }, { ...legs[1], at: [-62, 4.4, 6] }],
+      };
       return [
-        { ...FOURS, ms: 1300, hold: 350, arms: { ...PALMS, at: [8, 2.4, 13] } },
+        { ...FOURS, ms: 900, hold: 350, arms },
+        step,
         {
           p: [-29, 12.4, 0],
           r: [50],
           c: [-6, 0, 0],
           hd: [-20, 0, 0],
-          ms: 1400,
+          ms: 1000,
           hold: 1900,
-          arms: { ...PALMS, at: [10, 2.4, 13] },
+          arms,
           legs,
         },
+        { ...step },
       ];
     })(),
   },
@@ -2742,8 +2757,8 @@ export const MOVES = {
         hd: [0, 0, 6],
         ms: 1400,
         hold: 300,
-        arms: [{ at: [17, 40, -11], way: [-0.2, -1, 0.6], grip: 1 }, {
-          at: [15, 40, 17.5],
+        arms: [{ at: [17, 40, -10.4], way: [-0.2, -1, 0.6], grip: 1 }, {
+          at: [15, 40, 18],
           way: [-0.6, -0.4, 0.8],
           grip: 1,
         }],
@@ -2755,7 +2770,7 @@ export const MOVES = {
         hd: [-12, 0, -8],
         ms: 850,
         hold: 450,
-        arms: [{ at: [10.4, 72, 25.5], way: [0, -1, 0.6], grip: 1 }, { at: [14, 72, -20], way: [0, -1, 0.4], grip: 1 }],
+        arms: [{ at: [10.4, 72, 26], way: [0, -1, 0.6], grip: 1 }, { at: [14, 72, -19.6], way: [0, -1, 0.4], grip: 1 }],
       },
     ],
   },

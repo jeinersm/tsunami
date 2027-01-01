@@ -72,7 +72,7 @@ export function solveLimb(from, to, one, two, way, floor = -1e9) {
  * @typedef {{ p: V, root: number[], chest: number[], head: number[], arch: number, shrug: number[],
  *   arms: Limb[], legs: Limb[] }} Moment */
 /** to is the wrist or ankle, way is where the elbow or knee points, end is where the fingers or toes point.
- * @typedef {{ to: V, way: V, end?: V, grip?: number, fixed?: boolean, set?: boolean, flat?: boolean, palm?: { way: V, much: number } }} Limb */
+ * @typedef {{ to: V, way: V, end?: V, grip?: number, fixed?: boolean, set?: boolean, flat?: boolean, palm?: { way: V, much: number }, thumb?: V }} Limb */
 
 /** The frames of the body, before the arms and legs. @param {Moment} m @param {Player} who */
 export function trunk(m, who) {
@@ -120,6 +120,7 @@ export function skeleton(m, who) {
       set: !!a.set,
       flat: /** @type {number} */ (a.flat || 0),
       palm: /** @type {{ way: V, much: number } | undefined} */ (a.palm),
+      thumb: /** @type {V | undefined} */ (a.thumb),
       bar: /** @type {V | undefined} */ (undefined),
     };
   });
@@ -136,6 +137,7 @@ export function skeleton(m, who) {
       set: true,
       flat: 0,
       palm: /** @type {{ way: V, much: number } | undefined} */ (undefined),
+      thumb: /** @type {V | undefined} */ (undefined),
       bar: /** @type {V | undefined} */ (undefined),
     };
   });

@@ -25,7 +25,7 @@ import {
   trunk,
   unit,
 } from "./exercise-figure.js?v=__BUILD__";
-import { BALL, CAST, fist, grasp, headAt, heldFrame, player, tidy } from "./exercise-players.js?v=__BUILD__";
+import { BALL, CAST, fist, grasp, headAt, heldFrame, palmOf, player, tidy } from "./exercise-players.js?v=__BUILD__";
 import { bandsOf, drawBands, handleOf, TOWEL, wallOf } from "./exercise-bands.js?v=__BUILD__";
 import { maker, show } from "./exercise-mesh.js?v=__BUILD__";
 
@@ -157,6 +157,36 @@ const flow = (a, b, ma, mb, u, ms) => {
   return (2 * w - 3 * v + 1) * a + (w - 2 * v + u) * ms * ma + (3 * v - 2 * w) * b + (w - v) * ms * mb;
 };
 
+// ---- Turning at an even speed --------------------------------------------------------------------------------------
+// Where an elbow points, or a thumb, is worked out from where the arm is. Near some places a small move of the arm would
+// turn it all the way around, and a hand flipped over in a blink. So the whole turn from one pose to the next is measured
+// first, and then shared out evenly over the move.
+
+const STEPS = 32;
+/** The part of a direction that goes across a line. @param {V} v @param {V} line */
+const across = (v, line) => unit(minus(v, times(line, dot(v, line))));
+/** How something turns around a line while the line moves: where it would point at each step if it never turned, and how
+ * far it turns in all. @param {V[]} lines @param {V[]} sides */
+function turnOf(lines, sides) {
+  const refs = [across(sides[0], lines[0])];
+  let all = 0;
+  for (let k = 1; k < lines.length; k++) {
+    const line = lines[k], ref = across(refs[k - 1], line), side = minus(sides[k], times(line, dot(sides[k], line)));
+    refs.push(ref);
+    // Along the line, it points nowhere.
+    if (size(side) < 0.08 && k < lines.length - 1) continue;
+    const a = Math.atan2(dot(cross(ref, side), line), dot(ref, side)) - all;
+    all += Math.atan2(Math.sin(a), Math.cos(a));
+  }
+  // Never the long way around.
+  return { refs, all: abs(all) > 3.5 ? all - Math.sign(all) * 2 * Math.PI : all };
+}
+/** Where it points part of the way. @param {V[]} refs @param {V} line @param {number} u @param {number} turn @returns {V} */
+function turnedTo(refs, line, u, turn) {
+  const k = min(STEPS - 1, Math.floor(u * STEPS)), ref = across(mix(refs[k], refs[k + 1], u * STEPS - k), line);
+  return plus(times(ref, Math.cos(turn)), times(cross(line, ref), Math.sin(turn)));
+}
+
 /** An exercise as a loop. @param {string} id */
 export function loopOf(id) {
   const art = ART[id], who = playerOf(id);
@@ -189,8 +219,9 @@ export function loopOf(id) {
   // An arm that never holds on to anything can swing a little.
   const free = [0, 1].map((s) => keys.every((k) => !k.arms[s].fixed && !k.ball));
   /** @param {number} time @param {number} [air] a little movement for breathing @param {number} [loose] 1 when it plays: the
-   * chest, the head and free hands follow the hips a moment later and settle, the way people move */
-  function moment(time, air = 0, loose = 0) {
+   * chest, the head and free hands follow the hips a moment later and settle, the way people move
+   * @param {number} [even] what turns at an even speed: 0 is nothing, 1 is elbows and knees, 2 is hands too */
+  function moment(time, air = 0, loose = 0, even = 2) {
     const now = place(time), { t, a, b, j, u, arc, ease, go } = now;
     /** Late by a moment, and a little past the end before it settles. @param {(s: any) => number[]} get @param {number} late @param {number} over */
     const after = (get, late, over) => {
@@ -224,7 +255,12 @@ export function loopOf(id) {
     const limb = (kind, s) => {
       const p = a[kind][s], q = b[kind][s], from = kind === "arms" ? frames.shoulders[s] : frames.hips[s];
       const o = kind === "arms" ? frames.chest : frames.pelvis, get = (what) => (k) => k[kind][s][what];
-      const way = out(o, go(get("way"))), hold = p.fixed && q.fixed;
+      let way = out(o, go(get("way")));
+      const hold = p.fixed && q.fixed;
+      /** Turns the elbow or knee, once the wrist or ankle has its place. */
+      const settle = () => {
+        if (even && u > 0) way = out(o, steady(now, kind + s, into(o, unit(minus(to, from)))));
+      };
       /** Between two poses a wrist or ankle bends from one to the other, by way of straight, so it never turns further than a
        * body can. @param {number[]} bent */
       const turned = (bent) => {
@@ -237,16 +273,20 @@ export function loopOf(id) {
         const still = p.on.ball.every((x, d) => abs(x - q.on.ball[d]) < 0.01);
         const ball = still ? p.on.ball : p.on.ball.map((x, d) => x + (q.on.ball[d] - x) * ease);
         ({ to, end } = ankleOf([ball[0], ball[1], ball[2] + q.hop * arc], yaw, lift));
+        settle();
       } else if (hold) {
         const still = size(minus(p.to, q.to)) < 0.01;
         to = still ? p.to : go(get("to"));
         to = [to[0], to[1] + q.hop * arc, to[2]];
+        settle();
         if (p.end || q.end) end = unit(go(get("straight")));
       } else if (kind === "arms" && free[s]) {
         to = plus(from, out(o, after(swing(kind, s), 45, 0.14)));
+        settle();
         if (p.end || q.end) end = turned(after((x) => x.go(get("bent")), 70, 0.2));
       } else {
         to = plus(from, out(o, swing(kind, s)(now)));
+        settle();
         if (p.end || q.end) end = turned(go(get("bent")));
       }
       return {
@@ -266,10 +306,18 @@ export function loopOf(id) {
     const ball = Array.isArray(a.ball) && Array.isArray(b.ball)
       ? go((k) => Array.isArray(k.ball) ? k.ball : a.ball)
       : null;
+    const arms = [limb("arms", 0), limb("arms", 1)];
+    if (even > 1) {
+      const bones = skeleton({ ...base, arms, legs: [] }, who).arms;
+      arms.forEach((l, s) => {
+        const line = unit(bones[s].end);
+        l.thumb = u > 0 ? steady(now, "thumb" + s, line) : across(thumbsAt(now.i)[s], line);
+      });
+    }
     return {
       ...base,
       ball,
-      arms: [limb("arms", 0), limb("arms", 1)],
+      arms,
       legs: [limb("legs", 0), limb("legs", 1)],
       from: a,
       next: b,
@@ -281,6 +329,48 @@ export function loopOf(id) {
       x: go((k) => [k.x])[0],
     };
   }
+  /** Where both thumbs point at a moment, from where the hands are. */
+  const thumbs = (m) => {
+    const b = skeleton(m, who), apart = minus(b.arms[1].to, b.arms[0].to);
+    const way = size(apart) > 1 ? unit(apart) : times(b.chest.r, -1);
+    return b.arms.map((l, s) => ({ line: unit(l.end), side: palmOf(l, s, times(way, s ? -1 : 1)).across }));
+  };
+  const thumbsIn = [];
+  const thumbsAt = (i) => thumbsIn[i] ||= thumbs(moment(reached[i], 0, 0, 1)).map((l) => l.side);
+  /** Each turn between a pose and the next: what turns, and how. @type {Record<string, { refs: V[], all: number }>[][]} */
+  const turns = [[], []];
+  const turnAfter = (i, what) => {
+    const hand = what.startsWith("thumb"), done = turns[hand ? 1 : 0];
+    if (done[i]) return done[i][what];
+    // All the arms and legs, or both hands, in one go. A hand's turn goes by its elbow's, so that comes first.
+    const names = hand ? ["thumb0", "thumb1"] : ["arms0", "arms1", "legs0", "legs1"],
+      lines = names.map(() => []),
+      sides = names.map(() => []);
+    for (let k = 0; k <= STEPS; k++) {
+      const m = moment(reached[i] + keys[i].hold + next(i).ms * k / STEPS, 0, 0, hand ? 1 : 0);
+      const t = hand ? null : trunk(m, who);
+      const now = t
+        ? names.map((name) => {
+          const s = +name.slice(-1),
+            kind = name.slice(0, -1),
+            [o, from] = kind === "arms" ? [t.chest, t.shoulders[s]] : [t.pelvis, t.hips[s]];
+          return { line: into(o, unit(minus(m[kind][s].to, from))), side: into(o, m[kind][s].way) };
+        })
+        : thumbs(m);
+      now.forEach(({ line, side }, n) => (lines[n].push(line), sides[n].push(side)));
+    }
+    done[i] = Object.fromEntries(names.map((name, n) => [name, turnOf(lines[n], sides[n])]));
+    return done[i][what];
+  };
+  /** Where an elbow, a knee or a thumb points between two poses. @param {any} now @param {string} what @param {V} line */
+  const steady = ({ i, j, u, b }, what, line) => {
+    const { refs, all } = turnAfter(i, what);
+    const speed = (k) =>
+      keys[k].hold || count < 3
+        ? 0
+        : (turnAfter((k + count - 1) % count, what).all + turnAfter(k, what).all) / (keys[k].ms + next(k).ms);
+    return turnedTo(refs, line, u, flow(0, all, speed(i), speed(j), u, b.ms));
+  };
   const bonesAt = (k) => skeleton(moment(reached[keys.indexOf(k)]), who);
   return { art, who, keys, total, reached, moment, bonesAt };
 }

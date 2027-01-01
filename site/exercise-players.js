@@ -398,13 +398,16 @@ export function palmOf(l, i, inward = [0, 0, i ? 1 : -1]) {
   };
   /** @type {V} */ let thumb = AHEAD;
   if (l.bar) thumb = across(l.bar);
+  else if (l.thumb) thumb = across(l.thumb);
   else {
     thumb = across(minus(AHEAD, times(plus(LOW, way), dot(AHEAD, way) / max(0.02, 1 + dot(LOW, way)))));
     // On the floor the palm is down, and the thumbs point at each other.
     const flat = max(l.flat, smooth(9, 6, l.to[1]) * smooth(0.6, 0.4, abs(way[1])));
     if (flat) thumb = turned(thumb, across(inward), flat);
   }
-  if (l.palm) thumb = turned(thumb, times(cross(across(l.palm.way), way), i ? 1 : -1), l.palm.much);
+  if (l.palm && (l.bar || !l.thumb)) {
+    thumb = turned(thumb, times(cross(across(l.palm.way), way), i ? 1 : -1), l.palm.much);
+  }
   return { way, across: thumb, thin: times(cross(way, thumb), i ? 1 : -1) };
 }
 /** An arm that points ahead and down, and its thumb. @type {V} */
@@ -1245,7 +1248,10 @@ export function tidy(b, who) {
       const low = away(mix(a.mid, a.to, 0.5), 2.9 * g),
         elbow = away(a.mid, 3 * g),
         high = away(mix(a.from, a.mid, 0.72), 3.3 * g);
-      const push = plus(plus(elbow, times(low, 0.8)), times(high, 1.2));
+      // An arm that's nearly straight has no elbow to move out of the way. Turning it would only make it twitch.
+      const line = unit(minus(a.to, a.from)), bend = minus(a.mid, a.from);
+      const bent = size(minus(bend, times(line, dot(bend, line))));
+      const push = times(plus(plus(elbow, times(low, 0.8)), times(high, 1.2)), smooth(1.5, 7, bent));
       if (!a.fixed) to = plus(to, times(low, 0.5));
       if (!size(push) && !size(minus(to, a.to))) break;
       // The elbow goes from where it would be to where it's pushed, so a light push is a small move.

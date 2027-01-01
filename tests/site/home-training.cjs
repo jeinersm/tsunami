@@ -2,6 +2,7 @@
 // scenarios/training.cjs.
 const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
+const { spins } = require("./exercise-turns.cjs");
 
 async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   let t = await page(browser, base, {}, "#at-home");
@@ -235,6 +236,11 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(
     !sudden.length,
     "at home: no hand, elbow, knee, ball or band jumps" + (sudden.length ? ": " + sudden : ""),
+  );
+  const spun = await t.p.evaluate(spins);
+  ok(
+    !spun.length,
+    "at home: no hand, elbow or knee spins around in the middle of a move" + (spun.length ? ": " + spun : ""),
   );
   const bent = await t.p.evaluate(joints);
   ok(

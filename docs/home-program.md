@@ -197,7 +197,11 @@ number in the log.
   that's nearly straight, or two poses with palms facing opposite ways.
 - `tests/site/exercise-joints.cjs` finds knees, feet, wrists and necks that bend further than a body can, hands that hide the
   face, and a ball that isn't round. If a knee or a foot fails, check `way` first: for a foot on the floor, leave it out, and
-  the knee follows the toes. These checks don't replace looking: watch a new drawing move before it goes in.
+  the knee follows the toes.
+- `tests/site/exercise-turns.cjs` finds a hand, an elbow or a knee that spins around in the middle of a move. Each picture of
+  it looks fine, so nobody can see it in stills. `exercise-art.js` shares a turn out evenly over the whole move, so this
+  fails mostly when two poses point an elbow in opposite directions: bring them closer.
+- These checks don't replace looking. Watch a new drawing move, at full size, before it goes in.
 - The words under a drawing (`says`) stand out one at a time while it moves. When a movement is too quick to read along,
   they all stay as they are.
 - The players are cartoons on purpose. A more realistic version looked uncanny (James, December 31, 2026).
