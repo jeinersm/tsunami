@@ -186,6 +186,31 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
   await done(t);
 
   // Someone on the Player Development Committee marks a chapter.
+  // On a slow connection the whistle comes late, but it comes.
+  const heard = () => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function () {
+      window.__whistle = { state: this.context.state, long: this.buffer.duration };
+      start.call(this);
+    };
+  };
+  t = await page(browser, base, {}, "#new-player");
+  await t.p.evaluate(heard);
+  let arrive = () => {};
+  const arrived = new Promise((done) => arrive = done);
+  await t.p.route("**/sounds/**", (route) => arrived.then(() => route.continue()));
+  await go(t, "whistles");
+  await press(t, "Hear the whistle");
+  await t.p.waitForTimeout(2600); // an ordinary foul and its echo are over by then
+  arrive();
+  ok(
+    await t.p.waitForFunction(() => window.__whistle?.state === "running" && window.__whistle.long > 0.28, null, {
+      timeout: 8000,
+    }).then(() => true, () => false),
+    "new player guide: a whistle that takes longer to load than to play is still heard",
+  );
+  await done(t);
+
   t = await page(browser, base, { ...coachOnly(), canMark: true }, "#new-player/whistles");
   await guide(t, "new-player/whistles");
   ok(

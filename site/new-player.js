@@ -430,12 +430,17 @@ function whistles() {
   const blow = () => {
     quiet(); // one whistle at a time
     const cue = signals(), { blow: whistle } = SIGNALS[at];
+    let end = 0;
+    const stop = () => (clearTimeout(end), cue.close());
+    quiet = stop;
     cue.open();
-    cue.play((audio) => whistleSound(audio, whistle)).catch(() => {
-      sound.textContent = "The whistle didn't load. Try again when you have a signal.";
+    cue.play((audio) => whistleSound(audio, whistle)).then(() => {
+      // Counted from when it starts to play, because on a slow connection it can take a while to load.
+      end = setTimeout(stop, whistle.reduce((sum, long) => sum + long, 0) * 1000 + 2000);
+    }, () => {
+      stop();
+      if (quiet === stop) sound.textContent = "The whistle didn't load. Try again when you have a signal.";
     });
-    const end = setTimeout(() => quiet(), whistle.reduce((sum, long) => sum + long, 0) * 1000 + 2000);
-    quiet = () => (clearTimeout(end), cue.close(), quiet = () => {});
     sound.textContent = whistle.map((long) => long > 0.6 ? "Tweeeeeet!" : "Tweet!").join(" ");
   };
   const below = h("div", { class: "guide-page" });
