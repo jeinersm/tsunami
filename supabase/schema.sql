@@ -1504,6 +1504,16 @@ declare me uuid := auth.uid(); w public.watch_requests;
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if p_yes is null then raise exception 'Say yes or not this time.'; end if;
+  if p_yes then
+    perform 1 from public.practices p join public.watch_requests r on r.practice_id = p.id
+      where r.id = p_id and r.watcher_id = me for key share of p;
+    perform 1 from public.signups s join public.watch_requests r on r.practice_id = s.practice_id
+      where r.id = p_id and r.watcher_id = me and s.user_id = me and s.status = 'confirmed' for share of s;
+    if not found and exists (select 1 from public.watch_requests r
+      where r.id = p_id and r.watcher_id = me and r.status <> 'told') then
+      raise exception 'Book a spot in that practice first.';
+    end if;
+  end if;
   update public.watch_requests set status = case when p_yes then 'watching' else 'not_now' end
     where id = p_id and watcher_id = me and status <> 'told' returning * into w;
   if w.id is null then raise exception 'They took this back. Reload the page.'; end if;
@@ -1723,6 +1733,14 @@ begin
   end if;
   -- One at a time for each practice, so two people asking at once can't get past the limit.
   perform pg_advisory_xact_lock(hashtextextended('tsunami.watch_requests:' || p_practice, 0));
+  perform 1 from public.practices p where p.id = p_practice for key share;
+  perform 1 from public.signups s
+    where s.practice_id = p_practice and s.user_id in (me, p_watcher) and s.status = 'confirmed'
+    order by s.id for share;
+  if (select count(*) from public.signups s where s.practice_id = p_practice and s.user_id in (me, p_watcher)
+      and s.status = 'confirmed') < 2 then
+    raise exception 'Choose someone who is going to that practice.';
+  end if;
   select w.status into before from public.watch_requests w where w.practice_id = p_practice and w.user_id = me;
   if before in ('watching', 'told') then
     raise exception 'Someone is already watching for you at that practice.';
@@ -3696,6 +3714,7 @@ declare
   pf public.profiles; chk jsonb; nm text; c teamup.customers;
   today date := (now() at time zone 'America/Los_Angeles')::date;
 begin
+  perform public.lock_member(p_user);
   -- The same lock order as every signup change: the player's open sessions first, then the profile.
   perform 1 from public.practices
   where id in (
@@ -5036,6 +5055,7 @@ declare c public.credits;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
   if coalesce(p_count, 0) <= 0 then raise exception 'Give at least one credit.'; end if;
+  perform public.lock_member(p_user);
   insert into public.credits (user_id, kinds, granted, expires_on, note, source, created_by, grant_reason)
     values (p_user, coalesce(nullif(p_kinds, '{}'), '{practice}'), p_count, p_expires, coalesce(p_note, ''), 'coach',
       auth.uid(),
@@ -15566,6 +15586,7 @@ begin
     where not p.cancelled and p.kind <> 'event' and p.eligibility <> 'invite' and p.goalie_cap > 0
       and p.starts_at between now() + interval '3 hours' and now() + interval '2 days'
       and pacific >= (p.starts_at at time zone 'America/Los_Angeles')::date - 1 + time '12:00'
+      and p.opens_at <= now()
       and public.spots_taken(p.id, 'goalie') < least(2, p.goalie_cap)
       and not exists (select 1 from public.goalie_calls c where c.practice_id = p.id)
     order by p.starts_at
@@ -15580,6 +15601,7 @@ begin
       where f.closed_at is null and 'goalies' = any (f.news_about) and coalesce(tier.can_sign_up, true)
         and not (pr.eligibility = 'tiers' and (tier.id is null or tier.id <> all (pr.eligible_tiers)))
         and coalesce(public.cohort_limit(f.id, pr.id) <> 'only', true)
+        and public.opens_for(f.id, pr.id) <= now()
         and not exists (select 1 from public.signups s where s.practice_id = pr.id and s.user_id = f.id
           and s.status in ('pending', 'confirmed', 'waitlist'))
     loop
@@ -21183,6 +21205,34 @@ CREATE FUNCTION public.voting_list_counts(p_list uuid) RETURNS jsonb
 $$;
 
 --
+-- Name: walk_is_off(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.walk_is_off() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare practice uuid; url text; title_ constant text := 'You don''t need to meet anyone in the lobby';
+  says constant text := 'The new player you offered to walk in with isn''t coming or doesn''t need it anymore. '
+    'Thank you for offering.';
+begin
+  if old.walker is null or (tg_op = 'UPDATE' and new.wants_walk) then return null; end if;
+  select p.id into practice from public.signups s join public.practices p on p.id = s.practice_id
+    join public.signups w on w.practice_id = p.id and w.user_id = old.walker and w.status = 'confirmed'
+    where s.id = old.signup_id and not p.cancelled and p.starts_at > now();
+  if practice is null then return null; end if;
+  if exists (select 1 from public.push_subscriptions where user_id = old.walker) then
+    perform public.queue_push(old.walker, 'walk_in_with', title_, says, '/#practice-' || practice);
+  else
+    select st.site_url into url from public.settings st where st.id = 1;
+    perform public.queue_email(old.walker, 'walk_in_with', title_,
+      says || chr(10) || chr(10) || url || '/#practice-' || practice, practice);
+  end if;
+  return null;
+end;
+$$;
+
+--
 -- Name: walker_left(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -21190,7 +21240,7 @@ CREATE FUNCTION public.walker_left() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare left_out uuid;
+declare left_out uuid; asked record; ahead boolean;
 begin
   for left_out in
     update public.first_practice_news n set walker = null
@@ -21201,6 +21251,20 @@ begin
       where s.id = left_out and s.status = 'confirmed' and not p.cancelled and p.starts_at > now()) then
       perform public.tell_about_walker(left_out, false);
     end if;
+  end loop;
+  update public.first_practice_news set wants_walk = false, walker = null where signup_id = old.id and wants_walk;
+
+  select not p.cancelled and p.starts_at > now() into ahead from public.practices p where p.id = old.practice_id;
+  if not ahead then return null; end if;
+  delete from public.watch_requests w
+    where w.practice_id = old.practice_id and w.user_id = old.user_id and w.status <> 'told';
+  for asked in
+    update public.watch_requests w set status = 'not_now'
+      where w.practice_id = old.practice_id and w.watcher_id = old.user_id and w.status in ('asked', 'watching')
+      returning w.user_id, w.topic
+  loop
+    perform public.queue_push(asked.user_id, 'watch_answer', public.short_name(old.user_id) || ' can''t watch for you',
+      asked.topic, '/#level-up/watch');
   end loop;
   return null;
 end;
@@ -28816,6 +28880,12 @@ CREATE TRIGGER tournaments_release_payment_hold AFTER UPDATE OF individual_entry
 --
 
 CREATE TRIGGER usawp_clear_status BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION usawp.clear_status();
+
+--
+-- Name: first_practice_news walk_is_off; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER walk_is_off AFTER DELETE OR UPDATE OF wants_walk ON public.first_practice_news FOR EACH ROW EXECUTE FUNCTION public.walk_is_off();
 
 --
 -- Name: signups walker_left; Type: TRIGGER; Schema: public; Owner: -
@@ -37054,6 +37124,13 @@ GRANT ALL ON FUNCTION public.vote_superlative(p_award uuid, p_choice uuid) TO au
 
 REVOKE ALL ON FUNCTION public.voting_list_counts(p_list uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.voting_list_counts(p_list uuid) TO service_role;
+
+--
+-- Name: FUNCTION walk_is_off(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.walk_is_off() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.walk_is_off() TO service_role;
 
 --
 -- Name: FUNCTION walker_left(); Type: ACL; Schema: public; Owner: -

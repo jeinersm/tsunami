@@ -3,6 +3,7 @@
 // run, your results over time, and what to work on next. Kept on this device. How much a score has to move before it means
 // something (noise) comes from how much it moved from try to try in the study.
 import { list, p } from "./guide-parts.js?v=__BUILD__";
+import { keptAs } from "./kept-as.js?v=__BUILD__";
 import { FIELD } from "./field-sources.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";
@@ -128,7 +129,7 @@ const real = (t, n) => typeof n === "number" && n >= t.range[0] && n <= t.range[
 /** @returns {Result[]} oldest first */
 export function readResults() {
   try {
-    const all = JSON.parse(localStorage.getItem(STORE) || "[]");
+    const all = JSON.parse(localStorage.getItem(keptAs(STORE)) || "[]");
     return all.filter((/** @type {Result} */ r) => {
       const t = TESTS.find((x) => x.id === r?.id);
       return t && /^\d{4}-\d\d-\d\d$/.test(r.day) && Array.isArray(r.tries) && r.tries.length &&
@@ -141,7 +142,7 @@ export function readResults() {
 /** @param {Result[]} all */
 function keepResults(all) {
   try {
-    localStorage.setItem(STORE, JSON.stringify(all));
+    localStorage.setItem(keptAs(STORE), JSON.stringify(all));
   } catch (_) {
     // Private browsing: the results last until the page closes.
   }

@@ -418,8 +418,9 @@ const imports = {
   "live-defenses.js": [],
   "throwing-hand.js": [],
   "match-numbers.js": ["field-sources.js", "guide-parts.js", "sources.js", "view-helpers.js"],
-  "pool-tests.js": ["field-sources.js", "guide-parts.js", "pool-svg.js", "sources.js", "view-helpers.js"],
-  "six-weeks.js": ["guide-parts.js", "home-classes.js", "view-helpers.js"],
+  "kept-as.js": ["app-state.js"],
+  "pool-tests.js": ["field-sources.js", "guide-parts.js", "kept-as.js", "pool-svg.js", "sources.js", "view-helpers.js"],
+  "six-weeks.js": ["guide-parts.js", "home-classes.js", "kept-as.js", "view-helpers.js"],
   "level-up-team.js": ["app-state.js", "guide-parts.js", "supabase-client.js", "two-seconds.js", "view-helpers.js"],
   "two-seconds.js": [
     "field-sources.js",

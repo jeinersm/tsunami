@@ -4,6 +4,7 @@
 // where it comes from. Kept on this device.
 import { classById, classMinutes } from "./home-classes.js?v=__BUILD__";
 import { big, choose, confetti, p } from "./guide-parts.js?v=__BUILD__";
+import { keptAs } from "./kept-as.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 /** @typedef {{ name: string, read: [string, string], swim: string, land: string, attempt: string }} Week
@@ -273,7 +274,7 @@ const STORE = "six-weeks";
 /** @returns {Plan | null} */
 export function readPlan() {
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) || "null"), goal = GOALS.find((g) => g.id === s?.goal);
+    const s = JSON.parse(localStorage.getItem(keptAs(STORE)) || "null"), goal = GOALS.find((g) => g.id === s?.goal);
     if (!goal || !Array.isArray(s.done)) return null;
     const week = Math.min(5, Math.max(0, Math.floor(Number(s.week) || 0)));
     return { goal: goal.id, week, done: s.done, rates: s.rates && typeof s.rates === "object" ? s.rates : {} };
@@ -284,7 +285,8 @@ export function readPlan() {
 /** @param {Plan | null} plan */
 function keepPlan(plan) {
   try {
-    plan ? localStorage.setItem(STORE, JSON.stringify(plan)) : localStorage.removeItem(STORE);
+    const key = keptAs(STORE);
+    plan ? localStorage.setItem(key, JSON.stringify(plan)) : localStorage.removeItem(key);
   } catch (_) { /* no storage: the plan lasts until the page closes */ }
 }
 
