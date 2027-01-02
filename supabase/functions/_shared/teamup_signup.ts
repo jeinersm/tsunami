@@ -47,10 +47,19 @@ async function teamup(deps: Deps, path: string, body?: Row): Promise<Row> {
 
 // The signup TeamUp has for this person at this practice, if any.
 async function registered(deps: Deps, event: number, customer: number) {
-  const q = new URLSearchParams({ event: String(event), customer: String(customer), fields: "id,status,event" });
+  const q = new URLSearchParams({
+    event: String(event),
+    customer: String(customer),
+    fields: "id,status,event,customer",
+  });
   const found = (await teamup(deps, `attendances?${q}`)).results;
   if (!Array.isArray(found)) throw new Unsure("unreadable");
-  return int(found.map(one).find((a) => a.status === "registered")?.id);
+  // Checked here too, so another player's spot can never be taken for theirs.
+  const same = (v: unknown, id: number) => v === undefined || (int(v) ?? int(one(v).id)) === id;
+  const theirs = found.map(one).find((a) =>
+    a.status === "registered" && same(a.event, event) && same(a.customer, customer)
+  );
+  return int(theirs?.id);
 }
 
 // What they have in TeamUp that could cover that day: unlimited first, then whatever ends soonest.
@@ -88,6 +97,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
     customer: number;
     url: string;
     on: string;
+    again: boolean;
   };
   if (start.go) return { go: start.go, why: start.why ?? "not_ready" };
   const no = async (why: Why): Promise<Answer> => {
@@ -101,7 +111,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
       p_ask: start.ask,
       p_answer: "done",
       p_attendance: attendance,
-      p_membership: membership ?? undefined,
+      ...(membership ? { p_membership: membership } : {}),
     }).catch((e) => {
       note("teamup-signup couldn't save", e);
       return null;
@@ -110,6 +120,9 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
 
   let plans;
   try {
+    // An earlier try that never got an answer may have worked.
+    const had = start.again ? await registered(deps, start.event, start.customer) : null;
+    if (had !== null) return await yes(had, null);
     // Staff can overfill a practice in TeamUp, and this asks as staff, so it looks for a free spot itself.
     const event = await teamup(deps, `events/${start.event}?fields=id,status,is_full,max_occupancy,attending_count`);
     const most = int(event.max_occupancy) || Infinity;

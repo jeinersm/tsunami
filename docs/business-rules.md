@@ -728,6 +728,7 @@ It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or 
   or pack in TeamUp that covers that day, and books it there.
 - A spot shows here only after TeamUp says yes. If its answer is lost, the app asks what TeamUp has. If that fails too,
   the player is told to check TeamUp, and the next copy settles it. It never books twice.
+- While TeamUp is being asked for a spot, that spot counts as taken, so two people can't both get the last one.
 - Someone with nothing that covers it pays on TeamUp's page, and a full practice's waitlist is there too. Memberships and
   packs are still sold in TeamUp.
 - TeamUp's deadline decides whether a cancellation is late. The player is told before they cancel.

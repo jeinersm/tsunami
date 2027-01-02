@@ -138,6 +138,43 @@ Deno.test("an answer that got lost: TeamUp is asked what it has, and it isn't bo
   }
 });
 
+Deno.test(
+  "trying again after a lost answer: the spot TeamUp already gave is shown, not booked again",
+  opts,
+  async () => {
+    const p = await ready(), base = { event: OPEN, customer_memberships: { results: [plan(1)] } };
+    assertEquals(why(await p.go(teamup({ ...base, register: "lost", attendances: "lost" }))), "unsure");
+    const someone = { id: 1, status: "registered", event: p.n, customer: 1 };
+    const t = teamup({
+      ...base,
+      attendances: { results: [someone, { id: 8000 + p.n, status: "registered", event: p.n, customer: 900 + p.n }] },
+    });
+    assertEquals(why(await p.go(t)), "has a spot");
+    assertEquals(t.posts().length, 0);
+    assertEquals(await p.spots(), ["confirmed"]);
+    const [{ attendance }] =
+      await sql`select attendance from teamup.asks where user_id = ${p.user} and answer = 'done'`;
+    assertEquals(Number(attendance), 8000 + p.n);
+  },
+);
+
+Deno.test("two people after the last spot: TeamUp is asked for only one of them", opts, async () => {
+  const p = await ready(), other = await player(sql, "Last" + p.n);
+  await sql`insert into teamup.customers (email, name, linked_user, teamup_id)
+    values (${`last${p.n}@example.test`}, 'Last Copy', ${other}, ${9000 + p.n})`;
+  await sql`update public.practices set field_cap = 1 where id = ${p.practice}`;
+  const t = teamup({
+    event: OPEN,
+    customer_memberships: { results: [plan(1)] },
+    register: (c) => ({ attendance: 9000 + Number(c.body!.customer) }),
+  });
+  const said = await Promise.all(
+    [p.user, other].map((u) => signUp({ rpc, token: "key", fetcher: t.fetcher }, u, p.practice, "field")),
+  );
+  assertEquals(said.map(why).sort(), ["full", "has a spot"]);
+  assertEquals(t.posts().length, 1);
+});
+
 Deno.test("canceling: TeamUp first, late by TeamUp's deadline, and kept when TeamUp doesn't answer", opts, async () => {
   for (
     const [hours, answers, after] of [

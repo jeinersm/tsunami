@@ -83,7 +83,7 @@ $$;
 -- Before TeamUp is asked for a spot: everything the app checks. Returns what to ask for, or where to send them and why.
 create function public.teamup_signup_start(p_user uuid, p_practice uuid, p_role text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare pr public.practices; e teamup.events; c teamup.customers; why text;
+declare pr public.practices; e teamup.events; c teamup.customers; why text; cap int; asking int;
 begin
   perform public.refuse_if_bookings_paused();
   if p_role is null or p_role not in ('field', 'goalie') then raise exception 'Pick field or goalie.'; end if;
@@ -105,8 +105,13 @@ begin
   if e.id is null or not teamup.copying() then
     return jsonb_build_object('go', coalesce(e.url, public.teamup_url_for(p_user)), 'why', 'not_ready');
   end if;
-  if public.spots_taken(p_practice, p_role) >= (case p_role when 'goalie' then pr.goalie_cap
-      else pr.field_cap end) then
+  -- TeamUp lets the app overfill a practice, so a spot someone else is being given right now counts as taken. The
+  -- practice is locked above, so two people can't both be asked about the last one.
+  cap := case p_role when 'goalie' then pr.goalie_cap else pr.field_cap end;
+  select count(*) into asking from teamup.asks k where k.event_id = e.id and k.wants = 'in' and k.answer is null
+    and k.user_id <> p_user and k.asked_at > clock_timestamp() - interval '90 seconds';
+  if public.spots_taken(p_practice, p_role) + asking >= cap
+     or (asking > 0 and e.taken + asking >= coalesce(e.max_spots, cap)) then
     return jsonb_build_object('go', coalesce(e.url, public.teamup_url_for(p_user)), 'why', 'full');
   end if;
   select * into c from teamup.customers x where x.linked_user = p_user and x.teamup_id is not null
@@ -116,7 +121,10 @@ begin
   end if;
   return jsonb_build_object('ask', teamup.new_ask(p_user, p_practice, e.id, c.teamup_id, 'in', null),
     'event', e.id, 'customer', c.teamup_id, 'url', coalesce(e.url, public.teamup_url_for(p_user)),
-    'on', (pr.starts_at at time zone 'America/Los_Angeles')::date);
+    'on', (pr.starts_at at time zone 'America/Los_Angeles')::date,
+    -- TeamUp may already hold the spot from a try that never got an answer.
+    'again', exists (select 1 from teamup.asks k where k.user_id = p_user and k.practice_id = p_practice
+      and k.wants = 'in' and k.answer = 'unsure'));
 end;
 $$;
 
@@ -139,7 +147,7 @@ begin
     left join teamup.asks k on k.attendance = x.teamup_id and k.wants = 'in'
     where x.practice_id = s.practice_id and x.status = 'registered' and x.teamup_id is not null
     order by x.role = s.role desc, x.id limit 1;
-  if a.teamup_id is null or a.customer is null then
+  if a.teamup_id is null or a.customer is null or not teamup.copying() then
     return jsonb_build_object('go', coalesce(a.url, public.teamup_url_for(p_user)), 'why', 'not_ready');
   end if;
   return jsonb_build_object('event', a.event_id, 'customer', a.customer, 'attendance', a.teamup_id,
