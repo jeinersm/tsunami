@@ -208,23 +208,34 @@ function drawCopy(box, c, { act, ask }) {
       "Check-in then includes everyone who signed up in TeamUp. Who's going, teams and practice history include the ones who have an account here. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Nothing here changes anything in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
     ),
     c.trial ? drawTrial(c.trial, rows, practice) : null,
-    c.refused ? h("div", { id: "teamup-refused" }, losses(c.refused, rows, practice)) : null,
-    c.refused
+    c.held
+      ? h(
+        "div",
+        { id: "teamup-held" },
+        h("p", {
+          class: "banner warn",
+          text:
+            "TeamUp's list leaves these out, which looks wrong. They stay until you say. Everything else is copied.",
+        }),
+        losses(c.held, rows, practice),
+      )
+      : null,
+    c.held
       ? h(
         "div",
         { class: "row end" },
         h("button", {
           class: "btn",
-          text: "Accept TeamUp's list",
+          text: "They can go",
           onclick: async () => {
             if (
               await ask(
-                "Accept TeamUp's list?",
-                taken(c.refused) + " Do this only if the lists above are right.",
-                "Accept",
+                "Take these away here too?",
+                taken(c.held) + " First check TeamUp: if they're still signed up there, leave this alone.",
+                "They can go",
                 true,
               )
-            ) act(() => rpc("coach_accept_teamup_copy", { p_seen: c.refused.key }), "Accepted. The next copy uses it.");
+            ) act(() => rpc("coach_accept_teamup_copy", { p_seen: c.held.key }), "Done. They go with the next copy.");
           },
         }),
       )
@@ -234,21 +245,45 @@ function drawCopy(box, c, { act, ask }) {
       : null,
     rows(
       "Can't be connected to an account",
-      "No email address in TeamUp, or a shared one. Check-in lists them.",
+      "They have no email address of their own in TeamUp. Check-in lists them.",
       c.alone || [],
       (x) => h("b", { text: x }),
     ),
     rows(
-      "Probably in TeamUp twice",
-      "Combine them on the TeamUp page, under Possible duplicates.",
+      "One person, or two?",
+      "Answer on the TeamUp page, under Possible duplicates. Until then they count once.",
       c.same || [],
-      (x) => [h("b", { text: x.name || "No name" }), h("small", { text: x.email || "No email address" })],
+      (x) => [h("b", { text: x.a + " and " + x.b }), h("small", { text: WHY_SAME[x.why] || x.why })],
     ),
     rows(
-      "Two people with one email address",
-      "Connect the right one to their account on the TeamUp page.",
-      c.shared || [],
-      (x) => [h("b", { text: x.name || "No name" }), h("small", { text: x.email })],
+      "Not connected to their account",
+      "The name or email address is different. Connect them on the TeamUp page.",
+      c.by_hand || [],
+      (x) => [h("b", { text: x.name }), h("small", { text: "Account: " + x.account })],
+    ),
+    rows(
+      "Left out, because that account was closed",
+      "Same person? Keep them out. Someone else with that address? Add them.",
+      c.left_out || [],
+      (x) => {
+        const name = x.name || "Someone with no name in TeamUp";
+        const answer = (add, text, done) =>
+          h("button", {
+            class: "btn sm out",
+            text,
+            "aria-label": text + ": " + name,
+            onclick: () => act(() => rpc("coach_teamup_left_out", { p_number: x.number, p_add: add }), done),
+          });
+        return [
+          h("b", { text: name }),
+          h(
+            "div",
+            { class: "row end" },
+            answer(false, "Keep out", "They stay out."),
+            answer(true, "Add", "Added. Their signups show here in a few minutes."),
+          ),
+        ];
+      },
     ),
     rows(
       "Past signups TeamUp doesn't list anymore",
@@ -280,7 +315,7 @@ function drawCopy(box, c, { act, ask }) {
       "Canceled in TeamUp, still on here",
       "Someone booked these here. Cancel them on the Practices page to send refunds.",
       c.cancel,
-      practice,
+      (x) => [...practice(x), x.role ? h("span", { text: only(x.role) }) : null],
     ),
     rows(
       "Canceled here, still on in TeamUp",
@@ -337,14 +372,25 @@ function drawCopy(box, c, { act, ask }) {
   );
 }
 
+const only = (/** @type {string} */ role) => "Only " + (role === "goalie" ? "goalies" : "field players");
+const WHY_SAME = {
+  "they use the same email address in TeamUp": "Same email address",
+  "TeamUp has this name with another email address": "Same name, other email address",
+};
+const WHY_GONE = {
+  empty: "Nobody would be left.",
+  short: "TeamUp counts more people there than it lists.",
+  many: "Many people are missing at once.",
+};
+const WHY_OFF = {
+  gone: "TeamUp doesn't list this class anymore.",
+  renamed: "Its name in TeamUp doesn't say practice anymore.",
+};
 // What a list would take away, in a sentence and then by practice.
 const taken = (f) =>
   [
-    f.lost ? f.lost + " of " + plural(f.total, "upcoming signup") + " would go." : "",
+    f.gone.length ? plural(f.gone.length, "signup") + " would go." : "",
     f.off.some((x) => !x.role) ? plural(f.off.filter((x) => !x.role).length, "practice") + " would be canceled." : "",
-    f.short
-      ? "TeamUp counts " + f.told + " signups but listed " + f.listed + ", so the others would have no spot here."
-      : "",
   ].filter(Boolean).join(" ") || "Nobody would lose a spot.";
 function losses(f, rows, practice) {
   const at = new Map();
@@ -353,17 +399,14 @@ function losses(f, rows, practice) {
     at.set(k, { ...x, names: [...(at.get(k)?.names || []), x.name] });
   }
   return [
-    f.renamed?.length
-      ? h("p", { class: "muted", text: "Names that don't say practice: " + f.renamed.join(", ") + "." })
-      : null,
     rows(
-      "Practices TeamUp canceled",
+      "Practices that are off in TeamUp",
       "They'd be canceled here too, and players told.",
       f.off,
       (x) => [
         ...practice(x),
         h("span", {
-          text: people(x.people) + (x.role ? ", only " + (x.role === "goalie" ? "goalies" : "field players") : ""),
+          text: [people(x.people) + ".", x.role ? only(x.role) + "." : "", WHY_OFF[x.why]].filter(Boolean).join(" "),
         }),
       ],
     ),
@@ -374,6 +417,7 @@ function losses(f, rows, practice) {
       (x) => [
         ...(x.id ? practice(x) : [h("b", { text: dt(ms(x.starts_at)) }), h("small", { text: x.title })]),
         h("span", { text: people(x.names.length) + ": " + x.names.join(", ") }),
+        WHY_GONE[x.why] ? h("small", { text: WHY_GONE[x.why] }) : null,
       ],
     ),
   ];
@@ -396,12 +440,11 @@ function drawTrial(t, rows, practice) {
       : null,
     t.waiting ? note(plural(t.waiting, "waitlist place") + " in TeamUp.") : null,
     t.no_email ? note(people(t.no_email) + " can't be connected to an account.") : null,
-    t.same ? note(people(t.same) + " may be in TeamUp twice. They keep their spots, and you can combine them.") : null,
-    t.shared
-      ? note(
-        people(t.shared) + (t.shared === 1 ? " shares" : " share") + " an email address with someone else in TeamUp.",
-      )
+    t.same
+      ? note(people(t.same) + " may be in TeamUp twice. They keep their spot, and Setup asks you about them.")
       : null,
+    t.by_hand ? note(people(t.by_hand) + " can only be connected to an account by you. Setup lists them.") : null,
+    t.left_out ? note(people(t.left_out) + " left out, because an account with their address was closed.") : null,
     t.other.length ? note("Left out, because their names don't say practice: " + t.other.join(", ") + ".") : null,
     losses(t, rows, practice),
     rows(

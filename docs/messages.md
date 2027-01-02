@@ -150,6 +150,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - account… newly connected · … connected people brought up to date. _(coach-teamup.js)_
 - future booking… matched to sessions · _(coach-teamup.js)_
 - row… for people with no email left out: give them an email below, then upload … again _(coach-teamup.js)_
+- row… left out: they name somebody else than TeamUp has with that email address _(coach-teamup.js)_
 - · … matched _(coach-teamup.js)_
 - Filled in details for _(coach-usawp.js)_
 - Import applied _(coach-usawp.js)_
@@ -178,6 +179,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - need… review. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
 - On since …. _(teamup-signups.js)_
+- TeamUp's list leaves these out, which looks wrong. They stay until you say. Everything else is copied. _(teamup-signups.js)_
 - Payment missed: _(tournaments.js)_
 - This practice is canceled. Choose another one from the schedule. _(visitor-letter.js)_
 
@@ -502,11 +504,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
-- Accepted. The next copy uses it. _(teamup-signups.js)_
 - Added. Their signups show here in a few minutes. _(teamup-signups.js)_
 - Address saved. _(teamup-signups.js)_
 - Checking. Nothing changes yet. _(teamup-signups.js)_
 - Copying starts within 2 minutes. _(teamup-signups.js)_
+- Done. They go with the next copy. _(teamup-signups.js)_
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
 - Stopped copying. _(teamup-signups.js)_
@@ -578,6 +580,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
 - Players can't book or pay until you resume. Payments already made are still recorded. _(coach-setup.js)_
+- Are these two people?… and … each keep their own record. If TeamUp is being copied, a spot here goes if TeamUp doesn't list that person for it. _(coach-teamup.js)_
 - Combine with their other TeamUp record? _(coach-teamup.js)_
 - Import reports _(coach-teamup.js)_
 - Import these TeamUp reports?…. _(coach-teamup.js)_
@@ -586,6 +589,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - One of these reports is empty, so importing it deletes the rows you have for it now. _(coach-teamup.js)_
 - That account already has TeamUp history from …. Connecting … too merges the two records into one. Only do this if they are the same person. _(coach-teamup.js)_
 - Their TeamUp history no longer shows on that account and they aren't connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account. _(coach-teamup.js)_
+- Two people _(coach-teamup.js)_
 - …They replace the last upload of each report. _(coach-teamup.js)_
 - Apply this import? _(coach-usawp.js)_
 - This fills in details for … under Will fill in _(coach-usawp.js)_
@@ -644,13 +648,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
-- Accept TeamUp's list?… Do this only if the lists above are right. _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
 - Start anyway _(teamup-signups.js)_
 - Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
+- Take these away here too?… First check TeamUp: if they're still signed up there, leave this alone. _(teamup-signups.js)_
+- They can go _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
 - What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_

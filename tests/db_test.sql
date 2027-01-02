@@ -279,7 +279,7 @@ rollback;
 -- ---- The copy from TeamUp (20270107270000) ----
 \ir db/teamup_copy.sql
 \ir db/teamup_check_in.sql
--- ---- Fixes to the copy from TeamUp (20270107347000) ----
+-- ---- Fixes to the copy from TeamUp (20270107380000) ----
 \ir db/teamup_copy_fixes.sql
 \ir db/teamup_copy_review.sql
 

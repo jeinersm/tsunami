@@ -180,7 +180,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   going and teams include everyone who has an account here. **Check what would change** comes first: it says how many
   spots starting would add and cancel, and whose, and changes nothing.
   It lists what an admin has to sort out: practices only TeamUp has, different times, ones canceled in only one
-  of the two, and people who can't be connected to an account. An answer that leaves out many people waits for an admin.
+  of the two, and everyone who is left out or not connected to an account, with the reason. Signups and classes that go
+  missing in a way that looks wrong stay until an admin says they can go.
   [The rules](business-rules.md#copying-from-teamup).
 - **Membership pauses** (off until an admin turns them on): members pause their own membership from their Account page,
   within the limits in Setup (14 to 60 days, twice in 12 months to begin with). Admins can still pause anyone.

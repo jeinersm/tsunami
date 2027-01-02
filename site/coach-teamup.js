@@ -162,6 +162,7 @@ export function createCoachTeamUp({
         ambiguous: r.ambiguous || [],
         review: r.review || [],
         held: r.held || 0,
+        other_people: r.other_people || 0,
       }));
       state.report = { files: report, sync: published.sync };
       say("");
@@ -497,6 +498,10 @@ export function createCoachTeamUp({
                     ? " · " + plural(r.held, "row") +
                       " for people with no email left out: give them an email below, then upload " + tuName(r.kind) +
                       " again"
+                    : "") +
+                  (r.other_people
+                    ? " · " + plural(r.other_people, "row") +
+                      " left out: they name somebody else than TeamUp has with that email address"
                     : ""),
               })
             ),
@@ -684,7 +689,7 @@ export function createCoachTeamUp({
       h("h2", { text: "Possible duplicates" }),
       explain(
         "TeamUp records that may be the same person.",
-        "Merge puts their sessions, payments and memberships in one record. Later uploads and sign-ups with either email go to that record.",
+        "Same person? Merge puts their sessions, payments and memberships in one record. Later uploads and sign-ups with either email go to that record. Different people? Choose Not the same person, and each keeps their own. While TeamUp is copied, a spot here that TeamUp doesn't list for that person goes a few minutes later.",
       ),
       h(
         "div",
@@ -706,7 +711,14 @@ export function createCoachTeamUp({
               h("button", {
                 class: "btn sm ghost",
                 text: "Not the same person",
-                onclick: () => {
+                onclick: async () => {
+                  const yes = await ask(
+                    "Are these two people?",
+                    tuWho(p.a) + " and " + tuWho(p.b) +
+                      " each keep their own record. If TeamUp is being copied, a spot here goes if TeamUp doesn't list that person for it.",
+                    "Two people",
+                  );
+                  if (!yes) return;
                   invalidateTeamUp();
                   act(
                     () => rpc("coach_teamup_not_same", { p_a: p.a.id, p_b: p.b.id }),

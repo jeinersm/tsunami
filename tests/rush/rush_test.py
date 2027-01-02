@@ -936,7 +936,8 @@ def scenario_teamup_copy(c):
                   (pid, waiting[i]))
         at, ends = c.execute("select starts_at::text, ends_at::text from public.practices where id = %s", (pid,)).fetchone()
         c.execute("insert into teamup.attendances (email, customer_name, starts_at, class_type, status, teamup_id, "
-                  "event_id, practice_id, role) values (%s, 'Copy', %s, 'Practice', 'registered', %s, %s, %s, 'field')",
+                  "event_id, practice_id, role, missing_since) values (%s, 'Copy', %s, 'Practice', 'registered', %s, %s, %s, "
+                  "'field', now() - interval '2 minutes')",   # so this is the second answer without them
                   (f"copy{i}@example.test", at, i + 1, i + 1, pid))
         events.append({"id": i + 1, "class_type": "Practice", "starts_at": at, "ends_at": ends})
     c.execute("update teamup.copy set on_at = now(), covers_from = now(), tried_at = clock_timestamp() where true")

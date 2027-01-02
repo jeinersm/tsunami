@@ -247,6 +247,7 @@ export interface DbFunctions {
   coach_teamup_import_fail: { p_run: string | null; p_error: string | null };
   coach_teamup_import_publish: { p_run: string | null };
   coach_teamup_import_status: { p_run: string | null };
+  coach_teamup_left_out: { p_number: number | null; p_add: boolean | null };
   coach_teamup_link: { p_customer: string | null; p_user: string | null };
   coach_teamup_match_registrations: Record<string, never>;
   coach_teamup_merge: { p_a: string | null; p_b: string | null };
@@ -968,6 +969,7 @@ export interface DbFunctionReturns {
   coach_teamup_import_fail: null;
   coach_teamup_import_publish: Json;
   coach_teamup_import_status: Json;
+  coach_teamup_left_out: null;
   coach_teamup_link: Json;
   coach_teamup_match_registrations: number | null;
   coach_teamup_merge: Json;
