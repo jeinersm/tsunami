@@ -28,6 +28,20 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   );
   await done(member);
 
+  const several = Array.from({ length: 6 }, (_, i) => ({ ...march, id: "trip-" + i, name: "Trip " + i }));
+  const linked = await page(
+    browser,
+    base,
+    fixtures({ tournaments: several }),
+    "#tournaments/trip-2",
+    "",
+    at("2027-03-01T20:00:00Z"),
+  );
+  await linked.p.getByRole("heading", { name: "Trip 2" }).waitFor();
+  const top = await linked.p.locator("#tournament-trip-2").evaluate((el) => el.getBoundingClientRect().top);
+  ok(top >= -1 && top < 300, "tournaments: a link to one tournament opens the page there (" + Math.round(top) + ")");
+  await done(linked);
+
   for (
     const [instant, active, description] of [
       ["2027-03-15T06:59:59Z", false, "one second before Pacific Monday"],

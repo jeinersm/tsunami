@@ -115,12 +115,18 @@ import {
 // These pages load when they are opened.
 const pages = {};
 const readPlaysScreen = async (id) => (pages.plays = await import("./plays.js?v=__BUILD__")).readPlays(id);
-const readPlanScreen = async (id) =>
-  (pages.plan = await import("./practice-plan.js?v=__BUILD__")).readPlan(
+const readPlanScreen = async (id) => {
+  const data = await (pages.plan = await import("./practice-plan.js?v=__BUILD__")).readPlan(
     checkinQueries.readPractice(id).then((row) => row && normPractice(row)),
     readSettings(),
     rpc("practice_card_summaries", { p_practices: [id] }).catch(() => []),
   );
+  // A link to a plan keeps working after its practice leaves the list.
+  if (!data.planPractice && id && S.planId === id && featureOn("practice_plans", data.settings)) {
+    location.replace("#past-plans/" + id);
+  }
+  return data;
+};
 const readPastPlansScreen = async () => {
   const [page, settings] = await Promise.all([import("./past-plans.js?v=__BUILD__"), readSettings()]);
   pages.past = page;
@@ -1309,9 +1315,9 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
       S.focus = null;
       el.scrollIntoView({ block: "start" });
     }
-  } else if (S.view === "account" && S.goTo) {
-    // From a step in the "needs you" area: straight to that section.
-    const section = document.getElementById(S.goTo),
+  } else if (S.goTo) {
+    // From a step in the "needs you" area, or a message: straight to that section.
+    const section = document.getElementById(S.goTo) || app.querySelector(`[data-k="account:${S.goTo}"]`),
       closed = section?.closest("details");
     if (closed) closed.open = true;
     section?.scrollIntoView({ block: "start" });
@@ -1598,7 +1604,10 @@ function route() {
     : "practices";
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
-  if (S.view !== "account") S.goTo = null;
+  // "#account/membership" and "#tournaments/<id>" open at that part of the page. Messages link to them.
+  const part = /^[\w-]+/.exec(tab || "")?.[0];
+  if (S.view === "account") S.goTo = part || S.goTo;
+  else S.goTo = S.view === "tournaments" && part ? "tournament-" + part : null;
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, rows: null, code: null };
   }

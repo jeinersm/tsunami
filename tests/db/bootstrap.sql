@@ -20,6 +20,7 @@
 \i supabase/migrations/20270107265000_held_spots_and_waiting.sql
 \i supabase/migrations/20270107270000_teamup_copy.sql
 \i supabase/migrations/20270107290000_behind_sign_in.sql
+\i supabase/migrations/20270107340000_alerts_open_what_they_are_about.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
