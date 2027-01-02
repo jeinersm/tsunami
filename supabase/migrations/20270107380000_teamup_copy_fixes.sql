@@ -1176,6 +1176,11 @@ begin
     truncate pg_temp.last_minute;   -- nobody heard yet
   end if;
   if not quiet_now and not p_trial then
+    -- Full again, so the next spot that opens is a new one, also for someone told a moment ago.
+    update public.signups w set open_told_at = null from public.practices pr
+      where pr.id = w.practice_id and w.status = 'waitlist' and w.open_told_at is not null
+        and not pr.cancelled and public.first_to_claim(pr.starts_at)
+        and public.spots_taken(pr.id, w.role) >= case w.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
     -- In the last minutes everyone waiting is told, so only when this answer opened a spot.
     for p in select pr.id from public.practices pr where not pr.cancelled and pr.starts_at > now()
         and (not public.first_to_claim(pr.starts_at)
@@ -1384,6 +1389,17 @@ begin
 end;
 $$;
 
+-- Setup asks about these. Someone with an open account at one of the addresses isn't one of them: they're connected by
+-- hand, or already stay out.
+create function teamup.to_ask() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select c.id from teamup.customers c where c.asked_at is not null and c.linked_user is null
+    and not exists (select 1 from auth.users u join public.profiles pf on pf.id = u.id and pf.closed_at is null
+      where u.email_confirmed_at is not null
+        and teamup.norm_email(u.email) in (select teamup.addresses(c.id, null)));
+$$;
+
+
 -- Someone who closed their account had this record's address, and it has another name. If it's them, it goes, and they
 -- stay out; if it isn't, it stays.
 create function public.coach_teamup_asked(p_customer uuid, p_same boolean) returns void
@@ -1395,19 +1411,23 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('teamup-import-publish', 0));
   perform teamup.lock_practices();
   select * into c from teamup.customers where id = p_customer for update;
-  if c.id is null or c.asked_at is null or c.linked_user is not null then
+  if c.id is null or c.id not in (select teamup.to_ask()) then
     raise exception 'They aren''t on this list anymore. Reload the page.';
   end if;
   if not p_same then
     update teamup.customers set asked_at = null where id = c.id;
+    perform public.log_action((select auth.uid()), 'teamup_asked', null, null,
+      'Kept a TeamUp record: it isn''t the person who closed their account.');
     return;
   end if;
   there := array(select teamup.addresses(c.id, null));
+  -- Only the name Setup asked about stays out. Another one on the record can be somebody else, so an admin is asked
+  -- when TeamUp has them (coach_teamup_left_out).
   insert into teamup.closed_people (hash)
     select teamup.closed_hash(h) from (select 'teamup:' || n.number as h from teamup.customer_numbers n
-        where n.customer = c.id
-      union select 'name|' || teamup.plain_name(x) || '|' || a from unnest(c.other_names || c.name) x, unnest(there) a
-        where teamup.plain_name(x) <> ''
+        where n.customer = c.id and (n.number = c.teamup_id or teamup.plain_name(n.name) = teamup.plain_name(c.name))
+      union select 'name|' || teamup.plain_name(c.name) || '|' || a from unnest(there) a
+        where teamup.plain_name(c.name) <> ''
       union select c.fingerprint where c.fingerprint is not null
       union select a from unnest(there) a where not exists (select 1 from teamup.customers o
           where o.id <> c.id and a in (select teamup.addresses(o.id, null)))) y
@@ -1433,6 +1453,8 @@ begin
   delete from teamup.memberships m where m.email in (select 'held:' || a from unnest(there) a)
     and teamup.plain_name(m.customer_name) in (select teamup.plain_name(x) from unnest(c.other_names || c.name) x);
   delete from teamup.customers where id = c.id;
+  perform public.log_action((select auth.uid()), 'teamup_asked', null, null,
+    'Deleted a TeamUp record of someone who closed their account.');
   foreach p in array open_at loop perform public.promote_waitlist(p); end loop;
 end;
 $$;
@@ -1496,9 +1518,11 @@ select pg_temp.edit('public.coach_teamup_copy()', '''no_email'', c.no_email,', '
     ''trial'', case when c.on_at is null and c.trial_done_at > now() - interval ''1 day'' then
       teamup.with_names(c.trial) || jsonb_build_object(''at'', c.trial_done_at) end,
     ''left_out'', c.left_out, ''stay_out'', c.stay_out,
-    ''asked'', coalesce((select jsonb_agg(jsonb_build_object(''id'', k.id, ''name'', teamup.shown_name(k.id))
+    ''asked'', coalesce((select jsonb_agg(jsonb_build_object(''id'', k.id, ''name'', teamup.shown_name(k.id),
+        ''also'', to_jsonb(array(select o from unnest(k.other_names) o
+          where teamup.plain_name(o) not in ('''', teamup.plain_name(k.name)))))
         order by teamup.shown_name(k.id), k.id)
-      from teamup.customers k where k.asked_at is not null and k.linked_user is null), ''[]''::jsonb),
+      from teamup.customers k where k.id in (select teamup.to_ask())), ''[]''::jsonb),
     ''same'', coalesce((select jsonb_agg(jsonb_build_object(''a'', teamup.shown_name(d.a), ''b'',
         teamup.shown_name(d.b), ''why'', d.reason) order by teamup.shown_name(d.a), d.a, d.b)
       from teamup.undecided() d where c.on_at is not null),
@@ -1541,7 +1565,8 @@ revoke all on function teamup.gave_up(uuid, uuid, timestamptz), teamup.free_prac
   teamup.name_fits(uuid, text), teamup.shown_name(uuid), teamup.maybe_same(uuid), teamup.stands_for(uuid, uuid),
   teamup.to_connect(uuid), teamup.refuse_class_off(), teamup.addresses(uuid, text), teamup.also_theirs(uuid),
   teamup.report_owner(text, text), teamup.unsure(uuid), teamup.class_on(uuid, text), teamup.undecided(),
-  teamup.by_hand(), teamup.held(), teamup.with_names(jsonb), teamup.disconnected_theirs(uuid), teamup.settle_class(),
+  teamup.by_hand(), teamup.to_ask(), teamup.held(), teamup.with_names(jsonb),
+  teamup.disconnected_theirs(uuid), teamup.settle_class(),
   public.coach_teamup_asked(uuid, boolean),
   teamup.match_classes(timestamptz, timestamptz), teamup.apply_spots(uuid, uuid),
   teamup.copy_save(timestamptz, timestamptz, boolean), public.coach_set_teamup_address(text),

@@ -512,7 +512,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
 - Stopped copying. _(teamup-signups.js)_
-- They stay, and are still copied. _(teamup-signups.js)_
+- They stay. _(teamup-signups.js)_
 - They're out. _(teamup-signups.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
@@ -650,8 +650,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- , also what is under _(teamup-signups.js)_
+- Choose this if they're not the person who closed their account. You won't be asked about them again. _(teamup-signups.js)_
 - Keep out _(teamup-signups.js)_
+- Keep them _(teamup-signups.js)_
 - Keep … out? _(teamup-signups.js)_
+- Keep …? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
 - Start anyway _(teamup-signups.js)_
 - Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
@@ -661,12 +665,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Take signups here again? _(teamup-signups.js)_
 - Take these away here too?… First check TeamUp: if they're still signed up there, leave this alone. _(teamup-signups.js)_
 - Take … out? _(teamup-signups.js)_
-- Their TeamUp history here is deleted, and they aren't copied again. You can't undo this. _(teamup-signups.js)_
+- Their practice history, memberships, packs, payments and credit from TeamUp are deleted here _(teamup-signups.js)_
 - They can go _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
 - What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_
 - You can't undo this here. _(teamup-signups.js)_
+- …. They aren't copied again. You can't undo this. _(teamup-signups.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_

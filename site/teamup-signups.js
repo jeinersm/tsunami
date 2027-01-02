@@ -273,6 +273,7 @@ function drawCopy(box, c, { act, ask }) {
       c.asked || [],
       (x) => [
         h("b", { text: x.name }),
+        x.also?.length ? h("small", { text: "Also called " + x.also.join(", ") + " in TeamUp" }) : null,
         h(
           "div",
           { class: "row end" },
@@ -280,11 +281,15 @@ function drawCopy(box, c, { act, ask }) {
             class: "btn sm out",
             text: "Someone else",
             "aria-label": "Someone else: " + x.name,
-            onclick: () =>
-              act(
-                () => rpc("coach_teamup_asked", { p_customer: x.id, p_same: false }),
-                "They stay, and are still copied.",
-              ),
+            onclick: async () => {
+              if (
+                await ask(
+                  "Keep " + x.name + "?",
+                  "Choose this if they're not the person who closed their account. You won't be asked about them again.",
+                  "Keep them",
+                )
+              ) act(() => rpc("coach_teamup_asked", { p_customer: x.id, p_same: false }), "They stay.");
+            },
           }),
           h("button", {
             class: "btn sm out",
@@ -294,7 +299,9 @@ function drawCopy(box, c, { act, ask }) {
               if (
                 await ask(
                   "Take " + x.name + " out?",
-                  "Their TeamUp history here is deleted, and they aren't copied again. You can't undo this.",
+                  "Their practice history, memberships, packs, payments and credit from TeamUp are deleted here" +
+                    (x.also?.length ? ", also what is under " + x.also.join(" or ") : "") +
+                    ". They aren't copied again. You can't undo this.",
                   "Take out",
                   true,
                 )
