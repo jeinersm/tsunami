@@ -91,6 +91,7 @@ export function createCoachCheckin({
         checked_in_at: s.checked_in_at || null,
         no_show: !!s.no_show,
         first_practice: !!s.first_practice,
+        ...(s.no_account ? { no_account: true } : {}),
         ...(s.still_needs?.length ? { still_needs: s.still_needs } : {}),
       }));
       localStorage.setItem(
@@ -255,11 +256,32 @@ export function createCoachCheckin({
       teamup: ["Booked in TeamUp", "blue"],
     })[s.paid_via] || ["Free", "blue"];
   }
+  // Someone TeamUp has who has no spot here, usually because they have no account yet. They're checked in like anyone
+  // else, but can't be put on a team, which goes by spots.
+  const TEAMUP = "teamup:";
+  const teamupRow = (x) => ({
+    signup_id: TEAMUP + x.attendance,
+    user_id: null,
+    first_name: x.name,
+    last_name: "",
+    role: x.role,
+    status: "confirmed",
+    paid_via: "teamup",
+    checked_in_at: x.here_at,
+    no_account: !x.has_account,
+    phone: x.phone,
+    emergency_name: x.emergency_name,
+    emergency_relationship: x.emergency_relationship,
+    emergency_phone: x.emergency_phone,
+    staff_note: x.staff_note,
+  });
+  const onlyInTeamup = (s) => s.signup_id.startsWith(TEAMUP);
   async function loadCheckin(c, p, current) {
     if (!c || !p || !isStaff()) return;
     try {
-      const [rawRows, firstRows, easyRows] = await Promise.all([
+      const [rawRows, fromTeamup, firstRows, easyRows] = await Promise.all([
         rpc("staff_roster", { p_practices: [c.id] }),
+        rpc("staff_teamup_roster", { p_practice: c.id }),
         rpc("staff_first_practice_players", { p_practice: c.id }).catch(() => []),
         rpc("staff_going_easy", { p_practice: c.id }).catch(() => []),
       ]);
@@ -270,7 +292,7 @@ export function createCoachCheckin({
         ...r,
         first_practice: firstIds.has(r.user_id),
         easy: easy[r.signup_id],
-      }));
+      })).concat((fromTeamup || []).map(teamupRow));
       const code = !c.code && now() >= checkinOpens(p) && now() <= p.end
         ? await rpc("staff_checkin_code", { p_practice: c.id }).catch(() => null)
         : c.code;
@@ -300,7 +322,10 @@ export function createCoachCheckin({
   const rowOf = (id) => (onScreen() && screen.rows?.find((s) => s.signup_id === id)) || null;
   const was = new Map(); // signup id -> when they were checked in before the last tap, to put back if it's refused
   const queue = createCheckinQueue({
-    send: (signup, here) => rpc("staff_check_in", { p_signup: signup, p_here: here }),
+    send: (signup, here) =>
+      signup.startsWith(TEAMUP)
+        ? rpc("staff_check_in_teamup", { p_attendance: Number(signup.slice(TEAMUP.length)), p_here: here })
+        : rpc("staff_check_in", { p_signup: signup, p_here: here }),
     userId: currentUser,
     changed: () => onScreen() && renderRows(),
     sent: (id, at) => {
@@ -525,7 +550,9 @@ export function createCoachCheckin({
     // The names come first here, so this is only how many have come. Teams shows who there is to work with.
     const waitlisted = others.filter((s) => s.status === "waitlist").length;
     const day = F(p.start, { weekday: "short", month: "short", day: "numeric" });
-    const missing = going.filter((s) => !s.checked_in_at);
+    // TeamUp keeps its own no-shows, so "Who was here?" asks about everyone with a spot here.
+    const missing = going.filter((s) => !s.checked_in_at && !onlyInTeamup(s));
+    const withSpots = going.filter((s) => !onlyInTeamup(s));
     // When practice ends, this turns into "Who was here?" until someone has answered it.
     const over = now() > p.end && !p.cancelled && p.kind !== "event" && !c.offline && missing.length > 0;
     if (over && (c.wrap ?? c.unconfirmed)) {
@@ -535,7 +562,7 @@ export function createCoachCheckin({
         h("h2", { text: "Who was here?" }),
         h("div", { class: "t", text: label(p) + " · " + day + " · " + range(p) }),
       );
-      return [back, head, ...wrapView(p, c, going, missing), refusalsAlone(c)].filter(Boolean);
+      return [back, head, ...wrapView(p, c, withSpots, missing), refusalsAlone(c)].filter(Boolean);
     }
     const head = h(
       "section",
@@ -643,7 +670,7 @@ export function createCoachCheckin({
       );
     }
     if (c.mode === "teams") {
-      out.push(...teamsPanel(p, c, going), refereePanel(p, c, going), refusalsAlone(c));
+      out.push(...teamsPanel(p, c, withSpots), refereePanel(p, c, withSpots), refusalsAlone(c));
       return out.filter(Boolean);
     }
     if (c.code && now() <= p.end) {
@@ -800,6 +827,7 @@ export function createCoachCheckin({
       s.still_needs?.length && !s.checked_in_at ? h("span", { class: "chip bad", text: "Not ready to swim" }) : null,
       s.easy ? h("span", { class: "chip warn", text: EASY[s.easy] }) : null,
       s.walk_in ? h("span", { class: "chip", text: "Walk-in" }) : null,
+      s.no_account ? h("span", { class: "chip warn", text: "No account here" }) : null,
       s.medical_notes ? h("span", { class: "chip bad", text: "Medical note" }) : null,
       s.warning || usawPrompting(s.usaw_status) ? h("span", { class: "chip warn", text: "USA Water Polo" }) : null,
       bday ? h("span", { class: "chip bday", text: bday }) : null,
@@ -831,7 +859,9 @@ export function createCoachCheckin({
     return h(
       "div",
       { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
-      picture(s.user_id, nm, "ci-av"),
+      s.user_id
+        ? picture(s.user_id, nm, "ci-av")
+        : h("span", { class: "ci-av none", "aria-hidden": "true", text: nm.charAt(0) }),
       h(
         "div",
         { class: "ci-who" },
@@ -871,7 +901,7 @@ export function createCoachCheckin({
           : h(
             "div",
             { class: "ci-more" },
-            hasTeams(p) && s.role !== "goalie" ? [cohortEditor(s), positionEditor(s)] : null,
+            hasTeams(p) && s.role !== "goalie" && !onlyInTeamup(s) ? [cohortEditor(s), positionEditor(s)] : null,
             s.medical_notes
               ? h("div", { class: "medical" }, h("b", { text: "Medical note: " }), s.medical_notes)
               : null,
@@ -899,7 +929,11 @@ export function createCoachCheckin({
               : null,
             h("div", {
               class: "muted",
-              text: (s.no_shows ? plural(s.no_shows, "no-show") + " in all" : "No no-shows") +
+              text: (onlyInTeamup(s)
+                ? "Signed up in TeamUp"
+                : s.no_shows
+                ? plural(s.no_shows, "no-show") + " in all"
+                : "No no-shows") +
                 (s.checked_in_at ? " · checked in " + tm(ms(s.checked_in_at)) : ""),
             }),
           )

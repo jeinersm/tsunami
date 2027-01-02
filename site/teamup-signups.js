@@ -194,7 +194,7 @@ function drawCopy(box, c, { act, ask }) {
     said ? h("p", { class: "banner " + said[0], text: said[1] }) : null,
     explain(
       "TeamUp's practices and signups show here, a few minutes behind.",
-      "Who's going, check-in, teams and practice history then include players who signed up in TeamUp and have an account here. Anyone else is only counted. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Nothing here changes anything in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
+      "Check-in then includes everyone who signed up in TeamUp. Who's going, teams and practice history include the ones who have an account here. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Nothing here changes anything in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
     ),
     c.on && c.no_email
       ? h("p", {

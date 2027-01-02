@@ -690,10 +690,11 @@ An admin can have TeamUp's practices and signups copied here every 2 minutes (Se
 `coach_set_teamup_copy`, `20270107270000_teamup_copy.sql`). It starts off, works with the setting above on or off, and
 changes nothing in TeamUp.
 
-- People who signed up in TeamUp count in the numbers here. With an account here, they also show in who's going and can
-  be checked in. Canceling there cancels the spot here, signing up again brings it back, and changing between field and
-  goalie changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or
-  confirmed who came.
+- People who signed up in TeamUp count in the numbers here, and whoever checks people in sees them all and can check
+  them in (`staff_teamup_roster`). With an account here, they also show in who's going and can be put on a team.
+  Canceling there cancels the spot here, signing up again brings it back, and changing between field and goalie
+  changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or confirmed who
+  came.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
   and opens its own page there. A player sees their place on TeamUp's waitlist.
 - A practice canceled in TeamUp is canceled here, unless someone booked it here: then Setup lists it for an admin to

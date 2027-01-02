@@ -359,14 +359,18 @@ function cachedRead(key, load) {
 }
 
 export const readSettings = () =>
-  cachedRead("settings", () =>
-    q(sb.from("settings").select("*").maybeSingle()).then(async (row) => {
+  cachedRead("settings", () => {
+    const revision = sessionRevision;
+    return q(sb.from("settings").select("*").maybeSingle()).then(async (row) => {
       // Practice signups are in TeamUp: what to show instead of booking here (teamup-signups.js).
-      S.teamup = row?.teamup_signups_at
+      const teamup = row?.teamup_signups_at
         ? await import("./teamup-signups.js?v=__BUILD__").then((m) => m.readTeamup(row.teamup_url)).catch(() => null)
         : null;
+      // It depends on who asked, so an answer for the last person doesn't count for the next.
+      if (revision === sessionRevision) S.teamup = teamup;
       return row || {};
-    }));
+    });
+  });
 export const practiceCutoff = () => new Date(S.now - 21 * 864e5).toISOString();
 export const readPractices = () =>
   q(

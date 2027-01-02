@@ -170,8 +170,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   membership or pack, be invited or be added here. Turning it on says how many spots people already have here. Admins can
   name players who still sign up and pay here, to try it with a small group. [The rules](business-rules.md#practice-signups-in-teamup).
 - **Copy from TeamUp** (Setup, Prices and booking; off until an admin turns it on): practices, signups, waitlists,
-  cancellations and no-shows come over from TeamUp every 2 minutes, so who's going, check-in and teams include
-  everyone who has an account here.
+  cancellations and no-shows come over from TeamUp every 2 minutes, so check-in includes everyone, and who's
+  going and teams include everyone who has an account here.
   It lists what an admin has to sort out: practices only TeamUp has, different times, and ones canceled in only one
   of the two.
   [The rules](business-rules.md#copying-from-teamup).
