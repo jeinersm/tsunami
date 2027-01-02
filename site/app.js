@@ -194,7 +194,11 @@ function stopped(message, place) {
 
 // close: the window this was started from. It closes once the work is done, so a failed save keeps what was typed.
 // closeIfUnsure: it also closes when no answer came, for work that must not be done twice.
-async function act(work, ok, { updateRoster = false, doing = null, close = null, closeIfUnsure = false } = {}) {
+async function act(
+  work,
+  ok,
+  { updateRoster = false, doing = null, close = null, closeIfUnsure = false, look = false } = {},
+) {
   if (busy) return;
   const place = whereTapped();
   clearProblems(place);
@@ -228,9 +232,13 @@ async function act(work, ok, { updateRoster = false, doing = null, close = null,
     );
   } finally {
     setBusy(false);
-    if (S.view === "coach" || S.view === "account") clearRefCache();
-    tournamentRefreshAt = 0; // it may have added or changed one
-    await refresh({ replace: true, updateRoster });
+    // It only asked something, and what it asks next shouldn't wait for the page.
+    if (look) render({ updatePractices: updateRoster, updateCheckin: true });
+    else {
+      if (S.view === "coach" || S.view === "account") clearRefCache();
+      tournamentRefreshAt = 0; // it may have added or changed one
+      await refresh({ replace: true, updateRoster });
+    }
   }
 }
 

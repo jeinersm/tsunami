@@ -110,7 +110,8 @@ const imports = {
   "my-picture.js": ["app-state.js", "avatar.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "after-practice.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
-  "teamup-signups.js": ["supabase-client.js", "view-helpers.js"],
+  "teamup-signups.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "teamup-booking.js": ["app-state.js", "booking.js", "supabase-client.js", "teamup-signups.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": [
     "app-state.js",
@@ -628,6 +629,7 @@ const loadedLater = {
   ],
   "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "team-chat.js"],
   "lifecycle.js": ["new-players.js"],
+  "teamup-signups.js": ["teamup-booking.js"],
   "coach-teamup.js": ["csv.js"],
   "superlatives.js": ["award-jar.js"],
   "tournaments.js": ["tournament-extras.js"],

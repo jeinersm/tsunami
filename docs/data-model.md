@@ -123,6 +123,7 @@ erDiagram
   public__watch_requests
   teamup__account_credits
   teamup__aliases
+  teamup__asks
   teamup__attendances
   teamup__cancelled_spots
   teamup__closed_people
@@ -136,6 +137,7 @@ erDiagram
   teamup__import_worker_config
   teamup__imports
   teamup__invoices
+  teamup__looks
   teamup__lost_spots
   teamup__memberships
   teamup__not_same
@@ -294,6 +296,8 @@ erDiagram
   public__profiles |o--o{ public__team_news : "created_by"
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
+  public__practices ||--o{ teamup__asks : "practice_id"
+  public__profiles ||--o{ teamup__asks : "user_id"
   public__profiles |o--o{ teamup__attendances : "here_by"
   public__practices |o--o{ teamup__attendances : "practice_id"
   public__signups ||--o{ teamup__cancelled_spots : "signup_id"
@@ -307,6 +311,7 @@ erDiagram
   teamup__import_runs ||--o{ teamup__import_chunks : "run_id"
   public__profiles |o--o{ teamup__import_runs : "imported_by"
   public__profiles |o--o{ teamup__imports : "imported_by"
+  public__profiles ||--o{ teamup__looks : "user_id"
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"

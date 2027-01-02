@@ -622,6 +622,33 @@ async function testBooking({ browser, base }) {
     "one tap and a confirm book it, through claim_spot like any other",
   );
   await done(t);
+  // With TeamUp behind it, TeamUp books it and has the price. Someone who signs up in TeamUp itself isn't asked here.
+  for (const mode of ["behind", "teamup"]) {
+    const fx = regular([1, 2, 3]), TEAMUP = "https://goteamup.com/p/1-tsunami";
+    Object.assign(fx.tables.settings[0], { teamup_signups_at: new Date().toISOString(), teamup_url: TEAMUP });
+    fx.teamupMode = mode;
+    fx.teamupCopied = [{ practice_id: "p-member", role: "field", url: TEAMUP + "/e/1", spots: 20, taken: 3 }];
+    fx.functions = { "teamup-signup": { go: TEAMUP + "/e/1", why: "pay" } };
+    t = await page(browser, base, fx);
+    await t.p.locator("#p-p-member").waitFor();
+    const again = t.p.locator('.need.again[data-k^="again:"]');
+    if (mode === "teamup") {
+      ok(!await again.count(), "signups in TeamUp: booking again isn't offered here");
+      await done(t);
+      continue;
+    }
+    await again.getByRole("button", { name: /^Sign up/ }).click();
+    const asked = t.p.getByRole("dialog", { name: /^Sign up for \w+day\?$/ });
+    const price = /\$/.test(await asked.textContent());
+    await asked.getByRole("button", { name: "Sign up" }).click();
+    await t.p.getByRole("dialog").getByText("Pay for this one in TeamUp").waitFor();
+    ok(
+      !price && !t.calls.some((c) => c.name === "claim_spot") &&
+        t.calls.some((c) => c.name === "teamup-signup" && c.body.practice_id === "p-member"),
+      "TeamUp behind: booking again asks TeamUp, and shows no price",
+    );
+    await done(t);
+  }
   // Straight after a practice, next week's at the same time and pool is offered without the three weeks.
   const justWent = (hoursAgo, last = {}, prices = {}) => {
     const F = regular([1]), next = F.tables.practices.find((p) => p.id === "p-member");

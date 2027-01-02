@@ -181,6 +181,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't load announcements. _(team-news.js)_
 - On since …. _(teamup-signups.js)_
 - TeamUp's list leaves these out, which looks wrong. They stay until you say. Everything else is copied. _(teamup-signups.js)_
+- The copy from TeamUp isn't working or is off, so everyone goes to TeamUp's page for now. _(teamup-signups.js)_
 - Payment missed: _(tournaments.js)_
 - This practice is canceled. Choose another one from the schedule. _(visitor-letter.js)_
 
@@ -193,9 +194,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't download your data. Check your connection and try again. _(account.js)_
 - This browser won't save this setting, so calendar entries will use the default. _(account.js)_
 - Your data is downloading. Look in your downloads. _(account.js)_
-- Couldn't load that. Check your connection and try again. _(app-state.js)_
 - Thanks. App admins can see it now. _(app-state.js)_
 - Too many reports today. Try again tomorrow. _(app-state.js)_
+- Couldn't load that. Check your connection and try again. _(app-state.js, teamup-signups.js)_
 - Couldn't check what you'd get back. Check your connection and try again. _(booking.js)_
 - Couldn't save offline on this device. _(coach-checkin.js)_
 - Offline emergency sheet cleared. _(coach-checkin.js)_
@@ -287,7 +288,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Place removed. _(after-practice.js)_
 - Place saved. _(after-practice.js)_
 - You're off the list. _(after-practice.js)_
-- You're in. _(after-practice.js, booking.js)_
+- You're in. _(after-practice.js, booking.js, teamup-booking.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
 - Your blessing is on its way. _(blessing.js)_
@@ -300,7 +301,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Practice reminders are off. _(booking.js)_
 - Saving your spot… _(booking.js)_
 - She's full. You're on the … waitlist. If a spot opens you get first chance at it. _(booking.js)_
-- Spot canceled. _(booking.js)_
 - Spot canceled. Your refund is on its way. _(booking.js)_
 - Spot canceled. … is on its way back to your card. _(booking.js)_
 - Switched to _(booking.js)_
@@ -309,6 +309,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in (Complimentary). _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
+- Spot canceled. _(booking.js, teamup-booking.js)_
 - You have a new link. Add it to your calendar. _(calendar-link.js)_
 - Your calendar link is off. _(calendar-link.js)_
 - Your calendar link will leave out the team's name. _(calendar-link.js)_
@@ -504,11 +505,18 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Canceled in TeamUp. This page catches up in a few minutes. _(teamup-booking.js)_
+- Canceled. You still have another spot at this practice. _(teamup-booking.js)_
+- Canceling in TeamUp… _(teamup-booking.js)_
+- Checking with TeamUp… _(teamup-booking.js)_
+- Saving your spot in TeamUp… _(teamup-booking.js)_
 - Added. Their signups show here in a few minutes. _(teamup-signups.js)_
 - Address saved. _(teamup-signups.js)_
 - Checking. Nothing changes yet. _(teamup-signups.js)_
 - Copying starts within 2 minutes. _(teamup-signups.js)_
 - Done. They go with the next copy. _(teamup-signups.js)_
+- Everyone signs up here now. _(teamup-signups.js)_
+- Everyone signs up on TeamUp's page. _(teamup-signups.js)_
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
 - Stopped copying. _(teamup-signups.js)_
@@ -557,10 +565,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - We're asking everyone who's going. _(blessing.js)_
 - Take off _(board.js)_
 - Take … off this page? _(board.js)_
-- Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
 - Leave the waitlist? _(booking.js, new-players.js, tournaments.js)_
+- Cancel spot _(booking.js, teamup-booking.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
 - Replace link _(calendar-link.js)_
 - Replace your calendar link? _(calendar-link.js)_
@@ -627,16 +635,18 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave without saving? _(practice-plan.js, season-plan.js)_
 - Delete this …? _(practice-scheduling.js)_
 - Nobody has signed up, so it's removed. _(practice-scheduling.js)_
-- Not now _(practices-view.js)_
 - Sign up _(practices-view.js)_
 - Sign up for …?…, …. …. _(practices-view.js)_
+- Not now _(practices-view.js, teamup-booking.js)_
 - This month has changes that aren't saved. _(season-plan.js)_
+- Cancel it in TeamUp too. _(staff-view.js)_
 - Charge …'s saved card? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They agreed to this for times they come without signing up. Stripe emails them a receipt. _(staff-view.js)_
-- They lose their spot and the next person in line moves up. _(staff-view.js)_
+- They lose their spot _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
+- and the next person in line moves up. _(staff-view.js)_
 - Any award you won disappears for everyone. _(superlatives.js)_
 - Delete the … superlatives? _(superlatives.js)_
 - End voting _(superlatives.js)_
@@ -650,13 +660,22 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- Cancel your spot?…, …. _(teamup-booking.js)_
+- It's a late cancel now _(teamup-booking.js)_
+- It's past the deadline, so TeamUp counts this as a late cancel. _(teamup-booking.js)_
+- Open TeamUp _(teamup-booking.js)_
+- This isn't a late cancel, and it opens your spot for someone else. _(teamup-booking.js)_
 - , also what is under _(teamup-signups.js)_
 - Choose this if they're not the person who closed their account. You won't be asked about them again. _(teamup-signups.js)_
 - Keep out _(teamup-signups.js)_
 - Keep them _(teamup-signups.js)_
 - Keep … out? _(teamup-signups.js)_
 - Keep …? _(teamup-signups.js)_
+- Let everyone sign up here? _(teamup-signups.js)_
+- Send everyone to TeamUp's page? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
+- Signing up in The Pod stops too, so everyone goes to TeamUp's page. _(teamup-signups.js)_
+- Spots they already have stay. Players you named below don't change. _(teamup-signups.js)_
 - Start anyway _(teamup-signups.js)_
 - Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
@@ -665,6 +684,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Take signups here again? _(teamup-signups.js)_
 - Take these away here too?… First check TeamUp: if they're still signed up there, leave this alone. _(teamup-signups.js)_
 - Take … out? _(teamup-signups.js)_
+- The Pod will sign people up and cancel for them in TeamUp. Try it with a few named players first. _(teamup-signups.js)_
 - Their practice history, memberships, packs, payments and credit from TeamUp are deleted here _(teamup-signups.js)_
 - They can go _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_

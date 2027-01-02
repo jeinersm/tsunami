@@ -54,7 +54,7 @@ insert into no_names values ('public.discount_code_tries'), ('public.own_swims')
   ('public.coach_charge_attempts'), ('public.coach_refund_attempts'), ('public.membership_checkout_attempts'),
   ('public.recurring_checkouts'), ('public.carried_terms'),
   ('teamup.aliases'), ('teamup.import_runs'), ('teamup.imports'),
-  ('teamup.not_same'), ('teamup.copy'), ('teamup.cancelled_spots');
+  ('teamup.not_same'), ('teamup.copy'), ('teamup.cancelled_spots'), ('teamup.asks'), ('teamup.looks');
 
 -- ---- Everyone in the test, and every switch on ----
 insert into auth.users (id, email, raw_user_meta_data) values

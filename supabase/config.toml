@@ -67,3 +67,7 @@ verify_jwt = false
 # Called by pg_cron with x-cron-token (no user token).
 [functions.teamup-copy]
 verify_jwt = false
+
+# A signed-in player signs up in the app, and this books it in TeamUp.
+[functions.teamup-signup]
+verify_jwt = true

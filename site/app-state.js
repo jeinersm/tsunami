@@ -454,7 +454,8 @@ export const whyNoNames = () => ({
   been: "You'll see names after your first practice.",
   going: "You'll see names once you're going.",
 }[S.settings?.roster_names] || "The club shows numbers here, not names.");
-export const full = (b, r) => b[r].taken >= b[r].cap;
+// queue: a spot is open, but the people on TeamUp's waitlist come first.
+export const full = (b, r) => !!b[r].queue || b[r].taken >= b[r].cap;
 
 /* ---------- player actions ---------- */
 // 20261222070000: while an admin has paused bookings and payments the database refuses these; say why without asking.

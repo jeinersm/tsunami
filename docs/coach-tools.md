@@ -174,7 +174,8 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
 - **Practice signups in TeamUp** (Setup, Prices and booking; off until an admin turns it on): every practice, the
   Membership section and the sign-in page open Tsunami's page in TeamUp, and nobody can book, join a waitlist, buy a
   membership or pack, be invited or be added here. Turning it on says how many spots people already have here. Admins can
-  name players who still sign up and pay here, to try it with a small group. [The rules](business-rules.md#practice-signups-in-teamup).
+  name players who still sign up and pay here, to try it with a small group. They can also let named players, or
+  everyone, sign up here while the app books it in TeamUp. [The rules](business-rules.md#practice-signups-in-teamup).
 - **Copy from TeamUp** (Setup, Prices and booking; off until an admin turns it on): practices, signups, waitlists,
   cancellations and no-shows come over from TeamUp every 2 minutes, so check-in includes everyone, and who's
   going and teams include everyone who has an account here. **Check what would change** comes first: it says how many

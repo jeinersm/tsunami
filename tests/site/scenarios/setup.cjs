@@ -54,17 +54,64 @@ async function testSetup({ browser, base }) {
   await t.p.getByText("3 spots and 1 waitlist place at 2 upcoming practices were booked here.").waitFor();
   await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
   await teamupBox.getByText(/^On since /).waitFor();
+  await teamupBox.getByRole("button", { name: "Turn on for everyone" }).click();
+  await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
+  await teamupBox.getByText("On for everyone.").waitFor();
+  await teamupBox.getByText("Players sign up here, and The Pod books it in TeamUp.", { exact: true }).waitFor();
+  ok(
+    !await teamupBox.getByText(/isn't working or is off/).count(),
+    "setup: nothing is wrong while the copy from TeamUp works",
+  );
+  await t.p.evaluate(() =>
+    Object.assign(window.__FIXTURES, {
+      teamupCopying: false,
+      teamupAsks: [{
+        name: "Ray Diaz",
+        id: "p-x",
+        title: "Test Pool",
+        starts_at: new Date().toISOString(),
+        at: new Date().toISOString(),
+        wants: "out",
+        why: "unsure",
+      }, {
+        name: "Nia Next",
+        id: "p-x",
+        title: "Test Pool",
+        starts_at: new Date().toISOString(),
+        at: new Date().toISOString(),
+        wants: "in",
+        why: "not_here",
+      }],
+    })
+  );
+  await teamupBox.getByRole("button", { name: "Send everyone to TeamUp's page" }).click();
+  await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
+  await teamupBox.getByRole("button", { name: "Turn on for everyone" }).waitFor();
+  await teamupBox.getByText("Ray Diaz, canceling").waitFor();
+  await teamupBox.getByText("If they aren't coming, cancel it in TeamUp.").waitFor();
   await teamupBox.getByLabel("Add a player").fill("sam");
   await teamupBox.getByRole("button", { name: "Sam Park" }).click();
+  await teamupBox.locator("#teamup-here .li").getByText("Signs up here, booked in TeamUp").waitFor();
   await teamupBox.getByRole("button", { name: "Remove Sam Park" }).click();
   await teamupBox.getByText("Nobody yet.").waitFor();
+  // Someone is still named when signups come back here.
+  await t.p.evaluate(() =>
+    Object.assign(window.__FIXTURES, { teamupThere: 4, signupsHere: ["u-sam"], behindToo: true })
+  );
   await teamupBox.getByRole("button", { name: "Take signups here again" }).click();
+  await t.p.getByRole("dialog").getByText(/TeamUp still has 4 spots at upcoming practices/).waitFor();
   await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
   await teamupBox.getByRole("button", { name: "Send signups to TeamUp" }).waitFor();
+  await teamupBox.getByText("Signs up here, booked in TeamUp").first().waitFor();
+  ok(
+    await teamupBox.getByText(/isn't working or is off/).count() === 0,
+    "setup: a player still named once signups are here again doesn't say everyone goes to TeamUp",
+  );
   const teamupLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => /^teamup_/.test(x[0]));
   ok(
     teamupLog.length === 4 && teamupLog[0][1].p_url === "https://goteamup.com/p/1-tsunami" &&
-      teamupLog[1][1].p_here === true && teamupLog[2][1].p_here === false && teamupLog[3][1].p_on === false,
+      teamupLog[1][1].p_here === true && teamupLog[1][1].p_behind === true && teamupLog[2][1].p_here === false &&
+      teamupLog[3][1].p_on === false,
     "setup: an admin sends practice signups to TeamUp, names a player who still books here, and turns it off",
   );
   // 20270107270000: copying from TeamUp starts and stops here, and practices missing from the app are added from it.
@@ -77,6 +124,9 @@ async function testSetup({ browser, base }) {
       signups: 90,
       missing: [{ starts_at: new Date().toISOString(), venue: "Test Pool", name: "Extra practice", can_add: true }],
       still_on: [{ id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }],
+      limits: [
+        { id: "p-x", title: "Test Pool", starts_at: new Date().toISOString(), role: "field", here: 20, there: 11 },
+      ],
     };
   });
   await t.p.evaluate(() => {
@@ -116,6 +166,7 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("dialog").getByRole("button", { name: "Start anyway" }).click();
   await copyBox.getByText(/^Last copied .*: 12 upcoming practices and 90 signups\.$/).waitFor();
   await copyBox.getByText("Canceled here, still on in TeamUp").waitFor();
+  await copyBox.getByText("20 field spots here, 11 in TeamUp").waitFor();
   // What looks wrong waits for an admin, and everyone who is left out is listed with the reason.
   await t.p.evaluate(() =>
     Object.assign(window.__FIXTURES.teamupCopy, {

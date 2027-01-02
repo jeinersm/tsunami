@@ -734,8 +734,9 @@ async function removePlayer(s) {
   if (
     !(await ask(
       "Remove " + pname(s.user_id) + "?",
-      "They lose their spot and the next person in line moves up." +
-        (paid ? " Their " + money(s.amount_cents) + " payment is refunded." : ""),
+      "They lose their spot" + (S.settings?.teamup_signups_at ? "." : " and the next person in line moves up.") +
+        (paid ? " Their " + money(s.amount_cents) + " payment is refunded." : "") +
+        (s.from_teamup ? " Cancel it in TeamUp too." : ""),
       "Remove",
       true,
     ))

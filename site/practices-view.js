@@ -9,6 +9,7 @@ import {
   checkinShown,
   copyText,
   featureOn,
+  full,
   isEvent,
   isIOS,
   isPast,
@@ -107,8 +108,9 @@ function rebook() {
     if (!last) continue;
     const justWent = S.now - last[0].end < DAY && tm(last[0].start) === tm(p.start);
     if (!justWent && (!weeksAgo(2).length || !weeksAgo(3).length)) continue;
-    const role = last[1].role, b = build(p);
-    if (b[role].taken < b[role].cap) return { p, role, justWent, price: priceLine(p, role, b) };
+    const role = last[1].role, b = S.teamup?.url ? S.teamup.counts(p.id, build(p)) : build(p);
+    if (S.teamup?.url && !S.teamup.canTap(p, false, role)) continue;
+    if (!full(b, role)) return { p, role, justWent, price: S.teamup?.url ? null : priceLine(p, role, b) };
   }
   return null;
 }
@@ -176,7 +178,7 @@ function rebookRow() {
       onclick: async () => {
         const revision = sessionRevision;
         // Nothing to pay means one tap is enough: it can be canceled for a full refund.
-        const covered = ["membership", "free", "comp", "credit"].includes(S.prices[p.id]?.via);
+        const covered = !S.teamup?.url && ["membership", "free", "comp", "credit"].includes(S.prices[p.id]?.via);
         const yes = (justWent && covered) || await ask(
           "Sign up for " + day + "?",
           spot + ", " + when + ". " + (price ? price + "." : ""),
@@ -184,7 +186,9 @@ function rebookRow() {
           false,
           "Not now",
         );
-        if (yes && revision === sessionRevision) claim(p, role, true);
+        if (!yes || revision !== sessionRevision) return;
+        if (S.teamup?.url) S.teamup.book(p.id, role, true);
+        else claim(p, role, true);
       },
     }),
   );

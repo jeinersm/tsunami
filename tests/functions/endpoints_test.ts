@@ -56,7 +56,14 @@ const ADMINS_ONLY = [
   "send-push",
   "send-refunds",
 ];
-const SIGNED_IN = ["billing-portal", "cancel-signup", "close-account", "create-checkout", "sync-customer"];
+const SIGNED_IN = [
+  "billing-portal",
+  "cancel-signup",
+  "close-account",
+  "create-checkout",
+  "sync-customer",
+  "teamup-signup",
+];
 const SIGNED_BY_STRIPE = ["stripe-webhook"];
 const BY_PRIVATE_LINK = ["calendar"];
 const BY_SCHEDULE = ["teamup-copy"];
