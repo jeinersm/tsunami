@@ -85,6 +85,11 @@ Deno.test("on: every page is read, only with GET, and a player's TeamUp signup b
     assertEquals(url.origin, "https://goteamup.com");
     assertEquals(new Headers(init.headers).get("authorization"), "Bearer key");
     assert(!url.href.includes("key"), "the key stays out of the address");
+    assert(Number(url.searchParams.get("page_size")) <= 100, "TeamUp allows 100 to a page");
+    if (url.pathname.endsWith("/attendances")) {
+      assertStringIncludes(url.searchParams.get("expand")!, "waitlist_spot");
+      assertStringIncludes(url.searchParams.get("sort")!, ",", "a practice's signups all start together");
+    }
   }
   assertEquals(
     (await sql`select status, from_teamup from public.signups where user_id = ${id}`).map((r) => ({ ...r })),
@@ -107,7 +112,13 @@ Deno.test("an answer that can't be trusted changes nothing and says why in Setup
     const [change, why] of [
       [() => new Response("no", { status: 401 }), "refused the key"],
       [() => new Response("no", { status: 429 }), "slow down"],
-      [() => new Response("no", { status: 500 }), "(500)"],
+      [() => new Response("no", { status: 500 }), "having trouble (500)"],
+      [() => new Response("no", { status: 400 }), "turned down the request (400)"],
+      [
+        (u: URL, b: { results?: object[] }) =>
+          u.pathname.endsWith("/events") ? b : { ...b, results: b.results!.map((r) => ({ ...r, status: "paused" })) },
+        "a new word",
+      ],
       [() => new Response("<html>"), "could not be read"],
       [(_: URL, b: object) => ({ ...b, count: 9 }), "changed while"],
       [

@@ -502,8 +502,10 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Accepted. The next copy uses it. _(teamup-signups.js)_
 - Added. Their signups show here in a few minutes. _(teamup-signups.js)_
 - Address saved. _(teamup-signups.js)_
+- Checking. Nothing changes yet. _(teamup-signups.js)_
 - Copying starts within 2 minutes. _(teamup-signups.js)_
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
@@ -642,10 +644,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- Accept TeamUp's list? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
+- TeamUp counts … signups but listed …. The ones it didn't list lose their spots here.… would lose a spot here. Do this only if they really aren't signed up in TeamUp anymore. _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
 - What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_

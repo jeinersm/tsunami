@@ -79,18 +79,50 @@ async function testSetup({ browser, base }) {
       still_on: [{ id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }],
     };
   });
+  await t.p.evaluate(() => {
+    window.__FIXTURES.teamupTrial = {
+      at: new Date().toISOString(),
+      practices: 12,
+      signups: 90,
+      add: 31,
+      cancel: [{ name: "Sam Park", id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }],
+      missing: 1,
+      waiting: 2,
+      no_email: 1,
+      short: 0,
+      other: ["Holiday party"],
+    };
+  });
+  ok(!await copyBox.getByRole("button", { name: "Start copying" }).count(), "setup: copying waits for a check first");
+  await copyBox.getByRole("button", { name: "Check what would change" }).click();
+  await copyBox.getByText("Starting adds 31 spots here and cancels 1.").waitFor();
+  await copyBox.getByText("Sam Park").waitFor();
   await copyBox.getByRole("button", { name: "Start copying" }).click();
   await copyBox.getByText(/^Last copied .*: 12 upcoming practices and 90 signups\.$/).waitFor();
   await copyBox.getByText("Canceled here, still on in TeamUp").waitFor();
+  // An answer that leaves out many people waits for an admin.
+  await t.p.evaluate(() =>
+    Object.assign(window.__FIXTURES.teamupCopy, {
+      failure: "TeamUp left out 20 of 26 upcoming signups, so nothing was changed.",
+      refused: { why: "signups", lost: 20, total: 26 },
+      alone: ["Ben Copy"],
+    })
+  );
   await copyBox.getByRole("button", { name: "Add 1 practice" }).click();
   await copyBox.getByText("In TeamUp but not here").waitFor({ state: "detached" });
+  await copyBox.getByText("Ben Copy").waitFor();
+  await copyBox.getByRole("button", { name: "Accept TeamUp's list" }).click();
+  await t.p.getByRole("dialog").getByText("20 people would lose a spot here.").waitFor();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Accept" }).click();
+  await copyBox.getByText(/left out 20 of 26/).waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "Stop copying" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Stop copying" }).click();
-  await copyBox.getByRole("button", { name: "Start copying" }).waitFor();
+  await copyBox.getByRole("button", { name: "Check what would change" }).waitFor();
   const copyLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "copy_teamup");
   ok(
-    copyLog.length === 3 && copyLog[0][1].p_on === true && copyLog[1][1] === "add" && copyLog[2][1].p_on === false,
-    "setup: an admin starts copying from TeamUp, adds a practice that's only there, and stops it",
+    copyLog.length === 5 && copyLog[0][1] === "try" && copyLog[1][1].p_on === true && copyLog[2][1] === "add" &&
+      copyLog[3][1] === "accept" && copyLog[4][1].p_on === false,
+    "setup: an admin starts copying from TeamUp, adds a practice that's only there, accepts a list, and stops it",
   );
   // One section shows at a time, and going back to one keeps what was typed there.
   await t.p.locator("#c_drop_in").fill("17");
