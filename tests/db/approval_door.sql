@@ -68,6 +68,8 @@ select pg_temp.chk('door: ...but reaches their own account, help and leaving',
      '/rpc/ask_for_help', '/rpc/visitor_letter', '/rest/v1/rpc/my_profile', '/rpc/report_app_error']) path));
 select pg_temp.chk('door: players, and people who haven''t signed in, are asked nothing',
   pg_temp.asks(:'AD_PLAYED', '/practices') is null and pg_temp.asks(null, '/rpc/public_schedule') is null);
+select pg_temp.chk('door: a sign-in with no profile waits too',
+  pg_temp.asks('f8100000-0000-0000-0000-0000000000ff', '/practices') like 'Someone from the team%');
 select pg_temp.chk('door: every address the list names exists', (select bool_and(case when path like 'rpc/%'
     then exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = substr(path, 5))
     else to_regclass('public.' || path) is not null end)
@@ -94,12 +96,18 @@ select pg_temp.chk('door: ...but what they owe can still be paid',
   public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') is null);
 -- Nobody decided about them yet, and they already had a spot when the door went up, or owe for one.
 update public.profiles set approved_for = null where id = :'AD_NEW';
-select pg_temp.chk('door: a bootcamp spot they already had lets them in as far as bootcamp',
-  public.door(:'AD_NEW') = 'bootcamp');
+select pg_temp.as_user(:'AD_ADMIN');
+select pg_temp.chk('door: a bootcamp spot they already had lets them in that far, and an admin still sees them',
+  public.door(:'AD_NEW') = 'bootcamp' and exists (select 1
+    from jsonb_array_elements(public.admin_door() -> 'waiting') x where x ->> 'user_id' = :'AD_NEW'));
 delete from public.signups where id = :'ad_held';
 insert into public.signups (practice_id, user_id, role, status, hold_expires_at)
   values (:'AD_PRACTICE', :'AD_NEW', 'field', 'pending', now() + interval '5 minutes') returning id as ad_held \gset
 select pg_temp.chk('door: ...and a practice spot all the way', public.door(:'AD_NEW') = 'open');
+update public.profiles set approved_for = 'bootcamp' where id = :'AD_NEW';
+select pg_temp.chk('door: once approved for bootcamp, they can''t pay for a practice spot they only held',
+  public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') = 'Regular practices open to you after bootcamp.');
+update public.profiles set approved_for = null where id = :'AD_NEW';
 update public.signups set hold_expires_at = now() - interval '1 minute' where id = :'ad_held';
 select pg_temp.chk('door: ...but not a held spot that ran out', public.door(:'AD_NEW') = 'waiting');
 delete from public.signups where id = :'ad_held';
@@ -182,6 +190,11 @@ update public.profiles set cleared = false where id = :'AD_NEW';
 select pg_temp.as_user(:'AD_ADMIN');
 set role authenticated;
 select public.coach_remove_new_player(:'AD_NEW', false);
+select pg_temp.fails('door: clearing them to book isn''t a way around bootcamp',
+  format('select public.coach_set_cleared(%L, true)', :'AD_NEW'), 'for practice first');
+select pg_temp.chk('door: ...and they aren''t on the list of accounts to clear',
+  not exists (select 1 from jsonb_array_elements(public.coach_accounts_to_clear()) x
+    where x ->> 'user_id' = :'AD_NEW'));
 select pg_temp.fails('door: an admin approves them for practice before inviting them to one',
   format('select public.coach_invite_new_player(%L, %L)', :'AD_NEW', :'AD_PRACTICE'),
   'Approve them for practice first');

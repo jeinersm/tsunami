@@ -777,7 +777,8 @@ begin
         order by p.created_at, p.id)
       from public.profiles p join auth.users u on u.id = p.id
       where p.closed_at is null and p.role = 'player' and u.email_confirmed_at is not null
-        and public.door(p.id) = 'waiting'), '[]'),
+        -- or only in as far as bootcamp because of a spot they had, so an admin can still decide
+        and (public.door(p.id) = 'waiting' or p.approved_for is null and public.door(p.id) = 'bootcamp')), '[]'),
     'emails', coalesce((select jsonb_agg(jsonb_build_object('email', a.email, 'for', a.approved_for,
         'approved_on', (a.approved_at at time zone 'America/Los_Angeles')::date) order by a.approved_at desc, a.email)
       from public.approved_emails a), '[]'));
@@ -2946,8 +2947,9 @@ declare me uuid := auth.uid();
 begin
   if me is null
     or public.waiting_can_reach(btrim(regexp_replace(current_setting('request.path', true), '^/?rest/v1/', ''), '/'))
-    or public.door(me) is distinct from 'waiting' then return; end if;
-  raise exception '%', public.door_problem(me, null) using errcode = 'PT403';
+    or public.my_door() <> 'waiting' then return; end if; -- my_door() also says waiting when there's no profile
+  raise exception 'Someone from the team needs to approve your account first. We''ll email you when it''s done.'
+    using errcode = 'PT403';
 end;
 $$;
 
@@ -4154,7 +4156,7 @@ begin
       'came', public.practices_attended(p.id, now())) order by p.created_at, p.id)
     from public.profiles p
     where p.closed_at is null and p.cleared is null and public.account_cleared(p.id) is null
-      and public.door(p.id) <> 'waiting'
+      and public.door(p.id) = 'open'
       and not (public.feature_enabled('waitlist_intake') and exists (
         select 1 from public.player_intros i where i.user_id = p.id and i.removed_at is null))), '[]'::jsonb);
 end;
@@ -8038,6 +8040,9 @@ CREATE FUNCTION public.coach_set_cleared(p_user uuid, p_cleared boolean) RETURNS
     AS $$
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if p_cleared and public.door(p_user) <> 'open' then
+    raise exception 'Approve % for practice first, under New players.', public.person_name(p_user);
+  end if;
   update public.profiles set cleared = p_cleared
     where id = p_user and closed_at is null and cleared is distinct from p_cleared;
   if found then
@@ -13422,7 +13427,8 @@ CREATE FUNCTION public.my_door() RETURNS text
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select coalesce(public.door((select auth.uid())), 'open')
+  select coalesce(public.door((select auth.uid())),
+    case when public.feature_enabled('waitlist_intake') then 'waiting' else 'open' end)
 $$;
 
 --
@@ -20712,6 +20718,11 @@ CREATE FUNCTION public.teamup_checkout_problem(p_kind text, p_user uuid, p_booki
     when p_kind = 'practice' and exists (select 1 from public.signups s where s.id = p_booking
       and s.status = 'confirmed') then null
     when p_kind = 'practice' and public.door(p_user) = 'waiting' then public.door_problem(p_user, null)
+    when p_kind = 'practice' and exists (select 1 from public.signups s
+      join public.practices pr on pr.id = s.practice_id where s.id = p_booking
+        and public.door_problem(p_user, pr.kind) is not null and not exists (select 1 from public.invites v
+          where v.practice_id = pr.id and v.user_id = p_user))
+      then public.door_problem(p_user, 'practice')
     when p_kind = 'practice' then public.teamup_signup_message(p_user)
     else 'Memberships and packs are sold in TeamUp right now: ' || public.teamup_url_for(p_user)
   end;

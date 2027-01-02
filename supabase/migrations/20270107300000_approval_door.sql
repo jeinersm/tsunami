@@ -65,7 +65,8 @@ grant execute on function public.door(uuid) to service_role;
 
 create function public.my_door() returns text
 language sql stable security definer set search_path = '' as $$
-  select coalesce(public.door((select auth.uid())), 'open')
+  select coalesce(public.door((select auth.uid())),
+    case when public.feature_enabled('waitlist_intake') then 'waiting' else 'open' end)
 $$;
 revoke all on function public.my_door() from public, anon;
 grant execute on function public.my_door() to authenticated, service_role;
@@ -131,8 +132,9 @@ declare me uuid := auth.uid();
 begin
   if me is null
     or public.waiting_can_reach(btrim(regexp_replace(current_setting('request.path', true), '^/?rest/v1/', ''), '/'))
-    or public.door(me) is distinct from 'waiting' then return; end if;
-  raise exception '%', public.door_problem(me, null) using errcode = 'PT403';
+    or public.my_door() <> 'waiting' then return; end if; -- my_door() also says waiting when there's no profile
+  raise exception 'Someone from the team needs to approve your account first. We''ll email you when it''s done.'
+    using errcode = 'PT403';
 end;
 $$;
 revoke all on function public.check_door() from public;
@@ -174,6 +176,13 @@ begin
     ('public.teamup_checkout_problem(text, uuid, uuid)',
      E'    when p_kind = ''practice'' then public.teamup_signup_message(p_user)\n',
      E'    when p_kind = ''practice'' and public.door(p_user) = ''waiting'' then public.door_problem(p_user, null)\n'
+       -- Nor can a held spot at a regular practice by someone approved for bootcamp since, unless they were invited.
+       || E'    when p_kind = ''practice'' and exists (select 1 from public.signups s\n'
+       || E'      join public.practices pr on pr.id = s.practice_id where s.id = p_booking\n'
+       || E'        and public.door_problem(p_user, pr.kind) is not null\n'
+       || E'        and not exists (select 1 from public.invites v\n'
+       || E'          where v.practice_id = pr.id and v.user_id = p_user))\n'
+       || E'      then public.door_problem(p_user, ''practice'')\n'
        || E'    when p_kind = ''practice'' then public.teamup_signup_message(p_user)\n'),
     -- Approved for practice is as good as cleared.
     ('public.account_cleared(uuid)',
@@ -222,10 +231,16 @@ begin
     ('public.coach_new_players()',
      E'i.cleared_at > now() - interval ''30 days'' else true end)',
      E'i.cleared_at > now() - interval ''30 days''\n          else public.door(i.user_id) <> ''waiting'' end)'),
-    -- People at the door are in admin_door() instead.
+    -- Nobody gets past bootcamp, or the door, by being cleared to book.
+    ('public.coach_set_cleared(uuid, boolean)',
+     E'  update public.profiles set cleared = p_cleared\n',
+     E'  if p_cleared and public.door(p_user) <> ''open'' then\n'
+       || E'    raise exception ''Approve % for practice first, under New players.'', public.person_name(p_user);\n'
+       || E'  end if;\n  update public.profiles set cleared = p_cleared\n'),
+    -- People at the door are in admin_door() instead, and people approved for bootcamp are in New players.
     ('public.coach_accounts_to_clear()',
      E'public.account_cleared(p.id) is null\n',
-     E'public.account_cleared(p.id) is null\n      and public.door(p.id) <> ''waiting''\n'),
+     E'public.account_cleared(p.id) is null\n      and public.door(p.id) = ''open''\n'),
     ('public.prune_old_records()',
      E'  return gone;\n',
      E'  delete from public.approved_emails where approved_at < now() - interval ''1 year'';\n'
@@ -379,7 +394,8 @@ begin
         order by p.created_at, p.id)
       from public.profiles p join auth.users u on u.id = p.id
       where p.closed_at is null and p.role = 'player' and u.email_confirmed_at is not null
-        and public.door(p.id) = 'waiting'), '[]'),
+        -- or only in as far as bootcamp because of a spot they had, so an admin can still decide
+        and (public.door(p.id) = 'waiting' or p.approved_for is null and public.door(p.id) = 'bootcamp')), '[]'),
     'emails', coalesce((select jsonb_agg(jsonb_build_object('email', a.email, 'for', a.approved_for,
         'approved_on', (a.approved_at at time zone 'America/Los_Angeles')::date) order by a.approved_at desc, a.email)
       from public.approved_emails a), '[]'));
