@@ -1,7 +1,7 @@
 // Signed out and signed in: the schedule, and the practice list.
 // Called by smoke.cjs.
 const crypto = require("crypto");
-const { done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page } = require("../harness.cjs");
 const { fixtures, ME, OTHER, practice } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -273,9 +273,11 @@ async function testSchedule({ browser, base }) {
     await again.click();
     await t.p.getByText("Sent again. Open the newest email.").waitFor();
     ok(
-      await again.isDisabled() &&
+      await becomes(async () =>
+        await again.isDisabled() &&
         (await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "resend"))).map((c) => c.for + c.email)
-            .join() === "signuppat@example.test",
+            .join() === "signuppat@example.test"
+      ),
       "sign-up: after a minute the email can be sent again, once a minute",
     );
     await t.p.evaluate(() => window.__FIXTURES.resendTooSoon = true);

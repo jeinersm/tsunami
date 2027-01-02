@@ -1,4 +1,5 @@
 // Practice leads, monthly focus, pool notes, the check-in radar and referee levels (Wave 6, PR 20).
+const { becomes } = require("./harness.cjs");
 async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx }) {
   const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
   const info = {
@@ -54,11 +55,17 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   await lead.selectOption(chosen);
   await box.getByRole("button", { name: "Save changes" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
-  await t.p.getByRole("button", { name: /^Edit / }).first().click();
-  await lead.locator("option").nth(1).waitFor({ state: "attached" });
+  // "Saved." shows before the list is read again, so a form opened right then still has the old lead.
+  const kept = await becomes(async () => {
+    await t.p.getByRole("button", { name: /^Edit / }).first().click();
+    await lead.locator("option").nth(1).waitFor({ state: "attached" });
+    if (await lead.inputValue() === chosen) return true;
+    await t.p.keyboard.press("Escape");
+    await box.waitFor({ state: "hidden" });
+  });
   ok(
     t.calls.filter((c) => c.kind === "update" && c.table === "practices").at(-1)?.row.includes("lead_user_id") &&
-      await lead.inputValue() === chosen,
+      kept,
     "practice leads: an admin picks who leads a practice",
   );
   await box.getByRole("button", { name: "Close" }).click();

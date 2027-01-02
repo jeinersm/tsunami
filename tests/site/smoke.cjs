@@ -15,6 +15,9 @@
 //                                            sizes in light and dark, for tests/site/screens.cjs to compare
 //   LAYOUT=1                                 also check that nothing moves by itself and that every screen holds up with
 //                                            very long names, a 320-pixel phone and large text (layout.cjs)
+//   SLOW=250                                 every answer from the database takes this many milliseconds, which shows the
+//                                            tests that read a page before it is drawn again. Give each scenario its
+//                                            own run (ONLY=), because one that stops waiting ends the run.
 //   ONLY=booking,payments                    run just those scenarios, to split the work between runs side by side
 //                                            (parts.cjs). Skips the checks that need every scenario or none of them.
 //   JOBS=4                                   everything, with the scenarios in that many runs side by side. The speed
@@ -99,7 +102,9 @@ async function runParts(jobs) {
     for (const name of chosen) {
       newScreen(); // so a screen's name depends on its own scenario, not on what ran before it
       const [test] = Object.values(require(`./scenarios/${name}.cjs`));
+      const started = process.hrtime.bigint();
       await test({ browser, base });
+      console.log(`TIME  ${name} ${Math.round(Number(process.hrtime.bigint() - started) / 1e9)} s`);
     }
   } finally {
     await browser.close();

@@ -1,8 +1,9 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
-// scenarios/training.cjs.
+// scenarios/home-training.cjs and scenarios/home-classes.cjs.
 const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
 const { spins } = require("./exercise-turns.cjs");
+const { stopClock } = require("./harness.cjs");
 
 async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   let t = await page(browser, base, {}, "#at-home");
@@ -629,9 +630,19 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     "at home: the first tap after someone was in their music app turns the sound on again",
   );
   await done(t);
+}
 
+// The classes, the stretch after a practice, a shared phone, and after the 12 weeks.
+async function testHomeClasses({ browser, base, page, done, ok, fixtures }) {
   // A class runs by itself: the clock moves on, the screen says what's next, and it goes in the log.
-  t = await page(browser, base, {}, "#at-home", "", (p) => p.clock.install({ time: new Date("2027-01-01T20:00:00Z") }));
+  let t = await page(
+    browser,
+    base,
+    {},
+    "#at-home",
+    "",
+    (p) => p.clock.install({ time: new Date("2027-01-01T20:00:00Z") }),
+  );
   const gym = t.p.locator("#at-home"), room = t.p.locator("#home-class");
   await gym.waitFor();
   const tap = (where, name) => where.getByRole("button", { name, exact: true }).first().click();
@@ -771,6 +782,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   ok(!await room.count(), "at home: Escape leaves the class");
 
   // Another page can run its own steps on the same clock, such as the Goalie guide's warm-up in the water.
+  await stopClock(t.p);
   await t.p.evaluate(async () => {
     const { runClass } = await import("/home-class.js?v=__BUILD__");
     const picture = (text) => (moving) => {
@@ -990,4 +1002,4 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   );
   await off.close();
 }
-module.exports = { testHomeTraining };
+module.exports = { testHomeClasses, testHomeTraining };

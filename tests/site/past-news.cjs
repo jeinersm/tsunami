@@ -110,12 +110,14 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
   await t.p.getByRole("button", { name: "Remove picture: Two caps on the deck" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
   await t.p.getByText("Picture removed.").waitFor();
+  await t.p.getByRole("button", { name: "Remove picture: Two caps on the deck" }).waitFor({ state: "detached" });
   await t.p.getByText("June 2026 newsletter").click();
   ok(
     !await t.p.locator(".newsletter img").count(),
     "past news: they can take one picture down and keep the newsletter",
   );
   await t.p.goto(base + "/#news");
+  await t.p.locator("#team-news").locator("article, .empty").first().waitFor(); // the form is drawn again with the list
   await t.p.getByLabel("Headline").fill("Door code");
   await t.p.getByLabel("Details").fill("Ask on deck.");
   await t.p.getByLabel("Keep it in Past team news").uncheck();

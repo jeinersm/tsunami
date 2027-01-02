@@ -1,7 +1,7 @@
 // Full lists, promotion, coming back from Stripe, the membership panel, and canceling.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page } = require("../harness.cjs");
 const { fixtures, HOUR, pacificIso, signup } = require("../fixtures.cjs");
 const { testCalendarLink } = require("../calendar-link.cjs");
 
@@ -30,14 +30,18 @@ async function testWaitlistAndCancel({ browser, base }) {
   }).click();
   await t.p.getByText(/You're on the field waitlist/).waitFor();
   ok(
-    await t.p.locator("#p-p-open").getByText(
-      "You are #1 on the field waitlist",
-    ).isVisible(),
+    await becomes(async () =>
+      await t.p.locator("#p-p-open").getByText(
+        "You are #1 on the field waitlist",
+      ).isVisible()
+    ),
     "waitlist place shown on the card",
   );
   ok(
-    /your membership, Complimentary or a credit covers it/.test(
-      await t.p.locator("#p-p-open").innerText(),
+    await becomes(async () =>
+      /your membership, Complimentary or a credit covers it/.test(
+        await t.p.locator("#p-p-open").innerText(),
+      )
     ),
     "the waitlist rules name Complimentary",
   );
@@ -551,7 +555,7 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
     .click();
   ok(
-    await t.p.getByText("Your $15 is refunded to your card.").isVisible(),
+    await becomes(async () => await t.p.getByText("Your $15 is refunded to your card.").isVisible()),
     "cancel dialog explains the refund before cancelling",
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" })
@@ -626,11 +630,12 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.getByText(
     "We couldn't confirm that went through. The page has been refreshed, so check it before trying again.",
   ).waitFor();
-  await t.p.waitForTimeout(300);
   ok(
-    !(await t.p.getByText("Something went wrong. Try again.").count()) &&
+    await becomes(async () =>
+      !(await t.p.getByText("Something went wrong. Try again.").count()) &&
       t.calls.filter((c) => c.type === "table" && c.table === "signups")
-          .length > lostSignups,
+          .length > lostSignups
+    ),
     "a lost answer from a function says it may have gone through (not 'try again') and reloads the page",
   );
   ok(

@@ -1,6 +1,6 @@
 // Discount codes, adding someone after a session, and paying what is owed.
 // Called by smoke.cjs.
-const { done, ok, openSetup, page } = require("../harness.cjs");
+const { becomes, done, ok, openSetup, page } = require("../harness.cjs");
 const { fixtures, HOUR, ME, OTHER, PAYMENT, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -103,8 +103,10 @@ async function testDiscountsAndDebts({ browser, base }) {
     }),
   );
   ok(
-    await t.p.locator("#p-p-open").getByText("$7.50 with BOARD · pay now")
-      .first().isVisible(),
+    await becomes(async () =>
+      await t.p.locator("#p-p-open").getByText("$7.50 with BOARD · pay now")
+        .first().isVisible()
+    ),
     "a drop-in practice shows the price with the code",
   );
   await done(t);
@@ -351,10 +353,12 @@ async function testDiscountsAndDebts({ browser, base }) {
     hasText: "Alex Park",
   });
   ok(
-    await orow.locator(".chip").getByText("Owes $15").isVisible() &&
+    await becomes(async () =>
+      await orow.locator(".chip").getByText("Owes $15").isVisible() &&
       await orow.getByRole("button", { name: "Charge card" }).isVisible() &&
       await orow.getByRole("button", { name: "Mark paid" }).count() === 1 &&
-      await orow.getByRole("button", { name: "Remove" }).isVisible(),
+      await orow.getByRole("button", { name: "Remove" }).isVisible()
+    ),
     "the roster shows who owes, with Charge card, Mark paid and Remove",
   );
   await orow.getByRole("button", { name: "Copy Pay link" }).click();
