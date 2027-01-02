@@ -101,22 +101,37 @@ async function testBehindSignIn({ browser, base }) {
   await done(t);
 
   // The email opened a second tab, and the first one, signed in by it too, took the page before this one could.
-  t = await page(
-    browser,
-    base,
-    visitor(),
-    "",
-    "",
-    (p) =>
-      p.addInitScript(() =>
-        localStorage.setItem("tsunami.wanted", JSON.stringify({ hash: "#goalie/first", at: Date.now() }))
-      ),
+  const secondTab = async (hours) => {
+    t = await page(
+      browser,
+      base,
+      visitor(),
+      "",
+      "",
+      (p) =>
+        p.addInitScript(() =>
+          localStorage.setItem("tsunami.wanted", JSON.stringify({ hash: "#goalie/first", at: Date.now() }))
+        ),
+    );
+    await t.p.locator("#auth").waitFor();
+    await t.p.evaluate((later) => {
+      localStorage.removeItem("tsunami.wanted");
+      const now = Date.now;
+      Date.now = () => now() + later;
+    }, hours * 36e5);
+    await t.p.getByLabel("Email").fill("me@example.test");
+    await t.p.getByLabel("Password").fill("secret123");
+    await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  await secondTab(25);
+  await t.p.locator(".primary-nav").waitFor();
+  await t.p.waitForTimeout(200);
+  ok(
+    await t.p.evaluate(() => location.hash) !== "#goalie/first",
+    "behind sign-in: a tab left open for more than a day forgets the page asked for",
   );
-  await t.p.locator("#auth").waitFor();
-  await t.p.evaluate(() => localStorage.removeItem("tsunami.wanted"));
-  await t.p.getByLabel("Email").fill("me@example.test");
-  await t.p.getByLabel("Password").fill("secret123");
-  await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await done(t);
+  await secondTab(0);
   ok(
     await t.p.locator('#guide[data-open="goalie/first"]').waitFor().then(() => true),
     "behind sign-in: a second tab still opens the page asked for",
