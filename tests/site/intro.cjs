@@ -1,6 +1,6 @@
 // What the app is for (site/sign-in-view.js): the cards for someone new, when they go away, and the page in the account menu.
 const fs = require("fs"), path = require("path");
-const { SITE } = require("./harness.cjs");
+const { becomes, SITE } = require("./harness.cjs");
 
 async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
   for (const hash of ["#training", "#new-player", "#at-home", "#sets"]) {
@@ -54,7 +54,7 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   t = await page(browser, base, fx, "#intro");
   await t.p.locator('#app .play-link[href="#team"]').waitFor();
   ok(
-    /socials and trips/.test(await t.p.locator('#app .play-link[href="#team"]').innerText()),
+    await becomes(async () => /socials and trips/.test(await t.p.locator('#app .play-link[href="#team"]').innerText())),
     "intro: Team mentions socials and trips when team events are on",
   );
   ok(
@@ -67,7 +67,7 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   const all = fixtures({ hist: came(1) });
   all.tables.settings[0].features = { club_events: true, board_page: true };
   t = await page(browser, base, all, "#intro");
-  await t.p.locator("#intro-page").waitFor();
+  await t.p.locator("#app .play-link").nth(5).waitFor(); // the page is drawn again once the settings are in
   const cards = await t.p.locator("#app .play-link").evaluateAll((links) =>
     links.map((el) => [el.getAttribute("href"), getComputedStyle(el, "::after").backgroundImage])
   );

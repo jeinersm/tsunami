@@ -182,6 +182,10 @@ Never wait for something that is on screen for only a moment, such as one second
 slow enough to miss it. Stop the page's clock and move it forward instead, as the deck timer test does
 (`tests/site/coaching.cjs`).
 
+A message such as "Saved." shows before the page behind it is drawn again, and a page can be drawn once before its settings
+arrive. Check what is on the page with `ok(await becomes(...), "...")`, which waits up to ten seconds for it to come true.
+`SLOW=250 ONLY=<scenario> node tests/site/smoke.cjs` makes every answer take 250 ms, which shows the checks that forget to.
+
 To compare locally:
 
 ```bash

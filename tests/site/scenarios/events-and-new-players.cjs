@@ -1,6 +1,6 @@
 // Events, a player's playing status, a closed pool, a new code of conduct, new players and late cancellations.
 // Called by smoke.cjs.
-const { done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page } = require("../harness.cjs");
 const { fixtures, HOUR, ME, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -312,8 +312,10 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await t.p.waitForFunction(() => location.href.includes("checkout") || !document.querySelector("dialog[open]"));
   const saved = t.calls.findLast((c) => c.name === "save_first_spot").values.p;
   ok(
-    Object.keys(saved).sort().join() === "emergency_name,emergency_phone,first_name,last_name,phone" &&
-      t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-open" && c.values.p_role === "field"),
+    await becomes(async () =>
+      Object.keys(saved).sort().join() === "emergency_name,emergency_phone,first_name,last_name,phone" &&
+      t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-open" && c.values.p_role === "field")
+    ),
     "first spot: those five details are saved, then the spot is claimed",
   );
   await done(t);
@@ -383,9 +385,11 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await t.p.locator("#p-p-soon").getByRole("button", { name: "Cancel spot" })
     .click();
   ok(
-    await t.p.getByRole("dialog").getByText("You get 50% back ($7.50).", {
-      exact: false,
-    }).isVisible(),
+    await becomes(async () =>
+      await t.p.getByRole("dialog").getByText("You get 50% back ($7.50).", {
+        exact: false,
+      }).isVisible()
+    ),
     "cancel dialog in the late window offers 50%",
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" })

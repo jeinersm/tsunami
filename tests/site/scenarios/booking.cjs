@@ -1,6 +1,6 @@
 // Booking a spot: checkout, credit, packs, phone alerts, membership, and the extras on a card and after booking.
 // Called by smoke.cjs.
-const { done, ok, page, refreshVisible } = require("../harness.cjs");
+const { becomes, done, ok, page, refreshVisible } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
 const { testPoolFills } = require("../pool-fills.cjs");
 const { testBlessing } = require("../blessing.cjs");
@@ -551,7 +551,10 @@ async function testBooking({ browser, base }) {
   ok(await rolls() === !still, "its wave rolls in, and not with Reduce Motion on");
   await t.p.waitForTimeout(1500);
   await refreshVisible(t.p);
-  ok(await justIn.isVisible() && !await rolls(), "a later redraw keeps the news without rolling the wave again");
+  ok(
+    await becomes(async () => await justIn.isVisible() && !await rolls()),
+    "a later redraw keeps the news without rolling the wave again",
+  );
   await t.p.evaluate(() => {
     location.hash = "#account";
   });
@@ -752,11 +755,14 @@ async function testBooking({ browser, base }) {
   await t.p.waitForFunction(() =>
     window.__CALLS.some((c) => c.name === "set_my_season_match" && c.values.p_on === false)
   );
+  await t.p.locator("#app:not(.busy)").waitFor(); // a tap while something saves does nothing
   await t.p.locator("#season_on").click();
   await t.p.waitForFunction(() => !document.querySelector("#season_on").checked);
   ok(
-    t.calls.some((c) => c.name === "set_my_season_notes" && c.values.p_on === false) &&
-      await t.p.locator("#season button").count() === 0,
+    await becomes(async () =>
+      t.calls.some((c) => c.name === "set_my_season_notes" && c.values.p_on === false) &&
+      await t.p.locator("#season button").count() === 0
+    ),
     "milestones and the recap can be turned off on Account",
   );
   await done(t);

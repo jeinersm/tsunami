@@ -1,6 +1,6 @@
 // Club tools, Members: search, details, tiers, notes, credit and pauses.
 // Called by smoke.cjs.
-const { done, ok, openCoach, openRow, page } = require("../harness.cjs");
+const { becomes, done, ok, openCoach, openRow, page } = require("../harness.cjs");
 const { fixtures, OTHER, PACK_QUOTE } = require("../fixtures.cjs");
 const { coachFixtures, members } = require("../staff-fixtures.cjs");
 
@@ -398,18 +398,17 @@ async function testMembers({ browser, base }) {
     "coach gives Complimentary",
   );
   ok(
-    await t.p.locator("#memberlist .li").filter({ hasText: "Casey Ng" })
-      .getByText("Complimentary").isVisible() &&
+    await becomes(async () =>
+      await t.p.locator("#memberlist .li").filter({ hasText: "Casey Ng" })
+        .getByText("Complimentary").isVisible() &&
       await t.p.locator("#memberlist .li").filter({ hasText: "Blair Chen" })
-        .getByText("Monthly").isVisible(),
+        .getByText("Monthly").isVisible()
+    ),
     "member list shows Complimentary and plan",
   );
   await t.p.getByRole("button", { name: "Complimentary", exact: true })
     .click();
-  ok(
-    (await t.p.locator("#memberlist .li").count()) === 1,
-    "Complimentary filter",
-  );
+  ok(await becomes(async () => (await t.p.locator("#memberlist .li").count()) === 1), "Complimentary filter");
   await t.p.getByRole("button", { name: "All", exact: true }).click();
   await t.p.getByRole("button", { name: "Last 90 days" }).waitFor();
   await t.p.getByRole("button", { name: "All time" }).click();

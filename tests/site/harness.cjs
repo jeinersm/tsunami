@@ -92,6 +92,16 @@ async function openReport(p, name) {
   await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
 }
 
+// Whether a check comes true within ten seconds. A message shows before the page behind it is drawn again, and an answer
+// can take a while, so a check of what is on the page right after either goes through this: ok(await becomes(...), "...").
+async function becomes(check) {
+  for (const end = performance.now() + 10000; performance.now() < end;) {
+    if (await check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return !!await check();
+}
+
 // Opens a row of one player's page (Members), such as "Credits".
 async function openRow(p, name) {
   await p.getByRole("dialog").locator(".fold > summary", { has: p.getByText(name, { exact: true }) }).click();
@@ -142,6 +152,9 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   // each one as it appears. A scenario about the rows themselves passes { asRows: true } in its fixtures.
   if (!fx?.asRows) await p.addInitScript(openEverything);
   const errors = [], mine = [];
+  // The wait is out here, not in the page, so a page with a stopped clock still gets its answers.
+  const slow = Number(process.env.SLOW);
+  if (slow) await p.exposeFunction("__lag", () => new Promise((resolve) => setTimeout(resolve, slow)));
   await p.exposeFunction("__record", (c) => {
     mine.push(c);
     calls.push(c);
@@ -386,6 +399,7 @@ const refreshVisible = (p) =>
 module.exports = {
   axeFound,
   badText,
+  becomes,
   calls,
   crowded,
   done,

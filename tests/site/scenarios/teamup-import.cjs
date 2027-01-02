@@ -1,7 +1,7 @@
 // Club tools: the TeamUp upload.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { becomes, done, ok, openCoach, page } = require("../harness.cjs");
 const { ME } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -515,11 +515,13 @@ async function testTeamUpImport({ browser, base }) {
   );
   await t.p.locator("#tulist").getByText("No Email Person").click();
   ok(
-    await t.p.getByRole("dialog").getByText(
-      /Left out \(TeamUp had them under 18\)/,
-    ).isVisible() &&
+    await becomes(async () =>
+      await t.p.getByRole("dialog").getByText(
+        /Left out \(TeamUp had them under 18\)/,
+      ).isVisible() &&
       await t.p.getByRole("dialog").getByText(/2 credits for bootcamps/)
-        .isVisible(),
+        .isVisible()
+    ),
     "person details: birthday left out, bootcamp credits carried over",
   );
   await t.p.getByRole("dialog").locator("summary", {

@@ -1,6 +1,6 @@
 // Check-in, teams, walk-ins and the end of practice.
 // Called by smoke.cjs.
-const { done, newScreen, ok, page, refreshVisible } = require("../harness.cjs");
+const { becomes, done, newScreen, ok, page, refreshVisible } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
 const { at, checkinFx } = require("../staff-fixtures.cjs");
 
@@ -96,7 +96,7 @@ async function testCheckIn({ browser, base }) {
     .click();
   await t.p.getByRole("button", { name: "Check in Alex Park" }).waitFor();
   ok(
-    (await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === false),
+    await becomes(async () => (await logOf(t, "check_in")).some((a) => a.p_signup === "r-now" && a.p_here === false)),
     "check-in: tapping again undoes it",
   );
   await t.p.locator(".ci-name", { hasText: "Alex Park" }).click();
@@ -319,9 +319,13 @@ async function testCheckIn({ browser, base }) {
   newScreen(); // not done(t): the sign-in screen is photographed elsewhere
   await t.ctx.close();
 
-  t = await page(browser, base, checkinFx(20), "#checkin/p-now");
+  const keyboard = checkinFx(20);
+  const alexId = keyboard.staffRoster.find((r) => r.signup_id === "r-now").user_id;
+  keyboard.teamHints = { goal: [alexId], welcome: [], met: [] };
+  t = await page(browser, base, keyboard, "#checkin/p-now");
   await t.p.getByRole("tab", { name: "Teams" }).click();
   const alexTeam = t.p.locator('[data-player="r-now"]');
+  await t.p.locator('[data-player="r-now"][aria-label*="Can play goal"]').waitFor(); // the hints redraw the page when they arrive
   await alexTeam.evaluate((button) => {
     window.__teamNodes = { button, board: button.closest(".team-board") };
   });
@@ -331,11 +335,13 @@ async function testCheckIn({ browser, base }) {
   );
   await t.p.locator('[data-team="blue"] [data-player="r-now"]').waitFor();
   ok(
-    (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && /^(The|For) /.test(a.p_names?.blue)) &&
+    await becomes(async () =>
+      (await logOf(t, "teams")).some((a) => a.p_teams?.["r-now"] === "blue" && /^(The|For) /.test(a.p_names?.blue)) &&
       await t.p.evaluate(() =>
         document.activeElement === window.__teamNodes.button &&
         window.__teamNodes.board === document.querySelector(".team-board")
-      ),
+      )
+    ),
     "teams: a keyboard move reuses the player button and restores focus",
   );
   await t.p.evaluate(() => {

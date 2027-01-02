@@ -110,6 +110,7 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
   await t.p.getByRole("button", { name: "Remove picture: Two caps on the deck" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
   await t.p.getByText("Picture removed.").waitFor();
+  await t.p.getByRole("button", { name: "Remove picture: Two caps on the deck" }).waitFor({ state: "detached" });
   await t.p.getByText("June 2026 newsletter").click();
   ok(
     !await t.p.locator(".newsletter img").count(),

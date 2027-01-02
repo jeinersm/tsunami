@@ -1,5 +1,6 @@
 // Coaching tools (gold medal plan, Wave 5 PR 16): the deck timer, swim sets by pool length, and check-ins that wait for
 // a signal. Called by smoke.cjs.
+const { becomes } = require("./harness.cjs");
 async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures, practice }) {
   // Swim sets keep the number of lengths, and send-offs grow with the length of the pool.
   let t = await page(browser, base, {}, "#sets");
@@ -303,16 +304,20 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   await marks.getByRole("button", { name: "Set", exact: true }).click();
   await t.p.getByText("Positions saved.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "positions").map(([, a]) => a)))
+    await becomes(async () =>
+      (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "positions").map(([, a]) => a)))
           .map((a) => [a.p_player, a.p_set, a.p_hole_d, a.p_lefty].join()).join() === "u-b0,true,false,false" &&
-      await marks.getByRole("button", { name: "Set", exact: true }).getAttribute("aria-pressed") === "true",
+      await marks.getByRole("button", { name: "Set", exact: true }).getAttribute("aria-pressed") === "true"
+    ),
     "teams: a coach marks who plays set from the check-in row",
   );
   await marks.getByRole("button", { name: "Set", exact: true }).click();
   await t.p.waitForFunction(() => !window.__FIXTURES.staffRoster[0].plays_set);
   await t.p.getByRole("tab", { name: "Teams" }).click();
   ok(
-    /^Signed up:\s*Set 2\s*Hole D 2\s*Lefty 2$/.test((await t.p.locator("#ci-mix").innerText()).trim()),
+    await becomes(async () =>
+      /^Signed up:\s*Set 2\s*Hole D 2\s*Lefty 2$/.test((await t.p.locator("#ci-mix").innerText()).trim())
+    ),
     "check-in: Teams shows the mix of positions to plan with, and no levels",
   );
   await t.p.getByRole("group", { name: "Number of teams" }).getByRole(
