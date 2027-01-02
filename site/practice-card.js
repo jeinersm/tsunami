@@ -685,10 +685,7 @@ function rosterBlock(p, b) {
   return h(
     "div",
     { class: "roster" },
-    rows.length ? rows : h("span", {
-      class: "eyebrow",
-      text: isPast(p) || p.cancelled ? "No one yet" : "No one yet. Someone has to go first.",
-    }),
+    rows,
   );
 }
 function toggleManage(p) {
@@ -773,7 +770,9 @@ export function practicePage(p, plan) {
             ? b.total + (past ? " signed up" : " going")
             : past
             ? "No one signed up"
-            : "No one yet",
+            : p.cancelled
+            ? "No one yet"
+            : "No one yet. Someone has to go first.",
         }),
         pool(p, b, going),
       ),

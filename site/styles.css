@@ -549,6 +549,8 @@ ul.plain li{margin:var(--sp-2) 0}
 .card:is(.part,.run){padding:var(--sp-5) var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-4)}
 .card.run{background:var(--foam)}
 .card:is(.part,.run) :is(.going,.roster,.manage,.acts){padding:0;border:0}
+.card.part .filling{margin-bottom:0}
+.card.part .roster:empty{display:none}
 .part-title{font:600 var(--fs-4)/1.2 var(--body)}
 /* What Schedule shows. */
 .show-only{display:flex;flex-wrap:wrap;gap:var(--sp-3);padding:var(--sp-2);margin:0 calc(-1*var(--sp-2))}
