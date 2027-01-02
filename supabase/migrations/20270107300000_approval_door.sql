@@ -6,8 +6,9 @@
 -- ---- Who is approved ----
 alter table public.profiles add column approved_for text check (approved_for in ('practice', 'bootcamp', 'removed'));
 comment on column public.profiles.approved_for is
-  'What an admin approved a new account for. removed: an admin took back an approval for bootcamp, so they wait even '
-  'after a bootcamp session. Null: nobody has decided, so door() goes by their practices. See door().';
+  'What an admin approved a new account for. removed: an admin took them off the list, so they wait even '
+  'after a bootcamp session or with an invitation left. '
+  'Null: nobody has decided, so door() goes by their practices. See door().';
 revoke select (approved_for), insert (approved_for), update (approved_for) on public.profiles from anon, authenticated;
 
 create table public.approved_emails (
@@ -32,7 +33,9 @@ language sql stable security definer set search_path = '' as $$
   from (
     select pr.kind from public.signups s join public.practices pr on pr.id = s.practice_id
     where s.user_id = p_user and not pr.cancelled and ((pr.ends_at > now()
-        and (s.status in ('confirmed', 'waitlist') or (s.status = 'pending' and s.hold_expires_at > now())))
+        and (s.status in ('confirmed', 'waitlist') or (s.status = 'pending'
+          -- While bookings are paused, a hold that was live when the pause began is kept.
+          and s.hold_expires_at > (select coalesce(st.bookings_paused_at, now()) from public.settings st))))
       or (s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null))
     union all
     select pr.kind from public.invites v join public.practices pr on pr.id = v.practice_id
@@ -44,19 +47,20 @@ grant execute on function public.already_in_for(uuid, boolean) to service_role;
 -- open: everything. bootcamp: everything but regular practices, tournaments and memberships. waiting: see check_door().
 -- Bootcamp comes before "has been to a practice", because a bootcamp session counts as one. Someone who already had a
 -- spot or an invitation when the switch went on, or whose spot comes over from TeamUp later, isn't shut out of it.
+-- Nor is someone who was removed and then added to a practice on the day: they can open it and pay for it.
 create function public.door(p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case
     when not public.feature_enabled('waitlist_intake') then 'open'
     when p.role in ('admin', 'coach') or p.cleared or p.approved_for = 'practice' then 'open'
-    when p.approved_for = 'bootcamp' then 'bootcamp'
-    when p.approved_for = 'removed' then 'waiting'
-    when public.first_practice_at(p.id) is not null then 'open'
     when exists (select 1 from public.board_members b where b.user_id = p.id)
       or exists (select 1 from public.memberships m where m.user_id = p.id
         and m.status in ('active', 'trialing', 'past_due')
         and (m.current_period_end is null or m.current_period_end > now())) then 'open'
-    else case public.already_in_for(p.id, true) when 'practice' then 'open' when 'bootcamp' then 'bootcamp'
+    when p.approved_for = 'bootcamp' then 'bootcamp'
+    when p.approved_for is null and public.first_practice_at(p.id) is not null then 'open'
+    else case public.already_in_for(p.id, p.approved_for is null)
+      when 'practice' then 'open' when 'bootcamp' then 'bootcamp'
       else 'waiting' end end
   from public.profiles p where p.id = p_user
 $$;
@@ -184,6 +188,12 @@ begin
        || E'          where v.practice_id = pr.id and v.user_id = p_user))\n'
        || E'      then public.door_problem(p_user, ''practice'')\n'
        || E'    when p_kind = ''practice'' then public.teamup_signup_message(p_user)\n'),
+    -- So the Join buttons say why, whoever sells memberships.
+    ('public.membership_purchase_terms(uuid, uuid)',
+     E'  elsif public.teamup_url_for(p_user) is not null then\n',
+     E'  elsif public.door_problem(p_user, ''membership'') is not null then\n'
+       || E'    problem := public.door_problem(p_user, ''membership'');\n'
+       || E'  elsif public.teamup_url_for(p_user) is not null then\n'),
     -- Approved for practice is as good as cleared.
     ('public.account_cleared(uuid)',
      E'    when not p.cleared then null\n',
@@ -203,15 +213,17 @@ begin
     ('public.coach_remove_new_player(uuid, boolean)',
      E'  perform public.log_action(',
      E'  if p_removed and public.already_in_for(p_user, false) is not null\n'
-       || E'    and exists (select 1 from public.profiles p\n'
-       || E'    where p.id = p_user and (p.approved_for = ''bootcamp''\n'
-       || E'      or p.approved_for = ''practice'' and public.first_practice_at(p.id) is null)) then\n'
+       || E'    and (public.first_practice_at(p_user) is null or exists (select 1 from public.profiles p\n'
+       || E'      where p.id = p_user and p.approved_for = ''bootcamp'')) then\n'
        || E'    raise exception ''% has a spot coming up or owes for one. Cancel or settle it first.'',\n'
        || E'      public.person_name(p_user);\n'
        || E'  end if;\n'
        || E'  update public.profiles set approved_for = case\n'
-       || E'    when p_removed then case when approved_for = ''bootcamp'' then ''removed'' end\n'
+       || E'    when p_removed then case when approved_for = ''bootcamp''\n'
+       || E'      or public.first_practice_at(p_user) is null then ''removed'' end\n'
        || E'    when i.experience = ''new'' then ''bootcamp'' else ''practice'' end where id = p_user;\n'
+       || E'  if p_removed then delete from public.email_outbox\n'
+       || E'    where user_id = p_user and kind = ''approved'' and sent_at is null; end if;\n'
        || E'  perform public.log_action('),
     ('public.coach_invite_new_player(uuid, uuid)',
      E'  if public.new_player_stage(p_user) = ''cleared'' then\n',
@@ -367,8 +379,11 @@ create function public.admin_remove_approved_email(p_email text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('tsunami.approved_email:' || lower(btrim(p_email)), 0));
   delete from public.approved_emails where email = lower(btrim(p_email));
-  if not found then return; end if;
+  if not found then
+    raise exception 'That approval isn''t waiting any more. They may have an account now: look under New players.';
+  end if;
   delete from public.email_outbox where kind = 'approved' and user_id is null and sent_at is null
     and to_email = lower(btrim(p_email));
   perform public.log_action(auth.uid(), 'new_player', null, null, 'Took back an approval before the account was made');
@@ -395,7 +410,8 @@ begin
       from public.profiles p join auth.users u on u.id = p.id
       where p.closed_at is null and p.role = 'player' and u.email_confirmed_at is not null
         -- or only in as far as bootcamp because of a spot they had, so an admin can still decide
-        and (public.door(p.id) = 'waiting' or p.approved_for is null and public.door(p.id) = 'bootcamp')), '[]'),
+        and (public.door(p.id) = 'waiting' or p.approved_for is distinct from 'bootcamp'
+          and public.door(p.id) = 'bootcamp')), '[]'),
     'emails', coalesce((select jsonb_agg(jsonb_build_object('email', a.email, 'for', a.approved_for,
         'approved_on', (a.approved_at at time zone 'America/Los_Angeles')::date) order by a.approved_at desc, a.email)
       from public.approved_emails a), '[]'));

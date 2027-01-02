@@ -87,13 +87,15 @@ select pg_temp.chk('door: the database refuses the booking too, and the tourname
 -- create-checkout asks teamup_checkout_problem() first, and doesn't go through check_door().
 update public.profiles set approved_for = 'removed' where id = :'AD_NEW';
 insert into public.signups (practice_id, user_id, role, status, hold_expires_at)
-  values (:'AD_CAMP', :'AD_NEW', 'field', 'pending', now() + interval '5 minutes') returning id as ad_held \gset
+  values (:'AD_CAMP', :'AD_NEW', 'field', 'pending', now() - interval '1 minute') returning id as ad_held \gset
 select pg_temp.chk('door: ...and paying for a spot held earlier or a tournament',
   public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') like 'Someone from the team%'
   and public.teamup_checkout_problem('tournament', :'AD_NEW', null) like 'Someone from the team%');
 update public.signups set status = 'confirmed', hold_expires_at = null, paid_via = 'manual' where id = :'ad_held';
 select pg_temp.chk('door: ...but what they owe can still be paid',
   public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') is null);
+select pg_temp.chk('door: someone removed and then added to a bootcamp on the day can open it and pay',
+  public.door(:'AD_NEW') = 'bootcamp');
 -- Nobody decided about them yet, and they already had a spot when the door went up, or owe for one.
 update public.profiles set approved_for = null where id = :'AD_NEW';
 select pg_temp.as_user(:'AD_ADMIN');
@@ -110,6 +112,11 @@ select pg_temp.chk('door: once approved for bootcamp, they can''t pay for a prac
 update public.profiles set approved_for = null where id = :'AD_NEW';
 update public.signups set hold_expires_at = now() - interval '1 minute' where id = :'ad_held';
 select pg_temp.chk('door: ...but not a held spot that ran out', public.door(:'AD_NEW') = 'waiting');
+savepoint paused;
+alter table public.settings disable trigger user;
+update public.settings set bookings_paused_at = now() - interval '5 minutes';
+select pg_temp.chk('door: ...unless a pause in bookings is keeping it', public.door(:'AD_NEW') = 'open');
+rollback to paused;
 delete from public.signups where id = :'ad_held';
 insert into public.signups (practice_id, user_id, role, status, no_show, owed_since, amount_cents)
   values (:'AD_OLD', :'AD_NEW', 'field', 'confirmed', true, now(), 1500) returning id as ad_held \gset
@@ -158,6 +165,7 @@ select pg_temp.chk('door: approved for bootcamp, they get in and can book bootca
   and public.join_problem(:'AD_NEW', :'AD_PRACTICE') = 'Regular practices open to you after bootcamp.'
   and public.tournament_join_problem(:'AD_NEW') = 'Tournaments open to you after bootcamp.'
   and public.teamup_checkout_problem('membership', :'AD_NEW', null) = 'Memberships open to you after bootcamp.'
+  and public.membership_purchase_terms(:'AD_NEW', null) ->> 'problem' = 'Memberships open to you after bootcamp.'
   and public.teamup_checkout_problem('pack', :'AD_NEW', null) is null);
 select pg_temp.chk('door: they get one email about it',
   (select count(*) = 1 and bool_and(subject = 'You''re approved for bootcamp' 
@@ -209,9 +217,17 @@ select pg_temp.chk('door: after bootcamp, an admin opens practices, which also c
 select pg_temp.as_user(:'AD_ADMIN');
 set role authenticated;
 select public.admin_approve_account(:'AD_NEVER', 'practice');
+reset role;
+insert into public.invites (practice_id, user_id) values (:'AD_PRACTICE', :'AD_NEVER');
+set role authenticated;
 select public.coach_remove_new_player(:'AD_NEVER', true);
 reset role;
-select pg_temp.chk('door: taken off the list, they wait again', public.door(:'AD_NEVER') = 'waiting');
+select pg_temp.chk('door: taken off the list, they wait again, even with an invitation left',
+  public.door(:'AD_NEVER') = 'waiting'
+  and exists (select 1 from public.invites where user_id = :'AD_NEVER' and practice_id = :'AD_PRACTICE'));
+select pg_temp.chk('door: ...and an approval email that hadn''t gone out yet doesn''t',
+  not exists (select 1 from public.email_outbox where user_id = :'AD_NEVER' and kind = 'approved' and sent_at is null));
+delete from public.invites where user_id = :'AD_NEVER';
 select pg_temp.as_user(:'AD_ADMIN');
 set role authenticated;
 select public.coach_remove_new_player(:'AD_NEVER', false);
@@ -241,6 +257,8 @@ select pg_temp.chk('door: ...and lists it until the account is made',
   public.admin_door() -> 'emails' @> '[{"email": "fern@door.example", "for": "bootcamp"}]');
 select public.admin_approve_email('gone@door.example', 'practice');
 select public.admin_remove_approved_email('gone@door.example');
+select pg_temp.fails('door: an approval that was used meanwhile can''t be taken back here',
+  'select public.admin_remove_approved_email(''gone@door.example'')', 'look under New players');
 reset role;
 select pg_temp.chk('door: they''re told how to make the account, unless the approval was taken back first',
   (select count(*) = 1 and bool_and(to_email = 'fern@door.example' and body like '%https://app.example.test/#set-up%')

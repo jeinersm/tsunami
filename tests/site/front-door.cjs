@@ -26,6 +26,14 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
       .test(await flat(t.p.locator("#app"))) && await t.p.locator("#app input").count() === 0,
     "front door: the first page says who we are, and asks whether you're new or play here",
   );
+  await t.p.setViewportSize({ width: 390, height: 844 }); // iPhone 13
+  const seen = await Promise.all(
+    ["I'm new", "I play with Tsunami"].map((name) =>
+      t.p.getByRole("heading", { name }).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)
+    ),
+  );
+  ok(seen.every(Boolean), "front door: both choices are on the first screen of a phone " + seen);
+  await t.p.setViewportSize({ width: 420, height: 900 });
   await link(t, "Start here").click();
   await title(t, "We'd love to meet you");
   await shot(t, "2-im-new");
@@ -62,6 +70,8 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
     /info@tsunamipolo\.org.*14-day trial/.test(await flat(t.p.locator("#app"))),
     "front door: a visiting player is told who to email and what they need",
   );
+  const calls = t.calls.filter((c) => c.name || c.table).map((c) => c.name || c.table);
+  ok(!calls.length, "front door: none of these pages asks the database for anything " + calls.join());
   await done(t);
 
   t = await page(browser, base, fixtures({ door: "waiting" }));
@@ -118,6 +128,8 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.goto(base + "/#safety");
   await t.p.getByRole("heading", { name: "Safety and conduct" }).waitFor();
   const asked = [...new Set(t.calls.map((c) => c.name))];
+  const beyond = () =>
+    t.calls.map((c) => c.name || c.table).filter((x) => x && x !== "settings" && !REACHES.includes(x));
   // The first load asks for the practices before it knows they're waiting, and the database refuses those.
   await t.p.goto(base + "/#");
   await title(t, /You're almost in\.$/);
@@ -126,9 +138,8 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.waitForFunction(() => true);
   await t.p.waitForTimeout(300);
   ok(
-    asked.includes("my_door") && t.calls.every((c) => !c.name || REACHES.includes(c.name)),
-    "waiting: once it knows, the app asks only for what the database gives someone waiting" +
-      t.calls.filter((c) => c.name && !REACHES.includes(c.name)).map((c) => " " + c.name).join(),
+    asked.includes("my_door") && !beyond().length,
+    "waiting: once it knows, the app asks only for what the database gives someone waiting " + beyond().join(),
   );
   await link(t, "New player guide").click();
   await t.p.locator("#guide").waitFor();

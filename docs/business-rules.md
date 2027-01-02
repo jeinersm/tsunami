@@ -597,7 +597,8 @@ Migration from TeamUp
   invitation replaces the old one; a canceled or missed practice puts them back to approved; a host is staff or someone
   who has been to a practice. Removing someone closes the door again unless they have been to a practice. A
   bootcamp session doesn't count for that if they were approved for bootcamp, and nobody can be
-  removed while they have a spot to come or owe for one. Someone nobody has approved yet, but who already has a spot or
+  removed while they have a spot to come or owe for one. Added to a practice on the day after that, they can open it and
+  pay for it. Someone nobody has approved yet, but who already has a spot or
   an invitation to come, or owes for a practice, isn't held back: only as far as bootcamp if it's for bootcamp.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
