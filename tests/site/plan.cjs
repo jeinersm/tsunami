@@ -37,7 +37,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     /Bend and Snap/.test(offered) && /Wring Out/.test(offered) && !/Shoulder care/.test(offered),
     "plan: Train at home's pool deck warm-up and stretch are in the list, and the old dryland sets aren't",
   );
-  await dialog.getByLabel("Note for players").fill("Bring a dark and a light cap.");
+  await dialog.getByLabel("Note and announcements for players").fill("Bring a dark and a light cap.");
   await dialog.locator("summary", { hasText: "Focus" }).click();
   for (const name of [/Head-up sprint/, /Steady eggbeater/]) await dialog.getByLabel(name).check();
   await dialog.locator("summary", { hasText: "Sets and drills" }).click();
@@ -153,10 +153,14 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     const { PLAN_ITEMS } = await import("/swim-sets.js?v=__BUILD__");
     return STARTERS.filter((x) =>
       x.sets.some((id) => !PLAN_ITEMS.some((one) => one.id === id)) || x.sets.length > 8 || x.skills.length > 3 ||
-      x.note.length > 500 || Object.values(x.minutes).reduce((a, b) => a + b, 0) !== 100
+      x.sets[0] !== "deck-announcements" || x.note.length > 500 || Object.values(x.minutes).reduce((a, b) =>
+          a + b, 0) !== 100
     ).map((x) => x.name);
   });
-  ok(!plans.length, "plan: every starter plan can be saved, and fits a 105-minute practice: " + plans.join());
+  ok(
+    !plans.length,
+    "plan: every starter plan starts with announcements, can be saved, and fits a 105-minute practice: " + plans.join(),
+  );
   await copy.getByLabel("Start from another plan").selectOption("Press without fouling");
   ok(
     await copy.getByText("This one is a draft.").isVisible() &&
@@ -220,7 +224,8 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   await t.p.getByRole("button", { name: "Write the WhatsApp message" }).click();
   const message = await t.p.getByRole("textbox", { name: "Message" }).inputValue();
   ok(
-    message.startsWith("Hi team! Here's the plan for ") && message.includes("• Chalk talk: Beat the press, 15 min") &&
+    message.startsWith("Hi team! Here's the plan for ") &&
+      message.includes("• Announcements and stretching, 5 min\n• Chalk talk: Beat the press, 10 min") &&
       message.includes("Watch before practice:") && message.includes("/#plan/p-now"),
     "plan: a saved plan becomes a WhatsApp message to change and copy",
   );

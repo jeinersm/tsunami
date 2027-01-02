@@ -166,7 +166,7 @@ const POINTS = [
     ],
   },
 ];
-export const TALKS = POINTS.map((x) => ({ ...x, time: "15 min · before you get in" }));
+export const TALKS = POINTS.map((x) => ({ ...x, time: "10 min · before you get in" }));
 
 export const PDC_DRILLS = [
   {
@@ -475,6 +475,9 @@ export const PDC_RULES = [
  * minutes: Record<string, number>, note: string }} Starter */
 
 const SWIM = "written-sprints-10";
+/** Practice starts at 6:45 and the pool is ready at 7. Announcements and stretching take 5 of those 15 minutes before a
+ * chalk talk, or all of them without one. @type {[string, number]} */
+const DECK = ["deck-announcements", 5];
 /** Each part with its minutes, in order. A part with 0 runs beside another one, so it has no time of its own. A play is
  * found by its name in the club's playbook, and left out if it isn't there.
  * @param {string} name @param {string[]} skills @param {[string, number][]} parts @param {string} note
@@ -489,13 +492,14 @@ const plan = (name, skills, parts, note, draft) => ({
   note,
 });
 
-/** Plans to start from. Each adds up to 100 minutes, chalk talk included, which leaves 5 of Tsunami's 105 for a huddle.
+/** Plans to start from. Each adds up to 100 minutes, announcements and chalk talk included, which leaves 5 of Tsunami's
+ * 105 for a huddle.
  * @type {Starter[]} */
 export const STARTERS = [
   plan(
     "6-on-5",
     ["int-drop-manup", "comp-6on5", "int-man-down"],
-    [["talk-6-on-5", 15], [SWIM, 10], ["drill-triangle", 10], ["drill-three-teams", 25], ["scrim-6-on-5", 30], [
+    [DECK, ["talk-6-on-5", 10], [SWIM, 10], ["drill-triangle", 10], ["drill-three-teams", 25], ["scrim-6-on-5", 30], [
       "6 on 5: 6 in",
       10,
     ]],
@@ -504,7 +508,7 @@ export const STARTERS = [
   plan(
     "Wing out on the counter",
     ["comp-counter-iq", "comp-release"],
-    [["talk-wing-out", 15], [SWIM, 10], ["drill-3s", 10], ["drill-wing-out", 20], ["scrim-counter", 35], [
+    [DECK, ["talk-wing-out", 10], [SWIM, 10], ["drill-3s", 10], ["drill-wing-out", 20], ["scrim-counter", 35], [
       "Wing Out & Counter-Attack 3v2",
       10,
     ]],
@@ -513,13 +517,13 @@ export const STARTERS = [
   plan(
     "Counterattack",
     ["comp-counter-iq", "int-counter-d"],
-    [["talk-counter", 15], [SWIM, 10], ["drill-2-line", 10], ["drill-build-up", 25], ["scrim-counter", 40]],
+    [DECK, ["talk-counter", 10], [SWIM, 10], ["drill-2-line", 10], ["drill-build-up", 25], ["scrim-counter", 40]],
     "We're working on counterattacks: 2-on-1, 3-on-2 and 4-on-3. Bring a dark cap and a light cap.",
   ),
   plan(
     "Shot blocking",
     ["int-field-block", "comp-field-block"],
-    [["talk-blocking", 15], ["swim-legs", 10], ["drill-post-to-post", 10], ["drill-blocking", 25], [
+    [DECK, ["talk-blocking", 10], ["swim-legs", 10], ["drill-post-to-post", 10], ["drill-blocking", 25], [
       "scrim-dry-shot",
       40,
     ]],
@@ -528,7 +532,10 @@ export const STARTERS = [
   plan(
     "Ball-side drives and wet shots",
     ["int-drives", "rec-shooting"],
-    [["talk-wet-shots", 15], [SWIM, 10], ["drill-triangle", 10], ["drill-post-to-post", 5], ["drill-pass-and-go", 15], [
+    [DECK, ["talk-wet-shots", 10], [SWIM, 10], ["drill-triangle", 10], ["drill-post-to-post", 5], [
+      "drill-pass-and-go",
+      15,
+    ], [
       "scrim-no-swimming",
       45,
     ]],
@@ -537,36 +544,47 @@ export const STARTERS = [
   plan(
     "Beat the press",
     ["rec-defense", "int-pressure-pass", "int-drives"],
-    [["talk-beat-press", 15], ["drill-press-swim", 10], ["drill-release-3s", 15], ["drill-half-court-press", 15], [
-      "drill-post-to-post",
-      10,
-    ], ["scrim-press-rounds", 35]],
+    [
+      DECK,
+      ["talk-beat-press", 10],
+      ["drill-press-swim", 10],
+      ["drill-release-3s", 15],
+      ["drill-half-court-press", 15],
+      [
+        "drill-post-to-post",
+        10,
+      ],
+      ["scrim-press-rounds", 35],
+    ],
     "We're working on pressing, and on beating a press. Everyone gets a turn at guarding set.",
   ),
   plan(
     "Tuesday games by level",
     [],
-    [[SWIM, 10], ["drill-3s", 10], ["drill-2-line", 10], ["scrim-levels", 70]],
+    [["deck-announcements", 15], [SWIM, 10], ["drill-3s", 10], ["drill-2-line", 10], ["scrim-levels", 55]],
     "Tonight is mostly games, split by level. There's no chalk talk.",
   ),
   plan(
     "5 m penalty shot",
     ["rec-shooting"],
-    [["talk-penalty", 15], [SWIM, 10], ["drill-post-to-post", 10], ["drill-penalty", 20], ["scrim-make-it", 45]],
+    [DECK, ["talk-penalty", 10], [SWIM, 10], ["drill-post-to-post", 10], ["drill-penalty", 20], ["scrim-make-it", 45]],
     "We're working on the 5 m penalty shot, and who goes for the rebound.",
     true,
   ),
   plan(
     "Drop defense",
     ["comp-6on6", "int-field-block"],
-    [["talk-drop", 15], [SWIM, 10], ["drill-3s", 10], ["drill-drop-slide", 20], ["scrim-set", 35], ["2/4 Drop", 10]],
+    [DECK, ["talk-drop", 10], [SWIM, 10], ["drill-3s", 10], ["drill-drop-slide", 20], ["scrim-set", 35], [
+      "2/4 Drop",
+      10,
+    ]],
     "We're working on dropping to help on set, and getting back out to your player.",
     true,
   ),
   plan(
     "Press without fouling",
     ["rec-defense", "int-contact-legs"],
-    [["talk-press", 15], ["drill-press-swim", 10], ["drill-release-3s", 10], ["drill-press-hands", 20], [
+    [DECK, ["talk-press", 10], ["drill-press-swim", 10], ["drill-release-3s", 10], ["drill-press-hands", 20], [
       "drill-half-court-press",
       10,
     ], ["scrim-press", 35]],
@@ -576,7 +594,10 @@ export const STARTERS = [
   plan(
     "Passing under pressure",
     ["int-pressure-pass", "int-contact-legs"],
-    [["talk-pressure", 15], ["swim-legs", 10], ["drill-release-3s", 15], ["drill-monkey", 20], ["scrim-everyone", 40], [
+    [DECK, ["talk-pressure", 10], ["swim-legs", 10], ["drill-release-3s", 15], ["drill-monkey", 20], [
+      "scrim-everyone",
+      40,
+    ], [
       "drill-goalie-station",
       0,
     ]],
@@ -586,7 +607,7 @@ export const STARTERS = [
   plan(
     "V release, and finding set",
     ["comp-release", "comp-set-od"],
-    [["talk-release", 15], [SWIM, 10], ["drill-3s", 10], ["drill-v-release", 25], ["scrim-set", 40], [
+    [DECK, ["talk-release", 10], [SWIM, 10], ["drill-3s", 10], ["drill-v-release", 25], ["scrim-set", 40], [
       "drill-goalie-station",
       0,
     ]],
@@ -596,7 +617,10 @@ export const STARTERS = [
   plan(
     "Driving offense",
     ["int-drives", "comp-6on6"],
-    [["talk-driving", 15], [SWIM, 10], ["drill-triangle", 10], ["drill-drive-clear", 20], ["scrim-no-swimming", 35], [
+    [DECK, ["talk-driving", 10], [SWIM, 10], ["drill-triangle", 10], ["drill-drive-clear", 20], [
+      "scrim-no-swimming",
+      35,
+    ], [
       "6 on 6: Driving Through a Stuck Set",
       10,
     ]],
@@ -606,7 +630,10 @@ export const STARTERS = [
   plan(
     "Small turnout, under 15 players",
     ["int-pressure-pass", "int-drives"],
-    [[SWIM, 10], ["drill-monkey", 20], ["drill-pass-and-go", 20], ["drill-counter", 20], ["scrim-half-court", 30]],
+    [["deck-announcements", 15], [SWIM, 10], ["drill-monkey", 15], ["drill-pass-and-go", 15], ["drill-counter", 15], [
+      "scrim-half-court",
+      30,
+    ]],
     "It's a small group tonight, so everyone gets a lot of time with the ball.",
     true,
   ),
