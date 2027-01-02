@@ -101,7 +101,7 @@ function practice(p: FeedPractice, neutral: boolean, siteUrl: string): Entry {
 
 // The database keeps no time of the last change for these two, so each answer counts as the newest one.
 function tournament(t: FeedTournament, neutral: boolean, siteUrl: string, now: string): Entry {
-  const url = `${siteUrl}/#tournaments`;
+  const url = `${siteUrl}/#tournaments/${t.id}`;
   const day = (date: string, add = 0) =>
     new Date(Date.parse(`${date}T00:00:00Z`) + add * 86400e3).toISOString().slice(0, 10).replaceAll("-", "");
   return {

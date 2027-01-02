@@ -144,5 +144,12 @@ async function testLookAndFlow({ browser, base }) {
   await t.p.locator("summary", { hasText: "Membership" }).first().click();
   ok(await membership.isVisible(), "account: a tap opens the section in place");
   await done(t);
+  t = await page(browser, base, fixtures({ asRows: true }), "#account/membership");
+  await t.p.locator("#membership").waitFor();
+  ok(true, "account: a message's link to a section opens it");
+  await t.p.evaluate(() => location.hash = "#account/reminders");
+  await t.p.locator("#reminders").waitFor();
+  ok(true, "account: so does a second link while the page is open");
+  await done(t);
 }
 module.exports = { testLookAndFlow };

@@ -38,21 +38,32 @@ select pg_temp.chk('033: an emailed alert (a spot opened) also queues a phone al
     ' on',
   (select count(*) = 1 from public.push_outbox where user_id = :'PU' and kind = 'promoted'
     and title = 'A spot opened: Push pool'
-     and body = 'Claim it within 2 hours.' and url = '/#practices')
+     and body = 'Claim it within 2 hours.' and url = '/#practice-' || :'PU_P')
   and not exists (select 1 from public.push_outbox where user_id = :'PU_N')
   and not exists (select 1 from public.push_outbox where kind = 'not_an_alert_kind'));
 update public.practices set starts_at = starts_at + interval '1 hour',
   ends_at = ends_at + interval '1 hour' where id = :'PU_P';
 select pg_temp.chk('033: moving a practice alerts the people signed up',
   (select count(*) = 1 from public.push_outbox where user_id = :'PU' and kind = 'practice_changed'
-    and title like 'Changed: Push pool%'));
+    and title like 'Changed: Push pool%' and url = '/#practice-' || :'PU_P'));
 update public.practices set note = 'Bring a cap' where id = :'PU_P';
 select pg_temp.chk('...a change to just the note does not',
   (select count(*) = 1 from public.push_outbox where kind = 'practice_changed'));
 select public.cancel_practice_db(:'PU_P', :'D');
 select pg_temp.chk('033: cancelling a practice alerts the people who were signed up',
   (select count(*) = 1 from public.push_outbox where user_id = :'PU' and kind = 'practice_cancelled'
-    and title like 'Canceled: Push pool%'));
+    and title like 'Canceled: Push pool%' and url = '/#practice-' || :'PU_P'));
+begin;
+select public.queue_email(:'PU', 'tournament', 'Pay for Push Cup',
+  'Pay here: https://app.test/#tournaments/' || :'PU_P');
+select public.queue_email(:'PU', 'tournament', 'Push Cup', 'It starts Saturday.');
+select public.queue_email(:'PU', 'payment_failed', 'Payment failed',
+  'Fix it: https://app.test/#account/membership (Here).');
+select public.queue_email(:'PU', 'owed', 'You owe $15.00', 'Pay here: https://app.test/?pay=1', :'PU_P');
+select pg_temp.chk('479: a phone alert opens the same part of the app as its email',
+  (select array_agg(url order by id) = array['/#tournaments/' || :'PU_P', '/#tournaments', '/#account/membership',
+    '/#practices'] from (select id, url from public.push_outbox where user_id = :'PU' order by id desc limit 4) last));
+rollback;
 select public.push_batch(10) as pu_batch \gset
 select pg_temp.chk('033: the sender gets each alert with the devices to send it to',
   jsonb_array_length(:'pu_batch'::jsonb) = 3

@@ -88,7 +88,8 @@ Deno.test("calendar: a tournament fills its days, and a club event has its times
       "DTEND;VALUE=DATE:20270301",
       "SUMMARY:IGLA 2027 · SF Tsunami",
       "LOCATION:Balboa Pool",
-      "DESCRIPTION:You're on the roster as a goalie. For details\\, open https://app.example.test/#tournaments",
+      "DESCRIPTION:You're on the roster as a goalie. For details\\, open " +
+      SITE + "/#tournaments/" + trip.id,
       "DTSTART:20270626T190000Z",
       "SUMMARY:Pride picnic · SF Tsunami",
       "LOCATION:Dolores Park",

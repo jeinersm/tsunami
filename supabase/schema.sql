@@ -4744,7 +4744,7 @@ begin
   loop
     perform public.queue_email(recipient, 'pool_closure', headline, message, pr.id);
     perform practice_scheduling.queue_practice_push(
-      recipient, 'pool_closure', headline, coalesce(note, message), '/#practices', pr.id);
+      recipient, 'pool_closure', headline, coalesce(note, message), '/#practice-' || pr.id, pr.id);
     queued := queued + 1;
   end loop;
   result := practice_scheduling.cancel_practice_impl(pr.id, auth.uid());
@@ -11067,8 +11067,10 @@ begin
     -- The first line that says something: past a greeting such as "Hi Alex,".
     perform public.queue_push(new.user_id, new.kind, new.subject,
       split_part(regexp_replace(new.body, '^\s*Hi [^\n]*,\s*', ''), E'\n', 1),
-      case when new.kind in ('promoted', 'owed', 'new_player') then '/#practices'
-           when new.kind = 'tournament' then '/#tournaments' else '/#account' end);
+      case when new.kind = 'promoted' and new.practice_id is not null then '/#practice-' || new.practice_id
+           when new.kind in ('promoted', 'owed', 'new_player') then '/#practices'
+           else coalesce(substring(new.body from '/#(?:tournaments|account)/[a-z0-9-]+'),
+             case when new.kind = 'tournament' then '/#tournaments' else '/#account' end) end);
   end if;
   return null;
 end;
@@ -15466,7 +15468,7 @@ begin
   end if;
   for u in select distinct s.user_id from public.signups s
            where s.practice_id = new.id and s.status in ('pending', 'confirmed', 'waitlist') loop
-    perform practice_scheduling.queue_practice_push(u, kind, title, body, '/#practices', new.id);
+    perform practice_scheduling.queue_practice_push(u, kind, title, body, '/#practice-' || new.id, new.id);
   end loop;
   return null;
 end;
@@ -16061,7 +16063,7 @@ begin
           || case when t.ends_on > t.starts_on then ' to ' || to_char(t.ends_on, 'FMMon FMDD') else '' end || '. '
           || case when w.opened then 'Answer In by ' || to_char(t.response_due_on, 'FMMon FMDD') || ' to get a spot.'
                else 'Tell us if you''re interested.' end as says,
-        '/#tournaments' as link, t.starts_on::timestamp as day
+        '/#tournaments/' || t.id as link, t.starts_on::timestamp as day
       from waiting w join public.tournaments t on t.id = w.tournament_id
       where t.starts_on > pacific::date and (not w.opened or public.tournament_answers_open(t))
       union all
@@ -16311,7 +16313,7 @@ begin
     perform public.queue_email(r.user_id, 'membership_ending', 'Your SF Tsunami membership ends soon',
       'Your ' || r.name || ' membership ends on '
       || to_char((r.current_period_end - interval '1 second') at time zone 'America/Los_Angeles', 'FMDay, Mon FMDD') || '.'
-      || chr(10) || chr(10) || 'Renew in the app; a renewal starts when this one ends: ' || url || '/#account');
+      || chr(10) || chr(10) || 'Renew in the app; a renewal starts when this one ends: ' || url || '/#account/membership');
     update public.memberships set reminded_at = now() where user_id = r.user_id;
     n := n + 1;
   end loop;
@@ -16330,7 +16332,7 @@ begin
       'Your ' || r.name || ' membership ends on ' || ends || '. It was discounted with the code ' || r.code
       || ', which has ended, so it will not renew by itself.' || chr(10) || chr(10)
       || 'To keep your membership, renew in the app at full price or with a new code. A renewal starts when this one ends: '
-      || url || '/#account');
+      || url || '/#account/membership');
     update public.memberships set reminded_at = now() where user_id = r.user_id;
     n := n + 1;
   end loop;
@@ -16346,7 +16348,7 @@ begin
   loop
     perform public.queue_email(r.user_id, 'membership_code_ended', 'Your SF Tsunami membership has ended',
       'Your ' || r.name || ' membership has ended. It was discounted with the code ' || r.code || ', which has ended.'
-      || chr(10) || chr(10) || 'Renew in the app at full price or with a new code: ' || url || '/#account');
+      || chr(10) || chr(10) || 'Renew in the app at full price or with a new code: ' || url || '/#account/membership');
     update public.memberships set ended_notice_sub = r.stripe_subscription_id where user_id = r.user_id;
     n := n + 1;
   end loop;
@@ -16780,7 +16782,7 @@ begin
               else 'Stripe will not try again by itself, so please pay it from Manage billing. ' end
       || 'Your membership stops covering practices a day after a payment fails, and covers them again as soon '
       || 'as a payment goes through.' || chr(10) || chr(10)
-      || 'Update your card or bank account: ' || coalesce(url, '') || '/#account (Manage billing).');
+      || 'Update your card or bank account: ' || coalesce(url, '') || '/#account/membership (Manage billing).');
     update public.payment_failures set emailed_at = now() where id = f.id;
   end if;
   return jsonb_build_object('ok', true, 'user_id', uid, 'status', f.status, 'attempts', f.attempts);
@@ -21322,7 +21324,7 @@ CREATE FUNCTION public.tell_tournament_spot(p_tournament uuid, p_user uuid) RETU
       || to_char(t.starts_on, 'FMDay Mon FMDD') || '.' || chr(10) || chr(10)
       || public.tournament_pay_line(p_tournament, p_user)
       || 'If you can''t make it, change your answer to Out: '
-      || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments')
+      || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments/' || t.id)
   from public.tournaments t where t.id = p_tournament
 $$;
 
@@ -21762,7 +21764,7 @@ CREATE FUNCTION public.tournament_pay_line(p_tournament uuid, p_user uuid) RETUR
   select coalesce((
     select 'Pay ' || public.fmt_money(t.price_cents) || ' by '
       || to_char(public.tournament_player_pay_by(t, p), 'FMDay Mon FMDD') || ' to keep your spot: '
-      || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments' || chr(10) || chr(10)
+      || (select s.site_url from public.settings s where s.id = 1) || '/#tournaments/' || t.id || chr(10) || chr(10)
     from public.tournaments t join public.tournament_players p on p.tournament_id = t.id
     where t.id = p_tournament and p.user_id = p_user and public.tournament_payment_state(t, p) in ('due', 'late')
   ), '')
