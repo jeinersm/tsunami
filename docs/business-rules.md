@@ -226,6 +226,13 @@ Migration from TeamUp
   Sunday, Pacific time. It opens after a first practice, and the first score of the week counts (`save_challenge`). The app
   counts it, so it's for fun and nothing depends on it. A name and score are on the list only when the player chose that
   (`show_challenge`), and only players who have been to a practice see the list (`challenge_board`). Deleted after 60 days.
+- **Swim to San Diego Pride** (20270107325000, James Jan 1 2027): from January 1 to July 18, 2027, each person who comes to a
+  practice counts as 700 yards (`san_diego_swim`), in the app or in TeamUp, each once. Team events don't count. 700 is an
+  estimate of the warm-up, the swim set and the scrimmage. Swims logged in On your own are kept on the device and sent when
+  the player next opens that page or the map (`add_own_swims`): the last 30 days, the same swim once a day, three a day at
+  most, and only from people who have been to a practice. A practice with Tsunami Swim counts as 2,000 yards, also an
+  estimate. Everyone signed in sees the totals, and only you see your own part. A swim that was sent stays counted if it's
+  deleted from the phone later. Deleted after a year, or when the account is closed.
 - **First practice** (`my_season`'s `first`): for 7 days after a player's only practice ends, here or in TeamUp, they see a
   narwhal card. Not for coaches, someone marked as not new, a member brought over from TeamUp, or a practice before
   `settings.new_player_from`.

@@ -18,6 +18,7 @@ const PARTS = {
     draw: () =>
       rowLinks("In the water", [
         { href: "#sets", title: "Swim sets & drills", desc: "For the team or on your own, with a deck timer" },
+        { href: "#san-diego", title: "Swim to San Diego Pride", desc: "Our yards move the narwhal down the coast" },
         { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
       ]).slice(1),
   },

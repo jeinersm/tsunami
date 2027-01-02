@@ -48,7 +48,8 @@ insert into shows_old_name values
 
 -- Tables that point at players and hold only ids, times, amounts and Stripe's or the import tools' own values.
 create temp table no_names (what text primary key);
-insert into no_names values ('public.discount_code_tries'), ('public.booking_checkout_reservations'),
+insert into no_names values ('public.discount_code_tries'), ('public.own_swims'),
+  ('public.booking_checkout_reservations'),
   ('public.coach_charge_attempts'), ('public.coach_refund_attempts'), ('public.membership_checkout_attempts'),
   ('public.recurring_checkouts'), ('public.carried_terms'),
   ('teamup.aliases'), ('teamup.import_runs'), ('teamup.imports'),

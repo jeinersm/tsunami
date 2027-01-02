@@ -859,7 +859,7 @@ export function createCoachCheckin({
     return h(
       "div",
       { class: "ci-row" + (s.checked_in_at ? " in" : ""), "data-k": "ci:" + s.signup_id },
-      s.user_id
+      !onlyInTeamup(s)
         ? picture(s.user_id, nm, "ci-av")
         : h("span", { class: "ci-av none", "aria-hidden": "true", text: nm.charAt(0) }),
       h(

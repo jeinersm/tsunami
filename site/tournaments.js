@@ -865,7 +865,7 @@ export function tournamentsPage(tournaments, act) {
           ].filter(([, value]) => value);
           return h(
             "article",
-            { class: "panel" },
+            { class: "panel", id: "tournament-" + tournament.id },
             h("h3", { text: tournament.name }),
             h("p", { class: "trip-when", text: dates }),
             tournament.pool_name ? h("p", { text: tournament.pool_name }) : null,

@@ -87,6 +87,9 @@ Dec 22, 2026, without changes to the wording.
 | `20270107220000_close_while_booking.sql` | `claim_spot`, `coach_add_player` and `start_pack_purchase` hold the profile until they are done, so an account can't close while one of them saves a booking for it (#361). |
 | `20270107230000_past_teams.sql` | Practice history shows your team's name and who was on it (`my_past_teams`). The name is saved with the team (`signups.team_name`, a third argument of `staff_set_teams`). |
 | `20270107290000_behind_sign_in.sql` | Everything is behind sign-in except a short list of pages. `public_schedule` is gone, `coach_read_marks` and `teamup_signup_url` need an account, and someone signed out has no rights on any table, now or on new ones. |
+| `20270107325000_swim_to_san_diego.sql` | The swim to San Diego Pride: how far the team has come, from who came to practice (`san_diego_swim`) and from swims logged on your own (`own_swims`, `add_own_swims`). Swims are in Download my data, and go after a year or when an account closes. |
+| `20270107340000_alerts_open_what_they_are_about.sql` | A phone alert opens the same link as its email, and messages about one practice, tournament or membership open that one. |
+| `20270107345000_trial_only_once.sql` | The list of what to finish before the water asks for a current USA Water Polo membership, because the free trial is only for people who have never had one (`water_needs_text`). |
 
 ## Status log (Dec 13 to Dec 22, 2026)
 

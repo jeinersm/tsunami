@@ -1007,6 +1007,7 @@ export function swimSetsView({ offline = false, open = "", mark, who } = {}) {
     focus: "sprints",
     mix: 0,
     making: open === "make" || open.startsWith("make-"),
+    racing: open === "photo-finish",
   };
   const host = h("section", { class: "panel sets-panel", id: "swim-sets", "data-open": open });
   // The pictures move, so the cards stay the same ones when the rest of the page is drawn again.
@@ -1122,6 +1123,25 @@ export function swimSetsView({ offline = false, open = "", mark, who } = {}) {
       }).catch(() => fill(makerHost, h("p", { text: "This didn't load. Check your connection and open it again." })));
     }
     return [lengthPicker(), makerHost];
+  }
+  /** @type {{ root: HTMLElement, draw: () => void } | null} */
+  let racing = null;
+  const raceHost = h("div", {});
+  /** Photo Finish, the race. It loads when it's opened. */
+  function race() {
+    if (racing) racing.draw();
+    else {
+      import("./photo-finish.js?v=__BUILD__").then(({ photoFinish }) => {
+        racing ??= photoFinish({
+          onBack: () => {
+            state.racing = false;
+            draw();
+          },
+        });
+        fill(raceHost, racing.root);
+      }).catch(() => fill(raceHost, h("p", { text: "This didn't load. Check your connection and open it again." })));
+    }
+    return raceHost;
   }
   /** A set to read out, for however long there is. */
   function written() {
@@ -1257,11 +1277,29 @@ export function swimSetsView({ offline = false, open = "", mark, who } = {}) {
         ? h("p", { class: "muted", text: active.hint })
         : null,
       active.id === "team"
-        ? [
+        ? state.racing ? race() : [
           state.making ? making() : written(),
           h("h3", { text: "Or let the phone run it" }),
           h("p", { class: "muted", text: active.hint }),
           h("div", { class: "swim-cards" }, teamCards()),
+          h(
+            "article",
+            { class: "set-card" },
+            h("h3", { text: "Photo Finish" }),
+            h("p", {
+              text:
+                "A race where everyone gets a head start that fits their own speed, so the newest swimmer and the fastest one reach the end together.",
+            }),
+            h("button", {
+              class: "btn",
+              text: "Set up the race",
+              onclick: () => {
+                state.racing = true;
+                draw();
+                host.scrollIntoView({ block: "start" });
+              },
+            }),
+          ),
         ]
         : active.id === "solo"
         ? alone()
