@@ -20787,6 +20787,11 @@ begin
   delete from teamup.events e where e.starts_at between p_from and p_to
     and not exists (select 1 from pg_temp.copied_events n where n.id = e.id);
 
+  -- Spots change below at any practice still to come, and their waitlists move up. Everything is locked now, in the
+  -- order every booking uses, so this and people booking never wait for each other.
+  perform public.lock_waitlists(array(
+    select id from public.practices where not cancelled and ends_at > now() order by id for update));
+
   -- A practice TeamUp canceled is canceled here too, once. If someone booked it here, an admin does it, so that their
   -- payment goes back (coach_teamup_copy lists it). Done before the matching below, which skips canceled practices.
   for p in

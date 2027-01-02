@@ -10,6 +10,7 @@ tapped, every player ends up with at most one signup, and nobody gets a deadlock
 
 Connects as postgres to localhost (PGPASSWORD defaults to "postgres"). Never point this at the real project.
 """
+import json
 import os
 import random
 import subprocess
@@ -919,6 +920,51 @@ def scenario_two_waitlists(c):
     check(f"{label}: neither stops the other", said == {"booking": "ok", "timer": 2}, str(said))
 
 
+def scenario_teamup_copy(c):
+    """The copy from TeamUp frees spots at several practices at once. It takes the practices in id order, as everything
+    else does, so while the first one is busy it must not be holding the second."""
+    gone, waiting = players(c, 2, 0, "copy"), players(c, 2, 0, "copywait")
+    # The person brought up to date first has the practice that comes last.
+    last, first = places = sorted((practice(c, 1, 1, 100), practice(c, 1, 1, 200)), reverse=True)
+    events = []
+    for i, pid in enumerate(places):
+        c.execute("insert into teamup.customers (id, email, linked_user) values (%s, %s, %s)",
+                  (f"{i}{str(uuid.uuid4())[1:]}", f"copy{i}@example.test", gone[i]))
+        c.execute("insert into public.signups (practice_id, user_id, role, status, paid_via, from_teamup) "
+                  "values (%s, %s, 'field', 'confirmed', 'teamup', true)", (pid, gone[i]))
+        c.execute("insert into public.signups (practice_id, user_id, role, status) values (%s, %s, 'field', 'waitlist')",
+                  (pid, waiting[i]))
+        at, ends = c.execute("select starts_at::text, ends_at::text from public.practices where id = %s", (pid,)).fetchone()
+        c.execute("insert into teamup.attendances (email, customer_name, starts_at, class_type, status, teamup_id, "
+                  "event_id, practice_id, role) values (%s, 'Copy', %s, 'Practice', 'registered', %s, %s, %s, 'field')",
+                  (f"copy{i}@example.test", at, i + 1, i + 1, pid))
+        events.append({"id": i + 1, "class_type": "Practice", "starts_at": at, "ends_at": ends})
+    c.execute("update teamup.copy set on_at = now(), tried_at = clock_timestamp() where true")
+    copy = as_server("select public.teamup_copy_apply((select tried_at::text from teamup.copy), now() - interval '1 day', "
+                     "now() + interval '60 days', %s::jsonb, '[]')::text", (json.dumps(events),))
+    free = False
+    with psycopg.connect(DSN) as busy, ThreadPoolExecutor(1) as pool:
+        busy.execute("select 1 from public.practices where id = %s for update", (first,))
+        running = pool.submit(lambda: all_at_once([copy])[0])
+        for _ in range(100):   # until the copy waits for the first practice
+            if c.execute("select exists (select 1 from pg_stat_activity where datname = %s and wait_event_type = 'Lock' "
+                         "and query like '%%teamup_copy_apply%%' and pid <> pg_backend_pid())", (DB,)).fetchone()[0]:
+                try:
+                    c.execute("select 1 from public.practices where id = %s for update nowait", (last,))
+                    free = True
+                except psycopg.errors.LockNotAvailable:
+                    pass
+                break
+            time.sleep(0.03)
+        busy.commit()
+        result = running.result()
+    freed = c.execute("select count(*) from public.signups where user_id = any(%s::uuid[]) and status = 'cancelled'",
+                      (gone,)).fetchone()[0]
+    c.execute("update teamup.copy set on_at = null where true")
+    check("TeamUp's copy takes practices in the same order as everyone else", free and result[0] == "ok" and freed == 2,
+          f"{free} {result} {freed}"[:300])
+
+
 def scenario_mix(c, seconds=12, workers=20, seed=None):
     """Everyone does anything: players book, switch, cancel and pay (Stripe's messages come twice), admins add people,
     move limits, give credit and pause memberships, and the hold timer and refund worker run, all at once."""
@@ -1175,6 +1221,7 @@ if __name__ == "__main__":
         for _ in range(8):  # the timer takes the two practices in either order
             scenario_two_waitlists(conn)
         scenario_practice_first(conn)
+        scenario_teamup_copy(conn)
         scenario_mix(conn)
         scenario_big(conn)
     print()
