@@ -93,6 +93,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     localStorage.setItem("tsunami.home_program:" + me, '{"log":[]}');
     localStorage.setItem("pool-tests:" + me, "[]");
     localStorage.setItem("goalie-tests:" + me, "[]");
+    localStorage.setItem("goalie-tests", "[]"); // kept before they signed in
   }, ME);
   await closeBtn.click();
   await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();

@@ -188,6 +188,20 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     await passes.getByText("Your best: 14 of 60 points").isVisible(),
     "goalie guide: deleting a result changes the best one",
   );
+  // Another tab saves a time while this one is open: saving here keeps both.
+  await t.p.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("goalie-tests"));
+    const all = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify([...all, { id: "corners", day: "2027-01-01", score: 19.5 }]));
+  });
+  await score("3", "1");
+  await go(t, "goalie/practice");
+  await go(t, "goalie/test");
+  ok(
+    await corners.getByText("Your best: 19.5 seconds").isVisible() && await passes.locator("li b").count() === 2,
+    "goalie guide: saving keeps what another tab saved",
+  );
+  await passes.getByRole("button", { name: /^Delete .*10 of 60/ }).click();
   // A browser with no room left: nothing says Saved or goes away, and what was typed stays.
   await t.p.evaluate(() => {
     Storage.prototype.setItem = () => {

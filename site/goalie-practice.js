@@ -226,8 +226,10 @@ const day = (/** @type {string} */ iso) =>
 
 function tests() {
   let all = read();
-  /** Whether the browser kept them. If not, the list stays as it was. @param {Kept[]} next */
-  const save = (next) => {
+  /** Changes what's kept now, which another tab may have added to. Returns whether the browser kept the change: if not,
+   * the list stays as it was. @param {(kept: Kept[]) => Kept[]} change */
+  const save = (change) => {
+    const next = change(read());
     try {
       localStorage.setItem(keptAs(STORE), JSON.stringify(next));
     } catch (_) {
@@ -268,7 +270,10 @@ function tests() {
                   "aria-label": `Delete ${day(r.day)}, ${t.say(r.score)}`,
                   onclick: () => {
                     said.textContent = "";
-                    const gone = save(all.filter((x) => x !== r));
+                    const gone = save((kept) => {
+                      const i = kept.findIndex((x) => x.id === r.id && x.day === r.day && x.score === r.score);
+                      return kept.filter((_, n) => n !== i);
+                    });
                     problem(gone ? "" : "This browser couldn't delete that. Nothing changed.");
                     if (!gone) return;
                     draw();
@@ -288,7 +293,8 @@ function tests() {
       problem(good ? "" : t.wrong);
       said.textContent = "";
       if (!good) return;
-      if (!save([...all, { id: t.id, day: new Date().toLocaleDateString("en-CA"), score: t.total(n) }])) {
+      const result = { id: t.id, day: new Date().toLocaleDateString("en-CA"), score: t.total(n) };
+      if (!save((kept) => [...kept, result])) {
         return problem(`This browser couldn't save that, so write it down: ${t.say(t.total(n))}.`);
       }
       for (const f of fields) f.value = "";

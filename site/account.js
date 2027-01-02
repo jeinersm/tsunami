@@ -875,8 +875,11 @@ export function createAccount({
     try {
       const id = S.session?.user.id;
       await fn("close-account", {});
-      // Level up's plan and test results are kept under their id (kept-as.js).
-      for (const k of ["six-weeks", "pool-tests", "goalie-tests"]) localStorage.removeItem(k + ":" + id);
+      // Level up's plan and test results are kept under their id, or under the bare name from before they signed in (kept-as.js).
+      for (const k of ["six-weeks", "pool-tests", "goalie-tests"]) {
+        localStorage.removeItem(k + ":" + id);
+        localStorage.removeItem(k);
+      }
       onClosed();
       setBusy(false);
       await signOutHere("local"); // closing already ended every session of the deleted sign-in
