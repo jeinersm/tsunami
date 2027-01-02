@@ -204,6 +204,8 @@ const MEANT = {
   "removing-a-payment-banner-keeps-focus-on-the-same-remaining-signup": ["moves by itself"],
   // Someone joins the waitlist, and with a wide font "2/2 · 1 waiting" needs a second line where "2/2" didn't.
   "a-practices-refresh-updates-availability-waitlist-and-roster-counts-together": ["moves by itself"],
+  // The "new version" bar pushes the page down behind the open workout, where nobody can see it move.
+  "an-old-copy-of-the-page-doesn-t-reload-during-a-workout-it-asks": ["moves by itself"],
 };
 
 const problems = new Map();

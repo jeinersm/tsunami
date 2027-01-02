@@ -57,6 +57,9 @@
 .photo-room .home-beat{font-size:min(13vw,10vh);line-height:1.05;overflow-wrap:anywhere}
 .photo-body{display:grid;gap:var(--sp-5);align-content:start}
 .photo-body p{margin:0}
+.photo-holds{display:grid}
+.photo-holds>*{grid-area:1/1}
+.photo-holds>[aria-hidden]{visibility:hidden}
 .photo-next{font-size:var(--fs-5);font-weight:700}
 .photo-names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
 .photo-names .btn{min-height:min(88px,12vh);font-size:var(--fs-5);overflow-wrap:anywhere;white-space:normal}

@@ -298,10 +298,21 @@ export function photoFinish({ onBack }) {
         }),
       );
     }
+    // Room for the longest words each line will show, so the lanes under them never move.
+    const holds = (/** @type {HTMLElement} */ line, /** @type {string[]} */ texts) =>
+      h(
+        "div",
+        { class: "photo-holds" },
+        line,
+        [...new Set(texts)].map((text) =>
+          h(line.tagName.toLowerCase(), { class: line.className, "aria-hidden": "true", text })
+        ),
+      );
+    const calls = order.map((g) => and(g.names));
     fill(
       r.body,
-      big,
-      next,
+      holds(big, [`${calls[0]} in ${LEAD}`, ...calls.map((c) => c + ", go!")]),
+      holds(next, ["Everyone's in!", ...calls.map((c) => "Next: " + c)]),
       h("ol", { class: "photo-lanes" }, lanes.map((l) => l.el)),
       racers.length > 8 ? null : inWater(PAIRS[races % PAIRS.length].map((who) => ({ who, move: "sprint" }))),
     );

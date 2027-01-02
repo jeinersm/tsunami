@@ -62,6 +62,16 @@ exports.testPhotoFinish = async ({ browser, base }) => {
     "photo finish: nobody's time is shown",
   );
 
+  // Where the lanes are, in every frame of the race: the words above them change, and the lanes stay put.
+  await t.p.evaluate(() => {
+    window.laneTops = new Set();
+    const look = () => {
+      const lanes = document.querySelector(".photo-room .photo-lanes");
+      if (lanes) window.laneTops.add(Math.round(lanes.getBoundingClientRect().top));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await race.getByRole("button", { name: "Start the race" }).click();
   await shows("Ana in 4");
   await skip(4);
@@ -78,6 +88,8 @@ exports.testPhotoFinish = async ({ browser, base }) => {
     /Everyone's in!/.test(await room.innerText()) && (await t.p.evaluate(() => window.said.join())) === "Ana,Cy <b>,Bo",
     "photo finish: every name is said out loud, in order",
   );
+  const tops = await t.p.evaluate(() => [...window.laneTops]);
+  ok(tops.length === 1, "photo finish: the lanes stay still while the names change " + tops.join());
   await skip(11);
   await shows("Who got there first?");
   await room.getByRole("button", { name: "Bo" }).click();
