@@ -170,6 +170,8 @@ Migration from TeamUp
   that it was skipped (`coach_save_plan_times`). A copy starts with those times. A skipped part stays in the copy with its
   planned time. The starter plans follow the PDC's own practices: seven from the PDC, and seven drafts that say so until
   the PDC checks them. Each fits 105 minutes, announcements and chalk talk included. Coaches can copy a saved plan as a WhatsApp message.
+  While someone builds a plan, `PLAN_NOTES` shows what other teams and studies found beside the part it's about, each with
+  its source (James, Jan 2 2027). A note says what was found and doesn't tell people what to do.
   Players never see the marked times. Anyone signed
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
