@@ -280,6 +280,7 @@ export interface DbFunctions {
   count_refusal: { p_message: string | null };
   counting_minutes: { p_from: string | null; p_to: string | null };
   credit_for: { p_user: string | null; p_kind: string | null; p_start: string | null };
+  credit_to_use: { p_balance: number | null; p_due: number | null };
   credit_toward: { p_user: string | null; p_practice: string | null };
   credits_left: { p_credit: string | null };
   current_actor: Record<string, never>;
@@ -368,8 +369,10 @@ export interface DbFunctions {
   lock_account_credit: { p_user: string | null };
   lock_member: { p_user: string | null };
   lock_membership_bucket: { p_user: string | null; p_start: string | null };
+  lock_my_holds: { p_user: string | null };
   lock_recurring_checkout: { p_user: string | null };
   lock_to_settle: { p_signup: string | null; p_practice?: string | null };
+  lock_waitlists: { p_practices: string[] | null };
   log_action: { p_actor: string | null; p_action: string | null; p_subject: string | null; p_practice: string | null; p_summary: string | null; p_details?: Json | null };
   log_cohort_settings: Record<string, never>;
   log_comeback_settings: Record<string, never>;
@@ -487,6 +490,7 @@ export interface DbFunctions {
   practice_limits: Record<string, never>;
   practice_no_delete: Record<string, never>;
   practice_to_push: Record<string, never>;
+  practices_to_settle: { p_signup: string | null; p_practice: string | null };
   pricing_for: { p_user: string | null; p_practice: string | null };
   process_teamup_import_queue: Record<string, never>;
   profile_coc_accept: Record<string, never>;
@@ -547,7 +551,7 @@ export interface DbFunctions {
   rename_letter_greeter: Record<string, never>;
   rename_saved_copies: Record<string, never>;
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
-  reprice_my_holds: { p_user: string | null };
+  reprice_my_holds: { p_user: string | null; p_practices?: string[] | null };
   request_email_send: Record<string, never>;
   request_money_check: Record<string, never>;
   request_push_send: Record<string, never>;
@@ -982,6 +986,7 @@ export interface DbFunctionReturns {
   count_refusal: null;
   counting_minutes: number | null;
   credit_for: string | null;
+  credit_to_use: number | null;
   credit_toward: number | null;
   credits_left: number | null;
   current_actor: string | null;
@@ -1070,8 +1075,10 @@ export interface DbFunctionReturns {
   lock_account_credit: null;
   lock_member: null;
   lock_membership_bucket: null;
+  lock_my_holds: string[] | null;
   lock_recurring_checkout: null;
   lock_to_settle: null;
+  lock_waitlists: null;
   log_action: null;
   log_cohort_settings: unknown;
   log_comeback_settings: unknown;
@@ -1189,6 +1196,7 @@ export interface DbFunctionReturns {
   practice_limits: unknown;
   practice_no_delete: unknown;
   practice_to_push: unknown;
+  practices_to_settle: (string | null)[];
   pricing_for: Json;
   process_teamup_import_queue: null;
   profile_coc_accept: unknown;

@@ -69,6 +69,12 @@ exports.testSoloSwims = async ({ browser, base }) => {
     while (el.isConnected) skip.click();
   });
   await sprint.getByText("Done this week").waitFor();
+  await sprint.getByRole("button", { name: /without the timer/ }).click();
+  await solo.getByRole("button", { name: "Undo" }).click();
+  ok(
+    await sprint.getByText("Done this week").isVisible(),
+    "extra: taking back a second time through leaves the first one done",
+  );
   await solo.getByRole("button", { name: "Go to week 2" }).click();
   ok(
     await solo.getByText("Week 2 of 6").isVisible() && !await sprint.getByText("Done this week").count() &&
@@ -82,6 +88,13 @@ exports.testSoloSwims = async ({ browser, base }) => {
   ok(
     await solo.getByText("Week 2 of 6").isVisible(),
     "extra: it remembers the week, and adds a swim for your position",
+  );
+  for (const week of [3, 4, 5, 6]) await solo.getByRole("button", { name: "Go to week " + week }).click();
+  await solo.getByRole("button", { name: "Start again at week 1" }).click();
+  const fresh = await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).swims);
+  ok(
+    fresh.week === 0 && !fresh.done.length && fresh.again > 0,
+    "extra: after six weeks you can start again, with nothing done",
   );
   await done(t);
 

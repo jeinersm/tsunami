@@ -3,7 +3,6 @@
 // for anyone who wants extra, every swim to pick from, and Tsunami Swim's practices. What someone swam goes in the Train at
 // home log on this device (home-log.js), so it's all in one place.
 import { addEntry, read, save, today } from "./home-log.js?v=__BUILD__";
-import { myPosition } from "./my-position.js?v=__BUILD__";
 import {
   DAYS,
   EXTRA,
@@ -29,10 +28,11 @@ import { F, fill, h, plural } from "./view-helpers.js?v=__BUILD__";
  * @typedef {{ line: (text: string) => string, slower: number, unit: string, length: number, tools: unknown[] }} Course tools are
  *   the buttons for the pool length and the large text */
 
-/** @param {{ who?: string, offline?: boolean, open?: string, swims: any[], setCard: (s: any) => HTMLElement }} options swims are
+/** @param {{ who?: string, offline?: boolean, open?: string, swims: any[], setCard: (s: any) => HTMLElement,
+ *   position?: () => { id: string, name: string } | null | undefined }} options position is what they play, which the offline page can't look up. swims are
  *   the written ones, and open is the choice or the swim a link asked for
  * @returns {{ root: HTMLElement, draw: (course: Course) => void }} */
-export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
+export function soloSwims({ who, offline = false, open = "", swims, setCard, position = () => null }) {
   /** @type {{ choice: Choice, minutes: number }} */
   const state = {
     choice: open === "solo-extra"
@@ -55,7 +55,9 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
   /** @param {{ title: string, minutes: number, yards?: number, where: string, tick?: string }} what */
   function log({ title, minutes, yards, where, tick }) {
     const saved = read(who);
-    if (tick && !saved.swims.done.includes(tick)) saved.swims.done.push(tick);
+    // Done already, such as the same swim twice in a week: taking this one back leaves the first one's mark.
+    if (tick && saved.swims.done.includes(tick)) tick = undefined;
+    if (tick) saved.swims.done.push(tick);
     const before = new Set(saved.log.map((e) => e.id));
     const kept = addEntry(saved, { on: today(), title, minutes, yards, swim: true });
     latest = { id: saved.log.find((e) => !before.has(e.id))?.id || "", where, tick };
@@ -185,12 +187,15 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard }) {
 
   function extra() {
     const now = plan(), week = now.week;
-    const me = myPosition(), own = swims.find((s) => s.id === "solo-" + me?.id);
+    const me = position(), own = swims.find((s) => s.id === "solo-" + me?.id);
     const tick = (/** @type {string} */ id) => `${week}-${id}`;
     const move = (/** @type {number} */ to) => {
       const saved = read(who);
       saved.swims.week = to;
-      if (to === 0 && week === EXTRA.length - 1) saved.swims.done = [];
+      if (to === 0 && week === EXTRA.length - 1) {
+        saved.swims.done = [];
+        saved.swims.again = Date.now();
+      }
       save(saved);
       latest = null;
       draw(course);

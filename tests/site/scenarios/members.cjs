@@ -349,6 +349,19 @@ async function testMembers({ browser, base }) {
     .click();
   await t.p.getByText("Add a note saying why.").waitFor();
   await t.p.locator("#ac_note").fill("Pool closed early");
+  await t.p.evaluate(() => {
+    (window.__FIXTURES.rpcErrors ||= {}).coach_change_account_credit = "That would take their credit below $0.";
+  });
+  await t.p.getByRole("dialog").getByRole("button", { name: "Add credit" }).click();
+  await t.p.getByText("That would take their credit below $0.").first().waitFor();
+  ok(
+    await t.p.locator("#ac_amount").inputValue() === "5" &&
+      await t.p.locator("#ac_note").inputValue() === "Pool closed early",
+    "a refused save keeps the window open, with what was typed",
+  );
+  await t.p.evaluate(() => {
+    delete window.__FIXTURES.rpcErrors.coach_change_account_credit;
+  });
   await t.p.getByRole("dialog").getByRole("button", { name: "Add credit" })
     .click();
   await t.p.getByText("Their account credit is now $25.").waitFor();
@@ -370,6 +383,23 @@ async function testMembers({ browser, base }) {
     (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "account_credit" && a.p_cents === -500),
     "029: Remove credit takes it off",
   );
+  // No answer: the credit may have been added, so the window closes and nobody adds it twice.
+  await t.p.locator("#memberlist").getByText("Alex Park").click();
+  await openRow(t.p, "Credits");
+  await t.p.locator("#ac_amount").fill("5");
+  await t.p.locator("#ac_note").fill("Lost signal");
+  await t.p.evaluate(() => {
+    (window.__FIXTURES.rpcErrors ||= {}).coach_change_account_credit = "TypeError: Failed to fetch";
+  });
+  await t.p.getByRole("dialog").getByRole("button", { name: "Add credit" }).click();
+  await t.p.getByText(/check this page before trying again/).first().waitFor();
+  ok(
+    await t.p.locator("#ac_amount").count() === 0,
+    "a credit change with no answer closes its window and says to check first",
+  );
+  await t.p.evaluate(() => {
+    delete window.__FIXTURES.rpcErrors.coach_change_account_credit;
+  });
   await t.p.locator("#memberlist").getByText("Alex Park").click();
   await openRow(t.p, "Credits");
   await t.p.getByRole("dialog").locator("summary", {

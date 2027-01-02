@@ -183,7 +183,7 @@
 .test-list{list-style:none;margin:0;padding:0}
 .test-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--sp-4);border-top:1px solid var(--line)}
 .test-list li:first-child{border-top:0}
-.test-times input{min-height:44px;padding:var(--sp-4);border:1px solid var(--muted);border-radius:var(--r-1);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-3)}
+.test-times input,.test-form>label input{min-height:44px;padding:var(--sp-4);border:1px solid var(--muted);border-radius:var(--r-1);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-3)}
 #pool-tests li .link{padding-inline:0}
 .beat-goal{cursor:crosshair}
 .beat-goal .guide-spot{cursor:inherit}

@@ -23,7 +23,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   await sets.getByRole("button", { name: "At practice" }).click();
   await sets.getByRole("button", { name: "Goalie", exact: true }).click();
   ok(
-    await sets.locator(".set-card").count() === 4 &&
+    await sets.locator(".set-card").count() === 6 &&
       /240 easy, alternating a length of freestyle/.test(await sets.innerText()) &&
       await sets.getByRole("button", { name: "30 m", exact: true }).getAttribute("aria-pressed") === "true",
     "swim-sets: goalies have a swim, jumps and outlet passes, in the pool length already chosen",

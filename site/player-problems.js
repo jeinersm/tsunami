@@ -42,10 +42,10 @@ function closeCase(c, act) {
         class: "btn primary",
         text: "Close case",
         onclick: () => {
-          close();
           act(
             () => rpc("admin_update_case", { p_case: c.id, p_step: "close", p_outcome: text.value }),
             "Closed.",
+            { close },
           );
         },
       }),

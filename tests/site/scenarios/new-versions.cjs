@@ -208,6 +208,24 @@ async function testNewVersions({ browser }) {
       await done(t);
     }
 
+    // Someone in the middle of a workout or a swim, which open in a dialog of their own, isn't interrupted.
+    let opened = 0;
+    t = await page(browser, stampedBase, fixtures(), "#account", "", async (p) => {
+      await p.route((url) => url.pathname === "/", (r) => {
+        opened++;
+        return r.fulfill({ status: 200, contentType: "text/html", body: html });
+      });
+      await p.addInitScript(() =>
+        addEventListener("DOMContentLoaded", () => {
+          const d = document.body.appendChild(document.createElement("dialog"));
+          d.showModal();
+        })
+      );
+    });
+    await t.p.locator("#update").getByText("A new version of the app is available.").waitFor({ state: "attached" });
+    ok(opened === 1, "an old copy of the page doesn't reload during a workout; it asks");
+    await done(t);
+
     fs.writeFileSync(path.join(stampedSite, "version.txt"), next + "\n");
     t = await page(
       browser,

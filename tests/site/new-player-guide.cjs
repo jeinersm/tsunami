@@ -185,6 +185,60 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
   );
   await done(t);
 
+  // On a slow connection the whistle comes late, but it comes.
+  const heard = () => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function () {
+      window.__whistle = { state: this.context.state, long: this.buffer.duration };
+      start.call(this);
+    };
+    const close = AudioContext.prototype.close;
+    AudioContext.prototype.close = function () {
+      window.__closed = (window.__closed || 0) + 1;
+      return close.call(this);
+    };
+  };
+  t = await page(browser, base, {}, "#new-player");
+  await t.p.evaluate(heard);
+  let arrive = () => {};
+  const arrived = new Promise((done) => arrive = done);
+  await t.p.route("**/sounds/**", (route) => arrived.then(() => route.continue()));
+  await go(t, "whistles");
+  await press(t, "Hear the whistle");
+  await t.p.waitForTimeout(2600); // an ordinary foul and its echo are over by then
+  arrive();
+  ok(
+    await t.p.waitForFunction(() => window.__whistle?.state === "running" && window.__whistle.long > 0.28, null, {
+      timeout: 8000,
+    }).then(() => true, () => false),
+    "new player guide: a whistle that takes longer to load than to play is still heard",
+  );
+  await done(t);
+
+  // One that never loads gives up, and one that loads after someone has left the page stays quiet.
+  t = await page(browser, base, {}, "#new-player");
+  await t.p.evaluate(heard);
+  const late = [];
+  await t.p.route("**/sounds/**", (route) => void late.push(route));
+  await t.p.clock.install();
+  await go(t, "whistles");
+  await press(t, "Hear the whistle");
+  await t.p.clock.fastForward(16000);
+  ok(
+    /The whistle didn't load/.test(await words(t)) && await t.p.evaluate(() => window.__closed === 1),
+    "new player guide: a whistle that never loads gives up and says so",
+  );
+  await t.p.clock.resume();
+  await press(t, "Hear the whistle");
+  await go(t, "bring");
+  await Promise.all(late.map((route) => route.continue()));
+  await t.p.waitForTimeout(600);
+  ok(
+    await t.p.evaluate(() => window.__closed === 2 && !window.__whistle),
+    "new player guide: a whistle still loading when someone leaves the page doesn't play on the next one",
+  );
+  await done(t);
+
   // Someone on the Player Development Committee marks a chapter.
   t = await page(browser, base, { ...coachOnly(), canMark: true }, "#new-player/whistles");
   await guide(t, "new-player/whistles");

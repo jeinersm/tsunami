@@ -332,9 +332,8 @@ export function createCoachMembers({
     rpc("coach_pauses", { p_user: m.id }).then((list) => {
       const v = { start: "", end: "", note: "" };
       const act2 = (call, msg) => {
-        close();
         invalidateMembers();
-        act(() => pauseThenBilling(m, call), msg);
+        act(() => pauseThenBilling(m, call), msg, { close });
       };
       fill(
         box,
@@ -455,11 +454,11 @@ export function createCoachMembers({
         const cents = Math.round(+v.amount * 100);
         if (!(cents > 0)) return showProblem("Enter an amount.", "ac_amount");
         if (!v.note.trim()) return showProblem("Add a note saying why.", "ac_note");
-        close();
         invalidateMembers();
         act(
           () => rpc("coach_change_account_credit", { p_user: m.id, p_cents: sign * cents, p_note: v.note.trim() }),
           (bal) => "Their account credit is now " + money(bal) + ".",
+          { close, closeIfUnsure: true },
         );
       };
       fill(
@@ -498,9 +497,8 @@ export function createCoachMembers({
   // Blocking someone from signing up, with an optional last day. The database also hides other people's names from them.
   function blockFields(m, name, g, close) {
     const save = (blocked, said) => {
-      close();
       invalidateMembers();
-      act(() => setBlocked(m, blocked, g), said);
+      act(() => setBlocked(m, blocked, g), said, { close });
     };
     return [
       h("h4", { text: "Signups" }),
@@ -634,11 +632,11 @@ export function createCoachMembers({
           text: "Block",
           onclick: () => {
             if (spots.length && !choice) return showProblem("Choose what happens to their spots.");
-            close();
             invalidateMembers();
             act(
               async () => {
                 await setBlocked(m, true, g);
+                close(); // blocked by now, whatever happens to their spots
                 return choice === "cancel" ? cancelHeld(m.id, held) : "Blocked.";
               },
               (said) => said,
@@ -951,7 +949,6 @@ export function createCoachMembers({
                 class: "btn sm" + (m.complimentary ? " ghost" : ""),
                 text: m.complimentary ? "End Complimentary" : "Give Complimentary",
                 onclick: () => {
-                  close();
                   invalidateMembers();
                   act(
                     () =>
@@ -962,6 +959,7 @@ export function createCoachMembers({
                         p_grant_reason: g.compReason ?? null,
                       }),
                     m.complimentary ? "Complimentary ended." : "Complimentary given.",
+                    { close },
                   );
                 },
               }),
@@ -969,15 +967,18 @@ export function createCoachMembers({
                 class: "btn sm",
                 text: "Save note and reason",
                 onclick: () => {
-                  close();
                   invalidateMembers();
-                  act(() =>
-                    rpc("coach_set_complimentary", {
-                      p_user: m.id,
-                      p_on: true,
-                      p_note: g.compNote.trim(),
-                      p_grant_reason: g.compReason ?? null,
-                    }), "Saved.");
+                  act(
+                    () =>
+                      rpc("coach_set_complimentary", {
+                        p_user: m.id,
+                        p_on: true,
+                        p_note: g.compNote.trim(),
+                        p_grant_reason: g.compReason ?? null,
+                      }),
+                    "Saved.",
+                    { close },
+                  );
                 },
               }),
             ),
@@ -1072,17 +1073,20 @@ export function createCoachMembers({
                     showProblem("Check what the credits pay for.");
                     return;
                   }
-                  close();
                   invalidateMembers();
-                  act(() =>
-                    rpc("coach_grant_credits", {
-                      p_user: m.id,
-                      p_kinds: g.kinds,
-                      p_count: Math.round(+g.count || 0),
-                      p_expires: g.expires || null,
-                      p_note: g.note.trim(),
-                      p_grant_reason: g.creditReason || null,
-                    }), "Credits given.");
+                  act(
+                    () =>
+                      rpc("coach_grant_credits", {
+                        p_user: m.id,
+                        p_kinds: g.kinds,
+                        p_count: Math.round(+g.count || 0),
+                        p_expires: g.expires || null,
+                        p_note: g.note.trim(),
+                        p_grant_reason: g.creditReason || null,
+                      }),
+                    "Credits given.",
+                    { close, closeIfUnsure: true },
+                  );
                 },
               }),
             ),
@@ -1233,15 +1237,18 @@ export function createCoachMembers({
                   class: "btn primary",
                   text: "Save tier",
                   onclick: () => {
-                    close();
                     invalidateMembers();
-                    act(() =>
-                      rpc("coach_set_tier", {
-                        p_user: m.id,
-                        p_tier: v.tier || null,
-                        p_until: v.tier && v.until ? v.until : null,
-                        p_note: v.note.trim(),
-                      }), "Tier saved.");
+                    act(
+                      () =>
+                        rpc("coach_set_tier", {
+                          p_user: m.id,
+                          p_tier: v.tier || null,
+                          p_until: v.tier && v.until ? v.until : null,
+                          p_note: v.note.trim(),
+                        }),
+                      "Tier saved.",
+                      { close },
+                    );
                   },
                 }),
               )

@@ -241,6 +241,13 @@ export class FakeStripe {
             code: "authentication_required",
           });
         }
+        if ((params.amount as number) < 50) {
+          throw Object.assign(new Error("Amount must be at least $0.50 usd"), {
+            type: "StripeInvalidRequestError",
+            code: "amount_too_small",
+            statusCode: 400,
+          });
+        }
         if (this.beforeCharge) await this.beforeCharge();
         const id = uniq("pi_coach");
         const amount = params.amount as number;
@@ -421,6 +428,15 @@ export class FakeStripe {
           if (key) this.sessionByKey.set(key, { params: JSON.stringify(params), error });
           return error;
         };
+        const asked = (params.line_items ?? []) as { quantity?: number; price_data?: { unit_amount?: number } }[];
+        const due = asked.reduce((sum, i) => sum + (i.quantity ?? 1) * (i.price_data?.unit_amount ?? 0), 0);
+        if (params.mode === "payment" && asked.some((i) => i.price_data) && due < 50) {
+          throw refuse("The Checkout Session's total amount due must add up to at least $0.50 USD");
+        }
+        const wait = params.expires_at ? (params.expires_at as number) - Date.now() / 1000 : null;
+        if (wait !== null && (wait < 30 * 60 || wait > 24 * 60 * 60)) {
+          throw refuse("The `expires_at` timestamp must be between 30 minutes and 24 hours from now.", "expires_at");
+        }
         if (this.noAch && (params.payment_method_types as string[] | undefined)?.includes("us_bank_account")) {
           throw refuse("The payment method type provided: us_bank_account is invalid.", "payment_method_types");
         }

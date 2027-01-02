@@ -192,7 +192,9 @@ function stopped(message, place) {
   return () => getHelp(message, place);
 }
 
-async function act(work, ok, { updateRoster = false, doing = null } = {}) {
+// close: the window this was started from. It closes once the work is done, so a failed save keeps what was typed.
+// closeIfUnsure: it also closes when no answer came, for work that must not be done twice.
+async function act(work, ok, { updateRoster = false, doing = null, close = null, closeIfUnsure = false } = {}) {
   if (busy) return;
   const place = whereTapped();
   clearProblems(place);
@@ -202,12 +204,18 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
   try {
     const r = await work();
     if (r === LEAVING) return;
+    if (close) {
+      close();
+      clearProblems(place); // now what was shown beside the button that opened it
+    }
     doneWorking();
     const t = ok ? (typeof ok === "function" ? ok(r) : ok) : null;
     if (t?.err) showProblem(t.text, null, place, stopped(t.text, place));
     else if (t) toast(t.text || t);
   } catch (e) {
     doneWorking();
+    const unsure = e.lost || noAnswer(e.message);
+    if (closeIfUnsure && unsure) close?.();
     window.TSUNAMI_ERRORS?.caught(e);
     // With no answer, the request may or may not have reached the server.
     showProblem(
@@ -216,7 +224,7 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
         : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
-      !e.field && !noAnswer(e.message) && stopped(e.message, place),
+      !e.field && !unsure && stopped(e.message, place),
     );
   } finally {
     setBusy(false);

@@ -659,6 +659,32 @@ async function testAccountsFromTeamUp({ browser, base }) {
   );
   await done(t);
 
+  // What covered the spot went to another booking since it was offered: Claim spot goes on to pay for it.
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      heldSpot: { error: "This one needs payment. Use Pay to claim." },
+      functions: { "create-checkout": { paid: true } },
+      tables: {
+        signups: [
+          signup("s-claim", "p-open", {
+            promoted_at: new Date().toISOString(),
+            amount_cents: 0,
+            hold_expires_at: new Date(Date.now() + 30 * 6e4).toISOString(),
+          }),
+        ],
+      },
+    }),
+  );
+  await t.p.locator(".need").getByRole("button", { name: "Claim spot" }).click();
+  await t.p.getByText("Paid from your account credit. You're in.", { exact: true }).waitFor();
+  ok(
+    t.calls.some((c) => c.type === "function" && c.name === "create-checkout" && c.body.signup_id === "s-claim"),
+    "a spot that isn't covered any more can be paid for from Claim spot",
+  );
+  await done(t);
+
   // 22. USA Water Polo expiry before the practice: a warning, and signing up still works.
   const warning =
     "Your USA Water Polo membership expires before this practice. Renew it before then so you're covered.";

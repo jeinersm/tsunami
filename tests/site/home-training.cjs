@@ -893,15 +893,24 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
   // One is already put away for them: they signed out before, and haven't opened the program since signing in.
   await t.p.evaluate(([id, first, e]) => {
     const live = { week: 1, day: "a", short: false, step: 2, started: 5, sets: {} };
-    localStorage.setItem("tsunami.home_program:" + id, JSON.stringify({ log: [first], numbers: { push0: "12" } }));
+    localStorage.setItem(
+      "tsunami.home_program:" + id,
+      JSON.stringify({ log: [first], numbers: { push0: "12" }, swims: { week: 0, done: ["0-sprint"] } }),
+    );
     localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e], numbers: { plank0: "40" }, live }));
   }, [me, log("first", "2026-11-01"), log("me", "2026-12-01")]);
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   ok(await onPhone() === null, "at home: signing out puts the log away");
   const back = await t.p.evaluate(async ([id, e]) => {
-    localStorage.setItem("tsunami.home_program", JSON.stringify({ log: [e] })); // added while signed out
-    const { read, putAway } = await import("/home-log.js?v=__BUILD__");
+    localStorage.setItem(
+      "tsunami.home_program",
+      JSON.stringify({
+        log: [e, { ...e, id: "s1", swim: true }, { ...e, id: "s2", swim: true }, { ...e, id: "s3", swim: true }],
+        swims: { week: 1, done: ["0-sprint", "0-base"] },
+      }),
+    ); // added while signed out
+    const { badges, read, putAway } = await import("/home-log.js?v=__BUILD__");
     const other = read("someone-else").log.map((x) => x.id).join();
     const mine = read(id);
     return [
@@ -909,16 +918,34 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
       mine.log.map((x) => x.id).join(),
       putAway(id),
       JSON.stringify(mine.numbers) + mine.live?.step + mine.round,
+      JSON.stringify(mine.swims),
+      badges(mine).find((b) => b.id === "swim")?.got,
     ];
   }, [me, log("later", "2026-12-02")]);
   ok(
-    back[0] === "later" && back[1] === "first,me,later" && back[2] === null,
+    back[0] === "later,s1,s2,s3" && back[1] === "first,me,later,s1,s2,s3" && back[2] === null,
     "at home: signing in again brings the log back, and nobody else gets it",
   );
   ok(
     /"push0":"12"/.test(back[3]) && /"plank0":"40"/.test(back[3]) && back[3].endsWith("}21"),
     "at home: test numbers and a workout left halfway come back too",
   );
+  ok(
+    back[4] === '{"week":1,"done":["0-sprint","0-base"],"again":0}',
+    "at home: swims done while signed out stay done after signing in",
+  );
+  const restarted = await t.p.evaluate(async (id) => {
+    const put = (/** @type {string} */ key, /** @type {any} */ swims) =>
+      localStorage.setItem(key, JSON.stringify({ log: [], swims }));
+    put("tsunami.home_program:" + id, { week: 5, done: ["0-sprint", "5-base"] });
+    put("tsunami.home_program", { week: 0, done: ["0-base"], again: 9 }); // started again while signed out
+    return JSON.stringify((await import("/home-log.js?v=__BUILD__")).read(id).swims);
+  }, me);
+  ok(
+    restarted === '{"week":0,"done":["0-base"],"again":9}',
+    "at home: starting the six weeks again while signed out stays that way",
+  );
+  ok(back[5] === true, "at home: three swims from On your own earn their badge");
   await done(t);
 
   // After all 12 weeks they can go again, with their log and badges kept.

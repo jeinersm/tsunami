@@ -308,6 +308,8 @@ Deno.test("a cancellation refund that fails before settlement never posts money 
     for (let i = 0; i < 2; i++) assertEquals(await send(failed), 200);
     const [refund] = (await stripe.refunds.list({ payment_intent: pi })).data;
     assertEquals(await send(event("refund.updated", { ...refund, status: "succeeded" })), 200);
+    // The app's own "it went through" can arrive after Stripe's "it failed" too.
+    await rpc("record_refund", { p_signup: signup, p_refund: refund.id, p_amount: refund.amount, p_ok: true });
     const [state] = await sql`select status, refund_status, refunded_at from public.signups where id = ${signup}`;
     assertEquals(state, { status: "cancelled", refund_status: "failed", refunded_at: null });
     assertEquals((await sql`select count(*)::int as n from public.payments where refund_for = ${pi}`)[0].n, 0);

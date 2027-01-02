@@ -552,11 +552,13 @@ const MIXES = [
 const three = (mix) => [mix[0], mix[2], mix[4]];
 /** Two of each kind of sprint, to read out. @param {string[]} kinds @param {boolean} [again] go through them all twice */
 const SPRINTS = (kinds, again) => [
-  `${kinds.length * EACH * (again ? 2 : 1)} sprints each, in pairs with one ball: A, then B`,
+  `${
+    kinds.length * EACH * (again ? 2 : 1)
+  } sprints each, in pairs with one ball: A, then B, or both of you where it says so`,
   ...kinds.map((id) =>
-    `↳ ${EACH} × ${KINDS[id].title}${id === "race" ? "" : KINDS[id].ball ? ", with the ball" : ", no ball"}: ${
-      KINDS[id].written
-    }`
+    `↳ ${EACH} × ${KINDS[id].title}${
+      KINDS[id].race ? ", both of you" : KINDS[id].ball ? ", with the ball" : ", no ball"
+    }: ${KINDS[id].written}`
   ),
   ...(again ? ["↳ Then go through them all again"] : []),
   "↳ Heads up, all out. Start flat at the 2-meter line, not off the wall.",

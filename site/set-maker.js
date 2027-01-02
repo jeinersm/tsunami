@@ -7,9 +7,9 @@ import {
   fromLink,
   ideaOf,
   IDEAS,
-  lineOf,
   minutesOf,
   MOST,
+  readOut,
   TEXT,
   TITLE,
   toLink,
@@ -19,7 +19,7 @@ import { fill, h, plural } from "./view-helpers.js?v=__BUILD__";
 /** @typedef {import("./set-ideas.js").OwnSet} OwnSet */
 /** @typedef {{ sets: OwnSet[], own: { text: string, minutes: number }[], now: OwnSet }} Kept own is what they wrote before */
 
-const STORE = "tsunami.swim_sets";
+const STORE = "tsunami.swim_sets", SAVE = "Save on this phone";
 /** @returns {Kept} */
 function read() {
   /** @type {any} */
@@ -35,10 +35,10 @@ function read() {
   };
 }
 
-/** @param {{ open?: string, line: () => (text: string) => string, onBack: () => void }} options open is the end of a
- *   link with a set in it, and line changes a distance to match the pool
+/** @param {{ open?: string, pool: () => import("./set-ideas.js").Pool, onBack: () => void }} options open is the end of a
+ *   link with a set in it, and pool is the one they picked
  * @returns {{ root: HTMLElement, draw: () => void }} */
-export function setMaker({ open = "", line, onBack }) {
+export function setMaker({ open = "", pool, onBack }) {
   const kept = read(), sent = open.startsWith("make-") ? fromLink(open) : null;
   // A set from a link doesn't throw away one they were making.
   if (sent?.parts.length) {
@@ -92,7 +92,7 @@ export function setMaker({ open = "", line, onBack }) {
     return h(
       "li",
       {},
-      h("span", { text: line()(lineOf(p)) }),
+      h("span", { text: readOut(p, pool().swim) }),
       h(
         "div",
         { class: "row" },
@@ -111,10 +111,12 @@ export function setMaker({ open = "", line, onBack }) {
   }
 
   const title = () => kept.now.title || "Swim set";
+  /** Whether this set is saved just as it is now. */
+  const listed = () => kept.sets.some((s) => same(s, kept.now));
   const text = () =>
     [
-      `${title()}, about ${plural(minutesOf(kept.now), "minute")}`,
-      ...kept.now.parts.map((p) => "• " + line()(lineOf(p))),
+      `${title()}, about ${plural(minutesOf(kept.now, pool()), "minute")}`,
+      ...kept.now.parts.map((p) => "• " + readOut(p, pool().swim)),
     ].join("\n");
   /** @param {string} what @param {string} done */
   async function copy(what, done) {
@@ -147,6 +149,9 @@ export function setMaker({ open = "", line, onBack }) {
       keep();
       const heading = root.querySelector("#maker-name");
       if (heading) heading.textContent = title();
+      // Only the button, so the keyboard stays up while they type.
+      const save = /** @type {HTMLButtonElement | null} */ (root.querySelector("[data-k=save]"));
+      if (save) [save.disabled, save.textContent] = listed() ? [true, "Saved"] : [false, SAVE];
     },
   });
 
@@ -173,7 +178,7 @@ export function setMaker({ open = "", line, onBack }) {
     );
 
   function draw() {
-    const now = kept.now, listed = kept.sets.some((s) => same(s, now));
+    const now = kept.now;
     if (name.value !== now.title) name.value = now.title;
     fill(
       root,
@@ -187,7 +192,11 @@ export function setMaker({ open = "", line, onBack }) {
           "div",
           { class: "row sets-head" },
           h("h3", { id: "maker-name", text: title() }),
-          h("span", { class: "muted", id: "maker-total", text: now.parts.length ? `about ${minutesOf(now)} min` : "" }),
+          h("span", {
+            class: "muted",
+            id: "maker-total",
+            text: now.parts.length ? `about ${minutesOf(now, pool())} min` : "",
+          }),
         ),
         now.parts.length
           ? h("ol", { class: "set-steps maker-parts" }, now.parts.map(row))
@@ -265,8 +274,8 @@ export function setMaker({ open = "", line, onBack }) {
             }),
             h("button", {
               class: "btn",
-              text: listed ? "Saved" : "Save on this phone",
-              disabled: listed,
+              text: listed() ? "Saved" : SAVE,
+              disabled: listed(),
               "data-k": "save",
               onclick: () => {
                 kept.sets = [clean(now), ...kept.sets.filter((s) => !now.title || s.title !== now.title)].filter((s) =>
@@ -279,9 +288,10 @@ export function setMaker({ open = "", line, onBack }) {
               class: "btn",
               text: "Start over",
               onclick: () => {
-                if (!listed) kept.sets.unshift({ ...now, title: now.title || "Not finished" });
+                const safe = listed();
+                if (!safe) kept.sets.unshift({ ...now, title: now.title || "Not finished" });
                 kept.now = { title: "", parts: [] };
-                change(listed ? "" : "The one you were making is under Your sets.", "summary");
+                change(safe ? "" : "The one you were making is under Your sets.", "summary");
               },
             }),
           ),
@@ -302,14 +312,14 @@ export function setMaker({ open = "", line, onBack }) {
                   {
                     class: "set-idea",
                     onclick: () => {
-                      if (now.parts.length && !listed) kept.sets.push({ ...now, title: now.title || "Not finished" });
+                      if (now.parts.length && !listed()) kept.sets.push({ ...now, title: now.title || "Not finished" });
                       kept.now = /** @type {OwnSet} */ (clean(s));
                       change(`Opened ${s.title || "the set"}.`);
                       root.scrollIntoView({ block: "start" });
                     },
                   },
                   h("b", { text: s.title || "Swim set" }),
-                  h("small", { text: `about ${minutesOf(s)} min, ${plural(s.parts.length, "part")}` }),
+                  h("small", { text: `about ${minutesOf(s, pool())} min, ${plural(s.parts.length, "part")}` }),
                 ),
                 h("button", {
                   class: "btn sm",

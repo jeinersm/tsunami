@@ -160,6 +160,24 @@ async function testPayments({ browser, base }) {
   );
   await done(t);
 
+  // No answer to a card refund: it may have gone through, so the window can't stay open to send another amount.
+  t = await page(
+    browser,
+    base,
+    coachFixtures({ tables: { payment_list: payments }, functions: { "refund-payment": { lost: true } } }),
+    "#coach",
+  );
+  await openCoach(t.p, "Payments");
+  await t.p.locator("#paylist .li").filter({ hasText: "#1001" }).getByRole("button", { name: "Refund" }).click();
+  await t.p.locator("#r_amount").fill("7.50");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Refund", exact: true }).click();
+  await t.p.getByText("We couldn't confirm that went through.").waitFor();
+  ok(
+    !(await t.p.getByRole("dialog").count()),
+    "a card refund with no answer closes its window and says to check first",
+  );
+  await done(t);
+
   // 17c. 031: a pack payment is refunded pro-rata: the unused sessions' share, and those sessions come off.
   {
     const packPay = pay("pay-pack", 1010, {

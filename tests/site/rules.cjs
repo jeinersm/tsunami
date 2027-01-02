@@ -124,6 +124,20 @@ async function testRules({ browser, base, page, done, ok }) {
     "rules: a page opened by itself says so too",
   );
 
+  // On a foul the lower arm reaches to the right, and on a turnover to the left. The ball has to be on that side of the
+  // referee, all the way from the goal line to the middle.
+  const astray = await t.p.evaluate(async () => {
+    const { afterPlay } = await import("/signal-pool.js?v=__BUILD__");
+    return [["foul", [2, 3, 5, 9, 12]], ["turnover", [0.6, 2, 5, 9, 12]]].flatMap(([signal, all]) =>
+      all.filter((meters) => {
+        const pool = afterPlay(signal, [0, meters]),
+          ball = pool.querySelector("circle[r='12']").getAttribute("cx"),
+          referee = pool.querySelector(".signal-who").getAttribute("x");
+        return ball - referee > 0 !== (signal === "foul");
+      }).map((meters) => `${signal} at ${meters} m`)
+    );
+  });
+  ok(!astray.length, `rules: the lower arm points toward the ball, however close to the goal it is ${astray}`);
   await go("signals");
   await t.p.getByRole("button", { name: "Penalty shot", exact: true }).click();
   ok(

@@ -84,7 +84,6 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
   const note = h("textarea", { maxLength: 500, rows: 2 });
   const pin = h("input", { type: "checkbox", checked: urgentOnly });
   const submit = () => {
-    close();
     if (canClosePool && (urgentOnly || pin.checked || note.value.trim())) {
       act(
         async () => {
@@ -117,6 +116,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
           return "Pool closure sent. " + r.refunds_queued + " refund" + (r.refunds_queued === 1 ? "" : "s") +
             " will go out within the hour.";
         },
+        { close },
       );
       return;
     }
@@ -128,6 +128,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
           (r.pending ? " " + r.pending + " waiting on Stripe." : "") +
           (r.failed && r.failed.length ? " " + r.failed.length + " failed. Check Practices or Reports." : "");
       },
+      { close },
     );
   };
   const close = modal([

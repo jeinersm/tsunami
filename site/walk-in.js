@@ -35,10 +35,10 @@ export function inviteForm(p, act) {
         class: "btn primary",
         text: "Invite",
         onclick: () => {
-          close();
           act(
             () => rpc("coach_invite", { p_practice: p.id, p_email: v.email }),
             (n) => "Invited " + (n || v.email) + ". They see it next time they open the app.",
+            { close },
           );
         },
       }),
@@ -293,23 +293,26 @@ export function addPlayerForm(p, act, addedMessage) {
             return;
           }
           const u = v.user, how = v.how;
-          close();
-          act(async () => {
-            const r = await rpc("coach_add_player", {
-              p_practice: p.id,
-              p_user: u.id,
-              p_role: v.role,
-              p_how: how === "card" ? "owe" : how,
-            });
-            if (how === "card" && r.via === "owe") {
-              try {
-                return { ...r, charged: await fn("charge-saved-card", { signup_id: r.signup_id }) };
-              } catch (e) {
-                return { ...r, chargeError: e.message };
+          act(
+            async () => {
+              const r = await rpc("coach_add_player", {
+                p_practice: p.id,
+                p_user: u.id,
+                p_role: v.role,
+                p_how: how === "card" ? "owe" : how,
+              });
+              if (how === "card" && r.via === "owe") {
+                try {
+                  return { ...r, charged: await fn("charge-saved-card", { signup_id: r.signup_id }) };
+                } catch (e) {
+                  return { ...r, chargeError: e.message };
+                }
               }
-            }
-            return r;
-          }, (r) => addedMessage(r));
+              return r;
+            },
+            (r) => addedMessage(r),
+            { close },
+          );
         },
       }),
     ),

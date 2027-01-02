@@ -631,11 +631,14 @@ export function createCoachReports(
           class: "btn primary",
           text: "Mark reviewed",
           onclick: () => {
-            close();
-            act(async () => {
-              await rpc("coach_review_money_problem", { p_stripe_id: x.stripe_id, p_note: v.note.trim() });
-              invalidate();
-            }, "Marked. It won't be listed again.");
+            act(
+              async () => {
+                await rpc("coach_review_money_problem", { p_stripe_id: x.stripe_id, p_note: v.note.trim() });
+                invalidate();
+              },
+              "Marked. It won't be listed again.",
+              { close },
+            );
           },
         }),
       ),

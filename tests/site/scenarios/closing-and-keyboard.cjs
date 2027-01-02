@@ -92,11 +92,15 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.evaluate((me) => {
     localStorage.setItem("tsunami.home_program:" + me, '{"log":[]}');
     localStorage.setItem("pool-tests:" + me, "[]");
+    localStorage.setItem("goalie-tests:" + me, "[]");
+    localStorage.setItem("goalie-tests", "[]"); // kept before they signed in
   }, ME);
   await closeBtn.click();
   await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
-    await t.p.evaluate(() => Object.keys(localStorage).every((k) => !/^(tsunami\.home_program|pool-tests)/.test(k))),
+    await t.p.evaluate(() =>
+      Object.keys(localStorage).every((k) => !/^(tsunami\.home_program|pool-tests|goalie-tests)/.test(k))
+    ),
     "closing an account clears its at-home workouts and pool tests from the device",
   );
   const goodbye = t.p.locator("#closed-goodbye");

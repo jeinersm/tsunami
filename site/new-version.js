@@ -36,8 +36,8 @@ export async function checkVersion(minAgeMs) {
   if (!/^[0-9a-f]{7,40}$/.test(published)) return;
   const oldPage = pageBuild() !== BUILD;
   if (published === BUILD && !oldPage) return;
-  // Only the page is old, so loading it again is all it takes. Not while someone is typing or has a dialog open.
-  const inUse = document.activeElement?.matches("input, textarea, select") || $("#modal .back");
+  // Only the page is old, so loading it again is all it takes. Not while someone is typing or has a dialog or a workout open.
+  const inUse = document.activeElement?.matches("input, textarea, select") || $("#modal .back, dialog[open]");
   if (published === BUILD && !inUse && firstTry()) return location.reload();
   shown = true;
   const bar = $("#update");

@@ -210,7 +210,8 @@ export function afterPlay(signal, at, ball, { white = false, outside = false } =
     : {
       ball: where,
       foul: outside ? undefined : spot,
-      referee: signal === "foul" ? max(3, near - 2.5) : near + 3,
+      // On the side of the ball that the lower arm reaches from, even when the ball is close to the goal.
+      referee: signal === "foul" ? max(0.8, where[0] - 2.5) : near + 3,
       attack: signal === "foul" ? "left" : "right",
     };
   return signalPool({

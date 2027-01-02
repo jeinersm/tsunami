@@ -23,6 +23,8 @@ export async function liveFunctions(dbName: string, env: Record<string, string> 
   const softDeleted: string[] = [];
   const outside: { url: string; headers: Headers }[] = []; // requests to anywhere else, such as a phone's push service
   let outsideStatus = 201;
+  // Called before each database function: "before" loses the request on its way, "after" loses only the answer.
+  let loses: (fn: string) => "before" | "after" | undefined = () => undefined;
 
   // The few PostgREST requests the functions make: filters by column, and a signup with its practice and code.
   async function table(name: string, url: URL, req: Request): Promise<Response> {
@@ -75,9 +77,14 @@ export async function liveFunctions(dbName: string, env: Record<string, string> 
     }
     const call = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
     if (call) {
+      const lost = loses(call[1]);
       try {
-        return reply(await rpc(call[1], await req.json()));
+        if (lost === "before") throw new TypeError("connection lost before " + call[1]);
+        const answer = await rpc(call[1], await req.json());
+        if (lost) throw new TypeError("connection lost after " + call[1]);
+        return reply(answer);
       } catch (e) {
+        if (e instanceof TypeError && lost) throw e;
         const { code, message } = e as { code?: string; message: string };
         return reply({ code, message, details: null, hint: null }, 400);
       }
@@ -173,6 +180,7 @@ export async function liveFunctions(dbName: string, env: Record<string, string> 
     signIn,
     call,
     send,
+    loseAnswers: (when: typeof loses) => loses = when,
     pushAnswers: (status: number) => outsideStatus = status,
     // An event as Stripe sends it, signed; the webhook then confirms or refunds as it does live.
     stripeSends: async (event: Record<string, unknown>, secret?: string) =>

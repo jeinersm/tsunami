@@ -38,6 +38,19 @@ async function testBlocking({ browser, base, page, done, ok, coachFixtures }) {
   await t.p.getByText("Choose what happens to their spots.").waitFor();
   ok(!(await log(t, "block")).length, "blocking: nothing happens until the coach picks");
   await dialog.getByLabel("Cancel and refund").check();
+  await t.p.evaluate(() => {
+    (window.__FIXTURES.rpcErrors ||= {}).coach_set_blocked = "Pick a later last day.";
+  });
+  await dialog.getByRole("button", { name: "Block", exact: true }).click();
+  await dialog.getByText("Pick a later last day.").waitFor();
+  ok(
+    await dialog.getByLabel("Cancel and refund").isChecked() &&
+      !t.calls.some((c) => /cancel-signup/.test(JSON.stringify(c))),
+    "blocking: if it can't be saved, the window stays open and no spot is canceled",
+  );
+  await t.p.evaluate(() => {
+    delete window.__FIXTURES.rpcErrors.coach_set_blocked;
+  });
   await dialog.getByRole("button", { name: "Block", exact: true }).click();
   await t.p.getByText(/^Blocked, and their spots are canceled\./).waitFor();
   const [saved] = await log(t, "block");

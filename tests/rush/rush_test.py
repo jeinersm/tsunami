@@ -18,6 +18,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import psycopg
 
@@ -81,6 +82,26 @@ def practice(c, field=13, goalie=2, hours_away=30):
     return pid
 
 
+LIMITED = "-c application_name=limited"
+
+
+@contextmanager
+def time_limit(seconds):
+    """A LIMITED connection still working after this long is canceled, so a request that never ends fails the test
+    instead of hanging it. This uses the test's own clock: when the clock checks move Postgres's clock back, its
+    statement_timeout ends anything that waits a second for a lock."""
+    def stop():
+        with psycopg.connect(ADMIN_DSN, autocommit=True) as k:
+            k.execute("select pg_cancel_backend(pid) from pg_stat_activity "
+                      "where datname = %s and application_name = 'limited'", (DB,))
+    timer = threading.Timer(seconds, stop)
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+
+
 def all_at_once(jobs):
     """Run each job (a function taking a connection) on its own connection, all released at the same instant."""
     gate = threading.Barrier(len(jobs))
@@ -140,7 +161,8 @@ def tap(uid, pid, role="field"):
 def state(c, pid):
     rows = c.execute("""
         select s.user_id::text, s.role, s.status::text, s.created_at,
-               (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())) as taken
+               (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())) as taken,
+               public.owes(s.user_id) as owes
         from public.signups s where s.practice_id = %s order by s.created_at, s.id""", (pid,)).fetchall()
     caps = c.execute("select field_cap, goalie_cap from public.practices where id = %s", (pid,)).fetchone()
     return rows, {"field": caps[0], "goalie": caps[1]}
@@ -157,7 +179,8 @@ def check_practice(label, c, pid, results=(), want_full=True):
         taken = sum(1 for r in rows if r[1] == role and r[4])
         waiting = [r for r in rows if r[1] == role and r[2] == "waitlist"]
         check(f"{label}: {role} never over capacity ({taken} of {caps[role]})", taken <= caps[role])
-        if waiting and want_full:
+        # Someone who owes for a practice is passed over until they pay, so a spot can be free while they wait.
+        if want_full and any(not r[5] for r in waiting):
             check(f"{label}: nobody waits while a {role} spot is free", taken == caps[role], f"{taken} taken")
     active = [r[0] for r in rows if r[2] in ("pending", "confirmed", "waitlist")]
     check(f"{label}: each player holds at most one place", len(active) == len(set(active)))
@@ -799,6 +822,103 @@ def scenario_settling(c, rounds=25):
     check(f"{label}: neither stops the other", not bad, str(bad[:2])[:300])
 
 
+def scenario_owed_meanwhile(c):
+    """A held spot becomes an owed one just as their account credit pays for it. That can move a waitlist at another
+    practice, which has to be locked in order even though nothing pointed to it at the start."""
+    label = "A held spot becomes an owed one while account credit pays for it"
+    admin, u = players(c, 1, 0, "owedadmin")[0], players(c, 1, 0, "owed")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    other, held = sorted((practice(c, 1, 1, 54), practice(c, 4, 1, 30)))
+    c.execute("insert into public.account_credit (user_id, cents, reason, note) values (%s, 9000, 'added', 'x')", (u,))
+    c.execute("insert into public.signups (practice_id, user_id, role, status) values (%s, %s, 'field', 'waitlist')",
+              (other, u))
+    sid = c.execute("insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at) "
+                    "values (%s, %s, 'field', 'pending', 1500, now() + interval '20 minutes') returning id::text",
+                    (held, u)).fetchone()[0]
+    said = {}
+
+    def waits(k):
+        for _ in range(500):
+            if c.execute("select cardinality(pg_blocking_pids(%s)) > 0", (k.info.backend_pid,)).fetchone()[0]:
+                return True
+            time.sleep(0.01)
+        return False
+
+    def run(name, job):
+        def go():
+            try:
+                said[name] = job()
+            except psycopg.Error as e:
+                said[name] = f"error: {e.diag.message_primary}"
+        t = threading.Thread(target=go)
+        t.start()
+        return t
+
+    with (time_limit(20), psycopg.connect(DSN) as door,
+          psycopg.connect(DSN, autocommit=True, options=LIMITED) as credit,
+          psycopg.connect(DSN, options=LIMITED) as both):
+        door.execute("select 1 from public.practices where id = %s for update", (held,))
+        door.execute("update public.signups set status = 'confirmed', owed_since = now(), hold_expires_at = null "
+                     "where id = %s", (sid,))
+        paying = run("credit", lambda: credit.execute("select public.use_account_credit(%s)", (sid,)).fetchone()[0])
+        queued = waits(credit)
+        both.execute("select 1 from public.practices where id = %s for update", (other,))
+        door.commit()
+        reached = waits(credit) and not c.execute(
+            "select %s = any (pg_blocking_pids(%s))", (door.info.backend_pid, credit.info.backend_pid)).fetchone()[0]
+        locking = run("both", lambda: both.execute("select 1 from public.practices where id = %s for update",
+                                                   (held,)).fetchone()[0])
+        locking.join()
+        both.rollback()
+        paying.join()
+    check(f"{label}: they met", queued and reached)
+    check(f"{label}: neither stops the other", said.get("both") == 1 and isinstance(said.get("credit"), dict), str(said))
+    check(f"{label}: and it's paid", c.execute("select paid_via from public.signups where id = %s", (sid,)).fetchone()[0]
+          == "credit_account")
+
+
+def scenario_two_waitlists(c):
+    """Holds run out at two practices at once. Filling both waitlists takes everyone's turn in one order, as booking
+    does, so someone booking a third practice can't be waiting for the other half."""
+    label = "Two waitlists are filled while someone books another practice"
+    u, v, a, b = players(c, 4, 0, "twolists")
+    place, turn = [practice(c, 1, 1, 200), practice(c, 1, 1, 201)], {}
+    day = c.execute("select starts_at from public.practices where id = %s", (place[0],)).fetchone()[0]
+    for who in (u, v):
+        turn[who] = c.execute("select hashtextextended(%s || ':' || to_char(%s at time zone 'America/Los_Angeles', "
+                              "'YYYY-MM'), 0)", (who, day)).fetchone()[0]
+    low, high = sorted((u, v), key=turn.get)
+    for pid, holder, waiter in ((place[0], a, high), (place[1], b, low)):
+        c.execute("insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at) "
+                  "values (%s, %s, 'field', 'pending', 1500, now() - interval '1 second')", (pid, holder))
+        c.execute("insert into public.signups (practice_id, user_id, role, status) values (%s, %s, 'field', 'waitlist')",
+                  (pid, waiter))
+    said = {}
+    with (time_limit(20), psycopg.connect(DSN, options=LIMITED) as booking,
+          psycopg.connect(DSN, autocommit=True, options=LIMITED) as timer):
+        booking.execute("select public.lock_membership_bucket(%s, %s)", (low, day))
+
+        def run():
+            try:
+                said["timer"] = timer.execute("select public.expire_holds()").fetchone()[0]
+            except psycopg.Error as e:
+                said["timer"] = f"error: {e.diag.message_primary}"
+        t = threading.Thread(target=run)
+        t.start()
+        for _ in range(500):
+            if c.execute("select cardinality(pg_blocking_pids(%s)) > 0", (timer.info.backend_pid,)).fetchone()[0]:
+                break
+            time.sleep(0.01)
+        try:
+            booking.execute("select public.lock_membership_bucket(%s, %s)", (high, day))
+            said["booking"] = "ok"
+        except psycopg.Error as e:
+            said["booking"] = f"error: {e.diag.message_primary}"
+        booking.rollback()
+        t.join()
+    check(f"{label}: neither stops the other", said == {"booking": "ok", "timer": 2}, str(said))
+
+
 def scenario_mix(c, seconds=12, workers=20, seed=None):
     """Everyone does anything: players book, switch, cancel and pay (Stripe's messages come twice), admins add people,
     move limits, give credit and pause memberships, and the hold timer and refund worker run, all at once."""
@@ -819,10 +939,12 @@ def scenario_mix(c, seconds=12, workers=20, seed=None):
     for u in people[14:17]:
         c.execute("insert into public.credits (user_id, kinds, granted, source, note) "
                   "values (%s, '{practice}', 2, 'coach', 'x')", (u,))
+    c.execute("insert into public.discount_codes (code, percent_off, for_practices) values ('MIXRUSH', 50, true) "
+              "on conflict do nothing")
     lock, done, broken, paid = threading.Lock(), {}, set(), {}
     until = time.time() + seconds
     usual = {"claim": 30, "switch": 4, "cancel": 14, "pay": 18, "again": 4, "credit": 8, "timer": 6, "refunds": 6,
-             "admin cancel": 3, "limit": 4, "add": 4, "grant": 2, "give": 2, "pause": 1, "member": 2, "pack": 3}
+             "admin cancel": 3, "limit": 4, "add": 4, "grant": 2, "give": 2, "pause": 1, "member": 2, "pack": 3, "code": 4}
 
     def one(k, sql, args=()):
         return k.execute(sql, args).fetchone()
@@ -841,6 +963,9 @@ def scenario_mix(c, seconds=12, workers=20, seed=None):
         if what == "pause":
             return as_admin(admin, "select public.coach_save_pause(%s, current_date + 1, current_date + 5, 'x')::text",
                             (u,))(k)
+        if what == "code":
+            return as_player(u, r.choice(["select public.set_my_discount_code('MIXRUSH')::text",
+                                          "select public.clear_my_discount_code()::text"]))(k)
         if what == "limit":
             return k.execute("update public.practices set field_cap = %s where id = %s", (r.choice([2, 3, 4, 5]), pid))
         if what == "timer":
@@ -891,7 +1016,7 @@ def scenario_mix(c, seconds=12, workers=20, seed=None):
 
     def person(i):
         r = random.Random(seed * 1000 + i)
-        with psycopg.connect(DSN, autocommit=True) as k:
+        with psycopg.connect(DSN, autocommit=True, options=LIMITED) as k:
             while time.time() < until:
                 what = r.choices(list(usual), list(usual.values()))[0]
                 try:
@@ -905,10 +1030,11 @@ def scenario_mix(c, seconds=12, workers=20, seed=None):
                 back_to_server(k)
 
     threads = [threading.Thread(target=person, args=(i,)) for i in range(workers)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    with time_limit(seconds + 60):
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
     time.sleep(0.1)
     c.execute("select public.expire_holds()")
     print(f"      ({sum(done.values())} things done, {len(paid)} payments; RUSH_SEED={seed})")
@@ -921,13 +1047,164 @@ def scenario_mix(c, seconds=12, workers=20, seed=None):
     wrong = [pi for pi, (_, cents, said) in paid.items() if said.get("ok") and c.execute(
         "select coalesce(sum(amount_cents), 0) from public.payments where stripe_id = %s", (pi,)).fetchone()[0] != cents]
     check(f"{label}: every payment that bought a spot is recorded once", not wrong, str(wrong[:3]))
-    below = c.execute("select count(*) from unnest(%s::uuid[]) u where public.account_balance(u) < 0", (people,))
+    below = c.execute("select count(*) from unnest(%s::uuid[]) u where public.teamup_credit_cents(u) + "
+                      "(select coalesce(sum(cents), 0) from public.account_credit where user_id = u) < 0", (people,))
     check(f"{label}: nobody's account credit goes below zero", below.fetchone()[0] == 0)
     below = c.execute("select count(*) from public.credits k where public.credits_left(k.id) < 0")
     check(f"{label}: no session credit is used twice", below.fetchone()[0] == 0)
     over = c.execute("select count(*) from (select payment_intent from public.payments where payment_intent is not null "
                      "group by 1 having sum(amount_cents) < 0) x")
     check(f"{label}: nothing is refunded twice", over.fetchone()[0] == 0)
+
+
+def scenario_practice_first(c):
+    """Whatever changes a booking takes its practice first. Here one request has the practice and is about to take the
+    booking, while another starts on the same booking: it has to wait without holding the booking itself. Session credits
+    come before account credit in the same way."""
+    c.execute("insert into public.discount_codes (code, percent_off, for_practices) values ('HALFRUSH', 50, true) "
+              "on conflict do nothing")
+    admin = players(c, 1, 0, "firstadmin")[0]
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+
+    def held(u):
+        pid = practice(c, 2, 1, 60)
+        c.execute("insert into public.account_credit (user_id, cents, reason, note) values (%s, 500, 'added', 'x')", (u,))
+        return pid, c.execute(
+            "insert into public.signups (practice_id, user_id, role, status, amount_cents, hold_expires_at) values "
+            "(%s, %s, 'field', 'pending', 1500, now() + interval '20 minutes') returning id", (pid, u)).fetchone()[0]
+
+    def owed(u):
+        pid = practice(c, 2, 1, 1)
+        c.execute("update public.practices set starts_at = now() - interval '5 minutes', cancel_by = now() - interval "
+                  "'1 hour' where id = %s", (pid,))
+        c.execute("update public.profiles set stripe_customer_id = %s, card_charge_ok_at = now() where id = %s",
+                  ("cus_first" + u[:8], u))
+        return pid, c.execute(
+            "insert into public.signups (practice_id, user_id, role, status, amount_cents, owed_since, added_by) values "
+            "(%s, %s, 'field', 'confirmed', 1500, now(), %s) returning id", (pid, u, admin)).fetchone()[0]
+
+    def charge(u, sid):
+        return as_server("select (public.reserve_coach_charge(%s, %s, %s, 'pm_x', 'visa 4242') ? 'attempt')::text",
+                         (sid, admin, "cus_first" + u[:8]))
+
+    def pack(u):
+        c.execute("insert into public.practices (kind, name, title, starts_at, ends_at, fee_cents, field_cap, goalie_cap) "
+                  "values ('bootcamp', 'Rush order', 'Rush test', now() + interval '9 days', "
+                  "now() + interval '9 days 2 hours', 3000, 100, 0)")
+        bought = c.execute("select public.start_pack_purchase(%s) ->> 'id'", (u,)).fetchone()[0]
+        c.execute("select public.complete_pack_purchase(%s, %s, null, 6500, null)", (bought, "pi_first" + u[:8]))
+        packs[u] = bought
+        return c.execute("select credit_id from public.pack_purchases where id = %s", (bought,)).fetchone()[0], u
+
+    def refund_to_card(u, _):
+        cents = c.execute("select (public.pack_refund_plan(%s, %s) ->> 'card_cents')::int", (packs[u], admin)).fetchone()[0]
+        return as_server("select (public.record_pack_refund(%s, %s, %s, %s) ->> 'already' = 'false')::text",
+                         (packs[u], admin, "re_first" + u[:8], cents))
+
+    def turn(u, pid):
+        return c.execute("select hashtextextended(%s || ':' || to_char(starts_at at time zone 'America/Los_Angeles', "
+                         "'YYYY-MM'), 0) from public.practices where id = %s", (u, pid)).fetchone()[0]
+
+    def open_spot(u):
+        # Someone whose turn comes before theirs waits for the same practice.
+        pid = practice(c, 2, 1, 1)
+        c.execute("update public.practices set starts_at = now() + interval '20 minutes' where id = %s", (pid,))
+        other = next(x for x in (players(c, 1, 0, f"firstother{i}")[0] for i in range(60)) if turn(x, pid) < turn(u, pid))
+        for who in (other, u):
+            waiting[who] = c.execute("insert into public.signups (practice_id, user_id, role, status) values "
+                                     "(%s, %s, 'field', 'waitlist') returning id", (pid, who)).fetchone()[0]
+        return turn(other, pid), turn(u, pid)
+
+    def annual(u, _):
+        plan = c.execute("insert into public.plans (name, amount_cents, interval, billing, duration_days) values "
+                         "('Rush annual', 60000, 'year', 'once', 365) returning id").fetchone()[0]
+        return as_server("select public.record_membership_once(%s, null, %s, %s, %s, 60000, null) ->> 'ok'",
+                         (u, plan, "cs_first" + u[:8], "pi_first" + u[:8]))
+
+    packs, waiting = {}, {}
+    turns = ("select pg_advisory_xact_lock(%s)", "select pg_advisory_xact_lock(%s)")
+    booking = ("select 1 from public.practices where id = %s for update",
+               "select 1 from public.signups where id = %s for update")
+    credit = ("select 1 from public.credits where id = %s for no key update", "select public.lock_account_credit(%s)")
+    ways = {
+        "a discount code is entered": (held, lambda u, sid: as_player(
+            u, "select public.set_my_discount_code('HALFRUSH') ->> 'ok'"), booking),
+        "an annual membership is paid for": (lambda u: (held(u)[0], u), annual, (
+            booking[0], "select 1 from public.profiles where id = %s for no key update")),
+        "a saved card is charged for an owed practice": (owed, charge, booking),
+        "an open spot is claimed from the waitlist": (open_spot, lambda u, _: as_player(
+            u, "select ((public.claim_open_spot(%s)).status = 'pending')::text", (waiting[u],)), turns),
+        "a pack is refunded as account credit": (pack, lambda u, _: as_admin(
+            admin, "select (public.coach_refund_pack_as_credit(%s) ->> 'already' = 'false')::text", (packs[u],)), credit),
+        "a pack's card refund is recorded": (pack, refund_to_card, credit),
+    }
+    for what, (start, job, (first, then)) in ways.items():
+        label = f"{what} while something else changes it"
+        u = players(c, 1, 0, "first")[0]
+        outer, inner = start(u)
+        work, said = job(u, inner), {}
+        with (time_limit(20), psycopg.connect(DSN, options=LIMITED) as one,
+              psycopg.connect(DSN, autocommit=True, options=LIMITED) as two):
+            one.execute(first, (outer,))
+
+            def run():
+                try:
+                    said["two"] = work(two)
+                except psycopg.Error as e:
+                    said["two"] = f"error: {e.diag.message_primary}"
+            t = threading.Thread(target=run)
+            t.start()
+            for _ in range(500):
+                if c.execute("select cardinality(pg_blocking_pids(%s)) > 0", (two.info.backend_pid,)).fetchone()[0]:
+                    break
+                time.sleep(0.01)
+            try:
+                one.execute(then, (inner,))
+                said["one"] = "ok"
+            except psycopg.Error as e:
+                said["one"] = f"error: {e.diag.message_primary}"
+            one.rollback()
+            t.join()
+        check(f"{label}: neither stops the other", said == {"one": "ok", "two": "true"}, str(said))
+
+    # Another spot starts being held for them while the code waits for the first one's practice.
+    u = players(c, 1, 0, "first")[0]
+    pid, _ = held(u)
+    said = {}
+    with (time_limit(20), psycopg.connect(DSN, options=LIMITED) as one, psycopg.connect(DSN, options=LIMITED) as three,
+          psycopg.connect(DSN, autocommit=True, options=LIMITED) as two):
+        one.execute(booking[0], (pid,))
+
+        def enter():
+            try:
+                said["code"] = as_player(u, "select public.set_my_discount_code('HALFRUSH') ->> 'ok'")(two)
+            except psycopg.Error as e:
+                said["code"] = f"error: {e.diag.message_primary}"
+
+        def waits_for(blocker):
+            for _ in range(500):
+                pids = c.execute("select pg_blocking_pids(%s)", (two.info.backend_pid,)).fetchone()[0]
+                if blocker.info.backend_pid in pids:
+                    return True
+                time.sleep(0.01)
+            return False
+        t = threading.Thread(target=enter)
+        t.start()
+        waits_for(one)
+        other, sid = held(u)
+        three.execute(booking[0], (other,))
+        one.rollback()
+        said["waits"] = waits_for(three)
+        try:
+            three.execute(booking[1], (sid,))
+            said["other"] = "ok"
+        except psycopg.Error as e:
+            said["other"] = f"error: {e.diag.message_primary}"
+        three.rollback()
+        t.join()
+    due = c.execute("select array_agg(amount_cents + credit_cents) from public.signups where user_id = %s", (u,)).fetchone()[0]
+    check("a spot is held while a discount code waits: neither stops the other, and the code counts for both",
+          said == {"code": "true", "waits": True, "other": "ok"} and len(due) == 2 and max(due) < 1500, f"{said} {due}")
 
 
 def scenario_big(c):
@@ -959,6 +1236,10 @@ if __name__ == "__main__":
         scenario_close_while_booking(conn)
         scenario_close_while_given_credit(conn)
         scenario_settling(conn)
+        scenario_owed_meanwhile(conn)
+        for _ in range(8):  # the timer takes the two practices in either order
+            scenario_two_waitlists(conn)
+        scenario_practice_first(conn)
         scenario_mix(conn)
         scenario_big(conn)
     print()
