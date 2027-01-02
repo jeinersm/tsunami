@@ -154,6 +154,11 @@ Deno.test("nothing that covers it, or no room: sent to TeamUp's page, and nothin
     const [answers, event, reason, posts] of [
       [{ customer_memberships: { results: [] } }, {}, "pay", 0],
       [{ customer_memberships: { results: [] } }, { is_full: true }, "full", 0],
+      // With nothing to sign up with, TeamUp can say anything but "register".
+      [{ customer_memberships: { results: [] } }, says(null), "pay", 0],
+      [{ customer_memberships: { results: [] } }, says("purchase_membership", "membership_required"), "pay", 0],
+      [{ customer_memberships: { results: [] } }, says(null, "registrations_not_open"), "closed", 0],
+      [{ customer_memberships: { results: [] } }, { starts_at: new Date().toISOString() }, "moved", 0],
       [has, { attending_count: 20 }, "full", 0],
       [has, { is_full: true }, "full", 0],
       // Someone on TeamUp's waitlist is next for a spot that just opened.

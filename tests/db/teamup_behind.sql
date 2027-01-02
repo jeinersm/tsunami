@@ -161,10 +161,15 @@ select pg_temp.chk('...and the only one whose limits are compared', (select coun
   where x ->> 'id' = :'TB_P' and x ->> 'role' = 'field'));
 select pg_temp.as_user(null);
 rollback to again;
-update teamup.looks set times = 10 where user_id = :'TB_A';
+insert into teamup.looks (user_id, what, times) values (:'TB_A', 'look', 10)
+  on conflict (user_id, what) do update set times = 10;
 select pg_temp.fails('...looking over and over has to wait',
   format('select public.teamup_cancel_start(%L, %L, true)', :'TB_A', :'tb_spot'), 'Give it a minute', 'service_role');
-select pg_temp.fails('...and so does asking over and over',
+select pg_temp.chk('...and doesn''t use up the tries to cancel',
+  public.teamup_cancel_start(:'TB_A', :'tb_spot') ? 'ask');
+update teamup.asks set answer = 'no', answered_at = clock_timestamp() where wants = 'out' and answer is null;
+update teamup.looks set times = 10 where user_id = :'TB_A' and what = 'out';
+select pg_temp.fails('...but asking over and over has to wait too',
   format('select public.teamup_cancel_start(%L, %L)', :'TB_A', :'tb_spot'), 'Give it a minute', 'service_role');
 delete from teamup.looks;
 select public.teamup_cancel_start(:'TB_A', :'tb_spot') as tb_out \gset
@@ -203,15 +208,31 @@ savepoint maybe;
 insert into teamup.customers (email, name, teamup_id) values ('avery.other@example.test', 'Avery Behind', 950)
   returning id as tb_other \gset
 insert into teamup.customer_numbers (number, customer) values (950, :'tb_other');
-insert into teamup.dupe_hints (a, b, reason) select least(id, :'tb_other'), greatest(id, :'tb_other'), 'name'
-  from teamup.customers where linked_user = :'TB_A';
 update public.signups set status = 'cancelled', cancelled_at = clock_timestamp(), cancel_reason = 'coach'
   where practice_id = :'TB_P' and user_id = :'TB_A' and status = 'confirmed';
 savepoint asked;
 select pg_temp.chk('...another TeamUp account that may be theirs is looked at',
   public.teamup_signup_start(:'TB_A', :'TB_P', 'field') -> 'maybe' = '[950]');
+select pg_temp.chk('...and Setup asks an admin about them',
+  exists (select 1 from teamup.undecided() u where :'tb_other' in (u.a, u.b)));
 rollback to asked;
-insert into teamup.not_same (a, b) select h.a, h.b from teamup.dupe_hints h where :'tb_other' in (h.a, h.b);
+-- A couple who share an address, each with their own account.
+update public.practices set field_cap = 20 where id = :'TB_P';
+update teamup.customers set name = 'Blair Behind', linked_user = null where id = :'tb_other';
+update teamup.customers set linked_user = null where linked_user = :'TB_B';
+update teamup.customers set linked_user = :'TB_B' where id = :'tb_other';
+insert into teamup.dupe_hints (a, b, reason) select least(id, :'tb_other'), greatest(id, :'tb_other'),
+  'they use the same email address in TeamUp' from teamup.customers where linked_user = :'TB_A';
+select pg_temp.chk('...someone else with an account here isn''t looked at, also when they share an address',
+  public.teamup_signup_start(:'TB_A', :'TB_P', 'field') -> 'maybe' = '[]');
+delete from teamup.customer_numbers where number = 950;
+insert into public.signups (practice_id, user_id, role, status) values (:'TB_P', :'TB_B', 'field', 'confirmed')
+  on conflict do nothing;
+select pg_temp.chk('...and their spot doesn''t keep this one', not (select teamup.stands_for(id, :'TB_P')
+  from teamup.customers where linked_user = :'TB_A') and (select teamup.stands_for(:'tb_other', :'TB_P')) is not true);
+rollback to asked;
+insert into teamup.not_same (a, b) select least(id, :'tb_other'), greatest(id, :'tb_other')
+  from teamup.customers where linked_user = :'TB_A';
 select pg_temp.chk('...but not once an admin said it''s someone else',
   public.teamup_signup_start(:'TB_A', :'TB_P', 'field') -> 'maybe' = '[]');
 rollback to maybe;

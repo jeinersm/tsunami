@@ -209,7 +209,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
   };
   // Why there's no spot to ask for, if there isn't. Staff can overfill a practice in TeamUp, and pass its waitlist, and
   // this asks as staff, so what TeamUp would tell this player decides, blocks and its own opening times included.
-  const closed = async (customer: number): Promise<Why | null> => {
+  const closed = async (customer: number, has: boolean): Promise<Why | null> => {
     const q = new URLSearchParams({
       ids: String(start.event),
       active_customer: String(customer),
@@ -229,6 +229,8 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
     ) return "full";
     if (says.suggested_action === "register") return null;
     if (codes.some((x) => SHUT.has(x))) return "closed";
+    // With nothing to sign up with, TeamUp has no reason to offer it, and its page is where they pay.
+    if (!has) return "pay";
     // TeamUp's guide doesn't say what no answer means, so it isn't read as a no. Nothing here says who it was.
     const word = (x: unknown) => String(x).slice(0, 30);
     throw new Stopped(
@@ -264,7 +266,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
   // Full comes before paying: someone with no membership would join the waitlist there too.
   for (const plan of plans.length ? plans.slice(0, MOST_TRIES) : [null]) {
     try {
-      const why = await closed(plan?.customer ?? start.customers[0]);
+      const why = await closed(plan?.customer ?? start.customers[0], !!plan);
       if (why) return await no(why);
     } catch (e) {
       return await no(failed("teamup-signup couldn't look", e), e instanceof Stopped && e.why === "not_ready");

@@ -57,7 +57,7 @@ async function sendThere({ go, why }) {
 /** Asks TeamUp. With no clear answer, or none at all, the page says so until it catches up: it may have gone through.
  * @param {string} practice @param {"in" | "out"} what @param {any} body */
 async function change(practice, what, body) {
-  let lost = true;
+  let lost = true, waiting = false;
   try {
     const r = await fn("teamup-signup", body);
     lost = r.why === "unsure";
@@ -65,10 +65,12 @@ async function change(practice, what, body) {
   } catch (e) {
     // A reason from our server means it wasn't asked for, unless the server says it can't tell.
     lost = !!e.lost || !e.extra?.error || !!e.extra.unsure;
+    // Still not known what came of the try before this one, so what the page says stays.
+    waiting = /^We're still (waiting|checking)/.test(e.extra?.error || "");
     throw e;
   } finally {
     clearRefCache(); // TeamUp's counts, kept for a minute, are old now
-    unclear(practice, lost ? what : null);
+    if (!waiting) unclear(practice, lost ? what : null);
   }
 }
 

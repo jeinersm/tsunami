@@ -21304,7 +21304,7 @@ begin
     raise exception 'Refresh the page. How you cancel this has changed.';
   end if;
   if p_look then
-    perform teamup.look(p_user);
+    perform teamup.look(p_user, 'look');
   else
     -- The practice comes before the request about it, as when TeamUp's answer is saved.
     perform 1 from public.practices where id = s.practice_id for update;
@@ -21571,14 +21571,22 @@ begin
   if cardinality(numbers) = 0 then
     return jsonb_build_object('go', page, 'why', 'unknown');
   end if;
+  -- Someone with no account here and the same name in TeamUp may be them. Setup lists the two until an admin says.
+  insert into teamup.dupe_hints (a, b, reason)
+    select least(c.id, o.id), greatest(c.id, o.id), 'TeamUp has this name with another email address'
+    from teamup.customers o where o.id <> c.id and o.linked_user is null and teamup.plain_name(o.name) <> ''
+      and teamup.plain_name(o.name) in (teamup.plain_name(c.name), teamup.plain_name(teamup.account_name(p_user)))
+      and exists (select 1 from teamup.customer_numbers k where k.customer = o.id)
+    on conflict (a, b) do nothing;
   return jsonb_build_object('ask', teamup.new_ask(p_user, p_practice, e.id, numbers[1], 'in', null),
     'event', e.id, 'customers', to_jsonb(numbers), 'url', page,
     -- Everything else TeamUp has for this practice: someone with the goalie spot there doesn't get a field one too.
     'others', to_jsonb(array(select x.id from teamup.events x where x.practice_id = p_practice and x.id <> e.id
       and not x.cancelled order by x.id)),
-    -- Another record in TeamUp that may be theirs too, until an admin says which.
+    -- Another record in TeamUp that may be theirs too, until an admin says which. One connected to someone else isn't.
     'maybe', to_jsonb(array(select k.number from teamup.dupe_hints h
       join teamup.customer_numbers k on k.customer = case when h.a = c.id then h.b else h.a end
+      join teamup.customers o on o.id = k.customer and (o.linked_user is null or o.linked_user = p_user)
       where c.id in (h.a, h.b) and k.number <> all (numbers)
         and not exists (select 1 from teamup.not_same x where x.a = h.a and x.b = h.b) order by k.number)),
     'starts_at', e.starts_at, 'on', (e.starts_at at time zone 'America/Los_Angeles')::date);
@@ -24487,18 +24495,18 @@ end;
 $$;
 
 --
--- Name: look(uuid); Type: FUNCTION; Schema: teamup; Owner: -
+-- Name: look(uuid, text); Type: FUNCTION; Schema: teamup; Owner: -
 --
 
-CREATE FUNCTION teamup.look(p_user uuid) RETURNS void
+CREATE FUNCTION teamup.look(p_user uuid, p_what text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
-  insert into teamup.looks as l (user_id) values (p_user) on conflict (user_id) do update set
+  insert into teamup.looks as l (user_id, what) values (p_user, p_what) on conflict (user_id, what) do update set
     times = case when l.since < now() - interval '1 minute' then 1 else l.times + 1 end,
     since = case when l.since < now() - interval '1 minute' then now() else l.since end;
-  if (select times from teamup.looks where user_id = p_user) > 10 then
+  if (select times from teamup.looks where user_id = p_user and what = p_what) > 10 then
     raise exception 'That''s a lot of tries in a row. Give it a minute, then try again.';
   end if;
 end;
@@ -24791,7 +24799,7 @@ CREATE FUNCTION teamup.new_ask(p_user uuid, p_practice uuid, p_event bigint, p_c
     AS $$
 declare made uuid;
 begin
-  perform teamup.look(p_user);
+  perform teamup.look(p_user, p_wants);
   -- One that never heard back (the function stopped) lets go after a minute and a half.
   update teamup.asks set answer = 'unsure', answered_at = asked_at + interval '90 seconds'
     where user_id = p_user and practice_id = p_practice and answer is null
@@ -25275,6 +25283,7 @@ CREATE FUNCTION teamup.stands_for(p_customer uuid, p_practice uuid) RETURNS bool
     SET search_path TO ''
     AS $$
   select exists (select 1 from teamup.maybe_same(p_customer) o join teamup.customers c on c.id = o
+      and not exists (select 1 from teamup.customers me where me.id = p_customer and me.linked_user <> c.linked_user)
     where exists (select 1 from public.signups s where s.user_id = c.linked_user and s.practice_id = p_practice
         and (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())))
       or (not exists (select 1 from teamup.customer_numbers n where n.customer = p_customer)
@@ -29174,15 +29183,17 @@ ALTER TABLE teamup.invoices ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 CREATE TABLE teamup.looks (
     user_id uuid NOT NULL,
+    what text NOT NULL,
     since timestamp with time zone DEFAULT now() NOT NULL,
-    times integer DEFAULT 1 NOT NULL
+    times integer DEFAULT 1 NOT NULL,
+    CONSTRAINT looks_what_check CHECK ((what = ANY (ARRAY['look'::text, 'in'::text, 'out'::text])))
 );
 
 --
 -- Name: TABLE looks; Type: COMMENT; Schema: teamup; Owner: -
 --
 
-COMMENT ON TABLE teamup.looks IS 'How often a player asked TeamUp for something in the last minute.';
+COMMENT ON TABLE teamup.looks IS 'How often a player asked TeamUp for something in the last minute. Looking never uses up the tries to cancel.';
 
 --
 -- Name: lost_spots; Type: TABLE; Schema: teamup; Owner: -
@@ -30475,7 +30486,7 @@ ALTER TABLE ONLY teamup.invoices
 --
 
 ALTER TABLE ONLY teamup.looks
-    ADD CONSTRAINT looks_pkey PRIMARY KEY (user_id);
+    ADD CONSTRAINT looks_pkey PRIMARY KEY (user_id, what);
 
 --
 -- Name: lost_spots lost_spots_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
@@ -41409,10 +41420,10 @@ REVOKE ALL ON FUNCTION teamup.local_ts(p_date text, p_time text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION teamup.lock_practices() FROM PUBLIC;
 
 --
--- Name: FUNCTION look(p_user uuid); Type: ACL; Schema: teamup; Owner: -
+-- Name: FUNCTION look(p_user uuid, p_what text); Type: ACL; Schema: teamup; Owner: -
 --
 
-REVOKE ALL ON FUNCTION teamup.look(p_user uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION teamup.look(p_user uuid, p_what text) FROM PUBLIC;
 
 --
 -- Name: FUNCTION match_classes(p_from timestamp with time zone, p_to timestamp with time zone); Type: ACL; Schema: teamup; Owner: -

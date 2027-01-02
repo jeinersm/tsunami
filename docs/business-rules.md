@@ -779,14 +779,15 @@ It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or 
 - TeamUp also says whether this player could sign up there. If signups there aren't open, they're sent to its page. If
   TeamUp doesn't give a clear answer, they're sent there too, and admins are alerted.
 - Someone who has the other position at that practice in TeamUp isn't given a second spot. They cancel it there first.
-  If a TeamUp account that may also be theirs has a spot, they aren't booked again, and Setup asks an admin to sort it out.
+  If a TeamUp account that may also be theirs has a spot, they aren't booked again, and Setup asks an admin to sort it
+  out. That includes one with the same name and another address, but never one connected to somebody else's account.
 - Of several TeamUp numbers, one TeamUp no longer knows is skipped.
 - Memberships are used before packs, and the one that ends soonest goes first. "Tsunami Member" and "Tsunami Waitlist"
   cover nothing. Another one is tried, three at most, only when TeamUp says the first doesn't cover that practice.
 - A spot shows here only after TeamUp says yes. If its answer is lost, the app asks what TeamUp has. If that fails too,
   the player is told to check TeamUp, and can't try again until a copy that began later has worked. A request nobody
-  heard back about counts as unclear after 90 seconds. Each player can ask for one practice at a time, and ten
-  times a minute, cancellations included.
+  heard back about counts as unclear after 90 seconds. Each player can ask for one practice at a time. Signing up,
+  canceling and looking at a deadline are each limited to ten a minute.
 - A cancellation counts only when TeamUp's answer names that signup, or a second look shows it's gone. One that is
   answered after they signed up again changes nothing.
 - Setup lists what TeamUp didn't answer or turned down in the last day. Admins are alerted when TeamUp refuses a signup

@@ -705,6 +705,29 @@ async function testSchedule({ browser, base }) {
   ok(true, "TeamUp behind: canceled there but not saved here says so");
   await done(t);
 
+  // No clear answer to a cancel, and a second try while that is still open: the page keeps saying so.
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: false }), "#practice-p-member");
+  for (
+    const answer of [
+      { status: 500, body: { error: "Something went wrong.", unsure: true } },
+      { status: 400, body: { error: "We're still waiting for TeamUp about this one. Give it a minute." } },
+    ]
+  ) {
+    await t.p.evaluate(() =>
+      window.__FIXTURES.functions["teamup-signup"] = { ok: true, signup_id: "s-p-member", late: false }
+    );
+    await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByRole("dialog").getByText(/This isn't a late cancel/).waitFor();
+    await t.p.evaluate((x) => window.__FIXTURES.functions["teamup-signup"] = x, answer);
+    await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+    await t.p.getByText(answer.body.error).waitFor();
+  }
+  await t.p.evaluate(() => location.hash = "#practices");
+  await t.p.evaluate(() => location.hash = "#practice-p-member");
+  await t.p.locator("#p-p-member").getByText(/TeamUp didn't answer when you canceled/).waitFor();
+  ok(true, "TeamUp behind: after an unclear cancel, a second try that has to wait doesn't hide that");
+  await done(t);
+
   // It turned late while they were deciding, so they're asked once more.
   t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: false }), "#practice-p-member");
   await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
