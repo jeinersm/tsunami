@@ -714,3 +714,19 @@ changes nothing in TeamUp.
 - An answer from TeamUp that leaves out most of the upcoming signups, or lists less than half of what TeamUp counts, is
   refused, and nothing changes. If no copy has
   worked for 30 minutes, the counts hide again, Setup says why, and admins are alerted.
+
+### Signing up here with TeamUp behind it
+
+A player can sign up and cancel here while TeamUp keeps the spot (`teamup-signup`, `20270107350000_teamup_behind.sql`).
+It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or for named players
+(`teamup_exceptions.behind`), and it needs the copy above to be working. Each player is in one of three groups
+(`teamup_mode`): TeamUp's page, here with TeamUp behind it, or here alone.
+
+- The app checks its own rules first (profile, agreements, when signups open), then looks for a free spot and a membership
+  or pack in TeamUp that covers that day, and books it there.
+- A spot shows here only after TeamUp says yes. If its answer is lost, the app asks what TeamUp has. If that fails too,
+  the player is told to check TeamUp, and the next copy settles it. It never books twice.
+- Someone with nothing that covers it pays on TeamUp's page, and a full practice's waitlist is there too. Memberships and
+  packs are still sold in TeamUp.
+- TeamUp's deadline decides whether a cancellation is late. The player is told before they cancel.
+- Canceling only here is refused, because TeamUp would still hold the spot.

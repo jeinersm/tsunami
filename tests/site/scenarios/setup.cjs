@@ -54,8 +54,15 @@ async function testSetup({ browser, base }) {
   await t.p.getByText("3 spots and 1 waitlist place at 2 upcoming practices were booked here.").waitFor();
   await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
   await teamupBox.getByText(/^On since /).waitFor();
+  await teamupBox.getByRole("button", { name: "Turn on for everyone" }).click();
+  await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
+  await teamupBox.getByText("On for everyone.").waitFor();
+  await teamupBox.getByRole("button", { name: "Send everyone to TeamUp's page" }).click();
+  await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
+  await teamupBox.getByRole("button", { name: "Turn on for everyone" }).waitFor();
   await teamupBox.getByLabel("Add a player").fill("sam");
   await teamupBox.getByRole("button", { name: "Sam Park" }).click();
+  await teamupBox.locator("#teamup-here .li").getByText("Signs up here, booked in TeamUp").waitFor();
   await teamupBox.getByRole("button", { name: "Remove Sam Park" }).click();
   await teamupBox.getByText("Nobody yet.").waitFor();
   await teamupBox.getByRole("button", { name: "Take signups here again" }).click();
@@ -64,7 +71,8 @@ async function testSetup({ browser, base }) {
   const teamupLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => /^teamup_/.test(x[0]));
   ok(
     teamupLog.length === 4 && teamupLog[0][1].p_url === "https://goteamup.com/p/1-tsunami" &&
-      teamupLog[1][1].p_here === true && teamupLog[2][1].p_here === false && teamupLog[3][1].p_on === false,
+      teamupLog[1][1].p_here === true && teamupLog[1][1].p_behind === true && teamupLog[2][1].p_here === false &&
+      teamupLog[3][1].p_on === false,
     "setup: an admin sends practice signups to TeamUp, names a player who still books here, and turns it off",
   );
   // 20270107270000: copying from TeamUp starts and stops here, and practices missing from the app are added from it.

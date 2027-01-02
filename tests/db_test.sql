@@ -282,6 +282,7 @@ rollback;
 
 -- ---- Held spots that became free, or stopped being free (20270107265000) ----
 \ir db/held_spots.sql
+\ir db/teamup_behind.sql
 
 -- ---- Behind sign-in (20270107290000) ----
 \ir db/behind_sign_in.sql

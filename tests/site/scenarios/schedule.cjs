@@ -518,6 +518,49 @@ async function testSchedule({ browser, base }) {
   );
   await done(t);
 
+  // 20270107350000: with TeamUp behind it, they tap a spot here, and it's theirs once TeamUp says yes.
+  const behind = (answer) => {
+    const fx = inTeamup();
+    fx.tables.signups = fx.tables.signups.filter((s) => s.practice_id === "p-member");
+    fx.teamupMode = "behind";
+    fx.teamupCopied = [
+      there("p-open", "field"),
+      there("p-open", "goalie", { is_full: true }),
+      there("p-member", "field"),
+    ];
+    fx.functions = { "teamup-signup": answer };
+    return fx;
+  };
+  t = await page(browser, base, behind({ go: TEAMUP + "/p-open-field", why: "pay" }));
+  const tapSpot = t.p.locator("#p-p-open").getByRole("button", { name: /^Reserve a field spot/ });
+  await tapSpot.click();
+  await t.p.getByRole("dialog").getByText("Pay for this one in TeamUp").waitFor();
+  ok(
+    await t.p.getByRole("dialog").getByRole("button", { name: "Open TeamUp" }).isVisible() &&
+      await t.p.getByText("You're in.").count() === 0 &&
+      t.calls.some((c) => c.name === "teamup-signup" && c.body.practice_id === "p-open" && c.body.role === "field"),
+    "TeamUp behind: someone with nothing that covers it is sent to pay in TeamUp, and isn't told they're in",
+  );
+  await done(t);
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-new" }));
+  await t.p.locator("#p-p-open").getByRole("button", { name: /^Reserve a field spot/ }).click();
+  await t.p.getByText("You're in.", { exact: true }).first().waitFor();
+  ok(!t.calls.some((c) => c.name === "claim_spot"), "TeamUp behind: a yes from TeamUp says they're in");
+  await done(t);
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: true }));
+  await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
+  await t.p.getByRole("dialog").getByText(/counts this as a late cancel/).waitFor();
+  const looked = t.calls.filter((c) => c.name === "teamup-signup");
+  await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+  await t.p.getByText("Spot canceled.").waitFor();
+  const gone = t.calls.filter((c) => c.name === "teamup-signup");
+  ok(
+    looked.length === 1 && looked[0].body.look === true && gone.length === 2 && !gone[1].body.look &&
+      !t.calls.some((c) => c.name === "cancel-signup"),
+    "TeamUp behind: canceling says it's late before they decide, then cancels in TeamUp",
+  );
+  await done(t);
+
   t = await page(browser, base, inTeamup([ME]));
   await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
   ok(

@@ -119,11 +119,12 @@ function tile(p, b, role) {
   const x = b[role], n = x.taken, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
   const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
-  const canTap = !bookingUnavailable && !S.teamup?.url && (S.now >= opensFor(p) || isAdmin()) &&
+  const canTap = !bookingUnavailable && (!S.teamup?.url || (S.teamup.behind && !isFull && p.start > S.now)) &&
+    (S.now >= opensFor(p) || isAdmin()) &&
     (!isPast(p) || lateOpen(p)) &&
     !p.cancelled && !b.mine && !busy && !problemOf(p) &&
     !(p.start <= S.now && isFull); // 028: no waitlist once it has started
-  const price = canTap ? priceLine(p, role, b) : null;
+  const price = !canTap ? null : S.teamup?.url ? "Sign up" : priceLine(p, role, b);
   const inner = [
     h(
       "span",
@@ -165,7 +166,7 @@ function tile(p, b, role) {
   return h(canTap ? "button" : "div", {
     class: "tile" + (mineHere ? " you" : ""),
     "data-k": "spot:" + p.id + ":" + role,
-    onclick: canTap ? () => claim(p, role) : null,
+    onclick: canTap ? () => S.teamup?.url ? S.teamup.book(p.id, role) : claim(p, role) : null,
   }, inner);
 }
 const owesFor = (s) => s.status === "confirmed" && !!s.owed_since && !s.paid_via && s.amount_cents > 0;
@@ -328,6 +329,7 @@ function spotPanel(p, b) {
       over: isPast(p),
       mine: b.mine,
       tiles: noCount(p) ? null : tiles(p, b),
+      problem: problemOf(p),
       giveUp: () => cancelMine(b.me),
     });
   }
@@ -368,7 +370,8 @@ function spotPanel(p, b) {
   }
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
-    const there = s.from_teamup && S.teamup?.cancel(label(p), p.id, s.role);
+    const behind = s.from_teamup && S.teamup?.behind;
+    const there = s.from_teamup && !behind && S.teamup?.cancel(label(p), p.id, s.role);
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
     kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
@@ -376,7 +379,7 @@ function spotPanel(p, b) {
       h(
         "div",
         { class: "acts" },
-        !noCount(p) && !there && !full(b, other)
+        !noCount(p) && !there && !behind && !full(b, other)
           ? h("button", {
             class: "btn sm",
             text: "Switch to " + roleName(other) + " · Free",
@@ -385,14 +388,16 @@ function spotPanel(p, b) {
           : null,
         // The database won't cancel a spot they still owe for.
         easyButton(p, s),
-        owesFor(s) || there
-          ? null
-          : h("button", { class: "btn sm out", text: "Cancel spot", onclick: () => cancelMine(b.me) }),
+        owesFor(s) || there ? null : h("button", {
+          class: "btn sm out",
+          text: "Cancel spot",
+          onclick: () => behind ? S.teamup.giveBack(s.id) : cancelMine(b.me),
+        }),
       ),
     );
     kids.push(myCheckinLine(p, s));
-    if (!there) kids.push(paidLine(s));
-    if (!owesFor(s)) kids.push(there || refundLine(p, s));
+    if (!there && !behind) kids.push(paidLine(s));
+    if (!owesFor(s) && !behind) kids.push(there || refundLine(p, s));
     if (!justIn) {
       kids.push(
         h(
@@ -926,7 +931,10 @@ export function rowCard(p) {
         S.afterPractice?.(p, true) || null,
       ),
       can
-        ? h("span", { class: "btn sm", text: S.teamup?.url ? "Sign up" : state === "Full" ? "Waitlist" : "Book" })
+        ? h("span", {
+          class: "btn sm",
+          text: S.teamup?.url ? state === "Full" ? "Waitlist" : "Sign up" : state === "Full" ? "Waitlist" : "Book",
+        })
         : h("span", { class: "chip " + tone, text: state }),
     ),
   );

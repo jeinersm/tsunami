@@ -1536,6 +1536,12 @@
       return st?.teamup_signups_at && !(F.signupsHere || []).includes(F.signInAs) ? st.teamup_url : null;
     },
     teamup_practices: () => F.teamupCopied || [],
+    my_teamup_mode: () => F.teamupMode || (F.tables.settings?.[0]?.teamup_signups_at ? "teamup" : "here"),
+    coach_set_teamup_behind: (a) => {
+      (F.log = F.log || []).push(["behind", a]);
+      F.tables.settings[0].teamup_behind = a.p_on;
+      return null;
+    },
     coach_teamup_copy: () => ({
       on: false,
       worked_at: null,
@@ -1564,7 +1570,7 @@
       spots: 3,
       waiting: 1,
       practices: 2,
-      here: (F.signupsHere || []).map((id) => ({ id, name: F.names?.[id] || "Sam Park" })),
+      here: (F.signupsHere || []).map((id) => ({ id, name: F.names?.[id] || "Sam Park", behind: !!F.behindToo })),
     }),
     coach_set_teamup_signups: (a) => {
       (F.log = F.log || []).push(["teamup_signups", a]);
@@ -1576,6 +1582,7 @@
     },
     coach_set_teamup_exception: (a) => {
       (F.log = F.log || []).push(["teamup_exception", a]);
+      F.behindToo = a.p_behind;
       F.signupsHere = (F.signupsHere || []).filter((id) => id !== a.p_user).concat(a.p_here ? [a.p_user] : []);
       return null;
     },

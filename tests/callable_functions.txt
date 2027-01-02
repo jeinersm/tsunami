@@ -373,7 +373,7 @@ public.tell_watched(uuid,text) | authenticated | own
 # Practice signups in TeamUp (20270107260000).
 public.teamup_signup_url() | authenticated | own
 public.coach_teamup_signups() | authenticated | admin
-public.coach_set_teamup_exception(uuid,boolean) | authenticated | admin,own
+public.coach_set_teamup_exception(uuid,boolean,boolean) | authenticated | admin,own
 public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own
 # Copying practices and signups from TeamUp (20270107270000).
 public.teamup_practices() | authenticated | own
@@ -383,3 +383,6 @@ public.coach_add_teamup_practices() | authenticated | admin
 # The swim to San Diego Pride (20270107325000). Only totals come back, and a player adds only their own swims.
 public.add_own_swims(jsonb) | authenticated | own
 public.san_diego_swim() | authenticated | own
+# Signing up in the app with TeamUp behind it (20270107350000).
+public.my_teamup_mode() | authenticated | own
+public.coach_set_teamup_behind(boolean) | authenticated | admin,own

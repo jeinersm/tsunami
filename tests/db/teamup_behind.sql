@@ -1,0 +1,127 @@
+-- ---- Signing up in the app with TeamUp behind it (20270107350000) ----
+begin;
+\set TB_ADMIN f9940000-0000-0000-0000-000000000001
+\set TB_A f9940000-0000-0000-0000-000000000002
+\set TB_B f9940000-0000-0000-0000-000000000003
+\set TB_P f9940000-0000-0000-0000-000000000011
+select pg_temp.acct(:'TB_ADMIN', 'Ada', 'Admin', date '1990-01-01');
+select pg_temp.acct(:'TB_A', 'Avery', 'Behind', date '1990-01-01');
+select pg_temp.acct(:'TB_B', 'Bo', 'Behind', date '1990-01-01');
+update public.profiles set role = 'admin' where id = :'TB_ADMIN';
+update public.profiles set usaw_number = '7651235' where id = :'TB_A';
+update public.profiles set usaw_number = '7651236' where id = :'TB_B';
+insert into public.agreement_acceptances (user_id, agreement_id)
+  select u, a.id from public.current_agreements a, unnest(array[:'TB_A', :'TB_B']::uuid[]) u on conflict do nothing;
+update public.settings set new_account_booking = 'any' where id = 1;
+delete from teamup.attendances where starts_at > now() - interval '15 days';
+select (public.pacific_today() + 40 + time '05:25') at time zone 'America/Los_Angeles' as tb_at \gset
+insert into public.practices (id, title, starts_at, ends_at, opens_at, field_cap, goalie_cap) values
+  (:'TB_P', 'MLK Pool', :'tb_at', :'tb_at'::timestamptz + interval '90 minutes', now() - interval '1 day', 2, 1);
+insert into teamup.customers (email, name, linked_user) values
+  ('avery.behind@example.test', 'Avery Behind', :'TB_A');
+create function pg_temp.tb_copy(p_attendances jsonb) returns jsonb language sql as $$
+  select public.teamup_copy_apply((select tried_at::text from teamup.copy), now() - interval '14 days',
+    now() + interval '60 days', (select jsonb_agg(
+    jsonb_build_object('id', n, 'class_type', case n when 72 then 'Practice (Goalie)' else 'Practice' end, 'starts_at',
+      p.starts_at, 'ends_at', p.ends_at, 'venue', 'MLK Pool', 'cancelled', false, 'max_spots', 20, 'taken', 0,
+      'waiting', 0, 'url', 'https://goteamup.com/p/1/e/' || n))
+    from public.practices p, generate_series(71, 72) n where p.id = 'f9940000-0000-0000-0000-000000000011'),
+    p_attendances) $$;
+create function pg_temp.tb_att(p_id int, p_who text, p_customer int, p_status text default 'registered')
+returns jsonb language sql as $$
+  select jsonb_build_object('id', p_id, 'event', 71, 'customer', p_customer, 'email', p_who || '.behind@example.test',
+    'name', initcap(p_who) || ' Behind', 'status', p_status) $$;
+create function pg_temp.tb_spot(p_user uuid) returns text language sql as $$
+  select string_agg(status::text || case when late_cancel then '/late' else '' end, ' ' order by created_at, status)
+  from public.signups where practice_id = 'f9940000-0000-0000-0000-000000000011' and user_id = p_user $$;
+
+select pg_temp.chk('TeamUp behind: everyone signs up here while the setting is off',
+  public.teamup_mode(:'TB_A') = 'here');
+select pg_temp.as_user(:'TB_ADMIN');
+select pg_temp.fails('...and it can''t start before the copy works', 'select public.coach_set_teamup_behind(true)',
+  'Start the copy');
+select public.coach_set_teamup_signups(true, 'https://goteamup.com/p/1-tsunami');
+select public.coach_set_teamup_copy(true);
+select pg_temp.as_user(null);
+select public.teamup_copy_begin();
+select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901)));
+select pg_temp.chk('...with signups in TeamUp, that is where they go', public.teamup_mode(:'TB_A') = 'teamup');
+select pg_temp.fails('...and the app doesn''t ask TeamUp for them',
+  format('select public.teamup_signup_start(%L, %L, ''field'')', :'TB_A', :'TB_P'), 'has changed', 'service_role');
+select pg_temp.as_user(:'TB_A');
+select pg_temp.fails('...a player can''t turn it on', 'select public.coach_set_teamup_behind(true)', 'Admins only');
+select pg_temp.fails('...or ask for a spot without the app''s server',
+  format('select public.teamup_signup_start(%L, %L, ''field'')', :'TB_A', :'TB_P'), 'permission denied');
+select pg_temp.fails('...or say TeamUp gave them one',
+  'select public.teamup_ask_answered(gen_random_uuid(), ''done'', 1)', 'permission denied');
+select pg_temp.as_user(:'TB_ADMIN');
+select public.coach_set_teamup_exception(:'TB_A', true, true);
+select pg_temp.chk('...Setup says which way a named player signs up',
+  (select (x ->> 'behind')::boolean from jsonb_array_elements(public.coach_teamup_signups() -> 'here') x
+   where x ->> 'id' = :'TB_A'));
+select pg_temp.as_user(:'TB_A');
+select pg_temp.chk('...one named player signs up in the app, with TeamUp behind it',
+  public.my_teamup_mode() = 'behind');
+select pg_temp.fails('...who still can''t take a spot TeamUp doesn''t know about',
+  format('select public.claim_spot(%L, ''field'')', :'TB_P'), 'in TeamUp');
+select pg_temp.as_user(null);
+select pg_temp.chk('...nobody else does', public.teamup_mode(:'TB_B') = 'teamup');
+
+select pg_temp.chk('...someone TeamUp has no number for is sent there',
+  public.teamup_signup_start(:'TB_A', :'TB_P', 'field') ->> 'why' = 'unknown');
+update teamup.customers set teamup_id = 900 where linked_user = :'TB_A';
+select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
+select pg_temp.chk('...the app asks for their spot at that very practice',
+  (:'tb_start'::jsonb ->> 'event')::int = 71 and (:'tb_start'::jsonb ->> 'customer')::int = 900
+  and :'tb_start'::jsonb ->> 'url' = 'https://goteamup.com/p/1/e/71');
+select pg_temp.chk('...and shows no spot until TeamUp answers', pg_temp.tb_spot(:'TB_A') is null);
+select pg_temp.fails('...a second tap waits for the first',
+  format('select public.teamup_signup_start(%L, %L, ''field'')', :'TB_A', :'TB_P'), 'still waiting', 'service_role');
+select public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'no');
+select pg_temp.chk('...a no leaves them without one', pg_temp.tb_spot(:'TB_A') is null);
+select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
+select public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'done', 702, false, 'Monthly') as tb_spot \gset
+select pg_temp.chk('...a yes gives them the spot', pg_temp.tb_spot(:'TB_A') = 'confirmed'
+  and (select from_teamup and paid_via = 'teamup' and id = :'tb_spot' from public.signups where id = :'tb_spot'));
+select pg_temp.chk('...once', public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'done', 702)
+  = :'tb_spot' and public.spots_taken(:'TB_P', 'field') = 2);
+select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901)));
+select pg_temp.chk('...a copy that began before the answer doesn''t take it away',
+  pg_temp.tb_spot(:'TB_A') = 'confirmed');
+select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901), pg_temp.tb_att(702, 'avery', 900)));
+select pg_temp.chk('...and one that has it doesn''t add a second', pg_temp.tb_spot(:'TB_A') = 'confirmed'
+  and public.spots_taken(:'TB_P', 'field') = 2);
+
+select pg_temp.as_user(:'TB_ADMIN');
+select public.coach_set_teamup_behind(true);
+select pg_temp.as_user(null);
+update teamup.customers set linked_user = :'TB_B', teamup_id = 903 where email = 'cleo.behind@example.test';
+select pg_temp.chk('...on for everyone, a full practice sends them to TeamUp''s waitlist',
+  public.teamup_mode(:'TB_B') = 'behind' and public.teamup_mode(null) = 'teamup'
+  and public.teamup_signup_start(:'TB_B', :'TB_P', 'field') ->> 'why' = 'full');
+select pg_temp.fails('...canceling only here is refused', format(
+  'select public.cancel_signup_db(%L, %L)', :'tb_spot', :'TB_A'), 'cancel it there', 'service_role');
+select pg_temp.fails('...nobody cancels someone else''s', format(
+  'select public.teamup_cancel_start(%L, %L)', :'TB_B', :'tb_spot'), 'not found', 'service_role');
+select pg_temp.chk('...looking first changes nothing',
+  not public.teamup_cancel_start(:'TB_A', :'tb_spot', true) ? 'ask'
+  and not exists (select 1 from teamup.asks where wants = 'out'));
+select public.teamup_cancel_start(:'TB_A', :'tb_spot') as tb_out \gset
+select pg_temp.chk('...they keep the spot until TeamUp answers', pg_temp.tb_spot(:'TB_A') = 'confirmed'
+  and (:'tb_out'::jsonb ->> 'attendance')::int = 702);
+select public.teamup_ask_answered((:'tb_out'::jsonb ->> 'ask')::uuid, 'done', null, true);
+select pg_temp.chk('...then it''s canceled, late if TeamUp counts it so', pg_temp.tb_spot(:'TB_A') = 'cancelled/late'
+  and (select cancel_reason = 'self' from public.signups where id = :'tb_spot'));
+select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901), pg_temp.tb_att(702, 'avery', 900)));
+select pg_temp.chk('...a copy that began before that doesn''t bring it back',
+  pg_temp.tb_spot(:'TB_A') = 'cancelled/late');
+update teamup.copy set worked_at = now() - interval '2 hours', on_at = now() - interval '3 hours' where true;
+select pg_temp.chk('...once the copy has stopped, they''re sent to TeamUp''s page',
+  public.teamup_signup_start(:'TB_A', :'TB_P', 'goalie') ->> 'why' = 'not_ready');
+select pg_temp.as_user(:'TB_ADMIN');
+select public.coach_set_teamup_behind(false);
+select public.coach_set_teamup_exception(:'TB_A', true);
+select pg_temp.as_user(null);
+select pg_temp.chk('...a named player can be moved to the app alone', public.teamup_mode(:'TB_A') = 'here'
+  and public.teamup_url_for(:'TB_A') is null and public.teamup_mode(:'TB_B') = 'teamup');
+rollback;
