@@ -98,7 +98,15 @@ async function testSetup({ browser, base }) {
       practices: 12,
       signups: 90,
       add: 31,
-      cancel: [{ name: "Sam Park", id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }],
+      key: "k1",
+      lost: 23,
+      total: 25,
+      big: true,
+      gone: ["Sam Park", "Pat Lee"].map((name) => (
+        { name, id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }
+      )),
+      off: [{ id: "p-y", title: "Test Pool", starts_at: new Date().toISOString(), role: null, people: 9 }],
+      gave_up: [],
       missing: 1,
       waiting: 2,
       no_email: 1,
@@ -108,9 +116,15 @@ async function testSetup({ browser, base }) {
   });
   ok(!await copyBox.getByRole("button", { name: "Start copying" }).count(), "setup: copying waits for a check first");
   await copyBox.getByRole("button", { name: "Check what would change" }).click();
-  await copyBox.getByText("Starting adds 31 spots here and cancels 1.").waitFor();
-  await copyBox.getByText("Sam Park").waitFor();
+  await copyBox.getByText(
+    "Starting adds 31 spots here. 23 of 25 upcoming signups would go. 1 practice would be canceled.",
+  )
+    .waitFor();
+  await copyBox.getByText("2 people: Sam Park, Pat Lee").waitFor();
+  await copyBox.getByText("9 people", { exact: true }).waitFor();
   await copyBox.getByRole("button", { name: "Start copying" }).click();
+  await t.p.getByRole("dialog").getByText("23 of 25 upcoming signups would go.").waitFor();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Start anyway" }).click();
   await copyBox.getByText(/^Last copied .*: 12 upcoming practices and 90 signups\.$/).waitFor();
   await copyBox.getByText("Canceled here, still on in TeamUp").waitFor();
   await copyBox.getByText("20 field spots here, 11 in TeamUp").waitFor();
@@ -118,15 +132,24 @@ async function testSetup({ browser, base }) {
   await t.p.evaluate(() =>
     Object.assign(window.__FIXTURES.teamupCopy, {
       failure: "TeamUp left out 20 of 26 upcoming signups, so nothing was changed.",
-      refused: { why: "signups", lost: 20, total: 26 },
+      refused: {
+        key: "k2",
+        lost: 20,
+        total: 26,
+        off: [],
+        gone: [{ name: "Ray Diaz", id: "p-x", title: "Test Pool", starts_at: new Date().toISOString() }],
+      },
+      same: [{ name: "Bo Copy", email: "bo@example.test" }],
       alone: ["Ben Copy"],
     })
   );
   await copyBox.getByRole("button", { name: "Add 1 practice" }).click();
   await copyBox.getByText("In TeamUp but not here").waitFor({ state: "detached" });
   await copyBox.getByText("Ben Copy").waitFor();
+  await copyBox.getByText("1 person: Ray Diaz").waitFor();
+  await copyBox.getByText("Bo Copy").waitFor();
   await copyBox.getByRole("button", { name: "Accept TeamUp's list" }).click();
-  await t.p.getByRole("dialog").getByText("20 people would lose a spot here.").waitFor();
+  await t.p.getByRole("dialog").getByText("20 of 26 upcoming signups would go.").waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Accept" }).click();
   await copyBox.getByText(/left out 20 of 26/).waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "Stop copying" }).click();
@@ -134,8 +157,9 @@ async function testSetup({ browser, base }) {
   await copyBox.getByRole("button", { name: "Check what would change" }).waitFor();
   const copyLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "copy_teamup");
   ok(
-    copyLog.length === 5 && copyLog[0][1] === "try" && copyLog[1][1].p_on === true && copyLog[2][1] === "add" &&
-      copyLog[3][1] === "accept" && copyLog[4][1].p_on === false,
+    copyLog.length === 5 && copyLog[0][1] === "try" && copyLog[1][1].p_on === true && copyLog[1][1].p_seen === "k1" &&
+      copyLog[2][1] === "add" &&
+      copyLog[3][2] === "k2" && copyLog[4][1].p_on === false,
     "setup: an admin starts copying from TeamUp, adds a practice that's only there, accepts a list, and stops it",
   );
   // One section shows at a time, and going back to one keeps what was typed there.

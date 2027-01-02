@@ -53,8 +53,14 @@ insert into public.signups (practice_id, user_id, role, status, paid_via, cancel
 select pg_temp.as_user(:'CF_A');
 select pg_temp.fails('TeamUp copy fixes: only an admin asks for a trial', 'select public.coach_try_teamup_copy()',
   'Admins only');
-select pg_temp.fails('...or accepts a list', 'select public.coach_accept_teamup_copy()', 'Admins only');
+select pg_temp.fails('...or accepts a list', 'select public.coach_accept_teamup_copy('''')', 'Admins only');
 select pg_temp.as_user(:'CF_ADMIN');
+select pg_temp.as_user(null);
+update public.settings set teamup_url = null, teamup_signups_at = null where id = 1;
+select pg_temp.as_user(:'CF_ADMIN');
+select pg_temp.fails('...an address in TeamUp comes first, so people can cancel there',
+  'select public.coach_try_teamup_copy()', 'Save Tsunami''s page');
+select public.coach_set_teamup_address('https://goteamup.com/p/1');
 select public.coach_try_teamup_copy();
 select pg_temp.as_user(null);
 select pg_temp.fails('...an empty answer is refused before anything was ever copied',
@@ -76,10 +82,10 @@ select pg_temp.chk('...a trial changes nothing', pg_temp.spot(:'CF_P', :'CF_B') 
 select pg_temp.as_user(:'CF_ADMIN');
 select public.coach_teamup_copy() -> 'trial' as cf_trial \gset
 select pg_temp.chk('...and says what it would do', (:'cf_trial'::jsonb ->> 'add')::int = 2
-  and :'cf_trial'::jsonb -> 'cancel' -> 0 ->> 'name' = 'Bo Copy'
-  and jsonb_array_length(:'cf_trial'::jsonb -> 'cancel') = 1
+  and :'cf_trial'::jsonb -> 'gone' -> 0 ->> 'name' = 'Bo Copy'
+  and jsonb_array_length(:'cf_trial'::jsonb -> 'gone') = 1
   and :'cf_trial'::jsonb -> 'other' = '["Holiday party"]' and (:'cf_trial'::jsonb ->> 'signups')::int = 13);
-select public.coach_set_teamup_copy(true);
+select public.coach_set_teamup_copy(true, :'cf_trial'::jsonb ->> 'key');
 select pg_temp.as_user(null);
 
 -- The first copy.
@@ -172,7 +178,7 @@ select pg_temp.chk('...someone in TeamUp twice under one name and email is one p
   (select count(distinct customer) = 1 from teamup.customer_numbers where number in (3, 94))
   and pg_temp.spot(:'CF_R', :'CF_C') = 'confirmed');
 select pg_temp.chk('...and an account with the shared address waits for an admin',
-  (select no_auto_link from teamup.customers where email = 'ann.copy@example.test'));
+  (select teamup.shares_address(id) from teamup.customers where email = 'ann.copy@example.test'));
 select teamup.merge((select customer from teamup.customer_numbers where number = 91),
   (select customer from teamup.customer_numbers where number = 92));
 select pg_temp.chk('...combined by an admin, both numbers are theirs', (select count(*) = 2 from teamup.attendances
@@ -189,6 +195,7 @@ select pg_temp.chk('...an address added in TeamUp later is theirs',
 
 -- Losing a few signups takes two answers that agree. Losing many takes an admin.
 select pg_temp.twice(pg_temp.evs(), pg_temp.crowd(1, 1, 10) || pg_temp.crowd(2, 11, 30) || pg_temp.att(5, 2, 'bo'));
+delete from teamup.lost_spots where true;   -- as after a quiet day
 select pg_temp.fails('...an answer missing five is asked for again',
   $$select pg_temp.copy(pg_temp.evs(), pg_temp.crowd(1, 1, 5) || pg_temp.crowd(2, 11, 30) || pg_temp.att(5, 2, 'bo'))$$,
   'being asked again', 'service_role');
@@ -203,13 +210,13 @@ select public.teamup_copy_apply((select tried_at::text from teamup.copy), now() 
 select pg_temp.as_user(:'CF_ADMIN');
 select pg_temp.chk('...Setup says so', (public.coach_teamup_copy() -> 'refused' ->> 'lost')::int = 20
   and public.coach_teamup_copy() ->> 'failure' like 'TeamUp left out 20 of 26%');
-select public.coach_accept_teamup_copy();
+select public.coach_accept_teamup_copy(public.coach_teamup_copy() -> 'refused' ->> 'key');
 select pg_temp.as_user(null);
 select pg_temp.copy(pg_temp.evs(), pg_temp.crowd(1, 1, 5) || pg_temp.att(5, 2, 'bo'));
 select pg_temp.chk('...until an admin accepts it', public.spots_taken(:'CF_Q', 'field') = 1);
 select pg_temp.fails('...TeamUp''s own count is checked for every practice', $$select pg_temp.copy(array[
-  pg_temp.ev(1, (select starts_at::text from public.practices where id = 'f9960000-0000-0000-0000-000000000011'),
-    '{"taken": 9}')], pg_temp.crowd(1, 1, 4))$$, 'counts 9 signups but listed only 4', 'service_role');
+  (pg_temp.evs())[1] || '{"taken": 9}'], pg_temp.crowd(1, 1, 4))$$, 'counts 9 signups but listed only 4',
+  'service_role');
 
 -- Canceling here while it copies, and the dates it asks for.
 update public.settings set teamup_url = 'https://goteamup.com/p/1', teamup_signups_at = null where id = 1;

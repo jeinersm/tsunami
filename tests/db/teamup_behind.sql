@@ -47,7 +47,7 @@ select pg_temp.as_user(null);
 select public.teamup_copy_begin();
 select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901)));
 select pg_temp.as_user(:'TB_ADMIN');
-select public.coach_set_teamup_copy(true);
+select public.coach_set_teamup_copy(true, public.coach_teamup_copy() -> 'trial' ->> 'key');
 select pg_temp.as_user(null);
 select public.teamup_copy_begin();
 select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901)));

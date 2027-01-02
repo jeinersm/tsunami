@@ -1566,8 +1566,12 @@
       F.teamupCopy = { ...F.teamupCopy, trial: F.teamupTrial };
       return null;
     },
-    coach_accept_teamup_copy: () => {
-      (F.log = F.log || []).push(["copy_teamup", "accept"]);
+    coach_set_teamup_address: (a) => {
+      F.teamupCopy = { ...F.teamupCopy, address: true };
+      return (F.tables.settings[0].teamup_url = a.p_url, null);
+    },
+    coach_accept_teamup_copy: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", "accept", a.p_seen]);
       F.teamupCopy = { ...F.teamupCopy, refused: null, failure: null };
       return null;
     },

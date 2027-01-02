@@ -358,11 +358,11 @@ begin
       || E'  insert into teamup.events as t (id, class_type,');
   perform pg_temp.edit('teamup.copy_save(timestamptz, timestamptz, boolean)',
     E'        where n.id = a.teamup_id and n.status <> ''waitlisted''))\n'
-      || E'    returning a.email',
+      || E'      and (a.starts_at > now() or',
     E'        where n.id = a.teamup_id and n.status <> ''waitlisted''))\n'
       || E'      and not exists (select 1 from teamup.asks k where k.attendance = a.teamup_id\n'
       || E'        and k.answer = ''done'' and k.answered_at >= cp.tried_at - interval ''2 minutes'')\n'
-      || E'    returning a.email');
+      || E'      and (a.starts_at > now() or');
   perform pg_temp.edit('teamup.copy_save(timestamptz, timestamptz, boolean)',
     'update teamup.copy set worked_at = clock_timestamp(), ended_at',
     'update teamup.copy set read_from = tried_at, worked_at = clock_timestamp(), ended_at');

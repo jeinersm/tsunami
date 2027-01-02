@@ -239,6 +239,8 @@ function drawCopy(box, c, { act, ask }) {
   const canAdd = c.missing.filter((x) => x.can_add).length;
   const said = c.checking
     ? ["info", "Checking what it would change. That takes up to 2 minutes, and changes nothing."]
+    : c.stuck
+    ? ["warn", "The check hasn't come back after 10 minutes. Nothing changed. Try it again."]
     : !c.on
     ? c.failure ? ["warn", "The check didn't work. " + c.failure] : null
     : c.failure
@@ -262,6 +264,7 @@ function drawCopy(box, c, { act, ask }) {
       "Check-in then includes everyone who signed up in TeamUp. Who's going, teams and practice history include the ones who have an account here. Canceling in TeamUp cancels the spot here, and so does canceling a whole practice. Copying changes nothing in TeamUp. Memberships, packs and payments aren't copied, so keep uploading TeamUp's reports for those.",
     ),
     c.trial ? drawTrial(c.trial, rows, practice) : null,
+    c.refused ? h("div", { id: "teamup-refused" }, losses(c.refused, rows, practice)) : null,
     c.refused
       ? h(
         "div",
@@ -273,15 +276,11 @@ function drawCopy(box, c, { act, ask }) {
             if (
               await ask(
                 "Accept TeamUp's list?",
-                c.refused.why === "counts"
-                  ? "TeamUp counts " + c.refused.told + " signups but listed " + c.refused.listed +
-                    ". The ones it didn't list lose their spots here."
-                  : people(c.refused.lost) +
-                    " would lose a spot here. Do this only if they really aren't signed up in TeamUp anymore.",
+                taken(c.refused) + " Do this only if the lists above are right.",
                 "Accept",
                 true,
               )
-            ) act(() => rpc("coach_accept_teamup_copy"), "Accepted. The next copy uses it.");
+            ) act(() => rpc("coach_accept_teamup_copy", { p_seen: c.refused.key }), "Accepted. The next copy uses it.");
           },
         }),
       )
@@ -294,6 +293,24 @@ function drawCopy(box, c, { act, ask }) {
       "No email address in TeamUp, or a shared one. Check-in lists them.",
       c.alone || [],
       (x) => h("b", { text: x }),
+    ),
+    rows(
+      "Probably in TeamUp twice",
+      "Combine them on the TeamUp page, under Possible duplicates.",
+      c.same || [],
+      (x) => [h("b", { text: x.name || "No name" }), h("small", { text: x.email || "No email address" })],
+    ),
+    rows(
+      "Two people with one email address",
+      "Connect the right one to their account on the TeamUp page.",
+      c.shared || [],
+      (x) => [h("b", { text: x.name || "No name" }), h("small", { text: x.email })],
+    ),
+    rows(
+      "Past signups TeamUp doesn't list anymore",
+      "They stay in people's practice history.",
+      c.kept || [],
+      (x) => [h("b", { text: x.name }), h("small", { text: when(x) })],
     ),
     rows(
       "Classes that aren't practices",
@@ -323,7 +340,7 @@ function drawCopy(box, c, { act, ask }) {
     ),
     rows(
       "Canceled here, still on in TeamUp",
-      "People can still sign up for these in TeamUp. If they're off, cancel them there too.",
+      "If one is on after all, reopen it here. If it's off, cancel it in TeamUp too.",
       c.still_on || [],
       practice,
     ),
@@ -342,10 +359,13 @@ function drawCopy(box, c, { act, ask }) {
       c.limits || [],
       (x) => [...practice(x), h("span", { text: x.here + " " + x.role + " spots here, " + x.there + " in TeamUp" })],
     ),
+    c.address === false
+      ? h("p", { class: "muted", text: "First save Tsunami's page in TeamUp, under Practice signups in TeamUp." })
+      : null,
     h(
       "div",
       { class: "row end" },
-      c.on || c.checking ? null : h("button", {
+      c.on || c.checking || c.address === false ? null : h("button", {
         class: c.trial ? "btn out" : "btn",
         text: c.trial ? "Check again" : "Check what would change",
         onclick: () => act(() => rpc("coach_try_teamup_copy"), "Checking. Nothing changes yet."),
@@ -355,21 +375,70 @@ function drawCopy(box, c, { act, ask }) {
         text: c.on ? "Stop copying" : "Start copying",
         onclick: async () => {
           if (
-            c.on &&
-            !await ask(
-              "Stop copying from TeamUp?",
-              "What's already here stays, but new signups and cancellations in TeamUp won't show.",
-              "Stop copying",
-            )
+            c.on
+              ? !await ask(
+                "Stop copying from TeamUp?",
+                "What's already here stays, but new signups and cancellations in TeamUp won't show.",
+                "Stop copying",
+              )
+              : c.trial.big &&
+                !await ask(
+                  "Start with this much changing?",
+                  taken(c.trial) + " Start only if the lists above are right.",
+                  "Start anyway",
+                  true,
+                )
           ) return;
           act(
-            () => rpc("coach_set_teamup_copy", { p_on: !c.on }),
+            () => rpc("coach_set_teamup_copy", c.on ? { p_on: false } : { p_on: true, p_seen: c.trial.key }),
             c.on ? "Stopped copying." : "Copying starts within 2 minutes.",
           );
         },
       }),
     ),
   );
+}
+
+// What a list would take away, in a sentence and then by practice.
+const taken = (f) =>
+  [
+    f.lost ? f.lost + " of " + plural(f.total, "upcoming signup") + " would go." : "",
+    f.off.some((x) => !x.role) ? plural(f.off.filter((x) => !x.role).length, "practice") + " would be canceled." : "",
+    f.short
+      ? "TeamUp counts " + f.told + " signups but listed " + f.listed + ", so the others would have no spot here."
+      : "",
+  ].filter(Boolean).join(" ") || "Nobody would lose a spot.";
+function losses(f, rows, practice) {
+  const at = new Map();
+  for (const x of f.gone) {
+    const k = x.starts_at + (x.id || x.title);
+    at.set(k, { ...x, names: [...(at.get(k)?.names || []), x.name] });
+  }
+  return [
+    f.renamed?.length
+      ? h("p", { class: "muted", text: "Names that don't say practice: " + f.renamed.join(", ") + "." })
+      : null,
+    rows(
+      "Practices TeamUp canceled",
+      "They'd be canceled here too, and players told.",
+      f.off,
+      (x) => [
+        ...practice(x),
+        h("span", {
+          text: people(x.people) + (x.role ? ", only " + (x.role === "goalie" ? "goalies" : "field players") : ""),
+        }),
+      ],
+    ),
+    rows(
+      "Signups that would go",
+      "TeamUp has no matching signup for these people.",
+      [...at.values()],
+      (x) => [
+        ...(x.id ? practice(x) : [h("b", { text: dt(ms(x.starts_at)) }), h("small", { text: x.title })]),
+        h("span", { text: people(x.names.length) + ": " + x.names.join(", ") }),
+      ],
+    ),
+  ];
 }
 
 // What the first copy would do, before anyone starts it.
@@ -381,7 +450,7 @@ function drawTrial(t, rows, practice) {
     h("h3", { text: "What starting would change" }),
     h("p", {
       text: "TeamUp has " + plural(t.practices, "upcoming practice") + " and " + plural(t.signups, "signup") +
-        ". Starting adds " + plural(t.add, "spot") + " here and cancels " + t.cancel.length + ".",
+        ". Starting adds " + plural(t.add, "spot") + " here. " + taken(t),
     }),
     note("Checked " + dt(ms(t.at)) + ". Check again if that was a while ago."),
     t.missing
@@ -389,14 +458,18 @@ function drawTrial(t, rows, practice) {
       : null,
     t.waiting ? note(plural(t.waiting, "waitlist place") + " in TeamUp.") : null,
     t.no_email ? note(people(t.no_email) + " can't be connected to an account.") : null,
-    t.short
-      ? note("TeamUp counts " + t.told + " signups but listed " + t.listed + ". Look into that before starting.")
+    t.same ? note(people(t.same) + " may be in TeamUp twice. They keep their spots, and you can combine them.") : null,
+    t.shared
+      ? note(
+        people(t.shared) + (t.shared === 1 ? " shares" : " share") + " an email address with someone else in TeamUp.",
+      )
       : null,
     t.other.length ? note("Left out, because their names don't say practice: " + t.other.join(", ") + ".") : null,
+    losses(t, rows, practice),
     rows(
-      "Spots it would cancel",
-      "TeamUp doesn't have these people signed up.",
-      t.cancel,
+      "Canceled here, still signed up in TeamUp",
+      "They don't get a spot here. Ask them to cancel in TeamUp too.",
+      t.gave_up || [],
       (x) => [h("b", { text: x.name }), ...practice(x)],
     ),
   );
@@ -429,17 +502,17 @@ export function teamupPanel(settings, { act, ask, typed }) {
     h(
       "div",
       { class: "row end" },
-      on
-        ? h("button", {
-          class: "btn",
-          text: "Save address",
-          onclick: () =>
-            act(async () => {
-              await rpc("coach_set_teamup_signups", { p_on: true, p_url: address.value });
-              delete v.url;
-            }, "Address saved."),
-        })
-        : null,
+      h("button", {
+        class: "btn",
+        text: "Save address",
+        onclick: () =>
+          act(async () => {
+            await (on
+              ? rpc("coach_set_teamup_signups", { p_on: true, p_url: address.value })
+              : rpc("coach_set_teamup_address", { p_url: address.value }));
+            delete v.url;
+          }, "Address saved."),
+      }),
       h("button", {
         class: "btn " + (on ? "primary" : "danger"),
         text: on ? "Take signups here again" : "Send signups to TeamUp",

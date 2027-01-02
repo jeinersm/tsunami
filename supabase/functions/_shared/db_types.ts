@@ -100,7 +100,7 @@ export interface DbFunctions {
   close_coach_charge: { p_attempt: string | null; p_state: string | null };
   close_tournament_checkouts: { p_tournament: string | null };
   club_events_feed: Record<string, never>;
-  coach_accept_teamup_copy: Record<string, never>;
+  coach_accept_teamup_copy: { p_seen: string | null };
   coach_account_credit: { p_user: string | null };
   coach_accounts_to_clear: Record<string, never>;
   coach_activity: { p_user?: string | null; p_before?: number | null; p_limit?: number | null; p_sensitive?: boolean | null };
@@ -225,8 +225,9 @@ export interface DbFunctions {
   coach_set_skill_note: { p_player: string | null; p_skill: string | null; p_note: string | null };
   coach_set_staff_note: { p_user: string | null; p_note: string | null };
   coach_set_team_chat_link: { p_url: string | null };
+  coach_set_teamup_address: { p_url: string | null };
   coach_set_teamup_behind: { p_on: boolean | null };
-  coach_set_teamup_copy: { p_on: boolean | null };
+  coach_set_teamup_copy: { p_on: boolean | null; p_seen?: string | null };
   coach_set_teamup_exception: { p_user: string | null; p_here: boolean | null; p_behind?: boolean | null };
   coach_set_teamup_signups: { p_on: boolean | null; p_url?: string | null };
   coach_set_tier: { p_user: string | null; p_tier: string | null; p_until: string | null; p_note: string | null };
@@ -951,6 +952,7 @@ export interface DbFunctionReturns {
   coach_set_skill_note: null;
   coach_set_staff_note: null;
   coach_set_team_chat_link: null;
+  coach_set_teamup_address: null;
   coach_set_teamup_behind: null;
   coach_set_teamup_copy: null;
   coach_set_teamup_exception: null;

@@ -655,15 +655,16 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - It's past the deadline, so TeamUp counts this as a late cancel. _(teamup-booking.js)_
 - Open TeamUp _(teamup-booking.js)_
 - This isn't a late cancel, and it opens your spot for someone else. _(teamup-booking.js)_
-- Accept TeamUp's list? _(teamup-signups.js)_
+- Accept TeamUp's list?… Do this only if the lists above are right. _(teamup-signups.js)_
 - Let everyone sign up here? _(teamup-signups.js)_
 - Send everyone to TeamUp's page? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
 - Spots they already have stay. Players you named below don't change. _(teamup-signups.js)_
+- Start anyway _(teamup-signups.js)_
+- Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
-- TeamUp counts … signups but listed …. The ones it didn't list lose their spots here.… would lose a spot here. Do this only if they really aren't signed up in TeamUp anymore. _(teamup-signups.js)_
 - The Pod will sign people up and cancel for them in TeamUp. Try it with a few named players first. _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_

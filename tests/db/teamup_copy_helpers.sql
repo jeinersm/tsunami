@@ -25,6 +25,8 @@ begin
   update teamup.copy set tried_at = coalesce(tried_at, now()) where true;
   perform public.teamup_copy_apply((select tried_at::text from teamup.copy), now() - interval '14 days',
     now() + interval '60 days', to_jsonb(p_events), to_jsonb(p_attendances));
+  -- Long enough later that a canceled class isn't being replaced.
+  update teamup.events set cancelled_since = cancelled_since - interval '30 minutes' where not cancelled;
   return pg_temp.copy(p_events, p_attendances);
 end $$;
 -- An admin asks what it would do, hears back, and starts it.
@@ -32,10 +34,11 @@ create function pg_temp.start_copy(p_events jsonb[], p_attendances jsonb[]) retu
 security definer as $$
 declare saw jsonb;
 begin
+  perform public.coach_set_teamup_address('https://goteamup.com/p/1');
   perform public.coach_try_teamup_copy();
   perform pg_temp.copy(p_events, p_attendances);
   saw := public.coach_teamup_copy() -> 'trial';
-  perform public.coach_set_teamup_copy(true);
+  perform public.coach_set_teamup_copy(true, saw ->> 'key');
   return saw;
 end $$;
 create function pg_temp.spot(p_practice uuid, p_user uuid) returns text language sql as $$
