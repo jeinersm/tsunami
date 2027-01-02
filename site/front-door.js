@@ -184,7 +184,7 @@ const visiting = () => [
       h("li", {}, "Email ", mail(), " with your club, proof of your membership there and the dates you're in town."),
       h("li", {
         text:
-          "Before you get in the water, you need an active USA Water Polo Athlete membership or its free 14-day trial. Sign up for the trial at least two days before your first practice.",
+          "Before you get in the water, you need an active USA Water Polo Athlete membership. If you've never had one, you can use the free 14-day trial once. Sign up for it at least two days before your first practice.",
       }),
     ),
     h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring" }),
