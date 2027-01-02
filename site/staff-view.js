@@ -315,7 +315,7 @@ export function manageBlock(p) {
         { class: "msg warn" },
         h("b", { text: "Canceled" }),
         p.fee > 0
-          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Club tools, Practices, under Needs attention."
+          ? "Everyone who paid by card gets a full refund. Any that haven't gone through are in Club, Practices and refunds, under Needs attention."
           : "Everyone was taken off the list.",
       )
       : null,

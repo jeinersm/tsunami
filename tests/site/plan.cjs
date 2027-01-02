@@ -352,7 +352,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   await done(t);
 
-  // A player who was there rates the focus afterwards, from the top of Practices.
+  // A player who was there rates the focus afterwards, from the top of Schedule.
   const over = practice("p-over", 0, { starts_at: at(-180), ends_at: at(-60), opens_at: at(-10080) });
   const player = fixtures({ skills: checklist, plays: [], plans: {} });
   player.tables.practices = [...player.tables.practices, over];

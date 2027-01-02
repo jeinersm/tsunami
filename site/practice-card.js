@@ -768,6 +768,8 @@ export function practicePage(p, plan) {
             ? S.teamup?.url ? "Signups are in TeamUp" : "Count unavailable"
             : b.total
             ? b.total + (past ? " signed up" : " going")
+            : past
+            ? "No one signed up"
             : "No one yet",
         }),
         pool(p, b, going),

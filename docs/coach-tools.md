@@ -132,7 +132,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
     coach's Level 1, CPR, SafeSport and background check. Warnings show here and in Reports, under Problems: 15 days
     ahead for a safety meeting, 30 days ahead for the rest.
 - **Team news** (Training, Team news): post announcements with a first and last day. With **Pinned announcements** on in
-  Setup, Features (off to begin with), a coach can also pin one to the top of Practices. Players can hide it on their
+  Setup, Features (off to begin with), a coach can also pin one to the top of Schedule. Players can hide it on their
   own device.
 - **Past team news** (Training, Team news, Look back at past team news): an announcement moves there the day after its last
   day, and players can search it by word or month. Untick **Keep it in Past team news** when posting to leave one out. On

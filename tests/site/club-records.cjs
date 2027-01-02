@@ -1,4 +1,4 @@
-// Club records (Club tools, Club): voting members, club deadlines, and team news pinned to the top of Practices.
+// Club records (Club tools, Club): voting members, club deadlines, and team news pinned to the top of Schedule.
 const { becomes } = require("./harness.cjs");
 const fs = require("fs");
 
@@ -384,7 +384,7 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await t.p.locator("#team-news").locator("article, .empty").first().waitFor(); // the form is drawn again with the list
   await t.p.getByLabel("Headline").fill("Elections open");
   await t.p.getByLabel("Details").fill("Nominate someone by Friday.");
-  await t.p.getByLabel("Pin to the top of Practices").check();
+  await t.p.getByLabel("Pin to the top of Schedule").check();
   await t.p.getByRole("button", { name: "Post announcement" }).click();
   await t.p.getByText("Pinned", { exact: true }).waitFor();
   ok(

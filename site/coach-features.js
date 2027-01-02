@@ -151,7 +151,7 @@ export const FEATURES = [
     group: "Community",
     name: "Meet the board",
     about:
-      "A page that shows signed-in players who is on the board. New players also see the board's faces on Practices. Admins fill it in from Team, under Meet the board.",
+      "A page that shows signed-in players who is on the board. New players also see the board's faces on Schedule. Admins fill it in from Team, under Meet the board.",
   },
   {
     key: "superlatives",
