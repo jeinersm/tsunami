@@ -714,16 +714,18 @@ open spots go to the waitlists.
   in time, becomes the spot they made in TeamUp.
 - TeamUp's number for a person says who they are (`teamup.customer_numbers`, with the name and address TeamUp has now).
   Two people with one address stay two people, and so does someone with none. A number takes the record a report made
-  only when the name fits and no other number has it; accents don't matter. The copy never puts two numbers on one
+  only when the name fits and no other number has it; accents, spaces, and punctuation don't matter. The copy never puts two numbers on one
   record.
 - When a second record may be the same person, both keep their spots, they count once, and Setup asks an admin. Merge
   makes them one. "Not the same person" keeps them apart, and a spot here that TeamUp doesn't list for that person goes.
 - An account connects by itself only when its confirmed address is the one TeamUp has now and the name is the same
-  (`teamup.to_connect`). Setup lists the others, and an admin connects them. Until TeamUp was ever copied, the address
+  (`teamup.to_connect`). Setup lists the others, and an admin connects them. While the copy is off, the address
   in the last report decides alone.
-- Someone who closed their account isn't copied again, under any address. Anyone else in TeamUp with that address is left
-  out until an admin adds them or keeps them out (`coach_teamup_left_out`). Closing also removes a second record with the
-  person's name that nobody had merged, and never another person's.
+- Someone who closed their account isn't copied again, under any address. Setup counts the ones who still sign up in
+  TeamUp, without names, and a new account with the same name and confirmed address brings them back. Someone new in
+  TeamUp with that address is left out until an admin adds them or keeps them out (`coach_teamup_left_out`); a person
+  whose record was already there stays and is still copied. Closing also removes a second record with the person's name
+  at their address. A record an admin disconnected, or one with their name at another address, stays.
 - What already happened is never taken away. A past signup that TeamUp stops listing stays, and Setup lists it.
 - While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
@@ -735,17 +737,21 @@ open spots go to the waitlists.
   everyone, a class TeamUp deleted or renamed to something that isn't a practice, and more than 2 canceled practices in
   a day. Setup lists them with the reason, admins are told at once, and the rest of the answer is saved.
 - A practice canceled in TeamUp is canceled here after 20 minutes, or at the second copy when it starts within 3 hours,
-  and its players are told. If another class of the same kind took its place within 90 minutes, the practice stays, and
-  whoever didn't sign up again is told theirs was canceled. If someone booked it here, or only its field or goalie class
-  was canceled, Setup lists it. From the first answer on, nobody new gets a spot in a canceled class: not from the
-  waitlist, by booking, or by switching (`teamup.class_off`).
+  and its players are told. If another class of the same kind is within 90 minutes, it has the practice from
+  the first answer on. The practice stays, nobody has to agree, and whoever didn't sign up again is told theirs was
+  canceled. If someone booked it here, or only its field or goalie class was canceled, Setup lists it and admins are
+  told. From the first answer on, nobody new gets a spot in a canceled class: not from the
+  waitlist, by booking, or by switching (`teamup.class_off`), and nobody is asked to play goalie there.
 - Setup also lists practices with different times, ones canceled only here, and ones only TeamUp has. A goalie class is
   part of the field players' practice, even if it starts a little later.
 - While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the
   reports. A copy that starts after a longer gap goes back to where the last copy or report left off. Memberships, packs and payments
   still come only from reports.
-- On an address TeamUp has for someone, a report's row goes to the person it names (`teamup.report_owner`). One that
-  names nobody there is left out, so nobody gets another person's membership.
+- A report's row goes to the one record its address leads to, whatever name it has now (`teamup.report_owner`). With more
+  people on that address it goes to the one it names, and one that names nobody there is left out, so nobody gets
+  another person's membership. While a row may be someone's and an admin hasn't said, no membership or pack of theirs
+  ends (`teamup.unsure`). People without an address of their own have what they bought on file under TeamUp's number.
+- While the copy is on but not working, an attendance report is refused.
 - An answer from TeamUp with no practices, or without most people's email addresses, is refused, and so is one whose
   length changed while it was being read. If no copy has worked for 30 minutes, the counts hide again, Setup says why,
   and admins are alerted.

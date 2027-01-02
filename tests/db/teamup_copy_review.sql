@@ -54,7 +54,8 @@ select pg_temp.report('memberships', array[
     'Type', 'Recurring', 'Status', 'Active', 'Start Date', pg_temp.d(-3))]) as cr_sent \gset
 select pg_temp.chk('...a membership report doesn''t give one of them the other''s',
   not exists (select 1 from teamup.memberships where email = 'avery.copy@example.test')
-  and (:'cr_sent'::jsonb ->> 'other_people')::int = 2);
+  and (select count(*) = 1 from teamup.memberships where email = 'teamup:' || pg_temp.num('ben'))
+  and (:'cr_sent'::jsonb ->> 'other_people')::int = 1);
 select pg_temp.report('attendances', array[pg_temp.went('avery', 4, 'Attended', 'Dot Kid'),
   pg_temp.went('avery', 4, 'Attended', 'Ben Other')]);
 select pg_temp.chk('...nor an attendance report, and no name is added to a record',
@@ -160,10 +161,11 @@ select pg_temp.chk('...a name changed in TeamUp changes on the check-in list',
 select pg_temp.as_user(null);
 rollback to cr;
 
--- Closing an account. Everything of theirs goes, also a record nobody connected, and it stays gone.
+-- Closing an account. Everything of theirs goes, also a record nobody connected at their address, and it stays gone.
 select pg_temp.member(:'CF_B', 'Bo');
 select pg_temp.report('attendances', array[pg_temp.went('bo', 4, 'Attended')]);
-select pg_temp.go(pg_temp.evs(), array[pg_temp.as_who(1, 4, 'bo2', 'newbo', 'Bo Copy', 'attended')]);
+select pg_temp.go(pg_temp.evs(), array[pg_temp.as_who(1, 4, 'bo', 'bo', 'Bo Copy', 'attended'),
+  pg_temp.as_who(4, 4, 'bo2', 'bo', 'Bo Copy', 'attended')]);
 select pg_temp.chk('...a second record waits for an admin', jsonb_array_length(pg_temp.shown() -> 'same') = 1);
 select public.close_account(:'CF_B');
 select pg_temp.chk('...closing takes it along', pg_temp.whose('bo2') is null and not exists (select 1

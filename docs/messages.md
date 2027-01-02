@@ -150,7 +150,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - account… newly connected · … connected people brought up to date. _(coach-teamup.js)_
 - future booking… matched to sessions · _(coach-teamup.js)_
 - row… for people with no email left out: give them an email below, then upload … again _(coach-teamup.js)_
-- row… left out: they name somebody else than TeamUp has with that email address _(coach-teamup.js)_
+- row… left out: nobody here has that name with that email address. No membership ends because of it. _(coach-teamup.js)_
 - · … matched _(coach-teamup.js)_
 - Filled in details for _(coach-usawp.js)_
 - Import applied _(coach-usawp.js)_
@@ -648,6 +648,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- Keep out _(teamup-signups.js)_
+- Keep … out? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
 - Start anyway _(teamup-signups.js)_
 - Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
@@ -659,6 +661,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
 - What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_
+- You can't undo this here. _(teamup-signups.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
