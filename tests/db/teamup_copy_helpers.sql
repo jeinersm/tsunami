@@ -42,7 +42,7 @@ end $$;
 create function pg_temp.spot(p_practice uuid, p_user uuid) returns text language sql as $$
   select string_agg(status::text || coalesce('/' || cancel_reason, '')
     || case when late_cancel then '/late' else '' end,
-    ' ' order by (status = 'cancelled') desc)
+    ' ' order by (status = 'cancelled') desc, cancel_reason = 'practice_cancelled')
   from public.signups where practice_id = p_practice and user_id = p_user $$;
 
 grant execute on function pg_temp.num(text), pg_temp.copy(jsonb[], jsonb[]), pg_temp.twice(jsonb[], jsonb[]),

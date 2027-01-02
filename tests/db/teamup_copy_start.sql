@@ -14,11 +14,12 @@ delete from teamup.attendances where true;
 delete from teamup.events where true;
 delete from teamup.customer_numbers where true;
 update public.practices set cancelled = true where starts_at > now() and not cancelled;
+-- Days no other test uses: one left behind within 90 minutes of a class would be taken for it.
 insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap)
   select ('f9960000-0000-0000-0000-00000000001' || n)::uuid, 'MLK Pool', x.at, x.at + interval '90 minutes', 60, 2
   from generate_series(1, 4) n, lateral (select case when n = 4
     then (public.pacific_today() - 3 + time '07:00') at time zone 'America/Los_Angeles'
-    else (public.pacific_today() + 39 + n + time '07:00') at time zone 'America/Los_Angeles' end as at) x;
+    else (public.pacific_today() + 48 + n + time '07:00') at time zone 'America/Los_Angeles' end as at) x;
 select starts_at as cf_p_at from public.practices where id = :'CF_P' \gset
 select starts_at as cf_q_at from public.practices where id = :'CF_Q' \gset
 
