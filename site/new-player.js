@@ -10,7 +10,7 @@ import { lane } from "./narwhal-lane.js?v=__BUILD__";
 import { GLOSSARY, MORE_CALLS, SIGNALS } from "./new-player-words.js?v=__BUILD__";
 import { arrowNodes, ballNode, capKey, capNode, poolSvg, svg } from "./pool-svg.js?v=__BUILD__";
 import { BEFORE_CALL, EXAMPLES, signalPool } from "./signal-pool.js?v=__BUILD__";
-import { trialSource } from "./usawp-trial.js?v=__BUILD__";
+import { whichMembership } from "./usawp-trial.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 import { getWhistle, whistleSound } from "./whistle-sound.js?v=__BUILD__";
 export { styled };
@@ -28,8 +28,8 @@ const PACKED = "tsunami.packed";
 const BAG = [
   {
     id: "usawp",
-    name: "A USA Water Polo membership, or its free 14-day trial",
-    line: "You need one before you get in the water. Sign up for the trial at least two days before you come.",
+    name: "A current USA Water Polo membership",
+    line: "You need one before you get in the water. How to get one is under this list.",
   },
   { id: "suit", name: "A snug swimsuit", line: "Loose ones get grabbed." },
   { id: "goggles", name: "Goggles", line: "They're for the warm-up. You take them off to play." },
@@ -76,7 +76,8 @@ function packing() {
           h("span", {}, h("b", { text: name }), h("br"), line),
         )
       ),
-      h("p", {}, trialSource()),
+      h("h3", { text: "Your USA Water Polo membership" }),
+      whichMembership(),
     ),
     panel(
       big("What we bring"),

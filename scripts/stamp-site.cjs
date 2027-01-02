@@ -41,7 +41,7 @@ const imports = {
     "view-helpers.js",
   ],
   "account-details.js": ["problems.js", "supabase-client.js", "usawp-trial.js", "view-helpers.js", "waiver.js"],
-  "usawp-trial.js": ["sources.js"],
+  "usawp-trial.js": ["sources.js", "view-helpers.js"],
   "waiver.js": ["supabase-client.js", "view-helpers.js"],
   "account-membership.js": ["history-view.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "checkin-queue.js": ["saved-schedule.js"],

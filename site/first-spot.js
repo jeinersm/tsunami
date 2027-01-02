@@ -5,7 +5,7 @@
 import { label, modal, S } from "./app-state.js?v=__BUILD__";
 import { claim } from "./booking.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { trialSource } from "./usawp-trial.js?v=__BUILD__";
+import { whichMembership } from "./usawp-trial.js?v=__BUILD__";
 import { F, h, range } from "./view-helpers.js?v=__BUILD__";
 
 const FIELDS = /** @type {const} */ ([
@@ -52,11 +52,11 @@ export function firstSpotForm(p) {
     h("p", { class: "muted", text: "We call your emergency contact if you need help at the pool." }),
     p.goalieCap > 0 ? h("label", { class: "f" }, "Where you'd like to play", role) : null,
     h("p", {
-      text: "Before you get in the water, you'll finish your account and add a USA Water Polo membership or its free " +
-        "14-day trial. Sign up for the trial at least two days before practice. You can do all of this after you hold " +
-        "your spot. You need to be 18 or older to play.",
+      text:
+        "Before you get in the water, you'll finish your account and need a current USA Water Polo membership. You can " +
+        "do both after you hold your spot. You need to be 18 or older to play.",
     }),
-    h("p", {}, trialSource()),
+    whichMembership(),
     h(
       "div",
       { class: "row end" },
