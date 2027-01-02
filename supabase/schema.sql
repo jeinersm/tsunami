@@ -3847,9 +3847,9 @@ begin
     insert into teamup.closed_people (hash)
     select h from unnest(array[teamup.closed_hash(teamup.norm_email(c.email)), teamup.closed_hash(c.fingerprint)]) h
     where h is not null on conflict do nothing;
+    delete from teamup.attendances where email = c.filed_as;
+    delete from teamup.waits where email = c.filed_as;
     if c.email is not null then
-      delete from teamup.attendances where email = c.email;
-      delete from teamup.waits where email = c.email;
       delete from teamup.invoices where email = c.email;
       delete from teamup.memberships where email = c.email;
       delete from teamup.account_credits where email = c.email;
@@ -3989,6 +3989,23 @@ begin
     cross join lateral (select access in ('staff', 'all') or (access = 'going' and exists (
       select 1 from public.event_rsvps mine where mine.event_id = e.id and mine.user_id = me)) as names) sees
     where e.ends_at > now() - case when staff then interval '90 days' else interval '0' end), '[]'::jsonb);
+end;
+$$;
+
+--
+-- Name: coach_accept_teamup_copy(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_accept_teamup_copy() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  update teamup.copy set accepted = doubt, accepted_at = clock_timestamp(), tried_at = null, failure = null,
+    short_ok = greatest(short_ok, coalesce((refused ->> 'short')::int, 0)), refused = null
+    where on_at is not null and refused is not null;
+  if not found then raise exception 'There''s nothing to accept anymore. Open Setup again.'; end if;
 end;
 $$;
 
@@ -5214,7 +5231,7 @@ begin
   select * into p from public.profiles where lower(email) = lower(trim(p_email));
   if not found then raise exception 'No account with that email yet. Ask them to sign up first.'; end if;
   if not exists (select 1 from public.practices where id = p_practice) then raise exception 'Practice not found.'; end if;
-  if public.teamup_url_for(p.id) is not null then
+  if public.teamup_mode(p.id) = 'teamup' then
     raise exception 'Practice signups are in TeamUp right now, so invite them there.';
   end if;
   insert into public.invites (practice_id, user_id, invited_by) values (p_practice, p.id, auth.uid()) on conflict do nothing;
@@ -5253,7 +5270,8 @@ begin
     where h.id = i.host_id and h.closed_at is null;
   perform public.queue_email(p_user, 'new_player', 'You''re invited: ' || public.session_label(p_practice),
     coalesce('Sign up for this practice in TeamUp. The invitation doesn''t hold a spot, so sign up soon.'
-        || chr(10) || chr(10) || 'Sign up here: ' || public.teamup_url_for(p_user),
+        || chr(10) || chr(10) || 'Sign up here: ' || case when public.teamup_mode(p_user) = 'teamup'
+          then public.teamup_url_for(p_user) end,
       'You can book this practice now. The invitation doesn''t hold a spot, so book soon.' || chr(10) || chr(10)
         || 'Book here: ' || address || '/#practice-' || p_practice) || chr(10) || chr(10)
       || coalesce('Your host is ' || host || '. They''ll look out for you at practice.' || chr(10) || chr(10), '')
@@ -8421,8 +8439,16 @@ CREATE FUNCTION public.coach_set_teamup_copy(p_on boolean) RETURNS void
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if p_on is null then raise exception 'Choose on or off.'; end if;
+  if p_on and not exists (select 1 from teamup.copy where on_at is not null
+      or (trial is not null and trial_done_at > clock_timestamp() - interval '1 day')) then
+    raise exception 'Check what it would change first.';
+  end if;
+  -- Starting accepts what the trial showed, and only that.
   update teamup.copy set on_at = case when p_on then clock_timestamp() end, on_by = (select auth.uid()),
-    tried_at = null, failure = null, covers_from = case when p_on then covers_from end
+    tried_at = null, failure = null, refused = null, trial_at = null,
+    accepted = case when p_on then doubt else '{}' end, accepted_at = case when p_on then clock_timestamp() end,
+    short_ok = case when p_on then coalesce((trial ->> 'short')::int, 0) else 0 end, trial = null, trial_done_at = null,
+    doubt = '{}'
     where (on_at is not null) is distinct from p_on;
   if not p_on then delete from teamup.waits where true; end if;
 end;
@@ -8492,7 +8518,7 @@ begin
     update public.settings set teamup_signups_at = coalesce(st.teamup_signups_at, now()), teamup_url = url,
       teamup_signups_by = (select auth.uid()) where id = 1;
   else
-    update public.settings set teamup_signups_at = null, teamup_signups_by = null where id = 1;
+    update public.settings set teamup_signups_at = null, teamup_signups_by = null, teamup_behind = false where id = 1;
   end if;
   perform set_config('tsunami.teamup_switch', '', true);
   perform public.log_action((select auth.uid()), 'teamup_signups', null, null,
@@ -8837,6 +8863,31 @@ begin
   select * into c from teamup.copy;
   return jsonb_build_object('on', c.on_at is not null, 'worked_at', c.worked_at, 'failure', c.failure,
     'working', teamup.copying(), 'practices', c.practices, 'signups', c.signups, 'no_email', c.no_email,
+    'checking', c.trial_at is not null, 'refused', c.refused,
+    'trial', case when c.on_at is null and c.trial_done_at > now() - interval '1 day' then c.trial
+      || jsonb_build_object('at', c.trial_done_at, 'cancel', coalesce((
+        select jsonb_agg(jsonb_build_object('name', public.person_name(x.who), 'id', pr.id, 'title', pr.title,
+          'starts_at', pr.starts_at) order by pr.starts_at, public.person_name(x.who))
+        from (select (t ->> 'user')::uuid as who, (t ->> 'practice')::uuid as at
+              from jsonb_array_elements(c.trial -> 'cancel') t) x
+        join public.practices pr on pr.id = x.at join public.profiles pf on pf.id = x.who), '[]'::jsonb)) end,
+    'alone', coalesce((select jsonb_agg(k.name order by k.name) from (select distinct k.id, k.name
+      from teamup.customers k join teamup.attendances a on a.email = k.filed_as
+      where c.on_at is not null and k.email is null and a.starts_at > now() and a.status = 'registered') k),
+      '[]'::jsonb),
+    'other', coalesce((select jsonb_agg(k.class_type order by k.class_type) from (select distinct e.class_type
+      from teamup.events e where c.on_at is not null and not e.cancelled and e.starts_at > now()
+        and teamup.class_kind(e.class_type) = 'event') k), '[]'::jsonb),
+    'limits', coalesce((select jsonb_agg(jsonb_build_object('id', pr.id, 'title', pr.title,
+        'starts_at', pr.starts_at, 'role', e.role, 'here', v.cap, 'there', e.max_spots)
+        order by pr.starts_at, e.role)
+      from public.practices pr join teamup.events e on e.practice_id = pr.id and not e.cancelled
+      cross join lateral (select case e.role when 'goalie' then pr.goalie_cap else pr.field_cap end as cap) v
+      where c.on_at is not null and not pr.cancelled and pr.starts_at > now() and e.max_spots <> v.cap
+        and exists (select 1 from public.settings st where st.teamup_signups_at is not null and (st.teamup_behind
+          or exists (select 1 from public.teamup_exceptions x where x.behind)))), '[]'::jsonb),
+    'waits_hidden', c.on_at is not null and not exists (select 1 from teamup.waits)
+      and exists (select 1 from teamup.events e where e.waiting > 0 and not e.cancelled and e.starts_at > now()),
     'missing', coalesce((select jsonb_agg(jsonb_build_object('starts_at', m.starts_at, 'venue', m.venue, 'name', m.name,
         'can_add', m.kind in ('practice', 'olympic_club')) order by m.starts_at)
       from teamup.missing_sessions() m where c.on_at is not null), '[]'::jsonb),
@@ -9462,6 +9513,9 @@ begin
       'practices', count(distinct s.practice_id))
     from public.signups s join public.practices p on p.id = s.practice_id
     where not p.cancelled and p.ends_at > now() and not s.from_teamup and s.status in ('confirmed', 'waitlist'))
+    || jsonb_build_object('there', (select count(*) from public.signups s join public.practices p
+        on p.id = s.practice_id where not p.cancelled and p.starts_at > now() and s.from_teamup
+          and s.status = 'confirmed'))
     || jsonb_build_object('here', coalesce((
       select jsonb_agg(jsonb_build_object('id', f.id, 'behind', e.behind, 'name', btrim(f.first_name || ' ' || f.last_name))
         order by f.first_name, f.last_name, f.id)
@@ -9546,6 +9600,22 @@ begin
   update teamup.customers set linked_user = null, linked_at = null, linked_by = null, applied_at = null, applied = null,
     no_auto_link = true
   where id = c.id;
+end;
+$$;
+
+--
+-- Name: coach_try_teamup_copy(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.coach_try_teamup_copy() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  update teamup.copy set trial_at = clock_timestamp(), trial = null, trial_done_at = null, tried_at = null,
+    failure = null, refused = null where on_at is null;
+  if not found then raise exception 'It''s already copying. Stop it to check first.'; end if;
 end;
 $$;
 
@@ -15499,7 +15569,7 @@ begin
     if exists (select 1 from public.club_alerts where practice_id = new.id and created_at = now()) then return null; end
       if;
     kind := 'practice_cancelled'; title := 'Canceled: ' || public.session_label(new.id);
-    body := 'This session is canceled. If you paid for it, that comes back in full.';
+    body := 'This session is canceled. If you paid for it in this app, that comes back in full.';
   elsif not new.cancelled and (old.starts_at, old.ends_at, old.title, old.address)
                                is distinct from (new.starts_at, new.ends_at, new.title, new.address) then
     kind := 'practice_changed'; title := 'Changed: ' || public.session_label(new.id);
@@ -16272,7 +16342,7 @@ begin
       || case when pr.goalies = 0 then 'Nobody''s in goal yet.' else 'There''s one so far.' end;
     for r in
       select f.id from public.profiles f left join lateral public.tier_of(f.id, now()) tier on true
-      where f.closed_at is null and public.teamup_url_for(f.id) is null and 'goalies' = any (f.news_about) and coalesce(tier.can_sign_up, true)
+      where f.closed_at is null and public.teamup_mode(f.id) <> 'teamup' and 'goalies' = any (f.news_about) and coalesce(tier.can_sign_up, true)
         and not (pr.eligibility = 'tiers' and (tier.id is null or tier.id <> all (pr.eligible_tiers)))
         and coalesce(public.cohort_limit(f.id, pr.id) <> 'only', true)
         and public.opens_for(f.id, pr.id) <= now()
@@ -17730,7 +17800,7 @@ CREATE FUNCTION public.request_teamup_copy() RETURNS bigint
     AS $$
 declare url text; token text; req bigint;
 begin
-  if not exists (select 1 from teamup.copy where on_at is not null) then return null; end if;
+  if not exists (select 1 from teamup.copy where on_at is not null or trial_at is not null) then return null; end if;
   select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
   select decrypted_secret into token from vault.decrypted_secrets where name = 'money_check_token';
   if url is null or token is null then return null; end if;
@@ -19830,7 +19900,7 @@ begin
   if not found or a.practice_id is null or a.status not in ('registered', 'attended', 'no show') then
     raise exception 'They are not on TeamUp''s list anymore. Reload the page.';
   end if;
-  if exists (select 1 from public.signups s join teamup.customers c on c.linked_user = s.user_id and c.email = a.email
+  if exists (select 1 from public.signups s join teamup.customers c on c.linked_user = s.user_id and c.filed_as = a.email
       where s.practice_id = a.practice_id and s.status in ('pending', 'confirmed')) then
     raise exception 'They have a spot here now. Reload the page to check them in.';
   end if;
@@ -20419,7 +20489,7 @@ begin
         nullif(btrim(a.customer_name), ''), 'Someone from TeamUp'), a.role, a.here_at,
       c.linked_user is not null, c.phone, c.emergency_name, c.emergency_relationship, c.emergency_phone,
       'From TeamUp: ' || nullif(btrim(c.notes), '')
-    from teamup.attendances a left join teamup.customers c on c.email = a.email
+    from teamup.attendances a left join teamup.customers c on c.filed_as = a.email
       left join public.profiles pf on pf.id = c.linked_user
     where a.practice_id = p_practice and a.status in ('registered', 'attended', 'no show')
       and not exists (select 1 from public.signups s where s.practice_id = a.practice_id and s.user_id = c.linked_user
@@ -20896,7 +20966,7 @@ CREATE FUNCTION public.teamup_ask_answered(p_ask uuid, p_answer text, p_attendan
     SET search_path TO ''
     SET lock_timeout TO '5s'
     AS $$
-declare k teamup.asks; e teamup.events; c teamup.customers;
+declare k teamup.asks; e teamup.events; c teamup.customers; had boolean;
 begin
   perform pg_advisory_xact_lock(hashtextextended('teamup-import-publish', 0));   -- one at a time with the copy
   select * into k from teamup.asks where id = p_ask;
@@ -20905,7 +20975,7 @@ begin
   perform public.lock_waitlists(array(select pr.id from public.practices pr where not pr.cancelled
     and pr.ends_at > now() and (pr.id = k.practice_id
       or pr.id in (select s.practice_id from public.signups s where s.user_id = k.user_id)
-      or pr.id in (select x.practice_id from teamup.attendances x join teamup.customers y on y.email = x.email
+      or pr.id in (select x.practice_id from teamup.attendances x join teamup.customers y on y.filed_as = x.email
         where y.linked_user = k.user_id)) order by pr.id for update));
   select * into k from teamup.asks where id = p_ask for update;
   if k.answer = 'done' then
@@ -20917,23 +20987,30 @@ begin
   if p_answer <> 'done' then return null; end if;
   if k.attendance is null then raise exception 'TeamUp''s answer could not be read.'; end if;
   perform public.set_actor(k.user_id);
-  select * into c from teamup.customers x where x.linked_user = k.user_id and x.teamup_id = k.customer limit 1;
+  select x.* into c from teamup.customers x where x.linked_user = k.user_id
+    order by exists (select 1 from teamup.customer_numbers n where n.customer = x.id and n.number = k.customer) desc,
+      x.id limit 1;
+  if c.id is null then raise exception 'That TeamUp account is no longer connected.'; end if;
   if k.wants = 'in' then
     select * into e from teamup.events where id = k.event_id;
+    had := exists (select 1 from teamup.attendances where teamup_id = k.attendance and status = 'registered');
     insert into teamup.attendances as t (email, customer_name, starts_at, class_type, venue, booking_method, membership,
         booking_source, status, role, practice_id, teamup_id, event_id, registered_at)
-      values (c.email, c.name, e.starts_at, e.class_type, e.venue,
+      values (c.filed_as, c.name, e.starts_at, e.class_type, e.venue,
         case when p_membership is not null then 'Membership' end, p_membership, 'The Pod', 'registered', e.role,
         k.practice_id, k.attendance, k.event_id, clock_timestamp())
-      on conflict (teamup_id) do update set status = 'registered',
-        registered_at = case when t.status = 'registered' then t.registered_at else excluded.registered_at end;
-    update teamup.events set taken = taken + 1 where id = k.event_id;
+      -- Signed up again just now, so a spot they or an admin gave up here earlier comes back.
+      on conflict (teamup_id) do update set status = 'registered', registered_at = excluded.registered_at,
+        email = excluded.email, customer_name = excluded.customer_name, event_id = excluded.event_id,
+        starts_at = excluded.starts_at, class_type = excluded.class_type, venue = excluded.venue,
+        role = excluded.role, practice_id = excluded.practice_id;
+    if not had then update teamup.events set taken = taken + 1 where id = k.event_id; end if;
   else
     if p_late then update teamup.attendances set status = 'late cancelled' where teamup_id = k.attendance;
     else delete from teamup.attendances where teamup_id = k.attendance; end if;
     update teamup.events set taken = greatest(taken - 1, 0) where id = k.event_id;
   end if;
-  if c.id is not null then perform teamup.apply(c.id, k.user_id); end if;
+  perform teamup.apply_spots(c.id, k.user_id);
   return (select s.id from public.signups s where s.practice_id = k.practice_id and s.user_id = k.user_id
     and s.status = 'confirmed');
 end;
@@ -20957,16 +21034,18 @@ begin
   end if;
   select * into pr from public.practices where id = s.practice_id;
   if pr.starts_at <= now() then raise exception 'This has already started.'; end if;
-  select x.teamup_id, x.event_id, coalesce(k.customer, c.teamup_id) as customer, e.url into a
-    from teamup.attendances x join teamup.customers c on c.email = x.email and c.linked_user = p_user
+  -- Whose it is there is read from TeamUp itself. The number here only goes with the request.
+  select x.teamup_id, x.event_id, e.url,
+      (select n.number from teamup.customer_numbers n where n.customer = c.id
+        order by n.number is distinct from c.teamup_id, n.number limit 1) as customer into a
+    from teamup.attendances x join teamup.customers c on c.filed_as = x.email and c.linked_user = p_user
     join teamup.events e on e.id = x.event_id
-    left join teamup.asks k on k.attendance = x.teamup_id and k.wants = 'in'
     where x.practice_id = s.practice_id and x.status = 'registered' and x.teamup_id is not null
     order by x.role = s.role desc, x.id limit 1;
   if a.teamup_id is null or a.customer is null or not teamup.copying() then
     return jsonb_build_object('go', coalesce(a.url, public.teamup_url_for(p_user)), 'why', 'not_ready');
   end if;
-  return jsonb_build_object('event', a.event_id, 'customer', a.customer, 'attendance', a.teamup_id,
+  return jsonb_build_object('event', a.event_id, 'attendance', a.teamup_id,
     'url', coalesce(a.url, public.teamup_url_for(p_user)))
     || case when p_look then '{}' else jsonb_build_object('ask',
       teamup.new_ask(p_user, s.practice_id, a.event_id, a.customer, 'out', a.teamup_id)) end;
@@ -20982,7 +21061,7 @@ CREATE FUNCTION public.teamup_cancel_url(p_signup uuid) RETURNS text
     SET search_path TO ''
     AS $$
   select st.teamup_url from public.settings st join public.signups s on s.id = p_signup and s.from_teamup
-  where st.id = 1 and st.teamup_signups_at is not null;
+  where st.id = 1 and (st.teamup_signups_at is not null or teamup.copying());
 $$;
 
 --
@@ -21010,189 +21089,51 @@ CREATE FUNCTION public.teamup_copy_apply(p_run text, p_from timestamp with time 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'teamup'
     SET lock_timeout TO '5s'
-    AS $_$
-declare first_time boolean; gone int; known int; told int; listed int; r record; em text;
-  held int := 0; changed text[] := '{}'; more text[]; p uuid; done int := 0;
+    AS $$
+declare cp teamup.copy; about jsonb; why text; ids text[];
 begin
   perform pg_advisory_xact_lock(hashtextextended('teamup-import-publish', 0));
-  if not exists (select 1 from teamup.copy where on_at is not null and tried_at = p_run::timestamptz) then
+  -- Held to the end, so stopping it waits for what is being saved.
+  select * into cp from teamup.copy for update;
+  if (cp.on_at is null and cp.trial_at is null) or cp.tried_at is distinct from p_run::timestamptz then
     return null;
   end if;
   if jsonb_typeof(p_events) is distinct from 'array' or jsonb_typeof(p_attendances) is distinct from 'array' then
     raise exception 'TeamUp''s answer could not be read.';
   end if;
-  select covers_from is null into first_time from teamup.copy;
-
   create temp table if not exists copied_events (id bigint primary key, class_type text, starts_at timestamptz,
-    ends_at timestamptz, venue text, cancelled boolean, max_spots int, taken int, waiting int, url text)
-    on commit drop;
+    ends_at timestamptz, venue text, cancelled boolean, max_spots int, taken int, waiting int, url text,
+    held boolean not null default false) on commit drop;
   create temp table if not exists copied_attendances (id bigint primary key, event bigint, customer bigint, email text,
     name text, status text, membership text, source text, place int, who text) on commit drop;
   truncate pg_temp.copied_events, pg_temp.copied_attendances;
-  insert into pg_temp.copied_events select e.* from jsonb_to_recordset(p_events) as e(id bigint, class_type text,
-    starts_at timestamptz, ends_at timestamptz, venue text, cancelled boolean, max_spots int, taken int, waiting int,
-    url text);
+  insert into pg_temp.copied_events select e.id, e.class_type, e.starts_at, e.ends_at, e.venue,
+      coalesce(e.cancelled, false), e.max_spots, e.taken, e.waiting, e.url
+    from jsonb_to_recordset(p_events) as e(id bigint, class_type text, starts_at timestamptz, ends_at timestamptz,
+      venue text, cancelled boolean, max_spots int, taken int, waiting int, url text);
   insert into pg_temp.copied_attendances select a.* from jsonb_to_recordset(p_attendances) as a(id bigint, event bigint,
     customer bigint, email text, name text, status text, membership text, source text, place int);
 
-  -- An answer with much of it missing would cancel people's spots here, so it is refused and asked for again.
-  if exists (select 1 from pg_temp.copied_attendances a
-             where not exists (select 1 from pg_temp.copied_events e where e.id = a.event)) then
-    raise exception 'TeamUp listed a signup for a practice it did not list.';
-  end if;
-  delete from pg_temp.copied_attendances a using pg_temp.copied_events e
-    where e.id = a.event and e.cancelled and a.status in ('registered', 'waitlisted');
-  -- TeamUp counts each practice's signups too. The two lists are read moments apart, so they can differ a little.
-  select coalesce(sum(e.taken), 0), coalesce(sum((select count(*) from pg_temp.copied_attendances a
-      where a.event = e.id and a.status in ('registered', 'attended'))), 0)
-    into told, listed from pg_temp.copied_events e where not coalesce(e.cancelled, false) and e.starts_at > now();
-  if listed * 2 < told then
-    raise exception 'TeamUp counts % upcoming signups but listed only %, so nothing was changed.', told, listed;
-  end if;
-  delete from pg_temp.copied_attendances n using teamup.asks k, teamup.copy s
-    where k.wants = 'out' and k.answer = 'done' and k.attendance = n.id and n.status = 'registered'
-      and k.answered_at >= s.tried_at - interval '2 minutes';
-  select count(*), count(*) filter (where not exists (
-        select 1 from pg_temp.copied_attendances n where n.id = a.teamup_id)
-      and not exists (select 1 from pg_temp.copied_events e where e.id = a.event_id and e.cancelled))
-    into known, gone
-    from teamup.attendances a
-    where a.teamup_id is not null and a.status = 'registered' and a.starts_at > now() and a.starts_at <= p_to;
-  if (known > 0 and not exists (select 1 from pg_temp.copied_events)) or (gone >= 10 and gone * 2 > known) then
-    raise exception 'TeamUp left out % of % upcoming signups, so nothing was changed.', gone, known;
-  end if;
-
-  insert into teamup.events as t (id, class_type, starts_at, ends_at, venue, cancelled, max_spots, taken, waiting, url,
-      role)
-    select e.id, coalesce(e.class_type, ''), e.starts_at, e.ends_at, e.venue, coalesce(e.cancelled, false),
-      nullif(e.max_spots, 0), coalesce(e.taken, 0), coalesce(e.waiting, 0),
-      case when e.url ~ '^https://([a-z0-9-]+\.)*goteamup\.com/[^[:space:]]*$' then e.url end,
-      case when e.class_type ilike '%goalie%' then 'goalie' else 'field' end
-    from pg_temp.copied_events e
-  on conflict (id) do update set class_type = excluded.class_type, starts_at = excluded.starts_at,
-    ends_at = excluded.ends_at, venue = excluded.venue, cancelled = excluded.cancelled, max_spots = excluded.max_spots,
-    taken = excluded.taken, waiting = excluded.waiting, url = excluded.url, role = excluded.role,
-    cancelled_here_at = case when excluded.cancelled then t.cancelled_here_at end;
-  delete from teamup.events e where e.starts_at between p_from and p_to
-    and not exists (select 1 from pg_temp.copied_events n where n.id = e.id);
-
-  -- Spots change below at any practice still to come, and their waitlists move up.
-  perform teamup.lock_practices();
-
-  -- A practice TeamUp canceled is canceled here too, once. If someone booked it here, an admin does it, so that their
-  -- payment goes back (coach_teamup_copy lists it). Done before the matching below, which skips canceled practices.
-  for p in
-    select e.practice_id from teamup.events e join public.practices pr on pr.id = e.practice_id
-    where not pr.cancelled and pr.starts_at > now()
-    group by e.practice_id having bool_and(e.cancelled) and bool_and(e.cancelled_here_at is null)
-  loop
-    perform public.lock_to_settle(null, p);   -- so nobody books it here between this check and canceling it
-    continue when exists (select 1 from public.signups s where s.practice_id = p and not s.from_teamup
-      and s.status in ('pending', 'confirmed', 'waitlist'));
-    perform practice_scheduling.cancel_practice_impl(p, null);
-    update teamup.events set cancelled_here_at = now() where practice_id = p;
-  end loop;
-  -- A match stays when either side moves the practice (Setup shows the two times). One canceled here stays matched to
-  -- what was canceled, so it isn't added again, unless another one took its place.
-  update teamup.events e set practice_id = x.practice, matched_at = e.starts_at
-    from (select v.id, case when not pr.cancelled and (f.active is null or v.starts_at <> v.matched_at) then pr.id
-            else coalesce(f.active, teamup.practice_for(v.class_type, v.starts_at, true)) end as practice
-          from teamup.events v left join public.practices pr on pr.id = v.practice_id
-          cross join lateral (select teamup.practice_for(v.class_type, v.starts_at) as active) f
-          where v.starts_at between p_from and p_to) x
-    where x.id = e.id and e.practice_id is distinct from x.practice and (not e.cancelled or e.practice_id is null);
-
-  -- Who each row is. TeamUp's own number for a person comes first, so a new email address there is still them.
-  for r in
-    select distinct on (n.customer) n.customer, n.name, teamup.norm_email(n.email) as email
-    from pg_temp.copied_attendances n
-    where n.customer is not null and teamup.norm_email(n.email) is not null
-      and not exists (select 1 from teamup.customers c where c.teamup_id = n.customer
-        or (c.teamup_id is not null and c.email = teamup.resolve_email(n.email)))
-    order by n.customer, n.id
-  loop
-    perform teamup.upsert_customer(jsonb_build_object('Email', r.email, 'Customer', coalesce(r.name, '')),
-      'attendances');
-    update teamup.customers set teamup_id = r.customer
-      where email = teamup.resolve_email(r.email) and teamup_id is null;
-  end loop;
-  update pg_temp.copied_attendances n set who = coalesce(
-    (select c.email from teamup.customers c where c.teamup_id = n.customer and c.email is not null
-      order by c.id limit 1),
-    teamup.resolve_email(n.email)) where true;
-
-  -- Signups: only the ones that changed are written.
-  for r in
-    select n.*, e.starts_at, e.class_type, e.venue, a.id as had, a.status as was, a.email as was_email
-    from pg_temp.copied_attendances n join teamup.events e on e.id = n.event
-    left join teamup.attendances a on a.teamup_id = n.id
-    where n.status <> 'waitlisted' and (a.id is null or (a.status, a.event_id, a.starts_at, a.membership, a.class_type)
-        is distinct from (n.status, n.event, e.starts_at, n.membership, e.class_type) or a.email <> n.who)
-    order by n.id
-  loop
-    em := coalesce(r.who, r.was_email);
-    if em is null then held := held + 1; continue; end if;
-    if r.had is null then
-      insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, membership,
-          booking_source, status, teamup_id, event_id, registered_at)
-        values (em, r.name, r.starts_at, r.class_type, r.venue,
-          case when r.membership is not null then 'Membership' end, r.membership, r.source, r.status, r.id, r.event,
-          case when r.status = 'registered' and not first_time then now() end);
-    else
-      update teamup.attendances set status = r.status, event_id = r.event, starts_at = r.starts_at,
-        class_type = r.class_type, venue = r.venue, membership = r.membership,
-        booking_method = case when r.membership is not null then 'Membership' end, email = em,
-        customer_name = case when r.was_email <> em then r.name else customer_name end,
-        registered_at = case when r.status = 'registered' and (r.was <> 'registered' or r.was_email <> em) then now()
-          else registered_at end
-        where id = r.had;
-    end if;
-    changed := changed || em || r.was_email;
-  end loop;
-  -- What TeamUp no longer has, and the report rows these dates now replace.
-  with d as (
-    delete from teamup.attendances a where a.starts_at between p_from and p_to
-      and (a.teamup_id is null or not exists (select 1 from pg_temp.copied_attendances n
-        where n.id = a.teamup_id and n.status <> 'waitlisted'))
-      and not exists (select 1 from teamup.asks k, teamup.copy s where k.attendance = a.teamup_id
-        and k.answer = 'done' and k.answered_at >= s.tried_at - interval '2 minutes')
-    returning a.email
-  ) select changed || coalesce(array_agg(email), '{}') into changed from d;
-  delete from teamup.waits where true;
-  insert into teamup.waits (event_id, email, place)
-    select distinct on (n.event, n.who) n.event, n.who, n.place from pg_temp.copied_attendances n
-    where n.status = 'waitlisted' and n.who is not null and not teamup.is_closed(n.who)
-    order by n.event, n.who, n.place;
-  with m as (
-    update teamup.attendances a set practice_id = e.practice, role = e.role
-    from (select v.id, v.role, pr.id as practice from teamup.events v
-          left join public.practices pr on pr.id = v.practice_id and not pr.cancelled) e
-    where e.id = a.event_id and (a.practice_id, a.role) is distinct from (e.practice, e.role)
-    returning a.email
-  ) select array_agg(email) into more from m;
-  changed := changed || coalesce(more, '{}');
-
-  update teamup.copy set worked_at = clock_timestamp(), ended_at = clock_timestamp(), failure = null,
-    covers_from = p_from, covers_to = p_to, no_email = held,
-    practices = (select count(distinct (starts_at, teamup.class_kind(class_type))) from teamup.events
-                 where not cancelled and starts_at > now() and role = 'field'),
-    signups = (select count(*) from teamup.attendances
-               where teamup_id is not null and status = 'registered' and starts_at > now())
-    where true;
-
-  -- Someone TeamUp mentions for the first time can already have an account here, with the same confirmed email.
-  perform teamup.auto_link();
-  -- Their own spots here follow. A first copy can touch everyone, so it is done a few dozen at a time.
-  update teamup.customers set copy_changed_at = now() where email = any (changed) and linked_user is not null;
-  for r in select id, linked_user from teamup.customers where copy_changed_at is not null and linked_user is not null
-      order by copy_changed_at, id limit 60 loop
-    perform teamup.apply(r.id, r.linked_user);
-    update teamup.customers set copy_changed_at = null where id = r.id;
-    done := done + 1;
-  end loop;
-  return jsonb_build_object('changed', cardinality(changed), 'brought_up_to_date', done, 'no_email', held);
+  begin
+    return teamup.copy_save(p_from, p_to, cp.on_at is null);
+  exception
+    when sqlstate 'TU001' then
+      get stacked diagnostics why = pg_exception_detail;
+      about := why::jsonb;
+      update teamup.copy set trial_at = null, trial = about -> 'found', trial_done_at = clock_timestamp(),
+        ended_at = clock_timestamp(), failure = null,
+        doubt = array(select jsonb_array_elements_text(about -> 'lost')) where true;
+      return jsonb_build_object('trial', true);
+    when sqlstate 'TU002' then
+      get stacked diagnostics why = pg_exception_detail;
+      about := why::jsonb;
+      ids := array(select jsonb_array_elements_text(coalesce(about -> 'doubt', '[]')));
+      update teamup.copy set failure = sqlerrm, ended_at = clock_timestamp(), doubt = ids,
+        refused = case when (about ->> 'admin')::boolean then about - 'doubt' end where true;
+      return jsonb_build_object('refused', sqlerrm);
+  end;
 end;
-$_$;
+$$;
 
 --
 -- Name: teamup_copy_begin(); Type: FUNCTION; Schema: public; Owner: -
@@ -21202,15 +21143,20 @@ CREATE FUNCTION public.teamup_copy_begin() RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare c teamup.copy;
+declare c teamup.copy; since timestamptz;
 begin
   update teamup.copy set tried_at = clock_timestamp()
-    where on_at is not null and (tried_at is null or (tried_at < clock_timestamp() - interval '45 seconds'
+    where (on_at is not null or trial_at is not null)
+      and (tried_at is null or (tried_at < clock_timestamp() - interval '45 seconds'
       and (ended_at >= tried_at or tried_at < clock_timestamp() - interval '5 minutes')))
     returning * into c;
   if c.singleton is null then return null; end if;
-  return jsonb_build_object('run', c.tried_at, 'from', date_trunc('hour', now() - interval '14 days'),
-                            'to', date_trunc('hour', now() + interval '60 days'));
+  -- Two weeks back, or to where the last copy or report left off when that is longer ago.
+  since := coalesce(case when c.covers_from is not null then c.worked_at end,
+    (select max(i.imported_at) from teamup.imports i where i.kind = 'attendances')) - interval '1 day';
+  return jsonb_build_object('run', c.tried_at,
+    'from', date_trunc('hour', greatest(least(now() - interval '14 days', since), now() - interval '120 days')),
+    'to', date_trunc('hour', now() + interval '60 days'));
 end;
 $$;
 
@@ -21222,7 +21168,8 @@ CREATE FUNCTION public.teamup_copy_failed(p_run text, p_why text) RETURNS void
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  update teamup.copy set failure = left(coalesce(p_why, 'Something went wrong.'), 300), ended_at = clock_timestamp()
+  update teamup.copy set failure = left(coalesce(p_why, 'Something went wrong.'), 300), ended_at = clock_timestamp(),
+    trial_at = null, refused = null
     where tried_at = p_run::timestamptz;
 $$;
 
@@ -21266,7 +21213,7 @@ CREATE FUNCTION public.teamup_practices() RETURNS TABLE(practice_id uuid, role t
     w.event_id is not null, e.max_spots, e.taken
   from teamup.events e
   left join lateral (select x.event_id, x.place from teamup.waits x
-    join teamup.customers c on c.email = x.email and c.linked_user = (select auth.uid())
+    join teamup.customers c on c.filed_as = x.email and c.linked_user = (select auth.uid())
     where x.event_id = e.id limit 1) w on true
   where (select auth.uid()) is not null and teamup.copying() and not e.cancelled and e.practice_id is not null
     and e.ends_at > now()
@@ -21292,7 +21239,7 @@ CREATE FUNCTION public.teamup_signup_start(p_user uuid, p_practice uuid, p_role 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare pr public.practices; e teamup.events; c teamup.customers; why text; cap int; asking int;
+declare pr public.practices; e teamup.events; c teamup.customers; why text; cap int; asking int; numbers bigint[];
 begin
   perform public.refuse_if_bookings_paused();
   if p_role is null or p_role not in ('field', 'goalie') then raise exception 'Pick field or goalie.'; end if;
@@ -21314,26 +21261,40 @@ begin
   if e.id is null or not teamup.copying() then
     return jsonb_build_object('go', coalesce(e.url, public.teamup_url_for(p_user)), 'why', 'not_ready');
   end if;
+  -- They'd be booked at TeamUp's time, which isn't the one they see here. Goalies can start a little later.
+  if (p_role = 'field' and e.starts_at <> pr.starts_at)
+     or e.starts_at not between pr.starts_at - interval '90 minutes' and pr.starts_at + interval '90 minutes' then
+    return jsonb_build_object('go', coalesce(e.url, public.teamup_url_for(p_user)), 'why', 'moved');
+  end if;
+  -- After a try without a clear answer, TeamUp may still be working on it. A copy that began later shows what it did.
+  update teamup.asks set answer = 'unsure', answered_at = clock_timestamp()
+    where user_id = p_user and practice_id = p_practice and answer is null
+      and asked_at < clock_timestamp() - interval '90 seconds';
+  if exists (select 1 from teamup.asks k, teamup.copy s where k.user_id = p_user and k.practice_id = p_practice
+      and k.answer = 'unsure' and k.answered_at >= coalesce(s.read_from, '-infinity')) then
+    raise exception 'We''re still checking with TeamUp if your last try worked. Come back in a few minutes.';
+  end if;
   -- TeamUp lets the app overfill a practice, so a spot someone else is being given right now counts as taken. The
   -- practice is locked above, so two people can't both be asked about the last one.
   cap := case p_role when 'goalie' then pr.goalie_cap else pr.field_cap end;
   select count(*) into asking from teamup.asks k where k.event_id = e.id and k.wants = 'in' and k.answer is null
     and k.user_id <> p_user and k.asked_at > clock_timestamp() - interval '90 seconds';
-  if public.spots_taken(p_practice, p_role) + asking >= cap
-     or (asking > 0 and e.taken + asking >= coalesce(e.max_spots, cap)) then
+  if e.taken + asking >= coalesce(e.max_spots, 2147483647) then
     return jsonb_build_object('go', coalesce(e.url, public.teamup_url_for(p_user)), 'why', 'full');
+  elsif public.spots_taken(p_practice, p_role) + asking >= cap then
+    -- TeamUp doesn't know about the spots that are only here, so its page would still take them.
+    raise exception 'This one is full. Check back in case a spot opens.';
   end if;
-  select * into c from teamup.customers x where x.linked_user = p_user and x.teamup_id is not null
-    order by x.id limit 1;
-  if c.id is null then
+  select * into c from teamup.customers x where x.linked_user = p_user
+    order by x.teamup_id is null, x.id limit 1;
+  numbers := array(select k.number from teamup.customer_numbers k where k.customer = c.id
+    order by k.number is distinct from c.teamup_id, k.number);
+  if cardinality(numbers) = 0 then
     return jsonb_build_object('go', coalesce(e.url, public.teamup_url_for(p_user)), 'why', 'unknown');
   end if;
-  return jsonb_build_object('ask', teamup.new_ask(p_user, p_practice, e.id, c.teamup_id, 'in', null),
-    'event', e.id, 'customer', c.teamup_id, 'url', coalesce(e.url, public.teamup_url_for(p_user)),
-    'on', (pr.starts_at at time zone 'America/Los_Angeles')::date,
-    -- TeamUp may already hold the spot from a try that never got an answer.
-    'again', exists (select 1 from teamup.asks k where k.user_id = p_user and k.practice_id = p_practice
-      and k.wants = 'in' and k.answer = 'unsure'));
+  return jsonb_build_object('ask', teamup.new_ask(p_user, p_practice, e.id, numbers[1], 'in', null),
+    'event', e.id, 'customers', to_jsonb(numbers), 'url', coalesce(e.url, public.teamup_url_for(p_user)),
+    'starts_at', e.starts_at, 'on', (e.starts_at at time zone 'America/Los_Angeles')::date);
 end;
 $$;
 
@@ -22788,7 +22749,7 @@ CREATE FUNCTION teamup.apply(p_customer uuid, p_user uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'teamup'
     AS $$
-declare c teamup.customers; e jsonb; mem jsonb; cr jsonb; a record; s record; n int := 0; gone int := 0; blocked uuid;
+declare c teamup.customers; e jsonb; mem jsonb; cr jsonb; n int := 0; gone int := 0; blocked uuid;
   ours public.memberships; packs text[] := '{}'; used_here int; cid uuid;
   paused int;
 begin
@@ -22864,31 +22825,62 @@ begin
         where id = p_user;
   end if;
 
+  select x.made, x.gone into n, gone from teamup.apply_spots(c.id, p_user) x;
+  e := e || jsonb_build_object('signups_made', n, 'signups_cancelled', gone);
+  update teamup.customers set applied_at = now(), applied = e where id = c.id;
+  return e;
+end;
+$$;
+
+--
+-- Name: apply_spots(uuid, uuid); Type: FUNCTION; Schema: teamup; Owner: -
+--
+
+CREATE FUNCTION teamup.apply_spots(p_customer uuid, p_user uuid, OUT made integer, OUT gone integer) RETURNS record
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'teamup'
+    AS $$
+declare c teamup.customers; a record; s record; spot uuid;
+  -- A first copy frees and fills spots that changed weeks ago, so nobody hears about it.
+  quiet boolean := coalesce(current_setting('teamup.quiet', true), '') = 'on';
+begin
+  made := 0; gone := 0;
+  select * into c from teamup.customers where id = p_customer;
   -- Future registrations become signups here (they already held the spot). Paid or covered in TeamUp.
   for a in
     select distinct on (x.practice_id) x.*, pr.kind
         from teamup.attendances x join public.practices pr on pr.id = x.practice_id
-    where x.email = c.email and x.status in ('registered', 'attended') and pr.starts_at > now() and not pr.cancelled
+    where x.email = c.filed_as and x.status in ('registered', 'attended') and pr.starts_at > now() and not pr.cancelled
     order by x.practice_id, x.id
   loop
     update public.signups s2 set role = a.role
       where s2.practice_id = a.practice_id and s2.user_id = p_user and s2.from_teamup
         and s2.paid_via = 'teamup' and s2.status = 'confirmed' and s2.role <> a.role
-        and not exists (select 1 from teamup.attendances x where x.email = c.email and x.role = s2.role
+        and not exists (select 1 from teamup.attendances x where x.email = c.filed_as and x.role = s2.role
           and x.practice_id = a.practice_id and x.status in ('registered', 'attended'));
-    if found then perform public.promote_waitlist(a.practice_id); end if;
+    if found and not quiet then perform public.promote_waitlist(a.practice_id); end if;
+    continue when teamup.gave_up(p_user, a.practice_id, a.registered_at);
+    -- On the waitlist here, or holding a spot they never paid for: the one in TeamUp takes its place.
+    update public.signups s2 set status = 'confirmed', role = a.role, paid_via = 'teamup', amount_cents = 0,
+        from_teamup = true, hold_expires_at = null, promoted_at = null
+      where s2.practice_id = a.practice_id and s2.user_id = p_user and s2.status = 'waitlist';
+    if found then made := made + 1; end if;
+    update public.signups s2 set status = 'cancelled', cancelled_at = now(), hold_expires_at = null,
+        cancel_reason = 'withdrew'
+      where s2.practice_id = a.practice_id and s2.user_id = p_user and s2.status = 'pending'
+        and not coalesce(s2.hold_expires_at > now(), false);
     continue when exists (select 1 from public.signups s2 where s2.practice_id = a.practice_id and s2.user_id = p_user
-      and (s2.status <> 'cancelled' or a.registered_at is null or s2.cancelled_at >= a.registered_at));
+      and s2.status <> 'cancelled');
     insert into public.signups (practice_id, user_id, role, status, paid_via, amount_cents, from_teamup)
     values (a.practice_id, p_user, a.role, 'confirmed', 'teamup', 0, true);
-    n := n + 1;
+    made := made + 1;
   end loop;
   -- Registrations cancelled in TeamUp since the last import: cancel their signups here and offer the spot.
   for s in
     select s2.id, s2.practice_id from public.signups s2 join public.practices pr on pr.id = s2.practice_id
     where s2.user_id = p_user and s2.from_teamup and s2.paid_via = 'teamup' and s2.status = 'confirmed'
         and pr.starts_at > now()
-      and not exists (select 1 from teamup.attendances x where x.email = c.email and x.practice_id = s2.practice_id
+      and not exists (select 1 from teamup.attendances x where x.email = c.filed_as and x.practice_id = s2.practice_id
                       and x.status in ('registered', 'attended'))
   loop
     update public.signups set status = 'cancelled', cancelled_at = now(), hold_expires_at = null,
@@ -22897,9 +22889,10 @@ begin
             and not exists (select 1 from teamup.events v where v.practice_id = s.practice_id
               and not v.cancelled) then 'practice_cancelled' else 'self' end,
         late_cancel = teamup.copying() and exists (select 1 from teamup.attendances x
-          where x.email = c.email and x.practice_id = s.practice_id and x.status = 'late cancelled')
+          where x.email = c.filed_as and x.practice_id = s.practice_id and x.status = 'late cancelled')
     where id = s.id;
-    perform public.promote_waitlist(s.practice_id);
+    insert into teamup.cancelled_spots (signup_id) values (s.id) on conflict (signup_id) do nothing;
+    if not quiet then perform public.promote_waitlist(s.practice_id); end if;
     gone := gone + 1;
   end loop;
 
@@ -22907,7 +22900,7 @@ begin
     for s in
       select s2.id, s2.no_show, x.status as said from public.signups s2
       join public.practices pr on pr.id = s2.practice_id and not pr.cancelled
-      join lateral (select y.status from teamup.attendances y where y.email = c.email
+      join lateral (select y.status from teamup.attendances y where y.email = c.filed_as
         and y.practice_id = pr.id and y.teamup_id is not null
         order by y.status = 'late cancelled', y.teamup_id desc limit 1) x on true
       where s2.user_id = p_user and s2.from_teamup and s2.paid_via = 'teamup'
@@ -22919,15 +22912,12 @@ begin
       if s.said = 'late cancelled' then
         update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'self',
           late_cancel = true, no_show = false where id = s.id;
+        insert into teamup.cancelled_spots (signup_id) values (s.id) on conflict (signup_id) do nothing;
       elsif s.no_show <> (s.said = 'no show') then
         update public.signups set no_show = not s.no_show where id = s.id;
       end if;
     end loop;
   end if;
-
-  e := e || jsonb_build_object('signups_made', n, 'signups_cancelled', gone);
-  update teamup.customers set applied_at = now(), applied = e where id = c.id;
-  return e;
 end;
 $$;
 
@@ -23024,6 +23014,339 @@ CREATE FUNCTION teamup.closed_hash(p text) RETURNS text
 $$;
 
 --
+-- Name: copy_save(timestamp with time zone, timestamp with time zone, boolean); Type: FUNCTION; Schema: teamup; Owner: -
+--
+
+CREATE FUNCTION teamup.copy_save(p_from timestamp with time zone, p_to timestamp with time zone, p_trial boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'teamup'
+    AS $_$
+declare cp teamup.copy; began timestamptz := clock_timestamp(); first_time boolean; r record; p uuid; cid uuid; em text;
+  told int; listed int; short int; lost text[]; fresh text[]; total int; n_email int; n_all int;
+  changed text[] := '{}'; more text[]; done int := 0; saw jsonb;
+begin
+  select * into cp from teamup.copy;
+  first_time := cp.covers_from is null;
+  create temp table if not exists had_signups (id bigint, email text, starts_at timestamptz, practice uuid)
+    on commit drop;
+  create temp table if not exists had_spots (id uuid) on commit drop;
+  truncate pg_temp.had_signups, pg_temp.had_spots;
+  insert into pg_temp.had_signups select a.id, a.email, a.starts_at, a.practice_id from teamup.attendances a
+    where a.status in ('registered', 'attended') and a.starts_at > now() and a.starts_at <= p_to;
+  insert into pg_temp.had_spots select s.id from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.from_teamup and s.paid_via = 'teamup' and s.status = 'confirmed' and not pr.cancelled
+      and pr.starts_at > now() and pr.starts_at <= p_to;
+  total := (select count(distinct (h.email, h.starts_at)) from pg_temp.had_signups h);
+
+  -- What can't be a whole answer. Accepting one of these wouldn't help, so it is only asked for again.
+  if exists (select 1 from pg_temp.copied_attendances a
+             where not exists (select 1 from pg_temp.copied_events e where e.id = a.event)) then
+    raise exception 'TeamUp listed a signup for a practice it did not list.';
+  end if;
+  if not exists (select 1 from pg_temp.copied_events e where teamup.class_kind(e.class_type) <> 'event')
+     and (total > 0 or exists (select 1 from pg_temp.had_spots)
+       or exists (select 1 from public.practices pr where not pr.cancelled and pr.kind <> 'event'
+         and pr.starts_at > now() and pr.starts_at <= p_to)) then
+    raise exception 'TeamUp listed no practices, so nothing was changed.';
+  end if;
+  select count(*) filter (where teamup.norm_email(a.email) is null), count(*) into n_email, n_all
+    from pg_temp.copied_attendances a;
+  if n_all >= 4 and n_email * 2 > n_all then
+    raise exception 'TeamUp left out the email address of % of % people, so nothing was changed.', n_email, n_all;
+  end if;
+  -- TeamUp counts each practice's signups too. The two lists are read moments apart, so they can differ a little.
+  select coalesce(sum(x.taken), 0), coalesce(sum(x.here), 0),
+      count(*) filter (where x.taken - x.here >= 3 and x.here * 2 < x.taken)
+    into told, listed, short
+    from (select coalesce(e.taken, 0) as taken, (select count(*) from pg_temp.copied_attendances a
+            where a.event = e.id and a.status in ('registered', 'attended')) as here
+          from pg_temp.copied_events e where not e.cancelled) x;
+  if short > cp.short_ok and not p_trial then
+    raise exception using errcode = 'TU002', message = format(
+      'TeamUp counts %s signups but listed only %s, so nothing was changed.', told, listed),
+      detail = jsonb_build_object('why', 'counts', 'short', short, 'told', told, 'listed', listed, 'admin', true);
+  end if;
+
+  -- A class newly canceled there stays as it was until a second copy says so too.
+  update pg_temp.copied_events n set held = true, cancelled = false from teamup.events t
+    where t.id = n.id and n.cancelled and not t.cancelled and t.cancelled_since is null and t.practice_id is not null
+      and t.starts_at > now();
+  delete from pg_temp.copied_attendances a using pg_temp.copied_events e
+    where e.id = a.event and (e.held or (e.cancelled and a.status in ('registered', 'waitlisted')));
+
+  delete from pg_temp.copied_attendances n
+    using (select distinct on (k.attendance) k.attendance, k.wants
+      from teamup.asks k where k.answer = 'done' and k.answered_at >= cp.tried_at - interval '2 minutes'
+      order by k.attendance, k.answered_at desc) k
+    where k.attendance = n.id and case k.wants when 'out' then n.status = 'registered'
+      else n.status not in ('registered', 'attended', 'waitlisted') end;
+
+  insert into teamup.events as t (id, class_type, starts_at, ends_at, venue, cancelled, max_spots, taken, waiting, url,
+      role, cancelled_since)
+    select e.id, coalesce(e.class_type, ''), e.starts_at, e.ends_at, e.venue, e.cancelled,
+      nullif(e.max_spots, 0), coalesce(e.taken, 0), coalesce(e.waiting, 0),
+      case when e.url ~ '^https://([a-z0-9-]+\.)*goteamup\.com/[^[:space:]]*$' then e.url end,
+      case when e.class_type ilike '%goalie%' then 'goalie' else 'field' end,
+      case when e.cancelled or e.held then began end
+    from pg_temp.copied_events e
+  on conflict (id) do update set class_type = excluded.class_type, starts_at = excluded.starts_at,
+    ends_at = excluded.ends_at, venue = excluded.venue, cancelled = excluded.cancelled, max_spots = excluded.max_spots,
+    taken = excluded.taken, waiting = excluded.waiting, url = excluded.url, role = excluded.role,
+    cancelled_since = case when excluded.cancelled_since is not null
+      then coalesce(t.cancelled_since, excluded.cancelled_since) end,
+    cancelled_here_at = case when excluded.cancelled then t.cancelled_here_at end;
+  delete from teamup.events e where e.starts_at between p_from and p_to
+    and not exists (select 1 from pg_temp.copied_events n where n.id = e.id);
+
+  -- Spots change below at any practice still to come, and their waitlists move up.
+  perform teamup.lock_practices();
+
+  -- Which practice here each class is. One class there for field players, and one for goalies, to a practice; the
+  -- nearest wins and Setup lists the other. A match stays when either side moves the practice.
+  -- One canceled here stays matched to what was canceled, so it isn't added again, unless another one took its place.
+  update teamup.events e set practice_id = null
+    from (select v.id, row_number() over (partition by v.practice_id, v.role
+            order by abs(extract(epoch from v.starts_at - pr.starts_at)), v.id) as place
+          from teamup.events v join public.practices pr on pr.id = v.practice_id where not v.cancelled) x
+    where x.id = e.id and x.place > 1;
+  for r in
+    select v.id, v.class_type, v.starts_at, v.matched_at, v.cancelled, v.practice_id,
+      pr.id is not null and not pr.cancelled as stands
+    from teamup.events v left join public.practices pr on pr.id = v.practice_id
+    where v.starts_at between p_from and p_to and (not v.cancelled or v.practice_id is null)
+      and teamup.class_kind(v.class_type) <> 'event'
+    order by v.cancelled, (pr.id is not null and not pr.cancelled) desc,
+      (select min(abs(extract(epoch from q.starts_at - v.starts_at))) from public.practices q
+        where not q.cancelled and q.kind::text = teamup.class_kind(v.class_type)) nulls last, v.starts_at, v.id
+  loop
+    if r.stands and r.starts_at <> r.matched_at then continue; end if;
+    p := coalesce(teamup.free_practice(r.id), case when r.stands then r.practice_id
+      else teamup.practice_for(r.class_type, r.starts_at, true) end);
+    update teamup.events set practice_id = p, matched_at = starts_at where id = r.id and practice_id is distinct from p;
+  end loop;
+  update teamup.events set practice_id = null where practice_id is not null and teamup.class_kind(class_type) = 'event';
+
+  -- A practice TeamUp canceled is canceled here too, once two copies agree and no other class there took its place. If
+  -- someone booked it here, an admin does it, so that their payment goes back (coach_teamup_copy lists it).
+  for p in
+    select e.practice_id from teamup.events e join public.practices pr on pr.id = e.practice_id
+    where not pr.cancelled and pr.starts_at > now()
+    group by e.practice_id having bool_and(e.cancelled) and bool_and(e.cancelled_here_at is null)
+      and max(e.cancelled_since) < began
+  loop
+    perform public.lock_to_settle(null, p);   -- so nobody books it here between this check and canceling it
+    continue when exists (select 1 from public.signups s where s.practice_id = p and not s.from_teamup
+      and s.status in ('pending', 'confirmed', 'waitlist'));
+    perform practice_scheduling.cancel_practice_impl(p, null);
+    update teamup.events set cancelled_here_at = now() where practice_id = p;
+  end loop;
+
+  -- Who each row is. TeamUp's own number for a person comes first, so a new email address there is still them. Two
+  -- people there can share an address: it goes to the one whose name the record has, and the other gets a record of
+  -- their own, which an admin can combine.
+  for r in
+    select x.* from (
+      select distinct on (n.customer) n.customer, n.name, teamup.norm_email(n.email) as email
+      from pg_temp.copied_attendances n where n.customer is not null
+        and not exists (select 1 from teamup.customer_numbers k where k.number = n.customer)
+      order by n.customer, n.id) x
+    order by exists (select 1 from teamup.customers c where c.id = teamup.find_customer(x.email)
+      and teamup.norm_name(x.name) = any (array(
+        select teamup.norm_name(o) from unnest(c.other_names || c.name) o))) desc,
+      x.customer
+  loop
+    cid := null;
+    if r.email is not null then
+      continue when teamup.is_closed(r.email);
+      cid := teamup.find_customer(r.email);
+      if cid is null then
+        cid := teamup.upsert_customer(jsonb_build_object('Email', r.email, 'Customer', coalesce(r.name, '')),
+          'attendances');
+      elsif exists (select 1 from teamup.customer_numbers k where k.customer = cid) and not exists (
+          select 1 from teamup.customers c where c.id = cid and teamup.norm_name(r.name) <> ''
+            and teamup.norm_name(r.name) = any (array(select teamup.norm_name(o)
+              from unnest(c.other_names || c.name) o))) then
+        -- Whoever signs in with this address could be either of them, so an admin connects the account.
+        update teamup.customers set no_auto_link = true where id = cid and linked_user is null;
+        cid := null;
+      end if;
+    else
+      cid := teamup.no_email_owner(r.name);
+      if exists (select 1 from teamup.customer_numbers k where k.customer = cid) then cid := null; end if;
+    end if;
+    if cid is null then
+      insert into teamup.customers (fingerprint, name, teamup_id)
+        values ('teamup:' || r.customer, coalesce(r.name, ''), r.customer)
+        on conflict (fingerprint) do update set name = excluded.name returning id into cid;
+      continue when cid is null;   -- they closed their account
+    end if;
+    insert into teamup.customer_numbers (number, customer) values (r.customer, cid);
+    update teamup.customers set teamup_id = r.customer where id = cid and teamup_id is null;
+  end loop;
+  -- Someone who had no address in TeamUp and has one now, unless it is another person's.
+  for r in
+    select distinct on (c.id) c.id, teamup.norm_email(n.email) as email from pg_temp.copied_attendances n
+    join teamup.customer_numbers k on k.number = n.customer join teamup.customers c on c.id = k.customer
+    where c.email is null and teamup.norm_email(n.email) ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+      and not teamup.is_closed(n.email) and teamup.find_customer(n.email) is null
+    order by c.id, n.id
+  loop
+    if teamup.find_customer(r.email) is null then perform teamup.set_email(r.id, r.email); end if;
+  end loop;
+  update pg_temp.copied_attendances n set who = coalesce(
+    (select c.filed_as from teamup.customer_numbers k join teamup.customers c on c.id = k.customer
+      where k.number = n.customer),
+    case when n.customer is null or teamup.is_closed(n.email) then teamup.resolve_email(n.email) end,
+    'teamup:' || coalesce(n.customer::text, 'signup:' || n.id)) where true;
+
+  -- Signups: only the ones that changed are written.
+  for r in
+    select n.*, e.starts_at, e.class_type, e.venue, a.id as had, a.status as was, a.email as was_email
+    from pg_temp.copied_attendances n join teamup.events e on e.id = n.event
+    left join teamup.attendances a on a.teamup_id = n.id
+    where n.status <> 'waitlisted' and (a.id is null or (a.status, a.event_id, a.starts_at, a.membership, a.class_type)
+        is distinct from (n.status, n.event, e.starts_at, n.membership, e.class_type) or a.email <> n.who)
+    order by n.id
+  loop
+    em := r.who;
+    if r.had is null then
+      insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, membership,
+          booking_source, status, teamup_id, event_id, registered_at, here_at, here_by)
+        select em, r.name, r.starts_at, r.class_type, r.venue,
+          case when r.membership is not null then 'Membership' end, r.membership, r.source, r.status, r.id, r.event,
+          -- New since the last copy, and not one a report had already.
+          case when r.status = 'registered' and not first_time and not exists (select 1 from teamup.attendances o
+            where o.email = em and o.starts_at = r.starts_at and o.teamup_id is null
+              and o.status = 'registered') then now() end, h.here_at, h.here_by
+        from (select 1) one left join lateral (select o.here_at, o.here_by from teamup.attendances o
+          where o.email = em and o.starts_at = r.starts_at and o.here_at is not null limit 1) h on true;
+    else
+      update teamup.attendances set status = r.status, event_id = r.event, starts_at = r.starts_at,
+        class_type = r.class_type, venue = r.venue, membership = r.membership,
+        booking_method = case when r.membership is not null then 'Membership' end, email = em,
+        customer_name = case when r.was_email <> em then r.name else customer_name end,
+        registered_at = case when r.status = 'registered' and (r.was <> 'registered' or r.was_email <> em) then now()
+          else registered_at end
+        where id = r.had;
+    end if;
+    changed := changed || em || r.was_email;
+  end loop;
+  -- What TeamUp no longer has, and the report rows these dates now replace.
+  with d as (
+    delete from teamup.attendances a where a.starts_at between p_from and p_to
+      and not exists (select 1 from pg_temp.copied_events e where e.id = a.event_id and e.held)
+      and (a.teamup_id is null or not exists (select 1 from pg_temp.copied_attendances n
+        where n.id = a.teamup_id and n.status <> 'waitlisted'))
+      and not exists (select 1 from teamup.asks k where k.attendance = a.teamup_id
+        and k.answer = 'done' and k.answered_at >= cp.tried_at - interval '2 minutes')
+    returning a.email
+  ) select changed || coalesce(array_agg(email), '{}') into changed from d;
+  delete from teamup.waits where true;
+  insert into teamup.waits (event_id, email, place)
+    select distinct on (n.event, n.who) n.event, n.who, n.place from pg_temp.copied_attendances n
+    where n.status = 'waitlisted' and not teamup.is_closed(n.who)
+    order by n.event, n.who, n.place;
+  with m as (
+    update teamup.attendances a set practice_id = e.practice, role = e.role
+    from (select v.id, v.role, pr.id as practice from teamup.events v
+          left join public.practices pr on pr.id = v.practice_id and not pr.cancelled) e
+    where e.id = a.event_id and (a.practice_id, a.role) is distinct from (e.practice, e.role)
+    returning a.email
+  ) select array_agg(email) into more from m;
+  changed := changed || coalesce(more, '{}');
+
+  -- Who would lose a place they had, apart from at a practice TeamUp canceled. Ones an earlier copy settled, still
+  -- waiting for their turn below, don't count again.
+  select coalesce(array_agg(distinct md5(x.who)), '{}') into lost from (
+    select h.email || '|' || extract(epoch from h.starts_at) as who from pg_temp.had_signups h
+    where not exists (select 1 from teamup.attendances a where a.status in ('registered', 'attended')
+        and (a.id = h.id or (a.email = h.email and (a.starts_at = h.starts_at or a.practice_id = h.practice))))
+      and not exists (select 1 from teamup.events e where e.practice_id = h.practice and e.cancelled
+        and not exists (select 1 from teamup.events o where o.practice_id = h.practice and not o.cancelled))
+    union
+    select coalesce(c.filed_as, c.id::text) || '|' || extract(epoch from pr.starts_at)
+    from pg_temp.had_spots h join public.signups s on s.id = h.id join public.practices pr on pr.id = s.practice_id
+    join teamup.customers c on c.linked_user = s.user_id and c.copy_changed_at is null
+    where s.status = 'confirmed' and not exists (select 1 from teamup.attendances a where a.email = c.filed_as
+        and a.practice_id = pr.id and a.status in ('registered', 'attended'))
+      and not exists (select 1 from teamup.events e where e.practice_id = pr.id and e.cancelled
+        and not exists (select 1 from teamup.events o where o.practice_id = pr.id and not o.cancelled))) x;
+  total := greatest(total, (select count(*) from pg_temp.had_spots), cardinality(lost));
+  fresh := case when cp.accepted_at > clock_timestamp() - interval '1 hour'
+    then array(select unnest(lost) except select unnest(cp.accepted)) else lost end;
+  if not p_trial and cardinality(fresh) >= 3 then
+    if cardinality(lost) >= 10 and cardinality(lost) * 5 > total then
+      raise exception using errcode = 'TU002', message = format(
+        'TeamUp left out %s of %s upcoming signups, so nothing was changed.', cardinality(lost), total),
+        detail = jsonb_build_object('why', 'signups', 'lost', cardinality(lost), 'total', total, 'admin', true,
+          'doubt', to_jsonb(lost));
+    elsif not fresh <@ cp.doubt then
+      raise exception using errcode = 'TU002', message = format(
+        'TeamUp left out %s of %s upcoming signups, so it''s being asked again.', cardinality(lost), total),
+        detail = jsonb_build_object('why', 'signups', 'lost', cardinality(lost), 'total', total, 'admin', false,
+          'doubt', to_jsonb(lost));
+    end if;
+  end if;
+
+  update teamup.copy set read_from = tried_at, worked_at = clock_timestamp(), ended_at = clock_timestamp(), failure = null,
+    on_at = coalesce(on_at, began), covers_from = p_from, covers_to = p_to, refused = null, doubt = '{}',
+    no_email = (select count(distinct c.id) from teamup.customers c join teamup.attendances a on a.email = c.filed_as
+      where c.email is null and a.starts_at > now() and a.status = 'registered'),
+    practices = (select count(distinct (starts_at, teamup.class_kind(class_type))) from teamup.events
+                 where not cancelled and starts_at > now() and role = 'field'
+                   and teamup.class_kind(class_type) <> 'event'),
+    signups = (select count(*) from teamup.attendances
+               where teamup_id is not null and status = 'registered' and starts_at > now())
+    where true;
+
+  perform set_config('teamup.quiet', case when first_time then 'on' else '' end, true);
+  -- Someone TeamUp mentions for the first time can already have an account here, with the same confirmed email.
+  perform teamup.auto_link();
+  -- Their own spots here follow: everyone whose signups changed, and anyone whose spots don't match them for another
+  -- reason, such as an unpaid hold that has run out. A first copy can touch everyone, so a few dozen go at once.
+  update teamup.customers c set copy_changed_at = now() where c.linked_user is not null and c.copy_changed_at is null
+    and (c.filed_as = any (changed)
+      or exists (select 1 from teamup.attendances a join public.practices pr on pr.id = a.practice_id
+        where a.email = c.filed_as and a.status in ('registered', 'attended') and pr.starts_at > now()
+          and not pr.cancelled
+          and not exists (select 1 from public.signups s where s.user_id = c.linked_user and s.practice_id = pr.id
+            and (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())))
+          and not teamup.gave_up(c.linked_user, pr.id, a.registered_at))
+      or exists (select 1 from public.signups s join public.practices pr on pr.id = s.practice_id
+        where s.user_id = c.linked_user and s.from_teamup and s.paid_via = 'teamup' and s.status = 'confirmed'
+          and pr.starts_at > now() and not exists (select 1 from teamup.attendances a where a.email = c.filed_as
+            and a.practice_id = pr.id and a.status in ('registered', 'attended'))));
+  for r in select id, linked_user from teamup.customers where copy_changed_at is not null and linked_user is not null
+      order by copy_changed_at, id limit case when p_trial then null else 60 end loop
+    perform teamup.apply_spots(r.id, r.linked_user);
+    update teamup.customers set copy_changed_at = null where id = r.id;
+    done := done + 1;
+  end loop;
+  perform set_config('teamup.quiet', '', true);
+
+  if p_trial then
+    saw := jsonb_build_object(
+      'practices', (select practices from teamup.copy), 'signups', (select signups from teamup.copy),
+      'waiting', (select count(*) from teamup.waits), 'lost', cardinality(lost), 'total', total,
+      'add', (select count(*) from public.signups s join public.practices pr on pr.id = s.practice_id
+        where s.from_teamup and s.paid_via = 'teamup' and s.status = 'confirmed' and pr.starts_at > now()
+          and pr.starts_at <= p_to and not exists (select 1 from pg_temp.had_spots h where h.id = s.id)),
+      'cancel', coalesce((select jsonb_agg(jsonb_build_object('user', s.user_id, 'practice', s.practice_id))
+        from pg_temp.had_spots h join public.signups s on s.id = h.id where s.status <> 'confirmed'), '[]'::jsonb),
+      'missing', (select count(*) from teamup.missing_sessions()),
+      'other', coalesce((select jsonb_agg(x.class_type order by x.class_type) from (select distinct class_type
+        from teamup.events where not cancelled and teamup.class_kind(class_type) = 'event'
+          and starts_at between p_from and p_to) x), '[]'::jsonb),
+      'no_email', (select no_email from teamup.copy), 'short', short, 'told', told, 'listed', listed);
+    raise exception using errcode = 'TU001', message = 'trial', detail = jsonb_build_object('found', saw,
+      'lost', to_jsonb(lost));
+  end if;
+  return jsonb_build_object('changed', cardinality(changed), 'brought_up_to_date', done,
+    'no_email', (select no_email from teamup.copy));
+end;
+$_$;
+
+--
 -- Name: copying(); Type: FUNCTION; Schema: teamup; Owner: -
 --
 
@@ -23059,7 +23382,7 @@ CREATE FUNCTION teamup.drop_bad_emails() RETURNS integer
     AS $_$
 declare n int;
 begin
-  delete from teamup.attendances where email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$';
+  delete from teamup.attendances where email !~ '^teamup:' and email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$';
   delete from teamup.invoices where email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$';
   delete from teamup.memberships where email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$';
   delete from teamup.account_credits where email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$';
@@ -23289,6 +23612,43 @@ begin
   on conflict do nothing;
   return old;
 end;
+$$;
+
+--
+-- Name: free_practice(bigint); Type: FUNCTION; Schema: teamup; Owner: -
+--
+
+CREATE FUNCTION teamup.free_practice(p_event bigint) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select pr.id from teamup.events v
+  join public.practices pr on not pr.cancelled and pr.kind <> 'event'
+    and pr.kind::text = teamup.class_kind(v.class_type)
+  cross join lateral (select exists (select 1 from teamup.practice_times was
+    where was.practice_id = pr.id and was.starts_at = v.starts_at) as same) was
+  where v.id = p_event and (was.same or (
+      pr.starts_at between v.starts_at - interval '90 minutes' and v.starts_at + interval '90 minutes'
+      and (pr.starts_at at time zone 'America/Los_Angeles')::date
+        = (v.starts_at at time zone 'America/Los_Angeles')::date))
+    and not exists (select 1 from teamup.events o where o.practice_id = pr.id and o.id <> v.id and o.role = v.role
+      and not o.cancelled)
+  order by was.same desc, abs(extract(epoch from pr.starts_at - v.starts_at)), pr.id limit 1;
+$$;
+
+--
+-- Name: gave_up(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: teamup; Owner: -
+--
+
+CREATE FUNCTION teamup.gave_up(p_user uuid, p_practice uuid, p_registered timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (select 1 from public.signups s
+    where s.user_id = p_user and s.practice_id = p_practice and s.from_teamup and s.status = 'cancelled'
+      and s.cancel_reason is distinct from 'practice_cancelled'
+      and not exists (select 1 from teamup.cancelled_spots k where k.signup_id = s.id)
+      and (p_registered is null or s.cancelled_at >= p_registered));
 $$;
 
 --
@@ -23524,7 +23884,7 @@ begin
   with times as materialized (
     select distinct a.starts_at, case when a.class_type ilike '%bootcamp%' then 'bootcamp'
       when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end as kind
-    from teamup.attendances a where a.starts_at is not null
+    from teamup.attendances a where a.starts_at is not null and a.event_id is null
   ), found as materialized (
     select t.starts_at, t.kind, coalesce(
       (select pr.id from teamup.practice_times was join public.practices pr on pr.id = was.practice_id
@@ -23541,7 +23901,7 @@ begin
   update teamup.attendances a
     set role = case when a.class_type ilike '%goalie%' then 'goalie' else 'field' end, practice_id = f.practice
     from found f
-    where a.starts_at = f.starts_at and f.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
+    where a.event_id is null and a.starts_at = f.starts_at and f.kind = case when a.class_type ilike '%bootcamp%' then 'bootcamp'
       when a.class_type ilike '%olympic%' then 'olympic_club' else 'practice' end;
   select count(*) into n from teamup.attendances
     where status = 'registered' and starts_at > now() and practice_id is not null;
@@ -23598,6 +23958,7 @@ begin
   update public.activity_log set subject_user = coalesce(k.linked_user, d.linked_user)
   where coalesce(k.linked_user, d.linked_user) is not null and subject_user is null
     and action in ('usawp_fill', 'usawp_answer', 'usawp_undo') and details ->> 'kind' = 'teamup' and details ->> 'record' = k.id::text;
+  update teamup.customer_numbers set customer = k.id where customer = d.id;
   delete from teamup.customers where id = d.id;    -- its email and fingerprint are unique: free them first
 
   -- Remember the other record, so later uploads add to this one and either email connects it. A record with an email
@@ -23612,7 +23973,7 @@ begin
   on conflict (key) do update set customer = excluded.customer;
 
   update teamup.customers set
-    email = coalesce(email, d.email),
+    email = coalesce(email, d.email), teamup_id = coalesce(teamup_id, d.teamup_id),
     fingerprint = case when moved_fp is not null then null else fingerprint end,
     name = case when name = '' then d.name else name end,
     other_names = (
@@ -23655,6 +24016,9 @@ begin
     updated_at = now()
   where id = k.id;
 
+  update teamup.attendances a set email = c.filed_as from teamup.customers c
+    where c.id = k.id and a.email in (k.filed_as, d.filed_as) and a.email <> c.filed_as;
+
   -- The combined record is linked to an account, so it holds no question: the question goes to the account, as
   -- teamup.link moves it (the account has none, and its number is one of the question's or none), or it goes.
   if coalesce(k.linked_user, d.linked_user) is not null then
@@ -23686,7 +24050,7 @@ CREATE FUNCTION teamup.missing_sessions() RETURNS TABLE(starts_at timestamp with
     select v.*, teamup.class_kind(v.class_type) as kind from teamup.events v
     where not v.cancelled and v.starts_at > now() and v.practice_id is null
       and teamup.class_kind(v.class_type) <> 'event'
-      and teamup.practice_for(v.class_type, v.starts_at) is null
+      and teamup.free_practice(v.id) is null
       and teamup.practice_for(v.class_type, v.starts_at, true) is null
   ), s as (
     select e.*, coalesce((select f.starts_at from e f
@@ -23975,10 +24339,11 @@ CREATE FUNCTION teamup.reserved(p_practice uuid, p_role text) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'teamup'
     AS $$
-  select count(*)::int from teamup.attendances a
+  select count(*)::int from teamup.attendances a left join teamup.customers c on c.filed_as = a.email
   where a.practice_id = p_practice and a.role = p_role and a.status in ('registered', 'attended')
-    and not exists (select 1 from teamup.customers c join public.signups s on s.user_id = c.linked_user
-                    where c.email = a.email and s.practice_id = a.practice_id);
+    and not exists (select 1 from public.signups s where s.user_id = c.linked_user and s.practice_id = a.practice_id
+      and (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())))
+    and not teamup.gave_up(c.linked_user, a.practice_id, a.registered_at);
 $$;
 
 --
@@ -26595,6 +26960,7 @@ CREATE TABLE teamup.customers (
     usaw_choice jsonb,
     teamup_id bigint,
     copy_changed_at timestamp with time zone,
+    filed_as text GENERATED ALWAYS AS (COALESCE(email, ('teamup:'::text || (teamup_id)::text))) STORED,
     CONSTRAINT customers_email_check CHECK (((email = lower(TRIM(BOTH FROM email))) AND (email <> ''::text)))
 );
 
@@ -27586,6 +27952,15 @@ ALTER TABLE teamup.attendances ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY 
 );
 
 --
+-- Name: cancelled_spots; Type: TABLE; Schema: teamup; Owner: -
+--
+
+CREATE TABLE teamup.cancelled_spots (
+    signup_id uuid NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: closed_people; Type: TABLE; Schema: teamup; Owner: -
 --
 
@@ -27611,6 +27986,15 @@ CREATE TABLE teamup.copy (
     practices integer DEFAULT 0 NOT NULL,
     signups integer DEFAULT 0 NOT NULL,
     no_email integer DEFAULT 0 NOT NULL,
+    trial_at timestamp with time zone,
+    trial jsonb,
+    trial_done_at timestamp with time zone,
+    refused jsonb,
+    doubt text[] DEFAULT '{}'::text[] NOT NULL,
+    accepted text[] DEFAULT '{}'::text[] NOT NULL,
+    accepted_at timestamp with time zone,
+    short_ok integer DEFAULT 0 NOT NULL,
+    read_from timestamp with time zone,
     CONSTRAINT copy_singleton_check CHECK (singleton)
 );
 
@@ -27619,6 +28003,51 @@ CREATE TABLE teamup.copy (
 --
 
 COMMENT ON TABLE teamup.copy IS 'Whether The Pod copies from TeamUp, when it last worked, and the dates it covers.';
+
+--
+-- Name: COLUMN copy.trial_at; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.copy.trial_at IS 'An admin asked what a copy would do. The next answer is only counted, never saved.';
+
+--
+-- Name: COLUMN copy.trial; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.copy.trial IS 'What the last trial found. People are ids, so a closed account leaves nothing here.';
+
+--
+-- Name: COLUMN copy.refused; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.copy.refused IS 'Why the last answer wasn''t saved, when an admin can accept it.';
+
+--
+-- Name: COLUMN copy.doubt; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.copy.doubt IS 'The signups the last refused answer left out, hashed. The same ones again are believed.';
+
+--
+-- Name: COLUMN copy.accepted; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.copy.accepted IS 'The ones an admin accepted, for the next hour.';
+
+--
+-- Name: COLUMN copy.short_ok; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.copy.short_ok IS 'How many practices an admin accepted with fewer signups listed than TeamUp counts.';
+
+--
+-- Name: customer_numbers; Type: TABLE; Schema: teamup; Owner: -
+--
+
+CREATE TABLE teamup.customer_numbers (
+    number bigint NOT NULL,
+    customer uuid NOT NULL
+);
 
 --
 -- Name: dupe_hints; Type: TABLE; Schema: teamup; Owner: -
@@ -27651,6 +28080,7 @@ CREATE TABLE teamup.events (
     practice_id uuid,
     matched_at timestamp with time zone,
     cancelled_here_at timestamp with time zone,
+    cancelled_since timestamp with time zone,
     CONSTRAINT events_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text])))
 );
 
@@ -27665,6 +28095,12 @@ COMMENT ON TABLE teamup.events IS 'TeamUp''s practices, copied. A practice here 
 --
 
 COMMENT ON COLUMN teamup.events.matched_at IS 'When the practice started in TeamUp as it was matched to ours. If TeamUp moves it, it is still that practice.';
+
+--
+-- Name: COLUMN events.cancelled_since; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.events.cancelled_since IS 'When the copy first saw it canceled. It counts once a second copy agrees.';
 
 --
 -- Name: import_chunks; Type: TABLE; Schema: teamup; Owner: -
@@ -28951,6 +29387,13 @@ ALTER TABLE ONLY teamup.attendances
     ADD CONSTRAINT attendances_teamup_id_key UNIQUE (teamup_id);
 
 --
+-- Name: cancelled_spots cancelled_spots_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.cancelled_spots
+    ADD CONSTRAINT cancelled_spots_pkey PRIMARY KEY (signup_id);
+
+--
 -- Name: closed_people closed_people_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
 --
 
@@ -28963,6 +29406,13 @@ ALTER TABLE ONLY teamup.closed_people
 
 ALTER TABLE ONLY teamup.copy
     ADD CONSTRAINT copy_pkey PRIMARY KEY (singleton);
+
+--
+-- Name: customer_numbers customer_numbers_pkey; Type: CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.customer_numbers
+    ADD CONSTRAINT customer_numbers_pkey PRIMARY KEY (number);
 
 --
 -- Name: customers customers_email_key; Type: CONSTRAINT; Schema: teamup; Owner: -
@@ -30159,10 +30609,22 @@ CREATE INDEX attendances_here_by_idx ON teamup.attendances USING btree (here_by)
 CREATE INDEX copy_on_by_idx ON teamup.copy USING btree (on_by);
 
 --
+-- Name: customer_numbers_customer_idx; Type: INDEX; Schema: teamup; Owner: -
+--
+
+CREATE INDEX customer_numbers_customer_idx ON teamup.customer_numbers USING btree (customer);
+
+--
 -- Name: customers_copy_changed_idx; Type: INDEX; Schema: teamup; Owner: -
 --
 
 CREATE INDEX customers_copy_changed_idx ON teamup.customers USING btree (copy_changed_at) WHERE (copy_changed_at IS NOT NULL);
+
+--
+-- Name: customers_filed_as_idx; Type: INDEX; Schema: teamup; Owner: -
+--
+
+CREATE INDEX customers_filed_as_idx ON teamup.customers USING btree (filed_as);
 
 --
 -- Name: customers_linked_by_idx; Type: INDEX; Schema: teamup; Owner: -
@@ -32314,11 +32776,25 @@ ALTER TABLE ONLY teamup.attendances
     ADD CONSTRAINT attendances_practice_id_fkey FOREIGN KEY (practice_id) REFERENCES public.practices(id) ON DELETE SET NULL;
 
 --
+-- Name: cancelled_spots cancelled_spots_signup_id_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.cancelled_spots
+    ADD CONSTRAINT cancelled_spots_signup_id_fkey FOREIGN KEY (signup_id) REFERENCES public.signups(id) ON DELETE CASCADE;
+
+--
 -- Name: copy copy_on_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
 --
 
 ALTER TABLE ONLY teamup.copy
     ADD CONSTRAINT copy_on_by_fkey FOREIGN KEY (on_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+--
+-- Name: customer_numbers customer_numbers_customer_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.customer_numbers
+    ADD CONSTRAINT customer_numbers_customer_fkey FOREIGN KEY (customer) REFERENCES teamup.customers(id) ON DELETE CASCADE;
 
 --
 -- Name: customers customers_linked_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
@@ -33356,6 +33832,12 @@ ALTER TABLE teamup.aliases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE teamup.asks ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: cancelled_spots; Type: ROW SECURITY; Schema: teamup; Owner: -
+--
+
+ALTER TABLE teamup.cancelled_spots ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: closed_people; Type: ROW SECURITY; Schema: teamup; Owner: -
 --
 
@@ -33366,6 +33848,12 @@ ALTER TABLE teamup.closed_people ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE teamup.copy ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: customer_numbers; Type: ROW SECURITY; Schema: teamup; Owner: -
+--
+
+ALTER TABLE teamup.customer_numbers ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: dupe_hints; Type: ROW SECURITY; Schema: teamup; Owner: -
@@ -34482,6 +34970,14 @@ GRANT ALL ON FUNCTION public.close_tournament_checkouts(p_tournament uuid) TO se
 REVOKE ALL ON FUNCTION public.club_events_feed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.club_events_feed() TO service_role;
 GRANT ALL ON FUNCTION public.club_events_feed() TO authenticated;
+
+--
+-- Name: FUNCTION coach_accept_teamup_copy(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_accept_teamup_copy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_accept_teamup_copy() TO service_role;
+GRANT ALL ON FUNCTION public.coach_accept_teamup_copy() TO authenticated;
 
 --
 -- Name: FUNCTION coach_account_credit(p_user uuid); Type: ACL; Schema: public; Owner: -
@@ -35735,6 +36231,14 @@ GRANT ALL ON FUNCTION public.coach_teamup_sync() TO service_role;
 REVOKE ALL ON FUNCTION public.coach_teamup_unlink(p_customer uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_teamup_unlink(p_customer uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.coach_teamup_unlink(p_customer uuid) TO service_role;
+
+--
+-- Name: FUNCTION coach_try_teamup_copy(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.coach_try_teamup_copy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.coach_try_teamup_copy() TO service_role;
+GRANT ALL ON FUNCTION public.coach_try_teamup_copy() TO authenticated;
 
 --
 -- Name: FUNCTION coach_unlog_volunteer(p_id uuid); Type: ACL; Schema: public; Owner: -
@@ -39628,6 +40132,12 @@ GRANT ALL ON FUNCTION public.withdraw_play_suggestion(p_id uuid) TO authenticate
 REVOKE ALL ON FUNCTION teamup.apply(p_customer uuid, p_user uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION apply_spots(p_customer uuid, p_user uuid, OUT made integer, OUT gone integer); Type: ACL; Schema: teamup; Owner: -
+--
+
+REVOKE ALL ON FUNCTION teamup.apply_spots(p_customer uuid, p_user uuid, OUT made integer, OUT gone integer) FROM PUBLIC;
+
+--
 -- Name: FUNCTION auto_link(); Type: ACL; Schema: teamup; Owner: -
 --
 
@@ -39662,6 +40172,12 @@ REVOKE ALL ON FUNCTION teamup.clean_notes(t text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION teamup.closed_hash(p text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION copy_save(p_from timestamp with time zone, p_to timestamp with time zone, p_trial boolean); Type: ACL; Schema: teamup; Owner: -
+--
+
+REVOKE ALL ON FUNCTION teamup.copy_save(p_from timestamp with time zone, p_to timestamp with time zone, p_trial boolean) FROM PUBLIC;
 
 --
 -- Name: FUNCTION copying(); Type: ACL; Schema: teamup; Owner: -
@@ -39710,6 +40226,18 @@ REVOKE ALL ON FUNCTION teamup.find_customer(p_email text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION teamup.forget_aliases() FROM PUBLIC;
+
+--
+-- Name: FUNCTION free_practice(p_event bigint); Type: ACL; Schema: teamup; Owner: -
+--
+
+REVOKE ALL ON FUNCTION teamup.free_practice(p_event bigint) FROM PUBLIC;
+
+--
+-- Name: FUNCTION gave_up(p_user uuid, p_practice uuid, p_registered timestamp with time zone); Type: ACL; Schema: teamup; Owner: -
+--
+
+REVOKE ALL ON FUNCTION teamup.gave_up(p_user uuid, p_practice uuid, p_registered timestamp with time zone) FROM PUBLIC;
 
 --
 -- Name: FUNCTION history(p_customer uuid); Type: ACL; Schema: teamup; Owner: -

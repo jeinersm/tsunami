@@ -698,23 +698,34 @@ An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_te
 
 An admin can have TeamUp's practices and signups copied here every 2 minutes (Setup, Copy from TeamUp;
 `coach_set_teamup_copy`, `20270107270000_teamup_copy.sql`). It starts off, works with the setting above on or off, and
-changes nothing in TeamUp.
+changes nothing in TeamUp. Before the first copy, an admin checks what it would change
+(`coach_try_teamup_copy`): the whole copy runs, is counted, and is undone. Starting accepts what that check showed. A first
+copy sends nobody a message.
 
 - People who signed up in TeamUp count in the numbers here, and whoever checks people in sees them all and can check
   them in (`staff_teamup_roster`). With an account here, they also show in who's going and can be put on a team.
   Canceling there cancels the spot here, signing up again brings it back, and changing between field and goalie
   changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or confirmed who
-  came.
+  came. The copy changes signups only, never memberships, packs or who may sign up.
+- A spot the copy canceled comes back when TeamUp lists it again (`teamup.cancelled_spots`). One the player or an admin
+  canceled here doesn't, until they sign up again in TeamUp. A place on a waitlist here, or a held spot nobody paid for
+  in time, becomes the spot they made in TeamUp.
+- TeamUp's number for a person says who they are (`teamup.customer_numbers`), then their email address. Two people with
+  one address stay two people, and so does someone with none. Setup lists them, and an admin can combine them.
+- While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
   and opens its own page there. A player sees their place on TeamUp's waitlist.
-- A practice canceled in TeamUp is canceled here, unless someone booked it here: then Setup lists it for an admin to
+- A practice canceled in TeamUp is canceled here once two copies in a row say so, unless another class of the same kind
+  took its place within 90 minutes, or someone booked it here: then Setup lists it for an admin to
   cancel, so refunds go out. Setup also lists practices with different times, ones canceled only here, and ones
   only TeamUp has. A goalie class is part of the field players' practice, even if it starts a little later.
 - While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the
-  reports. Memberships, packs and payments
+  reports. A copy that starts after a longer gap goes back to where the last copy or report left off. Memberships, packs and payments
   still come only from reports.
-- An answer from TeamUp that leaves out most of the upcoming signups, or lists less than half of what TeamUp counts, is
-  refused, and nothing changes. If no copy has
+- An answer from TeamUp with no practices, or without most people's email addresses, is refused. When 3 or more people
+  would lose a place, a second answer has to agree. When it's 10 or more and over a fifth of everyone, or a practice
+  lists less than half of what TeamUp counts, an admin has to accept it in Setup (`coach_accept_teamup_copy`). Until
+  then nothing changes. If no copy has
   worked for 30 minutes, the counts hide again, Setup says why, and admins are alerted.
 
 ### Signing up here with TeamUp behind it
@@ -724,12 +735,24 @@ It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or 
 (`teamup_exceptions.behind`), and it needs the copy above to be working. Each player is in one of three groups
 (`teamup_mode`): TeamUp's page, here with TeamUp behind it, or here alone.
 
-- The app checks its own rules first (profile, agreements, when signups open), then looks for a free spot and a membership
-  or pack in TeamUp that covers that day, and books it there.
+- The app checks its own rules first (profile, agreements, when signups open), as for any other booking. That includes
+  the first spot, which a new player can hold before the agreements are done ([Practices](#practices)).
+- Then it asks TeamUp whether they already have the spot, which membership or pack covers that day, and whether there's
+  room. Someone on TeamUp's waitlist comes first, so a practice with a waitlist counts as full. Nothing is booked if
+  TeamUp has a different time.
+- Memberships are used before packs, and the one that ends soonest goes first. "Tsunami Member" and "Tsunami Waitlist"
+  cover nothing. Another one is tried, three at most, only when TeamUp says the first doesn't cover that practice.
 - A spot shows here only after TeamUp says yes. If its answer is lost, the app asks what TeamUp has. If that fails too,
-  the player is told to check TeamUp, and the next copy settles it. It never books twice.
+  the player is told to check TeamUp, and can't try again until a copy that began later has worked.
+- The lower limit counts when the two differ. A practice that is full only here doesn't send anyone to TeamUp, which
+  would still take them. Setup lists the practices whose limits differ.
 - While TeamUp is being asked for a spot, that spot counts as taken, so two people can't both get the last one.
 - Someone with nothing that covers it pays on TeamUp's page, and a full practice's waitlist is there too. Memberships and
   packs are still sold in TeamUp.
-- TeamUp's deadline decides whether a cancellation is late. The player is told before they cancel.
+- TeamUp's deadline for that player decides whether a cancellation is late. They're told before they cancel, and asked
+  again if it turned late meanwhile. Without a deadline from TeamUp, they cancel on its page.
+- Switching between field and goalie means canceling and signing up again.
+- An admin who takes someone off the list here frees the spot only here, and is told to cancel it in TeamUp too.
+- They're asked to play goalie and can be invited here, like anyone who signs up here.
+- Turning "Practice signups in TeamUp" off turns this off as well, except for named players.
 - Canceling only here is refused, because TeamUp would still hold the spot.

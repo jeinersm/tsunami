@@ -502,11 +502,14 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Canceled. You still have another spot at this practice. _(teamup-booking.js)_
 - Canceling in TeamUp… _(teamup-booking.js)_
+- Checking with TeamUp… _(teamup-booking.js)_
 - Saving your spot in TeamUp… _(teamup-booking.js)_
-- You're in. Your spot shows here in a few minutes. _(teamup-booking.js)_
+- Accepted. The next copy uses it. _(teamup-signups.js)_
 - Added. Their signups show here in a few minutes. _(teamup-signups.js)_
 - Address saved. _(teamup-signups.js)_
+- Checking. Nothing changes yet. _(teamup-signups.js)_
 - Copying starts within 2 minutes. _(teamup-signups.js)_
 - Everyone signs up here now. _(teamup-signups.js)_
 - Everyone signs up on TeamUp's page. _(teamup-signups.js)_
@@ -629,6 +632,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Not now _(practices-view.js, teamup-booking.js)_
 - This month has changes that aren't saved. _(season-plan.js)_
 - Charge …'s saved card? _(staff-view.js)_
+- TeamUp still has this spot, so cancel it there too. _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They agreed to this for times they come without signing up. Stripe emails them a receipt. _(staff-view.js)_
 - They lose their spot and the next person in line moves up. _(staff-view.js)_
@@ -647,10 +651,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- It's a late cancel now _(teamup-booking.js)_
 - It's past the deadline, so TeamUp counts this as a late cancel. _(teamup-booking.js)_
 - Open TeamUp _(teamup-booking.js)_
 - This isn't a late cancel, and it opens your spot for someone else. _(teamup-booking.js)_
-- We couldn't check if it's a late cancel. TeamUp's rules still apply. _(teamup-booking.js)_
+- Accept TeamUp's list? _(teamup-signups.js)_
 - Let everyone sign up here? _(teamup-signups.js)_
 - Send everyone to TeamUp's page? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
@@ -658,6 +663,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
+- TeamUp counts … signups but listed …. The ones it didn't list lose their spots here.… would lose a spot here. Do this only if they really aren't signed up in TeamUp anymore. _(teamup-signups.js)_
 - The Pod will sign people up and cancel for them in TeamUp. Try it with a few named players first. _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_

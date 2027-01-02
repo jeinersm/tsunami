@@ -85,7 +85,7 @@ function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
-  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip(p.id);
+  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip(p.id, b);
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
@@ -119,7 +119,7 @@ function tile(p, b, role) {
   const x = b[role], n = x.taken, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
   const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
-  const canTap = !bookingUnavailable && (!S.teamup?.url || (S.teamup.behind && !isFull && p.start > S.now)) &&
+  const canTap = !bookingUnavailable && (!S.teamup?.url || S.teamup.canTap(p, isFull)) &&
     (S.now >= opensFor(p) || isAdmin()) &&
     (!isPast(p) || lateOpen(p)) &&
     !p.cancelled && !b.mine && !busy && !problemOf(p) &&
@@ -330,6 +330,10 @@ function spotPanel(p, b) {
       mine: b.mine,
       tiles: noCount(p) ? null : tiles(p, b),
       problem: problemOf(p),
+      opens: isAdmin() ? 0 : opensFor(p),
+      started: p.start <= S.now,
+      b,
+      pay: S.owed?.length ? payOwedButton() : null,
       giveUp: () => cancelMine(b.me),
     });
   }
@@ -388,7 +392,7 @@ function spotPanel(p, b) {
           : null,
         // The database won't cancel a spot they still owe for.
         easyButton(p, s),
-        owesFor(s) || there ? null : h("button", {
+        owesFor(s) || there || (behind && p.start <= S.now) ? null : h("button", {
           class: "btn sm out",
           text: "Cancel spot",
           onclick: () => behind ? S.teamup.giveBack(s.id) : cancelMine(b.me),
@@ -397,7 +401,7 @@ function spotPanel(p, b) {
     );
     kids.push(myCheckinLine(p, s));
     if (!there && !behind) kids.push(paidLine(s));
-    if (!owesFor(s) && !behind) kids.push(there || refundLine(p, s));
+    if (!owesFor(s)) kids.push(behind ? S.teamup.kept(p) : there || refundLine(p, s));
     if (!justIn) {
       kids.push(
         h(

@@ -100,6 +100,7 @@ export interface DbFunctions {
   close_coach_charge: { p_attempt: string | null; p_state: string | null };
   close_tournament_checkouts: { p_tournament: string | null };
   club_events_feed: Record<string, never>;
+  coach_accept_teamup_copy: Record<string, never>;
   coach_account_credit: { p_user: string | null };
   coach_accounts_to_clear: Record<string, never>;
   coach_activity: { p_user?: string | null; p_before?: number | null; p_limit?: number | null; p_sensitive?: boolean | null };
@@ -256,6 +257,7 @@ export interface DbFunctions {
   coach_teamup_summary: Record<string, never>;
   coach_teamup_sync: Record<string, never>;
   coach_teamup_unlink: { p_customer: string | null };
+  coach_try_teamup_copy: Record<string, never>;
   coach_unlog_volunteer: { p_id: string | null };
   coach_usaw_warnings: { p_practices: string[] | null };
   coach_usawp_answer: { p_run: string | null; p_person: number | null; p_kind: string | null; p_id: string | null; p_answer: string | null };
@@ -824,6 +826,7 @@ export interface DbFunctionReturns {
   close_coach_charge: null;
   close_tournament_checkouts: null;
   club_events_feed: Json;
+  coach_accept_teamup_copy: null;
   coach_account_credit: Json;
   coach_accounts_to_clear: Json;
   coach_activity: { id: number | null; at: string | null; actor_name: string | null; action: string | null; subject_user: string | null; subject_name: string | null; practice_id: string | null; summary: string | null }[];
@@ -980,6 +983,7 @@ export interface DbFunctionReturns {
   coach_teamup_summary: Json;
   coach_teamup_sync: Json;
   coach_teamup_unlink: null;
+  coach_try_teamup_copy: null;
   coach_unlog_volunteer: null;
   coach_usaw_warnings: { signup_id: string | null; practice_id: string | null; user_id: string | null; warning: string | null }[];
   coach_usawp_answer: Json;

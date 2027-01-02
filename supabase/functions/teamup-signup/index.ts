@@ -1,4 +1,4 @@
-// POST /functions/v1/teamup-signup   body: {practice_id, role} to sign up, or {signup_id, look?} to cancel
+// POST /functions/v1/teamup-signup   body: {practice_id, role} to sign up, or {signup_id, look?, late?} to cancel
 // For players who sign up in the app with TeamUp behind it. The database decides who may, and every answer is either
 // the spot or {go, why}: TeamUp's page for that practice, and why they're sent there. See _shared/teamup_signup.ts.
 import { fail, json, preflight, rpc, userFromRequest, withCors } from "../_shared/lib.ts";
@@ -15,11 +15,16 @@ async function handle(req: Request): Promise<Response> {
   const token = Deno.env.get("TEAMUP_API_TOKEN") ?? "";
   const id = body.signup_id ?? body.practice_id;
   if (typeof id !== "string" || !UUID.test(id)) return fail("Send practice_id or signup_id.");
-  if (!token) return fail("TeamUp isn't connected right now. Sign up on TeamUp's page.", 503);
+  if (!token) {
+    return fail(
+      "TeamUp isn't connected right now. " + (body.signup_id ? "Cancel" : "Sign up") + " on TeamUp's page.",
+      503,
+    );
+  }
   try {
     return json(
       body.signup_id
-        ? await cancel({ rpc, token }, user.id, id, body.look === true)
+        ? await cancel({ rpc, token }, user.id, id, { look: body.look === true, late: body.late === true })
         : await signUp({ rpc, token }, user.id, id, String(body.role)),
     );
   } catch (e) {

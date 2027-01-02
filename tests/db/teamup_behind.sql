@@ -17,6 +17,7 @@ delete from teamup.attendances where starts_at > now() - interval '15 days';
 select (public.pacific_today() + 40 + time '05:25') at time zone 'America/Los_Angeles' as tb_at \gset
 insert into public.practices (id, title, starts_at, ends_at, opens_at, field_cap, goalie_cap) values
   (:'TB_P', 'MLK Pool', :'tb_at', :'tb_at'::timestamptz + interval '90 minutes', now() - interval '1 day', 2, 1);
+\ir teamup_copy_helpers.sql
 insert into teamup.customers (email, name, linked_user) values
   ('avery.behind@example.test', 'Avery Behind', :'TB_A');
 create function pg_temp.tb_copy(p_attendances jsonb) returns jsonb language sql as $$
@@ -41,6 +42,11 @@ select pg_temp.as_user(:'TB_ADMIN');
 select pg_temp.fails('...and it can''t start before the copy works', 'select public.coach_set_teamup_behind(true)',
   'Start the copy');
 select public.coach_set_teamup_signups(true, 'https://goteamup.com/p/1-tsunami');
+select public.coach_try_teamup_copy();
+select pg_temp.as_user(null);
+select public.teamup_copy_begin();
+select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901)));
+select pg_temp.as_user(:'TB_ADMIN');
 select public.coach_set_teamup_copy(true);
 select pg_temp.as_user(null);
 select public.teamup_copy_begin();
@@ -70,9 +76,11 @@ select pg_temp.chk('...nobody else does', public.teamup_mode(:'TB_B') = 'teamup'
 select pg_temp.chk('...someone TeamUp has no number for is sent there',
   public.teamup_signup_start(:'TB_A', :'TB_P', 'field') ->> 'why' = 'unknown');
 update teamup.customers set teamup_id = 900 where linked_user = :'TB_A';
+insert into teamup.customer_numbers (number, customer) select n, id from teamup.customers, unnest(array[899, 900]) n
+  where linked_user = :'TB_A';
 select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
 select pg_temp.chk('...the app asks for their spot at that very practice',
-  (:'tb_start'::jsonb ->> 'event')::int = 71 and (:'tb_start'::jsonb ->> 'customer')::int = 900
+  (:'tb_start'::jsonb ->> 'event')::int = 71 and (:'tb_start'::jsonb -> 'customers') = '[900, 899]'
   and :'tb_start'::jsonb ->> 'url' = 'https://goteamup.com/p/1/e/71');
 select pg_temp.chk('...and shows no spot until TeamUp answers', pg_temp.tb_spot(:'TB_A') is null);
 select pg_temp.fails('...a second tap waits for the first',
@@ -92,13 +100,30 @@ select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901), pg_te
 select pg_temp.chk('...and one that has it doesn''t add a second', pg_temp.tb_spot(:'TB_A') = 'confirmed'
   and public.spots_taken(:'TB_P', 'field') = 2);
 
+-- Two spots here and 20 there, so it's full only here.
 select pg_temp.as_user(:'TB_ADMIN');
+select pg_temp.fails('...someone who signs up in TeamUp is invited there',
+  format('select public.coach_invite(%L, (select email from public.profiles where id = %L))', :'TB_P', :'TB_B'),
+  'invite them there');
 select public.coach_set_teamup_behind(true);
+select public.coach_invite(:'TB_P', (select email from public.profiles where id = :'TB_B'));
+select pg_temp.chk('...Setup counts the spots TeamUp has too, and lists limits that differ',
+  (public.coach_teamup_signups() ->> 'there')::int >= 1
+  and (select count(*) = 1 from jsonb_array_elements(public.coach_teamup_copy() -> 'limits') x
+    where x ->> 'id' = :'TB_P' and x ->> 'role' = 'field' and (x ->> 'here')::int = 2 and (x ->> 'there')::int = 20));
 select pg_temp.as_user(null);
-update teamup.customers set linked_user = :'TB_B', teamup_id = 903 where email = 'cleo.behind@example.test';
-select pg_temp.chk('...on for everyone, a full practice sends them to TeamUp''s waitlist',
-  public.teamup_mode(:'TB_B') = 'behind' and public.teamup_mode(null) = 'teamup'
-  and public.teamup_signup_start(:'TB_B', :'TB_P', 'field') ->> 'why' = 'full');
+update teamup.customers set linked_user = :'TB_B' where email = 'cleo.behind@example.test';
+select pg_temp.chk('...on for everyone', public.teamup_mode(:'TB_B') = 'behind'
+  and public.teamup_mode(null) = 'teamup');
+select pg_temp.fails('...a practice full only here isn''t sent to TeamUp, which would still take them',
+  format('select public.teamup_signup_start(%L, %L, ''field'')', :'TB_B', :'TB_P'), 'Check back', 'service_role');
+update teamup.events set taken = 20 where id = 71;
+select pg_temp.chk('...a practice full there sends them to TeamUp''s waitlist',
+  public.teamup_signup_start(:'TB_B', :'TB_P', 'field') ->> 'why' = 'full');
+update teamup.events set taken = 2, starts_at = starts_at + interval '1 hour' where id = 71;
+select pg_temp.chk('...one TeamUp moved isn''t booked at a time they don''t see',
+  public.teamup_signup_start(:'TB_B', :'TB_P', 'field') ->> 'why' = 'moved');
+update teamup.events set starts_at = starts_at - interval '1 hour' where id = 71;
 select pg_temp.fails('...canceling only here is refused', format(
   'select public.cancel_signup_db(%L, %L)', :'tb_spot', :'TB_A'), 'cancel it there', 'service_role');
 select pg_temp.fails('...nobody cancels someone else''s', format(
@@ -115,11 +140,39 @@ select pg_temp.chk('...then it''s canceled, late if TeamUp counts it so', pg_tem
 select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901), pg_temp.tb_att(702, 'avery', 900)));
 select pg_temp.chk('...a copy that began before that doesn''t bring it back',
   pg_temp.tb_spot(:'TB_A') = 'cancelled/late');
+-- TeamUp uses the signup's number again. A copy that still has the late cancel doesn't undo the new spot.
+select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
+select pg_temp.chk('...signing up again after a cancel brings the spot back',
+  public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'done', 702) is not null);
+select pg_temp.tb_copy(jsonb_build_array(pg_temp.tb_att(701, 'cleo', 901),
+  pg_temp.tb_att(702, 'avery', 900, 'late cancelled')));
+select pg_temp.chk('...and a copy that read the late cancel doesn''t take it away', exists (select 1
+  from public.signups where practice_id = :'TB_P' and user_id = :'TB_A' and status = 'confirmed'));
+-- An admin takes them off here only. TeamUp still has the spot, so signing up again brings it back.
+update public.signups set status = 'cancelled', cancelled_at = clock_timestamp(), cancel_reason = 'coach'
+  where practice_id = :'TB_P' and user_id = :'TB_A' and status = 'confirmed';
+select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
+select pg_temp.chk('...a spot an admin took off only here comes back, and counts once in TeamUp''s numbers',
+  public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'done', 702) is not null
+  and (select count(*) = 1 from teamup.attendances where teamup_id = 702));
+-- No clear answer: the next try waits for a copy that began later.
+update public.signups set status = 'cancelled', cancelled_at = clock_timestamp()
+  where practice_id = :'TB_P' and user_id = :'TB_A' and status = 'confirmed';
+select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
+select public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'unsure');
+select pg_temp.fails('...after an unclear answer, a new try waits for the copy',
+  format('select public.teamup_signup_start(%L, %L, ''field'')', :'TB_A', :'TB_P'), 'still checking', 'service_role');
+update teamup.copy set read_from = clock_timestamp() where true;
+select pg_temp.chk('...and goes ahead once one that began later has worked',
+  public.teamup_signup_start(:'TB_A', :'TB_P', 'field') ? 'ask');
 update teamup.copy set worked_at = now() - interval '2 hours', on_at = now() - interval '3 hours' where true;
 select pg_temp.chk('...once the copy has stopped, they''re sent to TeamUp''s page',
   public.teamup_signup_start(:'TB_A', :'TB_P', 'goalie') ->> 'why' = 'not_ready');
 select pg_temp.as_user(:'TB_ADMIN');
-select public.coach_set_teamup_behind(false);
+select public.coach_set_teamup_signups(false);
+select public.coach_set_teamup_signups(true, 'https://goteamup.com/p/1-tsunami');
+select pg_temp.chk('...after signups were back here, TeamUp isn''t behind everyone again by itself',
+  not (select teamup_behind from public.settings where id = 1));
 select public.coach_set_teamup_exception(:'TB_A', true);
 select pg_temp.as_user(null);
 select pg_temp.chk('...a named player can be moved to the app alone', public.teamup_mode(:'TB_A') = 'here'

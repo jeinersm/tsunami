@@ -24,6 +24,7 @@
 \i supabase/migrations/20270107325000_swim_to_san_diego.sql
 \i supabase/migrations/20270107340000_alerts_open_what_they_are_about.sql
 \i supabase/migrations/20270107345000_trial_only_once.sql
+\i supabase/migrations/20270107347000_teamup_copy_fixes.sql
 \i supabase/migrations/20270107350000_teamup_behind.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).

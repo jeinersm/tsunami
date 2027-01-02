@@ -939,7 +939,7 @@ def scenario_teamup_copy(c):
                   "event_id, practice_id, role) values (%s, 'Copy', %s, 'Practice', 'registered', %s, %s, %s, 'field')",
                   (f"copy{i}@example.test", at, i + 1, i + 1, pid))
         events.append({"id": i + 1, "class_type": "Practice", "starts_at": at, "ends_at": ends})
-    c.execute("update teamup.copy set on_at = now(), tried_at = clock_timestamp() where true")
+    c.execute("update teamup.copy set on_at = now(), covers_from = now(), tried_at = clock_timestamp() where true")
     copy = as_server("select public.teamup_copy_apply((select tried_at::text from teamup.copy), now() - interval '1 day', "
                      "now() + interval '60 days', %s::jsonb, '[]')::text", (json.dumps(events),))
     free = False

@@ -1558,7 +1558,17 @@
     }),
     coach_set_teamup_copy: (a) => {
       (F.log = F.log || []).push(["copy_teamup", a]);
-      F.teamupCopy = { ...F.teamupCopy, on: a.p_on };
+      F.teamupCopy = { ...F.teamupCopy, on: a.p_on, trial: null };
+      return null;
+    },
+    coach_try_teamup_copy: () => {
+      (F.log = F.log || []).push(["copy_teamup", "try"]);
+      F.teamupCopy = { ...F.teamupCopy, trial: F.teamupTrial };
+      return null;
+    },
+    coach_accept_teamup_copy: () => {
+      (F.log = F.log || []).push(["copy_teamup", "accept"]);
+      F.teamupCopy = { ...F.teamupCopy, refused: null, failure: null };
       return null;
     },
     coach_add_teamup_practices: () => {
@@ -1568,6 +1578,7 @@
     },
     coach_teamup_signups: () => ({
       spots: 3,
+      there: F.teamupThere || 0,
       waiting: 1,
       practices: 2,
       here: (F.signupsHere || []).map((id) => ({ id, name: F.names?.[id] || "Sam Park", behind: !!F.behindToo })),

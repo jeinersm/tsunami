@@ -9,17 +9,59 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 type Deps = { rpc: Rpc; token: string; fetcher?: Fetch };
 
 /** Why someone is sent to TeamUp's page instead. */
-export type Why = "full" | "pay" | "unknown" | "not_ready" | "refused" | "unsure";
-export type Answer = { ok: true; signup_id: string | null; late?: boolean } | { go: string; why: Why };
+export type Why =
+  | "full"
+  | "pay"
+  | "unknown"
+  | "not_ready"
+  | "busy"
+  | "moved"
+  | "refused"
+  | "unsure"
+  | "not_here"
+  | "still_there";
+/** still: canceling left them another spot at the same practice. stopped: it became late, so they're asked again. */
+export type Answer =
+  | { ok: true; signup_id: string | null; late?: boolean; still?: boolean; stopped?: boolean }
+  | { go: string; why: Why };
 
 /** No clear answer: it may or may not have happened. */
 class Unsure extends Error {}
+/** TeamUp didn't do it, for a reason that has nothing to do with this player. */
+class Stopped extends Error {
+  constructor(code: string, public why: "busy" | "not_ready") {
+    super(code);
+  }
+}
 /** TeamUp said no. */
-class Refused extends Error {}
+class Refused extends Error {
+  constructor(message: string, public code: string, public status: number) {
+    super(message);
+  }
+}
+// "This membership doesn't cover it", so another one may. Any other no ends it: a pack practice is never spent because
+// of a problem that has nothing to do with the membership.
+const NOT_COVERED = new Set([
+  "membership_not_applicable",
+  "membership_usage_restricted",
+  "membership_on_hold",
+  "membership_pending",
+  "membership_expired",
+  "membership_completed",
+  "membership_blocked_after_failed_payment",
+  "membership_blocked_manually",
+]);
+// TeamUp's plans that only mark who someone is. They cover no practice.
+const TAGS = new Set(["tsunami member", "tsunami waitlist"]);
+const MOST_TRIES = 3;
+// The app gives up on a request after 90 seconds (teamup.new_ask), so no new try starts late.
+const LAST_START = 45_000;
 
 const one = (v: unknown): Row => (v && typeof v === "object" ? v as Row : {});
 const int = (v: unknown) => (Number.isInteger(v) ? v as number : null);
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+// A field TeamUp can send as a number or as the whole record.
+const ref = (v: unknown) => int(v) ?? int(one(v).id);
 
 async function teamup(deps: Deps, path: string, body?: Row): Promise<Row> {
   let res: Response;
@@ -33,7 +75,7 @@ async function teamup(deps: Deps, path: string, body?: Row): Promise<Row> {
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
     throw new Unsure("no answer");
@@ -41,49 +83,69 @@ async function teamup(deps: Deps, path: string, body?: Row): Promise<Row> {
   const said = one(await res.json().catch(() => null));
   if (res.ok) return said;
   // TeamUp's code says which rule it was. Its message can name a person, so it isn't kept.
-  const code = `${res.status} ${/^[a-z_]{1,60}$/.test(String(said.code)) ? said.code : ""}`.trim();
-  throw res.status >= 500 ? new Unsure(code) : new Refused(code);
+  const code = /^[a-z_]{1,60}$/.test(String(said.code)) ? String(said.code) : "";
+  const about = `${res.status} ${code}`.trim();
+  if (res.status >= 500 || res.status === 408 || res.status === 409) throw new Unsure(about);
+  if (res.status === 429) throw new Stopped(about, "busy");
+  if (res.status === 401 || res.status === 403) throw new Stopped(about, "not_ready");
+  throw new Refused(about, code, res.status);
 }
 
 // The signup TeamUp has for this person at this practice, if any.
-async function registered(deps: Deps, event: number, customer: number) {
-  const q = new URLSearchParams({
-    event: String(event),
-    customer: String(customer),
-    fields: "id,status,event,customer",
-  });
-  const found = (await teamup(deps, `attendances?${q}`)).results;
-  if (!Array.isArray(found)) throw new Unsure("unreadable");
-  // Checked here too, so another player's spot can never be taken for theirs.
-  const same = (v: unknown, id: number) => v === undefined || (int(v) ?? int(one(v).id)) === id;
-  const theirs = found.map(one).find((a) =>
-    a.status === "registered" && same(a.event, event) && same(a.customer, customer)
-  );
-  return int(theirs?.id);
+async function registered(deps: Deps, event: number, customers: number[]) {
+  for (const customer of customers) {
+    const q = new URLSearchParams({
+      event: String(event),
+      customer: String(customer),
+      fields: "id,status,event,customer",
+    });
+    const found = (await teamup(deps, `attendances?${q}`)).results;
+    if (!Array.isArray(found)) throw new Unsure("unreadable");
+    // Checked here too, so another player's spot can never be taken for theirs.
+    const same = (v: unknown, id: number) => v === undefined || ref(v) === id;
+    const theirs = found.map(one).find((a) =>
+      a.status === "registered" && same(a.event, event) && same(a.customer, customer)
+    );
+    if (int(theirs?.id) !== null) return int(theirs!.id);
+  }
+  return null;
 }
 
-// What they have in TeamUp that could cover that day: unlimited first, then whatever ends soonest.
-async function covers(deps: Deps, customer: number, on: string) {
-  const q = new URLSearchParams({
-    customer: String(customer),
-    status: "active",
-    page_size: "50",
-    fields: "id,name,start_date,expiration_date,usage_summary",
-  });
-  const rows = (await teamup(deps, `customer_memberships?${q}`)).results;
-  if (!Array.isArray(rows)) throw new Unsure("unreadable");
-  return rows.map(one).map((m) => {
-    const use = one(m.usage_summary);
-    return {
-      id: int(m.id),
-      name: text(m.name),
-      from: text(m.start_date) ?? "",
-      until: text(m.expiration_date) ?? "9999",
-      unlimited: use.is_unlimited === true,
-      left: int(use.remaining_count),
-    };
-  }).filter((m) => m.id !== null && m.from <= on && m.until >= on && (m.unlimited || m.left === null || m.left > 0))
-    .sort((a, b) => Number(b.unlimited) - Number(a.unlimited) || a.until.localeCompare(b.until) || a.id! - b.id!);
+// What they have in TeamUp that could cover that day. Memberships come before packs, whose practices run out. What a
+// membership has left can be this month's while the practice is next month, so only an empty pack is left out.
+async function covers(deps: Deps, customers: number[], on: string) {
+  const plans = new Map<number, {
+    id: number;
+    customer: number;
+    name: string | null;
+    until: string;
+    pack: boolean;
+    unlimited: boolean;
+  }>();
+  for (const customer of customers) {
+    const q = new URLSearchParams({
+      owned_or_shared_with_customer: String(customer),
+      status: "active",
+      page_size: "100",
+      expand: "membership",
+      fields: "id,name,start_date,expiration_date,usage_summary,membership.type,membership.name",
+    });
+    const rows = (await teamup(deps, `customer_memberships?${q}`)).results;
+    if (!Array.isArray(rows)) throw new Unsure("unreadable");
+    for (const m of rows.map(one)) {
+      const id = int(m.id), use = one(m.usage_summary), kind = one(m.membership), type = text(kind.type);
+      const name = text(m.name) ?? text(kind.name), until = text(m.expiration_date) ?? "9999";
+      const pack = type !== "recurring_plan" && type !== "prepaid_plan";
+      const empty = type === "pack" && use.is_unlimited !== true && (int(use.remaining_count) ?? 1) <= 0;
+      const tag = [name, text(kind.name)].some((x) => TAGS.has((x ?? "").toLowerCase()));
+      if (id === null || plans.has(id) || tag || empty || (text(m.start_date) ?? "") > on || until < on) continue;
+      plans.set(id, { id, customer, name, until, pack, unlimited: use.is_unlimited === true });
+    }
+  }
+  return [...plans.values()].sort((a, b) =>
+    Number(a.pack) - Number(b.pack) || Number(b.unlimited) - Number(a.unlimited) ||
+    a.until.localeCompare(b.until) || a.id - b.id
+  );
 }
 
 const note = (what: string, e: unknown) => console.error(what, e instanceof Error ? e.message.slice(0, 100) : "Error");
@@ -94,109 +156,186 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
     why?: Why;
     ask: string;
     event: number;
-    customer: number;
+    customers: number[];
     url: string;
     on: string;
-    again: boolean;
+    starts_at: string;
   };
   if (start.go) return { go: start.go, why: start.why ?? "not_ready" };
+  const began = Date.now();
   const no = async (why: Why): Promise<Answer> => {
     await deps.rpc("teamup_ask_answered", { p_ask: start.ask, p_answer: why === "unsure" ? "unsure" : "no" });
     return { go: start.url, why };
   };
   // TeamUp has the spot by now. If it can't be saved here, the next copy brings it.
-  const yes = async (attendance: number, membership: string | null): Promise<Answer> => ({
-    ok: true,
-    signup_id: await deps.rpc("teamup_ask_answered", {
+  const yes = async (attendance: number, membership: string | null): Promise<Answer> => {
+    const signup = await saved(deps, {
       p_ask: start.ask,
       p_answer: "done",
       p_attendance: attendance,
       ...(membership ? { p_membership: membership } : {}),
-    }).catch((e) => {
-      note("teamup-signup couldn't save", e);
-      return null;
-    }) as string | null,
-  });
+    });
+    return typeof signup === "string" ? { ok: true, signup_id: signup } : { go: start.url, why: "not_here" };
+  };
+  // Why there's no spot to ask for, if there isn't. Staff can overfill a practice in TeamUp, and pass its waitlist, and
+  // this asks as staff.
+  const closed = async (): Promise<Why | null> => {
+    const event = await teamup(
+      deps,
+      `events/${start.event}?fields=id,status,starts_at,is_full,max_occupancy,attending_count,waiting_count`,
+    );
+    if (event.status !== "active") return "not_ready";
+    if (Date.parse(text(event.starts_at) ?? "") !== Date.parse(start.starts_at)) return "moved";
+    const most = int(event.max_occupancy) || Infinity, going = int(event.attending_count);
+    if (going === null && most !== Infinity) return "not_ready";
+    return event.is_full === true || (going ?? 0) >= most || (int(event.waiting_count) ?? 0) > 0 ? "full" : null;
+  };
 
   let plans;
   try {
-    // An earlier try that never got an answer may have worked.
-    const had = start.again ? await registered(deps, start.event, start.customer) : null;
+    // An earlier try may have worked without an answer, and an admin can take a spot off here that TeamUp still has.
+    const had = await registered(deps, start.event, start.customers);
     if (had !== null) return await yes(had, null);
-    // Staff can overfill a practice in TeamUp, and this asks as staff, so it looks for a free spot itself.
-    const event = await teamup(deps, `events/${start.event}?fields=id,status,is_full,max_occupancy,attending_count`);
-    const most = int(event.max_occupancy) || Infinity;
-    if (event.status !== "active") return await no("not_ready");
-    if (event.is_full === true || (int(event.attending_count) ?? 0) >= most) return await no("full");
-    plans = await covers(deps, start.customer, start.on);
+    plans = await covers(deps, start.customers, start.on);
   } catch (e) {
-    note("teamup-signup couldn't look", e);
-    return await no(e instanceof Refused ? "refused" : "not_ready");
+    return await no(failed("teamup-signup couldn't look", e));
   }
-  if (!plans.length) return await no("pay");
 
-  for (const plan of plans) {
+  // Full comes before paying: someone with no membership would join the waitlist there too.
+  for (const plan of plans.length ? plans.slice(0, MOST_TRIES) : [null]) {
+    try {
+      const why = await closed();
+      if (why) return await no(why);
+    } catch (e) {
+      return await no(failed("teamup-signup couldn't look", e));
+    }
+    if (!plan) return await no("pay");
+    if (Date.now() - began > LAST_START) return await no("busy");
     try {
       const made = await teamup(deps, `events/${start.event}/register`, {
-        customer: start.customer,
+        customer: plan.customer,
         customer_membership: plan.id,
       });
       const attendance = int(made.attendance);
       if (attendance === null) throw new Unsure("unreadable");
       return await yes(attendance, plan.name);
     } catch (e) {
-      if (e instanceof Refused) {
-        note("teamup-signup refused", e);
-        continue; // that membership doesn't cover it; another may
-      }
-      if (!(e instanceof Unsure)) throw e;
-      note("teamup-signup unsure", e);
-      const attendance = await registered(deps, start.event, start.customer).catch(() => null);
-      return attendance === null ? await no("unsure") : await yes(attendance, plan.name);
+      if (e instanceof Stopped) return await no(failed("teamup-signup stopped", e));
+      if (!(e instanceof Refused || e instanceof Unsure)) throw e;
+      note("teamup-signup register", e);
+      // Whatever it said, what TeamUp has now decides.
+      const attendance = await registered(deps, start.event, start.customers).catch(() => undefined);
+      if (typeof attendance === "number") return await yes(attendance, plan.name);
+      if (e instanceof Unsure || attendance === undefined) return await no("unsure");
+      if (e.code === "event_full") return await no("full");
+      if (!NOT_COVERED.has(e.code)) return await no("refused");
     }
   }
-  return await no("refused");
+  return await no("pay");
 }
 
-/** look: only say whether canceling now is late, and change nothing. */
-export async function cancel(deps: Deps, user: string, signup: string, look: boolean): Promise<Answer> {
+// Nothing was asked for yet, so nothing has changed.
+function failed(what: string, e: unknown): Why {
+  note(what, e);
+  return e instanceof Stopped ? e.why : e instanceof Refused ? "refused" : "not_ready";
+}
+
+// Saving what TeamUp did is worth a few tries: until it's saved, the app and TeamUp disagree. null: there's no spot
+// here. undefined: it couldn't be saved.
+async function saved(deps: Deps, args: Row): Promise<string | null | undefined> {
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((r) => setTimeout(r, i * 400));
+    try {
+      return await deps.rpc("teamup_ask_answered", args as never) as string | null;
+    } catch (e) {
+      note("teamup-signup couldn't save", e);
+    }
+  }
+}
+
+/**
+ * look: only say whether canceling now is late, and change nothing. late: what they were told, so one that has become
+ * late since is asked about again.
+ */
+export async function cancel(
+  deps: Deps,
+  user: string,
+  signup: string,
+  { look = false, late: told = false } = {},
+): Promise<Answer> {
   const start = await deps.rpc("teamup_cancel_start", { p_user: user, p_signup: signup, p_look: look }) as {
     go?: string;
     why?: Why;
     ask?: string;
     event: number;
-    customer: number;
     attendance: number;
     url: string;
   };
   if (start.go) return { go: start.go, why: start.why ?? "not_ready" };
-  const answered = (answer: string, late = false) =>
-    start.ask
-      ? deps.rpc("teamup_ask_answered", { p_ask: start.ask, p_answer: answer, p_late: late })
-      : Promise.resolve(null);
+  const no = async (why: Why): Promise<Answer> => {
+    if (start.ask) {
+      await deps.rpc("teamup_ask_answered", { p_ask: start.ask, p_answer: why === "unsure" ? "unsure" : "no" });
+    }
+    return { go: start.url, why };
+  };
+  const done = async (late: boolean): Promise<Answer> => {
+    // Two people can't hold one number, so what TeamUp says about this signup is about this player.
+    const left = await saved(deps, { p_ask: start.ask, p_answer: "done", p_late: late });
+    return { ok: true, signup_id: signup, late, ...(typeof left === "string" ? { still: true } : {}) };
+  };
+  // The signup itself says whose it is there. Two TeamUp records can be one person here, and canceling for the other
+  // one would change nothing.
+  const read = async () => {
+    try {
+      const a = await teamup(deps, `attendances/${start.attendance}?fields=id,status,event,customer`);
+      const status = text(a.status), customer = ref(a.customer);
+      if (!status || ref(a.event) !== start.event) throw new Unsure("unreadable");
+      return { status, customer };
+    } catch (e) {
+      if (e instanceof Refused && e.status === 404) return { status: "not_registered", customer: null };
+      throw e;
+    }
+  };
+  const gone = (status: string) => status === "not_registered" || status === "late_cancelled";
 
-  let late: boolean;
+  let late: boolean, customer: number;
   try {
-    const event = await teamup(deps, `events/${start.event}?fields=id,late_cancel_deadline`);
-    const deadline = text(event.late_cancel_deadline);
-    late = deadline !== null && Date.now() > Date.parse(deadline);
+    const has = await read();
+    if (gone(has.status)) {
+      const was = has.status === "late_cancelled";
+      return look ? { ok: true, signup_id: signup, late: was } : await done(was);
+    }
+    if (has.status !== "registered" || has.customer === null) return await no("not_ready");
+    customer = has.customer;
+    // The deadline can depend on who it is, so TeamUp is asked about this player.
+    const q = new URLSearchParams({
+      ids: String(start.event),
+      active_customer: String(customer),
+      fields: "id,late_cancel_deadline",
+    });
+    const rows = (await teamup(deps, `events?${q}`)).results;
+    const event = Array.isArray(rows) ? rows.map(one).find((x) => int(x.id) === start.event) : undefined;
+    const deadline = Date.parse(text(event?.late_cancel_deadline) ?? "");
+    if (Number.isNaN(deadline)) throw new Unsure("no deadline");
+    late = Date.now() > deadline;
   } catch (e) {
-    note("teamup-signup couldn't look", e);
-    await answered("no");
-    return { go: start.url, why: "not_ready" };
+    return await no(failed("teamup-signup couldn't look", e));
   }
   if (look) return { ok: true, signup_id: signup, late };
+  if (late && !told) {
+    await no("not_ready");
+    return { ok: true, signup_id: signup, late, stopped: true };
+  }
   try {
-    await teamup(deps, `events/${start.event}/unregister`, { customer: start.customer, is_late_cancel: late });
+    const said = await teamup(deps, `events/${start.event}/unregister`, { customer, is_late_cancel: late });
+    const theirs = String(said.late).toLowerCase();
+    return await done(theirs === "true" || (theirs !== "false" && late));
   } catch (e) {
     note("teamup-signup cancel", e);
     // Lost on the way, or already canceled there: what TeamUp has now decides.
-    const still = await registered(deps, start.event, start.customer).catch(() => undefined);
-    if (still !== null) {
-      await answered(e instanceof Refused && still !== undefined ? "no" : "unsure");
-      return { go: start.url, why: e instanceof Refused && still !== undefined ? "refused" : "unsure" };
-    }
+    const has = await read().catch(() => null);
+    if (has && gone(has.status)) return await done(has.status === "late_cancelled");
+    if (!has || e instanceof Unsure) return await no("unsure");
+    return await no(e instanceof Stopped ? e.why : "still_there");
   }
-  await answered("done", late).catch((e) => note("teamup-signup couldn't save", e));
-  return { ok: true, signup_id: signup, late };
 }

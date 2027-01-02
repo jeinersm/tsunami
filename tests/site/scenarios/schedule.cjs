@@ -556,8 +556,44 @@ async function testSchedule({ browser, base }) {
   const gone = t.calls.filter((c) => c.name === "teamup-signup");
   ok(
     looked.length === 1 && looked[0].body.look === true && gone.length === 2 && !gone[1].body.look &&
+      gone[1].body.late === true &&
       !t.calls.some((c) => c.name === "cancel-signup"),
     "TeamUp behind: canceling says it's late before they decide, then cancels in TeamUp",
+  );
+  await done(t);
+
+  // It turned late while they were deciding, so they're asked once more.
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: false }));
+  await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
+  await t.p.getByRole("dialog").getByText(/This isn't a late cancel/).waitFor();
+  await t.p.evaluate(() =>
+    window.__FIXTURES.functions["teamup-signup"] = { ok: true, signup_id: "s-p-member", late: true, stopped: true }
+  );
+  await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+  await t.p.getByRole("dialog").getByText("It's a late cancel now").waitFor();
+  ok(
+    await t.p.getByText("Spot canceled.").count() === 0,
+    "TeamUp behind: a cancel that turned late isn't made until they agree to it",
+  );
+  await done(t);
+
+  // Every practice says why nothing can be tapped, and has a way on.
+  const stuck = behind({ ok: true, signup_id: "s-new" });
+  stuck.teamupCopied = [
+    there("p-open", "field", { spots: 20, taken: 3 }),
+    there("p-open", "goalie", { spots: 2, taken: 0 }),
+    there("p-member", "field"),
+  ];
+  Object.assign(stuck.tables.practices.find((x) => x.id === "p-open"), { field_cap: 3, goalie_cap: 0 });
+  t = await page(browser, base, stuck);
+  const fullCard = t.p.locator("#p-p-open"), lostCard = t.p.locator("#p-p-free");
+  await fullCard.getByText("This one is full. Check back in case a spot opens.").waitFor();
+  ok(
+    await fullCard.getByRole("button", { name: /^Reserve/ }).count() === 0 &&
+      await fullCard.getByRole("link", { name: /TeamUp|waitlist/ }).count() === 0 &&
+      await lostCard.getByText(/We can't find this one in TeamUp/).isVisible() &&
+      await lostCard.getByRole("link", { name: /^Open TeamUp/ }).getAttribute("href") === TEAMUP,
+    "TeamUp behind: full only here doesn't send them to TeamUp, and one TeamUp's list leaves out opens its page",
   );
   await done(t);
 
