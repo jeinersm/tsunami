@@ -53,7 +53,7 @@ export const book = (practice, role, show) =>
 
 /** @param {string} signup @param {boolean} [became] it turned late while they were deciding */
 export async function giveBack(signup, became = false) {
-  let seen = became ? { late: true } : null;
+  let seen = /** @type {any} */ (became ? { late: true } : null);
   // What stops it, such as a practice that has started, shows like any other problem.
   if (!seen) {
     await act(async () => seen = await fn("teamup-signup", { signup_id: signup, look: true }), null, {

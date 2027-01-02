@@ -738,7 +738,7 @@ async function removePlayer(s) {
       "Remove " + pname(s.user_id) + "?",
       "They lose their spot and the next person in line moves up." +
         (paid ? " Their " + money(s.amount_cents) + " payment is refunded." : "") +
-        (s.from_teamup ? " TeamUp still has this spot, so cancel it there too." : ""),
+        (s.from_teamup ? " Cancel it in TeamUp too." : ""),
       "Remove",
       true,
     ))

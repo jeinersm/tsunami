@@ -631,8 +631,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Book …?…, …. …. _(practices-view.js)_
 - Not now _(practices-view.js, teamup-booking.js)_
 - This month has changes that aren't saved. _(season-plan.js)_
+- Cancel it in TeamUp too. _(staff-view.js)_
 - Charge …'s saved card? _(staff-view.js)_
-- TeamUp still has this spot, so cancel it there too. _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They agreed to this for times they come without signing up. Stripe emails them a receipt. _(staff-view.js)_
 - They lose their spot and the next person in line moves up. _(staff-view.js)_

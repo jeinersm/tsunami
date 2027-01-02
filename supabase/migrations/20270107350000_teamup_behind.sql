@@ -347,7 +347,8 @@ begin
   perform pg_temp.edit('teamup.copy_save(timestamptz, timestamptz, boolean)',
     E'  insert into teamup.events as t (id, class_type,',
     E'  delete from pg_temp.copied_attendances n\n    using (select distinct on (k.attendance) k.attendance, k.wants\n'
-      || E'      from teamup.asks k where k.answer = ''done'' and k.answered_at >= cp.tried_at - interval ''2 minutes''\n'
+      || E'      from teamup.asks k where k.answer = ''done'' and\n'
+      || E'        k.answered_at >= cp.tried_at - interval ''2 minutes''\n'
       || E'      order by k.attendance, k.answered_at desc) k\n'
       || E'    where k.attendance = n.id and case k.wants when ''out'' then n.status = ''registered''\n'
       || E'      else n.status not in (''registered'', ''attended'', ''waitlisted'') end;\n\n'

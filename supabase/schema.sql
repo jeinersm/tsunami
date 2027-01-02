@@ -23076,7 +23076,8 @@ begin
 
   delete from pg_temp.copied_attendances n
     using (select distinct on (k.attendance) k.attendance, k.wants
-      from teamup.asks k where k.answer = 'done' and k.answered_at >= cp.tried_at - interval '2 minutes'
+      from teamup.asks k where k.answer = 'done' and
+        k.answered_at >= cp.tried_at - interval '2 minutes'
       order by k.attendance, k.answered_at desc) k
     where k.attendance = n.id and case k.wants when 'out' then n.status = 'registered'
       else n.status not in ('registered', 'attended', 'waitlisted') end;
