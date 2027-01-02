@@ -238,6 +238,7 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
     await t.p.evaluate(() => window.__closed === 2 && !window.__whistle),
     "new player guide: a whistle still loading when someone leaves the page doesn't play on the next one",
   );
+  await go(t, "whistles"); // the page the layout checks look at
   await done(t);
 
   // Someone on the Player Development Committee marks a chapter.
