@@ -97,18 +97,21 @@ begin
       || E'    raise exception ''You signed up for this in TeamUp, so change it there: %'',\n'
       || E'      public.teamup_cancel_url(s.id);\n  end if;\n'
       || E'  select * into pr from public.practices where id = s.practice_id for update;\n');
-  -- Someone who signs up here again is next for spots that opened while they couldn't take one.
+  -- Someone who signs up here again is next for spots that opened while they couldn't take one. The practices come
+  -- first, as when closing an account, so neither holds the profile while it waits for the other.
   perform pg_temp.edit('public.coach_set_teamup_exception(uuid, boolean)', E'\nbegin\n',
     E'\ndeclare places uuid[];\nbegin\n');
   perform pg_temp.edit('public.coach_set_teamup_exception(uuid, boolean)',
+    E'  if p_here then\n    perform 1 from public.profiles',
+    E'  if p_here then\n'
+      || E'    places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()\n'
+      || E'      and p.id in (select s.practice_id from public.signups s where s.user_id = p_user\n'
+      || E'        and s.status = ''waitlist'') order by p.id for update);\n'
+      || E'    perform public.lock_waitlists(places);\n'
+      || E'    perform 1 from public.profiles');
+  perform pg_temp.edit('public.coach_set_teamup_exception(uuid, boolean)',
     E'else ''Signs up where everyone else does'' end);\n',
     E'else ''Signs up where everyone else does'' end);\n'
-      || E'    if p_here then\n'
-      || E'      places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()\n'
-      || E'        and p.id in (select s.practice_id from public.signups s where s.user_id = p_user\n'
-      || E'          and s.status = ''waitlist'') order by p.id for update);\n'
-      || E'      perform public.lock_waitlists(places);\n'
-      || E'      perform public.promote_waitlist(w) from unnest(places) w;\n'
-      || E'    end if;\n');
+      || E'    if p_here then perform public.promote_waitlist(w) from unnest(places) w; end if;\n');
 end;
 $do$;

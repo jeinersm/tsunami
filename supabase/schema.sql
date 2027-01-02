@@ -8385,6 +8385,10 @@ begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if p_here is null then raise exception 'Choose on or off.'; end if;
   if p_here then
+    places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()
+      and p.id in (select s.practice_id from public.signups s where s.user_id = p_user
+        and s.status = 'waitlist') order by p.id for update);
+    perform public.lock_waitlists(places);
     perform 1 from public.profiles where id = p_user and closed_at is null for key share;
     if not found then raise exception 'No account for that player.'; end if;
     insert into public.teamup_exceptions (user_id, added_by) values (p_user, (select auth.uid()))
@@ -8395,13 +8399,7 @@ begin
   if found then
     perform public.log_action((select auth.uid()), 'teamup_signups', p_user, null,
       case when p_here then 'Signs up here while practices are in TeamUp' else 'Signs up where everyone else does' end);
-    if p_here then
-      places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()
-        and p.id in (select s.practice_id from public.signups s where s.user_id = p_user
-          and s.status = 'waitlist') order by p.id for update);
-      perform public.lock_waitlists(places);
-      perform public.promote_waitlist(w) from unnest(places) w;
-    end if;
+    if p_here then perform public.promote_waitlist(w) from unnest(places) w; end if;
   end if;
 end;
 $$;
