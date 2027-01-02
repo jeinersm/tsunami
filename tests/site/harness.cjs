@@ -117,7 +117,7 @@ function openEverything() {
   });
 }
 // A phone that keeps someone's sign-in, before the server has confirmed it: what Supabase leaves in storage.
-const keepSignIn = (p) => p.addInitScript(() => localStorage.setItem("sb-test-auth-token", "{}"));
+const keepSignIn = (p) => p.addInitScript(() => localStorage.setItem("sb-test-auth-token", '{"refresh_token":"t"}'));
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   // Only a few pages open without signing in, so a scenario that doesn't say who is looking gets a player. Nobody signed in
   // is session: null.

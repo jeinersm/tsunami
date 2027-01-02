@@ -147,9 +147,10 @@ const transAdvice = () => [
     text: "This is general advice, so go with what your own doctor or surgeon says.",
   }),
 ];
-/** That section on a page of its own, for someone who hasn't signed in: the rest of Train at home is behind sign-in. */
-export const transPage = () => [
-  h("a", { href: "#new-player", class: "link", text: "← New player guide" }),
+/** That section on a page of its own, for someone who hasn't signed in: the rest of Train at home is behind sign-in.
+ * With no connection the guide can't open, so there is no link to it. */
+export const transPage = ({ offline = false } = {}) => [
+  offline ? null : h("a", { href: "#new-player", class: "link", text: "← New player guide" }),
   h("h2", { class: "page-title", text: "For trans and nonbinary players" }),
   h("p", { class: "sub", text: "Binding, tucking, hormones and surgery, for swimming and for our workouts at home." }),
   h("section", { class: "panel", id: "trans-page" }, transAdvice(), transSources()),

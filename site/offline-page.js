@@ -69,7 +69,14 @@ const openReferee = () =>
     "Before you referee a scrimmage",
     () => import("./rules-deck.js?v=__BUILD__").then(({ deckPage }) => h("div", { class: "guide-page" }, deckPage())),
   );
-if (!member) showSchedule();
+/** The section of Train at home that opens without signing in. */
+async function openTrans() {
+  const { styled, transPage } = await import("./home-training.js?v=__BUILD__");
+  await styled();
+  fill(app, offlineBanner(null, again), ...transPage({ offline: true }));
+}
+if (!member && /^#at-home\/trans(\/|$)/.test(location.hash)) openTrans();
+else if (!member) showSchedule();
 else if (location.hash === "#sets") openSets();
 else if (location.hash === "#lessons/score-desk") openDesk();
 else if (location.hash === "#rules/scrimmage") openReferee();

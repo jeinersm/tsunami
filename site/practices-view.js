@@ -79,6 +79,7 @@ export async function syncClubAlerts(force = false) {
 }
 
 export function clubAlertsBanner() {
+  if (!S.session) return []; // the ones read before someone signed out may still be here
   return clubAlerts.filter((a) => ms(a.pin_until) > Date.now()).map((a) =>
     h(
       "div",

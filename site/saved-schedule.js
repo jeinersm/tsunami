@@ -69,7 +69,8 @@ export const noAnswer = (message) =>
 // that work without one. Signing out removes it.
 export function savedSignIn() {
   try {
-    return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+    const key = Object.keys(localStorage).find((k) => /^sb-.+-auth-token$/.test(k));
+    return !!key && !!JSON.parse(localStorage.getItem(key) || "null")?.refresh_token;
   } catch (_) {
     return false;
   }
