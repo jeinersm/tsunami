@@ -78,7 +78,7 @@ const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
 const refresh = (...a) => getAppCtx().refresh(...a);
 const render = (...a) => getAppCtx().render(...a);
 // While signups are in TeamUp, the numbers here leave out everyone who signed up there, unless they're being copied.
-const noCount = (p) => S.bookingErrors?.counts || (S.teamup?.url && !S.teamup.live(p.id));
+const noCount = (p) => S.bookingErrors?.counts || (S.teamup && !S.teamup.live(p.id));
 
 /* ---------- practices view ---------- */
 function openState(p, b) {
@@ -136,7 +136,7 @@ function tile(p, b, role) {
           ? h("span", { class: "you-tag", text: b.mine === "wait" ? "WAITLIST" : b.mine === "held" ? "HELD" : "YOU" })
           : null,
       ),
-      S.bookingErrors?.counts ? h("span", { text: "Availability unavailable" }) : h(
+      S.bookingErrors?.counts ? h("span", { text: "Availability unavailable" }) : noCount(p) ? null : h(
         "span",
         {},
         h("b", { text: n + "/" + x.cap }),
@@ -145,7 +145,7 @@ function tile(p, b, role) {
         }),
       ),
     ),
-    S.bookingErrors?.counts ? null : h(
+    noCount(p) ? null : h(
       "span",
       { class: "bar" },
       h("i", { class: isFull ? "full" : "", style: "width:" + (x.cap ? Math.min(100, n / x.cap * 100) : 0) + "%" }),

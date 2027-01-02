@@ -26,6 +26,37 @@ async function testCheckIn({ browser, base }) {
   );
   await done(t);
 
+  // 20270107320000: TeamUp's people without a spot here are on the list too.
+  const withGuest = checkinFx(20);
+  withGuest.teamupRoster = [{
+    attendance: 7,
+    name: "Gus Guest",
+    role: "field",
+    here_at: null,
+    has_account: false,
+    phone: null,
+    emergency_name: "Pat Guest",
+    emergency_relationship: null,
+    emergency_phone: "415-555-0100",
+    staff_note: null,
+  }];
+  t = await page(browser, base, withGuest, "#checkin/p-now");
+  const guest = t.p.locator(".ci-row").filter({ hasText: "Gus Guest" });
+  await guest.getByText("No account here").waitFor();
+  await guest.getByRole("button", { name: "Gus Guest", exact: true }).click();
+  const called = await guest.getByText("Pat Guest").isVisible();
+  await guest.getByRole("button", { name: "Check in Gus Guest" }).click();
+  await t.p.getByRole("button", { name: /^Here \(1\)/ }).waitFor();
+  await t.p.waitForFunction(() => window.__FIXTURES.log?.some(([k]) => k === "check_in_teamup"));
+  const [guestTap] = await logOf(t, "check_in_teamup");
+  await t.p.getByRole("tab", { name: "Teams" }).click();
+  await t.p.locator(".team-summary").waitFor();
+  ok(
+    called && guestTap.p_attendance === 7 && guestTap.p_here === true && (await logOf(t, "check_in")).length === 0,
+    "check-in: someone who signed up in TeamUp without an account here is listed, with who to call, and checks in",
+  );
+  await done(t);
+
   t = await page(browser, base, checkinFx(20), "#practices");
   await t.p.locator("#p-p-now").getByRole("link", { name: "Open check-in" })
     .click();

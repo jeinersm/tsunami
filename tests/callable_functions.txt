@@ -234,6 +234,8 @@ public.staff_first_practice_players(uuid) | authenticated | coach
 public.staff_mark_pool_called(uuid) | authenticated | coach,own
 public.staff_pool_closure_checklist(uuid) | authenticated | admin,coach
 public.staff_roster(uuid[]) | authenticated | coach
+public.staff_teamup_roster(uuid) | authenticated | coach
+public.staff_check_in_teamup(bigint,boolean) | authenticated | coach,own
 public.staff_set_teams(jsonb,jsonb,jsonb) | authenticated | coach
 public.staff_team_hints(uuid) | authenticated | coach
 public.switch_role(uuid) | authenticated | own

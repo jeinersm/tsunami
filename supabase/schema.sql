@@ -5357,6 +5357,9 @@ begin
   if not found then return; end if;
   if s.status in ('pending', 'waitlist') then
     if pr.cancelled then raise exception 'This has been canceled.'; end if;
+    if public.teamup_url_for(s.user_id) is not null then
+      raise exception 'Practice signups are in TeamUp right now, so add them there.';
+    end if;
     cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
     taken := public.spots_taken(s.practice_id, s.role);
     if s.status = 'pending' and s.hold_expires_at > now() then taken := taken - 1; end if;
@@ -8377,10 +8380,15 @@ CREATE FUNCTION public.coach_set_teamup_exception(p_user uuid, p_here boolean) R
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare places uuid[];
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if p_here is null then raise exception 'Choose on or off.'; end if;
   if p_here then
+    places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()
+      and p.id in (select s.practice_id from public.signups s where s.user_id = p_user
+        and s.status = 'waitlist') order by p.id for update);
+    perform public.lock_waitlists(places);
     perform 1 from public.profiles where id = p_user and closed_at is null for key share;
     if not found then raise exception 'No account for that player.'; end if;
     insert into public.teamup_exceptions (user_id, added_by) values (p_user, (select auth.uid()))
@@ -8391,6 +8399,7 @@ begin
   if found then
     perform public.log_action((select auth.uid()), 'teamup_signups', p_user, null,
       case when p_here then 'Signs up here while practices are in TeamUp' else 'Signs up where everyone else does' end);
+    if p_here then perform public.promote_waitlist(w) from unnest(places) w; end if;
   end if;
 end;
 $$;
@@ -12849,6 +12858,7 @@ begin
     select si.id, si.practice_id, si.credit_cents
     from public.signups si join public.practices pr on pr.id = si.practice_id
     where si.user_id = p_user and si.status = 'pending' and si.hold_expires_at > now()
+      and public.teamup_url_for(p_user) is null
       and not pr.cancelled and pr.ends_at > now()
     order by pr.starts_at
     for update of si
@@ -19680,6 +19690,39 @@ end;
 $$;
 
 --
+-- Name: staff_check_in_teamup(bigint, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_check_in_teamup(p_attendance bigint, p_here boolean) RETURNS timestamp with time zone
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare a teamup.attendances; pr public.practices;
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  if p_here is null then raise exception 'Choose here or not here.'; end if;
+  select * into a from teamup.attendances where id = p_attendance for update;
+  if not found or a.practice_id is null or a.status not in ('registered', 'attended', 'no show') then
+    raise exception 'They are not on TeamUp''s list anymore. Reload the page.';
+  end if;
+  if exists (select 1 from public.signups s join teamup.customers c on c.linked_user = s.user_id and c.email = a.email
+      where s.practice_id = a.practice_id and s.status in ('pending', 'confirmed')) then
+    raise exception 'They have a spot here now. Reload the page to check them in.';
+  end if;
+  select * into pr from public.practices where id = a.practice_id;
+  if pr.cancelled then raise exception 'This was canceled.'; end if;
+  if now() < public.checkin_opens(pr.starts_at) then
+    raise exception 'Check-in opens 30 minutes before the start.';
+  end if;
+  if now() > public.checkin_closes(pr.ends_at) then raise exception 'Check-in closed a day after this ended.'; end if;
+  update teamup.attendances set here_at = case when p_here then coalesce(here_at, now()) end,
+      here_by = case when p_here then coalesce(here_by, (select auth.uid())) end
+    where id = a.id returning * into a;
+  return a.here_at;
+end;
+$$;
+
+--
 -- Name: staff_checkin_code(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -20236,6 +20279,31 @@ end;
 $$;
 
 --
+-- Name: staff_teamup_roster(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.staff_teamup_roster(p_practice uuid) RETURNS TABLE(attendance bigint, name text, role text, here_at timestamp with time zone, has_account boolean, phone text, emergency_name text, emergency_relationship text, emergency_phone text, staff_note text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if not public.is_staff() then raise exception 'Coaches and admins only.'; end if;
+  return query
+    select distinct on (a.email) a.id,
+      coalesce(nullif(btrim(pf.first_name || ' ' || pf.last_name), ''), nullif(btrim(c.name), ''),
+        nullif(btrim(a.customer_name), ''), 'Someone from TeamUp'), a.role, a.here_at,
+      c.linked_user is not null, c.phone, c.emergency_name, c.emergency_relationship, c.emergency_phone,
+      'From TeamUp: ' || nullif(btrim(c.notes), '')
+    from teamup.attendances a left join teamup.customers c on c.email = a.email
+      left join public.profiles pf on pf.id = c.linked_user
+    where a.practice_id = p_practice and a.status in ('registered', 'attended', 'no show')
+      and not exists (select 1 from public.signups s where s.practice_id = a.practice_id and s.user_id = c.linked_user
+        and s.status in ('pending', 'confirmed'))
+    order by a.email, a.here_at nulls last, a.id;
+end;
+$$;
+
+--
 -- Name: staff_thank_visitors(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -20596,6 +20664,10 @@ begin
   perform 1 from public.practices where id = (select practice_id from public.signups where id = p_signup) for update;
   select * into s from public.signups where id = p_signup and user_id = auth.uid() for update;
   if not found then raise exception 'Signup not found.'; end if;
+  if public.teamup_cancel_url(s.id) is not null then
+    raise exception 'You signed up for this in TeamUp, so change it there: %',
+      public.teamup_cancel_url(s.id);
+  end if;
   select * into pr from public.practices where id = s.practice_id for update;
   if s.status not in ('pending', 'confirmed', 'waitlist') or pr.ends_at <= now() then
     raise exception 'This signup cannot be changed.';
@@ -22115,6 +22187,11 @@ begin
   if s.status = 'pending' and public.owed_problem(s.user_id) is not null then
     return jsonb_build_object('paid', false, 'amount_cents', s.amount_cents, 'credit_cents', s.credit_cents,
       'used', 0, 'problem', public.owed_problem(s.user_id));
+  end if;
+  if s.status = 'pending' and public.teamup_url_for(s.user_id) is not null then
+    return jsonb_build_object('paid', false, 'amount_cents', s.amount_cents,
+      'credit_cents', s.credit_cents, 'used', 0,
+      'problem', public.teamup_signup_message(s.user_id));
   end if;
   if exists (select 1 from public.booking_checkout_reservations
              where kind = 'practice' and booking_id = s.id) then
@@ -26110,6 +26187,8 @@ CREATE TABLE teamup.attendances (
     teamup_id bigint,
     event_id bigint,
     registered_at timestamp with time zone,
+    here_at timestamp with time zone,
+    here_by uuid,
     CONSTRAINT attendances_role_check CHECK ((role = ANY (ARRAY['field'::text, 'goalie'::text])))
 );
 
@@ -26124,6 +26203,12 @@ COMMENT ON COLUMN teamup.attendances.teamup_id IS 'TeamUp''s own number for it. 
 --
 
 COMMENT ON COLUMN teamup.attendances.registered_at IS 'When the copy saw this signup appear. Null when it was there before the copy began.';
+
+--
+-- Name: COLUMN attendances.here_at; Type: COMMENT; Schema: teamup; Owner: -
+--
+
+COMMENT ON COLUMN teamup.attendances.here_at IS 'When someone here checked them in. Only for a person with no spot in the app, who can''t be checked in on one.';
 
 --
 -- Name: customers; Type: TABLE; Schema: teamup; Owner: -
@@ -29665,6 +29750,12 @@ CREATE INDEX watch_requests_watcher ON public.watch_requests USING btree (watche
 CREATE INDEX attendances_event_idx ON teamup.attendances USING btree (event_id) WHERE (event_id IS NOT NULL);
 
 --
+-- Name: attendances_here_by_idx; Type: INDEX; Schema: teamup; Owner: -
+--
+
+CREATE INDEX attendances_here_by_idx ON teamup.attendances USING btree (here_by) WHERE (here_by IS NOT NULL);
+
+--
 -- Name: copy_on_by_idx; Type: INDEX; Schema: teamup; Owner: -
 --
 
@@ -31783,6 +31874,13 @@ ALTER TABLE ONLY teamup.aliases
 
 ALTER TABLE ONLY teamup.aliases
     ADD CONSTRAINT aliases_customer_fkey FOREIGN KEY (customer) REFERENCES teamup.customers(id) ON DELETE CASCADE;
+
+--
+-- Name: attendances attendances_here_by_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
+--
+
+ALTER TABLE ONLY teamup.attendances
+    ADD CONSTRAINT attendances_here_by_fkey FOREIGN KEY (here_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 --
 -- Name: attendances attendances_practice_id_fkey; Type: FK CONSTRAINT; Schema: teamup; Owner: -
@@ -38259,6 +38357,14 @@ GRANT ALL ON FUNCTION public.staff_check_in(p_signup uuid, p_here boolean) TO se
 GRANT ALL ON FUNCTION public.staff_check_in(p_signup uuid, p_here boolean) TO authenticated;
 
 --
+-- Name: FUNCTION staff_check_in_teamup(p_attendance bigint, p_here boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_check_in_teamup(p_attendance bigint, p_here boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_check_in_teamup(p_attendance bigint, p_here boolean) TO service_role;
+GRANT ALL ON FUNCTION public.staff_check_in_teamup(p_attendance bigint, p_here boolean) TO authenticated;
+
+--
 -- Name: FUNCTION staff_checkin_code(p_practice uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -38416,6 +38522,14 @@ GRANT ALL ON FUNCTION public.staff_share_superlatives(p_awards uuid[]) TO authen
 REVOKE ALL ON FUNCTION public.staff_team_hints(p_practice uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_team_hints(p_practice uuid) TO service_role;
 GRANT ALL ON FUNCTION public.staff_team_hints(p_practice uuid) TO authenticated;
+
+--
+-- Name: FUNCTION staff_teamup_roster(p_practice uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_teamup_roster(p_practice uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_teamup_roster(p_practice uuid) TO service_role;
+GRANT ALL ON FUNCTION public.staff_teamup_roster(p_practice uuid) TO authenticated;
 
 --
 -- Name: FUNCTION staff_thank_visitors(p_practice uuid, p_note text, p_tournament uuid); Type: ACL; Schema: public; Owner: -

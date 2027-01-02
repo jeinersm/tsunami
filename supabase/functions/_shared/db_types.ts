@@ -628,6 +628,7 @@ export interface DbFunctions {
   spots_taken: { p_practice: string | null; p_role: string | null };
   staff_attendance_to_confirm: Record<string, never>;
   staff_check_in: { p_signup: string | null; p_here: boolean | null };
+  staff_check_in_teamup: { p_attendance: number | null; p_here: boolean | null };
   staff_checkin_code: { p_practice: string | null };
   staff_confirm_attendance: { p_practice: string | null; p_no_shows: string[] | null };
   staff_end_superlatives: Record<string, never>;
@@ -648,6 +649,7 @@ export interface DbFunctions {
   staff_set_teams: { p_teams: Json | null; p_expected?: Json | null; p_names?: Json | null };
   staff_share_superlatives: { p_awards: string[] | null };
   staff_team_hints: { p_practice: string | null };
+  staff_teamup_roster: { p_practice: string | null };
   staff_thank_visitors: { p_practice: string | null; p_note: string | null; p_tournament: string | null };
   staff_write_visitor_letter: { p_practice: string | null; p_greeter: string | null; p_note: string | null };
   stamp_change: Record<string, never>;
@@ -1341,6 +1343,7 @@ export interface DbFunctionReturns {
   spots_taken: number | null;
   staff_attendance_to_confirm: { practice_id: string | null; starts_at: string | null; missing: number | null; remind: boolean | null }[];
   staff_check_in: string | null;
+  staff_check_in_teamup: string | null;
   staff_checkin_code: string | null;
   staff_confirm_attendance: null;
   staff_end_superlatives: null;
@@ -1361,6 +1364,7 @@ export interface DbFunctionReturns {
   staff_set_teams: number | null;
   staff_share_superlatives: null;
   staff_team_hints: Json;
+  staff_teamup_roster: { attendance: number | null; name: string | null; role: string | null; here_at: string | null; has_account: boolean | null; phone: string | null; emergency_name: string | null; emergency_relationship: string | null; emergency_phone: string | null; staff_note: string | null }[];
   staff_thank_visitors: string | null;
   staff_write_visitor_letter: string | null;
   stamp_change: unknown;

@@ -457,6 +457,12 @@
     coach_usaw_warnings: () => F.usawWarnings || [],
     // Like the database: only the sessions asked for.
     staff_roster: (a) => (F.staffRoster || []).filter((r) => !a.p_practices || a.p_practices.includes(r.practice_id)),
+    staff_teamup_roster: () => F.teamupRoster || [],
+    staff_check_in_teamup: (a) => {
+      (F.log = F.log || []).push(["check_in_teamup", a]);
+      const r = F.teamupRoster.find((x) => x.attendance === a.p_attendance);
+      return r.here_at = a.p_here ? new Date().toISOString() : null;
+    },
     staff_first_practice_players: (a) => (F.firstPracticePlayers?.[a.p_practice] || []).map((user_id) => ({ user_id })),
     coach_member_note: (a) =>
       (F.memberNotes && F.memberNotes[a.p_user]) || { note: null, teamup_note: null, allergies: null },

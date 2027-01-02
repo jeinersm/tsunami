@@ -503,7 +503,7 @@ export async function choosePlan(p, act) {
     from,
     copied,
     types?.el,
-    h("label", { class: "f" }, "Note for players", note),
+    h("label", { class: "f" }, "Note and announcements for players", note),
     h("p", {
       class: "muted",
       text: "Players can find this plan later in Past practice plans, so leave names out of the note.",

@@ -289,6 +289,7 @@ erDiagram
   public__profiles |o--o{ public__team_news : "created_by"
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
+  public__profiles |o--o{ teamup__attendances : "here_by"
   public__practices |o--o{ teamup__attendances : "practice_id"
   public__profiles |o--o{ teamup__copy : "on_by"
   public__profiles |o--o{ teamup__customers : "linked_by"

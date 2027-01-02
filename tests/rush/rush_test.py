@@ -997,6 +997,39 @@ def scenario_teamup_connect(c):
           free and result[0] == "ok" and spots == 1, f"{free} {result} {spots}"[:300])
 
 
+def scenario_teamup_exception(c):
+    """Letting a player sign up here again can give them a spot they waited for. Like closing an account, it takes the
+    practices before the profile, so while a practice is busy it must not be holding the profile."""
+    user, admin = players(c, 2, 0, "exception")
+    c.execute("update public.profiles set role = 'admin' where id = %s", (admin,))
+    pid = practice(c, 2, 1, 120)
+    c.execute("insert into public.signups (practice_id, user_id, role, status) values (%s, %s, 'field', 'waitlist')",
+              (pid, user))
+    allow = as_admin(admin, "select public.coach_set_teamup_exception(%s, true)::text", (user,))
+    free = False
+    with psycopg.connect(DSN) as busy, ThreadPoolExecutor(1) as pool:
+        busy.execute("select 1 from public.practices where id = %s for update", (pid,))
+        running = pool.submit(lambda: all_at_once([allow])[0])
+        for _ in range(100):   # until it waits for the practice
+            if c.execute("select exists (select 1 from pg_stat_activity where datname = %s and wait_event_type = 'Lock' "
+                         "and query like '%%coach_set_teamup_exception%%' and pid <> pg_backend_pid())",
+                         (DB,)).fetchone()[0]:
+                try:
+                    c.execute("select 1 from public.profiles where id = %s for update nowait", (user,))
+                    free = True
+                except psycopg.errors.LockNotAvailable:
+                    pass
+                break
+            time.sleep(0.03)
+        busy.commit()
+        result = running.result()
+    waiting = c.execute("select count(*) from public.signups where user_id = %s and practice_id = %s and "
+                        "status = 'waitlist'", (user, pid)).fetchone()[0]
+    c.execute("delete from public.teamup_exceptions where user_id = %s", (user,))
+    check("Letting a player sign up here again takes practices first, as closing an account does",
+          free and result[0] == "ok" and waiting == 0, f"{free} {result} {waiting}"[:300])
+
+
 def scenario_mix(c, seconds=12, workers=20, seed=None):
     """Everyone does anything: players book, switch, cancel and pay (Stripe's messages come twice), admins add people,
     move limits, give credit and pause memberships, and the hold timer and refund worker run, all at once."""
@@ -1320,6 +1353,7 @@ if __name__ == "__main__":
         scenario_practice_first(conn)
         scenario_teamup_copy(conn)
         scenario_teamup_connect(conn)
+        scenario_teamup_exception(conn)
         scenario_mix(conn)
         scenario_big(conn)
     print()

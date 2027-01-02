@@ -102,6 +102,7 @@ insert into teamup.attendances (email, customer_name, starts_at, class_type, ven
     'field', null::uuid from generate_series(1, 100) n
   union all select 'player@nc.example', 'Quillon Zephyrine', p.starts_at, 'Practice', 'Name Pool', 'registered',
     'field', p.id from public.practices p where p.id = :'TEAMUP';
+update teamup.attendances set here_at = now(), here_by = :'QUILLON' where practice_id is not null;
 insert into teamup.import_runs (imported_by, files) values (:'ADA', '[]') returning id as teamup_run \gset
 insert into usawp.runs (staged_by, export_date, status, applied_by, applied_at)
   values (:'QUILLON', :'today', 'applied', :'QUILLON', now()) returning id as usawp_run \gset

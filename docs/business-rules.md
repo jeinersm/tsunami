@@ -163,12 +163,13 @@ Migration from TeamUp
   goes on, and an admin decides what to do about it.
 - **Practice plans** (`coach_save_plan`, `my_plays`; the `practice_plans` switch in Setup, Features, on to start with):
   coaches and admins plan a practice with plays, up to 8 sets and drills, up to 3 focus skills and a note. Each set, drill or play can have a time, 1 to
-  180 minutes. The first two sets and drills are Train at home's pool deck warm-up and stretch, Bend and Snap and Wring
+  180 minutes. The first choice is announcements and stretching, and every starter plan begins with it: 5 minutes before a 10-minute
+  chalk talk, or 15 without one. The announcements themselves go in the note. Next are Train at home's pool deck warm-up and stretch, Bend and Snap and Wring
   Out, which open there. The older dryland sets stay in plans that have one. A coach can start from a starter plan (`STARTERS` in `site/pdc-practices.js`) or copy the plan of another
   practice (`coach_other_plans`, the latest 30). Once a practice has started, a coach can mark how long each part took or
   that it was skipped (`coach_save_plan_times`). A copy starts with those times. A skipped part stays in the copy with its
   planned time. The starter plans follow the PDC's own practices: seven from the PDC, and seven drafts that say so until
-  the PDC checks them. Each fits 105 minutes, chalk talk included. Coaches can copy a saved plan as a WhatsApp message.
+  the PDC checks them. Each fits 105 minutes, announcements and chalk talk included. Coaches can copy a saved plan as a WhatsApp message.
   Players never see the marked times. Anyone signed
   in sees the plan until a day after the practice, except its plays, which follow the rule below. During that day, players
   who had a confirmed spot and weren't marked a no-show are asked to rate the focus skills they haven't rated since the
@@ -690,10 +691,11 @@ An admin can have TeamUp's practices and signups copied here every 2 minutes (Se
 `coach_set_teamup_copy`, `20270107270000_teamup_copy.sql`). It starts off, works with the setting above on or off, and
 changes nothing in TeamUp.
 
-- People who signed up in TeamUp count in the numbers here. With an account here, they also show in who's going and can
-  be checked in. Canceling there cancels the spot here, signing up again brings it back, and changing between field and
-  goalie changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or
-  confirmed who came.
+- People who signed up in TeamUp count in the numbers here, and whoever checks people in sees them all and can check
+  them in (`staff_teamup_roster`). With an account here, they also show in who's going and can be put on a team.
+  Canceling there cancels the spot here, signing up again brings it back, and changing between field and goalie
+  changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or confirmed who
+  came.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
   and opens its own page there. A player sees their place on TeamUp's waitlist.
 - A practice canceled in TeamUp is canceled here, unless someone booked it here: then Setup lists it for an admin to
