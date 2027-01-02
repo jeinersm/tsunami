@@ -268,6 +268,43 @@ function drawCopy(box, c, { act, ask }) {
       (x) => [h("b", { text: x.name }), h("small", { text: "Account: " + x.account })],
     ),
     rows(
+      "Did they close their account?",
+      "An account with their email address was closed, under another name.",
+      c.asked || [],
+      (x) => [
+        h("b", { text: x.name }),
+        h(
+          "div",
+          { class: "row end" },
+          h("button", {
+            class: "btn sm out",
+            text: "Someone else",
+            "aria-label": "Someone else: " + x.name,
+            onclick: () =>
+              act(
+                () => rpc("coach_teamup_asked", { p_customer: x.id, p_same: false }),
+                "They stay, and are still copied.",
+              ),
+          }),
+          h("button", {
+            class: "btn sm out",
+            text: "Same person",
+            "aria-label": "Same person: " + x.name,
+            onclick: async () => {
+              if (
+                await ask(
+                  "Take " + x.name + " out?",
+                  "Their TeamUp history here is deleted, and they aren't copied again. You can't undo this.",
+                  "Take out",
+                  true,
+                )
+              ) act(() => rpc("coach_teamup_asked", { p_customer: x.id, p_same: true }), "They're out.");
+            },
+          }),
+        ),
+      ],
+    ),
+    rows(
       "Left out, because that account was closed",
       "Same person? Keep them out. Someone else with that address? Add them.",
       c.left_out || [],

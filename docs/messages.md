@@ -512,6 +512,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
 - Stopped copying. _(teamup-signups.js)_
+- They stay, and are still copied. _(teamup-signups.js)_
+- They're out. _(teamup-signups.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
@@ -655,8 +657,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
+- Take out _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
 - Take these away here too?… First check TeamUp: if they're still signed up there, leave this alone. _(teamup-signups.js)_
+- Take … out? _(teamup-signups.js)_
+- Their TeamUp history here is deleted, and they aren't copied again. You can't undo this. _(teamup-signups.js)_
 - They can go _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_

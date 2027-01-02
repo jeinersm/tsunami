@@ -135,6 +135,7 @@ async function testSetup({ browser, base }) {
       same: [{ a: "Bo Copy", b: "Bo Twice", why: "they use the same email address in TeamUp" }],
       by_hand: [{ name: "Ann Copy", account: "Zed Copy" }],
       left_out: [{ number: 7, name: "Nia Next" }],
+      asked: [{ id: "c-1", name: "Robert Ray" }, { id: "c-2", name: "Una Other" }],
       alone: ["Ben Copy"],
       stay_out: 2,
       cancel: [{ id: "p-x", title: "Test Pool", starts_at: new Date().toISOString(), role: "goalie" }],
@@ -155,6 +156,11 @@ async function testSetup({ browser, base }) {
   await t.p.keyboard.press("Escape");
   await copyBox.getByRole("button", { name: "Add: Nia Next" }).click();
   await copyBox.getByText("Nia Next").waitFor({ state: "detached" });
+  await copyBox.getByRole("button", { name: "Someone else: Una Other" }).click();
+  await copyBox.getByText("Una Other").waitFor({ state: "detached" });
+  await copyBox.getByRole("button", { name: "Same person: Robert Ray" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Take out" }).click();
+  await copyBox.getByText("Did they close their account?").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "They can go" }).click();
   await t.p.getByRole("dialog").getByText("1 signup would go. 2 people would lose a spot in a class that's off.")
     .waitFor();
@@ -165,9 +171,10 @@ async function testSetup({ browser, base }) {
   await copyBox.getByRole("button", { name: "Check what would change" }).waitFor();
   const copyLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "copy_teamup");
   ok(
-    copyLog.length === 6 && copyLog[0][1] === "try" && copyLog[1][1].p_on === true && copyLog[1][1].p_seen === "k1" &&
+    copyLog.length === 8 && copyLog[0][1] === "try" && copyLog[1][1].p_on === true && copyLog[1][1].p_seen === "k1" &&
       copyLog[2][1] === "add" &&
-      copyLog[3][2].p_add === true && copyLog[4][2] === "k2" && copyLog[5][1].p_on === false,
+      copyLog[3][2].p_add === true && copyLog[4][2].p_same === false && copyLog[5][2].p_customer === "c-1" &&
+      copyLog[5][2].p_same === true && copyLog[6][2] === "k2" && copyLog[7][1].p_on === false,
     "setup: an admin starts copying from TeamUp, adds a practice that's only there, accepts a list, and stops it",
   );
   // One section shows at a time, and going back to one keeps what was typed there.
