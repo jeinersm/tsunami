@@ -158,6 +158,18 @@ language sql security definer set search_path = '' as $$
     where tried_at = p_run::timestamptz;
 $$;
 
+-- Before anyone's TeamUp record is locked or changed by something that then changes their spots: every practice still
+-- to come, in the order every booking uses, and their waitlists. So the copy, someone connecting their account and
+-- people booking never wait for each other.
+create function teamup.lock_practices() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.lock_waitlists(array(
+    select id from public.practices where not cancelled and ends_at > now() order by id for update));
+end;
+$$;
+revoke all on function teamup.lock_practices() from public, anon, authenticated;
+
 -- Everything TeamUp has between the two times. It is stored whole or not at all, and not when a newer copy has begun or
 -- the copy was turned off since it was asked for.
 create function public.teamup_copy_apply(
@@ -226,10 +238,8 @@ begin
   delete from teamup.events e where e.starts_at between p_from and p_to
     and not exists (select 1 from pg_temp.copied_events n where n.id = e.id);
 
-  -- Spots change below at any practice still to come, and their waitlists move up. Everything is locked now, in the
-  -- order every booking uses, so this and people booking never wait for each other.
-  perform public.lock_waitlists(array(
-    select id from public.practices where not cancelled and ends_at > now() order by id for update));
+  -- Spots change below at any practice still to come, and their waitlists move up.
+  perform teamup.lock_practices();
 
   -- A practice TeamUp canceled is canceled here too, once. If someone booked it here, an admin does it, so that their
   -- payment goes back (coach_teamup_copy lists it). Done before the matching below, which skips canceled practices.
@@ -481,6 +491,16 @@ end;
 $$;
 do $do$
 begin
+  -- These lock someone's TeamUp record and then change their spots.
+  perform pg_temp.edit('teamup.link(uuid, uuid, uuid)',
+    E'begin\n  select * into c from teamup.customers', E'begin\n  perform teamup.lock_practices();\n'
+      || '  select * into c from teamup.customers');
+  perform pg_temp.edit('public.coach_teamup_merge(uuid, uuid)', '  perform teamup.merge(keep, drop_id);',
+    E'  perform teamup.lock_practices();\n  perform teamup.merge(keep, drop_id);');
+  perform pg_temp.edit('public.coach_teamup_set_email(uuid, text)', '  id := teamup.set_email(',
+    E'  perform teamup.lock_practices();\n  id := teamup.set_email(');
+  perform pg_temp.edit('public.coach_teamup_sync()', '  matched := teamup.match_registrations();',
+    E'  perform teamup.lock_practices();\n  matched := teamup.match_registrations();');
   -- An uploaded report replaces everything, as before, unless the copy is up to date.
   perform pg_temp.edit('public.coach_teamup_import(text, jsonb, boolean, text)',
     E'      when ''attendances'' then delete from teamup.attendances where true;\n',

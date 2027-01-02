@@ -965,6 +965,38 @@ def scenario_teamup_copy(c):
           f"{free} {result} {freed}"[:300])
 
 
+def scenario_teamup_connect(c):
+    """Connecting an account to someone in TeamUp changes their spots. It takes the practices before their TeamUp record,
+    as the copy does, so while a practice is busy it must not be holding the record."""
+    user = players(c, 1, 0, "connect")[0]
+    pid, person = practice(c, 2, 1, 120), str(uuid.uuid4())
+    c.execute("insert into teamup.customers (id, email) values (%s, 'connect@example.test')", (person,))
+    c.execute("insert into teamup.attendances (email, customer_name, starts_at, class_type, status, practice_id, role) "
+              "select 'connect@example.test', 'Connect', starts_at, 'Practice', 'registered', id, 'field' "
+              "from public.practices where id = %s", (pid,))
+    connect = as_server("select teamup.link(%s, %s, null)::text", (person, user))
+    free = False
+    with psycopg.connect(DSN) as busy, ThreadPoolExecutor(1) as pool:
+        busy.execute("select 1 from public.practices where id = %s for update", (pid,))
+        running = pool.submit(lambda: all_at_once([connect])[0])
+        for _ in range(100):   # until connecting waits for the practice
+            if c.execute("select exists (select 1 from pg_stat_activity where datname = %s and wait_event_type = 'Lock' "
+                         "and query like '%%teamup.link%%' and pid <> pg_backend_pid())", (DB,)).fetchone()[0]:
+                try:
+                    c.execute("select 1 from teamup.customers where id = %s for update nowait", (person,))
+                    free = True
+                except psycopg.errors.LockNotAvailable:
+                    pass
+                break
+            time.sleep(0.03)
+        busy.commit()
+        result = running.result()
+    spots = c.execute("select count(*) from public.signups where user_id = %s and practice_id = %s and status = 'confirmed'",
+                      (user, pid)).fetchone()[0]
+    check("Connecting an account to TeamUp takes practices first, as the copy does",
+          free and result[0] == "ok" and spots == 1, f"{free} {result} {spots}"[:300])
+
+
 def scenario_mix(c, seconds=12, workers=20, seed=None):
     """Everyone does anything: players book, switch, cancel and pay (Stripe's messages come twice), admins add people,
     move limits, give credit and pause memberships, and the hold timer and refund worker run, all at once."""
@@ -1222,6 +1254,7 @@ if __name__ == "__main__":
             scenario_two_waitlists(conn)
         scenario_practice_first(conn)
         scenario_teamup_copy(conn)
+        scenario_teamup_connect(conn)
         scenario_mix(conn)
         scenario_big(conn)
     print()
