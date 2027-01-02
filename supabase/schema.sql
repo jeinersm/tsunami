@@ -9285,6 +9285,7 @@ begin
     when na + coalesce(ca.events_count, 0) >= nb + coalesce(cb.events_count, 0) then ca.id
     else cb.id end;
   drop_id := case when keep = ca.id then cb.id else ca.id end;
+  perform teamup.lock_practices();
   perform teamup.merge(keep, drop_id);
   select * into kept from teamup.customers where id = keep;
   if kept.linked_user is not null then
@@ -9366,6 +9367,7 @@ CREATE FUNCTION public.coach_teamup_set_email(p_customer uuid, p_email text) RET
 declare id uuid;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  perform teamup.lock_practices();
   id := teamup.set_email(p_customer, p_email);
   perform teamup.auto_link();
   return id;
@@ -9430,6 +9432,7 @@ CREATE FUNCTION public.coach_teamup_sync() RETURNS jsonb
 declare matched int; linked int; c record; n int := 0;
 begin
   if not public.is_coach() then raise exception 'Coaches only.'; end if;
+  perform teamup.lock_practices();
   matched := teamup.match_registrations();
   linked := teamup.auto_link();
   for c in select id, linked_user from teamup.customers where linked_user is not null loop
@@ -20813,10 +20816,8 @@ begin
   delete from teamup.events e where e.starts_at between p_from and p_to
     and not exists (select 1 from pg_temp.copied_events n where n.id = e.id);
 
-  -- Spots change below at any practice still to come, and their waitlists move up. Everything is locked now, in the
-  -- order every booking uses, so this and people booking never wait for each other.
-  perform public.lock_waitlists(array(
-    select id from public.practices where not cancelled and ends_at > now() order by id for update));
+  -- Spots change below at any practice still to come, and their waitlists move up.
+  perform teamup.lock_practices();
 
   -- A practice TeamUp canceled is canceled here too, once. If someone booked it here, an admin does it, so that their
   -- payment goes back (coach_teamup_copy lists it). Done before the matching below, which skips canceled practices.
@@ -23061,6 +23062,7 @@ CREATE FUNCTION teamup.link(p_customer uuid, p_user uuid, p_by uuid) RETURNS jso
     AS $$
 declare c teamup.customers; other uuid; before public.profiles; after public.profiles;
 begin
+  perform teamup.lock_practices();
   select * into c from teamup.customers where id = p_customer for update;
   if not found then raise exception 'No such TeamUp person.'; end if;
   if c.linked_user is not null and c.linked_user <> p_user then
@@ -23160,6 +23162,20 @@ begin
 exception when others then return null;
 end;
 $_$;
+
+--
+-- Name: lock_practices(); Type: FUNCTION; Schema: teamup; Owner: -
+--
+
+CREATE FUNCTION teamup.lock_practices() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform public.lock_waitlists(array(
+    select id from public.practices where not cancelled and ends_at > now() order by id for update));
+end;
+$$;
 
 --
 -- Name: match_registrations(); Type: FUNCTION; Schema: teamup; Owner: -
@@ -39200,6 +39216,12 @@ REVOKE ALL ON FUNCTION teamup.link(p_customer uuid, p_user uuid, p_by uuid) FROM
 --
 
 REVOKE ALL ON FUNCTION teamup.local_ts(p_date text, p_time text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION lock_practices(); Type: ACL; Schema: teamup; Owner: -
+--
+
+REVOKE ALL ON FUNCTION teamup.lock_practices() FROM PUBLIC;
 
 --
 -- Name: FUNCTION match_registrations(); Type: ACL; Schema: teamup; Owner: -
