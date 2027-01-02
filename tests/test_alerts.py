@@ -177,5 +177,14 @@ class DatabaseTests(unittest.TestCase):
         self.assertIsNone(alerts.database_problems(DB + "_missing"))
 
 
+class SignedOutTests(unittest.TestCase):
+    def test_no_workflow_reads_a_table_with_the_public_key(self):
+        """Nothing answers it without signing in, so the backup's first step would fail and no backup would be made."""
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            for line in path.read_text().splitlines():
+                if "apikey: $key" in line:
+                    self.assertIn("/rest/v1/rpc/visitor_letter?", line, path.name)
+
+
 if __name__ == "__main__":
     unittest.main()

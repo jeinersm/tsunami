@@ -1097,7 +1097,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   }
   if (location.hash === "#styleguide") {
     import("./styleguide.js?v=__BUILD__").then((guide) => {
-      if (location.hash === "#styleguide" && !$(".guide")) fill(app, ...guide.styleguideView());
+      if (location.hash === "#styleguide" && canOpen() && !$(".guide")) fill(app, ...guide.styleguideView());
     });
     return;
   }

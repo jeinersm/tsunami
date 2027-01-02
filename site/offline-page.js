@@ -2,11 +2,11 @@
 // Runs offline.html, the page sw.js shows when the app is opened with no connection. The address is still the one that
 // was asked for, so loading it again opens that page.
 import { savedDeckPanels } from "./deck-sheet.js?v=__BUILD__";
-import { offlineBanner, savedList, savedSchedule, savedSignIn } from "./saved-schedule.js?v=__BUILD__";
+import { offlineBanner, savedList, savedSchedule, savedSignIn, savedWaiting } from "./saved-schedule.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
 // Training is behind sign-in, here as well (OPEN_TO in app-state.js).
-const member = savedSignIn();
+const waiting = savedSignIn() && savedWaiting(), member = savedSignIn() && !waiting;
 const again = () => location.reload();
 const app = document.getElementById("app");
 const saved = savedSchedule(), list = savedList(saved);
@@ -24,7 +24,10 @@ const showSchedule = () =>
         list,
       ]
       : [
-        h("p", { text: "Once you've signed in here, you can open swim sets and home workouts without a connection." }),
+        h("p", {
+          text: (waiting ? "Once your account is approved" : "Once you've signed in here") +
+            ", you can open swim sets and home workouts without a connection.",
+        }),
       ]),
   );
 async function openSets() {
@@ -69,7 +72,14 @@ const openReferee = () =>
     "Before you referee a scrimmage",
     () => import("./rules-deck.js?v=__BUILD__").then(({ deckPage }) => h("div", { class: "guide-page" }, deckPage())),
   );
-if (!member) showSchedule();
+/** The section of Train at home that opens without signing in. */
+async function openTrans() {
+  const { styled, transPage } = await import("./home-training.js?v=__BUILD__");
+  await styled();
+  fill(app, offlineBanner(null, again), ...transPage({ offline: true }));
+}
+if (!member && /^#at-home\/trans(\/|$)/.test(location.hash)) openTrans();
+else if (!member) showSchedule();
 else if (location.hash === "#sets") openSets();
 else if (location.hash === "#lessons/score-desk") openDesk();
 else if (location.hash === "#rules/scrimmage") openReferee();

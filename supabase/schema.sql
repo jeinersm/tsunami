@@ -20720,7 +20720,8 @@ CREATE FUNCTION public.teamup_checkout_problem(p_kind text, p_user uuid, p_booki
     when p_kind = 'practice' and public.door(p_user) = 'waiting' then public.door_problem(p_user, null)
     when p_kind = 'practice' and exists (select 1 from public.signups s
       join public.practices pr on pr.id = s.practice_id where s.id = p_booking
-        and public.door_problem(p_user, pr.kind) is not null and not exists (select 1 from public.invites v
+        and public.door_problem(p_user, pr.kind) is not null
+        and not exists (select 1 from public.invites v
           where v.practice_id = pr.id and v.user_id = p_user))
       then public.door_problem(p_user, 'practice')
     when p_kind = 'practice' then public.teamup_signup_message(p_user)

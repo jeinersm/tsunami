@@ -4,7 +4,7 @@
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
-import { savedSignIn } from "./saved-schedule.js?v=__BUILD__";
+import { savedSignIn, WAITING } from "./saved-schedule.js?v=__BUILD__";
 import {
   add,
   COHORTS,
@@ -194,7 +194,6 @@ const OPEN_TO = {
   signedIn: null,
 };
 // Remembered on this device, so someone waiting doesn't see other pages for a moment each time, or with no connection.
-const WAITING = "tsunami.waiting";
 export function keepDoor() {
   try {
     if (S.session && S.door === "waiting") localStorage.setItem(WAITING, S.session.user.id);
@@ -218,22 +217,31 @@ export function canOpen(address = location.hash.slice(1)) {
 // The page someone asked for before signing in. Signing in on that page needs no help, but the link in a confirmation or
 // reset email opens the app at its front door, so the address is kept on this device for a day.
 const WANTED = "tsunami.wanted";
+// Read as the app opens, too: when the email opens a second tab, the first one signs in as well and may take it first.
+let asked = readWanted();
+function readWanted() {
+  try {
+    const { hash, at } = JSON.parse(localStorage.getItem(WANTED) || "{}");
+    return Date.now() - at < 864e5 ? String(hash) : "";
+  } catch (_) {
+    return "";
+  }
+}
 export const wantsPage = () => !canOpen() && /^#(?!practices$)[\w-]+(\/[\w.-]+)*$/.test(location.hash);
 export function keepWanted() {
   try {
     if (wantsPage()) localStorage.setItem(WANTED, JSON.stringify({ hash: location.hash, at: Date.now() }));
-    else if (location.hash === "#practices") localStorage.removeItem(WANTED);
+    else if (location.hash === "#practices") takeWanted();
   } catch (_) { /* no storage: they land on Practices */ }
 }
 /** Once. @returns {string} */
 export function takeWanted() {
+  const wanted = readWanted() || asked;
+  asked = "";
   try {
-    const { hash, at } = JSON.parse(localStorage.getItem(WANTED) || "{}");
     localStorage.removeItem(WANTED);
-    return Date.now() - at < 864e5 ? hash : "";
-  } catch (_) {
-    return "";
-  }
+  } catch (_) { /* no storage: nothing was kept */ }
+  return wanted;
 }
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
