@@ -120,6 +120,7 @@ async function testNavigation({ browser, base }) {
   slow.holdRpc = "team_news_feed";
   const w = await page(browser, base, slow, "#training");
   await w.p.locator("#training-hub").waitFor();
+  await w.p.locator(".mebtn .tag.coach").waitFor(); // who is signed in: the bar waits for that on a page still loading
   await w.p.setViewportSize({ width: 390, height: 844 });
   ok(
     await w.p.evaluate(() =>

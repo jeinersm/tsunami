@@ -1,5 +1,5 @@
 // The new player guide (new-player.js): what to bring, the pool, the referee's signals and the word cards, all signed out.
-// Called by scenarios/training.cjs.
+// Called by scenarios/guides.cjs.
 async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) {
   const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
   const press = (t, name) => t.p.locator("#guide").getByRole("button", { name, exact: true }).click();

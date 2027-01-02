@@ -1,6 +1,6 @@
 // The style guide, two-step sign-in for coaches, and a long history.
 // Called by smoke.cjs.
-const { done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page } = require("../harness.cjs");
 const { fixtures } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -26,9 +26,11 @@ async function testTwoStepSignIn({ browser, base }) {
     factors: [],
   }, "#practices");
   ok(
-    await t.p.getByText(
-      /Club tools are locked until you finish two-step sign-in/,
-    ).isVisible(),
+    await becomes(async () =>
+      await t.p.getByText(
+        /Club tools are locked until you finish two-step sign-in/,
+      ).isVisible()
+    ),
     "coach without two-step sign-in sees a locked banner",
   );
   ok(

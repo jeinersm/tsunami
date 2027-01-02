@@ -1,4 +1,5 @@
 // Season superlatives: the ballot, the line on Practices, and what coaches do (20270105014000).
+const { becomes } = require("./harness.cjs");
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const award = (id, title, rest) => ({ id, title, my_vote: null, winners: null, ...rest });
 const open = (rest) => ({
@@ -88,16 +89,19 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
   }
 
   t = await page(browser, base, on(fixtures({ superlatives: open() })), "#superlatives");
-  await t.p.getByLabel("Teammates can vote for me").check();
+  // Not check(): the page is drawn again while it saves, and shows the new answer once it has been read back.
+  await t.p.getByLabel("Teammates can vote for me").click();
   await t.p.getByText("Teammates can vote for you.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   await t.p.getByLabel("Best Speedo").selectOption({ label: "Sam R." });
   await t.p.getByText("Vote saved.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   ok(
-    await t.p.getByLabel("Best Speedo").inputValue() === "u-s" &&
+    await becomes(async () =>
+      await t.p.getByLabel("Best Speedo").inputValue() === "u-s" &&
       await t.p.getByLabel("Teammates can vote for me").isChecked() &&
-      !(await t.p.locator("#superlatives-setup").count()),
+      !(await t.p.locator("#superlatives-setup").count())
+    ),
     "superlatives: a player joins and votes, and has no coach controls",
   );
   await done(t);

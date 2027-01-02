@@ -1,5 +1,5 @@
 // Game lessons (game-lessons.js), keeping score at the desk (score-desk.js), and how to do each skill in the checklist
-// (skill-guide.js). Called by scenarios/training.cjs.
+// (skill-guide.js). Called by scenarios/guides.cjs.
 const { keepSignIn } = require("./harness.cjs");
 const fs = require("node:fs");
 const path = require("node:path");

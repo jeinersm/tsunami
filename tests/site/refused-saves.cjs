@@ -82,6 +82,7 @@ async function testRefusedSaves({ browser, base, page, done, ok, fixtures, coach
   await t.p.getByRole("button", { name: "Add pool" }).click();
   await kept(t, sheet, [["Address", "1 Test Street"]], "Save", "a pool");
   await t.p.evaluate(() => (window.__FIXTURES.writeErrors = {}));
+  await t.p.locator("#app:not(.busy)").waitFor(); // a tap while something saves does nothing
   await sheet.getByRole("button", { name: "Save", exact: true }).click();
   await t.p.getByText("Pool saved.").waitFor();
   ok(!(await sheet.count()), "refused save: the window closes once it saves");

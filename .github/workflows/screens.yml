@@ -3,7 +3,7 @@
 # Layout checks: nothing moves by itself, and every screen holds up with long names, large text and a 320-pixel phone.
 #
 # Screenshot comparison: photographs every screen, on main and on the pull request, and shows what differs in a
-# comment. A difference doesn't fail it; a scenario that breaks does. Three machines share the work. Each photographs
+# comment. A difference doesn't fail it; a scenario that breaks does. Five machines share the work. Each photographs
 # both main and the pull request, so only the code can make a picture differ.
 name: Screens
 
@@ -24,7 +24,7 @@ defaults:
 
 jobs:
   photograph:
-    name: Photograph screens (${{ matrix.machine }} of 3)
+    name: Photograph screens (${{ matrix.machine }} of 5)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -32,11 +32,15 @@ jobs:
       matrix:
         include:
           - machine: 1
-            parts: 1/6 6/6
+            parts: 1/10 10/10
           - machine: 2
-            parts: 2/6 5/6
+            parts: 2/10 9/10
           - machine: 3
-            parts: 3/6 4/6
+            parts: 3/10 8/10
+          - machine: 4
+            parts: 4/10 7/10
+          - machine: 5
+            parts: 5/10 6/10
 
     steps:
       # The pull request merged into main; its first parent is main itself.
@@ -57,9 +61,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      # main runs its own suite, so a pull request can change the scenarios too. If main's suite can't be split yet,
-      # this pull request's suite photographs main's site. Both get the pull request's list of scenarios, so a screen is
-      # never photographed on two machines.
+      # main runs its own suite, so a pull request can change the scenarios too. If the site is the same on both, this pull
+      # request's suite photographs both: a repaired test then counts for main too, and a scenario can move to another
+      # file. Both get the pull request's list of scenarios, so a screen is never photographed on two machines.
       - name: Photograph main and the pull request
         env:
           PARTS: ${{ matrix.parts }}
@@ -71,7 +75,7 @@ jobs:
           # Both are photographed the same way, so a change in how pictures are taken isn't a change on every screen.
           cp -r tests/site/screens.cjs tests/site/screen-changes.cjs tests/site/fonts "$work/main/tests/site/"
           suite="$work/main/tests/site/smoke.cjs"
-          if [ ! -f "$work/main/tests/site/parts.cjs" ]; then suite=tests/site/smoke.cjs; fi
+          if git diff --quiet HEAD^1 HEAD -- site; then suite=tests/site/smoke.cjs; fi
           declare -A runs
           for part in $PARTS; do
             only=$(node tests/site/parts.cjs "$part")
@@ -90,6 +94,7 @@ jobs:
               grep -v '^PASS' "$work/$run.log"
             }
           done
+          grep -h '^TIME' "$work"/after-*.log || true # the seconds for parts.cjs
           exit "$failed"
 
       - name: Compare

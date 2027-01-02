@@ -102,7 +102,8 @@ const BUDGETS = [
     ready: "nav[aria-label='Club tools']",
     coach: true,
     files: 25,
-    kb: 194,
+    // The sign-in wall takes this one just past 194 too.
+    kb: 195,
     ms: 1800,
   },
 ];

@@ -1,6 +1,7 @@
 // The goalie guide and body care (goalie-guide.js, body-care.js): every chapter opens, the tools and the game work with a
 // keyboard, the timers run, and the Player Development Committee can mark a chapter as checked.
 const { fastTurns } = require("./guide-turns.cjs");
+const { stopClock } = require("./harness.cjs");
 
 async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
@@ -75,6 +76,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     await p.addInitScript(() => Math.random = () => 0);
   });
   await guide(t, "goalie/ten");
+  await stopClock(t.p);
   const play = async (saves) => {
     for (let shot = 1; shot <= 10; shot++) {
       await t.p.clock.fastForward(60);

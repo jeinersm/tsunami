@@ -1,6 +1,6 @@
 // Club tools: adding, editing and canceling practices, and what an attendance-only coach sees.
 // Called by smoke.cjs.
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { becomes, done, ok, openCoach, page } = require("../harness.cjs");
 const { fixtures, ME, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
 
@@ -428,7 +428,9 @@ async function testCoachPractices({ browser, base }) {
   await scheduler.getByRole("checkbox", { name: "Thursday" }).check();
   await scheduler.getByRole("button", { name: "Preview" }).click();
   ok(
-    await scheduler.getByText("Canceled · skipped. To add it back, use Pick dates on calendar.").count() === 1,
+    await becomes(async () =>
+      await scheduler.getByText("Canceled · skipped. To add it back, use Pick dates on calendar.").count() === 1
+    ),
     "the preview says a canceled date is skipped, and how to add it back",
   );
   await scheduler.getByRole("button", { name: "Add 1 practice", exact: true })
@@ -514,17 +516,21 @@ async function testCoachPractices({ browser, base }) {
     name: "Roster and attendance ⌄",
   }).click();
   ok(
-    await t.p.locator("#p-p-done").getByText(
-      "Medical: Asthma: inhaler in bag",
-    ).isVisible(),
+    await becomes(async () =>
+      await t.p.locator("#p-p-done").getByText(
+        "Medical: Asthma: inhaler in bag",
+      ).isVisible()
+    ),
     "coach: roster shows medical notes",
   );
   ok(
-    await t.p.locator("#p-p-done").getByText(
-      "Emergency: Sam Park (spouse) 415-555-0111. Before you call: Knows me as Al",
-      { exact: false },
-    )
-      .isVisible(),
+    await becomes(async () =>
+      await t.p.locator("#p-p-done").getByText(
+        "Emergency: Sam Park (spouse) 415-555-0111. Before you call: Knows me as Al",
+        { exact: false },
+      )
+        .isVisible()
+    ),
     "coach: roster shows the emergency contact and what to know before calling",
   );
   ok(

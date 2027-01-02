@@ -1,4 +1,5 @@
 // Club records (Club tools, Club): voting members, club deadlines, and team news pinned to the top of Practices.
+const { becomes } = require("./harness.cjs");
 const fs = require("fs");
 
 const member = (id, name, missing = [], rest = {}) => ({
@@ -132,8 +133,10 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await sheet.getByRole("button", { name: "Save list" }).click();
   await t.p.getByText("Voting list saved.").waitFor();
   ok(
-    /Annual meeting, .*Feb 28.*2 voters · 1 needed for a quorum .*saved .* by Sam Lee · notice due .*Feb 8.*Two proxies/
-      .test((await voting.innerText()).replace(/\s+/g, " ")),
+    await becomes(async () =>
+      /Annual meeting, .*Feb 28.*2 voters · 1 needed for a quorum .*saved .* by Sam Lee · notice due .*Feb 8.*Two proxies/
+        .test((await voting.innerText()).replace(/\s+/g, " "))
+    ),
     "voting lists: a saved list shows its meeting, counts and notice day",
   );
   const [sheetFile] = await Promise.all([
@@ -154,7 +157,10 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await voting.getByRole("button", { name: /^Remove the voting list for Annual meeting/ }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Voting list removed.").waitFor();
-  ok(!(await voting.getByText("Saved voting lists").count()), "voting lists: one can be removed");
+  ok(
+    await becomes(async () => !(await voting.getByText("Saved voting lists").count())),
+    "voting lists: one can be removed",
+  );
 
   // Who came to the meeting and whose vote is in, marked on a saved list (20270106170000_meeting_sign_in.sql).
   await voting.getByRole("button", { name: "Save list for a meeting" }).click();
@@ -182,8 +188,10 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await tap("Sign in: Casey Diaz");
   await t.p.getByText("Casey Diaz signed in. 1 more needed for a quorum.").waitFor();
   ok(
-    /1 more needed for a quorum\s*1 of 2 voters at the meeting · 1 by proxy · 1 other who can't vote/
-      .test(await door.innerText()) && await door.getByRole("button", { name: "Here (2)" }).isVisible(),
+    await becomes(async () =>
+      /1 more needed for a quorum\s*1 of 2 voters at the meeting · 1 by proxy · 1 other who can't vote/
+        .test(await door.innerText()) && await door.getByRole("button", { name: "Here (2)" }).isVisible()
+    ),
     "meeting sheet: a proxy counts toward the quorum, and someone who can't vote doesn't",
   );
   const search = door.getByLabel("Find a name");
@@ -201,9 +209,11 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await tap("Undo: Casey Diaz");
   await t.p.getByText("Sign-in undone for Casey Diaz.").waitFor();
   ok(
-    await door.getByRole("button", { name: "Here (2)" }).isVisible() &&
+    await becomes(async () =>
+      await door.getByRole("button", { name: "Here (2)" }).isVisible() &&
       JSON.stringify(t.calls.filter((c) => c.name === "coach_sign_in_voter").map((c) => c.values.p_how)) ===
-        '["proxy","in_person","in_person","in_person",null]',
+        '["proxy","in_person","in_person","in_person",null]'
+    ),
     "meeting sheet: someone with a proxy can come after all, and a sign-in can be undone",
   );
   // The vote is counted apart from the meeting.
@@ -229,7 +239,7 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await tap("Undo: Blair Chen");
   await t.p.getByText("Vote unmarked for Blair Chen. 1 more needed for a quorum.").waitFor();
   ok(
-    /1 of 2 voters voted/.test(await door.innerText()),
+    await becomes(async () => /1 of 2 voters voted/.test(await door.innerText())),
     "meeting votes: votes count toward their own quorum, and one can be unmarked",
   );
   // The page for the minutes.
@@ -300,8 +310,10 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await t.p.getByText("Deadline saved.").waitFor();
   const saved = t.calls.filter((c) => c.name === "coach_save_compliance").at(-1).values;
   ok(
-    saved.p_id === null && saved.p_kind === "cpr" && !!saved.p_person && saved.p_date === "2028-01-31" &&
-      await deadlines.getByText(/CPR certification · /).isVisible(),
+    await becomes(async () =>
+      saved.p_id === null && saved.p_kind === "cpr" && !!saved.p_person && saved.p_date === "2028-01-31" &&
+      await deadlines.getByText(/CPR certification · /).isVisible()
+    ),
     "club deadlines: a certification is saved for a coach",
   );
   await deadlines.getByRole("button", { name: "Edit SafeSport training for Sam Lee" }).click();
@@ -312,7 +324,10 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   await form.getByRole("button", { name: "Remove" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await t.p.getByText("Deadline removed.").waitFor();
-  ok(!(await deadlines.getByText("SafeSport training").count()), "club deadlines: one can be removed");
+  ok(
+    await becomes(async () => !(await deadlines.getByText("SafeSport training").count())),
+    "club deadlines: one can be removed",
+  );
   await done(t);
 
   // Both switches off: no link, and an old bookmark says where to turn them on.
@@ -366,6 +381,7 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   const staff = coachFixtures({ staff: true });
   staff.tables.settings[0].features = { club_notices: true };
   t = await page(browser, base, staff, "#news");
+  await t.p.locator("#team-news").locator("article, .empty").first().waitFor(); // the form is drawn again with the list
   await t.p.getByLabel("Headline").fill("Elections open");
   await t.p.getByLabel("Details").fill("Nominate someone by Friday.");
   await t.p.getByLabel("Pin to the top of Practices").check();

@@ -1,5 +1,5 @@
 // "Read by a Tsunami coach", and the two at-home exercises that match the month's focus. The rules are in
-// tests/db/coach_reads.sql. Called by scenarios/training.cjs.
+// tests/db/coach_reads.sql. Called by scenarios/plans.cjs.
 const fs = require("node:fs");
 const path = require("node:path");
 const migrations = path.join(__dirname, "../../supabase/migrations");

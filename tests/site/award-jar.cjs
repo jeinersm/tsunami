@@ -1,4 +1,5 @@
 // The award jar: adding and removing notes, and coaches turning them into superlatives (20270105016000).
+const { becomes } = require("./harness.cjs");
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const jar = (rest) => ({
   season: 2026,
@@ -68,11 +69,13 @@ async function testAwardJar(
   const mine = t.p.locator("#my-jar-notes");
   await mine.getByText("Lost a cap in the gutter").waitFor(); // the list is read again after the message
   ok(
-    /Lost and Found Lost a cap in the gutter Remove The Brick/.test(
-      await flat(mine),
-    ) &&
+    await becomes(async () =>
+      /Lost and Found Lost a cap in the gutter Remove The Brick/.test(
+        await flat(mine),
+      ) &&
       await note.inputValue() === "" &&
-      !(await t.p.locator(".jar-notes").count()),
+      !(await t.p.locator(".jar-notes").count())
+    ),
     "award jar: a player adds a note, sees their own, and not everyone's",
   );
   await mine.getByRole("button", { name: "Remove The Brick" }).click();

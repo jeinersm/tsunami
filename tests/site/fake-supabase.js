@@ -91,7 +91,7 @@
     then(ok, bad) {
       const r = this.run();
       const d = this.kind === "select" && F.slowReads;
-      if (!d) return Promise.resolve(r).then(ok, bad);
+      if (!d) return (window.__lag?.() || Promise.resolve()).then(() => r).then(ok, bad); // __lag: SLOW in smoke.cjs
       window.__SLOW_READS = (window.__SLOW_READS || 0) + 1; // still on their way: screens.cjs waits for them
       return new Promise((res) =>
         setTimeout(() => {
@@ -191,7 +191,7 @@
         // A weak signal takes a moment to fail, long enough for anything that then moves to count as moving by itself.
         : this.name === "staff_check_in" && /Failed to fetch/.test(F.rpcErrors?.[this.name])
         ? new Promise((resolve) => setTimeout(() => resolve(result), 900))
-        : Promise.resolve(result);
+        : (window.__lag?.() || Promise.resolve()).then(() => result);
       return pending.then(ok, bad);
     }
     run() {
