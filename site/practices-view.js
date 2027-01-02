@@ -109,7 +109,7 @@ function rebook() {
     const justWent = S.now - last[0].end < DAY && tm(last[0].start) === tm(p.start);
     if (!justWent && (!weeksAgo(2).length || !weeksAgo(3).length)) continue;
     const role = last[1].role, b = S.teamup?.url ? S.teamup.counts(p.id, build(p)) : build(p);
-    if (S.teamup?.url && !S.teamup.canTap(p, false)) continue;
+    if (S.teamup?.url && !S.teamup.canTap(p, false, role)) continue;
     if (!full(b, role)) return { p, role, justWent, price: S.teamup?.url ? null : priceLine(p, role, b) };
   }
   return null;
@@ -369,10 +369,11 @@ export function installButton() {
     },
   });
 }
-// The team's events for the schedule, or null while the feature is off.
+// The team's events for the schedule, null while the feature is off, or false when they couldn't be read.
 export async function readClubEvents(settings) {
   if (!featureOn("club_events", settings)) return { events: null, splish: null };
-  const events = await rpc("club_events_feed").catch(() => []) || [];
+  const events = await rpc("club_events_feed").then((rows) => rows || [], () => false);
+  if (!events) return { events: false, splish: null }; // couldn't be read, which isn't the same as none
   const next = events.find((e) => !e.cancelled && ms(e.ends_at) > S.now && /splish/i.test(e.title));
   return {
     events,
@@ -526,17 +527,24 @@ const scheduleTop = (fresh) =>
   );
 
 // What's wrong with signing up right now, on Schedule and on a practice's own page.
-export function bookingProblems() {
-  const missingDetails = Object.entries({ owed: "outstanding payments", prices: "prices", counts: "availability" })
-    .filter(([key]) => S.bookingErrors?.[key]).map(([, label]) => label);
-  const warning = missingDetails.length
-    ? h(
-      "div",
-      { class: "banner", "data-k": "booking-load-error" },
-      h("span", { text: "Couldn't load " + missingDetails.join(", ") + "." }),
-      h("button", { class: "btn sm", text: "Reload details", onclick: () => refresh({ replace: true }) }),
-    )
-    : null;
+export const couldntLoad = (/** @type {string} */ what, button = "Try again") =>
+  h(
+    "div",
+    { class: "banner", "data-k": "load-error:" + button },
+    h("span", { text: "Couldn't load " + what + "." }),
+    h("button", { class: "btn sm", text: button, onclick: () => refresh({ replace: true }) }),
+  );
+/** @param {boolean} [list] the schedule, which also has tournaments and events */
+export function bookingProblems(list = true) {
+  const missing = {
+    "outstanding payments": S.bookingErrors?.owed,
+    prices: S.bookingErrors?.prices,
+    availability: S.bookingErrors?.counts,
+    tournaments: list && S.tournamentsFailed,
+    "team events": list && S.bookingErrors?.events,
+  };
+  const names = Object.keys(missing).filter((name) => missing[name]);
+  const warning = names.length ? couldntLoad(names.join(", "), "Reload details") : null;
   return [warning, ...statusBanners()];
 }
 
@@ -648,7 +656,9 @@ export function practicesView(ifNew) {
       ? h("div", { class: "row end" }, h("a", { class: "btn", href: "#events/new", text: "Add event" }))
       : null,
     ...list,
-    shown.length || next ? null : h("div", { class: "empty", text: NOTHING[S.tab] }),
+    shown.length || next || (S.tournamentsFailed && S.tab !== "practice") || S.bookingErrors?.events
+      ? null
+      : h("div", { class: "empty", text: NOTHING[S.tab] }),
     S.tab === "past" && featureOn("practice_plans")
       ? h("a", { class: "link", href: "#past-plans", text: "Past practice plans →" })
       : null,
@@ -797,7 +807,7 @@ export async function afterCheckout() {
   }
   const booked = result === "confirmed" && Object.values(S.mine).find(paymentConfirming);
   S.confirming = null;
-  if (booked) youreIn(booked.id, true);
+  if (booked) youreIn(booked.id, S.view === "practices"); // not while they're doing something on another page
   await refresh({ replace: true });
   if (!current()) return;
   if (result === "refund_failed") {

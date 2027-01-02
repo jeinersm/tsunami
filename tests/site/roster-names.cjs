@@ -30,6 +30,19 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     return [t, t.p.locator("#p-p-open")];
   };
 
+  const nobody = await openRoster(fixtures({ tables: { practice_roster: [], practice_signup_counts: [] } }));
+  await nobody[1].getByText("Someone has to go first.").waitFor();
+  ok(
+    await nobody[1].getByText("No one yet").count() === 1 &&
+      await nobody[1].locator(".part", { hasText: "Who's going" }).evaluate((el) =>
+        el.querySelector(".filling").getBoundingClientRect().top >=
+          el.querySelector(".going span").getBoundingClientRect().bottom &&
+        !el.querySelector(".roster").getBoundingClientRect().height
+      ),
+    "roster: with nobody signed up it says so once, and the water covers nothing",
+  );
+  await done(nobody[0]);
+
   let [t, card] = await openRoster(hidden("been", []));
   await card.getByText("You'll see names after your first practice.").waitFor();
   ok(

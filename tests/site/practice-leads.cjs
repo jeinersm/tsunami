@@ -32,6 +32,13 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "practice leads: a player with a spot sees the pool notes and the month's focus",
   );
   await done(t);
+  t = await page(browser, base, coachFixtures({ deckInfo: info }), "#practice-p-open");
+  await card(t).getByText("Meet in the lobby at 6:45.").waitFor();
+  ok(
+    await card(t).getByText("Meet in the lobby at 6:45.").count() === 1,
+    "practice leads: whoever runs practice sees the pool notes without having a spot",
+  );
+  await done(t);
   const neighborly = "Please tighten the lane lines after practice.";
   for (const booked of [true, false]) {
     const fx = booked ? structuredClone(going) : fixtures();

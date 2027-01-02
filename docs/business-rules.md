@@ -762,10 +762,17 @@ It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or 
 - Then it asks TeamUp whether they already have the spot, which membership or pack covers that day, and whether there's
   room. Someone on TeamUp's waitlist comes first, so a practice with a waitlist counts as full. Nothing is booked if
   TeamUp has a different time.
+- TeamUp also says whether this player could sign up there. If not (blocked, or signups there aren't open), they're sent
+  to its page.
+- Someone who has the other position at that practice in TeamUp isn't given a second spot. They cancel it there first.
 - Memberships are used before packs, and the one that ends soonest goes first. "Tsunami Member" and "Tsunami Waitlist"
   cover nothing. Another one is tried, three at most, only when TeamUp says the first doesn't cover that practice.
 - A spot shows here only after TeamUp says yes. If its answer is lost, the app asks what TeamUp has. If that fails too,
-  the player is told to check TeamUp, and can't try again until a copy that began later has worked.
+  the player is told to check TeamUp, and can't try again until a copy that began later has worked. A request nobody
+  heard back about counts as unclear after 90 seconds. Each player can ask for one practice at a time.
+- A cancellation counts only when TeamUp's answer names that signup, or a second look shows it's gone.
+- Setup lists what TeamUp didn't answer or turned down in the last day. Admins are alerted when TeamUp refuses a signup
+  or a cancellation, at most once an hour.
 - The lower limit counts when the two differ. A practice that is full only here doesn't send anyone to TeamUp, which
   would still take them. Setup lists the practices whose limits differ.
 - While TeamUp is being asked for a spot, that spot counts as taken, so two people can't both get the last one.
@@ -776,5 +783,6 @@ It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or 
 - Switching between field and goalie means canceling and signing up again.
 - An admin who takes someone off the list here frees the spot only here, and is told to cancel it in TeamUp too.
 - They're asked to play goalie and can be invited here, like anyone who signs up here.
+- A named player can't be added before the copy works and someone in TeamUp is connected to their account.
 - Turning "Practice signups in TeamUp" off turns this off as well, except for named players.
 - Canceling only here is refused, because TeamUp would still hold the spot.

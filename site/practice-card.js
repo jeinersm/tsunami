@@ -119,10 +119,10 @@ export function priceLine(p, role, b) {
 // A member past their practices for the month pays the drop-in price; say why, or it looks like the membership stopped.
 const usedUp = (pr) => pr && pr.via === "stripe" && pr.allowance != null && pr.used >= pr.allowance;
 function tile(p, b, role) {
-  const x = b[role], n = x.taken, isFull = n >= x.cap;
+  const x = b[role], n = x.taken, isFull = full(b, role);
   const mineHere = b.me && b.me.role === role;
   const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
-  const canTap = !bookingUnavailable && (!S.teamup?.url || S.teamup.canTap(p, isFull)) &&
+  const canTap = !bookingUnavailable && (!S.teamup?.url || S.teamup.canTap(p, isFull, role)) &&
     (S.now >= opensFor(p) || isAdmin()) &&
     (!isPast(p) || lateOpen(p)) &&
     !p.cancelled && !b.mine && !busy && !problemOf(p) &&
@@ -325,6 +325,16 @@ const tiles = (p, mine) => {
     goalieless(p, b) ? null : tile(p, b, "goalie"),
   );
 };
+// A new player can hold one spot with a few details (20270106230000_first_spot.sql).
+const firstSpot = (p) =>
+  !/hold your first spot/.test(problemOf(p) || "") ? null : h("button", {
+    class: "btn",
+    text: "Hold your first spot",
+    onclick: () =>
+      import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p)).catch(() =>
+        toast("Couldn't open the form. Check your connection and try again.", true)
+      ),
+  });
 function spotPanel(p, b) {
   if (S.teamup?.url && !p.cancelled && b.mine !== "going" && !paymentConfirming(b.me || {})) {
     return S.teamup.signUp({
@@ -334,6 +344,7 @@ function spotPanel(p, b) {
       mine: b.mine,
       tiles: noCount(p) ? null : tiles(p, b),
       problem: problemOf(p),
+      first: firstSpot(p),
       opens: isAdmin() ? 0 : opensFor(p),
       started: p.start <= S.now,
       b,
@@ -399,7 +410,7 @@ function spotPanel(p, b) {
         owesFor(s) || there || (behind && p.start <= S.now) ? null : h("button", {
           class: "btn sm out",
           text: "Cancel spot",
-          onclick: () => behind ? S.teamup.giveBack(s.id) : cancelMine(b.me),
+          onclick: () => behind ? S.teamup.giveBack(s.id, p) : cancelMine(b.me),
         }),
       ),
     );
@@ -518,16 +529,8 @@ function spotPanel(p, b) {
         /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
       ),
     );
-    // A new player can hold one spot with a few details (20270106230000_first_spot.sql).
-    if (/hold your first spot/.test(pb)) {
-      const open = () =>
-        import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p)).catch(() =>
-          toast("Couldn't open the form. Check your connection and try again.", true)
-        );
-      kids.push(
-        h("div", { class: "acts" }, h("button", { class: "btn", text: "Hold your first spot", onclick: open })),
-      );
-    }
+    const first = firstSpot(p);
+    if (first) kids.push(h("div", { class: "acts" }, first));
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
     pill("Signups open " + opensForMe(p) + dt(opensFor(p)));
@@ -696,10 +699,7 @@ function rosterBlock(p, b) {
   return h(
     "div",
     { class: "roster" },
-    rows.length ? rows : h("span", {
-      class: "eyebrow",
-      text: isPast(p) || p.cancelled ? "No one yet" : "No one yet. Someone has to go first.",
-    }),
+    rows,
   );
 }
 function toggleManage(p) {
@@ -769,6 +769,9 @@ export function practicePage(p, plan) {
         h("span", { text: "This " + what(p) + " is canceled. Anyone who paid gets a refund." }),
       )
       : h("article", { class: "card" + (past ? " past" : "") }, spotPanel(p, b), S.afterPractice?.(p) || null),
+    isStaff() && !past && !p.cancelled && b.mine !== "going" && S.counts[p.id]?.deck_notes
+      ? h("div", { class: "msg info" }, h("b", { text: "At the pool" }), S.counts[p.id].deck_notes)
+      : null,
     gone ? null : part(
       past ? "Who came" : "Who's going",
       h(
@@ -781,7 +784,9 @@ export function practicePage(p, plan) {
             ? b.total + (past ? " signed up" : " going")
             : past
             ? "No one signed up"
-            : "No one yet",
+            : p.cancelled
+            ? "No one yet"
+            : "No one yet. Someone has to go first.",
         }),
         pool(p, b, going),
       ),
@@ -913,11 +918,12 @@ export function rowCard(p) {
   const going = noCount(p) || p.cancelled
     ? null
     : (b.total ? b.total + (isPast(p) ? " signed up" : " going") : "No one yet") + (goalies ? ", needs goalies" : "");
-  const late = lateOpen(p), free = !b.mine && !p.cancelled && !S.bookingErrors?.counts;
-  const can = free && (isPast(p) ? late : (S.teamup?.url && !S.teamup.behind) || S.now >= opensFor(p));
+  const late = lateOpen(p) && !S.teamup?.url, free = !b.mine && !p.cancelled && !S.bookingErrors?.counts;
+  const can = free &&
+    (isPast(p) ? late : S.teamup?.url ? S.teamup.offers(p, opensFor(p)) : S.now >= opensFor(p));
   // Full here but not in TeamUp, so there's no waitlist to join.
   const shut = S.teamup?.url && state === "Full" && !S.teamup.waits(p.id);
-  const held = b.mine === "held" && !paymentConfirming(b.me) && !isPast(p) && !p.cancelled;
+  const held = !S.teamup?.url && b.mine === "held" && !paymentConfirming(b.me) && !isPast(p) && !p.cancelled;
   return row({
     id: "p-" + p.id,
     href: "#practice-" + p.id,

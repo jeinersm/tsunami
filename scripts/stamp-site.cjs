@@ -111,7 +111,7 @@ const imports = {
   "after-practice.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "teamup-signups.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
-  "teamup-booking.js": ["app-state.js", "booking.js", "supabase-client.js", "view-helpers.js"],
+  "teamup-booking.js": ["app-state.js", "booking.js", "supabase-client.js", "teamup-signups.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": [
     "app-state.js",

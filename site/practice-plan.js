@@ -171,9 +171,9 @@ function timesPanel(p, act) {
       }, "Times saved. They're used when you copy this plan.");
     },
   });
-  const ready = () => save.hidden = !Object.keys(changed).length;
+  save.hidden = !Object.keys(changed).length;
   const line = (part) => {
-    const text = h("span", { class: "took", role: "status" });
+    const n = value(part.id);
     const button = (label, name, go) =>
       h("button", {
         class: "btn sm",
@@ -181,8 +181,8 @@ function timesPanel(p, act) {
         "aria-label": name + ": " + part.title,
         onclick: () => {
           changed[part.id] = go(value(part.id));
-          draw();
-          ready();
+          // Drawn again, never written to these elements: a refresh in place leaves others on the page.
+          getAppCtx().render({ updatePractices: true });
         },
       });
     // A skipped part starts again from its planned time.
@@ -190,22 +190,23 @@ function timesPanel(p, act) {
     const less = button("−" + STEP, STEP + " minutes less", (n) => Math.max(1, from(n) - STEP));
     const more = button("+" + STEP, STEP + " minutes more", (n) => Math.min(180, from(n) + STEP));
     const skip = button("Skipped", "Skipped", (n) => n === 0 ? times.minutes[part.id] ?? null : 0);
-    function draw() {
-      const n = value(part.id);
-      text.textContent = n === null ? "No time" : n + " min";
-      skip.setAttribute("aria-pressed", String(n === 0));
-    }
-    draw();
+    skip.setAttribute("aria-pressed", String(n === 0));
     const planned = times.minutes[part.id];
     return h(
       "div",
       { class: "took-line" },
       h("b", { text: part.title }),
       planned ? h("small", { class: "muted", text: "Planned: " + planned + " min" }) : null,
-      h("div", { class: "row" }, less, text, more, skip),
+      h(
+        "div",
+        { class: "row" },
+        less,
+        h("span", { class: "took", role: "status", text: n === null ? "No time" : n + " min" }),
+        more,
+        skip,
+      ),
     );
   };
-  ready();
   return h(
     "section",
     { class: "panel", id: "plan-times" },

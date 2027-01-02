@@ -65,10 +65,12 @@ export function firstSpotForm(p) {
         class: "btn primary",
         text: "Hold my spot",
         onclick: () => {
-          claim(p, role.value, true, async () => {
+          const save = async () => {
             await rpc("save_first_spot", { p: { ...values } });
             close();
-          });
+          };
+          if (S.teamup?.behind) S.teamup.book(p.id, role.value, true, save);
+          else claim(p, role.value, true, save);
         },
       }),
     ),

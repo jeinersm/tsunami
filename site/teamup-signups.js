@@ -3,7 +3,7 @@
 // practices, the Membership section and the sign-in page show instead of booking and paying here. It loads only while
 // that setting is on, and for its panel in Setup. The database refuses a booking or payment here whatever this shows.
 import { rpc } from "./supabase-client.js?v=__BUILD__";
-import { full, S, toast } from "./app-state.js?v=__BUILD__";
+import { full, pausedNote, S, toast } from "./app-state.js?v=__BUILD__";
 import { add, dt, explain, fill, h, ms, plural } from "./view-helpers.js?v=__BUILD__";
 
 // A link that opens TeamUp in its own tab, so The Pod stays where it was.
@@ -16,6 +16,15 @@ const link = (url, text, about) =>
     text,
     "aria-label": about ? text + ": " + about : null,
   });
+
+// Tries TeamUp never clearly answered. The page says so until a copy has settled it.
+const open = new Map();
+/** @param {string} practice @param {"in" | "out" | null} what */
+export const unclear = (practice, what) => what ? open.set(practice, { what, at: Date.now() }) : open.delete(practice);
+const stillAsking = (practice, what) => {
+  const x = open.get(practice);
+  return x?.what === what && Date.now() - x.at < 5 * 60_000;
+};
 
 /**
  * For whoever is looking: url is where they sign up, or null for someone an admin lets sign up here anyway.
@@ -38,6 +47,8 @@ export async function readTeamup(address) {
 export function teamup(url, address, copied = [], behind = false) {
   // Without the copy, the app can't tell which practice is which in TeamUp, so they go to its page.
   behind = behind && copied.length > 0;
+  // Someone on TeamUp's waitlist gets the next spot, so one with a waitlist is full for everyone else.
+  if (behind) copied = copied.map((x) => ({ ...x, is_full: x.is_full || x.waiting > 0 }));
   const booking = () => import("./teamup-booking.js?v=__BUILD__");
   const failed = () => toast("Couldn't load that. Check your connection and try again.", true);
   const at = (/** @type {string} */ id) => copied.filter((x) => x.practice_id === id);
@@ -55,6 +66,7 @@ export function teamup(url, address, copied = [], behind = false) {
         // Spots that are only here count too for someone who signs up here, so the lower limit is the one that counts.
         cap: behind ? Math.min(b[role].cap, sum("spots")) : sum("spots"),
         waiting: sum("waiting"),
+        queue: behind && sum("waiting") > 0,
       };
     }
     return out;
@@ -65,11 +77,18 @@ export function teamup(url, address, copied = [], behind = false) {
     live: (/** @type {string} */ id) => at(id).length > 0,
     counts,
     behind,
-    /** @param {{ id: string, start: number }} p @param {boolean} isFull */
-    canTap: (p, isFull) => behind && !isFull && p.start > S.now && at(p.id).length > 0,
+    /** @param {{ id: string, start: number }} p @param {boolean} isFull @param {string} role */
+    canTap: (p, isFull, role) =>
+      behind && !isFull && p.start > S.now && at(p.id).some((x) => x.role === role) && !pausedNote() &&
+      !stillAsking(p.id, "in"),
+    // Whether the list says "Sign up" or "Waitlist" for it.
+    /** @param {{ id: string, start: number }} p @param {number} opens */
+    offers: ({ id, start }, opens) =>
+      !at(id).some((x) => x.on_waitlist) &&
+      (!behind || (at(id).length > 0 && start > S.now && S.now >= opens && !pausedNote())),
     waits: (/** @type {string} */ id) => at(id).some((x) => x.is_full),
-    book: (id, role, show) => booking().then((m) => m.book(id, role, show), failed),
-    giveBack: (signup) => booking().then((m) => m.giveBack(signup), failed),
+    book: (id, role, show, first) => booking().then((m) => m.book(id, role, show, first), failed),
+    giveBack: (signup, p) => booking().then((m) => m.giveBack(signup, p), failed),
     chip: (id, b) => {
       const there = at(id), wait = there.find((x) => x.on_waitlist);
       if (wait) return [wait.my_place ? "Waitlist #" + wait.my_place : "Waitlist", "warn"];
@@ -79,15 +98,17 @@ export function teamup(url, address, copied = [], behind = false) {
         : [behind && there.length ? "Open" : "In TeamUp", "blue"];
     },
     // Under a spot TeamUp has too, for someone who signs up and cancels here.
-    kept: (/** @type {{ start: number, goalieCap: number }} */ p) =>
-      p.start > S.now && !p.goalieCap ? null : h("p", {
-        class: "muted",
-        text: p.start > S.now
+    kept: (/** @type {{ id: string, start: number, goalieCap: number }} */ p) =>
+      p.start > S.now && !p.goalieCap && !stillAsking(p.id, "out") ? null : h("div", {
+        class: "pill",
+        text: stillAsking(p.id, "out")
+          ? "TeamUp didn't answer when you canceled. This page catches up in a few minutes."
+          : p.start > S.now
           ? "To switch between field and goalie, cancel this spot and sign up again."
           : "This has started, so it can't be canceled here.",
       }),
     // A practice they don't have a spot at. A held spot can't be paid for now, and waitlists have stopped.
-    /** @param {{ id: string, label: string, over: boolean, started?: boolean, mine: string | null, b: any, tiles: any, problem: string | null, opens: number, pay: any, giveUp: () => void }} p */
+    /** @param {{ id: string, label: string, over: boolean, started?: boolean, mine: string | null, b: any, tiles: any, problem: string | null, opens: number, pay: any, first: any, giveUp: () => void }} p */
     signUp: (p) => {
       const there = at(p.id), wait = there.find((x) => x.on_waitlist);
       // Goalies have their own page in TeamUp.
@@ -96,8 +117,14 @@ export function teamup(url, address, copied = [], behind = false) {
       // Why nothing can be tapped here, for someone who signs up here. Every spot gone here but not in TeamUp: its page
       // would still take them, so they aren't sent there.
       const waits = there.filter((x) => x.is_full);
-      const stuck = p.problem ||
-        (p.started
+      const errors = S.bookingErrors || {};
+      const stuck = pausedNote() ||
+        (errors.owed || errors.prices || errors.counts
+          ? "Booking details are unavailable. Try reloading them above."
+          : p.problem) ||
+        (stillAsking(p.id, "in")
+          ? "TeamUp didn't answer, so your spot may or may not be saved. This page catches up in a few minutes."
+          : p.started
           ? "This has already started."
           : !there.length
           ? "We can't find this one in TeamUp from here. Look for it on TeamUp's page."
@@ -141,7 +168,9 @@ export function teamup(url, address, copied = [], behind = false) {
             { class: "pill" },
             stuck || (fullHere
               ? "This one is full. Check back in case a spot opens."
-              : "Your TeamUp membership or pack covers your spot. If you don't have one, you'll pay in TeamUp."),
+              : waits.length === there.length
+              ? "This one is full. You can join the waitlist in TeamUp."
+              : "We'll use your TeamUp membership or pack if it covers this one. If not, you'll pay in TeamUp."),
             /Account page/.test(p.problem || "") ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
           )
           : h("div", {
@@ -162,6 +191,7 @@ export function teamup(url, address, copied = [], behind = false) {
           p.over ? null : wait ? link(wait.url || url, "Open TeamUp", p.label) : behind && !p.mine
             ? [
               p.pay,
+              p.first,
               ...(stuck
                 ? [link(field?.url || url, "Open TeamUp", p.label)]
                 : waits.map((x) =>
@@ -414,7 +444,10 @@ function drawCopy(box, c, { act, ask }) {
             c.on
               ? !await ask(
                 "Stop copying from TeamUp?",
-                "What's already here stays, but new signups and cancellations in TeamUp won't show.",
+                "What's already here stays, but new signups and cancellations in TeamUp won't show." +
+                  (S.settings?.teamup_behind || signups?.here?.some((x) => x.behind)
+                    ? " Signing up in The Pod stops too, so everyone goes to TeamUp's page."
+                    : ""),
                 "Stop copying",
               )
               : c.trial.big &&
@@ -519,8 +552,9 @@ function drawTrial(t, rows, practice) {
   );
 }
 
+let signups = /** @type {any} */ (null); // what the panel below read last
 export function teamupPanel(settings, { act, ask, typed }) {
-  const on = !!settings.teamup_signups_at, v = typed.teamup ??= {};
+  const on = !!settings.teamup_signups_at, behind = on && settings.teamup_behind, v = typed.teamup ??= {};
   const address = h("input", {
     type: "url",
     id: "c_teamup_url",
@@ -530,18 +564,24 @@ export function teamupPanel(settings, { act, ask, typed }) {
       v.url = e.target.value;
     },
   });
-  const people = h("div", { id: "teamup-here" });
+  const people = h("div", { id: "teamup-here" }), trouble = h("div", { id: "teamup-trouble" });
   const box = h(
     "section",
     { class: "panel", id: "teamup-signups" },
     h("h2", { text: "Practice signups in TeamUp" }),
     on ? h("p", { class: "banner info", text: "On since " + dt(ms(settings.teamup_signups_at)) + "." }) : null,
     explain(
-      "Players sign up and pay for practices in TeamUp, not here.",
-      "Every practice gets a button that opens TeamUp, and so does the Membership section. Players keep the spots they already have here, and can cancel them. Waitlists here stop until this is off. Tournaments, training, news and everything else work as usual.",
+      behind
+        ? "Players sign up here, and The Pod books it in TeamUp."
+        : "Players sign up and pay for practices in TeamUp, not here.",
+      (behind
+        ? "They pay, buy memberships and join waitlists on TeamUp's page."
+        : "Every practice gets a button that opens TeamUp, and so does the Membership section.") +
+        " Players keep the spots they already have here, and can cancel them. Waitlists here stop until this is off. Tournaments, training, news and everything else work as usual.",
     ),
     h("label", { class: "f" }, "Tsunami's page in TeamUp", address),
     on ? behindChoice(settings, { act, ask }) : null,
+    trouble,
     people,
     h(
       "div",
@@ -594,7 +634,9 @@ export function teamupPanel(settings, { act, ask, typed }) {
       }),
     ),
   );
-  drawPeople(people, act);
+  const read = rpc("coach_teamup_signups").then((r) => signups = r, () => null);
+  read.then((r) => drawTrouble(trouble, behind, r));
+  drawPeople(people, act, read);
   return box;
 }
 
@@ -635,9 +677,51 @@ function behindChoice(settings, { act, ask }) {
   ];
 }
 
+// What an admin can't see anywhere else: that signing up here isn't working, and for whom.
+const TROUBLE = {
+  unsure: "TeamUp didn't answer. The next copy shows what happened.",
+  refused: "TeamUp turned it down.",
+  not_ready: "TeamUp couldn't be asked, or didn't let The Pod change anything.",
+  still_there: "TeamUp didn't cancel it.",
+  busy: "TeamUp was busy.",
+};
+function drawTrouble(box, behind, r) {
+  const used = behind || r?.here?.some((x) => x.behind);
+  fill(
+    box,
+    used && r.copying === false
+      ? h("p", {
+        class: "banner warn",
+        text: "The copy from TeamUp isn't working or is off, so everyone goes to TeamUp's page for now.",
+      })
+      : null,
+    r?.asks?.length
+      ? [
+        h("h3", { text: "Signups and cancels that didn't work" }),
+        h("p", { class: "muted", text: "From the last day. Check these in TeamUp." }),
+        h(
+          "div",
+          { class: "list" },
+          r.asks.map((x) =>
+            h(
+              "div",
+              { class: "li" },
+              h("b", { text: x.name + (x.wants === "in" ? ", signing up" : ", canceling") }),
+              h("a", { class: "link", href: "#practice-" + x.id, text: dt(ms(x.starts_at)) }),
+              h("small", { text: x.title }),
+              h("span", { text: TROUBLE[x.why] || TROUBLE.refused }),
+              h("small", { text: "Asked " + dt(ms(x.at)) }),
+            )
+          ),
+        ),
+      ]
+      : null,
+  );
+}
+
 // The players who sign up and pay here anyway, to try it with a small group before everyone moves.
-async function drawPeople(box, act) {
-  const list = await rpc("coach_teamup_signups").then((r) => r.here, () => null);
+async function drawPeople(box, act, read) {
+  const list = (await read)?.here;
   const change = (id, here, said, behind = false) =>
     act(async () => {
       await rpc("coach_set_teamup_exception", { p_user: id, p_here: here, p_behind: behind });

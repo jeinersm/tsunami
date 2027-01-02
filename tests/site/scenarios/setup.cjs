@@ -57,9 +57,29 @@ async function testSetup({ browser, base }) {
   await teamupBox.getByRole("button", { name: "Turn on for everyone" }).click();
   await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
   await teamupBox.getByText("On for everyone.").waitFor();
+  await teamupBox.getByText("Players sign up here, and The Pod books it in TeamUp.", { exact: true }).waitFor();
+  ok(
+    !await teamupBox.getByText(/isn't working or is off/).count(),
+    "setup: nothing is wrong while the copy from TeamUp works",
+  );
+  await t.p.evaluate(() =>
+    Object.assign(window.__FIXTURES, {
+      teamupCopying: false,
+      teamupAsks: [{
+        name: "Ray Diaz",
+        id: "p-x",
+        title: "Test Pool",
+        starts_at: new Date().toISOString(),
+        at: new Date().toISOString(),
+        wants: "out",
+        why: "unsure",
+      }],
+    })
+  );
   await teamupBox.getByRole("button", { name: "Send everyone to TeamUp's page" }).click();
   await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
   await teamupBox.getByRole("button", { name: "Turn on for everyone" }).waitFor();
+  await teamupBox.getByText("Ray Diaz, canceling").waitFor();
   await teamupBox.getByLabel("Add a player").fill("sam");
   await teamupBox.getByRole("button", { name: "Sam Park" }).click();
   await teamupBox.locator("#teamup-here .li").getByText("Signs up here, booked in TeamUp").waitFor();

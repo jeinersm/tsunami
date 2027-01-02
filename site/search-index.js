@@ -234,7 +234,7 @@ export function pages() {
       "Stuck joining, booking or paying",
       "#account",
       "contact support problem bug stuck error",
-      "Your data",
+      "Get help",
     ),
     page("Account", "Your details, membership and receipts", "#account", "profile settings payments"),
     account("Your details", "name phone address birthday emergency contact medical allergies usa water polo number"),

@@ -1587,6 +1587,8 @@
     },
     coach_teamup_signups: () => ({
       spots: 3,
+      copying: F.teamupCopying !== false,
+      asks: F.teamupAsks || [],
       there: F.teamupThere || 0,
       waiting: 1,
       practices: 2,

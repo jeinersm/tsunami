@@ -58,6 +58,7 @@ import {
   afterCheckout,
   bookingProblems,
   clubAlertsBanner,
+  couldntLoad,
   forgetPayLink,
   installButton,
   listenForInstall,
@@ -193,7 +194,11 @@ function stopped(message, place) {
 
 // close: the window this was started from. It closes once the work is done, so a failed save keeps what was typed.
 // closeIfUnsure: it also closes when no answer came, for work that must not be done twice.
-async function act(work, ok, { updateRoster = false, doing = null, close = null, closeIfUnsure = false } = {}) {
+async function act(
+  work,
+  ok,
+  { updateRoster = false, doing = null, close = null, closeIfUnsure = false, look = false } = {},
+) {
   if (busy) return;
   const place = whereTapped();
   clearProblems(place);
@@ -227,9 +232,13 @@ async function act(work, ok, { updateRoster = false, doing = null, close = null,
     );
   } finally {
     setBusy(false);
-    if (S.view === "coach" || S.view === "account") clearRefCache();
-    tournamentRefreshAt = 0; // it may have added or changed one
-    await refresh({ replace: true, updateRoster });
+    // It only asked something, and what it asks next shouldn't wait for the page.
+    if (look) render({ updatePractices: updateRoster, updateCheckin: true });
+    else {
+      if (S.view === "coach" || S.view === "account") clearRefCache();
+      tournamentRefreshAt = 0; // it may have added or changed one
+      await refresh({ replace: true, updateRoster });
+    }
   }
 }
 
@@ -421,7 +430,7 @@ function readPracticeBatch1(uid) {
     spots,
     owed: rpc("my_owed").catch(() => null),
     season: rpc("my_season").catch(() => null),
-    plays: rpc("my_plays").catch(() => null),
+    plays: rpc("my_plays").catch(() => false),
   };
 }
 
@@ -484,7 +493,7 @@ async function readPracticeScreen(uid, managed, opened, current, started) {
       : null,
     S.intro || batch1.season.then(readIntro),
     isStaff() ? rpc("staff_attendance_to_confirm").catch(() => null) : null,
-    S.practiceId ? readPagePlan(practices, settings, batch1.plays).catch(() => null) : null,
+    S.practiceId ? readPagePlan(practices, settings, batch1.plays).catch(() => ({ failed: true })) : null,
   ]);
   if (!current()) return {};
   const mine = Object.fromEntries(myHistory.filter(isActive).map((s) => [s.practice_id, s]));
@@ -517,7 +526,7 @@ async function readPracticeScreen(uid, managed, opened, current, started) {
     paymentRequired: !!paymentRequired,
     owed: owed || [],
     season,
-    plays,
+    plays: plays || null,
     invites: Object.fromEntries(invites.map((i) => [i.practice_id, true])),
     roster,
     counts: Object.fromEntries((counts || []).map((c) => [c.practice_id, c])),
@@ -535,8 +544,15 @@ async function readPracticeScreen(uid, managed, opened, current, started) {
     practicePayments,
     refundCredits,
     ...staff,
-    ...plan,
-    bookingErrors: { owed: owed === null, prices: prices === null, counts: counts === null, rosters: rows === null },
+    ...(plan && "failed" in plan ? null : plan),
+    bookingErrors: {
+      owed: owed === null,
+      prices: prices === null,
+      counts: counts === null,
+      rosters: rows === null,
+      events: clubEvents.events === false,
+      plan: !!plan && ("failed" in plan || (plays === false && !!plan.planPractice)),
+    },
   };
 }
 
@@ -642,9 +658,15 @@ function syncTournamentWeeks() {
   rpc("tournament_calendar").then((rows) => {
     if (revision !== sessionRevision || retryAt !== tournamentRefreshAt) return;
     S.tournaments = rows;
+    S.tournamentsFailed = false;
     goldenGate();
     if (S.view === "practices") render({ updatePractices: true });
-  }, () => {});
+  }, () => {
+    if (revision !== sessionRevision || retryAt !== tournamentRefreshAt) return;
+    tournamentRefreshAt = 0; // the next refresh asks again
+    S.tournamentsFailed = true;
+    if (S.view === "practices") render({ updatePractices: true });
+  });
 }
 
 let eventsPage = null;
@@ -696,7 +718,7 @@ async function readTournamentScreen() {
   ]);
   tournamentsPage = feature.tournamentsPage;
   feature.paymentReturn(tournaments, () => refresh({ background: true }), toast);
-  return { tournaments, tournamentRosters, settings };
+  return { tournaments, tournamentRosters, settings, tournamentsFailed: false };
 }
 
 async function readFeedbackScreen() {
@@ -840,6 +862,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
           updatePractices: (background || updateRoster) && view === "practices" && !!uid,
           updateCheckin: view === "checkin",
         });
+        S.goTo = null; // the page is all there, so a section that isn't won't come
       }
     }
   })();
@@ -1297,6 +1320,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   const content = [...clubAlertsBanner(), testNotice(), primaryNav(), loadError, ...v].flat(Infinity).filter(Boolean);
   if (inPlace) {
     updateRosterView(app, content, checkinInPlace ? checkinRows : null, Boolean(checkinInPlace && teams));
+    arrive(app);
     return;
   }
   // For full redraws, preserve focus, open sections and the place on the page unless navigation reset them. The place
@@ -1308,21 +1332,28 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   fill(app, ...content);
   keepProblems();
   if (keep) restore(app, keep);
-  if (S.goTo) {
-    // From a step in the "needs you" area, or a message: straight to that section.
-    const section = document.getElementById(S.goTo) || app.querySelector(`[data-k="account:${S.goTo}"]`),
-      closed = section?.closest("details");
-    if (closed) closed.open = true;
-    section?.scrollIntoView({ block: "start" });
-    S.goTo = null;
-  } else if (S.view === "skills" && S.skillId && S.toTop) {
-    document.getElementById("skill-" + S.skillId)?.scrollIntoView({ block: "start" });
-  } else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
-  else scrollTo(0, S.toTop ? listPlace() : y);
+  const skill = S.view === "skills" && S.skillId && S.toTop;
+  if (!arrive(app)) {
+    if (skill) document.getElementById("skill-" + S.skillId)?.scrollIntoView({ block: "start" });
+    else if (place) backTo(app, place, savedPlace || S.toTop ? 0 : y);
+    else scrollTo(0, S.toTop ? listPlace() : y);
+  }
   if (S.view === "search" && S.toTop) pages.search.startTyping();
   if (S.toTop || drawn !== screen) comeIn(app);
   drawn = screen;
   S.toTop = false;
+}
+// From a step in the "needs you" area, or a message: straight to that section. It may not be there until the page has
+// loaded, so S.goTo waits for it until the refresh ends.
+function arrive(app) {
+  const section = S.goTo &&
+    (document.getElementById(S.goTo) || app.querySelector(`[data-k="account:${S.goTo}"]`));
+  if (!section) return false;
+  const closed = section.closest("details");
+  if (closed) closed.open = true;
+  section.scrollIntoView({ block: "start" });
+  S.goTo = null;
+  return true;
 }
 function renderSafety(app) {
   import("./safety.js?v=__BUILD__").then((page) => {
@@ -1579,13 +1610,17 @@ const LIST_PAGES = ["practices", "tournaments", "events", "checkin"];
 let listY = 0, backToList = false;
 const listPlace = () => backToList ? listY : 0;
 
+let opened = false;
 // Every practice, tournament and event has one address. These are the others, from links sent before they had a page.
 function sameThing() {
   const [x, tab] = location.hash.slice(1).split("/"), paid = new URL(location.href).searchParams.get("tournament");
   const go = (hash) => history.replaceState(null, "", location.pathname + location.search + hash);
+  // Only when the app opens. Left in the address, it would send every later link to Tournaments there too.
+  const back = opened ? null : paid;
+  opened = true;
   if (x === "plan") go(tab ? "#practice-" + tab + "/plan" : "#practices");
   else if (x === "tournaments" && !tab) {
-    if (paid) go("#tournaments/" + paid);
+    if (back) go("#tournaments/" + back);
     else showing("tournament", go);
   } else if (x === "events" && !tab) showing("social", go);
   else if (x === "intro") go("#practices");
@@ -1619,8 +1654,15 @@ function practiceView() {
   }
   return [
     back,
-    ...bookingProblems(),
-    practicePage(p, S.planPractice?.id === p.id ? pages.plan?.planSection(p, act) : null),
+    ...bookingProblems(false),
+    practicePage(
+      p,
+      S.bookingErrors?.plan
+        ? [h("h3", { class: "part-title", text: "The plan" }), couldntLoad("the plan")]
+        : S.planPractice?.id === p.id
+        ? pages.plan?.planSection(p, act)
+        : null,
+    ),
   ];
 }
 
@@ -1758,13 +1800,15 @@ async function main() {
   sb.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY") recoveryRequested = true;
     if (!S.authKnown) return;
-    const changed = (S.session && S.session.user.id) !== (session && session.user.id);
+    const had = S.session, changed = (had && had.user.id) !== (session && session.user.id);
     S.session = session;
     showRecovery();
     if (changed) {
       nextSession();
       tournamentRefreshAt = 0;
       S.tournaments = S.tournamentRosters = null;
+      S.tournamentsFailed = false;
+      if (had) S.tab = "all"; // signing in keeps the part of Schedule a link asked for
       account.reset();
       coachMembers?.reset();
       coachPayments?.reset();
@@ -1780,7 +1824,6 @@ async function main() {
         err: null,
         me: null,
         came: null,
-        openCards: {},
         allPractices: false,
         team: null,
         signUpSent: null,
@@ -1811,7 +1854,6 @@ async function main() {
         tu: null,
         usawp: null,
         club: null,
-        nextClubEvent: null,
         intro: null,
         toConfirm: null,
         splish: null,

@@ -1,10 +1,11 @@
 // @ts-check
 // Signing up and canceling here with TeamUp behind it (20270107390000_teamup_behind.sql). A spot counts once TeamUp has
 // said yes. Otherwise they're told why, with a button that opens that practice in TeamUp.
-import { ask, clearRefCache, refuseIfPaused } from "./app-state.js?v=__BUILD__";
+import { ask, clearRefCache, label, refuseIfPaused } from "./app-state.js?v=__BUILD__";
 import { youreIn } from "./booking.js?v=__BUILD__";
+import { unclear } from "./teamup-signups.js?v=__BUILD__";
 import { fn } from "./supabase-client.js?v=__BUILD__";
-import { getAppCtx } from "./view-helpers.js?v=__BUILD__";
+import { dt, getAppCtx } from "./view-helpers.js?v=__BUILD__";
 
 const act = (...a) => getAppCtx().act(...a);
 
@@ -19,6 +20,18 @@ const WHY = {
     "We couldn't find your TeamUp account. The board can connect it for you.",
   ],
   refused: ["TeamUp didn't accept that", "Nothing has changed. Try it on TeamUp's page."],
+  closed: [
+    "TeamUp isn't taking your signup for this one",
+    "Signups there may not be open yet, or are closed. Its page says why.",
+  ],
+  tried: [
+    "We couldn't find the one that covers it",
+    "You have several memberships or packs in TeamUp. Pick the right one on its page.",
+  ],
+  other_role: [
+    "You already have a spot in TeamUp",
+    "It's for the other position at this practice. To switch, cancel it there first.",
+  ],
   unsure: [
     "TeamUp didn't answer",
     "It may or may not have gone through. This page catches up in a few minutes, or check TeamUp.",
@@ -37,13 +50,16 @@ async function sendThere({ go, why }) {
   if (await ask(title, text, "Open TeamUp", false, "Not now")) window.open(go, "_blank", "noopener");
 }
 
-/** @param {string} practice @param {"field" | "goalie"} role @param {boolean} [show] */
-export const book = (practice, role, show) =>
+/** @param {string} practice @param {"field" | "goalie"} role @param {boolean} [show]
+ * @param {() => Promise<void>} [first] what has to be saved before */
+export const book = (practice, role, show, first) =>
   act(
     async () => {
       refuseIfPaused();
+      await first?.();
       const r = await fn("teamup-signup", { practice_id: practice, role });
       clearRefCache(); // TeamUp's counts, kept for a minute, are old now
+      unclear(practice, r.why === "unsure" ? "in" : null);
       if (r.signup_id) youreIn(r.signup_id, show);
       return r;
     },
@@ -51,22 +67,41 @@ export const book = (practice, role, show) =>
     { doing: "Saving your spot in TeamUp…" },
   );
 
-/** @param {string} signup @param {boolean} [became] it turned late while they were deciding */
-export async function giveBack(signup, became = false) {
+// What happens to what it cost is up to TeamUp, which doesn't say beforehand.
+const MONEY =
+  " TeamUp's rules decide if your membership or pack gets this practice back. If you paid for it by itself, " +
+  "contact the board about a refund.";
+let asking = false; // one dialog at a time, however often it's tapped
+
+/** @param {string} signup @param {any} p the practice, which it names: they may have moved on by the time it asks */
+export async function giveBack(signup, p) {
+  if (asking) return;
+  asking = true;
+  try {
+    for (let became = false; await cancelOnce(signup, p, became); became = true);
+  } finally {
+    asking = false;
+  }
+}
+/** True when it turned late while they were deciding, so they're asked again. @param {boolean} became */
+async function cancelOnce(signup, p, became) {
   let seen = /** @type {any} */ (became ? { late: true } : null);
   // What stops it, such as a practice that has started, shows like any other problem.
   if (!seen) {
     await act(async () => seen = await fn("teamup-signup", { signup_id: signup, look: true }), null, {
       doing: "Checking with TeamUp…",
+      look: true,
     });
   }
   if (!seen) return;
-  if (seen.go) return sendThere(seen);
+  if (seen.go) return void await sendThere(seen);
   const sure = await ask(
     became ? "It's a late cancel now" : "Cancel your spot?",
-    seen.late
-      ? "It's past the deadline, so TeamUp counts this as a late cancel."
-      : "This isn't a late cancel, and it opens your spot for someone else.",
+    label(p) + ", " + dt(p.start) + ". " +
+      (seen.late
+        ? "It's past the deadline, so TeamUp counts this as a late cancel."
+        : "This isn't a late cancel, and it opens your spot for someone else.") +
+      MONEY,
     "Cancel spot",
     true,
   );
@@ -76,6 +111,7 @@ export async function giveBack(signup, became = false) {
     async () => {
       const r = await fn("teamup-signup", { signup_id: signup, late: seen.late });
       clearRefCache();
+      unclear(p.id, r.why === "unsure" ? "out" : null);
       return r;
     },
     (r) => {
@@ -85,5 +121,5 @@ export async function giveBack(signup, became = false) {
     },
     { doing: "Canceling in TeamUp…" },
   );
-  if (again) return giveBack(signup, true);
+  return again;
 }
