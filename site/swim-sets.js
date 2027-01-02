@@ -1094,7 +1094,10 @@ export function swimSetsView({ offline = false, open = "", mark, who } = {}) {
         if (maker) return;
         maker = setMaker({
           open,
-          line: () => (text) => forCourse(text, state.course),
+          pool: () => ({
+            swim: (text) => forCourse(text, state.course),
+            slower: (COURSES[state.course] || COURSES["25yd"]).slower,
+          }),
           onBack: () => {
             state.making = false;
             draw();

@@ -35,10 +35,10 @@ function read() {
   };
 }
 
-/** @param {{ open?: string, line: () => (text: string) => string, onBack: () => void }} options open is the end of a
- *   link with a set in it, and line changes a distance to match the pool
+/** @param {{ open?: string, pool: () => import("./set-ideas.js").Pool, onBack: () => void }} options open is the end of a
+ *   link with a set in it, and pool is the one they picked
  * @returns {{ root: HTMLElement, draw: () => void }} */
-export function setMaker({ open = "", line, onBack }) {
+export function setMaker({ open = "", pool, onBack }) {
   const kept = read(), sent = open.startsWith("make-") ? fromLink(open) : null;
   // A set from a link doesn't throw away one they were making.
   if (sent?.parts.length) {
@@ -92,7 +92,7 @@ export function setMaker({ open = "", line, onBack }) {
     return h(
       "li",
       {},
-      h("span", { text: readOut(p, line()) }),
+      h("span", { text: readOut(p, pool().swim) }),
       h(
         "div",
         { class: "row" },
@@ -115,8 +115,8 @@ export function setMaker({ open = "", line, onBack }) {
   const listed = () => kept.sets.some((s) => same(s, kept.now));
   const text = () =>
     [
-      `${title()}, about ${plural(minutesOf(kept.now, line()), "minute")}`,
-      ...kept.now.parts.map((p) => "• " + readOut(p, line())),
+      `${title()}, about ${plural(minutesOf(kept.now, pool()), "minute")}`,
+      ...kept.now.parts.map((p) => "• " + readOut(p, pool().swim)),
     ].join("\n");
   /** @param {string} what @param {string} done */
   async function copy(what, done) {
@@ -195,7 +195,7 @@ export function setMaker({ open = "", line, onBack }) {
           h("span", {
             class: "muted",
             id: "maker-total",
-            text: now.parts.length ? `about ${minutesOf(now, line())} min` : "",
+            text: now.parts.length ? `about ${minutesOf(now, pool())} min` : "",
           }),
         ),
         now.parts.length
@@ -319,7 +319,7 @@ export function setMaker({ open = "", line, onBack }) {
                     },
                   },
                   h("b", { text: s.title || "Swim set" }),
-                  h("small", { text: `about ${minutesOf(s, line())} min, ${plural(s.parts.length, "part")}` }),
+                  h("small", { text: `about ${minutesOf(s, pool())} min, ${plural(s.parts.length, "part")}` }),
                 ),
                 h("button", {
                   class: "btn sm",
