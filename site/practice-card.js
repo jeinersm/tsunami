@@ -238,7 +238,11 @@ function justInBlock(p, s) {
   S.justIn.shown ??= performance.now();
   return h(
     "div",
-    { class: "just-in" + (performance.now() - S.justIn.shown < 1500 ? " new" : ""), "data-k": "just-in" },
+    {
+      class: "just-in" + (performance.now() - S.justIn.shown < 1500 ? " new" : ""),
+      id: "just-in",
+      "data-k": "just-in",
+    },
     wave(),
     h("h4", { text: won ? "You got the spot!" : "You're in!" }),
     h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
@@ -536,20 +540,13 @@ function spotPanel(p, b) {
       ? " (uses a credit)"
       : " (free)";
     const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
-    // Say how to book once per list: a card whose hint matches one shown above it on this screen shows none.
-    const once = (t) => {
-      if (!shownHints.has(t)) {
-        shownHints.add(t);
-        pill(t);
-      }
-    };
-    if (isPast(p)) once("Went to this? Sign up until " + dt(bookingCloses(p)) + ". " + which + how + ".");
+    if (isPast(p)) pill("Went to this? Sign up until " + dt(bookingCloses(p)) + ". " + which + how + ".");
     else if (p.start <= S.now) {
-      once(
+      pill(
         "It has started. " + which + " to sign up" + how +
           (full(b, "field") || full(b, "goalie") ? ". If a spot list is full, you can't join a waitlist now." : "."),
       );
-    } else {once(
+    } else {pill(
         which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "sign up") +
           how,
       );}
@@ -1076,8 +1073,6 @@ function canceledLines(p) {
   if (s.credit_cents > 0) out.push("Your " + money(s.credit_cents) + " of account credit is back.");
   return out;
 }
-// The booking hints already shown on the schedule being drawn (see spotPanel).
-export const shownHints = new Set();
 
 // The playful name beside the cap color, once its file is here.
 let campButton = null;

@@ -1669,7 +1669,7 @@ function route() {
     ? part || null
     : null;
   if (S.view === "account" && !S.itemId) S.goTo = part || S.goTo;
-  else S.goTo = S.practiceId && part === "plan" ? "practice-plan" : null;
+  else S.goTo = !S.practiceId ? null : part === "plan" ? "practice-plan" : S.justIn ? "just-in" : null;
   if (S.practiceId) {
     // Its names load with it, and only its own. The way back is to where they came from.
     S.open = { [S.practiceId]: true };

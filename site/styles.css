@@ -378,6 +378,9 @@ label.f textarea{min-height:80px;resize:vertical}
 .needs>.linkish{align-self:center;min-height:44px;padding:0 var(--sp-5)}
 .first-steps{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6)}
 .first-steps h3{font:600 var(--fs-4)/1.2 var(--body)}
+.needs:has(>details.first-steps:not([open]):last-child:nth-child(2))>.eyebrow{display:none} /* the line says it */
+details.first-steps h3{font-size:var(--fs-3)}
+#first-welcome p{font-size:var(--fs-2);line-height:1.4}
 .first-steps ol{list-style:none;margin:var(--sp-4) 0 0;padding:0}
 .first-steps li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:var(--sp-5);min-height:44px;padding:var(--sp-3) 0;border-top:1px solid var(--line);font-weight:500;overflow-wrap:anywhere}
 .first-steps li.done{color:var(--muted)}

@@ -222,11 +222,11 @@ function eventPanel(event, act, redraw) {
       }),
     ),
     h("p", {
-      text: (longTrip(event)
+      text: longTrip(event)
         ? dayAt(times.start) + " to " + dayAt(times.end)
-        : F(times.start, LONG_DAY) + " · " + range(times)) +
-        (event.place ? " · " + event.place : ""),
+        : F(times.start, LONG_DAY) + " · " + range(times),
     }),
+    event.place ? h("p", { text: event.place }) : null,
     event.details ? h("p", { text: event.details }) : null,
     event.link_url
       ? h(

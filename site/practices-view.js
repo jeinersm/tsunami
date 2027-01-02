@@ -46,7 +46,6 @@ import {
   row,
   rowCard,
   runTonight,
-  shownHints,
 } from "./practice-card.js?v=__BUILD__";
 import { dismissClubAlert } from "./staff-view.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
@@ -540,7 +539,6 @@ export function bookingProblems() {
 // ifNew draws the "If you're new" cards (sign-in-view.js). It comes from app.js, because that file loads this one.
 /** @param {(faces?: any) => any[]} ifNew */
 export function practicesView(ifNew) {
-  shownHints.clear();
   // Players see a canceled practice only if they had a spot in it: until it would have ended, or their refund arrives.
   const practices = isStaff() ? S.practices : S.practices.filter((p) => {
     const lost = lostSpot(p);
@@ -637,7 +635,8 @@ export function practicesView(ifNew) {
     S.tab === "all" && justOver.length
       ? [h("div", { class: "eyebrow", text: "Just finished" }), justOver.map(rowCard)]
       : null,
-    filters(),
+    // A new player has nothing to narrow down yet, and the first practice is that much nearer the top.
+    fresh && S.tab === "all" ? null : filters(),
     S.tab === "tournament" && isStaff()
       ? h("div", { class: "row end" }, h("a", { class: "btn", href: "#tournaments/new", text: "Add tournament" }))
       : null,
