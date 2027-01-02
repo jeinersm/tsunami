@@ -931,8 +931,19 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     "at home: test numbers and a workout left halfway come back too",
   );
   ok(
-    back[4] === '{"week":1,"done":["0-sprint","0-base"]}',
+    back[4] === '{"week":1,"done":["0-sprint","0-base"],"again":0}',
     "at home: swims done while signed out stay done after signing in",
+  );
+  const restarted = await t.p.evaluate(async (id) => {
+    const put = (/** @type {string} */ key, /** @type {any} */ swims) =>
+      localStorage.setItem(key, JSON.stringify({ log: [], swims }));
+    put("tsunami.home_program:" + id, { week: 5, done: ["0-sprint", "5-base"] });
+    put("tsunami.home_program", { week: 0, done: ["0-base"], again: 9 }); // started again while signed out
+    return JSON.stringify((await import("/home-log.js?v=__BUILD__")).read(id).swims);
+  }, me);
+  ok(
+    restarted === '{"week":0,"done":["0-base"],"again":9}',
+    "at home: starting the six weeks again while signed out stays that way",
   );
   ok(back[5] === true, "at home: three swims from On your own earn their badge");
   await done(t);

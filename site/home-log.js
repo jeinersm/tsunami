@@ -17,8 +17,9 @@ const DAY_MS = 864e5;
  *   round?: number, feel?: string, note?: string, class?: string, count?: number, swim?: boolean, yards?: number, sets?: Record<string, string> }} Entry */
 /** @typedef {{ week: number, day: string, short: boolean, step: number, started: number, sets: Record<string, string> }} Live */
 /** @typedef {{ level: string, gear: import("./home-gear.js").Gear, ball: boolean, goalie: boolean, silent: boolean, log: Entry[], numbers: Record<string, string>,
- *   live: Live | null, trip: string, round: number, swims: { week: number, done: string[] } }} Saved round is which time through the 12 weeks they're on, and
- *   swims is the six weeks in solo-swims.js: the week from 0, and what's done, such as "0-sprint" */
+ *   live: Live | null, trip: string, round: number, swims: { week: number, done: string[], again: number } }} Saved round is which time through the 12 weeks they're on, and
+ *   swims is the six weeks in solo-swims.js: the week from 0, what's done, such as "0-sprint",
+ *   and when they last started again at week 1, or 0 */
 
 /** The log that was put away when this person signed out here, if there is one (signOutHere in app.js).
  * @param {string} [who] */
@@ -35,6 +36,9 @@ function bringBack(who) {
   const away = putAway(who);
   if (!away) return;
   const all = [JSON.parse(away), JSON.parse(localStorage.getItem(STORE) || "null")].flat(Infinity).filter(Boolean);
+  // Starting the six weeks of swims again leaves behind what was done before that, so only the newest start counts.
+  const again = (/** @type {any} */ x) => Number(x.swims?.again) || 0, newest = Math.max(...all.map(again));
+  const swims = all.filter((x) => again(x) === newest).map((x) => x.swims);
   localStorage.setItem(
     STORE,
     JSON.stringify({
@@ -44,10 +48,11 @@ function bringBack(who) {
       numbers: Object.assign({}, ...all.map((x) => x.numbers).reverse()),
       live: all.map((x) => x.live).filter(Boolean).sort((a, b) => b.started - a.started)[0] || null,
       round: Math.max(...all.map((x) => x.round || 1)),
-      // The six weeks of swims go on from the furthest week, with everything done in either.
+      // They go on from the furthest week, with everything done in either.
       swims: {
-        week: Math.max(...all.map((x) => Number(x.swims?.week) || 0)),
-        done: [...new Set(all.flatMap((x) => Array.isArray(x.swims?.done) ? x.swims.done : []))],
+        week: Math.max(...swims.map((x) => Number(x?.week) || 0)),
+        done: [...new Set(swims.flatMap((x) => Array.isArray(x?.done) ? x.done : []))],
+        again: newest,
       },
     }),
   );
@@ -78,6 +83,7 @@ export function read(who) {
     swims: {
       week: Math.min(5, Math.max(0, Math.floor(Number(saved?.swims?.week) || 0))),
       done: Array.isArray(saved?.swims?.done) ? saved.swims.done : [],
+      again: Number(saved?.swims?.again) || 0,
     },
   };
 }

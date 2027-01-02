@@ -192,7 +192,10 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard, pos
     const move = (/** @type {number} */ to) => {
       const saved = read(who);
       saved.swims.week = to;
-      if (to === 0 && week === EXTRA.length - 1) saved.swims.done = [];
+      if (to === 0 && week === EXTRA.length - 1) {
+        saved.swims.done = [];
+        saved.swims.again = Date.now();
+      }
       save(saved);
       latest = null;
       draw(course);

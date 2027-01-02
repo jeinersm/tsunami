@@ -89,6 +89,13 @@ exports.testSoloSwims = async ({ browser, base }) => {
     await solo.getByText("Week 2 of 6").isVisible(),
     "extra: it remembers the week, and adds a swim for your position",
   );
+  for (const week of [3, 4, 5, 6]) await solo.getByRole("button", { name: "Go to week " + week }).click();
+  await solo.getByRole("button", { name: "Start again at week 1" }).click();
+  const fresh = await t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.home_program")).swims);
+  ok(
+    fresh.week === 0 && !fresh.done.length && fresh.again > 0,
+    "extra: after six weeks you can start again, with nothing done",
+  );
   await done(t);
 
   t = await page(browser, base, {}, "#sets/solo-sprint");

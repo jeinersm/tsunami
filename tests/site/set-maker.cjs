@@ -114,5 +114,21 @@ exports.testSetMaker = async ({ browser, base }) => {
       JSON.stringify(odd[3]) === JSON.stringify(odd[2]),
     "make a set: a broken link or a part that isn't there is left out",
   );
+  const long = await t.p.evaluate(async () => {
+    const { toLink } = await import("/set-ideas.js?v=__BUILD__");
+    return toLink({ title: "", parts: [{ idea: "easy", n: 300 }, { idea: "down", n: 300 }] });
+  });
+  await done(t);
+
+  t = await page(browser, base, {}, "#sets/" + long);
+  const took = [];
+  for (const pool of ["25 yd", "25 m", "30 m"]) {
+    await t.p.getByRole("button", { name: pool, exact: true }).click();
+    took.push(await t.p.locator("#maker-total").innerText());
+  }
+  ok(
+    took.join() === "about 15 min,about 16 min,about 20 min",
+    "make a set: easy swimming takes longer in meters " + took,
+  );
   await done(t);
 };
