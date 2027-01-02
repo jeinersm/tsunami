@@ -44,7 +44,7 @@ insert into public.signups (practice_id, user_id, role, status, paid_via, from_t
   values (:'TC_Q', :'TC_A', 'field', 'cancelled', 'teamup', true, now() - interval '1 day', 'coach');
 insert into teamup.attendances (email, customer_name, starts_at, class_type, status)
   values ('bo.copy@example.test', 'Bo Copy', :'tc_p_at', 'Practice', 'registered');
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at'),
+select pg_temp.twice(array[pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at'),
     pg_temp.ev(3, :'tc_new_at', '{"url": "javascript:alert(1)"}'),
     pg_temp.ev(4, :'tc_p_at', '{"class_type": "Practice (Goalie)", "max_spots": 1, "taken": 1}')],
   array[pg_temp.att(11, 1, 'avery'), pg_temp.att(12, 2, 'avery'), pg_temp.att(13, 1, 'cleo'),
@@ -73,31 +73,37 @@ select pg_temp.chk('...once, with TeamUp''s limit', public.coach_add_teamup_prac
   and (select field_cap = 20 from public.practices where starts_at = :'tc_new_at' and not cancelled));
 select pg_temp.as_user(null);
 
+create function pg_temp.goalies(p_more jsonb default '{}') returns jsonb language sql security definer as $$
+  select pg_temp.ev(4, (select starts_at::text from public.practices where id = 'f9930000-0000-0000-0000-000000000011'),
+    '{"class_type": "Practice (Goalie)"}' || p_more) $$;
 -- Canceling in TeamUp, late canceling, and signing up again.
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')], array[pg_temp.att(12, 2, 'avery')]);
+select pg_temp.twice(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
+  array[pg_temp.att(12, 2, 'avery')]);
 select pg_temp.chk('...canceling in TeamUp cancels here', pg_temp.spot(:'TC_P', :'TC_A') = 'cancelled/self');
 update public.signups set cancelled_at = now() - interval '1 minute' where practice_id = :'TC_P' and user_id = :'TC_A';
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
+select pg_temp.copy(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
   array[pg_temp.att(12, 2, 'avery'), pg_temp.att(21, 1, 'avery')]);
 select pg_temp.chk('...signing up again in TeamUp gives the spot back',
   pg_temp.spot(:'TC_P', :'TC_A') = 'cancelled/self confirmed');
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
+select pg_temp.twice(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
   array[pg_temp.att(12, 2, 'avery'), pg_temp.att(21, 1, 'avery', 'late cancelled')]);
 select pg_temp.chk('...a late cancel there is one here',
   (select count(*) = 1 from public.signups where practice_id = :'TC_P' and user_id = :'TC_A' and late_cancel));
 
--- An answer with most of it missing changes nothing.
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at')],
+-- An answer with most of it missing takes nobody's spot.
+select pg_temp.copy(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
   (select array_agg(pg_temp.att(100 + n, 1, 'p' || n)) from generate_series(1, 20) n));
-select pg_temp.fails('...an answer that leaves out most signups is refused', format(
-  'select pg_temp.copy(array[pg_temp.ev(1, %L)], array[pg_temp.att(101, 1, ''p1'')])', :'tc_p_at'),
-  'left out 19 of 20', 'service_role');
-select pg_temp.fails('...and so is one with no practices', 'select pg_temp.copy(''{}'', ''{}'')', 'listed no practices',
-  'service_role');
-select pg_temp.fails('...or a signup for a practice it didn''t list', format(
-  'select pg_temp.copy(array[pg_temp.ev(1, %L)], array[pg_temp.att(101, 9, ''p1'')])', :'tc_p_at'), 'did not list',
-  'service_role');
-select pg_temp.chk('...so everyone keeps their spot', public.spots_taken(:'TC_P', 'field') = 20);
+select pg_temp.twice(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
+  array[pg_temp.att(101, 1, 'p1')]);
+select pg_temp.chk('...an answer that leaves out most signups waits for an admin, however often it comes',
+  public.spots_taken(:'TC_P', 'field') = 20 and (select count(*) = 19 from teamup.attendances where held = 'many'));
+select pg_temp.fails('...one with no practices is refused', 'select pg_temp.copy(''{}'', ''{}'')',
+  'listed no practices', 'service_role');
+select pg_temp.copy(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
+  (select array_agg(pg_temp.att(100 + n, 1, 'p' || n)) from generate_series(1, 20) n) || pg_temp.att(199, 9, 'p1'));
+select pg_temp.chk('...a signup for a class it didn''t list is left out, and a full answer leaves nothing to ask',
+  public.spots_taken(:'TC_P', 'field') = 20 and not exists (select 1 from teamup.attendances
+    where held is not null or missing_since is not null or teamup_id = 199));
 
 -- A practice from a TeamUp pack that is used here stays used after the next copy or upload (issue 432).
 insert into teamup.memberships (email, customer_name, membership, type, status, start_date)
@@ -126,15 +132,16 @@ select pg_temp.chk('...and then a report counts again',
   exists (select 1 from teamup.attendances where email = 'late.copy@example.test'));
 
 -- A practice canceled in TeamUp is canceled here, unless someone booked it here.
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
+select pg_temp.copy(array[pg_temp.goalies(), pg_temp.ev(1, :'tc_p_at'), pg_temp.ev(2, :'tc_q_at')],
   (select array_agg(pg_temp.att(100 + n, 1, 'p' || n)) from generate_series(1, 20) n));
 insert into public.signups (practice_id, user_id, role, status, paid_via)
   values (:'TC_Q', :'TC_B', 'field', 'confirmed', 'free');
-select pg_temp.copy(array[pg_temp.ev(1, :'tc_p_at', '{"cancelled": true}'), pg_temp.ev(2, :'tc_q_at')],
+select pg_temp.copy(array[pg_temp.goalies('{"cancelled": true}'), pg_temp.ev(1, :'tc_p_at', '{"cancelled": true}'),
+    pg_temp.ev(2, :'tc_q_at')],
   (select array_agg(pg_temp.att(100 + n, 1, 'p' || n)) from generate_series(1, 20) n));
 select pg_temp.chk('...canceled in one answer changes nothing yet',
   not (select cancelled from public.practices where id = :'TC_P') and public.spots_taken(:'TC_P', 'field') = 20);
-select pg_temp.twice(array[pg_temp.ev(1, :'tc_p_at', '{"cancelled": true}'),
+select pg_temp.twice(array[pg_temp.goalies('{"cancelled": true}'), pg_temp.ev(1, :'tc_p_at', '{"cancelled": true}'),
     pg_temp.ev(2, :'tc_q_at', '{"cancelled": true}')],
   (select array_agg(pg_temp.att(100 + n, 1, 'p' || n)) from generate_series(1, 20) n));
 select pg_temp.chk('...a practice canceled in TeamUp is canceled here',
@@ -177,10 +184,6 @@ select public.teamup_copy_failed(:'tc_old_run', 'Too late');
 select pg_temp.chk('...and then the older one''s answer doesn''t count', (select failure is null from teamup.copy)
   and public.teamup_copy_apply(:'tc_old_run', now() - interval '14 days', now() + interval '60 days', '[]', '[]')
     is null);
-select pg_temp.fails('...an empty list is refused when TeamUp counts signups, on a first copy too', format(
-  'select pg_temp.copy(array[pg_temp.ev(31, %L, ''{"taken": 3}'')], ''{}'')', :'tc_r_at'), 'listed only 0',
-  'service_role');
-
 create function pg_temp.seen(p_r jsonb, p_more jsonb[]) returns jsonb language sql as $$
   select pg_temp.copy(array[p_r, pg_temp.ev(32, (select starts_at::text from public.practices
       where id = 'f9930000-0000-0000-0000-000000000014'), '{"class_type": "Practice (Goalie)", "taken": 0}'),
@@ -198,7 +201,7 @@ select pg_temp.chk('...a no-show and a late cancel marked afterward count here',
 select pg_temp.chk('...a membership''s practice is counted as one',
   public.membership_used(:'TC_A', :'tc_r_at') = 1);
 select pg_temp.chk('...someone first seen on a waitlist is known',
-  exists (select 1 from teamup.customers where email = 'wes.copy@example.test' and teamup_id = 305));
+  exists (select 1 from teamup.customers where email = 'wes.copy@example.test' and teamup_id = pg_temp.num('wes')));
 
 insert into public.attendance_checks (practice_id) values (:'TC_T');
 update public.signups set no_show = false where practice_id = :'TC_T' and user_id = :'TC_A';
@@ -208,7 +211,7 @@ select pg_temp.chk('...what was confirmed here wins over TeamUp',
 
 -- Moved in TeamUp: still the same practice. Field to goalie. A changed email address.
 select pg_temp.seen(pg_temp.ev(31, (:'tc_r_at'::timestamptz + interval '5 hours')::text, '{"taken": 2}'), array[
-  pg_temp.att(301, 31, 'avery') || '{"email": "new.address@example.test", "customer": 11}',
+  pg_temp.att(301, 31, 'avery') || '{"email": "new.address@example.test"}',
   pg_temp.att(302, 31, 'bo')]);
 select pg_temp.chk('...a practice moved in TeamUp keeps its signups', pg_temp.spot(:'TC_R', :'TC_A') = 'confirmed'
   and pg_temp.spot(:'TC_R', :'TC_B') = 'confirmed');
@@ -226,7 +229,7 @@ select pg_temp.chk('...changing to goalie in TeamUp changes it here',
     where practice_id = :'TC_R' and user_id = :'TC_A'));
 select pg_temp.copy(array[pg_temp.ev(31, :'tc_r_at'),
     pg_temp.ev(34, :'tc_r_at', '{"class_type": "Goalie - Practice"}')],
-  array[pg_temp.att(311, 34, 'bo') || '{"customer": 302}', pg_temp.att(302, 31, 'bo')]);
+  array[pg_temp.att(311, 34, 'bo'), pg_temp.att(302, 31, 'bo')]);
 select pg_temp.chk('...a signup TeamUp gave to someone else leaves the first person',
   pg_temp.spot(:'TC_R', :'TC_A') = 'cancelled/self');
 
@@ -272,7 +275,7 @@ select teamup.apply(id, linked_user) from teamup.customers where email = 'bo.cop
 select pg_temp.chk('...a practice booked in both places with one pack is one use', public.credits_left(:'tc_pack') = 4);
 
 -- A confirmed account whose email TeamUp mentions for the first time is connected.
-select pg_temp.acct('f9930000-0000-0000-0000-000000000004', 'Nia', 'New', date '1990-01-01');
+select pg_temp.acct('f9930000-0000-0000-0000-000000000004', 'Nia', 'Copy', date '1990-01-01');
 update auth.users set email = 'nia.copy@example.test', email_confirmed_at = now()
   where id = 'f9930000-0000-0000-0000-000000000004';
 select pg_temp.copy(array[pg_temp.ev(35, :'tc_u_at')], array[pg_temp.att(501, 35, 'nia')]);

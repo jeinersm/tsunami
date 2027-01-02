@@ -712,32 +712,47 @@ open spots go to the waitlists.
 - A spot the copy canceled comes back when TeamUp lists it again (`teamup.cancelled_spots`). One the player or an admin
   canceled here doesn't, until they sign up again in TeamUp. A place on a waitlist here, or a held spot nobody paid for
   in time, becomes the spot they made in TeamUp.
-- TeamUp's number for a person says who they are (`teamup.customer_numbers`), then their email address. Two people with
-  one address stay two people, and so does someone with none. A record here only takes a number when the name fits. When
-  someone new in TeamUp has the name of one person who isn't in its list, that person probably changed address: they
-  keep their spots, and an admin combines the two or says they're different (`teamup.unsure`). An account with a shared
-  address waits for an admin. Someone who closed their account isn't copied again, under any address.
+- TeamUp's number for a person says who they are (`teamup.customer_numbers`, with the name and address TeamUp has now).
+  Two people with one address stay two people, and so does someone with none. A number takes the record a report made
+  only when the name fits and no other number has it; accents don't matter. The copy never puts two numbers on one
+  record.
+- When a second record may be the same person, both keep their spots, they count once, and Setup asks an admin. Merge
+  makes them one. "Not the same person" keeps them apart, and a spot here that TeamUp doesn't list for that person goes.
+- An account connects by itself only when its confirmed address is the one TeamUp has now and the name is the same
+  (`teamup.to_connect`). Setup lists the others, and an admin connects them. Until TeamUp was ever copied, the address
+  in the last report decides alone.
+- Someone who closed their account isn't copied again, under any address. Anyone else in TeamUp with that address is left
+  out until an admin adds them or keeps them out (`coach_teamup_left_out`). Closing also removes a second record with the
+  person's name that nobody had merged, and never another person's.
 - What already happened is never taken away. A past signup that TeamUp stops listing stays, and Setup lists it.
 - While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
   and opens its own page there. A player sees their place on TeamUp's waitlist.
-- A practice canceled in TeamUp is canceled here after 20 minutes, or at the second copy when it starts within 3 hours, unless another
-  class of the same kind took its place within 90 minutes, or someone booked it here: then Setup lists it for an admin to
-  cancel, so refunds go out. Setup also lists practices with different times, ones canceled only here, and ones
-  only TeamUp has. A goalie class is part of the field players' practice, even if it starts a little later.
+- What an answer adds is saved at once. What it takes away, one signup or a whole class, stays until a second answer in
+  a row agrees. So a list that changed while it was being read costs nobody their spot.
+- Some things stay until an admin agrees (`coach_accept_teamup_copy`): a practice of 3 or more that empties, signups
+  missing from a class where TeamUp counts more people than it lists, 10 or more in a day when that's over a fifth of
+  everyone, a class TeamUp deleted or renamed to something that isn't a practice, and more than 2 canceled practices in
+  a day. Setup lists them with the reason, admins are told at once, and the rest of the answer is saved.
+- A practice canceled in TeamUp is canceled here after 20 minutes, or at the second copy when it starts within 3 hours,
+  and its players are told. If another class of the same kind took its place within 90 minutes, the practice stays, and
+  whoever didn't sign up again is told theirs was canceled. If someone booked it here, or only its field or goalie class
+  was canceled, Setup lists it. From the first answer on, nobody new gets a spot in a canceled class: not from the
+  waitlist, by booking, or by switching (`teamup.class_off`).
+- Setup also lists practices with different times, ones canceled only here, and ones only TeamUp has. A goalie class is
+  part of the field players' practice, even if it starts a little later.
 - While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the
   reports. A copy that starts after a longer gap goes back to where the last copy or report left off. Memberships, packs and payments
   still come only from reports.
-- An answer from TeamUp with no practices, or without most people's email addresses, is refused. When 3 or more people
-  would lose a place, a second answer has to agree. An admin has to accept the list shown in Setup
-  (`coach_accept_teamup_copy`) when a whole practice of 3 or more empties, when 10 or more places and over a fifth of
-  everyone's would go within a day, when more than 2 practices are canceled within a day, or when a class lists less
-  than half of what TeamUp counts. Until then nothing changes. If no copy has
-  worked for 30 minutes, the counts hide again, Setup says why, and admins are alerted.
+- On an address TeamUp has for someone, a report's row goes to the person it names (`teamup.report_owner`). One that
+  names nobody there is left out, so nobody gets another person's membership.
+- An answer from TeamUp with no practices, or without most people's email addresses, is refused, and so is one whose
+  length changed while it was being read. If no copy has worked for 30 minutes, the counts hide again, Setup says why,
+  and admins are alerted.
 
 ### Signing up here with TeamUp behind it
 
-A player can sign up and cancel here while TeamUp keeps the spot (`teamup-signup`, `20270107350000_teamup_behind.sql`).
+A player can sign up and cancel here while TeamUp keeps the spot (`teamup-signup`, `20270107390000_teamup_behind.sql`).
 It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or for named players
 (`teamup_exceptions.behind`), and it needs the copy above to be working. Each player is in one of three groups
 (`teamup_mode`): TeamUp's page, here with TeamUp behind it, or here alone.

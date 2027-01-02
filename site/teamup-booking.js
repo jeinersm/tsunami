@@ -1,5 +1,5 @@
 // @ts-check
-// Signing up and canceling here with TeamUp behind it (20270107350000_teamup_behind.sql). A spot counts once TeamUp has
+// Signing up and canceling here with TeamUp behind it (20270107390000_teamup_behind.sql). A spot counts once TeamUp has
 // said yes. Otherwise they're told why, with a button that opens that practice in TeamUp.
 import { ask, clearRefCache, refuseIfPaused } from "./app-state.js?v=__BUILD__";
 import { youreIn } from "./booking.js?v=__BUILD__";

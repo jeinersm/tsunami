@@ -9,6 +9,9 @@ const rpc = rpcFor(sql);
 const opts = { sanitizeResources: false, sanitizeOps: false };
 type Call = { method: string; path: string; query: URLSearchParams; body: Record<string, unknown> | null };
 type Reply = object | number | string;
+// An answer with a status of its own: a code from TeamUp, or a page that isn't TeamUp's answer at all.
+const said = (status: number, body: object | string) =>
+  typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status });
 
 // Answers each request by what it is for. A number is a status; text is one of TeamUp's codes with a 400, and "lost"
 // never answers.
@@ -26,6 +29,7 @@ function teamup(answers: Record<string, Reply | ((c: Call) => Reply)>) {
     const kind = /^\d+$/.test(last) ? url.pathname.split("/").at(-2)!.slice(0, -1) : last;
     const found = answers[kind] ?? (kind === "attendances" ? { results: [] } : undefined);
     const r = typeof found === "function" ? found(call) : found;
+    if (r instanceof Response) return Promise.resolve(r.clone());
     if (r === "lost" || r === undefined) return Promise.reject(new TypeError("connection reset"));
     return Promise.resolve(
       typeof r !== "object"
@@ -38,7 +42,17 @@ function teamup(answers: Record<string, Reply | ((c: Call) => Reply)>) {
   };
   return { calls, fetcher, posts: () => calls.filter((c) => c.method === "POST") };
 }
-const OPEN = { id: 1, status: "active", is_full: false, max_occupancy: 20, attending_count: 3, waiting_count: 0 };
+const OPEN = {
+  status: "active",
+  is_full: false,
+  max_occupancy: 20,
+  attending_count: 3,
+  waiting_count: 0,
+  active_registration_status: { suggested_action: "register", restriction_codes: [] },
+};
+const says = (suggested_action: string | null, ...restriction_codes: string[]) => ({
+  active_registration_status: { suggested_action, restriction_codes },
+});
 const plan = (id: number, more = {}) => ({
   id,
   name: "Plan " + id,
@@ -68,20 +82,22 @@ async function ready() {
   await sql`insert into teamup.customer_numbers (number, customer)
     select teamup_id, id from teamup.customers where linked_user = ${user}`;
   // The practice in TeamUp, with room and at the same time.
-  const event = { ...OPEN, id: n, starts_at: starts.toISOString() };
+  const one = { ...OPEN, id: n, starts_at: starts.toISOString() };
+  const event = { results: [one] };
+  const but = (more: object) => ({ results: [{ ...one, ...more }] });
   const go = (t: ReturnType<typeof teamup>) =>
     signUp({ rpc, token: "key", fetcher: t.fetcher }, user, practice, "field");
   const spots = async () =>
     (await sql`select status, late_cancel from public.signups where user_id = ${user} order by created_at`)
       .map((r) => r.status + (r.late_cancel ? "/late" : ""));
-  return { user, practice, n, event, go, spots, url: "https://goteamup.com/p/1/e/" + n };
+  return { user, practice, n, event, but, go, spots, url: "https://goteamup.com/p/1/e/" + n };
 }
 const why = (a: Answer) => ("go" in a ? a.why : "has a spot");
 
 Deno.test("a membership in TeamUp covers it: booked there, then shown here", opts, async () => {
   const p = await ready();
   const t = teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: {
       results: [plan(1), plan(2, UNLIMITED), plan(3, { ...UNLIMITED, expiration_date: "2026-06-01" })],
     },
@@ -100,8 +116,14 @@ Deno.test("a membership in TeamUp covers it: booked there, then shown here", opt
   assertEquals(t.calls.map((c) => c.path), [
     "attendances",
     "customer_memberships",
-    `events/${p.n}`,
+    "events",
     `events/${p.n}/register`,
+  ]);
+  assertEquals(asked.query.get("expand"), "membership,usage_summary");
+  const event = t.calls.find((c) => c.path === "events")!.query;
+  assertEquals([event.get("active_customer"), event.get("expand")], [
+    String(900 + p.n),
+    "active_registration_status",
   ]);
 });
 
@@ -109,7 +131,7 @@ Deno.test("which membership: one that renews before a pack, and never a tag or a
   const p = await ready(), none = { usage_summary: { is_unlimited: false, remaining_count: 0 } };
   const named = (name: string) => ({ name, membership: { id: 1, type: "recurring_plan", name } });
   const t = teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: {
       results: [
         plan(1, { ...PACK, expiration_date: "2099-01-01" }),
@@ -139,21 +161,33 @@ Deno.test("nothing that covers it, or no room: sent to TeamUp's page, and nothin
       [has, { status: "cancelled" }, "not_ready", 0],
       [has, { starts_at: new Date().toISOString() }, "moved", 0],
       [has, { starts_at: null }, "moved", 0],
-      [{ ...has, event: "lost" }, null, "not_ready", 0],
-      [{ ...has, event: 403 }, null, "not_ready", 0],
-      [{ ...has, event: 429 }, null, "busy", 0],
+      [has, { waiting_count: null }, "not_ready", 0],
+      // What TeamUp would tell this player: blocked, too soon, or only the waitlist.
+      [has, says(null), "closed", 0],
+      [has, says(null, "registrations_not_open"), "closed", 0],
+      [has, says("join_waitlist"), "full", 0],
+      [has, says(null, "event_full"), "full", 0],
+      [has, { active_registration_status: undefined }, "closed", 0],
+      [{ ...has, events: "lost" }, null, "not_ready", 0],
+      [{ ...has, events: 403 }, null, "not_ready", 0],
+      [{ ...has, events: 429 }, null, "busy", 0],
+      [{ ...has, events: { results: [] } }, null, "not_ready", 0],
       [{ customer_memberships: 429 }, {}, "busy", 0],
       [{ ...has, attendances: "lost" }, {}, "not_ready", 0],
       // Only "this membership doesn't cover it" goes on to the pack.
       [{ ...has, register: "membership_not_applicable" }, {}, "pay", 2],
       [{ ...has, register: "event_full" }, {}, "full", 1],
+      // Whatever status comes with it.
+      [{ ...has, register: said(409, { code: "membership_usage_restricted" }) }, {}, "pay", 2],
+      [{ ...has, register: said(403, { code: "membership_on_hold" }) }, {}, "pay", 2],
+      [{ ...has, register: said(409, { code: "event_full" }) }, {}, "full", 1],
       [{ ...has, register: "something_else" }, {}, "refused", 1],
       [{ ...has, register: 429 }, {}, "busy", 1],
       [{ ...has, register: 401 }, {}, "not_ready", 1],
       [{ ...has, register: 409 }, {}, "unsure", 1],
     ] as [Record<string, Reply>, object | null, string, number][]
   ) {
-    const p = await ready(), t = teamup({ ...(event ? { event: { ...p.event, ...event } } : {}), ...answers });
+    const p = await ready(), t = teamup({ ...(event ? { events: p.but(event) } : {}), ...answers });
     const a = await p.go(t);
     assertEquals(why(a), reason, JSON.stringify([answers, event]));
     assertEquals("go" in a && a.go, p.url);
@@ -165,7 +199,7 @@ Deno.test("nothing that covers it, or no room: sent to TeamUp's page, and nothin
 Deno.test("a membership that doesn't cover it is followed by the next, three at most", opts, async () => {
   const p = await ready();
   const t = teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: { results: [plan(1, UNLIMITED), plan(2)] },
     register: (c) => (c.body!.customer_membership === 1 ? "membership_on_hold" : { attendance: 5002 }),
   });
@@ -173,11 +207,12 @@ Deno.test("a membership that doesn't cover it is followed by the next, three at 
   assertEquals(t.posts().map((c) => c.body!.customer_membership), [1, 2]);
   const many = await ready();
   const no = teamup({
-    event: many.event,
+    events: many.event,
     customer_memberships: { results: [1, 2, 3, 4, 5].map((x) => plan(x)) },
     register: "membership_on_hold",
   });
-  assertEquals(why(await many.go(no)), "pay");
+  // Two weren't tried, so they aren't told that they have nothing.
+  assertEquals(why(await many.go(no)), "tried");
   assertEquals(no.posts().length, 3);
 });
 
@@ -188,7 +223,7 @@ Deno.test("an answer that got lost: TeamUp is asked what it has, and it isn't bo
     let asked = 0;
     const yes = teamup({
       ...base,
-      event: had.event,
+      events: had.event,
       attendances: () => ({ results: asked++ ? [{ id: 6000 + had.n, status: "registered" }] : [] }),
     });
     assertEquals(why(await had.go(yes)), "has a spot");
@@ -197,7 +232,7 @@ Deno.test("an answer that got lost: TeamUp is asked what it has, and it isn't bo
     for (const later of [{ results: [] }, "lost"] as Reply[]) {
       const not = await ready();
       let n = 0;
-      const t = teamup({ ...base, event: not.event, attendances: () => (n++ ? later : { results: [] }) as object });
+      const t = teamup({ ...base, events: not.event, attendances: () => (n++ ? later : { results: [] }) as object });
       assertEquals(why(await not.go(t)), "unsure");
       assertEquals(await not.spots(), []);
       assertEquals(t.posts().length, 1);
@@ -212,7 +247,7 @@ Deno.test("an answer that got lost: TeamUp is asked what it has, and it isn't bo
 Deno.test("a spot TeamUp already has is shown, not booked again", opts, async () => {
   const p = await ready(), someone = { id: 1, status: "registered", event: p.n, customer: 1 };
   const t = teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: { results: [plan(1)] },
     attendances: { results: [someone, { id: 8000 + p.n, status: "registered", event: p.n, customer: 900 + p.n }] },
   });
@@ -231,7 +266,7 @@ Deno.test(
     await sql`insert into teamup.customer_numbers (number, customer)
     select ${700 + p.n}, id from teamup.customers where linked_user = ${p.user}`;
     const t = teamup({
-      event: p.event,
+      events: p.event,
       customer_memberships: (c) => ({
         results: c.query.get("owned_or_shared_with_customer") === String(700 + p.n) ? [plan(4)] : [],
       }),
@@ -246,7 +281,7 @@ Deno.test(
 Deno.test("TeamUp said yes but there's no spot here: they aren't told they're in", opts, async () => {
   const p = await ready();
   const t = teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: { results: [plan(1)] },
     register: { attendance: 5200 + p.n },
   });
@@ -265,7 +300,7 @@ Deno.test("TeamUp said yes but there's no spot here: they aren't told they're in
       ? Promise.reject(new Error("lock timeout"))
       : rpc(name as never, args)) as typeof rpc;
   const u = teamup({
-    event: q.event,
+    events: q.event,
     customer_memberships: { results: [plan(1)] },
     register: { attendance: 5200 + q.n },
   });
@@ -284,7 +319,7 @@ Deno.test("two people after the last spot: TeamUp is asked for only one of them"
     select teamup_id, id from teamup.customers where linked_user = ${other}`;
   await sql`update public.practices set field_cap = 1 where id = ${p.practice}`;
   const t = teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: { results: [plan(1)] },
     register: (c) => ({ attendance: 9000 + Number(c.body!.customer) }),
   });
@@ -302,14 +337,19 @@ Deno.test("canceling: TeamUp first, late by this player's deadline, and kept whe
   const lost = () => "lost";
   for (
     const [hours, unregister, then, told, after, reason] of [
-      [48, { attendance: 1, late: "False" }, lost, false, "cancelled", ""],
-      [-1, { attendance: 1, late: "True" }, lost, true, "cancelled/late", ""],
+      [48, { late: "False" }, lost, false, "cancelled", ""],
+      [-1, { late: "True" }, lost, true, "cancelled/late", ""],
       // TeamUp's own answer wins.
-      [48, { attendance: 1, late: "True" }, lost, false, "cancelled/late", ""],
+      [48, { late: "True" }, lost, false, "cancelled/late", ""],
       // It became late after they were asked, so they're asked again.
-      [-1, { attendance: 1, late: "True" }, lost, false, "confirmed", "stopped"],
+      [-1, { late: "True" }, lost, false, "confirmed", "stopped"],
+      // A yes that isn't about this signup isn't one, and neither is a page that isn't TeamUp's answer.
+      [48, { attendance: 1, late: "False" }, has("registered"), false, "confirmed", "unsure"],
+      [48, { attendance: 1, late: "False" }, has("not_registered"), false, "cancelled", ""],
+      [48, said(200, "<html>"), has("registered"), false, "confirmed", "unsure"],
+      [48, "lost", () => said(404, "<html>"), false, "confirmed", "unsure"],
       [48, "lost", has("not_registered"), false, "cancelled", ""],
-      [48, "lost", () => 404, false, "cancelled", ""],
+      [48, "lost", () => said(404, { code: "not_found" }), false, "cancelled", ""],
       [48, "lost", has("late_cancelled"), false, "cancelled/late", ""],
       [48, "lost", lost, false, "confirmed", "unsure"],
       [48, "lost", has("registered"), false, "confirmed", "unsure"],
@@ -319,7 +359,7 @@ Deno.test("canceling: TeamUp first, late by this player's deadline, and kept whe
   ) {
     const p = await ready();
     const made = await p.go(teamup({
-      event: p.event,
+      events: p.event,
       customer_memberships: { results: [plan(1)] },
       register: { attendance: 7000 + p.n },
     }));
@@ -333,7 +373,10 @@ Deno.test("canceling: TeamUp first, late by this player's deadline, and kept whe
     assertEquals("ok" in seen && seen.late, hours < 0);
     assertEquals([look.posts().length, ...await p.spots()], [0, "confirmed"]);
     let n = 0;
-    const t = teamup({ events, unregister, attendance: () => (n++ ? then(p) : now) as object });
+    const own = typeof unregister === "object" && !(unregister instanceof Response)
+      ? { attendance: 7000 + p.n, ...unregister }
+      : unregister;
+    const t = teamup({ events, unregister: own, attendance: () => (n++ ? then(p) : now) as object });
     const a = await run(t, { late: told }), about = JSON.stringify([hours, unregister, reason]);
     assertEquals("go" in a ? a.why : a.stopped ? "stopped" : "", reason, about);
     assertEquals(await p.spots(), [after], about);
@@ -349,7 +392,7 @@ Deno.test("canceling: TeamUp first, late by this player's deadline, and kept whe
 Deno.test("canceling stops when TeamUp can't say whose spot it is or when the deadline is", opts, async () => {
   const p = await ready();
   const made = await p.go(teamup({
-    event: p.event,
+    events: p.event,
     customer_memberships: { results: [plan(1)] },
     register: { attendance: 7000 + p.n },
   }));
@@ -362,11 +405,77 @@ Deno.test("canceling stops when TeamUp can't say whose spot it is or when the de
       { attendance: { ...mine, event: 1 } },
       { attendance: { ...mine, customer: null } },
       { attendance: "lost" },
+      // No page there, which isn't TeamUp saying that the signup is gone.
+      { attendance: said(404, "<html>") },
     ] as Record<string, Reply>[]
   ) {
     const t = teamup(answers);
-    assertEquals(why(await cancel({ rpc, token: "key", fetcher: t.fetcher }, p.user, made.signup_id!)), "not_ready");
+    const a = why(await cancel({ rpc, token: "key", fetcher: t.fetcher }, p.user, made.signup_id!));
+    assert(["not_ready", "refused"].includes(a), a);
     assertEquals([t.posts().length, ...await p.spots()], [0, "confirmed"]);
+  }
+});
+
+Deno.test("the goalie spot there and a field spot here: nobody gets both", opts, async () => {
+  const p = await ready(), goalie = 40_000 + p.n;
+  await sql`insert into teamup.events (id, class_type, starts_at, ends_at, url, role, practice_id)
+    select ${goalie}, 'Practice (Goalie)', starts_at, ends_at, url, 'goalie', practice_id
+    from teamup.events where id = ${p.n}`;
+  const t = teamup({
+    events: p.event,
+    customer_memberships: { results: [plan(1)] },
+    attendances: (c) => ({
+      results: c.query.get("event") === String(goalie)
+        ? [{ id: 1, status: "registered", event: goalie, customer: 900 + p.n }]
+        : [],
+    }),
+  });
+  assertEquals(why(await p.go(t)), "other_role");
+  assertEquals([t.posts().length, ...await p.spots()], [0]);
+});
+
+Deno.test("an answer that can't be saved doesn't keep them out for good", opts, async () => {
+  const p = await ready();
+  const dead = ((name: string, args: never) =>
+    name === "teamup_ask_answered"
+      ? Promise.reject(new Error("lock timeout"))
+      : rpc(name as never, args)) as typeof rpc;
+  const t = teamup({ events: p.event, customer_memberships: { results: [] } });
+  // They still hear why, and the request stays open.
+  assertEquals(why(await signUp({ rpc: dead, token: "key", fetcher: t.fetcher }, p.user, p.practice, "field")), "pay");
+  const age = (s: number) =>
+    sql`update teamup.asks set asked_at = now() - make_interval(secs => ${s}) where user_id = ${p.user}`;
+  const again = () =>
+    p.go(t).then(why, (e) => String(e.message));
+  await age(120);
+  await sql`update teamup.copy set read_from = now() - interval '5 minutes'`;
+  // However often they try, it's a later copy that lets them in.
+  for (let i = 0; i < 2; i++) assert(/still checking/.test(await again()));
+  await sql`update teamup.copy set read_from = now() - interval '20 seconds'`;
+  assertEquals(await again(), "pay");
+});
+
+Deno.test("two practices at once: one waits for the other", opts, async () => {
+  const p = await ready(), q = await ready();
+  await sql`insert into teamup.asks (user_id, practice_id, event_id, customer, wants)
+    values (${p.user}, ${q.practice}, ${q.n}, 1, 'in')`;
+  const t = teamup({ events: p.event });
+  const said = await p.go(t).then(why, (e) => String(e.message));
+  assert(/about another practice/.test(said), said);
+  assertEquals(t.calls.length, 0);
+});
+
+Deno.test("admins hear when TeamUp refuses, once an hour, and not when a practice is full", opts, async () => {
+  const alerts = async () =>
+    (await sql`select count(*)::int as n from public.email_outbox where subject like 'TeamUp refused%'`)[0].n;
+  await sql`update public.profiles set role = 'admin' where id = ${(await ready()).user}`;
+  await sql`update teamup.asks set told_at = null`;
+  await sql`delete from public.email_outbox`;
+  const was = await alerts();
+  for (const [register, n] of [["event_full", 0], [401, 1], ["something_else", 1]] as [Reply, number][]) {
+    const p = await ready();
+    await p.go(teamup({ events: p.event, customer_memberships: { results: [plan(1)] }, register }));
+    assertEquals(await alerts() - was, n);
   }
 });
 

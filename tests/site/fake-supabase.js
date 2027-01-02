@@ -1572,7 +1572,12 @@
     },
     coach_accept_teamup_copy: (a) => {
       (F.log = F.log || []).push(["copy_teamup", "accept", a.p_seen]);
-      F.teamupCopy = { ...F.teamupCopy, refused: null, failure: null };
+      F.teamupCopy = { ...F.teamupCopy, held: null };
+      return null;
+    },
+    coach_teamup_left_out: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", "left_out", a]);
+      F.teamupCopy = { ...F.teamupCopy, left_out: [] };
       return null;
     },
     coach_add_teamup_practices: () => {

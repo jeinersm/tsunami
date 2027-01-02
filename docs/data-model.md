@@ -137,6 +137,7 @@ erDiagram
   teamup__import_worker_config
   teamup__imports
   teamup__invoices
+  teamup__looks
   teamup__lost_spots
   teamup__memberships
   teamup__not_same
@@ -310,6 +311,7 @@ erDiagram
   teamup__import_runs ||--o{ teamup__import_chunks : "run_id"
   public__profiles |o--o{ teamup__import_runs : "imported_by"
   public__profiles |o--o{ teamup__imports : "imported_by"
+  public__profiles ||--o{ teamup__looks : "user_id"
   teamup__customers ||--o{ teamup__not_same : "a"
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"

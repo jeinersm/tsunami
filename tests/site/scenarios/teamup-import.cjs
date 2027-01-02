@@ -620,6 +620,8 @@ async function testTeamUpImport({ browser, base }) {
   await t.p.locator("#tu_dupes .li.dupe").nth(1).getByRole("button", {
     name: "Not the same person",
   }).click();
+  await t.p.getByRole("dialog").getByText("each keep their own record").waitFor();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Two people" }).click();
   await t.p.getByText("Noted. They won't be suggested again.").waitFor();
   ok(
     (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>

@@ -32,7 +32,8 @@ insert into keeps_old_name values
   ('public.email_outbox.subject', 'an email already written'), ('public.email_outbox.body', 'an email already written'),
   ('public.push_outbox.title', 'an alert already written'), ('public.push_outbox.body', 'an alert already written'),
   ('public.waiver_signatures.signed_name', 'their signature, as they typed it'),
-  ('teamup.customers.name', 'TeamUp''s own record'), ('teamup.attendances.customer_name', 'TeamUp''s own record'),
+  ('teamup.customers.name', 'TeamUp''s own record'), ('teamup.customer_numbers.name', 'TeamUp''s own record'),
+  ('teamup.attendances.customer_name', 'TeamUp''s own record'),
   ('usawp.roster.first_name', 'USA Water Polo''s own record'),
   ('usawp.roster.last_name', 'USA Water Polo''s own record'),
   ('usawp.run_people.first_name', 'USA Water Polo''s own record'),
@@ -53,7 +54,7 @@ insert into no_names values ('public.discount_code_tries'), ('public.own_swims')
   ('public.coach_charge_attempts'), ('public.coach_refund_attempts'), ('public.membership_checkout_attempts'),
   ('public.recurring_checkouts'), ('public.carried_terms'),
   ('teamup.aliases'), ('teamup.import_runs'), ('teamup.imports'),
-  ('teamup.not_same'), ('teamup.copy'), ('teamup.customer_numbers'), ('teamup.cancelled_spots'), ('teamup.asks');
+  ('teamup.not_same'), ('teamup.copy'), ('teamup.cancelled_spots'), ('teamup.asks');
 
 -- ---- Everyone in the test, and every switch on ----
 insert into auth.users (id, email, raw_user_meta_data) values
@@ -98,6 +99,8 @@ update public.signups set team = 'white', team_name = 'The Test Team' where prac
 -- TeamUp knows Quillon by the old name, with 100 practices there and a booking for the next one.
 insert into teamup.customers (email, name, linked_user, linked_by)
   values ('player@nc.example', 'Quillon Zephyrine', :'QUILLON', :'QUILLON') returning id as customer \gset
+insert into teamup.customer_numbers (number, customer, name, email)
+  values (970009, :'customer', 'Quillon Zephyrine', 'player@nc.example');
 insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, status, role, practice_id)
   select 'player@nc.example', 'Quillon Zephyrine', now() - n * interval '3 days', 'Practice', 'Name Pool', 'attended',
     'field', null::uuid from generate_series(1, 100) n

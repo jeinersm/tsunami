@@ -10,6 +10,8 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 /** What went wrong, in words an admin reads in Setup. */
 export class TeamupProblem extends Error {}
 
+const CHANGED = "TeamUp's list changed while it was being read.";
+
 const one = (v: unknown): Row => (v && typeof v === "object" ? v as Row : {});
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const int = (v: unknown) => (Number.isInteger(v) ? v as number : null);
@@ -18,7 +20,7 @@ const idOf = (v: unknown) => int(v) ?? int(one(v).id);
 // Every page of a list. TeamUp says how many there are, so a page that went missing is noticed.
 async function list(path: string, query: Record<string, string>, token: string, fetcher: Fetch): Promise<Row[]> {
   const found = new Map<number, Row>();
-  let count = 0;
+  let count: number | null = null;
   for (let page = 1; page <= 50; page++) {
     const url = `${API}/${path}?${new URLSearchParams({ ...query, page: String(page) })}`;
     const res = await fetcher(url, {
@@ -45,6 +47,8 @@ async function list(path: string, query: Record<string, string>, token: string, 
     if (!Array.isArray(body.results) || int(body.count) === null) {
       throw new TeamupProblem("TeamUp's answer could not be read.");
     }
+    // Somebody left or joined between two pages, so a page can have skipped somebody else. The next try settles it.
+    if (count !== null && count !== body.count) throw new TeamupProblem(CHANGED);
     count = body.count as number;
     for (const row of body.results.map(one)) {
       const id = int(row.id);
@@ -53,8 +57,7 @@ async function list(path: string, query: Record<string, string>, token: string, 
     }
     if (!body.next) break;
   }
-  // Someone signed up between two pages, or a page is missing. The next try, in 2 minutes, settles it.
-  if (found.size !== count) throw new TeamupProblem("TeamUp's list changed while it was being read.");
+  if (found.size !== count) throw new TeamupProblem(CHANGED);
   return [...found.values()];
 }
 

@@ -537,7 +537,7 @@ async function testSchedule({ browser, base }) {
   );
   await done(t);
 
-  // 20270107350000: with TeamUp behind it, they tap a spot here, and it's theirs once TeamUp says yes.
+  // 20270107390000: with TeamUp behind it, they tap a spot here, and it's theirs once TeamUp says yes.
   const behind = (answer) => {
     const fx = inTeamup();
     fx.tables.signups = fx.tables.signups.filter((s) => s.practice_id === "p-member");

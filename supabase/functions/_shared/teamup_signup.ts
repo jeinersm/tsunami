@@ -1,4 +1,4 @@
-// Signs a player up for a practice in TeamUp, or cancels, when they do it in the app (20270107350000_teamup_behind.sql).
+// Signs a player up for a practice in TeamUp, or cancels, when they do it in the app (20270107390000_teamup_behind.sql).
 // A spot shows in the app only once TeamUp has said yes. When its answer is lost, TeamUp is asked what it has; if that
 // fails too, nothing changes here and the next copy settles it. Guide: https://docs.goteamup.com/api-reference
 import type { Rpc } from "./types.ts";
@@ -17,9 +17,13 @@ export type Why =
   | "busy"
   | "moved"
   | "refused"
+  | "closed"
+  | "tried"
+  | "other_role"
   | "unsure"
   | "not_here"
-  | "still_there";
+  | "still_there"
+  | "late";
 /** still: canceling left them another spot at the same practice. stopped: it became late, so they're asked again. */
 export type Answer =
   | { ok: true; signup_id: string | null; late?: boolean; still?: boolean; stopped?: boolean }
@@ -53,6 +57,8 @@ const NOT_COVERED = new Set([
 ]);
 // TeamUp's plans that only mark who someone is. They cover no practice.
 const TAGS = new Set(["tsunami member", "tsunami waitlist"]);
+// TeamUp's reasons are read before its status, which its guide doesn't give for each one.
+const KNOWN = new Set([...NOT_COVERED, "event_full"]);
 const MOST_TRIES = 3;
 // The app gives up on a request after 90 seconds (teamup.new_ask), so no new try starts late.
 const LAST_START = 45_000;
@@ -83,8 +89,9 @@ async function teamup(deps: Deps, path: string, body?: Row): Promise<Row> {
   const said = one(await res.json().catch(() => null));
   if (res.ok) return said;
   // TeamUp's code says which rule it was. Its message can name a person, so it isn't kept.
-  const code = /^[a-z_]{1,60}$/.test(String(said.code)) ? String(said.code) : "";
+  const code = /^[a-z_]{1,60}$/.test(text(said.code) ?? "") ? String(said.code) : "";
   const about = `${res.status} ${code}`.trim();
+  if (res.status < 500 && KNOWN.has(code)) throw new Refused(about, code, res.status);
   if (res.status >= 500 || res.status === 408 || res.status === 409) throw new Unsure(about);
   if (res.status === 429) throw new Stopped(about, "busy");
   if (res.status === 401 || res.status === 403) throw new Stopped(about, "not_ready");
@@ -127,7 +134,7 @@ async function covers(deps: Deps, customers: number[], on: string) {
       owned_or_shared_with_customer: String(customer),
       status: "active",
       page_size: "100",
-      expand: "membership",
+      expand: "membership,usage_summary",
       fields: "id,name,start_date,expiration_date,usage_summary,membership.type,membership.name",
     });
     const rows = (await teamup(deps, `customer_memberships?${q}`)).results;
@@ -156,6 +163,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
     why?: Why;
     ask: string;
     event: number;
+    others: number[];
     customers: number[];
     url: string;
     on: string;
@@ -163,8 +171,8 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
   };
   if (start.go) return { go: start.go, why: start.why ?? "not_ready" };
   const began = Date.now();
-  const no = async (why: Why): Promise<Answer> => {
-    await deps.rpc("teamup_ask_answered", { p_ask: start.ask, p_answer: why === "unsure" ? "unsure" : "no" });
+  const no = async (why: Why, tell = false): Promise<Answer> => {
+    await ended(deps, start.ask, why, tell);
     return { go: start.url, why };
   };
   // TeamUp has the spot by now. If it can't be saved here, the next copy brings it.
@@ -178,17 +186,26 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
     return typeof signup === "string" ? { ok: true, signup_id: signup } : { go: start.url, why: "not_here" };
   };
   // Why there's no spot to ask for, if there isn't. Staff can overfill a practice in TeamUp, and pass its waitlist, and
-  // this asks as staff.
-  const closed = async (): Promise<Why | null> => {
-    const event = await teamup(
-      deps,
-      `events/${start.event}?fields=id,status,starts_at,is_full,max_occupancy,attending_count,waiting_count`,
-    );
-    if (event.status !== "active") return "not_ready";
+  // this asks as staff, so what TeamUp would tell this player decides, blocks and its own opening times included.
+  const closed = async (customer: number): Promise<Why | null> => {
+    const q = new URLSearchParams({
+      ids: String(start.event),
+      active_customer: String(customer),
+      expand: "active_registration_status",
+      fields: "id,status,starts_at,is_full,max_occupancy,attending_count,waiting_count,active_registration_status",
+    });
+    const event = await listed(deps, q, start.event);
+    if (!event || event.status !== "active") return "not_ready";
     if (Date.parse(text(event.starts_at) ?? "") !== Date.parse(start.starts_at)) return "moved";
     const most = int(event.max_occupancy) || Infinity, going = int(event.attending_count);
-    if (going === null && most !== Infinity) return "not_ready";
-    return event.is_full === true || (going ?? 0) >= most || (int(event.waiting_count) ?? 0) > 0 ? "full" : null;
+    const waiting = int(event.waiting_count), says = one(event.active_registration_status);
+    const codes = Array.isArray(says.restriction_codes) ? says.restriction_codes : [];
+    if ((going === null && most !== Infinity) || waiting === null) return "not_ready";
+    if (
+      event.is_full === true || (going ?? 0) >= most || waiting > 0 || codes.includes("event_full") ||
+      says.suggested_action === "join_waitlist"
+    ) return "full";
+    return says.suggested_action === "register" ? null : "closed";
   };
 
   let plans;
@@ -196,6 +213,10 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
     // An earlier try may have worked without an answer, and an admin can take a spot off here that TeamUp still has.
     const had = await registered(deps, start.event, start.customers);
     if (had !== null) return await yes(had, null);
+    // TeamUp would give a field spot to someone who has the goalie one, and the app shows one spot for a practice.
+    for (const other of start.others) {
+      if (await registered(deps, other, start.customers) !== null) return await no("other_role");
+    }
     plans = await covers(deps, start.customers, start.on);
   } catch (e) {
     return await no(failed("teamup-signup couldn't look", e));
@@ -204,7 +225,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
   // Full comes before paying: someone with no membership would join the waitlist there too.
   for (const plan of plans.length ? plans.slice(0, MOST_TRIES) : [null]) {
     try {
-      const why = await closed();
+      const why = await closed(plan?.customer ?? start.customers[0]);
       if (why) return await no(why);
     } catch (e) {
       return await no(failed("teamup-signup couldn't look", e));
@@ -220,7 +241,7 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
       if (attendance === null) throw new Unsure("unreadable");
       return await yes(attendance, plan.name);
     } catch (e) {
-      if (e instanceof Stopped) return await no(failed("teamup-signup stopped", e));
+      if (e instanceof Stopped) return await no(failed("teamup-signup stopped", e), e.why === "not_ready");
       if (!(e instanceof Refused || e instanceof Unsure)) throw e;
       note("teamup-signup register", e);
       // Whatever it said, what TeamUp has now decides.
@@ -228,10 +249,17 @@ export async function signUp(deps: Deps, user: string, practice: string, role: s
       if (typeof attendance === "number") return await yes(attendance, plan.name);
       if (e instanceof Unsure || attendance === undefined) return await no("unsure");
       if (e.code === "event_full") return await no("full");
-      if (!NOT_COVERED.has(e.code)) return await no("refused");
+      if (!NOT_COVERED.has(e.code)) return await no("refused", true);
     }
   }
-  return await no("pay");
+  return await no(plans.length > MOST_TRIES ? "tried" : "pay");
+}
+
+// One practice from TeamUp's list, which is where it answers for a particular player.
+async function listed(deps: Deps, q: URLSearchParams, id: number) {
+  const rows = (await teamup(deps, `events?${q}`)).results;
+  if (!Array.isArray(rows)) throw new Unsure("unreadable");
+  return rows.map(one).find((x) => int(x.id) === id);
 }
 
 // Nothing was asked for yet, so nothing has changed.
@@ -253,6 +281,15 @@ async function saved(deps: Deps, args: Row): Promise<string | null | undefined> 
   }
 }
 
+// No spot came of it. If this can't be saved either, the request lets go by itself after a minute and a half.
+const ended = (deps: Deps, ask: string, why: Why, tell: boolean) =>
+  saved(deps, {
+    p_ask: ask,
+    p_answer: why === "unsure" ? "unsure" : "no",
+    p_why: why,
+    ...(tell ? { p_tell: true } : {}),
+  });
+
 /**
  * look: only say whether canceling now is late, and change nothing. late: what they were told, so one that has become
  * late since is asked about again.
@@ -272,10 +309,8 @@ export async function cancel(
     url: string;
   };
   if (start.go) return { go: start.go, why: start.why ?? "not_ready" };
-  const no = async (why: Why): Promise<Answer> => {
-    if (start.ask) {
-      await deps.rpc("teamup_ask_answered", { p_ask: start.ask, p_answer: why === "unsure" ? "unsure" : "no" });
-    }
+  const no = async (why: Why, tell = false): Promise<Answer> => {
+    if (start.ask) await ended(deps, start.ask, why, tell);
     return { go: start.url, why };
   };
   const done = async (late: boolean): Promise<Answer> => {
@@ -292,7 +327,8 @@ export async function cancel(
       if (!status || ref(a.event) !== start.event) throw new Unsure("unreadable");
       return { status, customer };
     } catch (e) {
-      if (e instanceof Refused && e.status === 404) return { status: "not_registered", customer: null };
+      // Only when TeamUp itself says so: a page that isn't there can answer 404 too.
+      if (e instanceof Refused && e.status === 404 && e.code) return { status: "not_registered", customer: null };
       throw e;
     }
   };
@@ -313,8 +349,7 @@ export async function cancel(
       active_customer: String(customer),
       fields: "id,late_cancel_deadline",
     });
-    const rows = (await teamup(deps, `events?${q}`)).results;
-    const event = Array.isArray(rows) ? rows.map(one).find((x) => int(x.id) === start.event) : undefined;
+    const event = await listed(deps, q, start.event);
     const deadline = Date.parse(text(event?.late_cancel_deadline) ?? "");
     if (Number.isNaN(deadline)) throw new Unsure("no deadline");
     late = Date.now() > deadline;
@@ -323,11 +358,13 @@ export async function cancel(
   }
   if (look) return { ok: true, signup_id: signup, late };
   if (late && !told) {
-    await no("not_ready");
+    await ended(deps, start.ask!, "late", false);
     return { ok: true, signup_id: signup, late, stopped: true };
   }
   try {
     const said = await teamup(deps, `events/${start.event}/unregister`, { customer, is_late_cancel: late });
+    // Anything else isn't TeamUp saying that this signup is canceled.
+    if (int(said.attendance) !== start.attendance) throw new Unsure("unreadable");
     const theirs = String(said.late).toLowerCase();
     return await done(theirs === "true" || (theirs !== "false" && late));
   } catch (e) {
@@ -336,6 +373,6 @@ export async function cancel(
     const has = await read().catch(() => null);
     if (has && gone(has.status)) return await done(has.status === "late_cancelled");
     if (!has || e instanceof Unsure) return await no("unsure");
-    return await no(e instanceof Stopped ? e.why : "still_there");
+    return await no(e instanceof Stopped ? e.why : "still_there", !(e instanceof Stopped && e.why === "busy"));
   }
 }
