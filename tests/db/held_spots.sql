@@ -80,6 +80,22 @@ select pg_temp.chk('small change: a hold that got cheaper',
   (select amount_cents = 50 and credit_cents = 1410 from public.signups where id = :'hs'));
 rollback to fresh;
 
+-- It gets cheaper while a payment page is open, and the credit on it would now cover everything.
+update public.practices set fee_cents = 1200 where id = :'HS_P';
+insert into public.signups (practice_id, user_id, role, status, amount_cents, credit_cents, hold_expires_at)
+  values (:'HS_P', :'HS_A', 'field', 'pending', 50, 1450, now() + interval '20 minutes') returning id as hs \gset
+insert into public.booking_checkout_reservations (kind, booking_id, user_id, stripe_customer_id, session_id)
+  values ('practice', :'hs', :'HS_A', 'cus_hs', 'cs_hs_open');
+select public.reprice_my_holds(:'HS_A') \g /dev/null
+select pg_temp.chk('payment page open: a spot that got cheaper can still be paid for',
+  public.account_balance(:'HS_A') = 300
+  and (select status = 'pending' and amount_cents = 50 and credit_cents = 1150 from public.signups where id = :'hs'));
+delete from public.booking_checkout_reservations where booking_id = :'hs';
+select pg_temp.chk('payment page closed: account credit pays the rest',
+  (public.use_account_credit(:'hs') ->> 'paid')::boolean);
+select pg_temp.chk('...once', public.account_balance(:'HS_A') = 250);
+rollback to fresh;
+
 -- Rules nothing else here tried, found by breaking them on purpose.
 select pg_temp.hs_me();
 update public.practices set cancelled = true where id = :'HS_P';

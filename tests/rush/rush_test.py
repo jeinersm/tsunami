@@ -1047,7 +1047,8 @@ def scenario_mix(c, seconds=12, workers=20, seed=None):
     wrong = [pi for pi, (_, cents, said) in paid.items() if said.get("ok") and c.execute(
         "select coalesce(sum(amount_cents), 0) from public.payments where stripe_id = %s", (pi,)).fetchone()[0] != cents]
     check(f"{label}: every payment that bought a spot is recorded once", not wrong, str(wrong[:3]))
-    below = c.execute("select count(*) from unnest(%s::uuid[]) u where public.account_balance(u) < 0", (people,))
+    below = c.execute("select count(*) from unnest(%s::uuid[]) u where public.teamup_credit_cents(u) + "
+                      "(select coalesce(sum(cents), 0) from public.account_credit where user_id = u) < 0", (people,))
     check(f"{label}: nobody's account credit goes below zero", below.fetchone()[0] == 0)
     below = c.execute("select count(*) from public.credits k where public.credits_left(k.id) < 0")
     check(f"{label}: no session credit is used twice", below.fetchone()[0] == 0)
@@ -1100,14 +1101,39 @@ def scenario_practice_first(c):
         return as_server("select (public.record_pack_refund(%s, %s, %s, %s) ->> 'already' = 'false')::text",
                          (packs[u], admin, "re_first" + u[:8], cents))
 
-    packs = {}
+    def turn(u, pid):
+        return c.execute("select hashtextextended(%s || ':' || to_char(starts_at at time zone 'America/Los_Angeles', "
+                         "'YYYY-MM'), 0) from public.practices where id = %s", (u, pid)).fetchone()[0]
+
+    def open_spot(u):
+        # Someone whose turn comes before theirs waits for the same practice.
+        pid = practice(c, 2, 1, 1)
+        c.execute("update public.practices set starts_at = now() + interval '20 minutes' where id = %s", (pid,))
+        other = next(x for x in (players(c, 1, 0, f"firstother{i}")[0] for i in range(60)) if turn(x, pid) < turn(u, pid))
+        for who in (other, u):
+            waiting[who] = c.execute("insert into public.signups (practice_id, user_id, role, status) values "
+                                     "(%s, %s, 'field', 'waitlist') returning id", (pid, who)).fetchone()[0]
+        return turn(other, pid), turn(u, pid)
+
+    def annual(u, _):
+        plan = c.execute("insert into public.plans (name, amount_cents, interval, billing, duration_days) values "
+                         "('Rush annual', 60000, 'year', 'once', 365) returning id").fetchone()[0]
+        return as_server("select public.record_membership_once(%s, null, %s, %s, %s, 60000, null) ->> 'ok'",
+                         (u, plan, "cs_first" + u[:8], "pi_first" + u[:8]))
+
+    packs, waiting = {}, {}
+    turns = ("select pg_advisory_xact_lock(%s)", "select pg_advisory_xact_lock(%s)")
     booking = ("select 1 from public.practices where id = %s for update",
                "select 1 from public.signups where id = %s for update")
     credit = ("select 1 from public.credits where id = %s for no key update", "select public.lock_account_credit(%s)")
     ways = {
         "a discount code is entered": (held, lambda u, sid: as_player(
             u, "select public.set_my_discount_code('HALFRUSH') ->> 'ok'"), booking),
+        "an annual membership is paid for": (lambda u: (held(u)[0], u), annual, (
+            booking[0], "select 1 from public.profiles where id = %s for no key update")),
         "a saved card is charged for an owed practice": (owed, charge, booking),
+        "an open spot is claimed from the waitlist": (open_spot, lambda u, _: as_player(
+            u, "select ((public.claim_open_spot(%s)).status = 'pending')::text", (waiting[u],)), turns),
         "a pack is refunded as account credit": (pack, lambda u, _: as_admin(
             admin, "select (public.coach_refund_pack_as_credit(%s) ->> 'already' = 'false')::text", (packs[u],)), credit),
         "a pack's card refund is recorded": (pack, refund_to_card, credit),
@@ -1140,6 +1166,45 @@ def scenario_practice_first(c):
             one.rollback()
             t.join()
         check(f"{label}: neither stops the other", said == {"one": "ok", "two": "true"}, str(said))
+
+    # Another spot starts being held for them while the code waits for the first one's practice.
+    u = players(c, 1, 0, "first")[0]
+    pid, _ = held(u)
+    said = {}
+    with (time_limit(20), psycopg.connect(DSN, options=LIMITED) as one, psycopg.connect(DSN, options=LIMITED) as three,
+          psycopg.connect(DSN, autocommit=True, options=LIMITED) as two):
+        one.execute(booking[0], (pid,))
+
+        def enter():
+            try:
+                said["code"] = as_player(u, "select public.set_my_discount_code('HALFRUSH') ->> 'ok'")(two)
+            except psycopg.Error as e:
+                said["code"] = f"error: {e.diag.message_primary}"
+
+        def waits_for(blocker):
+            for _ in range(500):
+                pids = c.execute("select pg_blocking_pids(%s)", (two.info.backend_pid,)).fetchone()[0]
+                if blocker.info.backend_pid in pids:
+                    return True
+                time.sleep(0.01)
+            return False
+        t = threading.Thread(target=enter)
+        t.start()
+        waits_for(one)
+        other, sid = held(u)
+        three.execute(booking[0], (other,))
+        one.rollback()
+        said["waits"] = waits_for(three)
+        try:
+            three.execute(booking[1], (sid,))
+            said["other"] = "ok"
+        except psycopg.Error as e:
+            said["other"] = f"error: {e.diag.message_primary}"
+        three.rollback()
+        t.join()
+    due = c.execute("select array_agg(amount_cents + credit_cents) from public.signups where user_id = %s", (u,)).fetchone()[0]
+    check("a spot is held while a discount code waits: neither stops the other, and the code counts for both",
+          said == {"code": "true", "waits": True, "other": "ok"} and len(due) == 2 and max(due) < 1500, f"{said} {due}")
 
 
 def scenario_big(c):

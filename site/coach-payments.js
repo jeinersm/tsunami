@@ -442,7 +442,7 @@ export function createCoachPayments({ act, modal, render, toast, owedButtons, in
                 r && r.pending
                   ? "Refund of " + money((r && r.amount) || cents) + " accepted by Stripe and still processing."
                   : "Refunded " + money((r && r.amount) || cents) + ". Stripe emails the receipt.",
-              { close },
+              { close, closeIfUnsure: true },
             );
           },
         }),

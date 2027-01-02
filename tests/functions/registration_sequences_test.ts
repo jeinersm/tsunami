@@ -99,8 +99,11 @@ async function run(seed: number): Promise<string[]> {
   // In every third history, one database call in 30 is lost on the way there or on the way back.
   let lossy = seed % 3 === 2;
   const faults = random(seed + 7919);
+  let charging: number | null = null; // how many cards had been charged when this one started
   live.loseAnswers(() => {
-    if (!lossy || faults.next() >= 1 / 30) return;
+    // Much more often right after a card was charged, which is when it matters most.
+    const odds = charging !== null && stripe.intentsMade.length > charging ? 1 / 2 : 1 / 30;
+    if (!lossy || faults.next() >= odds) return;
     count("database answer lost");
     return faults.next() < 0.5 ? "before" : "after";
   });
@@ -293,17 +296,31 @@ async function run(seed: number): Promise<string[]> {
       if (how === "paid") await byAdmin((tx) => tx`select public.coach_mark_paid(${r.id})`);
       if (how === "waive") await byAdmin((tx) => tx`select public.coach_waive_owed(${r.id})`);
       if (how === "card") {
-        const [p] = await sql`select stripe_customer_id from public.profiles where id = ${r.user_id}`;
-        if (p.stripe_customer_id && rnd.next() < 0.8) {
+        if (rnd.next() < 0.8) {
+          const [p] = await sql`update public.profiles set card_charge_ok_at = coalesce(card_charge_ok_at, now()),
+            stripe_customer_id = coalesce(stripe_customer_id, ${uniq("cus")}) where id = ${r.user_id}
+            returning stripe_customer_id`;
           stripe.cards.set(p.stripe_customer_id, [{ id: `pm_${r.user_id}`, card: { brand: "visa", last4: "4242" } }]);
         }
-        const out = ok(await call("charge-saved-card", { signup_id: r.id }, { token: adminToken }));
-        if (out.payment_intent && !pays.some((p) => p.intent === out.payment_intent)) {
-          pays.push({ intent: String(out.payment_intent), amount: Number(out.amount), who: r.user_id, signup: r.id });
-          pays.at(-1)!.event = event("payment_intent.succeeded", { id: out.payment_intent, object: "payment_intent" });
-          count("saved card charged");
+        const before = charging = stripe.intentsMade.length;
+        try {
+          const out = ok(await call("charge-saved-card", { signup_id: r.id }, { token: adminToken }));
+          return `${at(r)} card ${JSON.stringify(out)}`;
+        } finally {
+          charging = null;
+          // The card was charged, even when the function's own answer was lost.
+          for (const made of stripe.intentsMade.slice(before)) {
+            const sent = event("payment_intent.succeeded", { id: made.id, object: "payment_intent" });
+            pays.push({
+              intent: String(made.id),
+              amount: Number(made.amount),
+              who: r.user_id,
+              signup: r.id,
+              event: sent,
+            });
+            count("saved card charged");
+          }
         }
-        return `${at(r)} card ${JSON.stringify(out)}`;
       }
       count(`settled: ${how}`);
       return `${at(r)} ${how}`;
@@ -401,8 +418,11 @@ async function run(seed: number): Promise<string[]> {
     },
     workers: async () => {
       if (rnd.next() < 0.5) {
-        await sql`update public.signups set hold_expires_at = now() - interval '1 second'
-                  where status = 'pending' and practice_id = any(${practices}) and random() < 0.5`;
+        const held =
+          await sql`select id from public.signups where status = 'pending' and practice_id = any(${practices})
+                               order by created_at, id`;
+        const over = held.filter(() => rnd.next() < 0.5).map((r) => r.id);
+        await sql`update public.signups set hold_expires_at = now() - interval '1 second' where id = any(${over})`;
       }
       await sql`select public.expire_holds()`;
       ok(await call("send-refunds", {}, { headers: { "x-cron-token": CRON_TOKEN } }));
@@ -496,7 +516,9 @@ async function run(seed: number): Promise<string[]> {
     for (const who of players) {
       const mine = all.filter((r) => r.user_id === who && active(r));
       if (new Set(mine.map((r) => r.practice_id)).size !== mine.length) fail(`${name(who)} is twice on one list`);
-      const [b] = await sql`select public.account_balance(${who}) as n`;
+      // Not account_balance(), which never goes below zero.
+      const [b] = await sql`select (public.teamup_credit_cents(${who}) + coalesce(sum(cents), 0))::int as n
+                            from public.account_credit where user_id = ${who}`;
       if (b.n < 0) fail(`${name(who)} has ${b.n} cents of credit`);
     }
     for (
@@ -529,6 +551,25 @@ async function run(seed: number): Promise<string[]> {
   // Everything settles: late messages arrive and the workers finish. Then Stripe and the books must agree.
   lossy = false;
   for (const e of [...stalled]) await deliver(e);
+  // A card charge whose answer was lost stays pending, and charging again finds it at Stripe instead of repeating it.
+  const made = stripe.intentsMade.length;
+  for (const a of await sql`select signup_id from public.coach_charge_attempts where state = 'pending'`) {
+    const lost = pays.filter((p) => p.signup === a.signup_id && p.intent.startsWith("pi_coach"));
+    if (!lost.length) continue;
+    count("lost card charge found again");
+    const r = await call("charge-saved-card", { signup_id: a.signup_id }, { token: adminToken });
+    // If the spot was settled another way meanwhile, the money goes straight back.
+    if (r.status >= 400 && !/already settled, so the charge was refunded/.test(String(r.body.error))) {
+      fail(`a card charge with a lost answer can't be recorded: ${JSON.stringify(r.body)}`);
+    }
+  }
+  if (stripe.intentsMade.length !== made) fail("charging again charged the card twice");
+  // Stripe reports every refund, which is how one whose answer was lost gets into the books.
+  for (const p of pays) {
+    if (stripe.refundedSoFar(p.intent)) {
+      await deliver(event("charge.refunded", { id: `ch_${p.intent}`, object: "charge", payment_intent: p.intent }));
+    }
+  }
   for (let i = 0; i < 3; i++) {
     await sql`select public.expire_holds()`;
     ok(await call("send-refunds", {}, { headers: { "x-cron-token": CRON_TOKEN } }));

@@ -632,11 +632,11 @@ export function createCoachMembers({
           text: "Block",
           onclick: () => {
             if (spots.length && !choice) return showProblem("Choose what happens to their spots.");
-            close();
             invalidateMembers();
             act(
               async () => {
                 await setBlocked(m, true, g);
+                close(); // blocked by now, whatever happens to their spots
                 return choice === "cancel" ? cancelHeld(m.id, held) : "Blocked.";
               },
               (said) => said,

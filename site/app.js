@@ -214,7 +214,8 @@ async function act(work, ok, { updateRoster = false, doing = null, close = null,
     else if (t) toast(t.text || t);
   } catch (e) {
     doneWorking();
-    if (closeIfUnsure && noAnswer(e.message)) close?.();
+    const unsure = e.lost || noAnswer(e.message);
+    if (closeIfUnsure && unsure) close?.();
     window.TSUNAMI_ERRORS?.caught(e);
     // With no answer, the request may or may not have reached the server.
     showProblem(
@@ -223,7 +224,7 @@ async function act(work, ok, { updateRoster = false, doing = null, close = null,
         : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
-      !e.field && !noAnswer(e.message) && stopped(e.message, place),
+      !e.field && !unsure && stopped(e.message, place),
     );
   } finally {
     setBusy(false);
