@@ -10,7 +10,7 @@ const MIDDLE = [0.09, 0.35], END = 0.375, LEAD = 0.03, GAP = 0.14;
 let file = null;
 /** Get the recording ahead of time, so a tap plays it right away, even if the signal has dropped since. */
 export const getWhistle = () =>
-  file ??= fetch("sounds/whistle.mp3?v=__BUILD__").then((got) => {
+  file ??= fetch("sounds/whistle.mp3?v=__BUILD__", { signal: AbortSignal.timeout(15000) }).then((got) => {
     if (!got.ok) throw new Error("The whistle didn't load");
     return got.arrayBuffer();
   }).catch((err) => {
