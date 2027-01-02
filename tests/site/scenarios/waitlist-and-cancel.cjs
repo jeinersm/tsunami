@@ -633,6 +633,10 @@ async function testWaitlistAndCancel({ browser, base }) {
           .length > lostSignups,
     "a lost answer from a function says it may have gone through (not 'try again') and reloads the page",
   );
+  ok(
+    await t.p.getByRole("button", { name: "Get help" }).count() === 1,
+    "a lost answer from a function still offers help",
+  );
   await done(t);
 
   t = await page(

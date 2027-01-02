@@ -224,7 +224,7 @@ async function act(work, ok, { updateRoster = false, doing = null, close = null,
         : e.message || "Couldn't save that. Check your connection and try again.",
       e.field,
       place,
-      !e.field && !unsure && stopped(e.message, place),
+      !e.field && !noAnswer(e.message) && stopped(e.message, place),
     );
   } finally {
     setBusy(false);
