@@ -42,3 +42,47 @@
 .set-idea small{color:var(--muted)}
 .set-maker #maker-said:empty{display:none}
 .swim-written .seg.four{display:grid;grid-template-columns:1fr 1fr}
+/* Photo Finish: setting it up, then the whole screen on the deck */
+.photo-add{display:grid;gap:var(--sp-2)}
+.photo-add .row{flex-wrap:nowrap}
+.photo-add input{flex:1;min-width:0}
+.photo-who{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.photo-who li{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);overflow-wrap:anywhere}
+.photo-who .btn{min-width:44px;min-height:44px}
+.photo-finish label.row{min-height:44px}
+#photo-said:empty{display:none}
+.home-class.photo-room[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto}
+.photo-room .home-acts{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.photo-room .home-acts:empty{display:none}
+.photo-room .home-beat{font-size:min(13vw,10vh);line-height:1.05;overflow-wrap:anywhere}
+.photo-body{display:grid;gap:var(--sp-5);align-content:start}
+.photo-body p{margin:0}
+.photo-next{font-size:var(--fs-5);font-weight:700}
+.photo-names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.photo-names .btn{min-height:min(88px,12vh);font-size:var(--fs-5);overflow-wrap:anywhere;white-space:normal}
+.photo-names .wide{grid-column:1/-1}
+.photo-names [aria-pressed=true]{opacity:.55}
+.photo-lanes{--cap:min(30px,3.6vh);list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.photo-lanes li{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr);gap:var(--sp-3);align-items:center}
+.photo-lanes b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.photo-water{display:block;height:var(--cap);background:var(--water);border-right:4px solid var(--panel-text);border-radius:var(--r-1)}
+.photo-water i{position:relative;display:block;width:var(--cap);height:var(--cap);border-radius:var(--r-pill);border:2px solid #fff}
+.photo-finish{grid-template-columns:minmax(0,1fr)}
+.photo-finish>.btn{justify-self:start}
+.photo-add{grid-template-columns:minmax(0,1fr)}
+.photo-body .guide-stage{width:100%;max-width:min(100%,44vh);justify-self:center;border-radius:var(--r-2)}
+/* the picture, like one from an instant camera, with the flash */
+.photo-print{justify-self:center;width:min(94%,44vh);margin:0;padding:var(--sp-4) var(--sp-4) 0;background:#fff;color:#16302b;border-radius:var(--r-1);rotate:-2deg;box-shadow:0 8px 24px rgb(0 0 0/.35)}
+.photo-print figcaption{padding:var(--sp-5) 0;text-align:center;font-weight:700;font-size:var(--fs-4)}
+.photo-body:has(.photo-print){justify-items:center;text-align:center}
+@media (prefers-reduced-motion:no-preference){.photo-print{animation:photo-flash .7s ease-out}}
+@keyframes photo-flash{from{filter:brightness(4);scale:1.08}}
+@media (orientation:landscape) and (max-height:600px){.photo-body:has(.photo-lanes)>.guide-stage{display:none}.photo-names{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.photo-lanes li:nth-child(8n+1) i{background:#e40303}
+.photo-lanes li:nth-child(8n+2) i{background:#ff8c00}
+.photo-lanes li:nth-child(8n+3) i{background:#ffd800}
+.photo-lanes li:nth-child(8n+4) i{background:#008026}
+.photo-lanes li:nth-child(8n+5) i{background:#3b7bff}
+.photo-lanes li:nth-child(8n+6) i{background:#a04bd0}
+.photo-lanes li:nth-child(8n+7) i{background:#5bcefa}
+.photo-lanes li:nth-child(8n+8) i{background:#f5a9b8}

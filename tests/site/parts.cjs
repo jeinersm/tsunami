@@ -14,7 +14,7 @@ const SCENARIOS = {
   "coach-practices": 25,
   "check-in": 40,
   "events-and-new-players": 24,
-  "training": 180,
+  "training": 200,
   "plans": 185,
   "plays": 98,
   "home-training": 270,

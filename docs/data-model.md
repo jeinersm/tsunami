@@ -61,6 +61,7 @@ erDiagram
   public__monthly_focus
   public__news_pictures
   public__off_stripe_entries
+  public__own_swims
   public__pack_purchases
   public__payment_failures
   public__payments
@@ -218,6 +219,7 @@ erDiagram
   public__profiles ||--o{ public__memberships : "user_id"
   public__team_news ||--o{ public__news_pictures : "news_id"
   public__profiles |o--o{ public__off_stripe_entries : "added_by"
+  public__profiles ||--o{ public__own_swims : "user_id"
   public__credits |o--o{ public__pack_purchases : "credit_id"
   public__profiles ||--o{ public__pack_purchases : "user_id"
   public__plans |o--o{ public__payment_failures : "plan_id"

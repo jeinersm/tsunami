@@ -380,3 +380,6 @@ public.teamup_practices() | authenticated | own
 public.coach_teamup_copy() | authenticated | admin
 public.coach_set_teamup_copy(boolean) | authenticated | admin,own
 public.coach_add_teamup_practices() | authenticated | admin
+# The swim to San Diego Pride (20270107325000). Only totals come back, and a player adds only their own swims.
+public.add_own_swims(jsonb) | authenticated | own
+public.san_diego_swim() | authenticated | own

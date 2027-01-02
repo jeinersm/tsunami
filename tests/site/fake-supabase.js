@@ -221,6 +221,9 @@
     return { here: l.here, voted: l.voted, quorum: l.quorum };
   };
   const rpcs = {
+    // The swim to San Diego: the same totals whether or not this person had swims of their own to send.
+    san_diego_swim: () => F.san_diego || { yards: 0, week: 0, mine: 0, practice: 0, own: 0, each: 700 },
+    add_own_swims: () => rpcs.san_diego_swim(),
     my_membership: () => F.membership,
     my_payment_agreement_required: () => F.paymentRequired !== false,
     my_price: (a) => (F.prices && F.prices[a.p_practice]) || { via: "stripe", amount: 1500 },

@@ -21,6 +21,7 @@
 \i supabase/migrations/20270107270000_teamup_copy.sql
 \i supabase/migrations/20270107290000_behind_sign_in.sql
 \i supabase/migrations/20270107320000_teamup_check_in.sql
+\i supabase/migrations/20270107325000_swim_to_san_diego.sql
 
 -- The sections before "005" test the rules as they were: pin those settings (005 restores James's Dec 12 values).
 update public.settings set opens_hours = 72, cancel_hours = 24, full_refund_hours = 24, late_refund_pct = 50,
