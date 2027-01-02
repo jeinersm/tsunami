@@ -1552,7 +1552,31 @@
     }),
     coach_set_teamup_copy: (a) => {
       (F.log = F.log || []).push(["copy_teamup", a]);
-      F.teamupCopy = { ...F.teamupCopy, on: a.p_on };
+      F.teamupCopy = { ...F.teamupCopy, on: a.p_on, trial: null };
+      return null;
+    },
+    coach_try_teamup_copy: () => {
+      (F.log = F.log || []).push(["copy_teamup", "try"]);
+      F.teamupCopy = { ...F.teamupCopy, trial: F.teamupTrial };
+      return null;
+    },
+    coach_set_teamup_address: (a) => {
+      F.teamupCopy = { ...F.teamupCopy, address: true };
+      return (F.tables.settings[0].teamup_url = a.p_url, null);
+    },
+    coach_accept_teamup_copy: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", "accept", a.p_seen]);
+      F.teamupCopy = { ...F.teamupCopy, held: null };
+      return null;
+    },
+    coach_teamup_asked: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", "asked", a]);
+      F.teamupCopy = { ...F.teamupCopy, asked: F.teamupCopy.asked.filter((x) => x.id !== a.p_customer) };
+      return null;
+    },
+    coach_teamup_left_out: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", "left_out", a]);
+      F.teamupCopy = { ...F.teamupCopy, left_out: [] };
       return null;
     },
     coach_add_teamup_practices: () => {

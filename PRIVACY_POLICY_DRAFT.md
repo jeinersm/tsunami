@@ -112,8 +112,8 @@ ends your membership, and unused credits are lost.
   customer record at Stripe is deleted too, with your saved cards. Stripe keeps its own records of past payments.
 - **Kept, without your name:** past sign-ups and attendance, payment records and the agreements you accepted. The club's
   USA Water Polo report isn't changed.
-- **Also kept:** a scrambled code made from your email address, so that TeamUp history isn't imported again, and emails
-  already in the club's Gmail account.
+- **Also kept:** scrambled codes made from your email address, your name together with that address, and your customer
+  number in TeamUp, so that your TeamUp history isn't imported again, and emails already in the club's Gmail account.
 
 ## When something breaks
 

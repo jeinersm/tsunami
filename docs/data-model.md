@@ -124,8 +124,10 @@ erDiagram
   teamup__account_credits
   teamup__aliases
   teamup__attendances
+  teamup__cancelled_spots
   teamup__closed_people
   teamup__copy
+  teamup__customer_numbers
   teamup__customers
   teamup__dupe_hints
   teamup__events
@@ -134,6 +136,7 @@ erDiagram
   teamup__import_worker_config
   teamup__imports
   teamup__invoices
+  teamup__lost_spots
   teamup__memberships
   teamup__not_same
   teamup__practice_times
@@ -293,7 +296,9 @@ erDiagram
   teamup__customers ||--o{ teamup__aliases : "customer"
   public__profiles |o--o{ teamup__attendances : "here_by"
   public__practices |o--o{ teamup__attendances : "practice_id"
+  public__signups ||--o{ teamup__cancelled_spots : "signup_id"
   public__profiles |o--o{ teamup__copy : "on_by"
+  teamup__customers ||--o{ teamup__customer_numbers : "customer"
   public__profiles |o--o{ teamup__customers : "linked_by"
   public__profiles |o--o{ teamup__customers : "linked_user"
   teamup__customers ||--o{ teamup__dupe_hints : "a"
