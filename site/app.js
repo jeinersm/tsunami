@@ -7,6 +7,7 @@ import {
   $,
   busy,
   byId,
+  canOpen,
   cfg,
   clearRefCache,
   DIRECTORY_COLUMNS,
@@ -22,6 +23,7 @@ import {
   isStaff,
   isStaffRole,
   isStandalone,
+  keepWanted,
   lateOpen,
   leaveFor,
   LEAVING,
@@ -48,6 +50,7 @@ import {
   sessionRevision,
   setBusy,
   STAMPED,
+  takeWanted,
   toast,
   working,
 } from "./app-state.js?v=__BUILD__";
@@ -72,17 +75,10 @@ import {
   purgeExpiredOffline,
   savedList,
   savedSchedule,
+  savedSignIn,
   saveSchedule,
 } from "./saved-schedule.js?v=__BUILD__";
-import {
-  authView,
-  ifNew,
-  introFor,
-  introPage,
-  loadPublic,
-  recoveryCodeView,
-  recoveryDialog,
-} from "./sign-in-view.js?v=__BUILD__";
+import { authView, ifNew, introFor, introPage, recoveryCodeView, recoveryDialog } from "./sign-in-view.js?v=__BUILD__";
 import {
   coachCheckin,
   coachData,
@@ -714,11 +710,13 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   if (S.authKnown) syncClubAlerts(replace);
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
-    !sb || !S.authKnown || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
+    !sb || !S.authKnown || !S.session || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
     S.view === "visit" || GUIDES.includes(S.view)
   ) {
     render();
     if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
+    // A kept sign-in the server hasn't confirmed yet. Once it does, onAuthStateChange in main() loads the page.
+    if (sb && S.authKnown && !S.session && savedSignIn()) sb.auth.getSession().catch(() => {});
     return Promise.resolve();
   }
   const uid = S.session?.user.id, revision = sessionRevision;
@@ -740,10 +738,6 @@ function refresh({ background = false, replace = false, updateRoster = false } =
   S.now = Date.now();
   request.promise = (async () => {
     try {
-      if (!uid) {
-        await loadPublic(current);
-        return;
-      }
       const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
       if (view === "coach" && coachTab === "reports") loadReports().catch(() => {}); // readCoachScreen waits for it
       const accountCode = view === "account" ? loadAccount() : null;
@@ -1021,6 +1015,13 @@ function showJunePride() {
   $("header.top")?.classList.toggle("pride-accent", Boolean(visible));
 }
 
+// Someone whose sign-in is kept on this phone also sees the schedule saved here: the server couldn't be asked.
+function signInPage(app) {
+  const kept = savedSignIn(), saved = kept ? savedSchedule() : null, list = savedList(saved);
+  const offline = kept || navigator.onLine === false ? offlineBanner(list && saved.at, () => refresh()) : null;
+  fill(app, ...[testNotice(), offline, ...authView(), list].filter(Boolean));
+  keepProblems();
+}
 // What coaches have read, and the month's focus. The sets and the at-home program open without them too.
 const readCoachMarks = () =>
   import("./coach-reads.js?v=__BUILD__").then((reads) => reads.readMarks(act)).catch(() => undefined);
@@ -1043,9 +1044,17 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   const inPlace = !!S.session && !S.me?.closed_at && !S.toTop &&
     (checkinInPlace || (updatePractices && S.readyScreen === "practices" && !S.focus));
   drawMe(inPlace);
+  // Behind sign-in (OPEN_TO in app-state.js). The same page opens once they have signed in.
+  if (sb && !canOpen()) {
+    if (S.authKnown) {
+      keepWanted();
+      signInPage(app);
+    } else fill(app, loadingPage("Loading…", { rows: false }));
+    return;
+  }
   if (location.hash === "#styleguide") {
     import("./styleguide.js?v=__BUILD__").then((guide) => {
-      if (location.hash === "#styleguide" && !$(".guide")) fill(app, ...guide.styleguideView());
+      if (location.hash === "#styleguide" && canOpen() && !$(".guide")) fill(app, ...guide.styleguideView());
     });
     return;
   }
@@ -1068,7 +1077,7 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     if (drawn()) return;
     Promise.all([import("./swim-sets.js?v=__BUILD__"), readCoachMarks()]).then(async ([sets, mark]) => {
       await sets.styled();
-      if (S.view === "sets" && !drawn()) {
+      if (S.view === "sets" && !drawn() && canOpen()) {
         fill(app, ...top(), ...sets.swimSetsView({ mark, open: link(), who: S.session?.user.id }));
       }
     });
@@ -1077,24 +1086,31 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   if (S.view === "at-home") {
     import("./home-training.js?v=__BUILD__").then(async (home) => {
       await home.styled();
+      if (!canOpen("at-home")) {
+        if (S.view === "at-home" && canOpen() && !$("#trans-page")) {
+          fill(app, ...home.transPage());
+          scrollTo(0, 0);
+        }
+        return;
+      }
       const link = () => location.hash.split("/")[1] || "";
       const drawn = () => $("#at-home")?.dataset.open === link() && !home.putAway(S.session?.user.id);
       if (drawn()) return;
       const who = S.session?.user.id;
       const [mark, month] = await Promise.all([readCoachMarks(), who ? monthFocus() : null]);
-      if (S.view === "at-home" && who === S.session?.user.id && !drawn()) {
+      if (S.view === "at-home" && who === S.session?.user.id && !drawn() && canOpen()) {
         fill(app, ...top(), ...home.homeTrainingView({ who, open: link(), mark, month }));
       }
     });
     return;
   }
   if (
-    GUIDES.includes(S.view) && (S.authKnown || /^[bnrt]/.test(S.view)) // the others differ when signed in
+    GUIDES.includes(S.view) && (S.authKnown || /^[brt]/.test(S.view)) // the others differ when signed in
   ) {
-    Promise.all([GUIDE[S.view](), readCoachMarks()]).then(async ([page, mark]) => {
+    Promise.all([GUIDE[S.view](), canOpen("training") ? readCoachMarks() : undefined]).then(async ([page, mark]) => {
       await page.styled();
       const [view, open = ""] = location.hash.slice(1).split("/");
-      if (S.view !== view || $("#guide")?.dataset.open === view + "/" + open) return;
+      if (S.view !== view || !canOpen() || $("#guide")?.dataset.open === view + "/" + open) return;
       const moved = !!$("#guide");
       fill(app, ...top(), page.view({ open, mark, act }));
       scrollTo(0, 0);
@@ -1125,19 +1141,12 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     keepProblems();
     return;
   }
-  if (S.view === "news" && !S.session) {
-    renderTeamNews(app);
-    return;
-  }
   if (S.view === "safety" && (!S.session || S.readyScreen === "safety")) {
     renderSafety(app);
     return;
   }
   if (!S.session) {
-    const saved = S.pubOffline && !S.pub ? savedSchedule() : null, list = savedList(saved);
-    const offline = S.pubOffline ? offlineBanner(S.pub ? S.pubAt : list && saved.at, () => refresh()) : null;
-    fill(app, ...[...clubAlertsBanner(), testNotice(), offline, ...authView(), list].filter(Boolean));
-    keepProblems();
+    signInPage(app);
     return;
   }
   if ((S.view === "coach" || S.view === "checkin") && !coachLoaded()) {
@@ -1691,7 +1700,7 @@ async function main() {
       coachUsawp?.reset();
       activeRefresh = null;
       forgetSchedule(); // a shared device keeps nothing of the last person's
-      $("#team-news, #guide, #intro-page")?.remove();
+      $("#team-news, #guide, #intro-page, #trans-page")?.remove();
       Object.assign(S, {
         readyScreen: null,
         err: null,
@@ -1753,6 +1762,7 @@ async function main() {
         S.ci.undo = null;
       }
       forgetPayLink();
+      if (session) goWhereWanted();
       render();
       setTimeout(async () => {
         await refresh();
@@ -1763,6 +1773,7 @@ async function main() {
   const { data } = await sb.auth.getSession();
   S.session = data.session;
   S.authKnown = true;
+  if (S.session) goWhereWanted();
   showRecovery();
   if (S.session && S.view === "practices") render(); // the practices saved on this phone, while today's load
   await refresh();
@@ -1786,7 +1797,7 @@ async function main() {
     goldenGate();
     showJunePride();
     syncClubAlerts();
-    const live = !S.session || S.view === "practices" || S.view === "checkin" ||
+    const live = S.view === "practices" || S.view === "checkin" ||
       (S.view === "coach" && S.coachTab === "practices" && isAdmin());
     if (!quiet() && live) refresh({ background: true });
     else syncTournamentWeeks();
@@ -1806,6 +1817,12 @@ async function main() {
     checkVersion(60e3);
     if (!quiet()) refresh({ background: true });
   });
+}
+// Someone who followed a link, then signed in through an email or a reset code, goes to the page they asked for.
+function goWhereWanted() {
+  if (location.hash === "#reset-password") return; // recoveryCodeView goes there
+  const front = location.hash === "", to = takeWanted();
+  if (front && to) location.replace(to);
 }
 let accountMod = null, accountInst = null, accountLoading = null, pendingStartEditing = false;
 function loadAccount() {

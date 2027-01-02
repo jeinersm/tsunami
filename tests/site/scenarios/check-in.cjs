@@ -1,6 +1,6 @@
 // Check-in, teams, walk-ins and the end of practice.
 // Called by smoke.cjs.
-const { becomes, done, newScreen, ok, page, refreshVisible } = require("../harness.cjs");
+const { becomes, done, keepSignIn, newScreen, ok, page, refreshVisible } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
 const { at, checkinFx } = require("../staff-fixtures.cjs");
 
@@ -269,6 +269,7 @@ async function testCheckIn({ browser, base }) {
   );
   await done(t);
   const offline = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await keepSignIn(offline);
   await offline.goto(base + "/offline.html");
   await offline.evaluate(keep, saved);
   await offline.reload();

@@ -15918,32 +15918,6 @@ end;
 $$;
 
 --
--- Name: public_schedule(integer); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.public_schedule(p_days integer DEFAULT 28) RETURNS TABLE(id uuid, kind text, name text, title text, address text, starts_at timestamp with time zone, ends_at timestamp with time zone, opens_at timestamp with time zone, fee_cents integer, field_cap integer, goalie_cap integer, field_taken integer, goalie_taken integer, waiting integer, cancelled boolean, types text[], cohort text, cohort_limit text)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  select p.id, p.kind, p.name, p.title, p.address, p.starts_at, p.ends_at,
-         case when x.rule = 'first'
-           then greatest(p.opens_at, p.starts_at - make_interval(hours => st.cohort_first_hours))
-           else p.opens_at end,
-         p.fee_cents, p.field_cap, p.goalie_cap,
-         public.spots_taken(p.id, 'field'),
-         public.spots_taken(p.id, 'goalie'),
-         (select count(*) from public.signups s where s.practice_id = p.id and s.status = 'waitlist')::int,
-         p.cancelled, p.types, p.cohort, x.rule
-  from public.practices p
-  join public.settings st on st.id = 1
-  cross join lateral (select public.cohort_limit(null, p.id) as rule) x
-  where p.ends_at > now()
-    and p.starts_at < now() + make_interval(days => least(greatest(coalesce(p_days, 28), 1), 90))
-    and coalesce(p.eligibility, 'everyone') = 'everyone'
-  order by p.starts_at, p.id;
-$$;
-
---
 -- Name: push_batch(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -32105,7 +32079,7 @@ ALTER TABLE public.club_alerts ENABLE ROW LEVEL SECURITY;
 -- Name: club_alerts club_alerts_active; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY club_alerts_active ON public.club_alerts FOR SELECT TO anon, authenticated USING ((pin_until > now()));
+CREATE POLICY club_alerts_active ON public.club_alerts FOR SELECT TO authenticated USING ((pin_until > now()));
 
 --
 -- Name: club_compliance; Type: ROW SECURITY; Schema: public; Owner: -
@@ -33600,7 +33574,6 @@ GRANT ALL ON FUNCTION public.checkout_status(p_kind text, p_ref text) TO authent
 -- Name: TABLE profiles; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT INSERT,DELETE ON TABLE public.profiles TO anon;
 GRANT INSERT,DELETE ON TABLE public.profiles TO authenticated;
 GRANT ALL ON TABLE public.profiles TO service_role;
 
@@ -33608,14 +33581,12 @@ GRANT ALL ON TABLE public.profiles TO service_role;
 -- Name: COLUMN profiles.id; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(id) ON TABLE public.profiles TO anon;
 GRANT SELECT(id) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.email; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(email) ON TABLE public.profiles TO anon;
 GRANT SELECT(email) ON TABLE public.profiles TO authenticated;
 
 --
@@ -33623,104 +33594,89 @@ GRANT SELECT(email) ON TABLE public.profiles TO authenticated;
 --
 
 GRANT SELECT(first_name),UPDATE(first_name) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(first_name) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.last_name; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(last_name),UPDATE(last_name) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(last_name) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.phone; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(phone),UPDATE(phone) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(phone) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.usaw_number; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(usaw_number),UPDATE(usaw_number) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(usaw_number) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.usaw_expires; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(usaw_expires),UPDATE(usaw_expires) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(usaw_expires) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.birthday; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(birthday),UPDATE(birthday) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(birthday) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.emergency_name; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(emergency_name),UPDATE(emergency_name) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(emergency_name) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.emergency_relationship; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(emergency_relationship),UPDATE(emergency_relationship) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(emergency_relationship) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.emergency_phone; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(emergency_phone),UPDATE(emergency_phone) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(emergency_phone) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.code_of_conduct_at; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(code_of_conduct_at) ON TABLE public.profiles TO anon;
 GRANT SELECT(code_of_conduct_at) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.role; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(role) ON TABLE public.profiles TO anon;
 GRANT SELECT(role) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.stripe_customer_id; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(stripe_customer_id) ON TABLE public.profiles TO anon;
 GRANT SELECT(stripe_customer_id) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.created_at; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(created_at) ON TABLE public.profiles TO anon;
 GRANT SELECT(created_at) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.tier_id; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(tier_id) ON TABLE public.profiles TO anon;
 GRANT SELECT(tier_id) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.tier_until; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(tier_until) ON TABLE public.profiles TO anon;
 GRANT SELECT(tier_until) ON TABLE public.profiles TO authenticated;
 
 --
@@ -33728,63 +33684,54 @@ GRANT SELECT(tier_until) ON TABLE public.profiles TO authenticated;
 --
 
 GRANT SELECT(gender),UPDATE(gender) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(gender) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.pronouns; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(pronouns),UPDATE(pronouns) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(pronouns) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.address_line1; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(address_line1),UPDATE(address_line1) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(address_line1) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.address_line2; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(address_line2),UPDATE(address_line2) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(address_line2) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.city; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(city),UPDATE(city) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(city) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.region; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(region),UPDATE(region) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(region) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.postcode; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(postcode),UPDATE(postcode) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(postcode) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.country; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(country),UPDATE(country) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(country) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.marketing_preference; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT(marketing_preference),UPDATE(marketing_preference) ON TABLE public.profiles TO authenticated;
-GRANT SELECT(marketing_preference) ON TABLE public.profiles TO anon;
 
 --
 -- Name: COLUMN profiles.medical_notes; Type: ACL; Schema: public; Owner: -
@@ -33796,28 +33743,24 @@ GRANT SELECT(medical_notes),UPDATE(medical_notes) ON TABLE public.profiles TO au
 -- Name: COLUMN profiles.profile_confirmed_at; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(profile_confirmed_at) ON TABLE public.profiles TO anon;
 GRANT SELECT(profile_confirmed_at) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.discount_code_id; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(discount_code_id) ON TABLE public.profiles TO anon;
 GRANT SELECT(discount_code_id) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.card_charge_ok_at; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(card_charge_ok_at) ON TABLE public.profiles TO anon;
 GRANT SELECT(card_charge_ok_at) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.closed_at; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(closed_at) ON TABLE public.profiles TO anon;
 GRANT SELECT(closed_at) ON TABLE public.profiles TO authenticated;
 
 --
@@ -33830,49 +33773,42 @@ GRANT SELECT(allergies),UPDATE(allergies) ON TABLE public.profiles TO authentica
 -- Name: COLUMN profiles.usaw_status; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(usaw_status) ON TABLE public.profiles TO anon;
 GRANT SELECT(usaw_status) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.usaw_status_as_of; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(usaw_status_as_of) ON TABLE public.profiles TO anon;
 GRANT SELECT(usaw_status_as_of) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.usaw_choice; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(usaw_choice) ON TABLE public.profiles TO anon;
 GRANT SELECT(usaw_choice) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.cap_numbers; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(cap_numbers) ON TABLE public.profiles TO anon;
 GRANT SELECT(cap_numbers) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.cap_numbers_added; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(cap_numbers_added) ON TABLE public.profiles TO anon;
 GRANT SELECT(cap_numbers_added) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.season_notes_off; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(season_notes_off) ON TABLE public.profiles TO anon;
 GRANT SELECT(season_notes_off) ON TABLE public.profiles TO authenticated;
 
 --
 -- Name: COLUMN profiles.season_match_on; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT(season_match_on) ON TABLE public.profiles TO anon;
 GRANT SELECT(season_match_on) ON TABLE public.profiles TO authenticated;
 
 --
@@ -33901,7 +33837,6 @@ GRANT ALL ON FUNCTION public.claim_comeback_practice() TO authenticated;
 -- Name: TABLE signups; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.signups TO anon;
 GRANT SELECT ON TABLE public.signups TO authenticated;
 GRANT ALL ON TABLE public.signups TO service_role;
 
@@ -34272,7 +34207,6 @@ GRANT ALL ON FUNCTION public.coach_give_tournament_spot(p_tournament uuid, p_use
 -- Name: TABLE credits; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT ON TABLE public.credits TO anon;
 GRANT SELECT ON TABLE public.credits TO authenticated;
 GRANT ALL ON TABLE public.credits TO service_role;
 
@@ -34536,7 +34470,6 @@ GRANT ALL ON FUNCTION public.coach_problems() TO authenticated;
 -- Name: TABLE agreements; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.agreements TO anon;
 GRANT SELECT,MAINTAIN ON TABLE public.agreements TO authenticated;
 GRANT ALL ON TABLE public.agreements TO service_role;
 
@@ -34562,7 +34495,6 @@ GRANT ALL ON FUNCTION public.coach_publish_tournament_teams(p_tournament uuid, p
 
 REVOKE ALL ON FUNCTION public.coach_read_marks() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.coach_read_marks() TO service_role;
-GRANT ALL ON FUNCTION public.coach_read_marks() TO anon;
 GRANT ALL ON FUNCTION public.coach_read_marks() TO authenticated;
 
 --
@@ -35375,7 +35307,6 @@ GRANT ALL ON FUNCTION public.code_live_at(c public.discount_codes, p_at timestam
 -- Name: TABLE memberships; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.memberships TO anon;
 GRANT SELECT,MAINTAIN ON TABLE public.memberships TO authenticated;
 GRANT ALL ON TABLE public.memberships TO service_role;
 
@@ -37389,15 +37320,6 @@ REVOKE ALL ON FUNCTION public.prune_teamup_imports() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.prune_teamup_imports() TO service_role;
 
 --
--- Name: FUNCTION public_schedule(p_days integer); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.public_schedule(p_days integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.public_schedule(p_days integer) TO service_role;
-GRANT ALL ON FUNCTION public.public_schedule(p_days integer) TO anon;
-GRANT ALL ON FUNCTION public.public_schedule(p_days integer) TO authenticated;
-
---
 -- Name: FUNCTION push_batch(p_limit integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -38663,7 +38585,6 @@ GRANT ALL ON FUNCTION public.teamup_signup_message(p_user uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.teamup_signup_url() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.teamup_signup_url() TO service_role;
-GRANT ALL ON FUNCTION public.teamup_signup_url() TO anon;
 GRANT ALL ON FUNCTION public.teamup_signup_url() TO authenticated;
 
 --
@@ -38738,7 +38659,6 @@ GRANT ALL ON FUNCTION public.tell_watched(p_id uuid, p_saw text) TO authenticate
 -- Name: TABLE plans; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.plans TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.plans TO authenticated;
 GRANT ALL ON TABLE public.plans TO service_role;
 
@@ -38753,7 +38673,6 @@ GRANT ALL ON FUNCTION public.term_start(p_plan public.plans, p_ends timestamp wi
 -- Name: TABLE tiers; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.tiers TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.tiers TO authenticated;
 GRANT ALL ON TABLE public.tiers TO service_role;
 
@@ -39427,7 +39346,6 @@ GRANT SELECT ON TABLE public.account_credit TO authenticated;
 -- Name: SEQUENCE account_credit_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.account_credit_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.account_credit_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.account_credit_id_seq TO service_role;
 
@@ -39441,7 +39359,6 @@ GRANT ALL ON TABLE public.activity_log TO service_role;
 -- Name: SEQUENCE activity_log_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.activity_log_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.activity_log_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.activity_log_id_seq TO service_role;
 
@@ -39461,7 +39378,6 @@ GRANT ALL ON TABLE public.after_practice_people TO service_role;
 -- Name: TABLE agreement_acceptances; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.agreement_acceptances TO anon;
 GRANT SELECT,MAINTAIN ON TABLE public.agreement_acceptances TO authenticated;
 GRANT ALL ON TABLE public.agreement_acceptances TO service_role;
 
@@ -39489,7 +39405,6 @@ GRANT ALL ON TABLE public.app_errors TO service_role;
 -- Name: SEQUENCE app_errors_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.app_errors_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.app_errors_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.app_errors_id_seq TO service_role;
 
@@ -39570,7 +39485,6 @@ GRANT ALL ON TABLE public.checkout_refund_states TO service_role;
 --
 
 GRANT ALL ON TABLE public.club_alerts TO service_role;
-GRANT SELECT ON TABLE public.club_alerts TO anon;
 GRANT SELECT ON TABLE public.club_alerts TO authenticated;
 
 --
@@ -39595,7 +39509,6 @@ GRANT ALL ON TABLE public.club_news TO service_role;
 -- Name: SEQUENCE club_news_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.club_news_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.club_news_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.club_news_id_seq TO service_role;
 
@@ -39633,7 +39546,6 @@ GRANT ALL ON TABLE public.discount_code_tries TO service_role;
 -- Name: SEQUENCE discount_code_tries_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.discount_code_tries_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.discount_code_tries_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.discount_code_tries_id_seq TO service_role;
 
@@ -39647,7 +39559,6 @@ GRANT ALL ON TABLE public.discount_uses TO service_role;
 -- Name: SEQUENCE discount_uses_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.discount_uses_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.discount_uses_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.discount_uses_id_seq TO service_role;
 
@@ -39655,7 +39566,6 @@ GRANT ALL ON SEQUENCE public.discount_uses_id_seq TO service_role;
 -- Name: TABLE email_outbox; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.email_outbox TO anon;
 GRANT SELECT,MAINTAIN ON TABLE public.email_outbox TO authenticated;
 GRANT ALL ON TABLE public.email_outbox TO service_role;
 
@@ -39663,7 +39573,6 @@ GRANT ALL ON TABLE public.email_outbox TO service_role;
 -- Name: SEQUENCE email_outbox_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.email_outbox_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.email_outbox_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.email_outbox_id_seq TO service_role;
 
@@ -39731,7 +39640,6 @@ GRANT ALL ON TABLE public.going_easy TO service_role;
 -- Name: TABLE invites; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.invites TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.invites TO authenticated;
 GRANT ALL ON TABLE public.invites TO service_role;
 
@@ -39775,7 +39683,6 @@ GRANT ALL ON TABLE public.money_checks TO service_role;
 -- Name: SEQUENCE money_checks_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.money_checks_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.money_checks_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.money_checks_id_seq TO service_role;
 
@@ -39814,7 +39721,6 @@ GRANT ALL ON TABLE public.payment_failures TO service_role;
 -- Name: SEQUENCE payment_failures_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.payment_failures_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.payment_failures_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.payment_failures_id_seq TO service_role;
 
@@ -39822,7 +39728,6 @@ GRANT ALL ON SEQUENCE public.payment_failures_id_seq TO service_role;
 -- Name: TABLE payments; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,MAINTAIN ON TABLE public.payments TO anon;
 GRANT SELECT,MAINTAIN ON TABLE public.payments TO authenticated;
 GRANT ALL ON TABLE public.payments TO service_role;
 
@@ -39830,7 +39735,6 @@ GRANT ALL ON TABLE public.payments TO service_role;
 -- Name: TABLE practices; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.practices TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.practices TO authenticated;
 GRANT ALL ON TABLE public.practices TO service_role;
 
@@ -39845,7 +39749,6 @@ GRANT ALL ON TABLE public.payment_list TO service_role;
 -- Name: SEQUENCE payments_receipt_no_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO anon;
 GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.payments_receipt_no_seq TO service_role;
 
@@ -39902,7 +39805,6 @@ GRANT ALL ON TABLE public.practice_plays TO service_role;
 -- Name: TABLE settings; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.settings TO authenticated;
 GRANT ALL ON TABLE public.settings TO service_role;
 
@@ -39930,7 +39832,6 @@ GRANT ALL ON TABLE public.problem_cases TO service_role;
 -- Name: SEQUENCE problem_cases_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.problem_cases_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.problem_cases_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.problem_cases_id_seq TO service_role;
 
@@ -39950,7 +39851,6 @@ GRANT ALL ON TABLE public.push_outbox TO service_role;
 -- Name: SEQUENCE push_outbox_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.push_outbox_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.push_outbox_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.push_outbox_id_seq TO service_role;
 
@@ -39964,7 +39864,6 @@ GRANT ALL ON TABLE public.push_subscriptions TO service_role;
 -- Name: SEQUENCE push_subscriptions_id_seq; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON SEQUENCE public.push_subscriptions_id_seq TO anon;
 GRANT ALL ON SEQUENCE public.push_subscriptions_id_seq TO authenticated;
 GRANT ALL ON SEQUENCE public.push_subscriptions_id_seq TO service_role;
 
@@ -40116,7 +40015,6 @@ GRANT ALL ON TABLE public.treasurer_payout_days TO service_role;
 -- Name: TABLE venues; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.venues TO anon;
 GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLE public.venues TO authenticated;
 GRANT ALL ON TABLE public.venues TO service_role;
 
@@ -40167,7 +40065,6 @@ GRANT ALL ON TABLE public.watch_requests TO service_role;
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
 
@@ -40181,7 +40078,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIO
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
 --
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLES TO anon;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT,INSERT,DELETE,MAINTAIN,UPDATE ON TABLES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 

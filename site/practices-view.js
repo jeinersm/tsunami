@@ -61,6 +61,7 @@ const render = (...a) => getAppCtx().render(...a);
 
 let clubAlerts = [], alertRefreshAt = 0, alertRequest = 0;
 export async function syncClubAlerts(force = false) {
+  if (!S.session) return void (clubAlerts = []); // for people who have signed in
   if (!sb || (!force && Date.now() < alertRefreshAt)) return;
   alertRefreshAt = Date.now() + 15_000;
   const request = ++alertRequest;
@@ -78,6 +79,7 @@ export async function syncClubAlerts(force = false) {
 }
 
 export function clubAlertsBanner() {
+  if (!S.session) return []; // the ones read before someone signed out may still be here
   return clubAlerts.filter((a) => ms(a.pin_until) > Date.now()).map((a) =>
     h(
       "div",

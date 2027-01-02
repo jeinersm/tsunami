@@ -72,7 +72,7 @@ select pg_temp.chk('treasurer: permit reporting includes zero attendance and dir
   (select practices_held = 1 and checkins = 0 and revenue_cents = 1000
    from public.admin_pool_permit_roi('2001-01-01','2001-01-04') where pool = 'Jean E. Brink Pool'));
 rollback;
--- Pool closure is atomic, works for staff with two-step sign-in, and keeps the public alert anonymous.
+-- Pool closure is atomic, works for staff with two-step sign-in, and keeps the alert anonymous.
 begin;
 \set CRISIS_COACH 3ba70000-0000-0000-0000-000000000001
 \set CRISIS_CONF 3ba70000-0000-0000-0000-000000000002
@@ -113,8 +113,8 @@ select pg_temp.chk('pool closure: default pin lasts two hours beyond practice',
 select pg_temp.chk('pool closure: retry does not send another blast',
   public.coach_crisis_cancel_practice(:'CRISIS_PRACTICE') ->> 'already' = 'true');
 select id as crisis_alert from public.club_alerts where practice_id = :'CRISIS_PRACTICE' \gset
-set local role anon;
-select pg_temp.chk('pool closure: signed-out visitors can read the active alert',
+set local role authenticated;
+select pg_temp.chk('pool closure: everyone signed in can read the active alert',
   (select pivot_note = 'Meet at Hi Tops at 7 PM.' from public.club_alerts where id = :'crisis_alert'));
 reset role;
 select pg_temp.as_user(:'CRISIS_CONF');
@@ -123,6 +123,6 @@ select pg_temp.fails('pool closure: a player cannot dismiss the alert',
 select pg_temp.as_user(:'CRISIS_COACH');
 select public.coach_dismiss_club_alert(:'crisis_alert');
 set local role authenticated;
-select pg_temp.chk('pool closure: dismissal hides the public alert immediately',
+select pg_temp.chk('pool closure: dismissal hides the alert immediately',
   not exists (select 1 from public.club_alerts where id = :'crisis_alert'));
 reset role; rollback;

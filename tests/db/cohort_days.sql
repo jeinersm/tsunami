@@ -59,9 +59,6 @@ select pg_temp.chk('cohort days, first: the cohort signs up now, and everyone el
 select pg_temp.chk('cohort days, first: admins and the practice''s lead do not wait, on their own practice only',
   not pg_temp.limited(:'CD_ADMIN') and not pg_temp.limited(:'CD_LEAD')
   and pg_temp.told(:'CD_LEAD', :'CD_2') = 'Signups have not opened yet.');
-select pg_temp.chk('cohort days, first: visitors see when it opens to everyone',
-  (select cohort = 'C' and cohort_limit = 'first' and opens_at = now() + interval '2 days'
-   from public.public_schedule() where id = :'CD_1'));
 update public.practices set starts_at = now() + interval '70 hours', opens_at = now() - interval '1 day'
   where id = :'CD_1';
 select pg_temp.chk('cohort days, first: once that time comes, everyone can sign up', not pg_temp.limited(:'CD_OUT'));

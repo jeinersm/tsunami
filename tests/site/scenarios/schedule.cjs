@@ -2,56 +2,13 @@
 // Called by smoke.cjs.
 const crypto = require("crypto");
 const { becomes, done, ok, page } = require("../harness.cjs");
-const { fixtures, ME, OTHER, practice } = require("../fixtures.cjs");
+const { fixtures, ME, OTHER } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testSchedule({ browser, base }) {
   let t;
   // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
-  // public_schedule's fields: no coach note, cancel deadline or created time.
-  const pubRow = (id, days, extra) => {
-    const {
-      cancel_by: _cancelBy,
-      note: _note,
-      created_at: _createdAt,
-      ...p
-    } = practice(id, days);
-    return {
-      ...p,
-      kind: "practice",
-      name: null,
-      fee_cents: 1500,
-      field_taken: 0,
-      goalie_taken: 0,
-      waiting: 0,
-      ...extra,
-    };
-  };
-  t = await page(
-    browser,
-    base,
-    fixtures({
-      session: null,
-      publicSchedule: [
-        pubRow("pub-open", 2, {
-          field_taken: 27,
-          goalie_taken: 1,
-          waiting: 0,
-        }),
-        pubRow("pub-full", 3, {
-          field_cap: 13,
-          goalie_cap: 0,
-          field_taken: 13,
-          waiting: 2,
-          kind: "olympic_club",
-          name: "Olympic Club",
-          fee_cents: 2000,
-        }),
-        pubRow("pub-later", 20),
-        pubRow("pub-off", 9, { cancelled: true }),
-      ],
-    }),
-  );
+  t = await page(browser, base, fixtures({ session: null }));
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   const welcomeText = await t.p.locator("#welcome").innerText();
   const welcomeAboveAuth = await t.p.evaluate(() => {
@@ -91,22 +48,11 @@ async function testSchedule({ browser, base }) {
     ),
     "in Stripe test mode every page says so and gives testers the test card",
   );
-  // Before signing in: the next four weeks, how full each is, the price and when signups open, and never who.
-  await t.p.getByRole("heading", { name: "Coming up" }).waitFor();
-  const visitingBetweenAuthAndSchedule = await t.p.evaluate(() => {
-    const a = document.getElementById("auth"),
-      v = document.getElementById("visiting-dropin"),
-      s = document.getElementById("schedule");
-    return Boolean(
-      a && v && s &&
-        a.getBoundingClientRect().bottom <= v.getBoundingClientRect().top &&
-        v.getBoundingClientRect().bottom <= s.getBoundingClientRect().top,
-    );
-  });
   ok(
-    visitingBetweenAuthAndSchedule &&
-      !(await t.p.locator("#visiting-dropin").evaluate((el) => el.open)),
-    "sign-in screen shows the visiting player panel closed between Sign in and Coming up",
+    !(await t.p.locator("#visiting-dropin").evaluate((el) => el.open)) &&
+      !(await t.p.getByRole("heading", { name: "Coming up" }).count()) &&
+      !t.calls.some((c) => !["auth", "client"].includes(c.type)),
+    "sign-in screen has the visiting player panel, closed, and no practices: it asks the database for nothing",
   );
   await t.p.locator("#visiting-dropin summary").click();
   const visitingText = await t.p.locator("#visiting-dropin").innerText();
@@ -116,49 +62,6 @@ async function testSchedule({ browser, base }) {
       /at least two days before your first practice/.test(visitingText) &&
       await t.p.locator('#visiting-dropin a[href="#new-player"]').isVisible(),
     "opening the visiting player panel explains drop-in, the two-day USA Water Polo trial, and links to #new-player",
-  );
-  const sched = (id) => t.p.locator("#schedule #p-" + id).innerText().then((x) => x.replace(/\s+/g, " "));
-  ok(
-    /27\/28 field · 1\/4 goalies/.test(await sched("pub-open")) &&
-      /\$15 drop-in/.test(await sched("pub-open")) &&
-      /Open/.test(await sched("pub-open")),
-    "signed out: a practice shows field and goalie spots taken, the drop-in price and Open: " +
-      await sched("pub-open"),
-  );
-  ok(
-    /Olympic Club/.test(await sched("pub-full")) &&
-      /13\/13 spots taken · 2 waiting/.test(await sched("pub-full")) &&
-      /Full/.test(await sched("pub-full")),
-    "signed out: a full Olympic Club session shows Full and how many wait: " +
-      await sched("pub-full"),
-  );
-  ok(
-    /Opens in/.test(await sched("pub-later")) &&
-      (await sched("pub-off")).split("Canceled").length === 2,
-    "signed out: later practices say when signups open; a cancelled one says so, once",
-  );
-  // On a phone the badge sits under the text (it squeezed the address onto five lines); on a computer, to its right.
-  const geo = () =>
-    t.p.locator("#schedule #p-pub-open").evaluate((el) => {
-      const c = el.querySelector(".chip").getBoundingClientRect(),
-        t3 = el.querySelector("h3").getBoundingClientRect();
-      return { below: c.top >= t3.bottom, right: c.left >= t3.right };
-    });
-  const vp = t.p.viewportSize();
-  ok(
-    (await geo()).below,
-    "signed out: on a phone the badge is under the text",
-  );
-  await t.p.setViewportSize({ width: 1100, height: 900 });
-  ok(
-    (await geo()).right,
-    "signed out: on a computer the badge is to the right of the text",
-  );
-  await t.p.setViewportSize(vp);
-  ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "public_schedule").length)) >= 1 &&
-      !(await t.p.getByText("Alex P.").count()),
-    "signed out: the schedule comes from public_schedule, with no names",
   );
   await t.p.getByLabel("Email").fill("me@example.test");
   await t.p.evaluate(() => {
@@ -621,20 +524,6 @@ async function testSchedule({ browser, base }) {
     await t.p.getByText("Sign up in TeamUp").count() === 0 &&
       await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).isVisible(),
     "signups in TeamUp: a player an admin named books here, and still cancels a TeamUp spot in TeamUp",
-  );
-  await done(t);
-
-  const visitor = inTeamup();
-  visitor.signInAs = null;
-  visitor.session = null;
-  visitor.publicSchedule = [pubRow("pub-open", 2, { field_taken: 1, goalie_taken: 0, waiting: 0 })];
-  t = await page(browser, base, visitor);
-  await t.p.locator("#schedule .card").waitFor();
-  await t.p.locator("#schedule").getByRole("link", { name: "Sign up in TeamUp" }).waitFor();
-  ok(
-    await t.p.locator("#schedule").getByText(/spots taken|goalies/).count() === 0 &&
-      await t.p.locator("#schedule .chip").filter({ hasText: /^In TeamUp$/ }).count() > 0,
-    "signups in TeamUp: visitors get the link before signing in",
   );
   await done(t);
 

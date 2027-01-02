@@ -8,6 +8,7 @@
 const SCENARIOS = {
   "loading-and-install": 60,
   "schedule": 80,
+  "behind-sign-in": 30,
   "booking": 188,
   "waitlist-and-cancel": 83,
   "coach-practices": 25,

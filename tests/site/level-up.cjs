@@ -236,7 +236,7 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
     await client.auth.signOut();
     window.__plans.push(readPlan()?.week ?? "none");
   });
-  await shared.p.getByText("Sign in to ask a teammate.").waitFor();
+  await shared.p.locator("#auth").waitFor();
   ok(
     !await shared.p.getByText("They drop.").count(),
     "level up: what a teammate wrote goes from the page when the session ends",
@@ -352,9 +352,6 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
     "what the numbers say: you guess first, and all three studies are linked",
   );
 
-  // Signed out, the two that take a teammate ask you to sign in.
-  await t.p.evaluate(() => location.hash = "#level-up/weekly");
-  await t.p.locator("#guide").getByRole("link", { name: "Sign in" }).waitFor();
   await done(t);
 
   // Asking a teammate, and watching for one.

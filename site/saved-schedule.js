@@ -65,6 +65,17 @@ export function savedSchedule() {
 export const noAnswer = (message) =>
   /failed to fetch|load failed|networkerror|network request failed|network connection was lost/i.test(message || "");
 
+// Whether this phone keeps someone's sign-in. With no connection the app can't check it, but it's enough to open the pages
+// that work without one. Signing out removes it.
+export function savedSignIn() {
+  try {
+    const key = Object.keys(localStorage).find((k) => /^sb-.+-auth-token$/.test(k));
+    return !!key && !!JSON.parse(localStorage.getItem(key) || "null")?.refresh_token;
+  } catch (_) {
+    return false;
+  }
+}
+
 const loadedText = (at) =>
   pacificDate(at) === pacificDate(Date.now())
     ? "at " + tm(at)

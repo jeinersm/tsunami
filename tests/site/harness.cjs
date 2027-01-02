@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const zlib = require("node:zlib");
 const { checkLayout, longAnswers, watchShifts } = require("./layout.cjs");
 const { checkTaps } = require("./taps.cjs");
+const { fixtures } = require("./fixtures.cjs");
 const { FIXED_NOW, freezeClock, photograph, rememberDrawings, sameLuck, screenName } = require("./screens.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -125,7 +126,12 @@ function openEverything() {
     subtree: true,
   });
 }
+// A phone that keeps someone's sign-in, before the server has confirmed it: what Supabase leaves in storage.
+const keepSignIn = (p) => p.addInitScript(() => localStorage.setItem("sb-test-auth-token", '{"refresh_token":"t"}'));
 async function page(browser, base, fx, hash = "", query = "", before = null) {
+  // Only a few pages open without signing in, so a scenario that doesn't say who is looking gets a player. Nobody signed in
+  // is session: null.
+  if (!("session" in fx)) fx = { ...fixtures(), ...fx };
   const ctx = await browser.newContext({
     ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light",
@@ -397,6 +403,7 @@ const refreshVisible = (p) =>
     document.dispatchEvent(new Event("visibilitychange"));
   });
 module.exports = {
+  keepSignIn,
   axeFound,
   badText,
   becomes,

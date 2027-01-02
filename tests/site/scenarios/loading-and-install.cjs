@@ -3,7 +3,7 @@
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
-const { done, ok, page, refreshVisible, SITE } = require("../harness.cjs");
+const { done, keepSignIn, ok, page, refreshVisible, SITE } = require("../harness.cjs");
 const { fixtures, OTHER, practice } = require("../fixtures.cjs");
 
 async function testLoadingAndInstall({ browser, base }) {
@@ -135,19 +135,31 @@ async function testLoadingAndInstall({ browser, base }) {
     );
     await done(dropped);
 
-    const signedOut = await page(
-      browser,
-      base,
-      { ...fixtures(), session: null, rpcErrors: { public_schedule: "TypeError: Load failed" } },
-      "#practices",
-    );
+    // Nobody signed in, with a schedule someone left here. Then a phone that keeps a sign-in the server can't confirm.
+    const noSignal = (p) =>
+      p.addInitScript(() => {
+        Object.defineProperty(navigator, "onLine", { value: false });
+        const start = Date.now() + 864e5;
+        const list = [{ id: "x", start, end: start + 36e5, title: "Saved pool", address: "" }];
+        localStorage.setItem("tsunami.schedule", JSON.stringify({ at: Date.now(), list }));
+      });
+    const signedOut = await page(browser, base, fixtures({ session: null }), "#practices", "", noSignal);
     await signedOut.p.locator("#offline").waitFor();
     ok(
       await signedOut.p.getByRole("button", { name: "Sign in", exact: true }).isVisible() &&
         !(await signedOut.p.locator("#saved-schedule").count()),
-      "signed out with no connection and nothing saved: it says so above the sign-in box",
+      "signed out with no connection: it says so above the sign-in box, and shows no practices",
     );
     await done(signedOut);
+    const kept = await page(browser, base, fixtures({ session: null }), "#practices", "", async (p) => {
+      await keepSignIn(p);
+      await noSignal(p);
+    });
+    await kept.p.locator("#saved-schedule").getByText("Saved pool").waitFor();
+    await kept.p.evaluate(() => location.hash = "#sets");
+    await kept.p.locator("#swim-sets").waitFor();
+    ok(true, "no connection, with a sign-in kept on the phone: the saved practices and the swim sets still open");
+    await done(kept);
 
     const delayed = await page(
       browser,

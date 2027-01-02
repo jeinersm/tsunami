@@ -1,5 +1,6 @@
 // Train at home (#at-home): the 12-week program, the guided workout, the drawings and the log. Called by
 // scenarios/home-training.cjs and scenarios/home-classes.cjs.
+const { keepSignIn } = require("./harness.cjs");
 const { joints } = require("./exercise-joints.cjs");
 const { jumps, overlaps } = require("./exercise-overlaps.cjs");
 const { spins } = require("./exercise-turns.cjs");
@@ -295,7 +296,7 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
     await home.getByRole("heading", { name: "Next: week 1, Legs & hips" }).isVisible() &&
       await home.locator("summary", { hasText: /^Week \d+/ }).count() === 12 &&
       await home.getByRole("img", { name: "0 of 36 sessions done" }).isVisible(),
-    "at home: opens signed out on week 1, with 12 weeks and none done",
+    "at home: opens on week 1, with 12 weeks and none done",
   );
   const trans = home.locator("#home-trans");
   const closed = !await trans.getByText("Binding:").isVisible();
@@ -495,7 +496,8 @@ async function testHomeTraining({ browser, base, page, done, ok, fixtures }) {
 
   // The card at the top of Training. With nothing booked it's something to do at home, and the link opens it.
   const onThe = (day) => (p) => p.clock.install({ time: new Date(day + "T20:00:00Z") });
-  t = await page(browser, base, {}, "#training", "", onThe("2027-01-20"));
+  const fresh = fixtures({ practices: [], counts: [], signups: [], hist: { totals: { came: 0 } } });
+  t = await page(browser, base, fresh, "#training", "", onThe("2027-01-20"));
   await t.p.locator("#training-today").getByRole("link", { name: "Open the new player guide" }).waitFor();
   ok(true, "training: someone who hasn't been to a practice sees the new player guide first");
   await done(t);
@@ -993,6 +995,7 @@ async function testHomeClasses({ browser, base, page, done, ok, fixtures }) {
 
   // With no signal, from the page the app shows then.
   const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await keepSignIn(off);
   await off.goto(base + "/offline.html#at-home");
   await off.locator("#at-home").waitFor();
   ok(
