@@ -3424,6 +3424,8 @@ begin
   if not found then raise exception 'Signup not found.'; end if;
   select * into pr from public.practices where id = v_practice for update;   -- one claim at a time
   if pr.cancelled then raise exception 'This has been canceled.'; end if;
+  -- Everyone's turn on this waitlist, in one order: using account credit below takes them too.
+  perform public.lock_waitlists(array[v_practice]);
   perform public.lock_membership_bucket(auth.uid(), pr.starts_at);
   select * into s from public.signups where id = p_signup for update;
   if s.status in ('confirmed', 'pending') then return s; end if;
@@ -3438,7 +3440,8 @@ begin
     raise exception 'Someone else claimed that spot first. You are still on the waitlist.';
   end if;
   price := public.pricing_for(s.user_id, pr.id);
-  if price ->> 'via' = 'blocked' then raise exception 'Your account cannot sign up right now. Contact the board.'; end if;
+  if price ->> 'via' = 'blocked' then
+    raise exception 'Your account cannot sign up right now. Contact the board.'; end if;
   if price ->> 'via' = 'stripe' then
     select * into st from public.settings;
     update public.signups set status = 'pending', promoted_at = now(), amount_cents = (price ->> 'amount')::int,
@@ -3599,11 +3602,12 @@ CREATE FUNCTION public.clear_my_discount_code() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+declare held uuid[];
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
-  perform public.lock_my_holds(auth.uid());
+  held := public.lock_my_holds(auth.uid());
   update public.profiles set discount_code_id = null where id = auth.uid();
-  perform public.reprice_my_holds(auth.uid());
+  perform public.reprice_my_holds(auth.uid(), held);
 end;
 $$;
 
@@ -12411,16 +12415,28 @@ $$;
 -- Name: lock_my_holds(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.lock_my_holds(p_user uuid) RETURNS void
+CREATE FUNCTION public.lock_my_holds(p_user uuid) RETURNS uuid[]
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare held uuid[];
 begin
-  held := array(select pr.id from public.practices pr where pr.id in
-    (select public.practices_to_settle(s.id, null) from public.signups s
-     where s.user_id = p_user and s.status = 'pending' and s.hold_expires_at > now()) order by pr.id for update);
-  perform public.lock_waitlists(held);
+  -- As in lock_to_settle: a spot can start being held while this waits, so check again once everything is locked.
+  for attempt in 1..20 loop
+    begin
+      held := array(select pr.id from public.practices pr where pr.id in
+        (select public.practices_to_settle(s.id, null) from public.signups s
+         where s.user_id = p_user and s.status = 'pending' and s.hold_expires_at > now()) order by pr.id for update);
+      perform public.lock_waitlists(held);
+      perform 1 from public.profiles where id = p_user for no key update;
+      if attempt = 20 or not exists (select 1 from public.signups s where s.user_id = p_user and s.status = 'pending'
+          and s.hold_expires_at > now() and s.practice_id <> all (held)) then
+        return held;
+      end if;
+      raise exception using errcode = 'TS001';
+    exception when sqlstate 'TS001' then null;
+    end;
+  end loop;
 end;
 $$;
 
@@ -16526,6 +16542,9 @@ begin
       where stripe_id = p_intent;
     return jsonb_build_object('ok', true, 'already', true);
   end if;
+  -- What membership_activated locks comes before the profile, as it does when someone enters a discount code.
+  perform 1 from public.practices where not cancelled and ends_at > now() order by id for update;
+  perform public.lock_waitlists(array(select id from public.practices where not cancelled and starts_at > now()));
   perform 1 from public.profiles where id = uid and closed_at is null for share;
   if not found then
     update public.membership_checkout_attempts set rejected = true where session_id = p_session;
@@ -17475,22 +17494,29 @@ end;
 $$;
 
 --
--- Name: reprice_my_holds(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: reprice_my_holds(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.reprice_my_holds(p_user uuid) RETURNS void
+CREATE FUNCTION public.reprice_my_holds(p_user uuid, p_practices uuid[] DEFAULT NULL::uuid[]) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare s public.signups; price jsonb; p int; keep int;
 begin
   for s in select * from public.signups where user_id = p_user and status = 'pending' and hold_expires_at > now()
-             and (amount_cents > 0 or credit_cents > 0) for update
+             and (amount_cents > 0 or credit_cents > 0)
+             and (p_practices is null or practice_id = any (p_practices)) for update
   loop
     price := public.pricing_for(p_user, s.practice_id);
     p := (price ->> 'amount')::int;
     if price ->> 'via' = 'stripe' and p <> s.amount_cents + s.credit_cents then
       keep := public.credit_to_use(s.credit_cents, p);
+      -- With a payment page open the spot can't be confirmed from credit, and there must be something left to pay, or
+      -- it could be neither paid for nor claimed. Keep 50 cents for the card, the least Stripe charges.
+      if keep = p and exists (select 1 from public.booking_checkout_reservations
+                              where kind = 'practice' and booking_id = s.id) then
+        keep := greatest(p - 50, 0);
+      end if;
       if s.credit_cents > keep then
         insert into public.account_credit (user_id, cents, reason, signup_id, note)
           values (s.user_id, s.credit_cents - keep, 'returned', s.id,
@@ -18935,7 +18961,7 @@ CREATE FUNCTION public.set_my_discount_code(p_code text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare uid uuid := auth.uid(); c public.discount_codes;
+declare uid uuid := auth.uid(); c public.discount_codes; held uuid[];
 begin
   if uid is null then raise exception 'Sign in first.'; end if;
   if (select count(*) from public.discount_code_tries where user_id = uid
@@ -18951,9 +18977,9 @@ begin
   if c.max_uses is not null and public.code_uses(c.id) >= c.max_uses then
     return jsonb_build_object('ok', false, 'message', 'That code has been used up.');
   end if;
-  perform public.lock_my_holds(uid);
+  held := public.lock_my_holds(uid);
   update public.profiles set discount_code_id = c.id where id = uid;
-  perform public.reprice_my_holds(uid);
+  perform public.reprice_my_holds(uid, held);
   return jsonb_build_object('ok', true, 'code', public.code_summary(c));
 end;
 $$;
@@ -37705,11 +37731,11 @@ GRANT ALL ON FUNCTION public.report_app_error(p_kind text, p_message text, p_pla
 GRANT ALL ON FUNCTION public.report_app_error(p_kind text, p_message text, p_place text, p_screen text, p_build text, p_browser text, p_details text) TO authenticated;
 
 --
--- Name: FUNCTION reprice_my_holds(p_user uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION reprice_my_holds(p_user uuid, p_practices uuid[]); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.reprice_my_holds(p_user uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.reprice_my_holds(p_user uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.reprice_my_holds(p_user uuid, p_practices uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reprice_my_holds(p_user uuid, p_practices uuid[]) TO service_role;
 
 --
 -- Name: FUNCTION request_email_send(); Type: ACL; Schema: public; Owner: -

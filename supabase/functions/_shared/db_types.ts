@@ -554,7 +554,7 @@ export interface DbFunctions {
   rename_letter_greeter: Record<string, never>;
   rename_saved_copies: Record<string, never>;
   report_app_error: { p_kind: string | null; p_message: string | null; p_place: string | null; p_screen: string | null; p_build: string | null; p_browser: string | null; p_details: string | null };
-  reprice_my_holds: { p_user: string | null };
+  reprice_my_holds: { p_user: string | null; p_practices?: string[] | null };
   request_email_send: Record<string, never>;
   request_money_check: Record<string, never>;
   request_push_send: Record<string, never>;
@@ -1086,7 +1086,7 @@ export interface DbFunctionReturns {
   lock_account_credit: null;
   lock_member: null;
   lock_membership_bucket: null;
-  lock_my_holds: null;
+  lock_my_holds: string[] | null;
   lock_recurring_checkout: null;
   lock_to_settle: null;
   lock_waitlists: null;

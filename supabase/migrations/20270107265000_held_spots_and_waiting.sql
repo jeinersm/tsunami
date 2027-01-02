@@ -245,6 +245,72 @@ begin
 end;
 $$;
 
+create or replace function public.record_membership_once(p_user uuid, p_customer text, p_plan uuid, p_session text,
+  p_intent text, p_amount integer, p_receipt text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare uid uuid; pl public.plans; terms jsonb; start_ timestamptz; end_ timestamptz;
+begin
+  uid := public.user_for_stripe(p_user, p_customer);
+  if uid is null then
+    if exists (select 1 from public.payments where stripe_id = p_intent) then
+      return jsonb_build_object('ok', true, 'already', true);
+    end if;
+    update public.membership_checkout_attempts set rejected = true where session_id = p_session;
+    return jsonb_build_object('ok', false, 'reason', 'unknown_user');
+  end if;
+  perform public.lock_member(uid);
+  if exists (select 1 from public.payments where stripe_id = p_intent) then
+    update public.payments set checkout_session_id = coalesce(checkout_session_id, p_session)
+      where stripe_id = p_intent;
+    return jsonb_build_object('ok', true, 'already', true);
+  end if;
+  -- What membership_activated locks comes before the profile, as it does when someone enters a discount code.
+  perform 1 from public.practices where not cancelled and ends_at > now() order by id for update;
+  perform public.lock_waitlists(array(select id from public.practices where not cancelled and starts_at > now()));
+  perform 1 from public.profiles where id = uid and closed_at is null for share;
+  if not found then
+    update public.membership_checkout_attempts set rejected = true where session_id = p_session;
+    return jsonb_build_object('ok', false, 'reason', 'unknown_user');
+  end if;
+  if exists (select 1 from public.membership_checkout_attempts where session_id = p_session and rejected) then
+    return jsonb_build_object('ok', false, 'reason', 'already_refused');
+  end if;
+  select * into pl from public.plans where id = p_plan and billing = 'once';
+  if not found then
+    update public.membership_checkout_attempts set rejected = true where session_id = p_session;
+    return jsonb_build_object('ok', false, 'reason', 'not_a_one_time_plan');
+  end if;
+  perform 1 from public.memberships where user_id = uid for update;
+  terms := public.membership_purchase_terms(uid, p_plan);
+  if terms ->> 'problem' is not null and (terms ->> 'problem') <> 'That plan is not available.' then
+    update public.membership_checkout_attempts set rejected = true where session_id = p_session;
+    return jsonb_build_object('ok', false, 'reason', 'conflict', 'detail', terms ->> 'problem');
+  end if;
+  start_ := greatest(now(), coalesce((terms ->> 'starts_at')::timestamptz, now()));
+  end_ := start_ + make_interval(days => pl.duration_days);
+  insert into public.memberships (user_id, plan_id, stripe_subscription_id, status, current_period_end,
+                                  cancel_at_period_end, source, reminded_at, updated_at)
+    values (uid, pl.id, null, 'active', end_, true, 'once', null, now())
+  on conflict (user_id) do update set plan_id = excluded.plan_id, stripe_subscription_id = null, status = 'active',
+    current_period_end = excluded.current_period_end, cancel_at_period_end = true, source = 'once', note = '',
+    reminded_at = null, updated_at = now();
+  insert into public.payments (user_id, kind, description, amount_cents, stripe_id, receipt_url,
+                               payment_intent, checkout_session_id, covers_from, covers_through)
+    values (uid, 'membership',
+            pl.name || ' membership, ' || to_char(start_ at time zone 'America/Los_Angeles', 'Mon FMDD, YYYY') || ' to '
+              || to_char((end_ - interval '1 second') at time zone 'America/Los_Angeles', 'Mon FMDD, YYYY'),
+            p_amount, p_intent, p_receipt, p_intent, p_session,
+            (start_ at time zone 'America/Los_Angeles')::date,
+            (end_ at time zone 'America/Los_Angeles')::date - 1)
+  on conflict (stripe_id) do update set
+    checkout_session_id = coalesce(public.payments.checkout_session_id, excluded.checkout_session_id);
+  perform public.membership_activated(uid);
+  return jsonb_build_object('ok', true, 'user_id', uid, 'starts', start_, 'ends', end_);
+end;
+$$;
+
 create or replace function public.after_owed_settled() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
@@ -417,34 +483,55 @@ $$;
 
 -- Entering or removing a code changes the spots someone holds. Their practices come first, in id order, before the
 -- profile and the spots: canceling, paying and closing an account do the same.
-create or replace function public.lock_my_holds(p_user uuid) RETURNS void
+create function public.lock_my_holds(p_user uuid) RETURNS uuid[]
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare held uuid[];
 begin
-  held := array(select pr.id from public.practices pr where pr.id in
-    (select public.practices_to_settle(s.id, null) from public.signups s
-     where s.user_id = p_user and s.status = 'pending' and s.hold_expires_at > now()) order by pr.id for update);
-  perform public.lock_waitlists(held);
+  -- As in lock_to_settle: a spot can start being held while this waits, so check again once everything is locked.
+  for attempt in 1..20 loop
+    begin
+      held := array(select pr.id from public.practices pr where pr.id in
+        (select public.practices_to_settle(s.id, null) from public.signups s
+         where s.user_id = p_user and s.status = 'pending' and s.hold_expires_at > now()) order by pr.id for update);
+      perform public.lock_waitlists(held);
+      perform 1 from public.profiles where id = p_user for no key update;
+      if attempt = 20 or not exists (select 1 from public.signups s where s.user_id = p_user and s.status = 'pending'
+          and s.hold_expires_at > now() and s.practice_id <> all (held)) then
+        return held;
+      end if;
+      raise exception using errcode = 'TS001';
+    exception when sqlstate 'TS001' then null;
+    end;
+  end loop;
 end;
 $$;
 revoke all on function public.lock_my_holds(uuid) from public, anon, authenticated;
 grant execute on function public.lock_my_holds(uuid) to service_role;
 
-create or replace function public.reprice_my_holds(p_user uuid) RETURNS void
+-- Only at the practices locked above: any other spot's practice would be locked after the spot itself.
+drop function public.reprice_my_holds(uuid);
+create function public.reprice_my_holds(p_user uuid, p_practices uuid[] default null) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare s public.signups; price jsonb; p int; keep int;
 begin
   for s in select * from public.signups where user_id = p_user and status = 'pending' and hold_expires_at > now()
-             and (amount_cents > 0 or credit_cents > 0) for update
+             and (amount_cents > 0 or credit_cents > 0)
+             and (p_practices is null or practice_id = any (p_practices)) for update
   loop
     price := public.pricing_for(p_user, s.practice_id);
     p := (price ->> 'amount')::int;
     if price ->> 'via' = 'stripe' and p <> s.amount_cents + s.credit_cents then
       keep := public.credit_to_use(s.credit_cents, p);
+      -- With a payment page open the spot can't be confirmed from credit, and there must be something left to pay, or
+      -- it could be neither paid for nor claimed. Keep 50 cents for the card, the least Stripe charges.
+      if keep = p and exists (select 1 from public.booking_checkout_reservations
+                              where kind = 'practice' and booking_id = s.id) then
+        keep := greatest(p - 50, 0);
+      end if;
       if s.credit_cents > keep then
         insert into public.account_credit (user_id, cents, reason, signup_id, note)
           values (s.user_id, s.credit_cents - keep, 'returned', s.id,
@@ -456,16 +543,19 @@ begin
   end loop;
 end;
 $$;
+revoke all on function public.reprice_my_holds(uuid, uuid[]) from public, anon, authenticated;
+grant execute on function public.reprice_my_holds(uuid, uuid[]) to service_role;
 
 create or replace function public.clear_my_discount_code() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+declare held uuid[];
 begin
   if auth.uid() is null then raise exception 'Sign in first.'; end if;
-  perform public.lock_my_holds(auth.uid());
+  held := public.lock_my_holds(auth.uid());
   update public.profiles set discount_code_id = null where id = auth.uid();
-  perform public.reprice_my_holds(auth.uid());
+  perform public.reprice_my_holds(auth.uid(), held);
 end;
 $$;
 
@@ -473,7 +563,7 @@ create or replace function public.set_my_discount_code(p_code text) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare uid uuid := auth.uid(); c public.discount_codes;
+declare uid uuid := auth.uid(); c public.discount_codes; held uuid[];
 begin
   if uid is null then raise exception 'Sign in first.'; end if;
   if (select count(*) from public.discount_code_tries where user_id = uid
@@ -489,9 +579,9 @@ begin
   if c.max_uses is not null and public.code_uses(c.id) >= c.max_uses then
     return jsonb_build_object('ok', false, 'message', 'That code has been used up.');
   end if;
-  perform public.lock_my_holds(uid);
+  held := public.lock_my_holds(uid);
   update public.profiles set discount_code_id = c.id where id = uid;
-  perform public.reprice_my_holds(uid);
+  perform public.reprice_my_holds(uid, held);
   return jsonb_build_object('ok', true, 'code', public.code_summary(c));
 end;
 $$;
@@ -623,5 +713,57 @@ begin
   end if;
   return q || jsonb_build_object('card_cents', pp.refund_plan_cents,
     'idempotency_key', 'pack-refund-' || pp.id || '-' || (extract(epoch from pp.refund_planned_at) * 1000000)::bigint);
+end;
+$$;
+
+create or replace function public.claim_open_spot(p_signup uuid) RETURNS public.signups
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare s public.signups; pr public.practices; st public.settings; v_practice uuid; price jsonb; owed text; cap int;
+begin
+  perform public.refuse_if_bookings_paused();
+  perform public.refuse_if_teamup_signups(auth.uid());
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  select practice_id into v_practice from public.signups where id = p_signup and user_id = auth.uid();
+  if not found then raise exception 'Signup not found.'; end if;
+  select * into pr from public.practices where id = v_practice for update;   -- one claim at a time
+  if pr.cancelled then raise exception 'This has been canceled.'; end if;
+  -- Everyone's turn on this waitlist, in one order: using account credit below takes them too.
+  perform public.lock_waitlists(array[v_practice]);
+  perform public.lock_membership_bucket(auth.uid(), pr.starts_at);
+  select * into s from public.signups where id = p_signup for update;
+  if s.status in ('confirmed', 'pending') then return s; end if;
+  if s.status <> 'waitlist' then raise exception 'You are no longer on this waitlist.'; end if;
+  if not public.first_to_claim(pr.starts_at) then
+    raise exception 'Open spots still go to the next person on the waitlist.';
+  end if;
+  owed := public.owed_problem(s.user_id);
+  if owed is not null then raise exception '%', owed; end if;
+  cap := case s.role when 'goalie' then pr.goalie_cap else pr.field_cap end;
+  if public.spots_taken(pr.id, s.role) >= cap then
+    raise exception 'Someone else claimed that spot first. You are still on the waitlist.';
+  end if;
+  price := public.pricing_for(s.user_id, pr.id);
+  if price ->> 'via' = 'blocked' then
+    raise exception 'Your account cannot sign up right now. Contact the board.'; end if;
+  if price ->> 'via' = 'stripe' then
+    select * into st from public.settings;
+    update public.signups set status = 'pending', promoted_at = now(), amount_cents = (price ->> 'amount')::int,
+        hold_expires_at = least(now() + make_interval(mins => st.late_claim_minutes), pr.starts_at)
+      where id = s.id;
+    perform public.use_account_credit(s.id);
+  else
+    update public.signups set status = 'confirmed', promoted_at = now(), hold_expires_at = null, amount_cents = 0,
+        paid_via = price ->> 'via', credit_id = (price ->> 'credit_id')::uuid
+      where id = s.id;
+  end if;
+  -- Full again: if another spot opens, tell everyone still waiting, however recently they last heard.
+  if public.spots_taken(pr.id, s.role) >= cap then
+    update public.signups set open_told_at = null
+      where practice_id = pr.id and role = s.role and status = 'waitlist' and open_told_at is not null;
+  end if;
+  select * into s from public.signups where id = s.id;
+  return s;
 end;
 $$;
