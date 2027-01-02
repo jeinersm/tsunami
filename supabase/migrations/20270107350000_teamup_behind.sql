@@ -259,6 +259,13 @@ declare places uuid[];
 begin
   if not public.is_admin() then raise exception 'Admins only.'; end if;
   if p_here is null or p_behind is null then raise exception 'Choose on or off.'; end if;
+  -- Practices come before the profile, as everywhere else that changes signups.
+  if p_here and not p_behind then
+    places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()
+      and p.id in (select s.practice_id from public.signups s where s.user_id = p_user
+        and s.status = 'waitlist') order by p.id for update);
+    perform public.lock_waitlists(places);
+  end if;
   if p_here then
     perform 1 from public.profiles where id = p_user and closed_at is null for key share;
     if not found then raise exception 'No account for that player.'; end if;
@@ -276,10 +283,6 @@ begin
         else 'Signs up here while practices are in TeamUp' end);
     -- Someone who signs up here again is next for spots that opened while they couldn't take one.
     if p_here and not p_behind then
-      places := array(select p.id from public.practices p where not p.cancelled and p.starts_at > now()
-        and p.id in (select s.practice_id from public.signups s where s.user_id = p_user
-          and s.status = 'waitlist') order by p.id for update);
-      perform public.lock_waitlists(places);
       perform public.promote_waitlist(w) from unnest(places) w;
     end if;
   end if;
