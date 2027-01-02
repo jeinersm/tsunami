@@ -727,7 +727,9 @@ open spots go to the waitlists.
   whose record was already there stays and is still copied. Closing also removes a second record with the person's name
   at their address. A record an admin disconnected, or one with their name at another address, stays. With their name
   and address, a disconnected one isn't copied or filled by reports anymore. A record with their address and another
-  name is listed in Setup, and an admin says whether it's the same person (`coach_teamup_asked`).
+  name is listed in Setup, and an admin says whether it's the same person (`coach_teamup_asked`), unless someone has an
+  open account at that address. Only the name Setup asked about stays out. Another name on the record is left out and
+  listed the next time TeamUp has it, in case it's somebody else.
 - What already happened is never taken away. A past signup that TeamUp stops listing stays, and Setup lists it.
 - While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,

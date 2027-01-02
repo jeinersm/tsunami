@@ -186,7 +186,7 @@ async function testSetup({ browser, base }) {
       same: [{ a: "Bo Copy", b: "Bo Twice", why: "they use the same email address in TeamUp" }],
       by_hand: [{ name: "Ann Copy", account: "Zed Copy" }],
       left_out: [{ number: 7, name: "Nia Next" }],
-      asked: [{ id: "c-1", name: "Robert Ray" }, { id: "c-2", name: "Una Other" }],
+      asked: [{ id: "c-1", name: "Robert Ray", also: ["Ann Ray"] }, { id: "c-2", name: "Una Other" }],
       alone: ["Ben Copy"],
       stay_out: 2,
       cancel: [{ id: "p-x", title: "Test Pool", starts_at: new Date().toISOString(), role: "goalie" }],
@@ -208,8 +208,10 @@ async function testSetup({ browser, base }) {
   await copyBox.getByRole("button", { name: "Add: Nia Next" }).click();
   await copyBox.getByText("Nia Next").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "Someone else: Una Other" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Keep them" }).click();
   await copyBox.getByText("Una Other").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "Same person: Robert Ray" }).click();
+  await t.p.getByRole("dialog").getByText(/also what is under Ann Ray/).waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Take out" }).click();
   await copyBox.getByText("Did they close their account?").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "They can go" }).click();

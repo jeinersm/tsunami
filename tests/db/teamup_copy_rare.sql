@@ -309,6 +309,9 @@ select pg_temp.copy(pg_temp.off(0), pg_temp.crowd(1, 1, 9));
 select pg_temp.chk('...and not again while it is still free', pg_temp.claims() = 1);
 select pg_temp.twice(pg_temp.off(0), pg_temp.crowd(1, 1, 8));
 select pg_temp.chk('...but the next one that opens is', pg_temp.claims() = 2);
+select pg_temp.copy(pg_temp.off(0), pg_temp.crowd(1, 1, 10));
+select pg_temp.twice(pg_temp.off(0), pg_temp.crowd(1, 1, 9));
+select pg_temp.chk('...also within 5 minutes, when the last one was taken', pg_temp.claims() = 3);
 rollback to cz_on;
 
 -- Two people on one address, before any copy and after one.
@@ -355,7 +358,8 @@ select pg_temp.go(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'bob', 'bob', 'Rober
 select public.close_account(:'CF_A');
 select pg_temp.rec('Robert Ray') as cz_bob \gset
 select pg_temp.chk('...closing an account lists a record with its address and another name',
-  pg_temp.shown() -> 'asked' = jsonb_build_array(jsonb_build_object('id', :'cz_bob', 'name', 'Robert Ray')));
+  pg_temp.shown() -> 'asked' = jsonb_build_array(jsonb_build_object('id', :'cz_bob', 'name', 'Robert Ray',
+    'also', '[]'::jsonb)));
 select pg_temp.as_user(:'CF_A');
 select pg_temp.fails('...only for admins', format('select public.coach_teamup_asked(%L, true)', :'cz_bob'),
   'Admins only');
@@ -367,6 +371,25 @@ select pg_temp.chk('...the same person goes, and stays out', pg_temp.rec('Robert
   and pg_temp.shown() -> 'asked' = '[]' and public.spots_taken(:'CF_P', 'field') = 1
   and not exists (select 1 from teamup.attendances where customer_name = 'Robert Ray')
   and (pg_temp.shown() ->> 'stay_out')::int = 1);
+rollback to cz_ask;
+-- Two people were one record: only the one Setup asked about stays out.
+update teamup.customers set other_names = '{"Ann Ray"}' where id = :'cz_bob';
+select pg_temp.chk('...the other name on the record is shown', pg_temp.shown() #>> '{asked,0,also,0}' = 'Ann Ray');
+select pg_temp.admin(format('select public.coach_teamup_asked(%L, true)', :'cz_bob'));
+select pg_temp.copy(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'bob', 'bob', 'Robert Ray'), pg_temp.att(2, 1, 'p1'),
+  pg_temp.as_who(3, 1, 'ann', 'bob', 'Ann Ray')]);
+select pg_temp.chk('...the person with that name is left out by name, until an admin adds them',
+  pg_temp.shown() #>> '{left_out,0,name}' = 'Ann Ray' and jsonb_array_length(pg_temp.shown() -> 'left_out') = 1
+  and (pg_temp.shown() ->> 'stay_out')::int = 1);
+select pg_temp.chk('...and the log says it without names', exists (select 1 from public.activity_log
+  where action = 'teamup_asked' and summary !~ 'Ray' and subject_user is null));
+rollback to cz_ask;
+-- Someone opened a new account at that address, under another name.
+select pg_temp.member(:'CF_B', 'Rita', 'Ray', 'bob2.copy@example.test');
+update auth.users set email = 'bob.copy@example.test' where id = :'CF_B';
+select pg_temp.chk('...someone with an open account there isn''t asked about', pg_temp.shown() -> 'asked' = '[]');
+select pg_temp.fails('...or taken out', format('select pg_temp.admin(%L)',
+  format('select public.coach_teamup_asked(%L, true)', :'cz_bob')), 'on this list anymore', 'postgres');
 rollback to cz_ask;
 select pg_temp.admin(format('select public.coach_teamup_asked(%L, false)', :'cz_bob'));
 select pg_temp.copy(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'bob', 'bob', 'Robert Ray'), pg_temp.att(2, 1, 'p1')]);
