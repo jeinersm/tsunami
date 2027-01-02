@@ -32,6 +32,10 @@ const WHY = {
     "You already have a spot in TeamUp",
     "It's for the other position at this practice. To switch, cancel it there first.",
   ],
+  other_account: [
+    "You may already have a spot in TeamUp",
+    "A TeamUp account that could be yours has one at this practice. The board can connect it, or check TeamUp.",
+  ],
   unsure: [
     "TeamUp didn't answer",
     "It may or may not have gone through. This page catches up in a few minutes, or check TeamUp.",
@@ -50,6 +54,24 @@ async function sendThere({ go, why }) {
   if (await ask(title, text, "Open TeamUp", false, "Not now")) window.open(go, "_blank", "noopener");
 }
 
+/** Asks TeamUp. With no clear answer, or none at all, the page says so until it catches up: it may have gone through.
+ * @param {string} practice @param {"in" | "out"} what @param {any} body */
+async function change(practice, what, body) {
+  let lost = true;
+  try {
+    const r = await fn("teamup-signup", body);
+    lost = r.why === "unsure";
+    return r;
+  } catch (e) {
+    // A reason from our server means it wasn't asked for, unless the server says it can't tell.
+    lost = !!e.lost || !e.extra?.error || !!e.extra.unsure;
+    throw e;
+  } finally {
+    clearRefCache(); // TeamUp's counts, kept for a minute, are old now
+    unclear(practice, lost ? what : null);
+  }
+}
+
 /** @param {string} practice @param {"field" | "goalie"} role @param {boolean} [show]
  * @param {() => Promise<void>} [first] what has to be saved before */
 export const book = (practice, role, show, first) =>
@@ -57,9 +79,7 @@ export const book = (practice, role, show, first) =>
     async () => {
       refuseIfPaused();
       await first?.();
-      const r = await fn("teamup-signup", { practice_id: practice, role });
-      clearRefCache(); // TeamUp's counts, kept for a minute, are old now
-      unclear(practice, r.why === "unsure" ? "in" : null);
+      const r = await change(practice, "in", { practice_id: practice, role });
       if (r.signup_id) youreIn(r.signup_id, show);
       return r;
     },
@@ -108,15 +128,11 @@ async function cancelOnce(signup, p, became) {
   if (!sure) return;
   let again = false;
   await act(
-    async () => {
-      const r = await fn("teamup-signup", { signup_id: signup, late: seen.late });
-      clearRefCache();
-      unclear(p.id, r.why === "unsure" ? "out" : null);
-      return r;
-    },
+    () => change(p.id, "out", { signup_id: signup, late: seen.late }),
     (r) => {
       if (r.go) return void sendThere(r);
       if (r.stopped) return void (again = true);
+      if (r.unsaved) return "Canceled in TeamUp. This page catches up in a few minutes.";
       return r.still ? "Canceled. You still have another spot at this practice." : "Spot canceled.";
     },
     { doing: "Canceling in TeamUp…" },

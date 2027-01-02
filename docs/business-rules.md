@@ -768,17 +768,23 @@ It starts off. An admin turns it on for everyone (`coach_set_teamup_behind`) or 
 - Then it asks TeamUp whether they already have the spot, which membership or pack covers that day, and whether there's
   room. Someone on TeamUp's waitlist comes first, so a practice with a waitlist counts as full. Nothing is booked if
   TeamUp has a different time.
-- TeamUp also says whether this player could sign up there. If not (blocked, or signups there aren't open), they're sent
-  to its page.
+- TeamUp also says whether this player could sign up there. If signups there aren't open, they're sent to its page. If
+  TeamUp doesn't give a clear answer, they're sent there too, and admins are alerted.
 - Someone who has the other position at that practice in TeamUp isn't given a second spot. They cancel it there first.
+  If a TeamUp account that may also be theirs has a spot, they aren't booked again, and Setup asks an admin to sort it out.
+- Of several TeamUp numbers, one TeamUp no longer knows is skipped.
 - Memberships are used before packs, and the one that ends soonest goes first. "Tsunami Member" and "Tsunami Waitlist"
   cover nothing. Another one is tried, three at most, only when TeamUp says the first doesn't cover that practice.
 - A spot shows here only after TeamUp says yes. If its answer is lost, the app asks what TeamUp has. If that fails too,
   the player is told to check TeamUp, and can't try again until a copy that began later has worked. A request nobody
-  heard back about counts as unclear after 90 seconds. Each player can ask for one practice at a time.
-- A cancellation counts only when TeamUp's answer names that signup, or a second look shows it's gone.
+  heard back about counts as unclear after 90 seconds. Each player can ask for one practice at a time, and ten
+  times a minute, cancellations included.
+- A cancellation counts only when TeamUp's answer names that signup, or a second look shows it's gone. One that is
+  answered after they signed up again changes nothing.
 - Setup lists what TeamUp didn't answer or turned down in the last day. Admins are alerted when TeamUp refuses a signup
-  or a cancellation, at most once an hour.
+  or a cancellation, at most once an hour. It also lists a spot TeamUp gave that isn't here, and, while only named
+  players try it, when TeamUp says signups are closed.
+- A position TeamUp has no class for isn't shown or offered.
 - The lower limit counts when the two differ. A practice that is full only here doesn't send anyone to TeamUp, which
   would still take them. Setup lists the practices whose limits differ.
 - While TeamUp is being asked for a spot, that spot counts as taken, so two people can't both get the last one.

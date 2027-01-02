@@ -608,6 +608,28 @@ async function testSchedule({ browser, base }) {
   );
   await done(t);
 
+  // The phone never hears back, or the server breaks: it may have gone through, so the page says that too.
+  for (const [lost, what] of [[true, "no answer at all"], [false, "an error from the server"]]) {
+    t = await page(browser, base, behind({ ok: true, signup_id: "s-new" }), "#practice-p-open");
+    await t.p.evaluate((gone) => {
+      const answer = gone ? { lost: true } : { status: 500, body: { error: "Something went wrong.", unsure: true } };
+      window.__FIXTURES.functions["teamup-signup"] = answer;
+    }, lost);
+    await t.p.locator("#p-p-open").getByRole("button", { name: /^Sign up for a field spot/ }).click();
+    await t.p.locator("#p-p-open").getByText(/may or may not be saved/).waitFor();
+    ok(
+      await t.p.locator("#p-p-open").getByRole("button", { name: /^Sign up for a/ }).count() === 0,
+      "TeamUp behind: after " + what + ", the page doesn't offer the spot again",
+    );
+    await t.p.evaluate(() => location.hash = "#practices");
+    await t.p.locator("#p-p-open").getByText("Checking", { exact: true }).waitFor();
+    ok(
+      await t.p.locator("#p-p-open").getByText("Sign up", { exact: true }).count() === 0,
+      "TeamUp behind: ...and Schedule says it's checking",
+    );
+    await done(t);
+  }
+
   // What stops them says why, and has a way on: a position TeamUp has no class for, a waitlist, a pause, missing prices.
   const shown = async (change) => {
     const fx = behind({ ok: true, signup_id: "s-new" });
@@ -616,6 +638,7 @@ async function testSchedule({ browser, base }) {
     await card.locator(".pill").waitFor();
     const found = {
       text: await card.innerText(),
+      first: await card.getByRole("button", { name: "Hold your first spot" }).count(),
       taps: await card.getByRole("button", { name: /^Sign up for a/ }).count(),
       links: await card.getByRole("link", { name: /TeamUp|waitlist/ }).count(),
     };
@@ -637,7 +660,18 @@ async function testSchedule({ browser, base }) {
       },
     };
   });
-  ok(noGoalie.taps === 1, "TeamUp behind: no goalie spot is offered when TeamUp has no goalie class");
+  const newcomerFull = await shown((fx) => {
+    fx.prices = {
+      ...fx.prices,
+      "p-open": { via: "stripe", amount: 1500, problem: "Add your name to hold your first spot." },
+    };
+    fx.teamupCopied = [there("p-open", "field", { is_full: true })];
+  });
+  ok(newcomerFull.first === 0, "TeamUp behind: a full practice doesn't offer a new player the form");
+  ok(
+    noGoalie.taps === 1 && !/Goalies/.test(noGoalie.text),
+    "TeamUp behind: no goalie spot is offered or counted when TeamUp has no goalie class",
+  );
   ok(
     waiting.taps === 1 && waiting.links === 1 && /3 waiting/.test(waiting.text),
     "TeamUp behind: an open spot with people waiting in TeamUp goes to them " + JSON.stringify(waiting),
@@ -647,7 +681,7 @@ async function testSchedule({ browser, base }) {
     "TeamUp behind: a pause offers no spot to tap " + JSON.stringify(paused),
   );
   ok(
-    newcomer.taps === 0 && /Hold your first spot/.test(newcomer.text),
+    newcomer.taps === 0 && newcomer.first === 1,
     "TeamUp behind: a new player can fill in what holds their first spot " + JSON.stringify(newcomer),
   );
   t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: true }), "#practice-p-member");
@@ -664,6 +698,11 @@ async function testSchedule({ browser, base }) {
       !t.calls.some((c) => c.name === "cancel-signup"),
     "TeamUp behind: canceling says it's late before they decide, then cancels in TeamUp",
   );
+  await t.p.evaluate(() => window.__FIXTURES.functions["teamup-signup"].unsaved = true);
+  await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" }).click();
+  await t.p.getByText("Canceled in TeamUp. This page catches up in a few minutes.").waitFor();
+  ok(true, "TeamUp behind: canceled there but not saved here says so");
   await done(t);
 
   // It turned late while they were deciding, so they're asked once more.

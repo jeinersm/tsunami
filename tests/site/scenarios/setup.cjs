@@ -73,6 +73,14 @@ async function testSetup({ browser, base }) {
         at: new Date().toISOString(),
         wants: "out",
         why: "unsure",
+      }, {
+        name: "Nia Next",
+        id: "p-x",
+        title: "Test Pool",
+        starts_at: new Date().toISOString(),
+        at: new Date().toISOString(),
+        wants: "in",
+        why: "not_here",
       }],
     })
   );
@@ -80,16 +88,25 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
   await teamupBox.getByRole("button", { name: "Turn on for everyone" }).waitFor();
   await teamupBox.getByText("Ray Diaz, canceling").waitFor();
+  await teamupBox.getByText("If they aren't coming, cancel it in TeamUp.").waitFor();
   await teamupBox.getByLabel("Add a player").fill("sam");
   await teamupBox.getByRole("button", { name: "Sam Park" }).click();
   await teamupBox.locator("#teamup-here .li").getByText("Signs up here, booked in TeamUp").waitFor();
   await teamupBox.getByRole("button", { name: "Remove Sam Park" }).click();
   await teamupBox.getByText("Nobody yet.").waitFor();
-  await t.p.evaluate(() => window.__FIXTURES.teamupThere = 4);
+  // Someone is still named when signups come back here.
+  await t.p.evaluate(() =>
+    Object.assign(window.__FIXTURES, { teamupThere: 4, signupsHere: ["u-sam"], behindToo: true })
+  );
   await teamupBox.getByRole("button", { name: "Take signups here again" }).click();
   await t.p.getByRole("dialog").getByText(/TeamUp still has 4 spots at upcoming practices/).waitFor();
   await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
   await teamupBox.getByRole("button", { name: "Send signups to TeamUp" }).waitFor();
+  await teamupBox.getByText("Signs up here, booked in TeamUp").first().waitFor();
+  ok(
+    await teamupBox.getByText(/isn't working or is off/).count() === 0,
+    "setup: a player still named once signups are here again doesn't say everyone goes to TeamUp",
+  );
   const teamupLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => /^teamup_/.test(x[0]));
   ok(
     teamupLog.length === 4 && teamupLog[0][1].p_url === "https://goteamup.com/p/1-tsunami" &&

@@ -149,7 +149,8 @@ insert into teamup.events (id, class_type, starts_at, ends_at, venue, max_spots,
     off_why) select 70, class_type, starts_at, ends_at, venue, 9, url, role, practice_id, now(), 'gone'
   from teamup.events where id = 71;
 update teamup.attendances set event_id = 70 where teamup_id = 702;
-insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, status, role, practice_id, teamup_id, event_id)
+insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, status, role, practice_id,
+    teamup_id, event_id)
   select email, customer_name, starts_at, class_type, venue, status, role, practice_id, 703, 71
   from teamup.attendances where teamup_id = 702;
 select pg_temp.chk('...a class made again in TeamUp is the one they cancel',
@@ -163,6 +164,9 @@ rollback to again;
 update teamup.looks set times = 10 where user_id = :'TB_A';
 select pg_temp.fails('...looking over and over has to wait',
   format('select public.teamup_cancel_start(%L, %L, true)', :'TB_A', :'tb_spot'), 'Give it a minute', 'service_role');
+select pg_temp.fails('...and so does asking over and over',
+  format('select public.teamup_cancel_start(%L, %L)', :'TB_A', :'tb_spot'), 'Give it a minute', 'service_role');
+delete from teamup.looks;
 select public.teamup_cancel_start(:'TB_A', :'tb_spot') as tb_out \gset
 select pg_temp.chk('...they keep the spot until TeamUp answers', pg_temp.tb_spot(:'TB_A') = 'confirmed'
   and (:'tb_out'::jsonb ->> 'attendance')::int = 702);
@@ -187,6 +191,55 @@ select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
 select pg_temp.chk('...a spot an admin took off only here comes back, and counts once in TeamUp''s numbers',
   public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'done', 702) is not null
   and (select count(*) = 1 from teamup.attendances where teamup_id = 702));
+-- A cancel whose answer comes after they signed up again isn't about the new spot.
+insert into teamup.asks (user_id, practice_id, event_id, customer, wants, attendance, asked_at)
+  values (:'TB_A', :'TB_P', 71, 900, 'out', 702, clock_timestamp() - interval '1 minute') returning id as tb_old \gset
+select public.teamup_ask_answered(:'tb_old', 'done') is not null as tb_kept \gset
+select pg_temp.chk('...a cancel answered late leaves a newer spot', :'tb_kept'::boolean
+  and exists (select 1 from teamup.attendances where teamup_id = 702 and status = 'registered')
+  and (select answer = 'no' from teamup.asks where id = :'tb_old'));
+-- Another TeamUp record that may be theirs is looked at too, until an admin says it isn't.
+savepoint maybe;
+insert into teamup.customers (email, name, teamup_id) values ('avery.other@example.test', 'Avery Behind', 950)
+  returning id as tb_other \gset
+insert into teamup.customer_numbers (number, customer) values (950, :'tb_other');
+insert into teamup.dupe_hints (a, b, reason) select least(id, :'tb_other'), greatest(id, :'tb_other'), 'name'
+  from teamup.customers where linked_user = :'TB_A';
+update public.signups set status = 'cancelled', cancelled_at = clock_timestamp(), cancel_reason = 'coach'
+  where practice_id = :'TB_P' and user_id = :'TB_A' and status = 'confirmed';
+savepoint asked;
+select pg_temp.chk('...another TeamUp account that may be theirs is looked at',
+  public.teamup_signup_start(:'TB_A', :'TB_P', 'field') -> 'maybe' = '[950]');
+rollback to asked;
+insert into teamup.not_same (a, b) select h.a, h.b from teamup.dupe_hints h where :'tb_other' in (h.a, h.b);
+select pg_temp.chk('...but not once an admin said it''s someone else',
+  public.teamup_signup_start(:'TB_A', :'TB_P', 'field') -> 'maybe' = '[]');
+rollback to maybe;
+-- Setup lists what named players ran into, and a spot only TeamUp has.
+savepoint listed;
+insert into teamup.asks (user_id, practice_id, event_id, customer, wants, answer, why)
+  values (:'TB_A', :'TB_P', 71, 900, 'in', 'no', 'closed');
+select pg_temp.as_user(:'TB_ADMIN');
+select public.coach_set_teamup_behind(false);
+select pg_temp.chk('...Setup says when TeamUp isn''t taking signups, while named players try it', exists (select 1
+  from jsonb_array_elements(public.coach_teamup_signups() -> 'asks') x where x ->> 'why' = 'closed'));
+select public.coach_set_teamup_behind(true);
+select pg_temp.chk('...and not once it''s on for everyone', not exists (select 1
+  from jsonb_array_elements(public.coach_teamup_signups() -> 'asks') x where x ->> 'why' = 'closed'));
+select pg_temp.as_user(null);
+rollback to listed;
+savepoint off_here;
+update public.signups set status = 'cancelled', cancelled_at = clock_timestamp(), cancel_reason = 'coach'
+  where practice_id = :'TB_P' and user_id = :'TB_A' and status = 'confirmed';
+select public.teamup_signup_start(:'TB_A', :'TB_P', 'field') as tb_start \gset
+update public.practices set cancelled = true where id = :'TB_P';
+select pg_temp.chk('...a spot TeamUp gave for a practice canceled here meanwhile isn''t one',
+  public.teamup_ask_answered((:'tb_start'::jsonb ->> 'ask')::uuid, 'done', 702) is null);
+select pg_temp.as_user(:'TB_ADMIN');
+select pg_temp.chk('...and Setup lists it', exists (select 1
+  from jsonb_array_elements(public.coach_teamup_signups() -> 'asks') x where x ->> 'why' = 'not_here'));
+select pg_temp.as_user(null);
+rollback to off_here;
 -- The copy is turned off while TeamUp takes a spot back: still their own late cancel.
 savepoint copy_off;
 select id as tb_spot from public.signups

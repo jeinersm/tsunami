@@ -73,15 +73,28 @@ create table teamup.looks (
   since timestamptz not null default now(),
   times int not null default 1
 );
-comment on table teamup.looks is 'How often a player asked TeamUp about a cancel in the last minute.';
+comment on table teamup.looks is 'How often a player asked TeamUp for something in the last minute.';
 alter table teamup.looks enable row level security;
 revoke all on teamup.looks from public, anon, authenticated;
+
+create function teamup.look(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into teamup.looks as l (user_id) values (p_user) on conflict (user_id) do update set
+    times = case when l.since < now() - interval '1 minute' then 1 else l.times + 1 end,
+    since = case when l.since < now() - interval '1 minute' then now() else l.since end;
+  if (select times from teamup.looks where user_id = p_user) > 10 then
+    raise exception 'That''s a lot of tries in a row. Give it a minute, then try again.';
+  end if;
+end;
+$$;
 
 create function teamup.new_ask(p_user uuid, p_practice uuid, p_event bigint, p_customer bigint, p_wants text,
   p_attendance bigint) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare made uuid;
 begin
+  perform teamup.look(p_user);
   -- One that never heard back (the function stopped) lets go after a minute and a half.
   update teamup.asks set answer = 'unsure', answered_at = asked_at + interval '90 seconds'
     where user_id = p_user and practice_id = p_practice and answer is null
@@ -167,6 +180,11 @@ begin
     -- Everything else TeamUp has for this practice: someone with the goalie spot there doesn't get a field one too.
     'others', to_jsonb(array(select x.id from teamup.events x where x.practice_id = p_practice and x.id <> e.id
       and not x.cancelled order by x.id)),
+    -- Another record in TeamUp that may be theirs too, until an admin says which.
+    'maybe', to_jsonb(array(select k.number from teamup.dupe_hints h
+      join teamup.customer_numbers k on k.customer = case when h.a = c.id then h.b else h.a end
+      where c.id in (h.a, h.b) and k.number <> all (numbers)
+        and not exists (select 1 from teamup.not_same x where x.a = h.a and x.b = h.b) order by k.number)),
     'starts_at', e.starts_at, 'on', (e.starts_at at time zone 'America/Los_Angeles')::date);
 end;
 $$;
@@ -183,12 +201,7 @@ begin
     raise exception 'Refresh the page. How you cancel this has changed.';
   end if;
   if p_look then
-    insert into teamup.looks as l (user_id) values (p_user) on conflict (user_id) do update set
-      times = case when l.since < now() - interval '1 minute' then 1 else l.times + 1 end,
-      since = case when l.since < now() - interval '1 minute' then now() else l.since end;
-    if (select times from teamup.looks where user_id = p_user) > 10 then
-      raise exception 'You''ve checked this a lot. Give it a minute, then try again.';
-    end if;
+    perform teamup.look(p_user);
   else
     -- The practice comes before the request about it, as when TeamUp's answer is saved.
     perform 1 from public.practices where id = s.practice_id for update;
@@ -221,7 +234,7 @@ create function public.teamup_ask_answered(
   p_membership text default null, p_why text default null, p_tell boolean default false
 ) returns uuid
 language plpgsql security definer set search_path = '' set lock_timeout = '5s' as $$
-declare k teamup.asks; e teamup.events; c teamup.customers; had boolean;
+declare k teamup.asks; e teamup.events; c teamup.customers; had boolean; spot uuid;
 begin
   perform pg_advisory_xact_lock(hashtextextended('teamup-import-publish', 0));   -- one at a time with the copy
   select * into k from teamup.asks where id = p_ask;
@@ -234,6 +247,13 @@ begin
         where y.linked_user = k.user_id)) order by pr.id for update));
   select * into k from teamup.asks where id = p_ask for update;
   if k.answer = 'done' then
+    return (select s.id from public.signups s where s.practice_id = k.practice_id and s.user_id = k.user_id
+      and s.status = 'confirmed');
+  end if;
+  -- They signed up again after asking for this cancel. TeamUp can use the same number, so this isn't about that spot.
+  if p_answer = 'done' and k.wants = 'out' and exists (select 1 from teamup.asks n where n.attendance = k.attendance
+      and n.wants = 'in' and n.answer = 'done' and n.asked_at > k.asked_at) then
+    update teamup.asks set answer = 'no', answered_at = clock_timestamp(), why = 'older' where id = k.id;
     return (select s.id from public.signups s where s.practice_id = k.practice_id and s.user_id = k.user_id
       and s.status = 'confirmed');
   end if;
@@ -279,8 +299,11 @@ begin
   perform set_config('teamup.by_player', case k.wants when 'out' then 'on' else '' end, true);
   perform teamup.apply_spots(c.id, k.user_id);
   perform set_config('teamup.by_player', '', true);
-  return (select s.id from public.signups s where s.practice_id = k.practice_id and s.user_id = k.user_id
-    and s.status = 'confirmed');
+  select s.id into spot from public.signups s where s.practice_id = k.practice_id and s.user_id = k.user_id
+    and s.status = 'confirmed';
+  -- TeamUp has it and the app doesn't, such as when the practice was canceled here meanwhile. Setup lists it.
+  if k.wants = 'in' and spot is null then update teamup.asks set why = 'not_here' where id = k.id; end if;
+  return spot;
 end;
 $$;
 
@@ -440,7 +463,13 @@ begin
       from teamup.asks k join public.profiles f on f.id = k.user_id join public.practices pr on pr.id = k.practice_id
       where k.asked_at > now() - interval ''24 hours'' and (k.answer = ''unsure''
         or (k.answer is null and k.asked_at < clock_timestamp() - interval ''90 seconds'')
-        or (k.answer = ''no'' and k.why in (''refused'', ''not_ready'', ''still_there'', ''busy'')))
+        or (k.answer = ''no'' and (k.why in (''refused'', ''not_ready'', ''still_there'', ''busy'', ''other_account'')
+          -- While only named players try it, also when TeamUp isn''t taking signups.
+          or (k.why = ''closed'' and not (select st.teamup_behind from public.settings st where st.id = 1))))
+        or (k.answer = ''done'' and k.why = ''not_here'' and exists (select 1 from teamup.attendances a
+            where a.teamup_id = k.attendance and a.status = ''registered'')
+          and not exists (select 1 from public.signups s where s.practice_id = k.practice_id
+            and s.user_id = k.user_id and s.status = ''confirmed'')))
       order by k.asked_at desc limit 20) x))
     || jsonb_build_object(''copying'', teamup.copying())
     || jsonb_build_object(''there'',');
@@ -451,7 +480,8 @@ end;
 $do$;
 
 revoke all on function public.teamup_mode(uuid), public.my_teamup_mode(),
-  teamup.new_ask(uuid, uuid, bigint, bigint, text, bigint), public.teamup_signup_start(uuid, uuid, text),
+  teamup.look(uuid), teamup.new_ask(uuid, uuid, bigint, bigint, text, bigint),
+  public.teamup_signup_start(uuid, uuid, text),
   public.teamup_cancel_start(uuid, uuid, boolean),
   public.teamup_ask_answered(uuid, text, bigint, boolean, text, text, boolean),
   public.coach_set_teamup_behind(boolean), public.coach_set_teamup_exception(uuid, boolean, boolean)

@@ -163,11 +163,16 @@ Deno.test("nothing that covers it, or no room: sent to TeamUp's page, and nothin
       [has, { starts_at: null }, "moved", 0],
       [has, { waiting_count: null }, "not_ready", 0],
       // What TeamUp would tell this player: blocked, too soon, or only the waitlist.
-      [has, says(null), "closed", 0],
       [has, says(null, "registrations_not_open"), "closed", 0],
+      [has, says(null, "registrations_closed"), "closed", 0],
+      // No answer isn't a no.
+      [has, says(null), "not_ready", 0],
+      [has, says("sign_in"), "not_ready", 0],
+      [has, { active_registration_status: {} }, "not_ready", 0],
+      [has, { active_registration_status: null }, "not_ready", 0],
       [has, says("join_waitlist"), "full", 0],
       [has, says(null, "event_full"), "full", 0],
-      [has, { active_registration_status: undefined }, "closed", 0],
+      [has, { active_registration_status: undefined }, "not_ready", 0],
       [{ ...has, events: "lost" }, null, "not_ready", 0],
       [{ ...has, events: 403 }, null, "not_ready", 0],
       [{ ...has, events: 429 }, null, "busy", 0],
@@ -477,6 +482,50 @@ Deno.test("admins hear when TeamUp refuses, once an hour, and not when a practic
     await p.go(teamup({ events: p.event, customer_memberships: { results: [plan(1)] }, register }));
     assertEquals(await alerts() - was, n);
   }
+  // Also when TeamUp doesn't say if they can sign up.
+  await sql`update teamup.asks set told_at = null`;
+  const p = await ready();
+  await p.go(teamup({ events: p.but(says(null)), customer_memberships: { results: [plan(1)] } }));
+  assertEquals(await alerts() - was, 2);
+});
+
+Deno.test("one of their TeamUp numbers is gone: the other one is used", opts, async () => {
+  const p = await ready(), old = 90_000 + p.n, gone = said(403, { code: "customer_invalid" });
+  await sql`insert into teamup.customer_numbers (number, customer)
+    select ${old}, id from teamup.customers where linked_user = ${p.user}`;
+  await sql`update teamup.customers set teamup_id = ${old} where linked_user = ${p.user}`;
+  const only = (found: object) => (c: Call) =>
+    [c.query.get("customer"), c.query.get("owned_or_shared_with_customer")].includes(String(old)) ? gone : found;
+  const t = teamup({
+    attendances: only({ results: [] }),
+    customer_memberships: only({ results: [plan(1)] }),
+    events: p.event,
+    register: { attendance: 5600 + p.n },
+  });
+  assertEquals(why(await p.go(t)), "has a spot");
+  assertEquals(t.posts()[0].body!.customer, 900 + p.n);
+  // With none left, nothing is asked for.
+  const q = await ready(), none = teamup({ attendances: gone, events: q.event });
+  assertEquals(why(await q.go(none)), "refused");
+  assertEquals(none.posts().length, 0);
+});
+
+Deno.test("a TeamUp account that may be theirs has the spot: it isn't booked twice", opts, async () => {
+  const p = await ready(), other = 80_000 + p.n;
+  await sql`with o as (insert into teamup.customers (email, name, teamup_id)
+      values (${`other${p.n}@example.test`}, 'Casey Copy', ${other}) returning id),
+    n as (insert into teamup.customer_numbers (number, customer) select ${other}, id from o)
+    insert into teamup.dupe_hints (a, b, reason) select least(o.id, c.id), greatest(o.id, c.id), 'name'
+      from o, teamup.customers c where c.linked_user = ${p.user}`;
+  const t = teamup({
+    attendances: (c: Call) => ({
+      results: c.query.get("customer") === String(other) ? [{ id: 5700, status: "registered" }] : [],
+    }),
+    customer_memberships: { results: [plan(1)] },
+    events: p.event,
+  });
+  assertEquals(why(await p.go(t)), "other_account");
+  assertEquals([t.posts().length, ...await p.spots()], [0]);
 });
 
 Deno.test("someone who signs up in TeamUp itself can't be booked from here", opts, async () => {

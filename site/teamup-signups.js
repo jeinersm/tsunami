@@ -58,6 +58,8 @@ export function teamup(url, address, copied = [], behind = false) {
     const there = at(id), out = { ...b };
     for (const role of ["field", "goalie"]) {
       const rows = there.filter((x) => x.role === role);
+      // TeamUp has this practice, but no class for this position, so there's nothing to sign up for.
+      if (there.length && !rows.length) out[role] = { ...b[role], cap: b[role].taken };
       if (!rows.length || rows.some((x) => x.spots == null)) continue;
       const sum = (/** @type {string} */ k) => rows.reduce((n, x) => n + (x[k] || 0), 0);
       out[role] = {
@@ -79,23 +81,35 @@ export function teamup(url, address, copied = [], behind = false) {
     behind,
     /** @param {{ id: string, start: number }} p @param {boolean} isFull @param {string} role */
     canTap: (p, isFull, role) =>
-      behind && !isFull && p.start > S.now && at(p.id).some((x) => x.role === role) && !pausedNote() &&
+      behind && !isFull && p.start > S.now && at(p.id).some((x) => x.role === role && !x.is_full) && !pausedNote() &&
       !stillAsking(p.id, "in"),
+    // What a new player can hold as their first spot. null: the app decides, as without TeamUp.
+    /** @param {{ id: string, start: number }} p @param {any} b @param {number} opens @returns {string[] | null} */
+    roles(p, b, opens) {
+      if (!behind) return null;
+      const now = counts(p.id, b);
+      return ["field", "goalie"].filter((r) => S.now >= opens && this.canTap(p, full(now, r), r));
+    },
     // Whether the list says "Sign up" or "Waitlist" for it.
     /** @param {{ id: string, start: number }} p @param {number} opens */
     offers: ({ id, start }, opens) =>
       !at(id).some((x) => x.on_waitlist) &&
-      (!behind || (at(id).length > 0 && start > S.now && S.now >= opens && !pausedNote())),
+      (!behind || (at(id).length > 0 && start > S.now && S.now >= opens && !pausedNote() && !stillAsking(id, "in"))),
     waits: (/** @type {string} */ id) => at(id).some((x) => x.is_full),
     book: (id, role, show, first) => booking().then((m) => m.book(id, role, show, first), failed),
     giveBack: (signup, p) => booking().then((m) => m.giveBack(signup, p), failed),
-    chip: (id, b) => {
+    /** @param {{ id: string, start: number }} p @param {any} b */
+    chip: ({ id, start }, b) => {
       const there = at(id), wait = there.find((x) => x.on_waitlist);
       if (wait) return [wait.my_place ? "Waitlist #" + wait.my_place : "Waitlist", "warn"];
+      if (behind && start <= S.now) return ["Started", ""];
+      if (behind && stillAsking(id, "in")) return ["Checking", "warn"];
+      // Their way to a spot is TeamUp's page: it isn't in the copy, or a spot they held here was never paid for.
+      if (behind && (!there.length || b.mine === "held")) return ["See TeamUp", "blue"];
       const now = counts(id, b);
       return there.length && (there.every((x) => x.is_full) || (behind && full(now, "field") && full(now, "goalie")))
         ? ["Full", "warn"]
-        : [behind && there.length ? "Open" : "In TeamUp", "blue"];
+        : [behind ? "Open" : "In TeamUp", "blue"];
     },
     // Under a spot TeamUp has too, for someone who signs up and cancels here.
     kept: (/** @type {{ id: string, start: number, goalieCap: number }} */ p) =>
@@ -654,7 +668,7 @@ export function teamupPanel(settings, { act, ask, typed }) {
     ),
   );
   const read = rpc("coach_teamup_signups").then((r) => signups = r, () => null);
-  read.then((r) => drawTrouble(trouble, behind, r));
+  read.then((r) => drawTrouble(trouble, on, behind, r));
   drawPeople(people, act, read);
   return box;
 }
@@ -703,9 +717,13 @@ const TROUBLE = {
   not_ready: "TeamUp couldn't be asked, or didn't let The Pod change anything.",
   still_there: "TeamUp didn't cancel it.",
   busy: "TeamUp was busy.",
+  closed: "TeamUp said it isn't taking signups for this one.",
+  other_account:
+    "Another TeamUp account that may be theirs has a spot. Say if it's the same person on the TeamUp page.",
+  not_here: "TeamUp has a spot for them, but it isn't here. If they aren't coming, cancel it in TeamUp.",
 };
-function drawTrouble(box, behind, r) {
-  const used = behind || r?.here?.some((x) => x.behind);
+function drawTrouble(box, on, behind, r) {
+  const used = on && (behind || r?.here?.some((x) => x.behind));
   fill(
     box,
     used && r.copying === false

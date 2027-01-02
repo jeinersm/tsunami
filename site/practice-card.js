@@ -86,9 +86,9 @@ function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
-  // Someone who signs up here waits for the time it opens here, whatever TeamUp does.
+  // Someone who signs up here waits until it opens here.
   const notYet = S.now < opensFor(p), soon = notYet && S.teamup?.behind;
-  if (S.teamup?.url && b.mine !== "wait" && !soon) return S.teamup.chip(p.id, b);
+  if (S.teamup?.url && b.mine !== "wait" && !soon) return S.teamup.chip(p, b);
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
@@ -315,26 +315,28 @@ const easyButton = (p, s) =>
     text: "Going easy?",
     onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
   });
-const goalieless = (p, b) => p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
+const goalieless = (b) => !b.goalie.cap && !b.goalie.taken && !b.goalie.waiting;
 const tiles = (p, mine) => {
   const b = S.teamup?.url ? S.teamup.counts(p.id, mine) : mine;
   return h(
     "div",
-    { class: "tiles" + (goalieless(p, b) ? " one" : "") },
+    { class: "tiles" + (goalieless(b) ? " one" : "") },
     tile(p, b, "field"),
-    goalieless(p, b) ? null : tile(p, b, "goalie"),
+    goalieless(b) ? null : tile(p, b, "goalie"),
   );
 };
 // A new player can hold one spot with a few details (20270106230000_first_spot.sql).
-const firstSpot = (p) =>
-  !/hold your first spot/.test(problemOf(p) || "") ? null : h("button", {
+const firstSpot = (p, b) => {
+  const roles = S.teamup?.roles(p, b, opensFor(p));
+  return roles?.length === 0 || !/hold your first spot/.test(problemOf(p) || "") ? null : h("button", {
     class: "btn",
     text: "Hold your first spot",
     onclick: () =>
-      import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p)).catch(() =>
+      import("./first-spot.js?v=__BUILD__").then((m) => m.firstSpotForm(p, roles)).catch(() =>
         toast("Couldn't open the form. Check your connection and try again.", true)
       ),
   });
+};
 function spotPanel(p, b) {
   if (S.teamup?.url && !p.cancelled && b.mine !== "going" && !paymentConfirming(b.me || {})) {
     return S.teamup.signUp({
@@ -344,7 +346,7 @@ function spotPanel(p, b) {
       mine: b.mine,
       tiles: noCount(p) ? null : tiles(p, b),
       problem: problemOf(p),
-      first: firstSpot(p),
+      first: firstSpot(p, b),
       opens: isAdmin() ? 0 : opensFor(p),
       started: p.start <= S.now,
       b,
@@ -352,7 +354,7 @@ function spotPanel(p, b) {
       giveUp: () => cancelMine(b.me),
     });
   }
-  const noGoalies = goalieless(p, b);
+  const noGoalies = goalieless(b);
   const kids = [
     h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Sign up" }),
     noCount(p) && b.mine
@@ -529,7 +531,7 @@ function spotPanel(p, b) {
         /Account page/.test(pb) ? [" ", h("a", { href: "#account", text: "Open Account" })] : null,
       ),
     );
-    const first = firstSpot(p);
+    const first = firstSpot(p, b);
     if (first) kids.push(h("div", { class: "acts" }, first));
     if (/^You owe /.test(pb) && (S.owed || []).length) kids.push(h("div", { class: "acts" }, payOwedButton()));
   } else if (S.now < opensFor(p) && !isAdmin()) {
@@ -910,18 +912,18 @@ function staffTools(p) {
   );
 }
 
-// A practice in the list. The whole row opens its page. What it says on the right is what they'd do there, or where they
-// stand.
+// A practice in the list. On the right is what they'd do there, or where they stand.
 export function rowCard(p) {
   const b = /** @type {any} */ (build(p)), [state, tone] = openState(p, b), price = S.prices[p.id];
-  const goalies = !isEvent(p) && !isPast(p) && p.goalieCap > 0 && b.goalie.taken < Math.min(2, p.goalieCap);
+  const { goalie } = S.teamup?.url ? S.teamup.counts(p.id, b) : b;
+  const goalies = !isEvent(p) && !isPast(p) && goalie.taken < Math.min(2, goalie.cap);
   const going = noCount(p) || p.cancelled
     ? null
     : (b.total ? b.total + (isPast(p) ? " signed up" : " going") : "No one yet") + (goalies ? ", needs goalies" : "");
   const late = lateOpen(p) && !S.teamup?.url, free = !b.mine && !p.cancelled && !S.bookingErrors?.counts;
   const can = free &&
     (isPast(p) ? late : S.teamup?.url ? S.teamup.offers(p, opensFor(p)) : S.now >= opensFor(p));
-  // Full here but not in TeamUp, so there's no waitlist to join.
+  // Full only here: no waitlist to join.
   const shut = S.teamup?.url && state === "Full" && !S.teamup.waits(p.id);
   const held = !S.teamup?.url && b.mine === "held" && !paymentConfirming(b.me) && !isPast(p) && !p.cancelled;
   return row({

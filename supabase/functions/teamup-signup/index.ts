@@ -29,7 +29,9 @@ async function handle(req: Request): Promise<Response> {
     // P0001 is a rule the database raised, with a message for the player.
     if ((e as { code?: string }).code === "P0001") return fail((e as Error).message.replace(/^teamup_[a-z_]+: /, ""));
     console.error("teamup-signup failed", (e as Error).message.slice(0, 200));
-    return fail("Something went wrong. Refresh the page to see if you have a spot before you try again.", 500);
+    // unsure: TeamUp may have been asked already.
+    const error = "Something went wrong. Refresh the page to see if you have a spot before you try again.";
+    return json({ error, unsure: true }, 500);
   }
 }
 

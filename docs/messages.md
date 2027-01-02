@@ -505,6 +505,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Canceled in TeamUp. This page catches up in a few minutes. _(teamup-booking.js)_
 - Canceled. You still have another spot at this practice. _(teamup-booking.js)_
 - Canceling in TeamUp… _(teamup-booking.js)_
 - Checking with TeamUp… _(teamup-booking.js)_
