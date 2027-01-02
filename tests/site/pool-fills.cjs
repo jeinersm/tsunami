@@ -11,7 +11,7 @@ async function testPoolFills({ browser, base }) {
     Object.assign(f.tables.practices.find((x) => x.id === "p-member"), over);
     f.tables.practice_signup_counts = count(n);
     f.tables.practice_roster = f.tables.practice_roster.filter((r) => r.practice_id !== "p-member").concat(names || []);
-    const t = await page(browser, base, f);
+    const t = await page(browser, base, f, "#practice-p-member");
     await t.p.locator("#p-p-member .going").waitFor();
     return t;
   };
@@ -48,10 +48,6 @@ async function testPoolFills({ browser, base }) {
   ok(
     boxes.length === 18 && boxes.every(([a, b]) => a >= card.x && b <= card.x + card.width + 1),
     "the pool: an avatar for each of 18 people with an account, all inside the card: " + boxes.length,
-  );
-  ok(
-    await t.p.locator("#p-p-member .avs .pic").count() === 3,
-    "the pool: the small pictures by the count are still three",
   );
   await done(t);
   t = await opened(6);

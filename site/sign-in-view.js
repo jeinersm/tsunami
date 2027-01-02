@@ -6,11 +6,9 @@ import {
   cfg,
   featureOn,
   getHelpButton,
-  isStaffRole,
   modal,
   passwordProblem,
   S,
-  sectionName,
   takeWanted,
   wantsPage,
 } from "./app-state.js?v=__BUILD__";
@@ -29,10 +27,9 @@ const PITCH =
   "welcome. " + APP_NAME +
   " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
 const GOALS = [
-  ["Practices", "Pick a day, book your spot and pay online."],
+  ["Schedule", "Practices, tournaments and socials. Sign up, pay online, and see who's going."],
   ["Training", "Learn our plays, find drills and swim sets, and work out at home."],
-  ["Tournaments", "See which tournaments are coming up and tell us you want to go."],
-  ["Team", "Hear about socials and team news, and meet the people who run the team."],
+  ["Team", "Read team news, and meet the people who run the team."],
 ];
 const whatYouCanDo = () =>
   h(
@@ -50,72 +47,42 @@ const whatYouCanDo = () =>
     h("a", { class: "link", href: "#new-player", text: "What to expect at your first practice →" }),
   );
 
-// The same with links, signed in: a page in the account menu (#intro) for everyone. Someone new also has the "If you're
-// new" cards from it on Practices, until they have been to three. Here and not in a file of its own, so that a new
-// player's first screen doesn't wait for one more file.
+// Someone new has these two cards under the schedule until they have been to three practices. Here and not in a file of
+// its own, so that a new player's first screen doesn't wait for one more file.
 const NEW_UNTIL = 3;
 
-/** @typedef {[href: string, title: string, section: any, about: string]} Goal */
-// One card for each section, with the bar's names in the bar's order (primaryNav in app.js).
-/** @returns {Goal[]} */
-const goals = () => [
-  ["#practices", "Practices", "practices", "Book a spot, pay for it, and see who's going."],
-  ["#training", "Training", "training", "Learn our plays, find drills and swim sets, and work out at home."],
-  ["#tournaments", "Tournaments", "tournaments", "See which tournaments are coming up and tell us you want to go."],
-  [
-    "#team",
-    "Team",
-    "team",
-    (featureOn("club_events") ? "Say you're coming to socials and trips, read" : "Read") +
-    " team news, and find the people who run the team.",
-  ],
-  ...(isStaffRole()
-    ? [/** @type {Goal} */ (["#coach", "Club tools", "club", "Run practices, members, payments and settings."])]
-    : []),
-];
-/** @param {Goal} goal @param {any} [more] @param {string} [art] its drawing (styles.css, .section-top) */
-const link = ([href, title, section, about], more, art) =>
+/** @param {string} href @param {string} title @param {string} about @param {any} more @param {string} art */
+const link = (href, title, about, more, art) =>
   h(
     "a",
-    { class: "play-link" + (art ? " section-top " + art : ""), href },
-    h("b", {}, title, " ", section && sectionName(section)),
+    { class: "play-link section-top low " + art, href },
+    h("b", { text: title }),
     h("small", { text: about }),
     more,
   );
-/** @type {Goal} */
-const GUIDE = [
-  "#new-player",
-  "New player guide",
-  null,
-  "What to bring, what happens at a first practice, and the whistles.",
-];
-/** @type {Goal} */
-const BOARD = ["#board", "Meet the board", null, "These volunteers run Tsunami. Look for them at practice and say hi."];
-// The same two cards on a new player's Practices page and on the page itself.
-export const ifNew = (faces = null, more = true) => [
+export const ifNew = (faces = null) => [
   h("div", { class: "eyebrow", text: "If you're new" }),
   h(
     "nav",
     { class: "play-list", "aria-label": "If you're new" },
-    link(GUIDE, null, "guide-art low"),
-    featureOn("board_page") ? link(BOARD, faces?.(), "board-art low") : null,
-  ),
-  more ? h("a", { class: "link", href: "#intro", text: "What you can do here →" }) : null,
-];
-
-export function introPage() {
-  return [
-    h("h2", { class: "page-title", id: "intro-page", text: "What you can do here" }),
-    h("p", { text: PITCH }),
-    h(
-      "nav",
-      { class: "play-list", "aria-label": "What you can do here" },
-      goals().map((g) => link(g, null, g[2] + " low")),
+    link(
+      "#new-player",
+      "New player guide",
+      "What to bring, what happens at a first practice, and the whistles.",
+      null,
+      "guide-art",
     ),
-    ...ifNew(null, false),
-    h("p", { class: "muted", text: "The app works in your browser. You don't have to download anything." }),
-  ];
-}
+    featureOn("board_page")
+      ? link(
+        "#board",
+        "Meet the board",
+        "These volunteers run Tsunami. Look for them at practice and say hi.",
+        faces?.(),
+        "board-art",
+      )
+      : null,
+  ),
+];
 
 // Returns what draws those cards under the practices, or null for someone who doesn't need them. my_history counts TeamUp
 // practices too. done() keeps this phone from asking again.

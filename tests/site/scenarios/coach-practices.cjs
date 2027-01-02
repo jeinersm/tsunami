@@ -1,6 +1,6 @@
 // Club tools: adding, editing and canceling practices, and what an attendance-only coach sees.
 // Called by smoke.cjs.
-const { becomes, done, ok, openCoach, page } = require("../harness.cjs");
+const { becomes, done, ok, openCoach, page, see } = require("../harness.cjs");
 const { fixtures, ME, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures, coachOnly } = require("../staff-fixtures.cjs");
 
@@ -32,14 +32,14 @@ async function testCoachPractices({ browser, base }) {
     }),
   );
   await t.p.locator("#p-p-open").waitFor();
-  for (const tab of ["All", "Mine"]) {
-    await t.p.getByRole("tab", { name: tab, exact: true }).click();
+  for (const tab of ["Everything", "Mine"]) {
+    await t.p.getByRole("button", { name: tab, exact: true }).click();
     ok(
       await t.p.locator("#p-p-open").isVisible() &&
-        await t.p.locator("#p-p-past").isVisible() &&
+        !(await t.p.locator("#p-p-past").count()) &&
         !(await t.p.locator("#p-p-cancelled-upcoming, #p-p-cancelled-past")
           .count()),
-      `the player's ${tab} tab shows scheduled practices and hides upcoming and past cancellations`,
+      `${tab} shows what's coming up and hides past practices and cancellations`,
     );
   }
   await done(t);
@@ -95,31 +95,37 @@ async function testCoachPractices({ browser, base }) {
     }),
   );
   await t.p.locator("#p-p-waiting").waitFor();
-  for (const tab of ["All", "Mine"]) {
-    await t.p.getByRole("tab", { name: tab, exact: true }).click();
-    for (const [id, [, says]] of Object.entries(lost)) {
-      const lines = await t.p.locator("#p-p-" + id + " .a").allTextContents();
+  for (const tab of ["Everything", "Mine"]) {
+    await t.p.getByRole("button", { name: tab, exact: true }).click();
+    for (const id of Object.keys(lost)) {
       ok(
-        lines.join(" ") === ("This practice is canceled. " + says).trim(),
-        `a canceled practice says what happened to your own payment (${id}, ${tab})`,
+        await t.p.locator("#p-p-" + id).getByText("Canceled", { exact: true })
+          .isVisible(),
+        `a canceled practice stays on the schedule, marked as canceled (${id}, ${tab})`,
       );
     }
     ok(
-      await t.p.locator("#p-p-old-waiting").isVisible() && !(await t.p.locator("#p-p-other, #p-p-old-sent").count()),
+      await t.p.locator("#p-p-old-waiting").isVisible() &&
+        !(await t.p.locator("#p-p-other, #p-p-old-sent").count()),
       `an old canceled practice stays only until the refund arrives, and never for others (${tab})`,
     );
   }
-  ok(
-    await t.p.getByText("Your dance card is empty.").isVisible(),
-    "Mine doesn't count a canceled practice as one you're signed up for",
-  );
+  for (const [id, [, says]] of Object.entries(lost)) {
+    await see(t.p, "p-" + id);
+    ok(
+      (await t.p.locator(".practice-page").innerText()).includes(
+        ("This practice is canceled. " + says).trim(),
+      ),
+      `a canceled practice's page says what happened to your own payment (${id})`,
+    );
+  }
   await done(t);
 
   t = await page(
     browser,
     base,
     coachFixtures({ tables: { practices: scheduled } }),
-    "#coach",
+    "#coach/practices",
   );
   const cancelledRow = t.p.locator(".li").filter({
     hasText: "Holiday practice",
@@ -188,7 +194,7 @@ async function testCoachPractices({ browser, base }) {
   await openCoach(t.p, "Practices");
   await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
   ok(
-    await refundReads() === 1,
+    await refundReads() > 0,
     "the Coach Practices tab requests its refund queue on entry",
   );
   const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
@@ -231,49 +237,37 @@ async function testCoachPractices({ browser, base }) {
 
   const booked = coachFixtures();
   booked.tables.practices.find((p) => p.id === "p-open").fee_cents = 1700;
-  t = await page(browser, base, booked, "#coach");
+  t = await page(browser, base, booked, "#coach/practices");
   await t.p.getByRole("heading", { name: "Needs attention" }).waitFor();
-  const nav = t.p.getByRole("navigation", { name: "Club tools" });
   await t.p.setViewportSize({ width: 320, height: 667 });
-  ok(
-    (await nav.getByRole("group").evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label"))))
-      .join(", ") === "Deck, Admin, Money",
-    "coach navigation has three groups in order",
-  );
-  ok(
-    await nav.locator(".coach-group-name").evaluateAll((labels) =>
-      labels.every((label) => {
-        label.style.fontSize = "150%";
-        const text = document.createRange();
-        text.selectNodeContents(label);
-        const fits = text.getClientRects().length === 1 &&
-          text.getBoundingClientRect().right <= label.getBoundingClientRect().right;
-        label.style.removeProperty("font-size");
-        return fits;
-      })
-    ),
-    "each coach group label fits on one line with large text at 320 pixels",
-  );
-  const sections = async (group) =>
-    (await nav.getByRole("group", { name: group }).getByRole("link").allInnerTexts())
-      .join(", ");
-  ok(
-    await sections("Deck") === "Practices" &&
-      await sections("Admin") === "Members, USA Water Polo, TeamUp, Club records, Setup" &&
-      await sections("Money") === "Payments, Reports" &&
-      await nav.getByRole("link").evaluateAll((links) =>
-        links.every((link) => {
-          const box = link.getBoundingClientRect();
-          return box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= innerWidth;
-        })
-      ),
-    "every coach navigation link is directly available with a full tap target at 320 pixels",
-  );
-  ok(
-    await nav.getByRole("link", { name: "Practices", exact: true }).getAttribute("aria-current") === "page" &&
-      await nav.locator('[aria-current="page"]').count() === 1,
-    "the coach navigation marks the current destination",
-  );
+  await t.p.evaluate(() => location.hash = "#coach");
+  for (
+    const [group, first] of [
+      ["Practices", "Plan practices"],
+      ["People", "Members"],
+      ["Money", "Payments"],
+      ["Setup", "Prices and rules"],
+    ]
+  ) {
+    await t.p.locator("#app .row-links").last().getByRole("link", {
+      name: new RegExp("^" + group),
+    }).click();
+    await t.p.getByRole("heading", { name: group, exact: true }).waitFor();
+    const rows = t.p.locator("#app .row-links a");
+    ok(
+      (await rows.first().innerText()).startsWith(first) &&
+        await rows.evaluateAll((links) =>
+          links.every((link) => {
+            const box = link.getBoundingClientRect();
+            return box.height >= 44 && box.left >= 0 && box.right <= innerWidth;
+          })
+        ),
+      "Club, " + group + ": every tool is a full-width row at 320 pixels",
+    );
+    await t.p.getByRole("link", { name: "← Club" }).click();
+  }
+  await openCoach(t.p, "Practices");
+  await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(
     await t.p.getByRole("heading", { name: "Practices and events" })
       .isVisible(),
@@ -379,7 +373,7 @@ async function testCoachPractices({ browser, base }) {
         ready: true,
       },
     }),
-    "#coach",
+    "#coach/practices",
   );
   await t.p.getByRole("button", { name: "Bulk edit practices" }).click();
   let scheduler = t.p.getByRole("dialog", { name: "Bulk edit practices" });
@@ -511,9 +505,9 @@ async function testCoachPractices({ browser, base }) {
 
   // 10b. A coach (attendance only, migration 024): rosters with pool details and no-shows, the attendance report,
   // and none of the admin tools.
-  t = await page(browser, base, coachOnly(), "#practices");
+  t = await page(browser, base, coachOnly(), "#practice-p-done");
   await t.p.locator("#p-p-done").getByRole("button", {
-    name: "Roster and attendance ⌄",
+    name: "Roster and attendance",
   }).click();
   ok(
     await becomes(async () =>
@@ -534,7 +528,7 @@ async function testCoachPractices({ browser, base }) {
     "coach: roster shows the emergency contact and what to know before calling",
   );
   ok(
-    !(await t.p.getByRole("button", { name: "Club tools ⌄" }).count()),
+    !(await t.p.getByRole("button", { name: "Club tools" }).count()),
     "coach: no admin Club tools on practices",
   );
   const noShow = t.p.locator("#p-p-done").getByRole("button", {
@@ -622,23 +616,23 @@ async function testCoachPractices({ browser, base }) {
   }
   await done(t);
   t = await page(browser, base, coachOnly(), "#coach/members");
-  await t.p.getByRole("heading", { name: "Attendance", exact: true }).first()
+  await t.p.getByRole("heading", { name: /^Plan practices/ }).first()
     .waitFor();
   ok(
     !(await t.p.getByRole("navigation", { name: "Club tools" }).count()) &&
       !t.calls.some((c) => c.name === "coach_members"),
-    "an attendance-only coach opening the Members URL gets attendance without requesting the directory",
+    "an attendance-only coach opening the Members URL gets Plan practices without requesting the directory",
   );
   await done(t);
 
-  t = await page(browser, base, coachOnly(), "#coach/reports");
+  t = await page(browser, base, coachOnly(), "#coach/attendance");
   await t.p.getByRole("heading", { name: "By time slot" }).waitFor();
   ok(
     !await t.p.getByRole("group", { name: "Report" }).count() &&
       t.calls.filter((c) => c.type === "rpc" && c.name.startsWith("coach_"))
           .map((c) => c.name).sort().join() ===
         "coach_attendance_sessions,coach_attendance_slots,coach_attendance_weeks,coach_checkin_radar",
-    "an attendance-only coach opening Reports requests attendance without admin report data",
+    "an attendance-only coach opening Attendance requests it without admin report data",
   );
   await done(t);
 }

@@ -159,7 +159,7 @@ export function watchMe(act) {
     if (!data.practices.length) {
       return panel(
         big("Ask someone"),
-        p("Book a practice first. Then you can ask anyone who's going."),
+        p("Sign up for a practice first. Then you can ask anyone who's going."),
         h("a", { class: "btn primary", href: "#practices", text: "See practices" }),
       );
     }

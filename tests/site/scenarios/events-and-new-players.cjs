@@ -1,13 +1,13 @@
 // Events, a player's playing status, a closed pool, a new code of conduct, new players and late cancellations.
 // Called by smoke.cjs.
-const { becomes, done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page, see } = require("../harness.cjs");
 const { fixtures, HOUR, ME, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testEventsAndNewPlayers({ browser, base }) {
   let t;
   // 11. Add an event: name, its own price, invite only, no refunds, over two days.
-  t = await page(browser, base, coachFixtures(), "#coach");
+  t = await page(browser, base, coachFixtures(), "#coach/practices");
   await t.p.getByRole("button", { name: "Add paid event" }).click();
   await t.p.locator("#p_name").fill("Mavericks Cup");
   await t.p.locator("#p_title").fill("Mavericks Aquatic Center");
@@ -34,11 +34,11 @@ async function testEventsAndNewPlayers({ browser, base }) {
   );
   await done(t);
 
-  t = await page(browser, base, fixtures(), "#account");
-  const playing = t.p.getByLabel("Playing status");
-  await playing.selectOption("social_only");
-  await t.p.getByText("Playing status saved.", { exact: true }).waitFor();
-  await playing.selectOption("active");
+  t = await page(browser, base, fixtures(), "#account/break");
+  const playing = (name) => t.p.getByRole("button", { name, exact: true }).click();
+  await playing("Socials only, or alumni");
+  await t.p.getByText("Saved.", { exact: true }).waitFor();
+  await playing("Playing");
   await t.p.waitForFunction(() =>
     window.__FIXTURES.tables.profiles.find((p) => p.id === window.__FIXTURES.signInAs).member_status === "active"
   );
@@ -85,7 +85,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
     poolClosureChecklist: checklist,
   });
   coachClosure.tables.profiles[0].role = "coach";
-  t = await page(browser, base, coachClosure, "#practices");
+  t = await page(browser, base, coachClosure, "#practice-p-open");
   await t.p.getByRole("button", { name: /Roster and attendance/ }).click();
   await t.p.getByRole("button", { name: "Pool closure", exact: true }).click();
   await t.p.getByRole("button", { name: "Cancel and alert" }).click();
@@ -116,7 +116,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
       tables: { practices: [practice("p-open", 2, { cancelled: true })] },
       poolClosureChecklist: checklist,
     }),
-    "#practices",
+    "#practice-p-open",
   );
   await t.p.getByRole("button", { name: /^Pool closure checklist for/ }).click();
   const adminList = t.p.getByRole("dialog", { name: "Pool closure checklist" });
@@ -160,6 +160,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
         },
       },
     }),
+    "#practice-p-event",
   );
   const evCard = t.p.locator("#p-p-event");
   await evCard.getByRole("heading", { name: "Mavericks Cup" }).waitFor();
@@ -245,7 +246,13 @@ async function testEventsAndNewPlayers({ browser, base }) {
     }),
   );
   const first = t.p.locator("#first-run");
-  await first.getByText("Before your first practice: 1 of 3 done").waitFor();
+  await first.getByText("2 things to do before your first practice").waitFor();
+  ok(
+    !(await first.locator("ol").isVisible()) &&
+      await first.evaluate((el) => el.getBoundingClientRect().height) < 90,
+    "a new player's steps are one closed line, so the schedule is what they see first",
+  );
+  await first.locator("summary").click();
   ok(
     (await first.locator("li").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).join(" | ") ===
         "✓ Create your account (done) | Fill in and confirm your details Fill in | Agree to the Team code of conduct Read" &&
@@ -254,15 +261,17 @@ async function testEventsAndNewPlayers({ browser, base }) {
     "a new player sees every step on one card, the next one as the main button, and no rows repeating them",
   );
   const newCard = t.p.locator("#p-p-open");
-  await newCard.locator("> button").click();
+  await see(t.p, "p-open");
   ok(
     await newCard.getByText(
-      "Finish setting up your account on your Account page first (the steps are on this page).",
+      "Finish setting up your account first. Your steps are on the Account page.",
     ).isVisible() &&
       !(await newCard.getByText(coc).count()) &&
       await newCard.getByRole("link", { name: "Open Account" }).isVisible(),
     "a new player's card says to finish setting up the account, not just the code of conduct, with a link to Account",
   );
+  await t.p.getByRole("link", { name: "← Schedule" }).click();
+  await first.locator("summary").click();
   await first.getByRole("link", { name: "Read: Team code of conduct" }).click();
   await t.p.locator("#agreements").waitFor();
   await t.p.waitForFunction(() => {
@@ -288,6 +297,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
         }],
       },
     }),
+    "#practice-p-open",
   );
   const spot = t.p.locator("#p-p-open");
   await spot.getByText(hold).waitFor();
@@ -339,6 +349,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
     }),
   );
   await t.p.locator(".need").getByText("Agree to the Team code of conduct.").waitFor();
+  await see(t.p, "p-open");
   ok(
     await t.p.locator("#p-p-open").getByText(coc).isVisible(),
     "with one step left, the card names it",
@@ -379,6 +390,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
         },
       },
     }),
+    "#practice-p-soon",
   );
   await t.p.locator("#p-p-soon").getByText(/50% back if you cancel before/)
     .waitFor();
@@ -401,9 +413,9 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await done(t);
 
   // 15. Per-practice Club tools: signups, Invite and Copy emails.
-  t = await page(browser, base, coachFixtures(), "#practices");
+  t = await page(browser, base, coachFixtures(), "#practice-p-open");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Club tools ⌄",
+    name: "Club tools",
   }).click();
   await t.p.locator("#p-p-open").getByText("Paid $15").waitFor();
   ok(

@@ -11,7 +11,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     return fx;
   };
   const back = { status: "break", last_on: "2026-06-01", steps: { usawp: false, agreements: true, membership: false } };
-  let t = await page(browser, base, fixtures({ welcomeBack: back }));
+  let t = await page(browser, base, fixtures({ welcomeBack: back }), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await t.p.locator("#welcome-back, #new-player").count()) &&
@@ -45,7 +45,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     }),
     "self_service_pause",
   );
-  t = await page(browser, base, fx, "#account");
+  t = await page(browser, base, fx, "#account/break");
   const pause = t.p.locator("#pause");
   await pause.getByLabel("First day").fill(pacific(3));
   await pause.getByLabel("Last day").fill(pacific(16));
@@ -70,6 +70,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
     browser,
     base,
     withOn(fixtures({ welcomeBack: back }), "alumni_mode"),
+    "#practices",
   );
   const card = t.p.locator("#welcome-back");
   await card.waitFor();
@@ -143,7 +144,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       "tournaments_igla",
       "member_feedback",
     ),
-    "#tournaments",
+    "#tournaments/" + cup.id,
   );
   await t.p.getByText("Bring a photo ID.").waitFor();
   const registrationCopy = /The host has(n't)? confirmed you|You're registered with the organizers/;
@@ -189,7 +190,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       }),
       "tournaments_igla",
     ),
-    "#tournaments",
+    "#tournaments/" + cup.id,
   );
   await t.p.getByText("You're number 1 on the field waitlist.").waitFor();
   await t.p.getByText("Bring a photo ID.").waitFor();
@@ -236,7 +237,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       }),
       "tournaments_igla",
     ),
-    "#tournaments",
+    "#tournaments/" + cup.id,
   );
   const seenAs = async (trip) => {
     const fx = extras(null);
@@ -245,7 +246,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
       browser,
       base,
       withOn(fixtures({ tournaments: [cup], tournamentExtras: fx }), "tournaments_igla"),
-      "#tournaments",
+      "#tournaments/" + cup.id,
     );
     await v.p.getByText("Your choices").click();
     const asked = await v.p.locator("details.gaps label.f").evaluateAll((all) =>
@@ -307,7 +308,7 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   await help.waitFor();
   await done(t);
 
-  // The plan page names the practice lead and shows the pool's notes and the month's focus.
+  // The plan page names the practice lead and shows the month's focus.
   const plan = fixtures({
     deckInfo: { "p-open": { lead_name: "Cody C.", deck_notes: "Meet in the lobby at 6:45.", focus: "Counterattack" } },
     skills: { skills: [], statuses: {}, notes: {} },
@@ -318,8 +319,8 @@ async function testLifecycle({ browser, base, page, done, ok, fixtures, coachFix
   await t.p.getByText("Led by Cody C.").waitFor();
   const seen = (await t.p.locator("#app").innerText()).replace(/\s+/g, " ");
   ok(
-    /At the pool Meet in the lobby at 6:45\. [A-Z][a-z]+ focus Counterattack/.test(seen),
-    "plan: lead, notes and focus",
+    /[A-Z][a-z]+ focus Counterattack/.test(seen) && !seen.includes("Meet in the lobby"),
+    "plan: the lead and the month's focus, and the pool's notes only for someone with a spot",
   );
   await done(t);
 }

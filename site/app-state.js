@@ -61,7 +61,8 @@ export const S = {
   mine: {},
   myHistory: [],
   allPractices: false, // a new player asked for the whole list, not only the first few
-  openCards: {}, // practices opened from their row to the full card (rowCard)
+  practiceId: null, // the practice whose page is open (#practice-<id>)
+  itemId: null, // the tournament or event whose page is open
   came: null, // how many practices they have been to, once something has asked (readIntro, today-card.js)
   team: null, // what the Team page shows (team.js)
   allNeeds: false, // every row of the "needs you" area, not only the first few
@@ -86,7 +87,6 @@ export const S = {
   coachSignups: [],
   refundIssues: [],
   profiles: {},
-  nextClubEvent: null,
   intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
   toConfirm: null, // practices where someone who didn't check in may have come (staff_attendance_to_confirm)
   splish: null, // the Splish event
@@ -409,7 +409,6 @@ export const readCoachSignups = (ids, columns = "*") =>
 export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
-  if (S.view === "plan") return "plan/" + S.planId;
   if (S.view === "past-plans") return "past-plans/" + (S.pastPlanId || "");
   if (S.view === "season-plan") return "season-plan/" + (S.seasonYear || "");
   if (S.view === "plays") return "plays/" + (S.playId || "");

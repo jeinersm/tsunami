@@ -24,8 +24,7 @@ async function testPictures({ browser, base, page, done, ok, fixtures, coachFixt
     { user_id: open[0].user_id, avatar: "102341", thumb: null },
     { user_id: "u-photo", avatar: null, thumb: jpeg },
   ];
-  let t = await page(browser, base, f);
-  await t.p.locator('[data-k="roster:p-open"]').click();
+  let t = await page(browser, base, f, "#practice-p-open");
   const row = (id) => t.p.locator(`[data-k="player:${id}"] .av`);
   await row("u-photo").locator('img[src*="jpeg"]').waitFor();
   ok(
@@ -33,8 +32,6 @@ async function testPictures({ browser, base, page, done, ok, fixtures, coachFixt
       await row("u-photo").locator("img").count() === 2,
     "pictures: a roster shows avatars, and photos with the avatar on the corner",
   );
-  const small = t.p.locator('.avs [data-person="u-photo"] img');
-  ok(await small.count() === 1 && LOOK.test(await small.getAttribute("src")), "pictures: the smallest show the avatar");
   ok(
     t.calls.filter((c) => c.kind === "rpc" && c.name === "player_pictures").length <= 2,
     "pictures: one request covers everyone on the page",
@@ -102,7 +99,7 @@ async function testPictures({ browser, base, page, done, ok, fixtures, coachFixt
 
   // 3. An admin takes a photo down.
   const staff = coachFixtures();
-  t = await page(browser, base, { ...staff, members, pictures: [] }, "#coach");
+  t = await page(browser, base, { ...staff, members, pictures: [] }, "#coach/practices");
   await openCoach(t.p, "Members");
   await t.p.locator(".li.member").first().waitFor();
   const id = await t.p.evaluate(() => __FIXTURES.pictures && (__FIXTURES.members || [])[0]?.id);

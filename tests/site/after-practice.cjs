@@ -15,7 +15,7 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
     return fx;
   };
   const post = (t) => t.p.getByRole("button", { name: "Suggest a place for after practice" });
-  let t = await page(browser, base, going({}, false));
+  let t = await page(browser, base, going({}, false), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await post(t).count()) && !t.calls.some((c) => c.name === "after_practice_feed"),
@@ -87,11 +87,11 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
   // Without a spot: where and how many, and what to do to join.
   const looking = going({ after: { "p-open": [{ ...two[0], names: null, can_join: false }] } });
   looking.tables.signups = [];
-  t = await page(browser, base, looking);
+  t = await page(browser, base, looking, "#practice-p-open");
   await lineOf(t).waitFor();
   ok(
-    await flat(lineOf(t)) === "After practice Lookout 2 in Book a spot to see the details and say you're in.",
-    "after practice: before booking, a player sees where people are going and how many",
+    await flat(lineOf(t)) === "After practice Lookout 2 in Sign up to see the details and say you're in.",
+    "after practice: before signing up, a player sees where people are going and how many",
   );
   await done(t);
 
@@ -103,9 +103,9 @@ async function testAfterPractice({ browser, base, page, done, ok, fixtures }) {
       await row("p-free").getByText("After practice: Lookout, 2 in").count() === 1,
     "after practice: a practice in the list stays a short row, with a line about the places",
   );
-  await row("p-free").getByRole("button").click();
+  await row("p-free").getByRole("link").click();
   await t.p.locator('[data-k="after:p-free"]').getByText("Lookout").waitFor();
-  ok(true, "after practice: opening the row shows the places");
+  ok(true, "after practice: the row opens the practice's page, which shows the places");
   await done(t);
 }
 const lineOf = (t) => t.p.locator('[data-k="after:p-open"]');

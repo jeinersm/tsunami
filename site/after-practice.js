@@ -1,6 +1,6 @@
 // @ts-check
 // Where people are going after a practice, on its card: coaches and players with a spot suggest places and tap "I'm
-// in" on one. Everyone else sees where and how many before they book. An admin switches this on in Setup, Features (20270106013000_after_practice.sql). Loaded only while it is on.
+// in" on one. Everyone else sees where and how many before they sign up. An admin switches this on in Setup, Features (20270106013000_after_practice.sql). Loaded only while it is on.
 import { ask, isEvent, isStaff, modal, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
@@ -21,7 +21,7 @@ function form(p, plan, act) {
     h("p", {
       class: "muted",
       text:
-        "Everyone can see the place before they book. Only players with a spot, the Player Development Committee (PDC) " +
+        "Everyone can see the place before they sign up. Only players with a spot, the Player Development Committee (PDC) " +
         "and app admins see the details. If it's at someone's home, put the address in Details.",
     }),
     h("label", { class: "f" }, "Where", place),
@@ -141,7 +141,7 @@ export async function readAfterPractice(act) {
       plans.length ? h("small", { text: "After practice" }) : null,
       plans.map((plan) => placeRow(p, plan, act)),
       plans.some((plan) => plan.can_join === false)
-        ? h("small", { class: "muted", text: "Book a spot to see the details and say you're in." })
+        ? h("small", { class: "muted", text: "Sign up to see the details and say you're in." })
         : null,
       canAdd
         ? h("button", {

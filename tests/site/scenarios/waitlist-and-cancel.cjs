@@ -1,7 +1,7 @@
 // Full lists, promotion, coming back from Stripe, the membership panel, and canceling.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { becomes, done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page, see } = require("../harness.cjs");
 const { fixtures, HOUR, pacificIso, signup } = require("../fixtures.cjs");
 const { testCalendarLink } = require("../calendar-link.cjs");
 
@@ -24,9 +24,10 @@ async function testWaitlistAndCancel({ browser, base }) {
         },
       },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Reserve a field spot",
+    name: "Sign up for a field spot",
   }).click();
   await t.p.getByText(/You're on the field waitlist/).waitFor();
   ok(
@@ -45,8 +46,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     ),
     "the waitlist rules name Complimentary",
   );
+  await see(t.p, "p-member");
   await t.p.locator("#p-p-member").getByRole("button", {
-    name: "Reserve a goalie spot",
+    name: "Sign up for a goalie spot",
   }).click();
   await t.p.locator(".fault").getByText(
     "Accept the code of conduct on your Account page first.",
@@ -121,6 +123,7 @@ async function testWaitlistAndCancel({ browser, base }) {
     promoted(),
   );
   await t.p.getByText("A spot opened, pay to claim it.").waitFor();
+  await see(t.p, "p-open");
   ok(
     await t.p.locator("#p-p-open").getByText("A spot opened for you")
       .isVisible(),
@@ -167,7 +170,7 @@ async function testWaitlistAndCancel({ browser, base }) {
         },
       },
     }),
-    "",
+    "#practice-p-open",
     "?paid=cs-delayed",
   );
   await t.p.getByText("Confirming payment…").waitFor();
@@ -178,10 +181,6 @@ async function testWaitlistAndCancel({ browser, base }) {
     !(await t.p.getByRole("button", { name: "Pay $15", exact: true })
       .count()),
     "the payment banner and practice card offer no second Pay action while Stripe confirmation is delayed",
-  );
-  ok(
-    /Confirming…/.test(await t.p.locator("#p-p-open .head .chip").textContent()),
-    "the practice doesn't ask them to pay again either",
   );
   await t.p.evaluate(() => {
     window.__FIXTURES.holdRpc = null;
@@ -253,7 +252,7 @@ async function testWaitlistAndCancel({ browser, base }) {
     .waitFor();
   ok(
     !t.p.url().includes("member=") &&
-      !(await t.p.getByText("Your membership is on. Welcome! Go book a practice.").count()),
+      !(await t.p.getByText("Your membership is on. Welcome! Go sign up for a practice.").count()),
     "the returned membership checkout's refund failure takes precedence over an older active membership",
   );
   await done(t);
@@ -402,6 +401,7 @@ async function testWaitlistAndCancel({ browser, base }) {
         ],
       },
     }),
+    "#practice-p-open",
   );
   // Add to calendar: an .ics file for Apple and Outlook, and a Google Calendar link, both in UTC.
   const icsDl = t.p.waitForEvent("download");
@@ -459,7 +459,7 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.evaluate(() => {
     location.hash = "#practices";
   });
-  await t.p.locator("#p-p-open").waitFor();
+  await see(t.p, "p-open");
   const neutralIcsDl = t.p.waitForEvent("download");
   await t.p.locator("#p-p-open").getByRole("button", {
     name: "Apple or Outlook",
@@ -528,7 +528,7 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.evaluate(() => {
     location.hash = "#practices";
   });
-  await t.p.locator("#p-p-open").waitFor();
+  await see(t.p, "p-open");
   const fallbackGcal = new URL(
     await t.p.locator("#p-p-open").getByRole("link", { name: "Google" })
       .getAttribute("href"),
@@ -585,6 +585,7 @@ async function testWaitlistAndCancel({ browser, base }) {
         ],
       },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
     .click();
@@ -621,6 +622,7 @@ async function testWaitlistAndCancel({ browser, base }) {
       },
       functions: { "cancel-signup": { lost: true } },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
     .click();
@@ -654,6 +656,7 @@ async function testWaitlistAndCancel({ browser, base }) {
         practice_card_summaries: "offline",
       },
     }),
+    "#practice-p-open",
   );
   await t.p.getByText(
     "Couldn't load outstanding payments, prices, availability.",
@@ -670,8 +673,8 @@ async function testWaitlistAndCancel({ browser, base }) {
     window.__FIXTURES.rpcErrors = {};
     window.__FIXTURES.readErrors = {};
   });
-  await t.p.getByRole("button", { name: "Reload booking details" }).click();
-  await unavailableCard.getByRole("button", { name: "Reserve a field spot" })
+  await t.p.getByRole("button", { name: "Reload details" }).click();
+  await unavailableCard.getByRole("button", { name: "Sign up for a field spot" })
     .waitFor();
   ok(
     !await t.p.getByText(

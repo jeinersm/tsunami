@@ -30,7 +30,6 @@ import {
   roleName,
   S,
   screenKey,
-  sectionTitle,
   sessionRevision,
   setBusy,
   stripeUrl,
@@ -42,7 +41,6 @@ import {
 } from "./app-state.js?v=__BUILD__";
 import {
   downloadCsv,
-  dropList,
   explain,
   getAppCtx,
   h,
@@ -749,18 +747,17 @@ async function removePlayer(s) {
   );
 }
 /* ---------- Club tools: Practices, Members, Payments, Setup ---------- */
-/** @type {[name: string, sections: [key: string, label: string][]][]} */
-const COACH_GROUPS = [
-  ["Deck", [["practices", "Practices"]]],
-  ["Admin", [
-    ["members", "Members"],
-    ["usawp", "USA Water Polo"],
-    ["teamup", "TeamUp"],
-    ["club", "Club records"],
-    ["setup", "Setup"],
-  ]],
-  ["Money", [["payments", "Payments"], ["reports", "Reports"]]],
-];
+/** The pages in Club that have a title of their own here. @type {Record<string, string>} */
+const COACH_TITLES = {
+  practices: "Practices and refunds",
+  members: "Members",
+  usawp: "USA Water Polo",
+  teamup: "TeamUp",
+  club: "Club records",
+  setup: "Setup",
+  payments: "Payments",
+  reports: "Reports",
+};
 // Club tools' code loads only for coaches and admins (when their role is known), or when someone opens Club tools or
 // check-in, so a player's phone never downloads it. The controllers below are set once it has loaded.
 export let scheduling,
@@ -786,6 +783,10 @@ export function loadCoach() {
     throw e;
   });
 }
+// Club's first page, its groups and Plan practices.
+/** @type {typeof import("./club-home.js") | null} */
+export let clubHome = null;
+export const loadClubHome = async () => clubHome ??= await import("./club-home.js?v=__BUILD__");
 // Members and Payments wait for their tabs, which leaves less to load before check-in and the list of practices.
 export let coachMembers = null, membersLoad = null;
 export function loadMembers() {
@@ -1036,76 +1037,29 @@ function createCoachTools(mods) {
   });
 }
 
-// The first screen shows every section. On the others it's one row that opens the same list, so their content starts
-// near the top.
-export function coachNav() {
-  const clubOn = featureOn("voting_standing") || featureOn("compliance_tracker");
-  if (S.coachTab !== "practices") {
-    const all = COACH_GROUPS.flatMap(([, sections]) => sections).filter(([key]) => key !== "club" || clubOn);
-    return h(
-      "nav",
-      { class: "coach-pick", "aria-label": "Club tools" },
-      dropList(
-        "Club tools: " + COACH_GROUPS.flatMap(([, x]) => x).find(([key]) => key === S.coachTab)?.[1],
-        false,
-        all.map(([key, label]) =>
-          h("a", {
-            href: key === "practices" ? "#coach" : "#coach/" + key,
-            "aria-current": S.coachTab === key ? "page" : null,
-            text: label,
-          })
-        ),
-      ),
-    );
-  }
-  return h(
-    "nav",
-    { class: "tabs coach-tabs", "aria-label": "Club tools" },
-    COACH_GROUPS.map(([name, sections]) =>
-      h(
-        "div",
-        { class: "coach-group", role: "group", "aria-label": name },
-        h("span", { class: "coach-group-name", "aria-hidden": true, text: name }),
-        h(
-          "div",
-          { class: "coach-links" },
-          sections.filter(([key]) => key !== "club" || clubOn).map(([key, label]) =>
-            h("a", {
-              href: key === "practices" ? "#coach" : "#coach/" + key,
-              "aria-current": S.coachTab === key ? "page" : null,
-              text: label,
-            })
-          ),
-        ),
-      )
-    ),
-  );
-}
-
 export function coachView() {
   if (isStaffRole() && !isStaff()) {
-    return [h("a", { href: "#practices", class: "link", text: "← Practices" }), twoStepPanel()];
+    return [h("a", { href: "#practices", class: "link", text: "← Schedule" }), twoStepPanel()];
   }
   if (!isStaff()) {
     return [
-      h("a", { href: "#practices", class: "link", text: "← Practices" }),
+      h("a", { href: "#practices", class: "link", text: "← Schedule" }),
       h("div", {
         class: "empty",
         text: "Club tools are for the Player Development Committee (PDC) and admins. Ask an admin if you need access.",
       }),
     ];
   }
-  if (isCoachOnly()) {
+  if (isCoachOnly() && ["attendance", "reports"].includes(S.coachTab)) {
     return [
-      h("a", { href: "#practices", class: "link", text: "← Practices" }),
-      h("p", {
-        class: "muted",
-        text: "To see a roster or mark no-shows, open a practice and tap Roster and attendance.",
-      }),
-      h("a", { class: "btn", href: "#season-plan", text: "Season plan" }),
+      h("a", { href: "#coach", class: "link", text: "← Plan practices" }),
+      h("h2", { class: "page-title", text: "Attendance" }),
+      h("p", { class: "muted", text: "To see a roster or mark no-shows, open a practice from Schedule." }),
       ...(S.rep && S.rep.weeks ? coachReports.attendanceView(S.rep) : [loading("Loading…")]),
     ];
   }
+  if (!clubHome) return [loading("Loading…")];
+  if (isCoachOnly() || S.coachTab === "plan") return clubHome.planningPage();
   const body = S.coachTab === "members"
     ? !coachMembers ? [loading("Loading…")] : [
       isAdmin() && (S.settings?.new_account_booking || "any") !== "any"
@@ -1140,7 +1094,9 @@ export function coachView() {
     ? (coachClub ? coachClub.view(S.club) : [loading("Loading…")])
     : S.coachTab === "setup"
     ? (coachSetup ? setupTab() : [loading("Loading…")])
-    : practicesTab();
+    : S.coachTab === "practices"
+    ? practicesTab()
+    : [];
   const bad = S.problems.filter((x) => x.level === "bad").length;
   const banner = bad && S.coachTab !== "reports"
     ? h(
@@ -1150,11 +1106,23 @@ export function coachView() {
       h("a", { href: "#coach/reports", text: "Open Reports", onclick: () => coachReports?.showProblems() }),
     )
     : null;
-  const title = S.coachTab === "practices" ? sectionTitle("Club tools", "club") : null;
-  return [title, coachNav(), banner, ...body]
-    .filter(
-      Boolean,
-    );
+  if (S.coachTab === "home") {
+    const [top, ...rest] = clubHome.clubHome();
+    return [top, banner, ...rest];
+  }
+  if (S.coachTab.startsWith("in-")) return clubHome.groupPage(S.coachTab.slice(3));
+  // The page's name is its title, so a panel doesn't say it again.
+  const title = COACH_TITLES[S.coachTab];
+  for (const part of body.flat(Infinity)) {
+    const same = part instanceof HTMLElement && [...part.querySelectorAll("h2")].find((x) => x.textContent === title);
+    if (same) same.remove();
+  }
+  return [
+    clubHome.back(S.coachTab),
+    h("h2", { class: "page-title", text: title }),
+    banner,
+    ...body,
+  ].filter(Boolean);
 }
 
 function practicesTab() {
@@ -1165,10 +1133,7 @@ function practicesTab() {
     practiceForm,
     practiceScheduleDialog,
     openRoster: (id) => {
-      S.open[id] = true;
       S.manage[id] = true;
-      S.tab = "all";
-      S.focus = id;
     },
   });
 }

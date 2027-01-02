@@ -75,7 +75,7 @@ export const FEATURES = [
     key: "club_notices",
     group: "Club administration",
     name: "Pinned announcements",
-    about: "The PDC and admins can pin an announcement to the top of the Practices page.",
+    about: "The PDC and admins can pin an announcement to the top of the Schedule page.",
   },
   {
     key: "attrition_radar",

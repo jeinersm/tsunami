@@ -6,10 +6,9 @@ import {
   ask,
   build,
   cfg,
-  checkinOpen,
+  checkinShown,
   copyText,
   featureOn,
-  isAdmin,
   isEvent,
   isIOS,
   isPast,
@@ -39,20 +38,19 @@ import {
   youreIn,
 } from "./booking.js?v=__BUILD__";
 import {
-  canceledRow,
-  card,
-  laterRow,
   lostSpot,
   nextCard,
   notOpenYet,
   priceLine,
   refundWaiting,
+  row,
   rowCard,
+  runTonight,
   shownHints,
 } from "./practice-card.js?v=__BUILD__";
 import { dismissClubAlert } from "./staff-view.js?v=__BUILD__";
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
-import { F, getAppCtx, h, ms, pacificDate, tabKeys, tm } from "./view-helpers.js?v=__BUILD__";
+import { F, getAppCtx, h, ms, pacificDate, tm } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -174,16 +172,16 @@ function rebookRow() {
     ),
     h("button", {
       class: "btn sm",
-      text: "Book it",
-      "aria-label": "Book it: " + spot + ", " + when,
+      text: "Sign up",
+      "aria-label": "Sign up: " + spot + ", " + when,
       onclick: async () => {
         const revision = sessionRevision;
         // Nothing to pay means one tap is enough: it can be canceled for a full refund.
         const covered = ["membership", "free", "comp", "credit"].includes(S.prices[p.id]?.via);
         const yes = (justWent && covered) || await ask(
-          "Book " + day + "?",
+          "Sign up for " + day + "?",
           spot + ", " + when + ". " + (price ? price + "." : ""),
-          "Book it",
+          "Sign up",
           false,
           "Not now",
         );
@@ -251,7 +249,7 @@ const MILESTONES = {
 function seasonRow() {
   const { milestone, recap } = S.season || {};
   if (welcomeBack()) {
-    return S.justIn ? null : h(
+    return S.lifecycle?.greets ? null : h(
       "div",
       { class: "need again", "data-k": "back" },
       h("div", {}, h("b", { text: "Welcome back!" }), " ", h("span", { text: WELCOME })),
@@ -368,58 +366,176 @@ export function installButton() {
     },
   });
 }
+// The team's events for the schedule, or null while the feature is off.
 export async function readClubEvents(settings) {
-  if (!featureOn("club_events", settings)) return { nextClubEvent: null, splish: null };
-  // The feed is ordered by start time. Keep only the information the Practices card uses.
-  const events = await rpc("club_events_feed").catch(() => []);
-  const card = (/** @type {any} */ e) =>
-    e
-      ? {
-        title: e.title,
-        starts_at: e.starts_at,
-        ends_at: e.ends_at,
-        place: e.place,
-        count: e.count,
-        link_url: e.link_url,
-      }
-      : null;
-  const on = (events || []).filter((e) => !e.cancelled && ms(e.ends_at) > S.now);
+  if (!featureOn("club_events", settings)) return { events: null, splish: null };
+  const events = await rpc("club_events_feed").catch(() => []) || [];
+  const next = events.find((e) => !e.cancelled && ms(e.ends_at) > S.now && /splish/i.test(e.title));
   return {
-    nextClubEvent: card(on.find((e) => ms(e.starts_at) > S.now)),
-    splish: card(on.find((e) => /splish/i.test(e.title))),
+    events,
+    splish: next
+      ? {
+        title: next.title,
+        starts_at: next.starts_at,
+        ends_at: next.ends_at,
+        place: next.place,
+        count: next.count,
+        link_url: next.link_url,
+      }
+      : null,
   };
 }
 
-function nextClubEventRow(seasonal) {
-  const event = S.nextClubEvent, start = ms(event?.starts_at);
-  if (!event || !featureOn("club_events") || start <= S.now) return null;
-  if (seasonal.some((c) => c.id === "splish-card") && event.starts_at === S.splish?.starts_at) return null;
-  return h(
-    "div",
-    { class: "need again", id: "next-club-event" },
-    h(
-      "div",
-      {},
-      h("b", { text: event.title }),
-      " ",
-      h("span", {
-        text: "Team event, " + F(start, { weekday: "short", month: "short", day: "numeric" }) + ", " + tm(start) +
-          (event.place ? " at " + event.place : "") + (event.count ? ". " + event.count + " going." : "."),
+/* ---------- the schedule: practices, tournaments and team events in one list ---------- */
+const shortDay = (at) => F(at, { weekday: "short", month: "short", day: "numeric" });
+const noon = (day) => Date.parse(day + "T12:00:00Z");
+/** One thing on the schedule. later is a practice that isn't open for sign-up yet, which the list folds away.
+ * @typedef {{ id?: string, kind: string, start: number, past: boolean, mine: boolean, later?: boolean, draw: () => any }} Item */
+
+/** @returns {Item} */
+function eventItem(e) {
+  const start = ms(e.starts_at), past = ms(e.ends_at) <= S.now, going = e.my_guests != null;
+  return {
+    kind: "social",
+    start,
+    past,
+    mine: going,
+    draw: () =>
+      row({
+        id: "event-" + e.id,
+        href: "#events/" + e.id,
+        start,
+        past,
+        title: e.title,
+        when: tm(start) + (e.place ? ", " + e.place : ""),
+        lines: [e.count ? e.count + (past ? " went" : " going") : past ? null : "No one yet"],
+        go: !past && !going && !e.cancelled ? "I can come" : null,
+        state: e.cancelled ? "Canceled" : past ? "Over" : "✓ Going",
+        tone: e.cancelled ? "bad" : past ? "" : "good",
       }),
-    ),
-    h("a", { class: "btn sm", href: "#events", text: "See it", "aria-label": "See it: " + event.title }),
-  );
+  };
 }
 
-const FIRST_FEW = 3;
-// Every section starts with its name over its drawing. Here it's a low one, so the first practice stays in view.
-const practicesTop = (fresh) =>
+const owesTournament = (t) => t.my_payment === "due" || t.my_payment === "late";
+/** @returns {Item} */
+function tournamentItem(t) {
+  const start = noon(t.starts_on), last = t.ends_on !== t.starts_on ? " to " + shortDay(noon(t.ends_on)) : "";
+  const past = t.ends_on < pacificDate(S.now);
+  const [state, tone] = t.my_status === "spot"
+    ? ["✓ You're in", "good"]
+    : t.my_status === "waitlist"
+    ? ["Waitlist #" + t.my_place, "warn"]
+    : t.my_answer === "maybe"
+    ? [t.answers_open ? "Maybe" : "Interested", ""]
+    : t.my_answer === "out"
+    ? ["Out", ""]
+    : ["Tournament", "blue"];
+  return {
+    kind: "tournament",
+    start,
+    past,
+    mine: !!t.my_status || t.my_answer === "maybe" || t.my_answer === "in",
+    draw: () =>
+      row({
+        id: "trip-" + t.id,
+        href: "#tournaments/" + t.id,
+        start,
+        past,
+        title: t.name,
+        when: shortDay(start) + last + (t.pool_name ? ", " + t.pool_name : ""),
+        lines: [!past && t.answers_open && t.response_due_on ? "Answer by " + shortDay(noon(t.response_due_on)) : null],
+        go: past ? null : owesTournament(t) ? "Pay" : t.answers_open && !t.my_answer ? "Answer" : null,
+        state,
+        tone,
+      }),
+  };
+}
+
+// What a tournament needs from this player: a payment, or an answer before the reply date. Maybe still needs one.
+const tournamentNeeds = () =>
+  (S.tournaments || []).filter((t) => t.ends_on >= pacificDate(S.now)).flatMap((t) => {
+    if (owesTournament(t)) {
+      const money = "$" + (t.my_payment_cents / 100).toFixed(t.my_payment_cents % 100 ? 2 : 0);
+      const text = t.my_payment === "late" ? "It was due " : "Pay by ";
+      return [
+        tripNeed(t, t.name + ": pay " + money, text + shortDay(noon(t.my_pay_by)) + " to keep your spot.", "Pay"),
+      ];
+    }
+    const asks = t.answers_open && t.response_due_on && (!t.my_answer || t.my_answer === "maybe") &&
+      S.myHistory.length && !quietBookingReminders() && !S.lifecycle?.back;
+    if (!asks) return [];
+    const by = shortDay(noon(t.response_due_on)) + ".";
+    return [tripNeed(
+      t,
+      t.name,
+      t.my_answer ? "You said maybe. Decide by " + by : "Say if you're going by " + by,
+      "Answer",
+    )];
+  });
+const tripNeed = (t, title, detail, text) =>
+  h(
+    "div",
+    { class: "need", "data-k": "trip-need:" + t.id },
+    h("div", {}, h("b", { text: title }), " ", h("span", { text: detail })),
+    h("a", { class: "btn sm", href: "#tournaments/" + t.id, text, "aria-label": text + ": " + t.name }),
+  );
+
+const FILTERS = [
+  ["all", "Everything"],
+  ["mine", "Mine"],
+  ["practice", "Practices"],
+  ["social", "Socials"],
+  ["tournament", "Tournaments"],
+  ["past", "Past"],
+];
+const filters = () =>
+  h(
+    "div",
+    { class: "show-only", role: "group", "aria-label": "Show" },
+    FILTERS.filter(([key]) => key !== "social" || S.events).map(([key, text]) =>
+      h("button", {
+        type: "button",
+        "data-k": "show:" + key,
+        "aria-pressed": String(S.tab === key),
+        text,
+        onclick: () => {
+          S.tab = key;
+          render();
+        },
+      })
+    ),
+  );
+const NOTHING = {
+  all: "Nothing on the schedule. Go touch up your roots.",
+  mine: "Your dance card is empty. Pick something under Everything.",
+  practice: "No practices yet.",
+  social: "No socials coming up. Somebody throw a party.",
+  tournament: "No upcoming tournaments.",
+  past: "Nothing in the last three weeks.",
+};
+
+const scheduleTop = (fresh) =>
   h(
     "div",
     { class: "section-top practices low", id: fresh ? "first-welcome" : null },
-    h("h2", { class: "page-title" }, "Practices ", sectionName("practices")),
+    h("h2", { class: "page-title" }, "Schedule ", sectionName("practices")),
     fresh ? h("p", { text: "Welcome to Tsunami. We're an LGBTQ+ water polo team, and we're glad you're here." }) : null,
   );
+
+// What's wrong with signing up right now, on Schedule and on a practice's own page.
+export function bookingProblems() {
+  const missingDetails = Object.entries({ owed: "outstanding payments", prices: "prices", counts: "availability" })
+    .filter(([key]) => S.bookingErrors?.[key]).map(([, label]) => label);
+  const warning = missingDetails.length
+    ? h(
+      "div",
+      { class: "banner", "data-k": "booking-load-error" },
+      h("span", { text: "Couldn't load " + missingDetails.join(", ") + "." }),
+      h("button", { class: "btn sm", text: "Reload details", onclick: () => refresh({ replace: true }) }),
+    )
+    : null;
+  return [warning, ...statusBanners()];
+}
 
 // ifNew draws the "If you're new" cards (sign-in-view.js). It comes from app.js, because that file loads this one.
 /** @param {(faces?: any) => any[]} ifNew */
@@ -447,159 +563,119 @@ export function practicesView(ifNew) {
       h("a", { href: "#coach", text: "Open Club tools" }),
     )
     : null;
-  const tabs = h(
-    "div",
-    { class: "tabs", role: "tablist", "aria-label": "Which practices", onkeydown: tabKeys },
-    ["all", "mine"].map((t) =>
-      h("button", {
-        role: "tab",
-        "data-k": "practice-tab:" + t,
-        "aria-selected": S.tab === t,
-        text: t === "all" ? "All" : "Mine",
-        onclick: () => {
-          S.tab = t;
-          render();
-        },
-      })
-    ),
-  );
   const install = installButton();
-  const missingDetails = Object.entries({ owed: "outstanding payments", prices: "prices", counts: "availability" })
-    .filter(([key]) => S.bookingErrors?.[key]).map(([, label]) => label);
-  const bookingWarning = missingDetails.length
-    ? h(
-      "div",
-      { class: "banner", "data-k": "booking-load-error" },
-      h("span", { text: "Couldn't load " + missingDetails.join(", ") + "." }),
-      h("button", { class: "btn sm", text: "Reload booking details", onclick: () => refresh({ replace: true }) }),
-    )
-    : null;
   const seasonal = S.seasonal?.cards(openHundred) || [];
-  // Someone who has never booked: the practices come first, then what they need before getting in the water.
+  // Someone who has never signed up: what they need before getting in the water is one closed line, then the schedule.
   const fresh = !isStaffRole() && !S.teamupLinked && !S.myHistory.length && !Object.keys(S.mine).length &&
-    S.tab === "all" && !S.focus && (S.came === 0 || (!!S.me && !S.came && isFirstRun()));
-  const needs = needsYou();
-  // One notice, plus pinned news and an event this week.
-  const news = S.news?.() || [], event = nextClubEventRow(seasonal);
-  const soon = event && ms(S.nextClubEvent.starts_at) < S.now + 7 * DAY;
-  const notice = soon ? event : news.length ? null : S.superlatives?.() || event;
-  const out = [
+    (S.came === 0 || (!!S.me && !S.came && isFirstRun()));
+  const needs = needsYou(tournamentNeeds(), fresh);
+  const tonight = isStaff() ? practices.filter((p) => checkinShown(p) && !(isPast(p) && up.some(checkinShown))) : [];
+  const next = S.tab === "all" ? up.find((p) => !p.cancelled && S.mine[p.id]?.status === "confirmed") : null;
+  /** @type {Item[]} */
+  const items = [
+    ...practices.map((p) => ({
+      id: p.id,
+      kind: "practice",
+      start: p.start,
+      // One they're still waiting for a refund from stays with what's ahead, so it isn't missed.
+      past: isPast(p) && !(lostSpot(p) && refundWaiting(lostSpot(p))),
+      mine: !!mineOf(p),
+      later: notOpenYet(p),
+      draw: () => rowCard(p),
+    })),
+    ...(S.events || []).map(eventItem),
+    ...(S.tournaments || []).map(tournamentItem),
+  ].sort((a, b) => a.start - b.start);
+  // A practice that ended in the last 3 days can still be signed up for, or is being paid for.
+  const late = S.teamup?.url
+    ? []
+    : past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
+  // For a day, what someone does after a practice they were at stays on the first screen.
+  const justOver = past.filter((p) => S.now < p.end + DAY && mineOf(p) && !late.includes(p));
+  const shown = items.filter((x) =>
+    S.tab === "past" ? x.past : !x.past && (S.tab === "all" || (S.tab === "mine" ? x.mine : x.kind === S.tab))
+  );
+  if (S.tab === "past") shown.reverse();
+  const list = [], later = S.allLater ? [] : shown.filter((x) => x.later);
+  let month = "";
+  for (const x of shown) {
+    const folded = later.length > 1 && later.includes(x);
+    if (folded && x !== later[0]) continue;
+    const name = F(x.start, { month: "long" });
+    if (name !== month) {
+      if (list.at(-1)?.localName === "h3") list.pop();
+      // This month goes without saying, and the first practice is that much nearer the top.
+      if (month || name !== F(S.now, { month: "long" })) list.push(h("h3", { class: "eyebrow", text: name }));
+      month = name;
+    }
+    if (next && x.id === next.id) continue; // its card is above
+    list.push(folded ? laterRow(later.length, up) : x.draw());
+  }
+  if (list.at(-1)?.localName === "h3") list.pop();
+  return [
     lock,
     movedNotice(),
-    bookingWarning,
-    ...statusBanners(),
-    practicesTop(fresh),
+    ...bookingProblems(),
+    scheduleTop(fresh),
+    ...tonight.map((p) => runTonight(p)),
+    needs,
     ...(fresh ? [] : [
-      ...news,
+      ...(S.news?.() || []),
       ...(S.lifecycle?.view() || []),
       ...confirmRows(),
-      needs,
       stretchRow(),
       rebookRow(),
       seasonRow(),
       ...seasonal,
-      notice,
-      install ? h("div", { class: "practice-tabs" }, tabs, install) : tabs,
+      S.news?.()?.length ? null : S.superlatives?.(),
     ]),
+    next ? h("div", { class: "eyebrow", text: "Your next practice" }) : null,
+    next ? nextCard(next) : null,
+    S.tab === "all" && late.length
+      ? [h("div", { class: "eyebrow", text: "Were you there? You can still sign up" }), late.map(rowCard)]
+      : null,
+    S.tab === "all" && justOver.length
+      ? [h("div", { class: "eyebrow", text: "Just finished" }), justOver.map(rowCard)]
+      : null,
+    filters(),
+    S.tab === "tournament" && isStaff()
+      ? h("div", { class: "row end" }, h("a", { class: "btn", href: "#tournaments/new", text: "Add tournament" }))
+      : null,
+    S.tab === "social" && isStaff()
+      ? h("div", { class: "row end" }, h("a", { class: "btn", href: "#events/new", text: "Add event" }))
+      : null,
+    ...list,
+    shown.length || next ? null : h("div", { class: "empty", text: NOTHING[S.tab] }),
+    S.tab === "past" && featureOn("practice_plans")
+      ? h("a", { class: "link", href: "#past-plans", text: "Past practice plans →" })
+      : null,
+    ...(fresh ? [...ifNew(S.boardFaces), ...(S.news?.() || []), ...(S.lifecycle?.view() || []), ...seasonal] : []),
+    ...(fresh ? [] : S.intro?.(S.boardFaces) || []),
+    install ? h("div", { class: "row end" }, install) : null,
   ];
-  // Under Mine, canceled ones come after what the player is signed up for.
-  const lost = S.tab === "mine" && !isStaff() ? up.filter((p) => p.cancelled) : [];
-  const list = S.tab === "all" ? up : up.filter((p) => mineOf(p) && !lost.includes(p));
-  // The next practice they booked, or for staff the one check-in is open for, is a full card at the top. So is anything
-  // waiting for an answer. The rest are rows until tapped.
-  const next = list.find((p) =>
-    !p.cancelled && (S.mine[p.id]?.status === "confirmed" || (isStaff() && checkinOpen(p)))
+}
+// The practices nobody can sign up for yet, in one line.
+function laterRow(count, up) {
+  const opens = Math.min(...up.filter(notOpenYet).map(opensFor));
+  return h(
+    "button",
+    {
+      type: "button",
+      class: "card later-row",
+      "data-k": "later",
+      onclick: () => {
+        S.allLater = true;
+        render();
+      },
+    },
+    h(
+      "span",
+      {},
+      h("b", { text: count + " more practices" }),
+      h("small", { text: "Sign-up for the next one opens " + shortDay(opens) + "." }),
+    ),
+    h("span", { class: "btn sm", text: "Show" }),
   );
-  if (S.focus) S.openCards[S.focus] = true;
-  const whole = (p) =>
-    S.openCards[p.id] || S.manage[p.id] || S.open[p.id] ||
-    S.mine[p.id]?.status === "pending" ||
-    !!S.invites[p.id] ||
-    (p === next && checkinOpen(p)) ||
-    (!!S.justIn && S.justIn.id === S.mine[p.id]?.id);
-  const row = (p) =>
-    p.cancelled && !isStaff()
-      ? canceledRow(p)
-      : notOpenYet(p)
-      ? laterRow(p)
-      : whole(p)
-      ? card(p)
-      : p === next
-      ? nextCard(p)
-      : rowCard(p);
-  if (fresh) {
-    const few = S.allPractices ? list : list.slice(0, FIRST_FEW);
-    out.push(
-      h("div", { class: "eyebrow", text: "Pick your first practice" }),
-      ...few.map(row),
-      list.length ? null : h("div", { class: "empty", text: "Nothing on the schedule yet. Check back soon." }),
-      list.length > few.length
-        ? h("button", {
-          class: "linkish",
-          "data-k": "all-practices",
-          text: "See all " + list.length + " practices",
-          onclick: () => {
-            S.allPractices = true;
-            render();
-          },
-        })
-        : null,
-      ...ifNew(S.boardFaces),
-      needs,
-      install,
-      ...news,
-      ...(S.lifecycle?.view() || []),
-      ...seasonal,
-      event,
-    );
-  } else {
-    const rest = list.filter((p) => p !== next);
-    if (next) {
-      out.push(
-        h("div", {
-          class: "eyebrow",
-          text: S.mine[next.id]?.status === "confirmed" ? "Your next practice" : "Check-in is open",
-        }),
-        row(next),
-      );
-    }
-    if (rest.length || !next) {
-      out.push(
-        S.tab === "all"
-          ? h("div", { class: "eyebrow", text: "Upcoming practices" })
-          : h("div", { class: "eyebrow", text: next ? "Also signed up for" : "You're signed up for" }),
-      );
-    }
-    if (rest.length) out.push(...rest.map(row));
-    else if (!next) {
-      out.push(h(
-        "div",
-        { class: "empty" },
-        S.tab === "all"
-          ? (isAdmin()
-            ? "No practices yet. Add one in Club tools."
-            : "Nothing on the schedule. Go touch up your roots.")
-          : "Your dance card is empty. Pick a practice under All.",
-      ));
-    }
-    if (lost.length) out.push(h("div", { class: "eyebrow", text: "Canceled by the club" }), ...lost.map(row));
-    out.push(...(S.intro?.(S.boardFaces) || []));
-  }
-  // 028: sessions that ended in the last 3 days, which the player can still book (or is paying for).
-  const late = S.teamup?.url
-    ? []
-    : past.filter((p) => lateOpen(p) && (!S.mine[p.id] || S.mine[p.id].status === "pending"));
-  if (S.tab === "all" && late.length) {
-    out.push(h("div", { class: "eyebrow", text: "Book a session you went to" }));
-    out.push(...late.map(card));
-  }
-  const rest = S.tab === "all" ? past.filter((p) => !late.includes(p)) : past;
-  const pl = S.tab === "all" ? rest.slice(0, isStaff() ? rest.length : 3) : rest.filter(mineOf);
-  if (pl.length) {
-    out.push(h("div", { class: "eyebrow", text: "Past" }));
-    out.push(...pl.map(row));
-  }
-  return out;
 }
 // The Pay link in a coach's message or email: /?pay=<signup>. It survives signing in, then opens Checkout.
 let payChecked = false;
@@ -726,10 +802,10 @@ export async function afterCheckout() {
       "We took your payment but the refund didn't go through. Email secretary@tsunamipolo.org before you pay again.",
       true,
     );
-  } else if (pack && result === "pack") toast("Your bootcamp pack is ready. Go book a session.");
+  } else if (pack && result === "pack") toast("Your bootcamp pack is ready. Go sign up for a session.");
   else if (pack && result === "refunded") {
     toast(
-      "That pack was gone by the time your payment arrived, so we refunded it. You can still book sessions one at a time.",
+      "That pack was gone by the time your payment arrived, so we refunded it. You can still sign up for sessions one at a time.",
       true,
     );
   } else if (pack && result === "failed") toast("Your pack didn't go through. Try again from your Account page.", true);
@@ -737,7 +813,7 @@ export async function afterCheckout() {
   else if (result === "member") {
     const link = await rpc("my_team_chat_link").catch(() => null);
     const chat = link ? await import("./team-chat.js?v=__BUILD__").catch(() => null) : null;
-    if (current() && !chat?.offerChat(link)) toast("Your membership is on. Welcome! Go book a practice.");
+    if (current() && !chat?.offerChat(link)) toast("Your membership is on. Welcome! Go sign up for a practice.");
   } else if (result === "owed") toast("Got it, thank you! That one's paid.");
   else if (result === "confirmed") toast("You're in! See you at the pool.");
   else if (member && result === "failed") {

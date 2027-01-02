@@ -6,7 +6,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     "p-open": { lead_name: "Cody C.", deck_notes: "Meet in the lobby at 6:45.", focus: "Counterattack" },
   };
   const card = (t) => t.p.locator("#p-p-open");
-  let t = await page(browser, base, fixtures({ deckInfo: info }), "#practices");
+  let t = await page(browser, base, fixtures({ deckInfo: info }), "#practice-p-open");
   await card(t).waitFor();
   let text = await flat(card(t));
   ok(
@@ -24,7 +24,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     status: "confirmed",
     paid_via: "membership",
   });
-  t = await page(browser, base, going, "#practices");
+  t = await page(browser, base, going, "#practice-p-open");
   await card(t).waitFor();
   text = await flat(card(t));
   ok(
@@ -37,7 +37,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
     const fx = booked ? structuredClone(going) : fixtures();
     delete fx.deckInfo;
     fx.tables.practices.find((p) => p.id === "p-open").neighbor_note = neighborly;
-    t = await page(browser, base, fx, "#practices");
+    t = await page(browser, base, fx, "#practice-p-open");
     await card(t).locator(".spot").waitFor();
     ok(
       (await flat(card(t))).includes("Good neighbors " + neighborly) === booked,
@@ -220,7 +220,7 @@ async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coac
   await t.p.getByRole("heading", { name: "This link has expired" }).waitFor();
   ok(true, "visitor letter: an old link says it has expired");
   await done(t);
-  t = await page(browser, base, coachFixtures(), "#practices");
+  t = await page(browser, base, coachFixtures(), "#practice-p-open");
   await t.p.locator("#p-p-open").getByRole("button", { name: "Club tools" }).click();
   await t.p.getByRole("button", { name: "Visitor letter" }).first().click();
   const form = t.p.getByRole("dialog");

@@ -10,7 +10,7 @@ async function testSetup({ browser, base }) {
   const setupFixtures = coachFixtures();
   setupFixtures.tables.settings[0].updated_by = OTHER;
   setupFixtures.findPlayers = [{ id: "u-sam", first_name: "Sam", last_name: "Park" }];
-  const t = await page(browser, base, setupFixtures, "#coach");
+  const t = await page(browser, base, setupFixtures, "#coach/practices");
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(
     !t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),

@@ -52,14 +52,14 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     browser,
     base,
     fixtures({ plays, plans: { "p-open": ["play-press", "play-wheel"] } }),
-    "#practices",
+    "#practice-p-open",
   );
-  const plan = t.p.locator("#p-p-open .plan-note");
+  const plan = t.p.locator("#practice-plan");
   await plan.waitFor();
   ok(
-    /Plays: Test press, Test wheel$/.test((await plan.innerText()).trim()) &&
-      await t.p.locator(".plan-note").count() === 1,
-    "plays: a practice's card lists its plan in order, and other practices show none",
+    /Test press[\s\S]*Test wheel/.test(await plan.innerText()) &&
+      await t.p.locator("#practice-plan").count() === 1,
+    "plays: a practice's page lists its plays in order, once",
   );
   const snap = starterPlays.plays.find((p) => p.title.includes("Fast Snap"));
   ok(
@@ -67,8 +67,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
       snap.steps[2].at["3"][0] > 360 && snap.steps[2].at["6"][0] < 360,
     "plays: Fast Snap keeps cap 1 on the left and both posts on their respective sides",
   );
-  await plan.click();
-  await t.p.locator("#plan-plays").getByRole("link", { name: "Test wheel" }).click();
+  await t.p.locator("#plan-parts").getByRole("link", { name: "Test wheel" }).click();
   const play = t.p.locator(".play"), button = (name) => play.getByRole("button", { name, exact: true });
   await play.waitFor();
   const status = play.getByRole("status");
@@ -135,7 +134,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
     return fx;
   };
   for (const [role, tools] of [["admin", /Club tools/], ["coach", /Roster and attendance/]]) {
-    t = await page(browser, base, staff(role, { plays, plans: { "p-open": ["play-wheel"] } }), "#practices");
+    t = await page(browser, base, staff(role, { plays, plans: { "p-open": ["play-wheel"] } }), "#practice-p-open");
     await t.p.locator("#p-p-open").getByRole("button", { name: tools }).click();
     await t.p.getByRole("button", { name: "Plan", exact: true }).click();
     const dialog = t.p.getByRole("dialog", { name: "Plan" });
@@ -152,7 +151,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
         !await dialog.count(),
       "plays: " + role + ": ...and saves the plays in the order ticked",
     );
-    await t.p.locator("#p-p-open .plan-note").getByText("Test press").waitFor();
+    await t.p.locator("#practice-plan").getByText("Test press").waitFor();
     await done(t);
   }
 
@@ -784,30 +783,40 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await cap("5").focus(); // photographed with its ring showing
   await done(t);
 
-  // Training for someone who hasn't been to a practice: five buttons, and a short page behind each.
+  // Training for someone who hasn't been to a practice: four buttons, and a short page behind each.
   t = await page(browser, base, { hist: { totals: { came: 0 } } }, "#training");
   const hub = t.p.locator("#training-hub"), part = t.p.locator("#training-part");
   await hub.waitFor();
   const names = () => hub.locator("b").allInnerTexts();
   ok(
-    (await names()).join() === "Learn the game,In the water,On land,Your position,Level up",
-    "training: someone new has five buttons, with Learn the game first",
+    (await names()).join() === "New player guide,Learn,Work out,Play",
+    "training: someone new has four buttons, with the new player guide first",
   );
   for (
     const [button, pages] of [
-      ["In the water", ["Swim sets & drills", "Swim to San Diego Pride", "Past practice plans"]],
-      ["On land", ["Train at home", "Body care"]],
-      ["Learn the game", [
-        "New player guide",
-        "Skills checklist",
-        "Game lessons",
-        "Rules guide",
-        "Plays & quizzes",
-        "Watch a game like a player",
+      ["Work out", [
+        "Swim sets & drills",
+        "Swim to San Diego Pride",
+        "Test yourself",
+        "Train at home",
+        "Body care",
+        "Six weeks to one goal",
       ]],
+      ["Learn", [
+        "New player guide",
+        "Your position",
+        "Skills checklist",
+        "Shooting guide",
+        "Plays & quizzes",
+        "Past practice plans",
+        "Rules guide",
+        "Watch a game like a player",
+        "Watch one thing for me",
+      ]],
+      ["Play", ["Play it live", "Beat the goalie", "Two seconds", "Game lessons", "What the numbers say"]],
     ]
   ) {
-    await hub.getByRole("link", { name: button }).click();
+    await hub.getByRole("link", { name: new RegExp("^" + button + " ") }).click();
     await t.p.getByRole("heading", { name: button, exact: true }).waitFor();
     ok((await part.locator("b").allInnerTexts()).join() === pages.join(), "training: what is in " + button);
     await t.p.getByRole("link", { name: "← Training" }).click();

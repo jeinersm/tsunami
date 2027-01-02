@@ -867,7 +867,7 @@ async function testHomeClasses({ browser, base, page, done, ok, fixtures }) {
   ok(await hold.getAttribute("data-beat") === "work", "after practice: the stretches run by themselves, like a class");
   await t.p.keyboard.press("Escape");
   await t.p.evaluate(() => location.hash = "#practices");
-  await t.p.getByText("Upcoming practices").first().waitFor();
+  await t.p.locator("#practices .page-title, h1, h2").getByText("Schedule").first().waitFor();
   ok(!await row().count(), "after practice: the stretch isn't suggested again once it's been opened");
   await done(t);
   t = await page(browser, base, swam, "#practices", "", at("2027-01-21T06:00:00Z"));

@@ -41,7 +41,7 @@ function chosen(p) {
 export function pastPlansPage() {
   const data = S.pastPlans, back = (href, text) => h("a", { href, class: "link", text: "← " + text });
   const empty = (...text) => [
-    back("#training/water", "In the water"),
+    back("#training/learn", "Learn"),
     h("h2", { class: "page-title", text: TITLE }),
     h("div", { class: "empty" }, text),
   ];
@@ -64,7 +64,7 @@ export function pastPlansPage() {
   if (!plans.length) {
     return empty("No past plans yet. When a practice with a plan is over, you can find the plan here.");
   }
-  return listPage(plans, back("#training/water", "In the water"));
+  return listPage(plans, back("#training/learn", "Learn"));
 }
 
 function listPage(plans, back) {

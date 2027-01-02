@@ -31,7 +31,7 @@ import { add, agreementName, countWord, F, getAppCtx, h, money, ms, pacificDate 
 const act = (...a) => getAppCtx().act(...a);
 const render = (...a) => getAppCtx().render(...a);
 
-// Its "You're in!" shows on the practice's card. "show" brings that card into view, when the tap was somewhere else.
+// Its "You're in!" shows on the practice's page. "show" opens that page, when the tap was somewhere else.
 export function youreIn(signupId, show = false) {
   const news = S.justIn = { id: signupId, offer: null };
   const draw = (offer) => {
@@ -41,7 +41,7 @@ export function youreIn(signupId, show = false) {
   };
   import("./just-booked.js?v=__BUILD__").then((m) => m.offer(() => draw(null))).then(draw).catch(() => {});
   const at = show && S.practices.find((p) => S.mine[p.id]?.id === signupId);
-  if (at && S.view === "practices") S.focus = at.id;
+  if (at && S.practiceId !== at.id) location.hash = "#practice-" + at.id;
 }
 export async function startCheckout(signupId, practiceId) {
   refuseIfPaused();
@@ -321,17 +321,18 @@ export function payOwedButton() {
   return h("button", {
     class: "btn sm",
     text: "See what you owe",
+    // The list is on Schedule, which may still have to open.
     onclick: () => {
-      if (!S.allNeeds) {
-        S.allNeeds = true;
-        render();
-      }
-      const el = document.querySelector(".need.owed");
-      if (el) {
+      S.allNeeds = true;
+      if (S.practiceId) location.hash = "#practices";
+      else render();
+      const show = (tries = 20) => {
+        const el = document.querySelector(".need.owed");
+        if (!el) return tries && setTimeout(() => show(tries - 1), 50);
         el.scrollIntoView({ behavior: "smooth", block: "center" });
-        const b = el.querySelector("button");
-        if (b) b.focus({ preventScroll: true });
-      }
+        el.querySelector("button")?.focus({ preventScroll: true });
+      };
+      show();
     },
   });
 }
@@ -343,7 +344,7 @@ const focusNeeds = () =>
       "",
       "How did practice go?",
       "Rate yourself on " + S.plays.sessions[p.id].skills.map((x) => x.title).join(", ") + ".",
-      h("a", { class: "btn sm", href: "#plan/" + p.id, text: "Rate" }),
+      h("a", { class: "btn sm", href: "#practice-" + p.id + "/plan", text: "Rate" }),
     )
   );
 
@@ -472,19 +473,11 @@ const inviteNeeds = () =>
       "",
       "You're invited:",
       label(p) + ", " + F(p.start, { weekday: "short", month: "short", day: "numeric" }) + ".",
-      h("button", {
-        class: "btn sm",
-        text: "See it",
-        onclick: () => {
-          S.tab = "all";
-          render();
-          const el = document.getElementById("p-" + p.id);
-          if (el) el.scrollIntoView({ behavior: "smooth" });
-        },
-      }),
+      h("a", { class: "btn sm", href: "#practice-" + p.id, text: "See it" }),
     )
   );
-export function needsYou() {
+/** @param {any[]} [others] what else needs them @param {boolean} [fresh] they have never signed up for a practice */
+export function needsYou(others = [], fresh = false) {
   const steps = setupSteps();
   // The welcome back card (lifecycle.js) already lists the agreements.
   const todo = steps.filter((x) => !x.done && !(S.lifecycle?.back && x.section === "agreements"));
@@ -493,8 +486,9 @@ export function needsYou() {
     ...openNeeds(),
     ...owedNeeds(),
     ...membershipNeeds(),
+    ...others,
     ...(todo.length && isFirstRun()
-      ? [firstRun(steps)]
+      ? [firstRun(steps, fresh)]
       : todo.map((x) => need("setup:" + x.name, "", x.name + ".", "Needed before you can sign up.", x.button()))),
   ];
   // Two (or more) USA Water Polo memberships: only a pointer to the Account page. It never blocks booking, so it is not
@@ -563,35 +557,35 @@ export function isFirstRun() {
   const confirmed = S.me.profile_confirmed_at;
   return !confirmed || missingAgreements().some((a) => ms(a.published_at) <= ms(confirmed));
 }
-// The first-run checklist: every step on one card, done or not.
-function firstRun(steps) {
-  const all = [{ name: "Create your account", done: true }, ...steps];
+// The first-run checklist: every step on one card, done or not. Until they have a spot it's one line, closed, so the
+// schedule is what they see first.
+function firstRun(steps, fresh) {
+  const all = [{ name: "Create your account", done: true }, ...steps], left = steps.filter((x) => !x.done).length;
+  const before = S.teamupLinked ? "before you sign up here" : "before your first practice";
+  const list = h(
+    "ol",
+    {},
+    all.map((x) =>
+      h(
+        "li",
+        { class: x.done ? "done" : "", "data-k": "step:" + x.name },
+        h("span", { class: "tick", "aria-hidden": "true", text: x.done ? "✓" : "" }),
+        h("span", {}, x.name, x.done ? h("span", { class: "sr", text: " (done)" }) : null),
+        x.done ? null : x.button(),
+      )
+    ),
+  );
   return h(
-    "div",
-    { class: "first-steps", id: "first-run" },
-    h("h3", {
-      text: (S.teamupLinked ? "Before you sign up here: " : "Before your first practice: ") +
-        all.filter((x) => x.done).length + " of " + all.length + " done",
-    }),
+    "details",
+    { class: "first-steps", id: "first-run", open: !fresh || !!S.me.first_spot_at },
+    h("summary", {}, h("h3", { text: (left === 1 ? "1 thing" : left + " things") + " to do " + before })),
     S.me.first_spot_at
       ? h("p", {
         text: "You need these before you get in the water, plus a current USA Water Polo membership. We can't check " +
           "you in without them. Never had a membership? Your Account page says how to start with a free trial.",
       })
       : null,
-    h(
-      "ol",
-      {},
-      all.map((x) =>
-        h(
-          "li",
-          { class: x.done ? "done" : "", "data-k": "step:" + x.name },
-          h("span", { class: "tick", "aria-hidden": "true", text: x.done ? "✓" : "" }),
-          h("span", {}, x.name, x.done ? h("span", { class: "sr", text: " (done)" }) : null),
-          x.done ? null : x.button(),
-        )
-      ),
-    ),
+    list,
   );
 }
 export function selfCheckIn(p) {

@@ -2,7 +2,7 @@
 // Team events (#events): socials, trips, fundraisers, volunteering and meetings, with RSVPs. Fundraisers and volunteering
 // also have shifts to take (James, December 30, 2026: shifts aren't for socials or trips). Tickets are sold
 // on the linked page. An admin switches this on in Setup, Features (20261229150000_club_events_and_volunteers.sql).
-import { ask, backToTeam, featureOn, isStaff, notificationHelpButton, S, whyNoNames } from "./app-state.js?v=__BUILD__";
+import { ask, featureOn, isStaff, notificationHelpButton, S, whyNoNames } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { add, F, h, ms, pacificDate, range, tm } from "./view-helpers.js?v=__BUILD__";
@@ -36,7 +36,7 @@ addEventListener("hashchange", () => {
 const longTrip = (e) => !!e.starts_at && ms(e.ends_at) - ms(e.starts_at) > 864e5;
 const field = (label, input) => h("label", { class: "f" }, label, input);
 
-async function openForm(event, act, redraw) {
+async function openForm(event, act, redraw, leave = null) {
   const { pacificToUtc } = await import("./practice-scheduling.js?v=__BUILD__");
   const clock = (iso) => iso ? F(ms(iso), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
   const input = (type, value, rest) => h("input", { type, value: value ?? "", ...rest });
@@ -80,6 +80,7 @@ async function openForm(event, act, redraw) {
   shiftParts.forEach((part) => part.hidden = !withShifts());
   const close = () => {
     editor = null;
+    if (leave) return leave();
     redraw();
   };
   const form = h(
@@ -108,10 +109,11 @@ async function openForm(event, act, redraw) {
             }),
           });
           editor = null;
+          leave?.();
         }, () => "Event saved.");
       },
     },
-    h("h3", { text: event.id ? "Edit event" : "Add event" }),
+    event.id ? h("h3", { text: "Edit event" }) : null,
     field("Event name", title),
     field("What kind", kind),
     field("Date", day),
@@ -213,7 +215,7 @@ function eventPanel(event, act, redraw) {
     h(
       "div",
       { class: "row between" },
-      h("h3", { text: event.title }),
+      h("h2", { class: "page-title", text: event.title }),
       h("span", {
         class: "chip" + (event.cancelled ? " bad" : going ? " good" : ""),
         text: event.cancelled ? "Canceled" : over ? "Over" : going ? "You're going" : KINDS[event.kind],
@@ -245,8 +247,8 @@ function eventPanel(event, act, redraw) {
         "div",
         { class: "row wrap" },
         going
-          ? h("button", { class: "btn sm", text: "I can't go", onclick: () => answer(false, 0, "Answer saved.") })
-          : h("button", { class: "btn sm", text: "I'm going", onclick: () => answer(true, 0, "You're going.") }),
+          ? h("button", { class: "btn sm", text: "I can't come", onclick: () => answer(false, 0, "Answer saved.") })
+          : h("button", { class: "btn sm", text: "I can come", onclick: () => answer(true, 0, "You're going.") }),
         going && event.guests_ok
           ? h("button", {
             class: "btn sm",
@@ -294,37 +296,21 @@ function eventPanel(event, act, redraw) {
   );
 }
 
-export function eventsPage(events, act, redraw) {
-  const top = [
-    backToTeam(),
-    h("h2", { class: "page-title", text: "Team events" }),
-  ];
-  if (!events) return [...top, h("div", { class: "empty", text: "Team events aren't open right now." })];
-  const draw = (e) => editor?.id === e.id ? editor.form : eventPanel(e, act, redraw);
-  const over = events.filter((e) => ms(e.ends_at) <= S.now).reverse();
-  const coming = events.filter((e) => !over.includes(e));
+// One event's page (#events/<id>), or the form for adding one (#events/new).
+export function eventsPage(events, act, redraw, id) {
+  const back = h("a", { class: "link", href: S.cameFrom === "team" ? "#team" : "#practices" });
+  back.textContent = S.cameFrom === "team" ? "← Team" : "← Schedule";
+  if (!events) return [back, h("div", { class: "empty", text: "Team events aren't open right now." })];
+  if (id === "new" && isStaff()) {
+    if (editor?.id !== "new") openForm({}, act, redraw, () => location.hash = "#events");
+    return [back, h("h2", { class: "page-title", text: "Add event" }), editor?.form];
+  }
+  const event = events.find((e) => e.id === id);
+  if (!event) return [back, h("div", { class: "empty", text: "That event isn't on the schedule anymore." })];
   return [
-    ...top,
+    back,
+    editor?.id === id ? editor.form : eventPanel(event, act, redraw),
     S.me ? newsChoice("events", act, "Tell me about new team events") : null,
     S.me ? notificationHelpButton() : null,
-    isStaff() && !editor
-      ? h(
-        "div",
-        { class: "row" },
-        h("button", { class: "btn primary", text: "Add event", onclick: () => openForm({}, act, redraw) }),
-      )
-      : null,
-    editor?.id === "new" ? editor.form : null,
-    ...(coming.length
-      ? coming.map(draw)
-      : [h("div", { class: "empty", text: "No events coming up. Somebody throw a party." })]),
-    over.length
-      ? h(
-        "details",
-        { "data-k": "past-events" },
-        h("summary", { text: "Last 90 days (" + over.length + ")" }),
-        over.map(draw),
-      )
-      : null,
   ];
 }

@@ -2,6 +2,8 @@
 // Run by smoke.cjs, which passes its helpers and checks every call made here against the real schema.
 const fs = require("fs");
 
+const { see } = require("./harness.cjs");
+
 const refused = "Pick a different number for each choice.";
 
 async function testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER }) {
@@ -59,8 +61,9 @@ async function testCapNumbers({ browser, base, page, done, ok, fixtures, practic
   coach.staffRoster = [row("r-1", "p-open", null), row("r-2", "p-cup", ["7", "11"])];
   t = await page(browser, base, coach, "#practices");
   const roster = async (id) => {
+    await see(t.p, id);
     const session = t.p.locator("#p-" + id);
-    await session.getByRole("button", { name: "Roster and attendance ⌄" }).click();
+    await session.getByRole("button", { name: "Roster and attendance" }).click();
     await session.getByRole("button", { name: "Download roster" }).waitFor();
     const [file] = await Promise.all([
       t.p.waitForEvent("download"),

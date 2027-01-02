@@ -166,7 +166,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     "finishing a close signs out even when the server has already ended the session",
   );
   await done(t);
-  t = await page(browser, base, fixtures({ signOutMissing: true }));
+  t = await page(browser, base, fixtures({ signOutMissing: true }), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor(); // the menu is drawn again once it's known who is signed in
   await t.p.locator(".mebtn").click();
   await t.p.locator("#account-menu").getByRole("link", { name: "Account" }).click();
@@ -199,6 +199,7 @@ async function testClosingAndKeyboard({ browser, base }) {
         ],
       },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").waitFor();
   const focusedName = () =>
@@ -251,12 +252,12 @@ async function testClosingAndKeyboard({ browser, base }) {
     "tapping outside the dialog backs out too",
   );
   await done(t);
-  t = await page(browser, base, fixtures());
+  t = await page(browser, base, fixtures(), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   reached = false;
   for (let i = 0; i < 60 && !reached; i++) {
     await t.p.keyboard.press("Tab");
-    reached = /^Reserve a field spot: /.test(await focusedName());
+    reached = /^Sign up for a field spot: /.test(await focusedName());
   }
   ok(
     reached,
@@ -319,42 +320,23 @@ async function testClosingAndKeyboard({ browser, base }) {
 
   // 34. Opening a practice's roster or Club tools keeps the page where it is (it used to jump to the top),
   //     and keeps focus on the button; going to another page starts at the top.
-  t = await page(browser, base, coachFixtures(), "#practices");
+  t = await page(browser, base, coachFixtures(), "#practice-p-free");
   const card = t.p.locator("#p-p-free");
   await card.waitFor();
-  await card.scrollIntoViewIfNeeded();
-  await t.p.evaluate(() => window.scrollBy(0, 150));
+  await t.p.setViewportSize({ width: 390, height: 500 });
+  await card.getByRole("button", { name: "Club tools" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
   const y0 = await t.p.evaluate(() => scrollY);
-  const top0 = await card.evaluate((el) => el.getBoundingClientRect().top);
-  await card.getByRole("button", { name: "See roster" }).click();
-  await card.getByRole("button", { name: "Hide roster" }).waitFor();
-  ok(
-    await becomes(async () =>
-      y0 > 300 &&
-      Math.abs(
-          (await card.evaluate((el) => el.getBoundingClientRect().top)) -
-            top0,
-        ) < 2
-    ),
-    "See roster keeps the practice where it was on screen",
-  );
-  ok(
-    await becomes(async () => await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent))),
-    "...and focus stays on its button",
-  );
-  await card.getByRole("button", { name: "Club tools" }).click();
+  const tools = card.getByRole("button", { name: /Club tools/i });
+  const top0 = await tools.evaluate((el) => el.getBoundingClientRect().top);
+  await tools.click();
   await card.getByRole("button", { name: "Close Club tools" }).waitFor();
   ok(
     await becomes(async () =>
-      Math.abs(
-          (await card.evaluate((el) => el.getBoundingClientRect().top)) -
-            top0,
-        ) < 2 &&
-      await t.p.evaluate(() => /Close Club tools/.test(document.activeElement.textContent)) &&
-      (await card.getByRole("button", { name: "Close Club tools" })
-          .getAttribute("aria-expanded")) === "true"
+      y0 > 0 && Math.abs(await tools.evaluate((el) => el.getBoundingClientRect().top) - top0) < 2 &&
+      await tools.evaluate((el) => el === document.activeElement) &&
+      await tools.getAttribute("aria-expanded") === "true"
     ),
-    "Club tools on a practice opens in place too",
+    "Club tools on a practice opens in place, and keeps focus on its button",
   );
   await t.p.evaluate(() => {
     location.hash = "#account";
@@ -383,16 +365,12 @@ async function testClosingAndKeyboard({ browser, base }) {
     },
     { ...firstRosterRow, user_id: null, display_name: "Casey N. (TeamUp)" },
   );
-  t = await page(browser, base, rosterFixture, "#practices");
+  t = await page(browser, base, rosterFixture, "#practice-p-open");
   const publicRoster = t.p.locator("#p-p-open .roster");
-  const rosterToggle = t.p.locator("#p-p-open").getByRole("button", {
-    name: "See roster",
-  });
-  await rosterToggle.click();
   await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "practice_roster"));
   ok(
     t.calls.some((c) => c.table === "practice_roster" && c.filters.includes("practice_id")),
-    "an expanded roster fetches only practice-filtered detail",
+    "a practice's page fetches only practice-filtered detail",
   );
   const blairRow = publicRoster.locator(".r").filter({ hasText: "Blair C." });
   await blairRow.evaluate((el) => {
@@ -411,11 +389,8 @@ async function testClosingAndKeyboard({ browser, base }) {
       el === window.__blairRosterRow &&
       el.nextElementSibling === window.__teamupRosterRow &&
       el.parentElement.firstElementChild === el
-    ) &&
-      await t.p.locator("#p-p-open").getByRole("button", {
-        name: "Hide roster",
-      }).evaluate((el) => el === document.activeElement),
-    "a reordered player roster keeps the same signup and TeamUp rows and keeps focus on the expanded roster",
+    ),
+    "a reordered player roster keeps the same signup and TeamUp rows",
   );
   await done(t);
 
@@ -425,6 +400,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     opens_at: new Date(clock + 155000).toISOString(),
   });
   const practiceUpdates = fixtures({ asRows: true });
+  practiceUpdates.tables.practices = practiceUpdates.tables.practices.filter((p) => p.id !== "p-later");
   practiceUpdates.tables.practices.unshift(opening);
   practiceUpdates.tables.practices.find((p) => p.id === "p-open").field_cap = 2;
   t = await page(
@@ -435,24 +411,46 @@ async function testClosingAndKeyboard({ browser, base }) {
     "",
     (p) => p.clock.setFixedTime(new Date(clock)),
   );
-  const changing = t.p.locator("#p-p-open");
-  await changing.locator("> button").click();
   const countdown = t.p.locator("#p-clock .chip");
   await t.p.getByText("Opens in 2m", { exact: true }).waitFor();
-  const field = changing.getByRole("button", {
-    name: /Reserve a field spot/,
-  });
-  await field.evaluate((el) => {
-    el.scrollIntoView({ block: "center" });
-    el.focus({ preventScroll: true });
-    window.__practiceAction = el;
-    window.__practiceCard = el.closest("article");
-    window.__practiceTop = el.getBoundingClientRect().top;
-    window.__practiceY = scrollY;
+  await t.p.evaluate(() => {
     window.__practiceCountdown = document.querySelector("#p-clock .chip");
     window.__practiceOpening = document.querySelector("#p-clock");
   });
   await t.p.clock.setFixedTime(new Date(clock + 75000));
+  await refreshVisible(t.p);
+  await t.p.getByText("Opens in 1m", { exact: true }).waitFor();
+  ok(
+    await countdown.evaluate((el) => el === window.__practiceCountdown),
+    "the countdown changes on its original chip",
+  );
+  await t.p.clock.setFixedTime(new Date(clock + 156000));
+  await refreshVisible(t.p);
+  const newlyOpen = t.p.locator("#p-clock").getByText("Sign up", {
+    exact: true,
+  });
+  await newlyOpen.waitFor();
+  ok(
+    await newlyOpen.evaluate((el) => el.closest("article") === window.__practiceOpening),
+    "crossing signup time offers signing up on the same row",
+  );
+  await done(t);
+
+  // The same on a practice's page, with the button someone is about to press.
+  const filling = fixtures();
+  filling.tables.practices.find((p) => p.id === "p-open").field_cap = 2;
+  t = await page(browser, base, filling, "#practice-p-open");
+  const changing = t.p.locator("#p-p-open");
+  const field = changing.getByRole("button", {
+    name: /Sign up for a field spot/,
+  });
+  await changing.locator(".roster .r").first().waitFor();
+  await field.evaluate((el) => {
+    el.focus({ preventScroll: true });
+    window.__practiceAction = el;
+    window.__practiceCard = el.closest("article");
+    window.__practiceTop = el.getBoundingClientRect().top;
+  });
   await t.p.evaluate(() => {
     const roster = window.__FIXTURES.tables.practice_roster;
     roster.push({
@@ -474,40 +472,19 @@ async function testClosingAndKeyboard({ browser, base }) {
     name: /Join the field waitlist/,
   });
   await waitlist.getByText("2/2", { exact: true }).waitFor();
-  await t.p.getByText("Opens in 1m", { exact: true }).waitFor();
   ok(
     (await waitlist.innerText()).includes("1 waiting") &&
       (await changing.getByText("2 going").count()) === 1,
-    "a Practices refresh updates availability, waitlist and roster counts together",
+    "a practice's page updates availability, waitlist and roster counts together",
   );
   ok(
     await waitlist.evaluate((el) =>
       el === window.__practiceAction &&
       el.closest("article") === window.__practiceCard &&
-      document.activeElement === el && window.__practiceY > 0 &&
-      Math.abs(scrollY - window.__practiceY) < 2
-    ),
-    "spot counts change in the original focused action without moving the page",
-  );
-  ok(
-    await countdown.evaluate((el) => el === window.__practiceCountdown),
-    "the countdown changes on its original chip",
-  );
-
-  await t.p.clock.setFixedTime(new Date(clock + 156000));
-  await refreshVisible(t.p);
-  const newlyOpen = t.p.locator("#p-clock").getByText("Book", { exact: true });
-  await newlyOpen.waitFor();
-  ok(
-    await newlyOpen.evaluate((el) => el.closest("article") === window.__practiceOpening),
-    "crossing signup time offers booking on the same row",
-  );
-  ok(
-    await waitlist.evaluate((el) =>
-      el === window.__practiceAction && document.activeElement === el &&
+      document.activeElement === el &&
       Math.abs(el.getBoundingClientRect().top - window.__practiceTop) < 2
     ),
-    "expanding an earlier card keeps the current keyboard action at the same place on screen",
+    "spot counts change in the original focused button, without moving it",
   );
   await done(t);
 
@@ -545,24 +522,26 @@ async function testClosingAndKeyboard({ browser, base }) {
   await refreshVisible(t.p);
   await secondDue.waitFor({ state: "detached" });
   ok(
-    await t.p.getByRole("tab", { name: "All" }).evaluate((el) => el === document.activeElement),
-    "when its signup disappears, a focused payment action returns focus to the Practices tab",
+    await t.p.getByRole("button", { name: "Everything" }).evaluate((el) => el === document.activeElement),
+    "when its signup disappears, a focused payment action returns focus to the schedule's filters",
   );
   await done(t);
 
   // 34c. The account menu, opened part of the way down the page, where a tablet or desktop's header stays at the top.
-  t = await page(browser, base, fixtures(), "#practices");
+  t = await page(browser, base, fixtures(), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
-  const mineTab = t.p.getByRole("tab", { name: "Mine" });
-  await t.p.getByRole("tab", { name: "All" }).focus();
-  await t.p.keyboard.press("ArrowRight");
+  await t.p.getByRole("link", { name: "← Schedule" }).click();
+  const all = t.p.getByRole("button", { name: "Everything" }),
+    mine = t.p.getByRole("button", { name: "Mine", exact: true });
+  await mine.focus();
+  await t.p.keyboard.press("Enter");
   ok(
-    await mineTab.getAttribute("aria-selected") === "true" &&
-      await t.p.getByRole("tab", { name: "All" }).getAttribute("aria-selected") === "false" &&
-      await mineTab.evaluate((el) => el === document.activeElement),
-    "the arrow keys move between the Practices tabs, and the one left says it isn't selected",
+    await mine.getAttribute("aria-pressed") === "true" &&
+      await all.getAttribute("aria-pressed") === "false" &&
+      await mine.evaluate((el) => el === document.activeElement),
+    "the schedule's filters work from the keyboard, say which one is on, and keep focus",
   );
-  await t.p.keyboard.press("ArrowLeft");
+  await all.click();
   const menuButton = t.p.locator(".mebtn"), menu = t.p.locator("#account-menu");
   await menuButton.focus();
   await t.p.keyboard.press("Enter");
@@ -604,26 +583,31 @@ async function testClosingAndKeyboard({ browser, base }) {
 
   // 35. ?debug=1: a diagnostic log for problems seen in someone's own browser. It records taps and scrolls, and a
   //     roster tap mid-page logs no jump.
-  t = await page(browser, base, coachFixtures(), "#practices", "?debug=1");
+  t = await page(browser, base, coachFixtures(), "#practice-p-free", "?debug=1");
   await t.p.locator("#debug-panel").waitFor();
   const dcard = t.p.locator("#p-p-free");
-  await dcard.scrollIntoViewIfNeeded();
-  await t.p.evaluate(() => window.scrollBy(0, 150));
+  // Near the top, because the log covers the bottom of the screen.
+  await t.p.setViewportSize({ width: 390, height: 700 });
+  await dcard.getByRole("button", { name: "Club tools" }).evaluate((el) => {
+    document.body.style.paddingBottom = "700px";
+    el.scrollIntoView();
+    scrollBy(0, -90);
+  });
   await t.p.waitForTimeout(300);
   const linesBefore = (await t.p.locator("#debug-panel").innerText()).split("\n").length;
-  await dcard.getByRole("button", { name: "See roster" }).click();
-  await dcard.getByRole("button", { name: "Hide roster" }).waitFor();
+  await dcard.getByRole("button", { name: "Club tools" }).click();
+  await dcard.getByRole("button", { name: "Close Club tools" }).waitFor();
   await t.p.waitForTimeout(400);
   const dlog = await t.p.locator("#debug-panel").innerText();
   ok(
-    /page loaded: \/\?debug=1#practices/.test(dlog) &&
-      /tap: button\.link \[roster:p-free\] "See roster/.test(dlog) &&
+    /page loaded: \/\?debug=1#practice/.test(dlog) &&
+      /tap: button\S* \[\S*p-free\] "Club tools/.test(dlog) &&
       /code: scrollTo\(0, \d+\) {2}from (render|backTo)/.test(dlog),
     "?debug=1 shows a log of the page loading, the tap, and the redraw keeping the scroll position",
   );
   ok(
     !/JUMP/.test(dlog.split("\n").slice(linesBefore).join("\n")),
-    "...and no jump after the roster tap",
+    "...and no jump after the tap",
   );
   await t.p.evaluate(() => window.scrollTo(0, 0));
   await t.p.waitForTimeout(400);

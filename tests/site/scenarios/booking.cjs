@@ -1,6 +1,6 @@
 // Booking a spot: checkout, credit, packs, phone alerts, membership, and the extras on a card and after booking.
 // Called by smoke.cjs.
-const { becomes, done, ok, page, refreshVisible } = require("../harness.cjs");
+const { becomes, done, ok, page, refreshVisible, see } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
 const { testPoolFills } = require("../pool-fills.cjs");
 const { testBlessing } = require("../blessing.cjs");
@@ -8,9 +8,9 @@ const { testBlessing } = require("../blessing.cjs");
 async function testBooking({ browser, base }) {
   let t;
   // 2. Tap Field: spot is held and the player goes straight to Stripe Checkout.
-  t = await page(browser, base, fixtures());
+  t = await page(browser, base, fixtures(), "#practice-p-open");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Reserve a field spot",
+    name: "Sign up for a field spot",
   }).click();
   await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
   const order = t.calls.filter((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function").map((
@@ -22,11 +22,11 @@ async function testBooking({ browser, base }) {
   );
   // Pressing Back on Stripe's page: the practices page works again (no stuck buttons, no error banner).
   await t.p.goBack();
-  await t.p.locator("#p-p-member").waitFor();
+  await t.p.locator("#p-p-open").waitFor();
   await t.p.waitForTimeout(500);
   ok(
-    await t.p.locator("#p-p-member").getByRole("button", {
-      name: "Reserve a field spot",
+    await t.p.locator("#p-p-open").getByRole("button", {
+      name: "Sign up for a field spot",
     }).isEnabled() &&
       !(await t.p.getByText(/Couldn't load everything/).count()),
     "Back from Stripe Checkout gives a working page: buttons enabled and no error",
@@ -34,8 +34,8 @@ async function testBooking({ browser, base }) {
   await done(t);
 
   // Stripe took over 4 seconds to answer a first-time customer, with nothing on screen (found on staging, Dec 24).
-  t = await page(browser, base, { ...fixtures(), checkoutWaits: true });
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
+  t = await page(browser, base, { ...fixtures(), checkoutWaits: true }, "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Sign up for a field spot" }).click();
   const doing = t.p.locator("#toast .working");
   await doing.getByText("Opening secure checkout…").waitFor();
   await t.p.waitForTimeout(4500); // longer than other messages stay
@@ -60,10 +60,10 @@ async function testBooking({ browser, base }) {
   );
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    await t.p.getByText("Book a session you went to").isVisible() &&
-      await t.p.locator("#p-p-yday").getByText(/Went to this\? Book it until/)
+    await t.p.getByText("Were you there? You can still sign up").isVisible() &&
+      await t.p.locator("#p-p-yday").getByText("Sign up", { exact: true })
         .isVisible(),
-    "028: a session that ended yesterday is offered under Book a session you went to",
+    "028: a session that ended yesterday can still be signed up for",
   );
   ok(
     t.calls.some((c) =>
@@ -74,12 +74,22 @@ async function testBooking({ browser, base }) {
     "028: it is priced like any other; one past the 3 days is not",
   );
   ok(
-    !(await t.p.locator("#p-p-old").getByRole("button", { name: /Reserve a/ })
+    !(await t.p.locator("#p-p-old").count()),
+    "028: a session more than 3 days old is only under Past",
+  );
+  await see(t.p, "p-old");
+  ok(
+    !(await t.p.getByRole("button", { name: /^Sign up for a/ })
       .count()),
     "028: a session more than 3 days old cannot be booked",
   );
+  await see(t.p, "p-yday");
+  ok(
+    await t.p.getByText(/Went to this\? Sign up until/).isVisible(),
+    "028: its page says until when",
+  );
   await t.p.locator("#p-p-yday").getByRole("button", {
-    name: "Reserve a field spot",
+    name: "Sign up for a field spot",
   }).click();
   await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
   ok(
@@ -120,6 +130,7 @@ async function testBooking({ browser, base }) {
       prices: { "p-open": { via: "stripe", amount: 1500, credit: 1500 } },
       functions: { "create-checkout": { paid: true, credit_cents: 1500 } },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").waitFor();
   ok(
@@ -128,7 +139,7 @@ async function testBooking({ browser, base }) {
     "029: the tile says account credit covers the price",
   );
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Reserve a field spot",
+    name: "Sign up for a field spot",
   }).click();
   await t.p.getByText("Paid from your account credit. You're in.").waitFor();
   ok(
@@ -143,6 +154,7 @@ async function testBooking({ browser, base }) {
       credit: { ...credit, balance: 500 },
       prices: { "p-open": { via: "stripe", amount: 1500, credit: 500 } },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").waitFor();
   ok(
@@ -278,7 +290,7 @@ async function testBooking({ browser, base }) {
       "#account",
       "?pack=cs_test_pack",
     );
-    await t.p.getByText(/Your bootcamp pack is ready. Go book a session/).waitFor();
+    await t.p.getByText(/Your bootcamp pack is ready. Go sign up for a session/).waitFor();
     ok(
       !/pack=cs_test_pack/.test(t.p.url()),
       "031: back from Checkout, the page confirms the exact purchase and tidies the address",
@@ -466,11 +478,12 @@ async function testBooking({ browser, base }) {
         ends: false,
       },
     }),
+    "#practice-p-member",
   );
   await t.p.locator("#p-p-member").getByText("Membership · 5 left this month")
     .first().waitFor();
   await t.p.locator("#p-p-member").getByRole("button", {
-    name: "Reserve a goalie spot",
+    name: "Sign up for a goalie spot",
   }).click();
   await t.p.getByText("You're in. Covered by your membership.").waitFor();
   ok(
@@ -496,6 +509,7 @@ async function testBooking({ browser, base }) {
         ends: false,
       },
     }),
+    "#practice-p-member",
   );
   await t.p.locator("#p-p-member").getByText("$15 · all 8 used").first()
     .waitFor();
@@ -522,9 +536,10 @@ async function testBooking({ browser, base }) {
         }),
       },
     }),
+    "#practice-p-free",
   );
   await t.p.locator("#p-p-free").getByRole("button", {
-    name: "Reserve a field spot",
+    name: "Sign up for a field spot",
   }).click();
   await t.p.getByText("You're in.", { exact: true }).waitFor();
   ok(
@@ -559,11 +574,9 @@ async function testBooking({ browser, base }) {
     location.hash = "#account";
   });
   await t.p.getByRole("heading", { name: "Your details" }).waitFor();
-  await t.p.evaluate(() => {
-    location.hash = "#practices";
-  });
+  await see(t.p, "p-free");
   await t.p.locator("#p-p-free .cal").waitFor();
-  ok(!await justIn.count(), "coming back to the practices shows the ordinary card");
+  ok(!await justIn.count(), "coming back to the practice shows its ordinary page");
   await done(t);
 
   // 4b. "Same as last Tuesday?" (F46): three weeks running on one weekday, and the next is a tap and a confirm.
@@ -589,20 +602,20 @@ async function testBooking({ browser, base }) {
   const offered = t.p.locator('.need.again[data-k^="again:"]');
   await offered.waitFor();
   ok(
-    /^Same as last \w+day\? Field at Martin Luther King Jr\. Pool, \w{3}, \w{3} \d+ at 6:45 PM\.Book it$/
+    /^Same as last \w+day\? Field at Martin Luther King Jr\. Pool, \w{3}, \w{3} \d+ at 6:45 PM\.Sign up$/
       .test(await offered.textContent()),
     "a regular is offered the same practice as last week",
   );
   await done(t);
   t = await page(browser, base, regular([1, 2, 3]));
-  const bookAgain = t.p.locator('.need.again[data-k^="again:"]').getByRole("button", { name: /^Book it/ });
+  const bookAgain = t.p.locator('.need.again[data-k^="again:"]').getByRole("button", { name: /^Sign up/ });
   await bookAgain.click();
-  const sure = t.p.getByRole("dialog", { name: /^Book \w+day\?$/ });
+  const sure = t.p.getByRole("dialog", { name: /^Sign up for \w+day\?$/ });
   ok(/\$15 · pay now\./.test(await sure.textContent()), "it says what it costs before booking");
   await sure.getByRole("button", { name: "Not now" }).click();
   ok(!t.calls.some((c) => c.name === "claim_spot"), "Not now books nothing");
   await bookAgain.click();
-  await sure.getByRole("button", { name: "Book it" }).click();
+  await sure.getByRole("button", { name: "Sign up" }).click();
   await t.p.waitForURL(/checkout\.stripe\.test/);
   ok(
     t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member" && c.values.p_role === "field"),
@@ -630,8 +643,8 @@ async function testBooking({ browser, base }) {
   const nextWeek = t.p.locator('.need.again[data-k^="again:"]');
   await nextWeek.waitFor();
   ok(/^Same time next \w+day\?/.test(await nextWeek.textContent()), "after practice, next week's is offered");
-  await nextWeek.getByRole("button", { name: /^Book it/ }).click();
-  ok(!await t.p.getByRole("dialog", { name: /^Book / }).count(), "with nothing to pay, one tap books it");
+  await nextWeek.getByRole("button", { name: /^Sign up/ }).click();
+  ok(!await t.p.getByRole("dialog", { name: /^Sign up for / }).count(), "with nothing to pay, one tap books it");
   await t.p.waitForTimeout(300);
   ok(t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member"), "...through claim_spot");
   await done(t);
@@ -641,7 +654,7 @@ async function testBooking({ browser, base }) {
       ["when next week's is at another pool", justWent(1, { title: "Another Pool" })],
     ]
   ) {
-    t = await page(browser, base, data);
+    t = await page(browser, base, data, "#practice-p-free");
     await t.p.locator("#p-p-free").waitFor();
     ok(!await t.p.locator('.need.again[data-k^="again:"]').count(), "next week's isn't offered " + why);
     await done(t);
@@ -657,7 +670,7 @@ async function testBooking({ browser, base }) {
       ["for one they can't book", regular([1, 2, 3], { prices: { "p-member": { via: "blocked", problem: "No." } } })],
     ]
   ) {
-    t = await page(browser, base, data);
+    t = await page(browser, base, data, "#practice-p-member");
     await t.p.locator("#p-p-member").waitFor();
     ok(!await t.p.locator('.need.again[data-k^="again:"]').count(), "no rebooking offer " + why);
     await done(t);
@@ -772,7 +785,7 @@ async function testBooking({ browser, base }) {
       ready: true,
     }]]
   ) {
-    t = await page(browser, base, seasonOf({ recap: { ...recap, ...over } }));
+    t = await page(browser, base, seasonOf({ recap: { ...recap, ...over } }), "#practice-p-member");
     await t.p.locator("#p-p-member").waitFor();
     ok(!await t.p.locator(".need.again").count(), "no season recap on Practices " + why);
     await done(t);
@@ -789,7 +802,7 @@ async function testBooking({ browser, base }) {
     ];
     return f;
   };
-  t = await page(browser, base, signedUp(14, 1));
+  t = await page(browser, base, signedUp(14, 1), "#practice-p-member");
   const game = t.p.locator("#p-p-member .game");
   await game.waitFor();
   ok(
@@ -805,7 +818,7 @@ async function testBooking({ browser, base }) {
       ["at an event", signedUp(12, 3, undefined, { kind: "event" })],
     ]
   ) {
-    t = await page(browser, base, data);
+    t = await page(browser, base, data, "#practice-p-member");
     await t.p.locator("#p-p-member .spot").waitFor();
     ok(!await t.p.locator(".game").count(), "no game is promised " + why);
     await done(t);
@@ -821,8 +834,9 @@ async function testBooking({ browser, base }) {
         goalie: going(null, { id: "s-goal", role: "goalie", paid_via: "free", amount_cents: 0 }),
       },
     }),
+    "#practice-p-free",
   );
-  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a goalie spot" }).click();
+  await t.p.locator("#p-p-free").getByRole("button", { name: "Sign up for a goalie spot" }).click();
   ok(
     await t.p.locator("#p-p-free .just-in").getByText("Thank you for playing goalie. We can't play without you.")
       .waitFor().then(() => true),
@@ -840,13 +854,14 @@ async function testBooking({ browser, base }) {
       prices: { "p-free": { via: "free", amount: 0 } },
       claims: { field: going(null, { id: "s-back", paid_via: "free", amount_cents: 0 }) },
     }),
+    "#practice-p-free",
   );
   await t.p.locator("#p-p-free").waitFor();
   ok(
     !await t.p.getByText("Welcome back!").count(),
     "someone who has been away sees nothing about it until they book",
   );
-  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+  await t.p.locator("#p-p-free").getByRole("button", { name: "Sign up for a field spot" }).click();
   const hello = "Welcome back! Look who it is.";
   await t.p.locator("#p-p-free .just-in").getByText(hello).waitFor();
   ok(await t.p.getByText("Welcome back!").count() === 1, "booking again after a break says welcome back, once");

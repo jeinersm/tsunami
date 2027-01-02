@@ -103,7 +103,7 @@ export function offerBlock(skill, help, act, open) {
         : h(
           "p",
           {},
-          "Book a practice, then come back to offer. ",
+          "Sign up for a practice, then come back to offer. ",
           h("a", { href: "#practices", text: "See practices" }),
         ),
     ),

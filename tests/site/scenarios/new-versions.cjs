@@ -164,7 +164,7 @@ async function testNewVersions({ browser }) {
     await testSentErrors({ browser, base: stampedBase, page, done, ok, fixtures, build: first });
 
     // F38: a font server that takes 3 seconds to answer doesn't leave the screen blank until then.
-    t = await page(browser, stampedBase, fixtures(), "#practices", "", async (p) => {
+    t = await page(browser, stampedBase, fixtures(), "#practice-p-open", "", async (p) => {
       await p.route(/fonts\.googleapis\.com/, async (r) => {
         await new Promise((resolve) => setTimeout(resolve, 3000));
         await r.fulfill({ status: 200, contentType: "text/css", body: "" });

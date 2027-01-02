@@ -7,7 +7,7 @@ const HSTATUS = { came: "good", booked: "blue", "no-show": "warn", "late cancel"
 // What each status code reads as. The codes stay the database's own; "came" reads as "Attended" (035).
 const HLABEL = {
   came: "Attended",
-  booked: "Booked",
+  booked: "Signed up",
   "no-show": "No-show",
   "late cancel": "Late cancel",
   cancelled: "Canceled",
@@ -21,7 +21,7 @@ const PAID_WITH = {
   free: "Free",
   comp: "Complimentary",
   credit: "Credit",
-  teamup: "Booked in TeamUp",
+  teamup: "Signed up in TeamUp",
 };
 const HFILTERS = [["all", "All"], ["came", "Attended"], ["cancels", "Cancels"], ["no-show", "No-shows"], [
   "booked",

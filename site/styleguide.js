@@ -265,7 +265,7 @@ export function styleguideView() {
   const side = (mode, title) =>
     h("div", { class: "guide-side", "data-theme": mode }, h("h2", { text: title }), ...parts());
   return [
-    h("a", { href: "#practices", class: "link", text: "← Practices" }),
+    h("a", { href: "#practices", class: "link", text: "← Schedule" }),
     h("div", { class: "guide" }, side("light", "Light"), side("dark", "Dark")),
   ];
 }
