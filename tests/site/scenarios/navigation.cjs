@@ -37,12 +37,7 @@ const PAGES = [
   ["lessons", "Training", "Learn the game", "Game lessons"],
   ["lessons/score-desk", "Training", "Game lessons", "Keep score at the desk"],
   ["rules", "Training", "Learn the game", "Rules guide"],
-  [
-    "rules/scrimmage",
-    "Training",
-    "Rules guide",
-    "Before you referee a scrimmage",
-  ],
+  ["rules/scrimmage", "Training", "Rules guide", "Before you referee a scrimmage"],
   ["body-care", "Training", "On land", "Body care"],
   ["new-player", "Training", "Learn the game", "New player guide"],
   ["new-player/whistles", "Training", "New player guide", "Whistles"],
@@ -88,17 +83,12 @@ async function testNavigation({ browser, base }) {
     await t.p.evaluate((to) => location.hash = to, hash);
     const seen = async () => ({
       section: await bar.locator("[aria-current]").allInnerTexts(),
-      back: (await t.p.locator("#app a.link").allInnerTexts()).map(flat).filter(
-        (x) => x.startsWith("←"),
-      ),
-      titles: (await t.p.locator("#app .page-title").allInnerTexts()).map((x) =>
-        flat(x).toLowerCase()
-      ),
+      back: (await t.p.locator("#app a.link").allInnerTexts()).map(flat).filter((x) => x.startsWith("←")),
+      titles: (await t.p.locator("#app .page-title").allInnerTexts()).map((x) => flat(x).toLowerCase()),
       bars: await bar.count(),
     });
     const right = (s) =>
-      s.bars === 1 && s.section.join() === (section || "") &&
-      s.back.join() === (back ? "← " + back : "") &&
+      s.bars === 1 && s.section.join() === (section || "") && s.back.join() === (back ? "← " + back : "") &&
       (!title || s.titles.join() === title.toLowerCase());
     let s = await seen();
     for (let tries = 0; !right(s) && tries < 30; tries++) {
@@ -115,12 +105,8 @@ async function testNavigation({ browser, base }) {
 
   await t.p.evaluate(() => location.hash = "intro");
   await t.p.locator("#intro-page").waitFor();
-  const names = await bar.locator("a").evaluateAll((links) =>
-    links.map((a) => a.getAttribute("href"))
-  );
-  const cards = await t.p.getByRole("navigation", {
-    name: "What you can do here",
-  }).locator("a").evaluateAll((links) =>
+  const names = await bar.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  const cards = await t.p.getByRole("navigation", { name: "What you can do here" }).locator("a").evaluateAll((links) =>
     links.map((a) => a.getAttribute("href"))
   );
   ok(
@@ -137,18 +123,15 @@ async function testNavigation({ browser, base }) {
   await w.p.setViewportSize({ width: 390, height: 844 });
   ok(
     await w.p.evaluate(() =>
-      document.querySelector("#training-hub a:last-child")
-        .getBoundingClientRect().bottom <=
+      document.querySelector("#training-hub a:last-child").getBoundingClientRect().bottom <=
         document.querySelector("#app .primary-nav").getBoundingClientRect().top
     ),
     "navigation: Training's five buttons fit on a phone screen, above the bar",
   );
-  await w.p.locator("#app .primary-nav").getByRole("link", { name: "Team" })
-    .click();
+  await w.p.locator("#app .primary-nav").getByRole("link", { name: "Team" }).click();
   await w.p.getByText("Loading the team page…").waitFor();
   ok(
-    await w.p.locator("#app .primary-nav [aria-current]").innerText() ===
-      "Team",
+    await w.p.locator("#app .primary-nav [aria-current]").innerText() === "Team",
     "navigation: the bar stays while a page loads",
   );
   await done(w);

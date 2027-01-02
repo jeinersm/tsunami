@@ -3,8 +3,7 @@
 const { fastTurns } = require("./guide-turns.cjs");
 
 async function testGuides({ browser, base, page, done, ok, coachOnly }) {
-  const guide = (t, open) =>
-    t.p.locator(`#guide[data-open="${open}"]`).waitFor();
+  const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
   const go = async (t, hash) => {
     await t.p.evaluate((h) => location.hash = h, hash);
     await guide(t, hash.includes("/") ? hash : hash + "/");
@@ -12,13 +11,9 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
 
   // From Training, through every chapter with Next.
   let t = await page(browser, base, {}, "#training/position");
-  await t.p.locator("#training-part").getByRole("link", {
-    name: /Goalie guide/,
-  }).click();
+  await t.p.locator("#training-part").getByRole("link", { name: /Goalie guide/ }).click();
   await guide(t, "goalie/");
-  const chapters = await t.p.locator("#guide .play-link").evaluateAll((links) =>
-    links.map((a) => a.hash)
-  );
+  const chapters = await t.p.locator("#guide .play-link").evaluateAll((links) => links.map((a) => a.hash));
   await t.p.locator("#guide .play-link").first().click();
   const seen = [];
   for (const hash of chapters) {
@@ -27,14 +22,9 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     const next = t.p.locator(".guide-step", { hasText: "Next" });
     if (await next.count()) await next.click();
   }
+  ok(chapters.length === 13 && new Set(seen).size === 13, "goalie guide: Next goes through all thirteen chapters");
   ok(
-    chapters.length === 13 && new Set(seen).size === 13,
-    "goalie guide: Next goes through all thirteen chapters",
-  );
-  ok(
-    await t.p.evaluate(() =>
-      document.activeElement.matches("#guide .page-title") && scrollY === 0
-    ),
+    await t.p.evaluate(() => document.activeElement.matches("#guide .page-title") && scrollY === 0),
     "goalie guide: a new chapter starts at the top, and the keyboard's place is its title",
   );
 
@@ -43,52 +33,32 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   const share = async () => Number(/(\d+)%/.exec(await says())?.[1] || 100);
   await t.p.getByRole("button", { name: "Ball at 1" }).click();
   const moving = await share();
-  ok(
-    (await says()).includes("near post"),
-    "goalie guide: with the ball on the wing, it says to stay by the near post",
-  );
+  ok((await says()).includes("near post"), "goalie guide: with the ball on the wing, it says to stay by the near post");
   await t.p.getByRole("button", { name: "Stay in the middle" }).click();
-  ok(
-    moving > await share(),
-    "goalie guide: moving with the ball covers more of the goal than staying in the middle",
-  );
-  const before = await says(),
-    box = await t.p.locator(".guide-drag").boundingBox();
+  ok(moving > await share(), "goalie guide: moving with the ball covers more of the goal than staying in the middle");
+  const before = await says(), box = await t.p.locator(".guide-drag").boundingBox();
   await t.p.mouse.move(box.x + 60, box.y + 120);
   await t.p.mouse.down();
-  await t.p.mouse.move(box.x + box.width / 2, box.y + box.height - 20, {
-    steps: 3,
-  });
+  await t.p.mouse.move(box.x + box.width / 2, box.y + box.height - 20, { steps: 3 });
   await t.p.mouse.up();
-  ok(
-    await says() !== before,
-    "goalie guide: dragging the ball changes how much is covered",
-  );
+  ok(await says() !== before, "goalie guide: dragging the ball changes how much is covered");
 
   await go(t, "goalie/five-six");
-  const ball = () =>
-    t.p.locator(".guide-drag > g").last().getAttribute("transform");
+  const ball = () => t.p.locator(".guide-drag > g").last().getAttribute("transform");
   const started = await ball();
   await t.p.getByRole("button", { name: "Pass it" }).click();
   await t.p.waitForFunction(
-    (was) =>
-      [...document.querySelectorAll(".guide-drag > g")].at(-1).getAttribute(
-        "transform",
-      ) !== was,
+    (was) => [...document.querySelectorAll(".guide-drag > g")].at(-1).getAttribute("transform") !== was,
     started,
   );
-  ok(
-    true,
-    "goalie guide: with a player down, the ball goes around and the goalie moves with it",
-  );
+  ok(true, "goalie guide: with a player down, the ball goes around and the goalie moves with it");
 
   await go(t, "goalie/shout");
   const quiz = t.p.locator(".guide-quiz");
   await quiz.getByRole("button", { name: "Somebody get that" }).click();
   ok(
     (await quiz.getByRole("status").innerText()).startsWith("Not that one.") &&
-      await quiz.locator(".guide-right").innerText() ===
-        '✓ "Four\'s open! Go, Dana!"',
+      await quiz.locator(".guide-right").innerText() === '✓ "Four\'s open! Go, Dana!"',
     "goalie guide: a wrong answer shows the right one and says why",
   );
   for (const answer of ["Drop!", "Go! Left!", "The left"]) {
@@ -96,10 +66,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     await quiz.getByRole("button", { name: answer }).click();
   }
   await quiz.locator(".guide-next").click();
-  ok(
-    await quiz.locator("h3").innerText() === "3 of 4",
-    "goalie guide: the quiz ends with how many were right",
-  );
+  ok(await quiz.locator("h3").innerText() === "3 of 4", "goalie guide: the quiz ends with how many were right");
   await done(t);
 
   // The game on a clock the test moves: every shot goes high left.
@@ -124,20 +91,15 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   await play(3);
   const end = t.p.locator(".home-cheer");
   ok(
-    (await end.innerText()).includes("Everyone's invited") &&
-      !await end.locator(".home-drops").count(),
+    (await end.innerText()).includes("Everyone's invited") && !await end.locator(".home-drops").count(),
     "goalie guide: three saves out of ten end the game with a joke title and no confetti",
   );
   await end.getByRole("button", { name: "I need an excuse" }).click();
-  ok(
-    await end.getByRole("status").innerText() !== "",
-    "goalie guide: it has an excuse ready",
-  );
+  ok(await end.getByRole("status").innerText() !== "", "goalie guide: it has an excuse ready");
   await t.p.getByRole("button", { name: "Ten more" }).click();
   await play(10);
   ok(
-    (await end.innerText()).includes("boa and tiara and cape") &&
-      await end.locator(".home-drops").count() === 1,
+    (await end.innerText()).includes("boa and tiara and cape") && await end.locator(".home-drops").count() === 1,
     "goalie guide: ten saves win everything the goalie can wear",
   );
   // The boa is the only pink thing on the goalie.
@@ -145,9 +107,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     t.p.locator("#guide .guide-stage canvas").evaluate((c) => {
       const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
       let many = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        many += data[i] > 210 && data[i + 1] < 150 && data[i + 2] > 140;
-      }
+      for (let i = 0; i < data.length; i += 4) many += data[i] > 210 && data[i + 1] < 150 && data[i + 2] > 140;
       return many;
     });
   for (let i = 0; i < 8; i++) await t.p.clock.fastForward(100); // back to the middle of the goal
@@ -161,13 +121,9 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   await t.p.clock.fastForward(100);
   await t.p.getByRole("button", { name: "Tiara" }).click();
   await t.p.clock.fastForward(100);
+  ok(cape > 5 * await pink(), "goalie guide: what the goalie wears is drawn, and changes");
   ok(
-    cape > 5 * await pink(),
-    "goalie guide: what the goalie wears is drawn, and changes",
-  );
-  ok(
-    await t.p.evaluate(() => localStorage.getItem("tsunami.goalie")) ===
-      '{"best":10,"wear":"tiara"}',
+    await t.p.evaluate(() => localStorage.getItem("tsunami.goalie")) === '{"best":10,"wear":"tiara"}',
     "goalie guide: the best score and the outfit are kept on this device",
   );
 
@@ -176,33 +132,20 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   const now = t.p.locator("#home-class");
   // The class waits for someone who is away for over 3 seconds, so this goes in small jumps.
   for (let i = 0; i < 30; i++) await t.p.clock.fastForward(2800);
-  ok(
-    (await now.locator("h3").innerText()) === "Post to post",
-    "goalie guide: the warm-up moves on by itself",
-  );
+  ok((await now.locator("h3").innerText()) === "Post to post", "goalie guide: the warm-up moves on by itself");
   await now.getByRole("button", { name: "Pause" }).click();
   const paused = await now.getByRole("timer").innerText();
   await t.p.clock.fastForward(20000);
-  ok(
-    await now.getByRole("timer").innerText() === paused,
-    "goalie guide: a paused warm-up waits",
-  );
+  ok(await now.getByRole("timer").innerText() === paused, "goalie guide: a paused warm-up waits");
   await now.getByRole("button", { name: "Leave" }).click();
   ok(
-    !(await now.count()) &&
-      await t.p.evaluate(() =>
-        document.activeElement.textContent === "Start the warm-up"
-      ),
+    !(await now.count()) && await t.p.evaluate(() => document.activeElement.textContent === "Start the warm-up"),
     "goalie guide: leaving the warm-up goes back to its button",
   );
   await t.p.getByRole("button", { name: "Start the warm-up" }).click();
-  for (let i = 0; i < 18; i++) {
-    await now.getByRole("button", { name: "Skip" }).click();
-  }
+  for (let i = 0; i < 18; i++) await now.getByRole("button", { name: "Skip" }).click();
   ok(
-    await t.p.locator("#goalie-warm-up").getByRole("heading", {
-      name: "You're warm.",
-    }).isVisible() &&
+    await t.p.locator("#goalie-warm-up").getByRole("heading", { name: "You're warm." }).isVisible() &&
       !(await now.count()),
     "goalie guide: the warm-up says when it's over",
   );
@@ -215,32 +158,22 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     (await body.innerText()).includes("Call 911"),
     "body care: a link to the head opens there, with when to call 911",
   );
-  const parts = body.getByRole("group", { name: "Part of the body" }).getByRole(
-    "button",
-  );
+  const parts = body.getByRole("group", { name: "Part of the body" }).getByRole("button");
   const doctor = [];
   for (let i = 0; i < await parts.count(); i++) {
     await parts.nth(i).click();
     doctor.push(await body.locator(".msg.warn").innerText());
   }
   ok(
-    doctor.length === 8 && new Set(doctor).size === 8 &&
-      doctor.every((d) => d.startsWith("See a doctor")),
+    doctor.length === 8 && new Set(doctor).size === 8 && doctor.every((d) => d.startsWith("See a doctor")),
     "body care: every part of the body says when to see a doctor",
   );
   await body.locator(".guide-spot").nth(2).click({ force: true }); // the swimmer never holds quite still
-  ok(
-    await body.locator(".guide-big").innerText() === "Ears",
-    "body care: tapping the swimmer picks that part",
-  );
-  for (const chapter of ["looks", "back", "comeback", "throwing"]) {
-    await go(t, "body-care/" + chapter);
-  }
+  ok(await body.locator(".guide-big").innerText() === "Ears", "body care: tapping the swimmer picks that part");
+  for (const chapter of ["looks", "back", "comeback", "throwing"]) await go(t, "body-care/" + chapter);
   await t.p.getByRole("slider").fill("100");
   ok(
-    /about 120 is a small step up.*More than 160 is a big jump/s.test(
-      await t.p.locator("#guide").innerText(),
-    ),
+    /about 120 is a small step up.*More than 160 is a big jump/s.test(await t.p.locator("#guide").innerText()),
     "body care: the throwing chapter works out a small step up and a big jump",
   );
   await t.p.locator("#sources summary").click();
@@ -250,47 +183,26 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     "body care: a chapter lists where its advice comes from, without the day we read it",
   );
   await go(t, "body-care/shoulder-check");
-  const check = t.p.locator("#shoulder-check"),
-    title = () => check.locator("h3").innerText();
-  for (
-    const say of [
-      "Same as usual",
-      "Same as usual",
-      "It hurts",
-      "Tighter or weaker",
-    ]
-  ) {
+  const check = t.p.locator("#shoulder-check"), title = () => check.locator("h3").innerText();
+  for (const say of ["Same as usual", "Same as usual", "It hurts", "Tighter or weaker"]) {
     await check.getByRole("button", { name: say }).click();
   }
-  ok(
-    await title() === "Don't throw tonight.",
-    "body care: one move that hurts means no throwing tonight",
-  );
+  ok(await title() === "Don't throw tonight.", "body care: one move that hurts means no throwing tonight");
   await check.getByRole("button", { name: "Check again" }).click();
-  for (let i = 0; i < 4; i++) {
-    await check.getByRole("button", { name: "Same as usual" }).click();
-  }
-  ok(
-    await title() === "Go play.",
-    "body care: four moves that feel the same as usual means go play",
-  );
+  for (let i = 0; i < 4; i++) await check.getByRole("button", { name: "Same as usual" }).click();
+  ok(await title() === "Go play.", "body care: four moves that feel the same as usual means go play");
   await go(t, "body-care/day");
   await t.p.getByRole("button", { name: "After", exact: true }).click();
-  const stretches = await t.p.locator("#guide .home-pick").evaluateAll((
-    links,
-  ) => links.map((a) => a.hash));
+  const stretches = await t.p.locator("#guide .home-pick").evaluateAll((links) => links.map((a) => a.hash));
   await t.p.locator("#guide .home-pick").first().click();
-  await t.p.locator('#at-home[data-open="wring"]').getByRole("button", {
-    name: "Start stretching",
-  }).waitFor();
+  await t.p.locator('#at-home[data-open="wring"]').getByRole("button", { name: "Start stretching" }).waitFor();
   ok(
     stretches.join() === "#at-home/wring,#at-home/loose",
     "body care: the stretches after practice are the ones in Train at home, and open there",
   );
   await go(t, "body-care");
   ok(
-    await t.p.getByRole("link", { name: /For trans and nonbinary players/ })
-      .getAttribute("href") === "#at-home/trans",
+    await t.p.getByRole("link", { name: /For trans and nonbinary players/ }).getAttribute("href") === "#at-home/trans",
     "body care: a row leads to the part of Train at home for trans and nonbinary players",
   );
   await done(t);
@@ -300,9 +212,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   const turns = await fastTurns(t.p);
   ok(
     !turns.found.length && turns.PARTS.length > 7 && turns.SIGNALS.length > 4,
-    `guides: no hand or elbow flips over between poses${
-      turns.found.length ? ": " + turns.found.join(", ") : ""
-    }`,
+    `guides: no hand or elbow flips over between poses${turns.found.length ? ": " + turns.found.join(", ") : ""}`,
   );
   ok(
     !turns.through.length,
@@ -313,22 +223,11 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
   await done(t);
 
   // The mark the committee gives a chapter.
-  t = await page(
-    browser,
-    base,
-    { ...coachOnly(), canMark: true },
-    "#goalie/first",
-  );
+  t = await page(browser, base, { ...coachOnly(), canMark: true }, "#goalie/first");
   await guide(t, "goalie/first");
-  await t.p.getByRole("button", {
-    name: "Mark as checked: Goalie guide: First time in goal",
-  }).click();
-  await t.p.locator("#guide .coach-read", { hasText: "✓ Checked by Tsunami" })
-    .waitFor();
-  ok(
-    true,
-    "goalie guide: the Player Development Committee can mark a chapter as checked",
-  );
+  await t.p.getByRole("button", { name: "Mark as checked: Goalie guide: First time in goal" }).click();
+  await t.p.locator("#guide .coach-read", { hasText: "✓ Checked by Tsunami" }).waitFor();
+  ok(true, "goalie guide: the Player Development Committee can mark a chapter as checked");
   await done(t);
 }
 module.exports = { testGuides };

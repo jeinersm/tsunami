@@ -18,9 +18,7 @@ async function testLookAndFlow({ browser, base }) {
   await t.p.keyboard.press("Enter");
   await row.getByRole("button", { name: /Reserve a field spot/ }).waitFor();
   ok(
-    await t.p.evaluate(() =>
-      document.activeElement.getAttribute("aria-expanded") === "true"
-    ),
+    await t.p.evaluate(() => document.activeElement.getAttribute("aria-expanded") === "true"),
     "rows: opening one shows the full card, and the keyboard stays on the button that closes it",
   );
   await t.p.keyboard.press("Enter");
@@ -76,12 +74,9 @@ async function testLookAndFlow({ browser, base }) {
   await t.p.locator("#first-welcome").waitFor();
   ok(
     await t.p.evaluate(() => {
-      const top = (sel) =>
-        document.querySelector(sel).getBoundingClientRect().top;
-      const first =
-        document.querySelector("#app article").getBoundingClientRect().bottom;
-      return first <
-          Math.min(innerHeight, top(".primary-nav") || innerHeight) &&
+      const top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
+      const first = document.querySelector("#app article").getBoundingClientRect().bottom;
+      return first < Math.min(innerHeight, top(".primary-nav") || innerHeight) &&
         top("#app article") < top("#first-run");
     }) && await t.p.locator("#app article").count() <= 3,
     "new player: the first practices are near the top, above the checklist",
@@ -123,9 +118,7 @@ async function testLookAndFlow({ browser, base }) {
   await pick.waitFor();
   ok(
     await t.p.locator(".primary-nav a").evaluateAll((links) =>
-      links.length === 5 && new Set(links.map((a) =>
-          a.getBoundingClientRect().top
-        )).size === 1 &&
+      links.length === 5 && new Set(links.map((a) => a.getBoundingClientRect().top)).size === 1 &&
       links.every((a) => a.scrollWidth <= a.clientWidth + 1)
     ),
     "bar: all five sections fit on one line at 320 pixels",

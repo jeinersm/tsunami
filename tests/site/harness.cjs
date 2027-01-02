@@ -9,14 +9,10 @@ const zlib = require("node:zlib");
 const { checkLayout, longAnswers, watchShifts } = require("./layout.cjs");
 const { checkTaps } = require("./taps.cjs");
 const { fixtures } = require("./fixtures.cjs");
-const { FIXED_NOW, freezeClock, photograph, sameLuck, screenName } = require(
-  "./screens.cjs",
-);
+const { FIXED_NOW, freezeClock, photograph, sameLuck, screenName } = require("./screens.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
-const SITE = process.env.SITE_DIR
-  ? path.resolve(process.env.SITE_DIR)
-  : path.join(ROOT, "site"); // SITE_DIR: measure another copy
+const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(ROOT, "site"); // SITE_DIR: measure another copy
 const SCREENS = process.env.SCREENS;
 if (SCREENS) freezeClock();
 // The version checks (scenarios/new-versions.cjs) need the browser's own clock and resource list, so those pages get no pictures.
@@ -33,8 +29,7 @@ const ok = (cond, label) => {
 
 // Whether something is on the page, once it has had time to appear. isVisible() alone answers at once, which is too
 // soon when the page is still drawing. False after five seconds, so the check fails with its own label.
-const shows = (locator) =>
-  locator.waitFor({ timeout: 5000 }).then(() => true, () => false);
+const shows = (locator) => locator.waitFor({ timeout: 5000 }).then(() => true, () => false);
 
 // ---- static server for site/ ----
 const compressed = new Map();
@@ -90,31 +85,24 @@ async function openCoach(p, section) {
   await nav.getByRole("link", { name: section, exact: true }).click();
 }
 async function openSetup(p, section) {
-  await p.getByRole("group", { name: "Setup sections" }).getByRole("button", {
-    name: section,
-    exact: true,
-  }).click();
+  await p.getByRole("group", { name: "Setup sections" }).getByRole("button", { name: section, exact: true }).click();
 }
 async function openReport(p, name) {
   const reports = p.getByRole("group", { name: "Report" });
   await reports.getByText(/^Report: /).click();
-  await reports.getByRole("button", { name: new RegExp("^" + name + " ") })
-    .click();
+  await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
 }
 
 // Opens a row of one player's page (Members), such as "Credits".
 async function openRow(p, name) {
-  await p.getByRole("dialog").locator(".fold > summary", {
-    has: p.getByText(name, { exact: true }),
-  }).click();
+  await p.getByRole("dialog").locator(".fold > summary", { has: p.getByText(name, { exact: true }) }).click();
 }
 
 // ---- browser ----
 function openEverything() {
   const seen = new WeakSet();
   const open = () => {
-    const rows =
-      "#app article > button[aria-expanded=false], .next-card .acts button[aria-expanded=false], " +
+    const rows = "#app article > button[aria-expanded=false], .next-card .acts button[aria-expanded=false], " +
       "#app [data-k=all-practices], #app .account-rows > details:not([open])";
     for (const el of document.querySelectorAll(rows)) {
       if (seen.has(el) || !el.isConnected) continue;
@@ -129,24 +117,17 @@ function openEverything() {
   });
 }
 // A phone that keeps someone's sign-in, before the server has confirmed it: what Supabase leaves in storage.
-const keepSignIn = (p) =>
-  p.addInitScript(() =>
-    localStorage.setItem("sb-test-auth-token", '{"refresh_token":"t"}')
-  );
+const keepSignIn = (p) => p.addInitScript(() => localStorage.setItem("sb-test-auth-token", '{"refresh_token":"t"}'));
 async function page(browser, base, fx, hash = "", query = "", before = null) {
   // Only a few pages open without signing in, so a scenario that doesn't say who is looking gets a player. Nobody signed in
   // is session: null.
   if (!("session" in fx)) fx = { ...fixtures(), ...fx };
   const ctx = await browser.newContext({
-    ...(process.env.DEVICE
-      ? devices[process.env.DEVICE]
-      : { viewport: { width: 420, height: 900 } }),
+    ...(process.env.DEVICE ? devices[process.env.DEVICE] : { viewport: { width: 420, height: 900 } }),
     colorScheme: process.env.DARK ? "dark" : "light",
     // The phone runs are of someone who turned motion off, so every screen is checked with it and without it.
     // The pictures are too, or a drawing that moves would be caught at another moment each time.
-    reducedMotion: process.env.DEVICE || photographing
-      ? "reduce"
-      : "no-preference",
+    reducedMotion: process.env.DEVICE || photographing ? "reduce" : "no-preference",
     timezoneId: "America/New_York",
     permissions: ["clipboard-read", "clipboard-write"],
     // The page's security policy only runs its own scripts; the accessibility checker is injected, so let it in (AXE
@@ -174,8 +155,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   await p.exposeFunction("__badText", (where) => badText.add(where));
   await p.addInitScript(() => {
     // "1969": a missing date read as 0 (ms() turns no date into 0) shows as Dec 31, 1969 in Pacific time.
-    const BAD =
-      /(^|[^\w-])(null|undefined|NaN)+(?![\w-])|\[object \w+\]|Invalid Date|\b1969\b/;
+    const BAD = /(^|[^\w-])(null|undefined|NaN)+(?![\w-])|\[object \w+\]|Invalid Date|\b1969\b/;
     const ATTRS = ["placeholder", "aria-label", "title", "alt", "value"];
     const report = (text, el) => {
       const m = BAD.exec(text);
@@ -187,13 +167,10 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
       );
     };
     // Code is not screen text: the accessibility scanner the phone runs add is a <script> full of "null".
-    const hidden = (el) =>
-      !el || el.closest("script, style, noscript, template, #debug-panel");
+    const hidden = (el) => !el || el.closest("script, style, noscript, template, #debug-panel");
     const scan = (node) => {
       if (node.nodeType === 3) {
-        return hidden(node.parentElement)
-          ? undefined
-          : report(node.nodeValue || "", node.parentElement);
+        return hidden(node.parentElement) ? undefined : report(node.nodeValue || "", node.parentElement);
       }
       if (node.nodeType !== 1 || hidden(node)) return;
       for (const a of ATTRS) {
@@ -260,9 +237,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
     });
     if (fx.pwnedDown) return r.abort();
     const prefix = r.request().url().slice(-5);
-    const lines = (fx.pwned || []).map((pw) =>
-      crypto.createHash("sha1").update(pw).digest("hex").toUpperCase()
-    )
+    const lines = (fx.pwned || []).map((pw) => crypto.createHash("sha1").update(pw).digest("hex").toUpperCase())
       .filter((h) => h.startsWith(prefix)).map((h) => h.slice(5) + ":42");
     return r.fulfill({
       contentType: "text/plain",
@@ -296,11 +271,7 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
 }
 const calls = [];
 let shot = 0;
-const axeFound = new Map(),
-  sideways = new Set(),
-  crowded = new Map(),
-  moved = new Map(),
-  badText = new Set();
+const axeFound = new Map(), sideways = new Set(), crowded = new Map(), moved = new Map(), badText = new Set();
 const setupSeen = new Set();
 // Nothing on the page should be wider than the screen, so nobody has to scroll sideways on a phone. Null if it fits,
 // else the page and the first element that sticks out.
@@ -326,9 +297,7 @@ async function done(t, { picture = true } = {}) {
     if (wide) sideways.add(wide);
     if (process.env.DEVICE) {
       const moving = await t.p.evaluate(() =>
-        document.getAnimations().map((a) =>
-          a.effect.target?.className || a.effect.target?.id || "?"
-        )
+        document.getAnimations().map((a) => a.effect.target?.className || a.effect.target?.id || "?")
       );
       if (moving.length) moved.set(name, moving.join(", "));
     }
@@ -376,24 +345,15 @@ async function done(t, { picture = true } = {}) {
   // One main button to a screen. An open dialog is a screen of its own.
   if (!t.p.url().includes("stripe.test")) {
     const main = await t.p.evaluate(() => {
-      const dialog = document.querySelector("#modal"),
-        app = document.querySelector("#app");
-      return [
-        ...(dialog?.childElementCount ? dialog : app)?.querySelectorAll(
-          ".btn.primary:not(.guide *)",
-        ) || [],
-      ]
-        .filter((el) => el.getClientRects().length).map((el) =>
-          el.textContent.trim()
-        );
+      const dialog = document.querySelector("#modal"), app = document.querySelector("#app");
+      return [...(dialog?.childElementCount ? dialog : app)?.querySelectorAll(".btn.primary:not(.guide *)") || []]
+        .filter((el) => el.getClientRects().length).map((el) => el.textContent.trim());
     });
     if (main.length > 1) crowded.set(main.join(" | "), name);
     await checkTaps(t.p, name);
   }
   firstCheck = "";
-  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) {
-    await checkLayout(t.p, name);
-  }
+  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
   if (picture && photographing && !t.p.url().includes("stripe.test")) {
     await photograph(t.p, SCREENS, name);
   }

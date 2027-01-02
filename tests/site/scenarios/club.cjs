@@ -31,168 +31,27 @@ const { testTournaments } = require("../tournaments.cjs");
 
 async function testClub({ browser, base }) {
   await testTournaments({ browser, base, page, done, ok, fixtures });
-  await testClubRecords({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
+  await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });
-  await testFeedback({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testTeamChat({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testRosterNames({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    ME,
-  });
-  await testNewAccounts({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testCohortDays({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
+  await testFeedback({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testTeamChat({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testRosterNames({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
+  await testNewAccounts({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testCohortDays({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testIntro({ browser, base, page, done, ok, fixtures });
   await testFirstPage({ browser, base, page, done, ok, coachFixtures });
-  await testNewPlayers({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
+  await testNewPlayers({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testBlocking({ browser, base, page, done, ok, coachFixtures });
-  await testPracticeLeads({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    coachOnly,
-    checkinFx,
-  });
-  await testClubEvents({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testSuperlatives({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testAwardJar({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testBoard({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    ME,
-  });
-  await testPictures({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    ME,
-  });
+  await testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx });
+  await testClubEvents({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAwardJar({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testBoard({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
+  await testPictures({ browser, base, page, done, ok, fixtures, coachFixtures, ME });
   await testAfterPractice({ browser, base, page, done, ok, fixtures });
-  await testLifecycle({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testFreePractice({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testPlayerProblems({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
-  await testAppErrors({
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-  });
+  await testLifecycle({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testPlayerProblems({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures });
 }
 module.exports = { testClub };

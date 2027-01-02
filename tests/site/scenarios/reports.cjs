@@ -1,9 +1,7 @@
 // Club tools, Reports.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openReport, openRow, page, SCREENS } = require(
-  "../harness.cjs",
-);
+const { done, ok, openReport, openRow, page, SCREENS } = require("../harness.cjs");
 const { OTHER } = require("../fixtures.cjs");
 const { coachFixtures, member } = require("../staff-fixtures.cjs");
 const { photograph } = require("../screens.cjs");
@@ -15,8 +13,7 @@ async function testReports({ browser, base }) {
     level: "bad",
     kind: "missing_in_app",
     stripe_id: "pi_lost",
-    message:
-      "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it.",
+    message: "Stripe took $20 from someone@example.test on Dec 10, but the app has no record of it.",
   };
   const returnedRefund = {
     level: "bad",
@@ -115,9 +112,7 @@ async function testReports({ browser, base }) {
   await t.p.getByText("Checked 31 charges: everything matches. Saved 3 fees.")
     .waitFor();
   ok(
-    t.calls.some((c) =>
-      c.type === "function" && c.name === "money-check" && c.body.days === 30
-    ),
+    t.calls.some((c) => c.type === "function" && c.name === "money-check" && c.body.days === 30),
     "a coach can run the money check now",
   );
   await done(t);
@@ -146,15 +141,9 @@ async function testReports({ browser, base }) {
       ["a reported failure", [latest, first], [{
         kind: "job_failed",
         level: "bad",
-        message:
-          'The scheduled job "money-check" failed 1 time in the last 2 days.',
+        message: 'The scheduled job "money-check" failed 1 time in the last 2 days.',
       }], "A recent money check failed."],
-      [
-        "an earlier problem",
-        [latest, { ...first, problems: 1 }],
-        [],
-        "A money check found a problem this month.",
-      ],
+      ["an earlier problem", [latest, { ...first, problems: 1 }], [], "A money check found a problem this month."],
       ["no checks", [], [], "The money check hasn't run yet."],
       [
         "checks ending before today",
@@ -174,8 +163,7 @@ async function testReports({ browser, base }) {
     );
     await t.p.getByText(message, { exact: true }).waitFor();
     ok(
-      await t.p.getByText(matched, { exact: true }).count() ===
-        (message === matched ? 1 : 0),
+      await t.p.getByText(matched, { exact: true }).count() === (message === matched ? 1 : 0),
       "monthly money check reports " + label,
     );
     await done(t);
@@ -369,13 +357,9 @@ async function testReports({ browser, base }) {
       ),
     "the payment spreadsheet is valid CSV, refunds are negative, and a name cannot run as a formula",
   );
-  const exported = () =>
-    t.p.evaluate(() =>
-      window.__FIXTURES.log.filter(([k]) => k === "export").map(([, a]) => a)
-    );
+  const exported = () => t.p.evaluate(() => window.__FIXTURES.log.filter(([k]) => k === "export").map(([, a]) => a));
   ok(
-    (await exported()).length === 1 &&
-      (await exported())[0].p_what === "payments" &&
+    (await exported()).length === 1 && (await exported())[0].p_what === "payments" &&
       /^\d{4}-01-01$/.test((await exported())[0].p_from),
     "access log: downloading every payment is noted first, with its dates",
   );
@@ -607,9 +591,7 @@ async function testReports({ browser, base }) {
       ) => el.open) &&
       (await weekBox.locator(".scrollx").evaluate((el) => el.scrollLeft)) ===
         30 &&
-      await t.p.evaluate(() =>
-        /Week by week/.test(document.activeElement.textContent)
-      ),
+      await t.p.evaluate(() => /Week by week/.test(document.activeElement.textContent)),
     "the 15-second refresh keeps an open section open, a wide table where it was scrolled, and keyboard focus where it was",
   );
   await done(t);
@@ -748,8 +730,7 @@ async function testReports({ browser, base }) {
   await openRow(t.p, "Staff access");
   await t.p.getByRole("link", { name: "What was changed for Alex" })
     .click();
-  await t.p.getByRole("heading", { name: "Changes by the PDC and admins" })
-    .waitFor();
+  await t.p.getByRole("heading", { name: "Changes by the PDC and admins" }).waitFor();
   await t.p.getByText("Only changes for Alex Park.").waitFor();
   ok(
     await t.p.getByText("Blocked Alex Park: Missed payments").isVisible() &&
@@ -761,26 +742,20 @@ async function testReports({ browser, base }) {
     .waitFor();
   ok(true, "...and Show everyone lists all changes, newest first");
   await t.p.getByRole("button", { name: "Money and downloads" }).click();
-  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3")
-    .waitFor({ state: "detached" });
+  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor({ state: "detached" });
   ok(
-    await t.p.getByText(
-      "Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026",
-    ).isVisible() &&
+    await t.p.getByText("Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026").isVisible() &&
       !(await t.p.getByText("Blocked Alex Park").count()),
     "access log: Money and downloads lists only reports opened, downloads and refunds",
   );
   if (SCREENS) await photograph(t.p, SCREENS, "activity-money-and-downloads"); // the scenario ends elsewhere
   await t.p.getByRole("button", { name: "Everything" }).click();
-  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3")
-    .waitFor();
+  await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor();
   await t.p.evaluate(() => {
     window.__FIXTURES.holdRpc = "coach_activity";
   });
   await t.p.getByRole("button", { name: "Show older" }).click();
-  await t.p.waitForFunction(() =>
-    window.__heldRpcs.coach_activity?.length === 1
-  );
+  await t.p.waitForFunction(() => window.__heldRpcs.coach_activity?.length === 1);
   await t.p.evaluate(() => {
     window.__FIXTURES.holdRpc = null;
   });
@@ -815,27 +790,10 @@ async function testReports({ browser, base }) {
         complimentary_visits: 3,
         complimentary_value_cents: 4500,
       },
-      treasurerDeferred: [{
-        plan: "Annual",
-        memberships: 1,
-        estimated_memberships: 0,
-        deferred_cents: 24822,
-      }],
+      treasurerDeferred: [{ plan: "Annual", memberships: 1, estimated_memberships: 0, deferred_cents: 24822 }],
       treasurerGrants: [
-        {
-          reason: "scholarship",
-          source: "complimentary",
-          players: 2,
-          uses: 3,
-          value_cents: 4500,
-        },
-        {
-          reason: null,
-          source: "practice_discounts",
-          players: 1,
-          uses: 1,
-          value_cents: 750,
-        },
+        { reason: "scholarship", source: "complimentary", players: 2, uses: 3, value_cents: 4500 },
+        { reason: null, source: "practice_discounts", players: 1, uses: 1, value_cents: 750 },
       ],
       practiceCosts: {
         practices: [
@@ -887,34 +845,21 @@ async function testReports({ browser, base }) {
     "#coach/reports",
   );
   await openReport(t.p, "Treasurer");
-  await t.p.getByRole("heading", { name: "Treasurer (501c3)", exact: true })
-    .waitFor();
+  await t.p.getByRole("heading", { name: "Treasurer (501c3)", exact: true }).waitFor();
   ok(
-    await t.p.getByRole("row", {
-      name: /^Stripe account bank payouts .*\$158$/,
-    }).isVisible(),
+    await t.p.getByRole("row", { name: /^Stripe account bank payouts .*\$158$/ }).isVisible(),
     "treasurer: the report shows separate bank payouts",
   );
   ok(
-    await t.p.getByRole("row", {
-      name: "Financial aid: Complimentary practices 2 3 $45",
-    }).isVisible() &&
-      await t.p.getByRole("row", {
-        name: /^No reason set: Drop-in discounts 1 1 \$7\.50$/,
-      }).isVisible(),
+    await t.p.getByRole("row", { name: "Financial aid: Complimentary practices 2 3 $45" }).isVisible() &&
+      await t.p.getByRole("row", { name: /^No reason set: Drop-in discounts 1 1 \$7\.50$/ }).isVisible(),
     "treasurer: aid and discounts are listed by reason",
   );
   const costs = t.p.locator("#practice-costs");
-  const poolRow = (name) =>
-    costs.getByRole("table", { name: "What practices cost" }).getByRole("row", {
-      name,
-    });
+  const poolRow = (name) => costs.getByRole("table", { name: "What practices cost" }).getByRole("row", { name });
   ok(
-    await costs.getByText("Pool or coach cost missing for 3 of 3 practices.")
-      .isVisible() &&
-      await poolRow(
-        /^Jean E\. Brink Pool 2 11\.5 \$345 Missing Unknown Unknown$/,
-      ).isVisible(),
+    await costs.getByText("Pool or coach cost missing for 3 of 3 practices.").isVisible() &&
+      await poolRow(/^Jean E\. Brink Pool 2 11\.5 \$345 Missing Unknown Unknown$/).isVisible(),
     "practice costs: a missing cost says so, and gives no difference or break-even",
   );
   await costs.getByText("Add a cost").click();
@@ -928,24 +873,16 @@ async function testReports({ browser, base }) {
   await costs.getByLabel("Amount ($)").fill("60");
   await costs.getByLabel("Charged").selectOption("practice");
   await costs.getByRole("button", { name: "Save cost" }).click();
-  await poolRow(
-    /^Jean E\. Brink Pool 2 11\.5 \$345 \$420 −\$75 14 per practice$/,
-  ).waitFor();
+  await poolRow(/^Jean E\. Brink Pool 2 11\.5 \$345 \$420 −\$75 14 per practice$/).waitFor();
   ok(
-    await costs.getByText("Pool or coach cost missing for 1 of 3 practices.")
-      .isVisible() &&
-      await poolRow(/^MLK Jr\. Pool 1 10\.0 \$150 Missing Unknown Unknown$/)
-        .isVisible(),
+    await costs.getByText("Pool or coach cost missing for 1 of 3 practices.").isVisible() &&
+      await poolRow(/^MLK Jr\. Pool 1 10\.0 \$150 Missing Unknown Unknown$/).isVisible(),
     "practice costs: once both costs are in, the pool shows its cost, difference and break-even",
   );
   await costs.getByText("Each practice", { exact: true }).click();
   ok(
-    await costs.getByRole("row", {
-      name: "Dec 10, 2026 Jean E. Brink Pool 12 $60 $120 $210 −$30 14",
-    }).isVisible() &&
-      await costs.getByRole("row", {
-        name: /^Dec 1, 2026 MLK .* Pool and coaches missing Unknown Unknown$/,
-      })
+    await costs.getByRole("row", { name: "Dec 10, 2026 Jean E. Brink Pool 12 $60 $120 $210 −$30 14" }).isVisible() &&
+      await costs.getByRole("row", { name: /^Dec 1, 2026 MLK .* Pool and coaches missing Unknown Unknown$/ })
         .isVisible(),
     "practice costs: each practice shows its own figures",
   );
@@ -955,166 +892,116 @@ async function testReports({ browser, base }) {
   const boardText = fs.readFileSync(await boardFile.path(), "utf8");
   ok(
     boardFile.suggestedFilename().startsWith("tsunami-treasurer-") &&
-      /Jean E\. Brink Pool cost,.*,420\.00/.test(boardText) &&
-      /MLK Jr\. Pool cost \(missing\),,,,\s/.test(boardText),
+      /Jean E\. Brink Pool cost,.*,420\.00/.test(boardText) && /MLK Jr\. Pool cost \(missing\),,,,\s/.test(boardText),
     "treasurer: the board CSV has practice costs, and says which are missing",
   );
-  await costs.getByRole("button", {
-    name: /^Remove Jean E\. Brink Pool, Coaches · \$60 per practice from /,
-  }).click();
-  await costs.getByText("Pool or coach cost missing for 3 of 3 practices.")
-    .waitFor();
+  await costs.getByRole("button", { name: /^Remove Jean E\. Brink Pool, Coaches · \$60 per practice from / }).click();
+  await costs.getByText("Pool or coach cost missing for 3 of 3 practices.").waitFor();
   await done(t);
 
   // The board summary: one month beside the month before and a year earlier, then one good thing.
-  t = await page(
-    browser,
-    base,
-    coachFixtures(),
-    "#coach/reports",
-    "",
-    async (p) => {
-      await p.addInitScript(() => {
-        const figures = (month, through, rest) => ({
-          month,
-          through,
-          money: null,
-          ...rest,
-        });
-        window.__FIXTURES.boardSummary = (month) => {
-          const [y, m] = month.split("-").map(Number);
-          const day = (yy, mm, dd) =>
-            new Date(Date.UTC(yy, mm, dd)).toISOString().slice(0, 10);
-          return {
-            finished: true,
-            teamup_through: day(y, m - 1, 20),
-            good_thing: window.__FIXTURES.goodThings?.[month] || null,
-            months: [
-              figures(month, day(y, m, 0), {
-                practices: 10,
-                visits: 173,
-                people: 41,
-                new_players: 9,
-                came_again: 4,
-                costs: { practices: 10, missing: 0, cents: 180000 },
-                money: {
-                  gross_cents: 214500,
-                  refunds_cents: 3000,
-                  fees_cents: 7410,
-                  net_cents: 204090,
-                  coach_cents: 1500,
-                  outside_cents: 5000,
-                  outside_out_cents: 12000,
-                  fees_unknown: 0,
-                  categories: [{ name: "Memberships", net_cents: 151200 }, {
-                    name: "Practices",
-                    net_cents: 52890,
-                  }],
-                },
-              }),
-              figures(day(y, m - 2, 1), day(y, m - 1, 0), {
-                practices: 13,
-                visits: 233,
-                people: 44,
-                new_players: 4,
-                came_again: 3,
-                costs: { practices: 13, missing: 5, cents: 90000 },
-              }),
-              figures(day(y - 1, m - 1, 1), day(y - 1, m, 0), {
-                practices: 11,
-                visits: 221,
-                people: 38,
-                new_players: 6,
-                came_again: 3,
-                costs: { practices: 11, missing: 11, cents: 0 },
-              }),
-            ],
-          };
+  t = await page(browser, base, coachFixtures(), "#coach/reports", "", async (p) => {
+    await p.addInitScript(() => {
+      const figures = (month, through, rest) => ({ month, through, money: null, ...rest });
+      window.__FIXTURES.boardSummary = (month) => {
+        const [y, m] = month.split("-").map(Number);
+        const day = (yy, mm, dd) => new Date(Date.UTC(yy, mm, dd)).toISOString().slice(0, 10);
+        return {
+          finished: true,
+          teamup_through: day(y, m - 1, 20),
+          good_thing: window.__FIXTURES.goodThings?.[month] || null,
+          months: [
+            figures(month, day(y, m, 0), {
+              practices: 10,
+              visits: 173,
+              people: 41,
+              new_players: 9,
+              came_again: 4,
+              costs: { practices: 10, missing: 0, cents: 180000 },
+              money: {
+                gross_cents: 214500,
+                refunds_cents: 3000,
+                fees_cents: 7410,
+                net_cents: 204090,
+                coach_cents: 1500,
+                outside_cents: 5000,
+                outside_out_cents: 12000,
+                fees_unknown: 0,
+                categories: [{ name: "Memberships", net_cents: 151200 }, { name: "Practices", net_cents: 52890 }],
+              },
+            }),
+            figures(day(y, m - 2, 1), day(y, m - 1, 0), {
+              practices: 13,
+              visits: 233,
+              people: 44,
+              new_players: 4,
+              came_again: 3,
+              costs: { practices: 13, missing: 5, cents: 90000 },
+            }),
+            figures(day(y - 1, m - 1, 1), day(y - 1, m, 0), {
+              practices: 11,
+              visits: 221,
+              people: 38,
+              new_players: 6,
+              came_again: 3,
+              costs: { practices: 11, missing: 11, cents: 0 },
+            }),
+          ],
         };
-      });
-    },
-  );
+      };
+    });
+  });
   await openReport(t.p, "Board summary");
   const board = t.p.locator("#board-summary");
   const months = t.p.getByLabel("Month");
   await board.waitFor();
   ok(
-    await months.locator("option").count() === 13 &&
-      await months.evaluate((s) => s.selectedIndex) === 1,
+    await months.locator("option").count() === 13 && await months.evaluate((s) => s.selectedIndex) === 1,
     "board summary: opens on the last finished month",
   );
   ok(
-    await board.getByRole("row", {
-      name: "Average at a practice 17.3 17.9 20.1",
-    }).isVisible() &&
-      await board.getByRole("row", {
-        name: "Came back since 4 of 9 3 of 4 3 of 6",
-      }).isVisible(),
+    await board.getByRole("row", { name: "Average at a practice 17.3 17.9 20.1" }).isVisible() &&
+      await board.getByRole("row", { name: "Came back since 4 of 9 3 of 4 3 of 6" }).isVisible(),
     "board summary: attendance and new players sit beside the two earlier months",
   );
   ok(
-    await board.getByRole("row", {
-      name: "Pool and coach costs $1,800 Missing for 5 of 13 Missing",
-    }).isVisible() &&
-      await board.getByRole("row", {
-        name: "Left after costs $186 Not known Not known",
-      }).isVisible() &&
-      await board.getByRole("row", {
-        name: "Paid outside the app $50 Not in the app Not in the app",
-      }).isVisible() &&
-      await board.getByRole("row", {
-        name: "Expenses and scholarships −$120 Not in the app Not in the app",
-      })
+    await board.getByRole("row", { name: "Pool and coach costs $1,800 Missing for 5 of 13 Missing" }).isVisible() &&
+      await board.getByRole("row", { name: "Left after costs $186 Not known Not known" }).isVisible() &&
+      await board.getByRole("row", { name: "Paid outside the app $50 Not in the app Not in the app" }).isVisible() &&
+      await board.getByRole("row", { name: "Expenses and scholarships −$120 Not in the app Not in the app" })
         .isVisible() &&
-      await board.getByRole("row", {
-        name: "Paid in the app $2,145 Not in the app Not in the app",
-      }).isVisible(),
+      await board.getByRole("row", { name: "Paid in the app $2,145 Not in the app Not in the app" }).isVisible(),
     "board summary: money left after costs shows only when every cost is known",
   );
   ok(
-    await board.getByText(
-      /^Attendance includes TeamUp practices through .* 20, the last day imported\.$/,
-    ).isVisible(),
+    await board.getByText(/^Attendance includes TeamUp practices through .* 20, the last day imported\.$/).isVisible(),
     "board summary: says how far TeamUp visits go",
   );
-  await t.p.getByLabel(
-    "One good thing that happened to the team, for the end of the page",
-  ).fill(
+  await t.p.getByLabel("One good thing that happened to the team, for the end of the page").fill(
     "Nine people came to their first practice.",
   );
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
   await board.getByText("Nine people came to their first practice.").waitFor();
   await t.p.emulateMedia({ media: "print" });
   ok(
-    await board.isVisible() && !await months.isVisible() &&
-      !await t.p.locator("header.top").isVisible() &&
-      !await board.getByRole("button", { name: "Print or save as PDF" })
-        .isVisible(),
+    await board.isVisible() && !await months.isVisible() && !await t.p.locator("header.top").isVisible() &&
+      !await board.getByRole("button", { name: "Print or save as PDF" }).isVisible(),
     "board summary: prints the page without the app around it",
   );
-  const pages = (await t.p.pdf({ format: "Letter" })).toString("latin1").match(
-    /\/Type\s*\/Page\b/g,
-  ).length;
+  const pages = (await t.p.pdf({ format: "Letter" })).toString("latin1").match(/\/Type\s*\/Page\b/g).length;
   ok(pages === 1, "board summary: fits on one printed page (" + pages + ")");
   await t.p.emulateMedia({ media: null });
   await board.getByRole("button", { name: "Copy as text" }).click();
   const copied = await t.p.evaluate(() => navigator.clipboard.readText());
   ok(
-    /^SF Tsunami board summary, .*\nPractices: 10 \(.*: 13, .*: 11\)\n/s.test(
-      copied,
-    ) &&
-      copied.endsWith(
-        "One good thing\nNine people came to their first practice.",
-      ),
+    /^SF Tsunami board summary, .*\nPractices: 10 \(.*: 13, .*: 11\)\n/s.test(copied) &&
+      copied.endsWith("One good thing\nNine people came to their first practice."),
     "board summary: copies as text, ending with the good thing",
   );
   await months.selectOption({ index: 0 });
-  await t.p.getByRole("heading", { name: "One good thing", exact: true })
-    .waitFor({ state: "detached" });
+  await t.p.getByRole("heading", { name: "One good thing", exact: true }).waitFor({ state: "detached" });
   ok(
-    await t.p.getByLabel(
-      "One good thing that happened to the team, for the end of the page",
-    ).inputValue() === "",
+    await t.p.getByLabel("One good thing that happened to the team, for the end of the page").inputValue() === "",
     "board summary: each month has its own good thing",
   );
   await months.selectOption({ index: 1 });

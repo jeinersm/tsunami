@@ -19,18 +19,10 @@ const EVERY = [
 ];
 const soon = (days) => new Date(Date.now() + days * 864e5).toISOString();
 function filled(fx, on = EVERY) {
-  fx.tables.settings[0].features = Object.fromEntries(
-    on.map((key) => [key, true]),
-  );
+  fx.tables.settings[0].features = Object.fromEntries(on.map((key) => [key, true]));
   fx.skills = {
     skills: [
-      {
-        id: "comp-6on5",
-        tier: "competitive",
-        category: "Team",
-        title: "6-on-5 passing",
-        summary: "Move the goalie.",
-      },
+      { id: "comp-6on5", tier: "competitive", category: "Team", title: "6-on-5 passing", summary: "Move the goalie." },
     ],
     statuses: {},
     notes: {},
@@ -40,20 +32,10 @@ function filled(fx, on = EVERY) {
     title: "Four two rotation",
     kind: "steps",
     formation: "6v5",
-    body: {
-      steps: [{ say: "Go", at: { 1: [10, 20], X1: [30, 40] }, ball: [12, 22] }],
-    },
+    body: { steps: [{ say: "Go", at: { 1: [10, 20], X1: [30, 40] }, ball: [12, 22] }] },
   }];
   fx.plans = {};
-  fx.sessions = {
-    "p-open": {
-      sets: [],
-      skills: [],
-      minutes: {},
-      note: "Bring fins tonight",
-      check: false,
-    },
-  };
+  fx.sessions = { "p-open": { sets: [], skills: [], minutes: {}, note: "Bring fins tonight", check: false } };
   fx.clubEvents = [{
     id: "e-1",
     kind: "social",
@@ -72,12 +54,7 @@ function filled(fx, on = EVERY) {
     shifts: [],
   }];
   fx.teamNews = [
-    {
-      id: "n-1",
-      title: "New caps are here",
-      body: "Pick yours up on deck.",
-      expires_on: soon(9).slice(0, 10),
-    },
+    { id: "n-1", title: "New caps are here", body: "Pick yours up on deck.", expires_on: soon(9).slice(0, 10) },
   ];
   fx.pastNews = [{
     id: "n-0",
@@ -99,23 +76,9 @@ const EVERYTHING_ELSE = {
     sessions: [],
     payments: [],
     teamup_memberships: [],
-    totals: {
-      came: 5,
-      late_cancels: 0,
-      no_shows: 0,
-      cancelled: 0,
-      from_teamup: 0,
-      paid_cents: 0,
-      refunded_cents: 0,
-    },
+    totals: { came: 5, late_cancels: 0, no_shows: 0, cancelled: 0, from_teamup: 0, paid_cents: 0, refunded_cents: 0 },
   },
-  voting: {
-    as_of: "2027-01-12",
-    quorum_pct: 40,
-    voters: 0,
-    quorum: 0,
-    members: [],
-  },
+  voting: { as_of: "2027-01-12", quorum_pct: 40, voters: 0, quorum: 0, members: [] },
   coachOwed: [{
     signup_id: "s-owed",
     user_id: "22222222-0000-0000-0000-000000000002",
@@ -168,8 +131,7 @@ const results = (t) => t.p.locator("#search-list a");
 const titles = (t) => results(t).locator("b").allInnerTexts();
 async function look(t, text) {
   await t.p.locator("#search_box").fill(text);
-  await t.p.locator("#search-list [role=status]", { hasText: /result|^$/ })
-    .first().waitFor({ state: "attached" });
+  await t.p.locator("#search-list [role=status]", { hasText: /result|^$/ }).first().waitFor({ state: "attached" });
 }
 const arrived = (t) => t.p.locator(".found").first();
 
@@ -183,10 +145,7 @@ async function testSearch({ browser, base }) {
   );
   await t.p.getByRole("button", { name: "eggbeater" }).click();
   await results(t).first().waitFor();
-  ok(
-    await t.p.locator("#search_box").inputValue() === "eggbeater",
-    "search: an example fills in the box",
-  );
+  ok(await t.p.locator("#search_box").inputValue() === "eggbeater", "search: an example fills in the box");
 
   await look(t, "man up");
   ok(
@@ -194,22 +153,13 @@ async function testSearch({ browser, base }) {
     "search: other words for the same thing are found, as in the other search boxes",
   );
   await look(t, "fins");
-  ok(
-    await results(t).count() === 1,
-    "search: a practice is found by what its plan says",
-  );
+  ok(await results(t).count() === 1, "search: a practice is found by what its plan says");
   await results(t).click();
   await t.p.locator("#p-p-open").waitFor();
-  ok(
-    t.p.url().endsWith("#practice-p-open"),
-    "search: a practice opens on the practices page",
-  );
+  ok(t.p.url().endsWith("#practice-p-open"), "search: a practice opens on the practices page");
   await t.p.goBack();
   await results(t).first().waitFor();
-  ok(
-    await t.p.locator("#search_box").inputValue() === "fins",
-    "search: going back keeps what was typed",
-  );
+  ok(await t.p.locator("#search_box").inputValue() === "fins", "search: going back keeps what was typed");
 
   for (
     const [typed, title, page] of [
@@ -225,22 +175,19 @@ async function testSearch({ browser, base }) {
     ]
   ) {
     await look(t, typed);
-    await results(t).filter({ has: t.p.getByText(title, { exact: true }) })
-      .first().click();
+    await results(t).filter({ has: t.p.getByText(title, { exact: true }) }).first().click();
     await arrived(t).waitFor();
     // The page opens, then scrolls to what was found. It can draw once more and scroll again, so look it up each time.
     const inView = await t.p.waitForFunction(
       () => {
         const el = document.querySelector(".found");
-        return el instanceof HTMLElement &&
-          el.getBoundingClientRect().top < innerHeight && !!el.offsetParent;
+        return el instanceof HTMLElement && el.getBoundingClientRect().top < innerHeight && !!el.offsetParent;
       },
       null,
       { timeout: 5000 },
     ).then(() => true, () => false);
     ok(
-      t.p.url().endsWith(page) &&
-        (await arrived(t).innerText()).startsWith(title) && inView,
+      t.p.url().endsWith(page) && (await arrived(t).innerText()).startsWith(title) && inView,
       "search: “" + typed + "” opens " + page + " at " + title,
     );
     await t.p.goBack();
@@ -252,9 +199,7 @@ async function testSearch({ browser, base }) {
     const seen = new Set();
     window.__chosen = new Promise((done) => {
       const frame = () => {
-        const on = document.querySelector(
-          '[aria-label="Signal"] [aria-pressed=true]',
-        );
+        const on = document.querySelector('[aria-label="Signal"] [aria-pressed=true]');
         if (on) seen.add(on.textContent);
         if (on && document.querySelector(".found")) done([...seen].join());
         else requestAnimationFrame(frame);
@@ -262,41 +207,27 @@ async function testSearch({ browser, base }) {
       requestAnimationFrame(frame);
     });
   });
-  await results(t).filter({ has: t.p.getByText("Exclusion", { exact: true }) })
-    .first().click();
+  await results(t).filter({ has: t.p.getByText("Exclusion", { exact: true }) }).first().click();
   await arrived(t).waitFor();
   const chosen = await t.p.evaluate(() => window.__chosen);
-  ok(
-    chosen === "Exclusion",
-    "search: a signal is already chosen when its page first shows: " + chosen,
-  );
+  ok(chosen === "Exclusion", "search: a signal is already chosen when its page first shows: " + chosen);
   await t.p.goBack();
   await results(t).first().waitFor();
   await look(t, "two whistles");
-  await results(t).filter({ hasText: "Two referees, two whistles" }).first()
-    .click();
-  await t.p.locator(".guide-ask", { hasText: "Two referees, two whistles" })
-    .waitFor();
-  ok(
-    t.p.url().endsWith("#rules/referee/two-whistles"),
-    "search: a play in the rules guide opens at that play",
-  );
+  await results(t).filter({ hasText: "Two referees, two whistles" }).first().click();
+  await t.p.locator(".guide-ask", { hasText: "Two referees, two whistles" }).waitFor();
+  ok(t.p.url().endsWith("#rules/referee/two-whistles"), "search: a play in the rules guide opens at that play");
   await t.p.goBack();
   await results(t).first().waitFor();
   await look(t, "inchwrom");
   ok(
-    /No exact match/.test(await t.p.locator("#search-list").innerText()) &&
-      (await titles(t)).includes("Inchworm"),
+    /No exact match/.test(await t.p.locator("#search-list").innerText()) && (await titles(t)).includes("Inchworm"),
     "search: a typo finds similar names, and says so",
   );
   await look(t, "dryland");
-  const land = await results(t).evaluateAll((links) =>
-    links.map((a) => a.getAttribute("href"))
-  );
+  const land = await results(t).evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   ok(
-    land.includes("#at-home") &&
-      !(land.indexOf("#sets") + 1 &&
-        land.indexOf("#sets") < land.indexOf("#at-home")) &&
+    land.includes("#at-home") && !(land.indexOf("#sets") + 1 && land.indexOf("#sets") < land.indexOf("#at-home")) &&
       !land.some((href) => href.startsWith("#sets/")),
     "search: dryland leads to Train at home before Swim sets, and not to sets that are only for practice plans: " +
       land.join(" "),
@@ -305,16 +236,14 @@ async function testSearch({ browser, base }) {
   const all = t.p.getByRole("button", { name: /^Show all \d+ in Pages/ });
   await all.click();
   ok(
-    !await all.count() &&
-      await t.p.getByRole("region", { name: "Pages" }).locator("a").count() > 5,
+    !await all.count() && await t.p.getByRole("region", { name: "Pages" }).locator("a").count() > 5,
     "search: a long group opens to show all of it",
   );
   await look(t, "Alex Park");
   await t.p.getByText("Nothing matches “Alex Park”").waitFor();
   await look(t, "discount codes");
   ok(
-    !(await titles(t)).includes("Discount codes") &&
-      !t.calls.some((c) => c.name === "staff_find_players"),
+    !(await titles(t)).includes("Discount codes") && !t.calls.some((c) => c.name === "staff_find_players"),
     "search: a player finds no other players and nothing in Club tools",
   );
   await done(t);
@@ -327,13 +256,10 @@ async function testSearch({ browser, base }) {
     await r.continue();
   });
   await look(t, "shot clock");
-  await results(t).filter({ has: t.p.getByText("Shot clock", { exact: true }) })
-    .first().click();
+  await results(t).filter({ has: t.p.getByText("Shot clock", { exact: true }) }).first().click();
   await t.p.locator("dt.found").waitFor();
   ok(
-    await t.p.locator("dt.found").evaluate((el) =>
-      el.getBoundingClientRect().top < innerHeight
-    ),
+    await t.p.locator("dt.found").evaluate((el) => el.getBoundingClientRect().top < innerHeight),
     "search: a page that is slow to open still goes to what was found",
   );
   await done(t);
@@ -342,40 +268,24 @@ async function testSearch({ browser, base }) {
   t = await page(browser, base, filled(fixtures(), []), "#search");
   await t.p.locator("#search_box").waitFor();
   await look(t, "award jar");
-  ok(
-    !(await titles(t)).includes("Award jar"),
-    "search: a page that is switched off isn't found",
-  );
+  ok(!(await titles(t)).includes("Award jar"), "search: a page that is switched off isn't found");
   await done(t);
 
   // Signed out, it asks them to sign in.
   t = await page(browser, base, { ...fixtures(), session: null }, "#search");
-  await t.p.getByRole("button", { name: "Sign in", exact: true }).first()
-    .waitFor();
-  ok(
-    !await t.p.locator("#search_box, .find").count(),
-    "search: someone signed out doesn't see it",
-  );
+  await t.p.getByRole("button", { name: "Sign in", exact: true }).first().waitFor();
+  ok(!await t.p.locator("#search_box, .find").count(), "search: someone signed out doesn't see it");
   await done(t);
 
   // An admin finds members, and each part of every page is where Search says it is.
   const staff = filled(coachFixtures({ members }));
-  staff.findPlayers = [{
-    id: "44444444-0000-0000-0000-000000000004",
-    first_name: "Casey",
-    last_name: "Ng",
-  }];
+  staff.findPlayers = [{ id: "44444444-0000-0000-0000-000000000004", first_name: "Casey", last_name: "Ng" }];
   t = await page(browser, base, staff, "#search");
   await t.p.locator("#search_box").waitFor();
   await look(t, "casey");
-  await t.p.getByRole("region", { name: "Members" }).getByRole("link", {
-    name: /Casey Ng/,
-  }).click();
+  await t.p.getByRole("region", { name: "Members" }).getByRole("link", { name: /Casey Ng/ }).click();
   await t.p.getByRole("dialog").getByText("Casey Ng").first().waitFor();
-  ok(
-    t.p.url().endsWith("#coach/members"),
-    "search: an admin finds a member by name, and it opens their page",
-  );
+  ok(t.p.url().endsWith("#coach/members"), "search: an admin finds a member by name, and it opens their page");
   await t.p.keyboard.press("Escape");
   await done(t);
 
@@ -383,61 +293,38 @@ async function testSearch({ browser, base }) {
   const full = { ...staff, ...EVERYTHING_ELSE };
   full.tables.profiles[0].card_charge_ok_at = "2026-12-01T00:00:00Z";
   const tabs = await Promise.all(
-    Array.from(
-      { length: 6 },
-      () => page(browser, base, full, "#search", "", boardFigures),
-    ),
+    Array.from({ length: 6 }, () => page(browser, base, full, "#search", "", boardFigures)),
   );
   await Promise.all(tabs.map((x) => x.p.locator("#search_box").waitFor()));
   const parts = await tabs[0].p.evaluate(async () => {
     const { pages } = await import("./search-index.js?v=__BUILD__");
-    return pages().filter((x) => x.at).map(({ title, sub, at }) => ({
-      title,
-      sub,
-      at,
-    }));
+    return pages().filter((x) => x.at).map(({ title, sub, at }) => ({ title, sub, at }));
   });
   // Every page in navigation.cjs can be found, by the name at the top of it. One practice's page, and hello, which opens
   // from a link in an email, are left out.
   const listed = await tabs[0].p.evaluate(async () => {
     const { pages } = await import("./search-index.js?v=__BUILD__");
-    return pages().filter((x) => !x.at).map(({ title, href }) => ({
-      title,
-      href,
-    }));
+    return pages().filter((x) => !x.at).map(({ title, href }) => ({ title, href }));
   });
-  const unnamed = PAGES.filter(([hash]) =>
-    hash !== "hello" && !hash.includes("/")
-  ).filter(([hash, , , title]) => {
+  const unnamed = PAGES.filter(([hash]) => hash !== "hello" && !hash.includes("/")).filter(([hash, , , title]) => {
     const name = title?.replace(/ (The \w+|High Tide)$/, "");
-    return !listed.some((x) =>
-      x.href === "#" + hash && (!name || x.title === name)
-    );
+    return !listed.some((x) => x.href === "#" + hash && (!name || x.title === name));
   });
   ok(
     !unnamed.length,
     "search: every page can be found by its own name" +
-      (unnamed.length
-        ? ": not " +
-          unnamed.map(([hash, , , title]) => title || hash).join("; ")
-        : ""),
+      (unnamed.length ? ": not " + unnamed.map(([hash, , , title]) => title || hash).join("; ") : ""),
   );
   const lost = [], left = [...parts];
   await Promise.all(tabs.map(async (tab) => {
     for (let next = left.shift(); next; next = left.shift()) {
       const { title, sub, at } = next;
       await look(tab, title);
-      const link = tab.p.locator("#search-list a").filter({
-        hasText: title + sub,
-      }).first();
+      const link = tab.p.locator("#search-list a").filter({ hasText: title + sub }).first();
       const more = tab.p.getByRole("button", { name: /^Show all/ });
-      while (!await link.count() && await more.count()) {
-        await more.first().click();
-      }
+      while (!await link.count() && await more.count()) await more.first().click();
       await link.click();
-      const there = await arrived(tab).waitFor({ timeout: 5000 }).then(() =>
-        arrived(tab).innerText({ timeout: 2000 })
-      )
+      const there = await arrived(tab).waitFor({ timeout: 5000 }).then(() => arrived(tab).innerText({ timeout: 2000 }))
         .catch(() => "");
       if (!there.startsWith(at)) lost.push(title + " (" + sub + ")");
       await tab.p.evaluate(() => location.hash = "#search");
@@ -446,8 +333,7 @@ async function testSearch({ browser, base }) {
   }));
   ok(
     parts.length > 30 && !lost.length,
-    "search: every part of a page it lists is on that page" +
-      (lost.length ? ": not " + lost.join("; ") : ""),
+    "search: every part of a page it lists is on that page" + (lost.length ? ": not " + lost.join("; ") : ""),
   );
   // Each tab ends on whichever part it got to last, so none of them gets a picture.
   for (const tab of tabs) await done(tab, { picture: false });

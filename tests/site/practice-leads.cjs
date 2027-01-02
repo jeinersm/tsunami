@@ -1,24 +1,8 @@
 // Practice leads, monthly focus, pool notes, the check-in radar and referee levels (Wave 6, PR 20).
-async function testPracticeLeads(
-  {
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    coachOnly,
-    checkinFx,
-  },
-) {
+async function testPracticeLeads({ browser, base, page, done, ok, fixtures, coachFixtures, coachOnly, checkinFx }) {
   const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
   const info = {
-    "p-open": {
-      lead_name: "Cody C.",
-      deck_notes: "Meet in the lobby at 6:45.",
-      focus: "Counterattack",
-    },
+    "p-open": { lead_name: "Cody C.", deck_notes: "Meet in the lobby at 6:45.", focus: "Counterattack" },
   };
   const card = (t) => t.p.locator("#p-p-open");
   let t = await page(browser, base, fixtures({ deckInfo: info }), "#practices");
@@ -43,8 +27,7 @@ async function testPracticeLeads(
   await card(t).waitFor();
   text = await flat(card(t));
   ok(
-    /At the pool Meet in the lobby at 6:45\. [A-Z][a-z]+ focus Counterattack/
-      .test(text),
+    /At the pool Meet in the lobby at 6:45\. [A-Z][a-z]+ focus Counterattack/.test(text),
     "practice leads: a player with a spot sees the pool notes and the month's focus",
   );
   await done(t);
@@ -52,26 +35,17 @@ async function testPracticeLeads(
   for (const booked of [true, false]) {
     const fx = booked ? structuredClone(going) : fixtures();
     delete fx.deckInfo;
-    fx.tables.practices.find((p) => p.id === "p-open").neighbor_note =
-      neighborly;
+    fx.tables.practices.find((p) => p.id === "p-open").neighbor_note = neighborly;
     t = await page(browser, base, fx, "#practices");
     await card(t).locator(".spot").waitFor();
     ok(
       (await flat(card(t))).includes("Good neighbors " + neighborly) === booked,
-      "good-neighbor note: " +
-        (booked
-          ? "on the card of a player with a spot"
-          : "not before someone has a spot"),
+      "good-neighbor note: " + (booked ? "on the card of a player with a spot" : "not before someone has a spot"),
     );
     await done(t);
   }
 
-  t = await page(
-    browser,
-    base,
-    coachFixtures({ radar: [] }),
-    "#coach/practices",
-  );
+  t = await page(browser, base, coachFixtures({ radar: [] }), "#coach/practices");
   const box = t.p.getByRole("dialog");
   await t.p.getByRole("button", { name: /^Edit / }).first().click();
   const lead = box.getByLabel("Led by (optional)");
@@ -83,8 +57,7 @@ async function testPracticeLeads(
   await t.p.getByRole("button", { name: /^Edit / }).first().click();
   await lead.locator("option").nth(1).waitFor({ state: "attached" });
   ok(
-    t.calls.filter((c) => c.kind === "update" && c.table === "practices").at(-1)
-      ?.row.includes("lead_user_id") &&
+    t.calls.filter((c) => c.kind === "update" && c.table === "practices").at(-1)?.row.includes("lead_user_id") &&
       await lead.inputValue() === chosen,
     "practice leads: an admin picks who leads a practice",
   );
@@ -92,8 +65,7 @@ async function testPracticeLeads(
   await done(t);
 
   const ago = (days) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" })
-      .format(new Date(Date.now() - days * 864e5));
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(Date.now() - days * 864e5));
   const person = (user_id, name, reason, days) => ({
     user_id,
     name,
@@ -124,23 +96,14 @@ async function testPracticeLeads(
   );
   await quiet.getByRole("button", { name: "Email: Remy Regular" }).click();
   const write = t.p.getByRole("dialog");
-  const mails = await write.locator("a.pick").evaluateAll((links) =>
-    links.map((a) => decodeURIComponent(a.href))
-  );
+  const mails = await write.locator("a.pick").evaluateAll((links) => links.map((a) => decodeURIComponent(a.href)));
   ok(
     mails.length === 3 &&
-      mails.every((m) =>
-        /^mailto:r-1@example\.test\?subject=Hi from SF Tsunami&body=Hi Remy,/
-          .test(m)
-      ) &&
-      mails.every((m) =>
-        /\/#hello/.test(m) && !/\b(miss|gone|away|long|while|back)\b/i.test(m)
-      ),
+      mails.every((m) => /^mailto:r-1@example\.test\?subject=Hi from SF Tsunami&body=Hi Remy,/.test(m)) &&
+      mails.every((m) => /\/#hello/.test(m) && !/\b(miss|gone|away|long|while|back)\b/i.test(m)),
     "check-in radar: three first lines to choose from, none about how long they've been away, each with the answer link",
   );
-  await write.locator("a.pick").first().evaluate((a) =>
-    a.addEventListener("click", (e) => e.preventDefault())
-  );
+  await write.locator("a.pick").first().evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
   await write.locator("a.pick").first().click();
   await t.p.getByText("Remy Regular is marked as contacted.").waitFor();
   await quiet.getByText("Regulars already contacted (1)").click();
@@ -150,31 +113,21 @@ async function testPracticeLeads(
   );
   await t.p.evaluate(() => {
     window.__FIXTURES.radar.find((r) => r.user_id === "r-1").answer = "injured";
-    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").wants_socials =
-      true;
+    window.__FIXTURES.radar.find((r) => r.user_id === "r-1").wants_socials = true;
   });
-  await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" })
-    .click();
+  await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" }).click();
   await t.p.getByText("Nico Newcomer is marked as contacted.").waitFor();
   ok(
-    /Answered: Injured, but misses the team · Would like to come to socials/
-      .test(await quiet.innerText()),
+    /Answered: Injured, but misses the team · Would like to come to socials/.test(await quiet.innerText()),
     "check-in radar: coaches see what the player answered, and that they'd like to come to socials",
   );
   await quiet.getByText("Newcomers already contacted (1)").click();
-  await quiet.getByRole("button", { name: "Undo contacted: Nico Newcomer" })
-    .click();
-  await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" })
-    .waitFor();
-  await quiet.getByRole("button", { name: "Undo contacted: Remy Regular" })
-    .click();
-  await quiet.getByRole("button", { name: "Mark contacted: Remy Regular" })
-    .waitFor();
-  await quiet.getByRole("button", { name: "Don't contact: Nico Newcomer" })
-    .click();
-  await t.p.getByRole("dialog").getByRole("button", {
-    name: "Don't contact them",
-  }).click();
+  await quiet.getByRole("button", { name: "Undo contacted: Nico Newcomer" }).click();
+  await quiet.getByRole("button", { name: "Mark contacted: Nico Newcomer" }).waitFor();
+  await quiet.getByRole("button", { name: "Undo contacted: Remy Regular" }).click();
+  await quiet.getByRole("button", { name: "Mark contacted: Remy Regular" }).waitFor();
+  await quiet.getByRole("button", { name: "Don't contact: Nico Newcomer" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Don't contact them" }).click();
   await quiet.getByText("Asked not to be contacted (1)").click();
   await quiet.getByRole("button", { name: "Undo: Nico Newcomer" }).waitFor();
   ok(
@@ -192,27 +145,17 @@ async function testPracticeLeads(
   );
   await done(t);
 
-  t = await page(
-    browser,
-    base,
-    fixtures({ checkIn: { from: "Cody C.", answer: null } }),
-    "#hello",
-  );
+  t = await page(browser, base, fixtures({ checkIn: { from: "Cody C.", answer: null } }), "#hello");
   const hello = t.p.locator("#hello");
   await hello.getByRole("heading", { name: "Cody C. says hi" }).waitFor();
-  await hello.getByRole("button", { name: "Injured, but I miss you all" })
-    .click();
+  await hello.getByRole("button", { name: "Injured, but I miss you all" }).click();
   await hello.getByText("Heal up, and come say hi anytime.").waitFor();
   ok(
-    t.calls.some((c) =>
-      c.name === "answer_check_in" && c.values.p_answer === "injured"
-    ) &&
-      /The Player Development Committee \(PDC\) and app admins can see your answer/
-        .test(await hello.innerText()),
+    t.calls.some((c) => c.name === "answer_check_in" && c.values.p_answer === "injured") &&
+      /The Player Development Committee \(PDC\) and app admins can see your answer/.test(await hello.innerText()),
     "check-in answers: one tap answers, and the page says who can see it",
   );
-  await hello.getByText("Would you like to come to socials while you heal?")
-    .waitFor();
+  await hello.getByText("Would you like to come to socials while you heal?").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   await hello.getByRole("button", { name: "Yes, count me in" }).click();
   await hello.getByText("We'd love to see you out of the water too.").waitFor();
@@ -223,16 +166,12 @@ async function testPracticeLeads(
   await t.p.locator("#app:not(.busy)").waitFor();
   await hello.getByRole("button", { name: "See you soon" }).click();
   await hello.getByText("Great. See you in the water.").waitFor();
-  ok(
-    !await t.p.locator("#hello-socials").count(),
-    "check-in answers: only injured players are asked about socials",
-  );
+  ok(!await t.p.locator("#hello-socials").count(), "check-in answers: only injured players are asked about socials");
   await done(t);
   t = await page(browser, base, fixtures(), "#hello");
   await t.p.getByText("There's no message to answer right now.").waitFor();
   ok(
-    await t.p.locator("#hello").getByRole("link", { name: "See practices" })
-      .isVisible(),
+    await t.p.locator("#hello").getByRole("link", { name: "See practices" }).isVisible(),
     "check-in answers: no message",
   );
   await done(t);
@@ -249,25 +188,15 @@ async function testPracticeLeads(
     greeter: "Vi, in the red cap",
     note: "Ring the bell.",
   };
-  t = await page(
-    browser,
-    base,
-    fixtures({ session: null, letter }),
-    "#visit/" + letterId,
-  );
+  t = await page(browser, base, fixtures({ session: null, letter }), "#visit/" + letterId);
   const visit = t.p.locator("#visit");
-  await visit.getByRole("heading", { name: "Come play with SF Tsunami" })
-    .waitFor();
+  await visit.getByRole("heading", { name: "Come play with SF Tsunami" }).waitFor();
   const says = await flat(visit);
   ok(
-    /When: Saturday, January 9, 9:00 AM to 11:00 AM/.test(says) &&
-      /Where: Balboa Pool, 51 Havelock St/.test(says) &&
-      /Price: \$15, paid online/.test(says) &&
-      /Who will meet you: Vi, in the red cap/.test(says) &&
+    /When: Saturday, January 9, 9:00 AM to 11:00 AM/.test(says) && /Where: Balboa Pool, 51 Havelock St/.test(says) &&
+      /Price: \$15, paid online/.test(says) && /Who will meet you: Vi, in the red cap/.test(says) &&
       /Ring the bell\./.test(says) &&
-      await visit.getByRole("link", { name: "Sign in and book" }).getAttribute(
-          "href",
-        ) === "#practice-p-open",
+      await visit.getByRole("link", { name: "Sign in and book" }).getAttribute("href") === "#practice-p-open",
     "visitor letter: signed out, it shows when, where, the price, who will meet them and how to book",
   );
   await done(t);
@@ -278,79 +207,47 @@ async function testPracticeLeads(
     "#visit/" + letterId,
   );
   await t.p.getByText("This practice is canceled.").waitFor();
-  ok(
-    !await t.p.getByRole("link", { name: "Sign in and book" }).count(),
-    "visitor letter: a canceled practice says so",
-  );
+  ok(!await t.p.getByRole("link", { name: "Sign in and book" }).count(), "visitor letter: a canceled practice says so");
   await done(t);
-  t = await page(
-    browser,
-    base,
-    fixtures({ session: null }),
-    "#visit/" + letterId,
-  );
+  t = await page(browser, base, fixtures({ session: null }), "#visit/" + letterId);
   await t.p.getByRole("heading", { name: "This link has expired" }).waitFor();
   ok(true, "visitor letter: an old link says it has expired");
   await done(t);
   t = await page(browser, base, coachFixtures(), "#practices");
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Club tools" })
-    .click();
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Club tools" }).click();
   await t.p.getByRole("button", { name: "Visitor letter" }).first().click();
   const form = t.p.getByRole("dialog");
   await form.getByLabel("Who will meet them").fill("Vi");
   await form.getByRole("button", { name: "Copy the link" }).click();
-  await t.p.waitForFunction(
-    (id) =>
-      document.body.innerText.includes("Link copied") ||
-      [...document.querySelectorAll("textarea")].some((x) =>
-        x.value.includes("/#visit/" + id)
-      ),
-    letterId,
-  );
+  await t.p.waitForFunction((id) =>
+    document.body.innerText.includes("Link copied") ||
+    [...document.querySelectorAll("textarea")].some((x) => x.value.includes("/#visit/" + id)), letterId);
   ok(
-    t.calls.some((c) =>
-      c.name === "staff_write_visitor_letter" && c.values.p_greeter === "Vi"
-    ),
+    t.calls.some((c) => c.name === "staff_write_visitor_letter" && c.values.p_greeter === "Vi"),
     "visitor letter: staff say who will meet them and copy the link",
   );
   await done(t);
   const thanks = {
     note: "Great game.",
-    tournament: {
-      name: "Splish",
-      starts_on: "2027-02-13",
-      ends_on: "2027-02-14",
-      pool_name: "Big Pool",
-    },
+    tournament: { name: "Splish", starts_on: "2027-02-13", ends_on: "2027-02-14", pool_name: "Big Pool" },
   };
-  t = await page(
-    browser,
-    base,
-    fixtures({ session: null, letter: { ...letter, thanks } }),
-    "#visit/" + letterId,
-  );
-  await t.p.getByRole("heading", { name: "Thanks for playing with us" })
-    .waitFor();
+  t = await page(browser, base, fixtures({ session: null, letter: { ...letter, thanks } }), "#visit/" + letterId);
+  await t.p.getByRole("heading", { name: "Thanks for playing with us" }).waitFor();
   ok(
-    /Great game\. Bring your team to Splish ?Feb 13, 2027 to Feb 14, 2027 at Big Pool\./
-      .test(
-        await flat(t.p.locator("#visit")),
-      ) && !await t.p.getByRole("link", { name: "Sign in and book" }).count(),
+    /Great game\. Bring your team to Splish ?Feb 13, 2027 to Feb 14, 2027 at Big Pool\./.test(
+      await flat(t.p.locator("#visit")),
+    ) && !await t.p.getByRole("link", { name: "Sign in and book" }).count(),
     "visitor thanks: the link thanks them and invites their team to the tournament",
   );
   await done(t);
 
   t = await page(browser, base, fixtures(), "#account");
-  const choice = t.p.locator("#check-ins").getByLabel(
-    "Please don't contact me if I stop coming",
-  );
+  const choice = t.p.locator("#check-ins").getByLabel("Please don't contact me if I stop coming");
   await choice.check();
   await t.p.getByText("We won't reach out if you stop coming.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   ok(
-    await choice.isChecked() &&
-      t.calls.find((c) => c.name === "set_my_no_check_ins").values.p_no ===
-        true,
+    await choice.isChecked() && t.calls.find((c) => c.name === "set_my_no_check_ins").values.p_no === true,
     "check-ins: a player says not to contact them on the Account page",
   );
   await done(t);
@@ -359,10 +256,7 @@ async function testPracticeLeads(
   t = await page(browser, base, refs, "#checkin/p-now");
   await t.p.getByRole("tab", { name: "Teams" }).click();
   await t.p.locator(".team-summary").waitFor();
-  ok(
-    !(await t.p.locator("#referees").count()),
-    "referee levels: hidden while the feature is off",
-  );
+  ok(!(await t.p.locator("#referees").count()), "referee levels: hidden while the feature is off");
   await done(t);
   const fx = checkinFx(20);
   fx.tables.settings[0].features = { referee_program: true };
@@ -377,16 +271,13 @@ async function testPracticeLeads(
   await panel.getByText(/Pairs: .+ with Gale Rivera\./).waitFor();
   text = await flat(panel);
   ok(
-    /Mentor refs Gale Rivera/.test(text) &&
-      /Pairs: .+ with Gale Rivera\./.test(text),
+    /Mentor refs Gale Rivera/.test(text) && /Pairs: .+ with Gale Rivera\./.test(text),
     "referee levels: someone learning is paired with a mentor",
   );
   await panel.getByLabel("Scrimmage minutes").fill("45");
   await panel.getByLabel("Teams").fill("3");
   ok(
-    (await flat(panel)).includes(
-      "3 quarters of 15 minutes. Each team plays 2 of them.",
-    ),
+    (await flat(panel)).includes("3 quarters of 15 minutes. Each team plays 2 of them."),
     "equal quarters: three teams share 45 minutes",
   );
   await done(t);

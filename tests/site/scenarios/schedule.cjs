@@ -66,12 +66,8 @@ async function testSchedule({ browser, base }) {
   // and not on the leaked list. Only 5 characters of the password's hash leave the browser; if the list is down, the
   // password is allowed.
   {
-    const LEAKED =
-      "That password has appeared in a data breach. Choose another.";
-    const signUps = (pg) =>
-      pg.evaluate(() =>
-        window.__CALLS.filter((c) => c.name === "signUp").length
-      );
+    const LEAKED = "That password has appeared in a data breach. Choose another.";
+    const signUps = (pg) => pg.evaluate(() => window.__CALLS.filter((c) => c.name === "signUp").length);
     const tryPassword = async (pg, pw) => {
       await pg.getByLabel("Password", { exact: true }).fill(pw);
       await pg.getByRole("button", { name: "Create account", exact: true })
@@ -122,30 +118,17 @@ async function testSchedule({ browser, base }) {
 
     // The form used to stay up with only a short message, so people pressed "Create account" again and were told to
     // wait a minute (found on staging, Dec 24).
-    t = await page(
-      browser,
-      base,
-      fixtures({ session: null }),
-      "#sign-in",
-      "",
-      (p) => p.clock.install(),
-    );
+    t = await page(browser, base, fixtures({ session: null }), "#sign-in", "", (p) => p.clock.install());
     await t.p.getByRole("button", { name: "Set up my account" }).click();
     await t.p.getByLabel("First name").fill("Pat");
     await t.p.getByLabel("Email").fill("pat@example.test");
     await tryPassword(t.p, "Tsunami-river-7-otter");
-    const sent = t.p.locator("#check-email"),
-      again = sent.getByRole("button", { name: "Send it again" });
+    const sent = t.p.locator("#check-email"), again = sent.getByRole("button", { name: "Send it again" });
     await sent.waitFor();
     ok(
-      /pat@example\.test/.test(await sent.innerText()) &&
-        /spam/.test(await sent.innerText()) &&
-        /If you already have an account, you won't get this email/.test(
-          await sent.innerText(),
-        ) &&
-        await again.isDisabled() &&
-        !(await t.p.getByRole("button", { name: "Create account", exact: true })
-          .count()),
+      /pat@example\.test/.test(await sent.innerText()) && /spam/.test(await sent.innerText()) &&
+        /If you already have an account, you won't get this email/.test(await sent.innerText()) &&
+        await again.isDisabled() && !(await t.p.getByRole("button", { name: "Create account", exact: true }).count()),
       "sign-up: the form gives way to where the email went, what to do if it's missing, and no second try for a minute",
     );
     await t.p.clock.fastForward(61000);
@@ -153,23 +136,18 @@ async function testSchedule({ browser, base }) {
     await t.p.getByText("Sent again. Open the newest email.").waitFor();
     ok(
       await again.isDisabled() &&
-        (await t.p.evaluate(() =>
-            window.__CALLS.filter((c) => c.name === "resend")
-          )).map((c) => c.for + c.email)
+        (await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "resend"))).map((c) => c.for + c.email)
             .join() === "signuppat@example.test",
       "sign-up: after a minute the email can be sent again, once a minute",
     );
     await t.p.evaluate(() => window.__FIXTURES.resendTooSoon = true);
     await t.p.clock.fastForward(61000);
     await again.click();
-    await t.p.locator(".fault").getByText(
-      /An email went out less than a minute ago/,
-    ).waitFor();
+    await t.p.locator(".fault").getByText(/An email went out less than a minute ago/).waitFor();
     await sent.getByRole("button", { name: "Use a different email" }).click();
     ok(
       await t.p.getByLabel("Email").inputValue() === "pat@example.test" &&
-        await t.p.getByRole("button", { name: "Create account", exact: true })
-          .isVisible(),
+        await t.p.getByRole("button", { name: "Create account", exact: true }).isVisible(),
       "sign-up: a mistyped address can be fixed, with the rest of the form still filled in",
     );
     await done(t);
@@ -201,10 +179,7 @@ async function testSchedule({ browser, base }) {
       fixtures({ pwned: ["Password1234"] }),
       "#account",
     );
-    const updates = () =>
-      t.p.evaluate(() =>
-        window.__CALLS.filter((c) => c.name === "updateUser").length
-      );
+    const updates = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "updateUser").length);
     await t.p.getByRole("heading", { name: "Sign-in", exact: true }).waitFor();
     await t.p.getByLabel("New password", { exact: true }).fill(
       "Password1234",
@@ -219,9 +194,7 @@ async function testSchedule({ browser, base }) {
       "Tsunami-river-7-otter",
     );
     await t.p.getByRole("button", { name: "Change password" }).click();
-    await t.p.waitForFunction(() =>
-      window.__CALLS.some((c) => c.name === "updateUser")
-    );
+    await t.p.waitForFunction(() => window.__CALLS.some((c) => c.name === "updateUser"));
     ok(await updates() === 1, "Account: a good new password is saved");
     await done(t);
   }
@@ -229,102 +202,65 @@ async function testSchedule({ browser, base }) {
   // 1b3. While the practices load, grey shapes of them show, with the words for screen readers. Then the screen fades
   // in, but not when the same screen is drawn again, and never with Reduce Motion on.
   for (const motion of ["no-preference", "reduce"]) {
-    t = await page(
-      browser,
-      base,
-      fixtures({ slowReads: 700 }),
-      "",
-      "",
-      async (p) => {
-        await p.emulateMedia({ reducedMotion: motion });
-        await p.addInitScript(() => {
-          window.__moves = 0;
-          const animate = Element.prototype.animate;
-          Element.prototype.animate = function (...args) {
-            if (this.id === "app") window.__moves++;
-            return animate.apply(this, args);
-          };
-        });
-      },
-    );
-    const shapes = t.p.locator("#app .loading"),
-      moves = () => t.p.evaluate(() => window.__moves);
+    t = await page(browser, base, fixtures({ slowReads: 700 }), "", "", async (p) => {
+      await p.emulateMedia({ reducedMotion: motion });
+      await p.addInitScript(() => {
+        window.__moves = 0;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...args) {
+          if (this.id === "app") window.__moves++;
+          return animate.apply(this, args);
+        };
+      });
+    });
+    const shapes = t.p.locator("#app .loading"), moves = () => t.p.evaluate(() => window.__moves);
     const pool = t.p.locator("#app .loads");
-    const breathing = () => shapes.evaluate((el) => el.getAnimations().length),
-      still = motion === "reduce";
+    const breathing = () => shapes.evaluate((el) => el.getAnimations().length), still = motion === "reduce";
     await shapes.waitFor();
     ok(
-      await shapes.locator("i").count() === 2 &&
-        /Loading practices/.test(await pool.locator(".sr").textContent()) &&
+      await shapes.locator("i").count() === 2 && /Loading practices/.test(await pool.locator(".sr").textContent()) &&
         (await breathing() > 0) === !still,
-      "grey shapes stand in for the practices while they load" +
-        (still ? ", still with Reduce Motion on" : ""),
+      "grey shapes stand in for the practices while they load" + (still ? ", still with Reduce Motion on" : ""),
     );
     await t.p.locator("#p-p-open").waitFor();
     ok(
       !await shapes.count() && await moves() === (still ? 0 : 1),
-      still
-        ? "with Reduce Motion on, the practices just appear"
-        : "the practices fade in",
+      still ? "with Reduce Motion on, the practices just appear" : "the practices fade in",
     );
     await t.p.evaluate(() => {
       location.hash = "#account";
     });
     await t.p.getByRole("heading", { name: "Your details" }).waitFor();
     const after = await moves();
-    ok(
-      still ? after === 0 : after === 2,
-      still ? "changing screen moves nothing" : "a new screen fades in too",
-    );
+    ok(still ? after === 0 : after === 2, still ? "changing screen moves nothing" : "a new screen fades in too");
     await t.p.evaluate(() => dispatchEvent(new Event("online")));
     await t.p.waitForFunction(() => !window.__SLOW_READS);
     await t.p.waitForTimeout(300);
-    ok(
-      await moves() === after,
-      "loading the same screen again moves nothing" +
-        (still ? " (Reduce Motion)" : ""),
-    );
+    ok(await moves() === after, "loading the same screen again moves nothing" + (still ? " (Reduce Motion)" : ""));
     await done(t);
   }
 
   // 1b4. The season is the slowest thing the practice page asks for. The player's spots and prices don't wait for it. Under
   // the pool, the line changes, and a redraw keeps the same pool. The practices saved on this phone show meanwhile.
-  t = await page(
-    browser,
-    base,
-    fixtures({ holdRpc: "my_season" }),
-    "",
-    "",
-    (p) =>
-      p.addInitScript(() => {
-        const start = Date.now() + 864e5;
-        localStorage.setItem(
-          "tsunami.schedule",
-          JSON.stringify({
-            at: Date.now(),
-            list: [{
-              id: "p-open",
-              start,
-              end: start + 72e5,
-              title: "Saved practice",
-              address: "",
-              cancelled: false,
-            }],
-          }),
-        );
-      }),
-  );
+  t = await page(browser, base, fixtures({ holdRpc: "my_season" }), "", "", (p) =>
+    p.addInitScript(() => {
+      const start = Date.now() + 864e5;
+      localStorage.setItem(
+        "tsunami.schedule",
+        JSON.stringify({
+          at: Date.now(),
+          list: [{ id: "p-open", start, end: start + 72e5, title: "Saved practice", address: "", cancelled: false }],
+        }),
+      );
+    }));
   const pool = t.p.locator("#app > .loads");
   await t.p.locator("#preview-schedule").getByText("Saved practice").waitFor();
   ok(
-    await pool.locator("img").isVisible() &&
-      await pool.locator(".loading").isHidden(),
+    await pool.locator("img").isVisible() && await pool.locator(".loading").isHidden(),
     "while the practices load, the ones saved on this phone show under the pool in place of grey shapes",
   );
   const asked = () =>
-    ["my_prices", "practice_card_summaries"].every((name) =>
-      t.calls.some((c) => c.name === name)
-    ) &&
+    ["my_prices", "practice_card_summaries"].every((name) => t.calls.some((c) => c.name === name)) &&
     t.calls.some((c) => c.table === "signups");
   for (let i = 0; i < 40 && !asked(); i++) await t.p.waitForTimeout(50);
   ok(
@@ -334,10 +270,7 @@ async function testSchedule({ browser, base }) {
   const first = await pool.locator("p").textContent();
   await pool.evaluate((el) => el.dataset.same = "yes");
   await t.p.evaluate(() => dispatchEvent(new Event("hashchange")));
-  await t.p.waitForFunction(
-    (was) => document.querySelector("#app > .loads p")?.textContent !== was,
-    first,
-  );
+  await t.p.waitForFunction((was) => document.querySelector("#app > .loads p")?.textContent !== was, first);
   ok(
     await pool.getAttribute("data-same") === "yes",
     "the line under the pool changes, and drawing the page again keeps the same pool",
@@ -446,9 +379,7 @@ async function testSchedule({ browser, base }) {
   await t.p.locator(".fault").getByText(/Bookings and payments are paused/)
     .waitFor();
   ok(
-    !t.calls.some((c) =>
-      (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"
-    ),
+    !t.calls.some((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"),
     "paused: players see the admin's note, and tapping Field claims nothing and opens no Checkout",
   );
   await done(t);
@@ -457,10 +388,7 @@ async function testSchedule({ browser, base }) {
   const TEAMUP = "https://goteamup.com/p/4721647-sf-tsunami-water-polo";
   const inTeamup = (signupsHere = []) => {
     const fx = fixtures();
-    Object.assign(fx.tables.settings[0], {
-      teamup_signups_at: new Date().toISOString(),
-      teamup_url: TEAMUP,
-    });
+    Object.assign(fx.tables.settings[0], { teamup_signups_at: new Date().toISOString(), teamup_url: TEAMUP });
     const spot = (practice, status, more) => ({
       id: "s-" + practice,
       practice_id: practice,
@@ -483,49 +411,35 @@ async function testSchedule({ browser, base }) {
   const toTeamup = openCard.getByRole("link", { name: /^Sign up in TeamUp/ });
   await toTeamup.waitFor();
   ok(
-    await toTeamup.getAttribute("href") === TEAMUP &&
-      await toTeamup.getAttribute("target") === "_blank" &&
+    await toTeamup.getAttribute("href") === TEAMUP && await toTeamup.getAttribute("target") === "_blank" &&
       await openCard.getByRole("button", { name: /Reserve a/ }).count() === 0 &&
       await openCard.getByText(/\d going|needs goalies|\$15/).count() === 0,
     "signups in TeamUp: a practice opens TeamUp, with no spots to tap and no count that leaves people out",
   );
   ok(
-    await t.p.locator("#p-p-member").getByRole("link", {
-          name: /^Cancel in TeamUp/,
-        }).getAttribute("href") === TEAMUP &&
-      await t.p.locator("#p-p-member").getByRole("button", {
-          name: "Cancel spot",
-        }).count() === 0,
+    await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).getAttribute("href") === TEAMUP &&
+      await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).count() === 0,
     "signups in TeamUp: a spot from TeamUp is canceled there",
   );
   ok(
-    await t.p.locator("#p-p-free").getByText("It isn't moving right now.")
-      .isVisible() &&
-      await t.p.locator("#p-p-free").getByRole("button", {
-        name: "Leave waitlist",
-      }).isVisible(),
+    await t.p.locator("#p-p-free").getByText("It isn't moving right now.").isVisible() &&
+      await t.p.locator("#p-p-free").getByRole("button", { name: "Leave waitlist" }).isVisible(),
     "signups in TeamUp: someone on a waitlist reads that it stopped, and can leave it",
   );
   await t.p.evaluate(() => location.hash = "#account");
   await t.p.locator("#teamup-plans").waitFor();
   ok(
-    await t.p.locator("#membership").getByRole("button", {
-          name: /^(Join|Renew)/,
-        }).count() === 0 &&
+    await t.p.locator("#membership").getByRole("button", { name: /^(Join|Renew)/ }).count() === 0 &&
       await t.p.locator("#my-code").count() === 0,
     "signups in TeamUp: the Membership section opens TeamUp and sells nothing here",
   );
   await done(t);
 
   t = await page(browser, base, inTeamup([ME]));
-  await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Reserve a field spot",
-  }).waitFor();
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
   ok(
     await t.p.getByText("Sign up in TeamUp").count() === 0 &&
-      await t.p.locator("#p-p-member").getByRole("link", {
-        name: /^Cancel in TeamUp/,
-      }).isVisible(),
+      await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).isVisible(),
     "signups in TeamUp: a player an admin named books here, and still cancels a TeamUp spot in TeamUp",
   );
   await done(t);
@@ -544,26 +458,10 @@ async function testSchedule({ browser, base }) {
   let ordinary;
   for (
     const [time, june, name] of [
-      [
-        "2027-06-01T06:59:59Z",
-        false,
-        "Pride accent starts at midnight Pacific",
-      ],
-      [
-        "2027-06-01T07:00:00Z",
-        true,
-        "Pride accent is a thin stripe on Practices in June",
-      ],
-      [
-        "2027-07-01T06:59:59Z",
-        true,
-        "Pride accent stays through June 30 Pacific time",
-      ],
-      [
-        "2027-07-01T07:00:00Z",
-        false,
-        "Pride accent ends at midnight Pacific on July 1",
-      ],
+      ["2027-06-01T06:59:59Z", false, "Pride accent starts at midnight Pacific"],
+      ["2027-06-01T07:00:00Z", true, "Pride accent is a thin stripe on Practices in June"],
+      ["2027-07-01T06:59:59Z", true, "Pride accent stays through June 30 Pacific time"],
+      ["2027-07-01T07:00:00Z", false, "Pride accent ends at midnight Pacific on July 1"],
     ]
   ) {
     t = await page(browser, base, fixtures(), "#practices", "", at(time));
@@ -572,29 +470,17 @@ async function testSchedule({ browser, base }) {
     ordinary ??= header;
     ok(
       june
-        ? header.image.includes("linear-gradient") &&
-          header.size === "100% 2px" &&
-          header.background === ordinary.background &&
-          header.title === ordinary.title
+        ? header.image.includes("linear-gradient") && header.size === "100% 2px" &&
+          header.background === ordinary.background && header.title === ordinary.title
         : header.image === "none",
       name,
     );
     await done(t);
   }
 
-  t = await page(
-    browser,
-    base,
-    coachFixtures(),
-    "#training",
-    "",
-    at("2027-06-15T18:00:00Z"),
-  );
+  t = await page(browser, base, coachFixtures(), "#training", "", at("2027-06-15T18:00:00Z"));
   await t.p.locator("#training-hub").waitFor();
-  ok(
-    (await accent(t.p)).image.includes("linear-gradient"),
-    "Pride accent also shows on Training in June",
-  );
+  ok((await accent(t.p)).image.includes("linear-gradient"), "Pride accent also shows on Training in June");
   await done(t);
   for (
     const [hash, ready] of [
@@ -604,19 +490,9 @@ async function testSchedule({ browser, base }) {
       ["#safety", "#safety"],
     ]
   ) {
-    t = await page(
-      browser,
-      base,
-      coachFixtures(),
-      hash,
-      "",
-      at("2027-06-15T18:00:00Z"),
-    );
+    t = await page(browser, base, coachFixtures(), hash, "", at("2027-06-15T18:00:00Z"));
     await t.p.locator(ready).waitFor();
-    ok(
-      (await accent(t.p)).image === "none",
-      "Pride accent is absent on " + hash + " in June",
-    );
+    ok((await accent(t.p)).image === "none", "Pride accent is absent on " + hash + " in June");
     await done(t);
   }
 }

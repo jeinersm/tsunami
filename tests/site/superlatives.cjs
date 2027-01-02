@@ -1,12 +1,6 @@
 // Season superlatives: the ballot, the line on Practices, and what coaches do (20270105014000).
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
-const award = (id, title, rest) => ({
-  id,
-  title,
-  my_vote: null,
-  winners: null,
-  ...rest,
-});
+const award = (id, title, rest) => ({ id, title, my_vote: null, winners: null, ...rest });
 const open = (rest) => ({
   phase: "open",
   season: 2026,
@@ -20,9 +14,7 @@ const open = (rest) => ({
   ...rest,
 });
 
-async function testSuperlatives(
-  { browser, base, page, done, ok, fixtures, coachFixtures },
-) {
+async function testSuperlatives({ browser, base, page, done, ok, fixtures, coachFixtures }) {
   const on = (fx) => {
     fx.tables.settings[0].features = { superlatives: true };
     return fx;
@@ -30,8 +22,7 @@ async function testSuperlatives(
   let t = await page(browser, base, fixtures({ superlatives: open() }));
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    !(await t.p.locator("#superlatives-line").count()) &&
-      !t.calls.some((c) => c.name === "superlatives_feed"),
+    !(await t.p.locator("#superlatives-line").count()) && !t.calls.some((c) => c.name === "superlatives_feed"),
     "superlatives: nothing shows or loads while they are off",
   );
   await done(t);
@@ -76,41 +67,27 @@ async function testSuperlatives(
         shifts: [],
       }],
     });
-    fx.tables.settings[0].features = {
-      superlatives: true,
-      club_notices: true,
-      club_events: true,
-    };
+    fx.tables.settings[0].features = { superlatives: true, club_notices: true, club_events: true };
     return fx;
   };
   for (const [days, first, then] of [[3, "event", "event"], [20, "", "vote"]]) {
     t = await page(browser, base, busy(days));
-    const pin = t.p.getByText("Rank your caps"),
-      event = t.p.locator("#next-club-event");
+    const pin = t.p.getByText("Rank your caps"), event = t.p.locator("#next-club-event");
     const vote = t.p.locator("#superlatives-line");
-    const shows = async () =>
-      [await event.count() && "event", await vote.count() && "vote"].filter(
-        Boolean,
-      ).join();
+    const shows = async () => [await event.count() && "event", await vote.count() && "vote"].filter(Boolean).join();
     await pin.waitFor();
     const before = await shows();
     await t.p.getByRole("button", { name: "Hide Rank your caps" }).click();
     await pin.waitFor({ state: "detached" });
     ok(
       before === first && await shows() === then,
-      "notices: with an announcement pinned, only an event this week shows too; without one, one notice (" +
-        days +
+      "notices: with an announcement pinned, only an event this week shows too; without one, one notice (" + days +
         " days)",
     );
     await done(t);
   }
 
-  t = await page(
-    browser,
-    base,
-    on(fixtures({ superlatives: open() })),
-    "#superlatives",
-  );
+  t = await page(browser, base, on(fixtures({ superlatives: open() })), "#superlatives");
   await t.p.getByLabel("Teammates can vote for me").check();
   await t.p.getByText("Teammates can vote for you.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
@@ -128,16 +105,11 @@ async function testSuperlatives(
   t = await page(browser, base, on(coachFixtures()), "#superlatives");
   const setup = t.p.locator("#superlatives-setup");
   const titles = setup.getByLabel("Awards, one on each line");
-  await titles.fill(
-    Array.from({ length: 13 }, (_, i) => "Award " + i).join("\n"),
-  );
+  await titles.fill(Array.from({ length: 13 }, (_, i) => "Award " + i).join("\n"));
   await setup.getByRole("button", { name: "Open voting" }).click();
   await t.p.getByText("Add between 1 and 12 awards.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
-  ok(
-    (await titles.inputValue()).includes("Award 12"),
-    "superlatives: what a coach typed stays when it can't be saved",
-  );
+  ok((await titles.inputValue()).includes("Award 12"), "superlatives: what a coach typed stays when it can't be saved");
   await titles.fill("Best Speedo\nLoudest on Deck");
   await setup.getByRole("button", { name: "Open voting" }).click();
   await t.p.getByText("Voting is open.").waitFor();
@@ -159,12 +131,7 @@ async function testSuperlatives(
       award("aw-3", "Best Cap Hair", { winners: [] }),
     ],
   });
-  t = await page(
-    browser,
-    base,
-    on(coachFixtures({ superlatives: closed })),
-    "#superlatives",
-  );
+  t = await page(browser, base, on(coachFixtures({ superlatives: closed })), "#superlatives");
   const share = t.p.locator("#superlatives-share");
   await share.getByLabel("Best Speedo").uncheck();
   ok(
@@ -180,43 +147,21 @@ async function testSuperlatives(
   );
   await done(t);
 
-  const shared = {
-    ...closed,
-    phase: "shared",
-    in: true,
-    voters: null,
-    shared_at: new Date().toISOString(),
-  };
-  t = await page(
-    browser,
-    base,
-    on(fixtures({ superlatives: shared })),
-    "#superlatives",
-  );
+  const shared = { ...closed, phase: "shared", in: true, voters: null, shared_at: new Date().toISOString() };
+  t = await page(browser, base, on(fixtures({ superlatives: shared })), "#superlatives");
   await t.p.getByRole("button", { name: "Take my name off" }).click();
-  await t.p.getByRole("dialog").getByRole("button", {
-    name: "Take my name off",
-  }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Take my name off" }).click();
   await t.p.getByText("Your name is off the list.").waitFor();
   ok(true, "superlatives: a winner can take their name off");
   await done(t);
 
   // Staff see the setup beside shared results only once a new season is on.
   for (const can_start of [false, true]) {
-    t = await page(
-      browser,
-      base,
-      on(coachFixtures({ superlatives: { ...shared, can_start } })),
-      "#superlatives",
-    );
+    t = await page(browser, base, on(coachFixtures({ superlatives: { ...shared, can_start } })), "#superlatives");
     await t.p.locator("#winners").waitFor();
     ok(
-      await t.p.getByRole("heading", { name: "Start a vote" }).count() ===
-        (can_start ? 1 : 0),
-      "superlatives: a new vote can " +
-        (can_start
-          ? "start in the next season"
-          : "not start in the same season"),
+      await t.p.getByRole("heading", { name: "Start a vote" }).count() === (can_start ? 1 : 0),
+      "superlatives: a new vote can " + (can_start ? "start in the next season" : "not start in the same season"),
     );
     await done(t);
   }

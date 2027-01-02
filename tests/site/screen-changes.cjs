@@ -10,23 +10,18 @@ function readPng(file) {
   const png = fs.readFileSync(file);
   const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
   const channels = { 2: 3, 6: 4 }[png[25]];
-  if (png[24] !== 8 || !channels || png[28]) {
-    throw new Error("Can't read this kind of PNG: " + file);
-  }
+  if (png[24] !== 8 || !channels || png[28]) throw new Error("Can't read this kind of PNG: " + file);
   const parts = [];
   for (let at = 8; at < png.length;) {
     const length = png.readUInt32BE(at);
-    if (png.toString("latin1", at + 4, at + 8) === "IDAT") {
-      parts.push(png.subarray(at + 8, at + 8 + length));
-    }
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT") parts.push(png.subarray(at + 8, at + 8 + length));
     at += length + 12;
   }
   const raw = zlib.inflateSync(Buffer.concat(parts)), size = width * channels;
   let above = Buffer.alloc(size);
   const pixels = Buffer.alloc(width * height * 3);
   for (let y = 0; y < height; y++) {
-    const filter = raw[y * (size + 1)],
-      line = raw.subarray(y * (size + 1) + 1, (y + 1) * (size + 1));
+    const filter = raw[y * (size + 1)], line = raw.subarray(y * (size + 1) + 1, (y + 1) * (size + 1));
     for (let i = 0; i < size; i++) {
       const left = i < channels ? 0 : line[i - channels],
         up = above[i],
@@ -36,15 +31,11 @@ function readPng(file) {
       else if (filter === 3) line[i] += (left + up) >> 1;
       else if (filter === 4) {
         const guess = left + up - corner;
-        const a = Math.abs(guess - left),
-          b = Math.abs(guess - up),
-          c = Math.abs(guess - corner);
+        const a = Math.abs(guess - left), b = Math.abs(guess - up), c = Math.abs(guess - corner);
         line[i] += a <= b && a <= c ? left : b <= c ? up : corner;
       }
     }
-    for (let x = 0; x < width; x++) {
-      line.copy(pixels, (y * width + x) * 3, x * channels, x * channels + 3);
-    }
+    for (let x = 0; x < width; x++) line.copy(pixels, (y * width + x) * 3, x * channels, x * channels + 3);
     above = line;
   }
   return { width, height, pixels };
@@ -71,12 +62,7 @@ function writePng(file, { width, height, pixels }) {
   header.set([8, 2, 0, 0, 0], 8);
   const raw = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
-    pixels.copy(
-      raw,
-      y * (width * 3 + 1) + 1,
-      y * width * 3,
-      (y + 1) * width * 3,
-    );
+    pixels.copy(raw, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
   }
   fs.writeFileSync(
     file,
@@ -94,9 +80,7 @@ function writePng(file, { width, height, pixels }) {
 function rowMarks({ width, height, pixels }) {
   return Array.from({ length: height }, (_, y) => {
     const row = pixels.subarray(y * width * 3, (y + 1) * width * 3);
-    return row.subarray(3).equals(row.subarray(0, -3))
-      ? null
-      : createHash("md5").update(row).digest("latin1");
+    return row.subarray(3).equals(row.subarray(0, -3)) ? null : createHash("md5").update(row).digest("latin1");
   });
 }
 
@@ -129,23 +113,16 @@ function group(screens) {
     for (const example of left) {
       const same = left.filter((s) => {
         const shared = count(s.rows, (r) => example.rows.has(r));
-        if (s.kind === "new" && example.kind === "new") {
-          return shared === s.rows.size && shared === example.rows.size;
-        }
-        return s === example ||
-          (s.rows.size > 0 && shared >= Math.min(40, s.rows.size / 2));
+        if (s.kind === "new" && example.kind === "new") return shared === s.rows.size && shared === example.rows.size;
+        return s === example || (s.rows.size > 0 && shared >= Math.min(40, s.rows.size / 2));
       });
       // Of the screens that would do as the example, the one with the least else going on.
       if (
         !best || same.length > best.same.length ||
-        (same.length === best.same.length &&
-          example.rows.size < best.example.rows.size)
+        (same.length === best.same.length && example.rows.size < best.example.rows.size)
       ) best = { example, same };
     }
-    groups.push({
-      example: best.example,
-      others: best.same.filter((s) => s !== best.example),
-    });
+    groups.push({ example: best.example, others: best.same.filter((s) => s !== best.example) });
     left = left.filter((s) => !best.same.includes(s));
   }
   return groups;
@@ -167,8 +144,7 @@ function matcher(marks, others) {
   return (row, way) => {
     for (let d = 0; d < marks.length; d++) {
       for (const y of way ? [row + d * way] : [row + d, row - d]) {
-        const mark = marks[y],
-          other = mark && here.get(mark) === y ? there.get(mark) : undefined;
+        const mark = marks[y], other = mark && here.get(mark) === y ? there.get(mark) : undefined;
         if (other >= 0) return other - y;
       }
     }
@@ -186,17 +162,12 @@ function boxes(image, other, marks, others, runs) {
     const like = (x, y) => {
       const at = (y * width + x) * 3;
       for (const shift of shifts) {
-        const top = Math.max(0, y + shift - 1),
-          bottom = Math.min(other.height - 1, y + shift + 1);
+        const top = Math.max(0, y + shift - 1), bottom = Math.min(other.height - 1, y + shift + 1);
         if (top > bottom) continue;
         // Between the lightest and the darkest around it: that is where a shifted edge of a letter ends up.
         const low = [255, 255, 255], high = [0, 0, 0];
         for (let row = top; row <= bottom; row++) {
-          for (
-            let to = Math.max(0, x - 1);
-            to <= Math.min(width - 1, x + 1);
-            to++
-          ) {
+          for (let to = Math.max(0, x - 1); to <= Math.min(width - 1, x + 1); to++) {
             for (let c = 0; c < 3; c++) {
               const there = other.pixels[(row * width + to) * 3 + c];
               if (there < low[c]) low[c] = there;
@@ -204,12 +175,7 @@ function boxes(image, other, marks, others, runs) {
             }
           }
         }
-        if (
-          [0, 1, 2].every((c) =>
-            image.pixels[at + c] >= low[c] - 40 &&
-            image.pixels[at + c] <= high[c] + 40
-          )
-        ) {
+        if ([0, 1, 2].every((c) => image.pixels[at + c] >= low[c] - 40 && image.pixels[at + c] <= high[c] + 40)) {
           return true;
         }
       }
@@ -219,9 +185,7 @@ function boxes(image, other, marks, others, runs) {
     for (let y = run.from; y <= run.to; y++) {
       for (let x = 0; x < width; x++) {
         if (like(x, y)) continue;
-        if (!box || y - box.to > 40) {
-          found.push(box = { from: y, to: y, left: x, right: x });
-        }
+        if (!box || y - box.to > 40) found.push(box = { from: y, to: y, left: x, right: x });
         box.to = y;
         box.left = Math.min(box.left, x);
         box.right = Math.max(box.right, x);
@@ -233,12 +197,7 @@ function boxes(image, other, marks, others, runs) {
 
 // How far down to start, so that as much of the change as possible is in the picture.
 function startAt(runs, height, tall) {
-  const seen = (top) =>
-    runs.reduce(
-      (n, r) =>
-        n + Math.max(0, Math.min(r.to, top + tall) - Math.max(r.from, top)),
-      0,
-    );
+  const seen = (top) => runs.reduce((n, r) => n + Math.max(0, Math.min(r.to, top + tall) - Math.max(r.from, top)), 0);
   let best = 0;
   for (const run of runs) {
     const top = Math.max(0, Math.min(run.from - 120, height - tall));
@@ -253,23 +212,15 @@ function sameSpot(marks, others, top) {
 
 function cut(image, top, tall, runs) {
   const { width } = image, pixels = Buffer.alloc(width * tall * 3, 0xf0);
-  image.pixels.copy(
-    pixels,
-    0,
-    top * width * 3,
-    Math.min(image.height, top + tall) * width * 3,
-  );
+  image.pixels.copy(pixels, 0, top * width * 3, Math.min(image.height, top + tall) * width * 3);
   const line = Math.max(3, Math.round(width / 130));
   for (const run of runs) {
     const from = run.from - top - 10, to = run.to - top + 10;
-    const left = Math.max(line, run.left - 10),
-      right = Math.min(width - 1 - line, run.right + 10);
+    const left = Math.max(line, run.left - 10), right = Math.min(width - 1 - line, run.right + 10);
     for (let y = Math.max(0, from); y <= Math.min(tall - 1, to); y++) {
       const edge = y < from + line || y > to - line;
       for (let x = left; x <= right; x++) {
-        if (edge || x < left + line || x > right - line) {
-          pixels.set(RED, (y * width + x) * 3);
-        }
+        if (edge || x < left + line || x > right - line) pixels.set(RED, (y * width + x) * 3);
       }
     }
   }
@@ -284,18 +235,12 @@ function cut(image, top, tall, runs) {
 }
 
 function sideBySide(images) {
-  const height = images[0].height,
-    width = images.reduce((n, i) => n + i.width + GAP, -GAP);
+  const height = images[0].height, width = images.reduce((n, i) => n + i.width + GAP, -GAP);
   const pixels = Buffer.alloc(width * height * 3, 0xff);
   let left = 0;
   for (const image of images) {
     for (let y = 0; y < height; y++) {
-      image.pixels.copy(
-        pixels,
-        (y * width + left) * 3,
-        y * image.width * 3,
-        (y + 1) * image.width * 3,
-      );
+      image.pixels.copy(pixels, (y * width + left) * 3, y * image.width * 3, (y + 1) * image.width * 3);
     }
     left += image.width + GAP;
   }
@@ -309,8 +254,7 @@ function halve({ width, height, pixels }) {
       for (let c = 0; c < 3; c++) {
         const at = (y * 2 * width + x * 2) * 3 + c;
         out[(y * w + x) * 3 + c] =
-          (pixels[at] + pixels[at + 3] + pixels[at + width * 3] +
-            pixels[at + width * 3 + 3]) >> 2;
+          (pixels[at] + pixels[at + 3] + pixels[at + width * 3] + pixels[at + width * 3 + 3]) >> 2;
       }
     }
   }
@@ -319,25 +263,16 @@ function halve({ width, height, pixels }) {
 
 function draw({ before, after, size }, file) {
   const images = [before, after].filter(Boolean).map(readPng);
-  const tall = Math.min(
-    VISIBLE[size] * (images.length === 1 ? 1.5 : 1),
-    Math.max(...images.map((i) => i.height)),
-  );
+  const tall = Math.min(VISIBLE[size] * (images.length === 1 ? 1.5 : 1), Math.max(...images.map((i) => i.height)));
   let picture;
   if (images.length === 1) picture = cut(images[0], 0, tall, []);
   else {
     const [old, now] = images.map(rowMarks);
     const added = boxes(images[1], images[0], now, old, newRows(now, old));
-    const removed = added.length
-      ? []
-      : boxes(images[0], images[1], old, now, newRows(old, now));
+    const removed = added.length ? [] : boxes(images[0], images[1], old, now, newRows(old, now));
     const [top, oldTop] = added.length
-      ? ((y) => [y, sameSpot(now, old, y)])(
-        startAt(added, images[1].height, tall),
-      )
-      : ((y) => [sameSpot(old, now, y), y])(
-        startAt(removed, images[0].height, tall),
-      );
+      ? ((y) => [y, sameSpot(now, old, y)])(startAt(added, images[1].height, tall))
+      : ((y) => [sameSpot(old, now, y), y])(startAt(removed, images[0].height, tall));
     // A page that ends sooner is shown from its end up, not with a gap.
     const fit = (y, image) => Math.max(0, Math.min(y, image.height - tall));
     picture = sideBySide([
@@ -353,16 +288,14 @@ function draw({ before, after, size }, file) {
 // is new, but there is a before: the gone screen that has the most in common with it, if that is at least half.
 function pairRenamed(screens) {
   const marks = (file) => new Set(rowMarks(readPng(file)).filter(Boolean));
-  const gone = screens.filter((s) => s.kind === "gone"),
-    fresh = screens.filter((s) => s.kind === "new");
+  const gone = screens.filter((s) => s.kind === "gone"), fresh = screens.filter((s) => s.kind === "new");
   const pairs = [];
   for (const from of gone) {
     for (const to of fresh) {
       const i = to.views.indexOf(from.views[0]);
       if (i < 0) continue;
       const a = marks(from.files[0].before), b = marks(to.files[i].after);
-      const alike = count(a, (r) => b.has(r)) /
-        Math.max(1, Math.min(a.size, b.size));
+      const alike = count(a, (r) => b.has(r)) / Math.max(1, Math.min(a.size, b.size));
       if (alike >= 0.5) pairs.push({ from, to, alike });
     }
   }
@@ -370,9 +303,7 @@ function pairRenamed(screens) {
     if (from.kind !== "gone" || to.kind !== "new") continue;
     from.kind = "renamed";
     to.kind = "changed";
-    to.files.forEach((file, i) =>
-      file.before = from.files[from.views.indexOf(to.views[i])]?.before ?? null
-    );
+    to.files.forEach((file, i) => file.before = from.files[from.views.indexOf(to.views[i])]?.before ?? null);
   }
 }
 
@@ -386,9 +317,7 @@ function comment(changes, root) {
   const screens = new Map();
   for (const { name, kind, folder, page } of changes) {
     const [id, size, colors] = name.split(".");
-    if (!screens.has(id)) {
-      screens.set(id, { id, kind, page, views: [], files: [] });
-    }
+    if (!screens.has(id)) screens.set(id, { id, kind, page, views: [], files: [] });
     const screen = screens.get(id);
     const side = (s) => path.join(root, folder, s, name);
     screen.views.push(`${size} ${colors}`);
@@ -401,9 +330,7 @@ function comment(changes, root) {
   }
   pairRenamed([...screens.values()]);
   const gone = [...screens.values()].filter((s) => s.kind === "gone");
-  const seen = [...screens.values()].filter((s) =>
-    !["gone", "renamed"].includes(s.kind)
-  );
+  const seen = [...screens.values()].filter((s) => !["gone", "renamed"].includes(s.kind));
   for (const screen of seen) {
     const phone = screen.views.indexOf("phone light");
     screen.view = screen.files[Math.max(0, phone)];
@@ -411,18 +338,12 @@ function comment(changes, root) {
       f ? rowMarks(readPng(f)).filter(Boolean) : []
     );
     const had = new Set(old), has = new Set(now);
-    screen.rows = new Set([
-      ...now.filter((r) => !had.has(r)),
-      ...old.filter((r) => !has.has(r)).map((r) => "-" + r),
-    ]);
+    screen.rows = new Set([...now.filter((r) => !had.has(r)), ...old.filter((r) => !has.has(r)).map((r) => "-" + r)]);
   }
   fs.mkdirSync(path.join(root, "comment"), { recursive: true });
-  for (const screen of seen) {
-    draw(screen.view, path.join(root, "comment", screen.id + ".png"));
-  }
+  for (const screen of seen) draw(screen.view, path.join(root, "comment", screen.id + ".png"));
 
-  const groups = group(seen),
-    plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const groups = group(seen), plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const lines = [
     groups.length
       ? `### ${plural(groups.length, "change")} to look at`
@@ -430,47 +351,31 @@ function comment(changes, root) {
   ];
   for (const { example, others } of groups.slice(0, SHOWN)) {
     const more = others.length
-      ? ` ${
-        example.kind === "new" ? "The same picture" : "The same change"
-      } shows on ${plural(others.length, "more screen")}.`
+      ? ` ${example.kind === "new" ? "The same picture" : "The same change"} shows on ${
+        plural(others.length, "more screen")
+      }.`
       : "";
     const what = example.kind === "new"
       ? "Pictured for the first time, so there is no before."
       : "Before on the left, after on the right.";
-    lines.push(
-      `**${example.page || "A screen"}.** ${what}${more}`,
-      `![${what}](PICTURES/${example.id}.png)`,
-    );
+    lines.push(`**${example.page || "A screen"}.** ${what}${more}`, `![${what}](PICTURES/${example.id}.png)`);
   }
-  if (groups.length > SHOWN) {
-    lines.push(`**And ${groups.length - SHOWN} more**, in the list below.`);
-  }
+  if (groups.length > SHOWN) lines.push(`**And ${groups.length - SHOWN} more**, in the list below.`);
   const row = (s) =>
-    `- [${s.page || "A screen"}](PICTURES/${s.id}.png), from the test "${
-      s.id.replaceAll("-", " ")
-    }"` +
+    `- [${s.page || "A screen"}](PICTURES/${s.id}.png), from the test "${s.id.replaceAll("-", " ")}"` +
     (s.views.length < VIEWS ? ` (only ${s.views.join(", ")})` : "");
   const list = groups.map(({ example, others }, i) =>
     `**Change ${i + 1}**\n\n${[example, ...others].map(row).join("\n")}`
   );
   if (gone.length) {
-    list.push(
-      `**No longer pictured**\n\n${
-        gone.map((s) => `- "${s.id.replaceAll("-", " ")}"`).join("\n")
-      }`,
-    );
+    list.push(`**No longer pictured**\n\n${gone.map((s) => `- "${s.id.replaceAll("-", " ")}"`).join("\n")}`);
   }
   const summary = [
-    seen.length &&
-    (seen.length === 1 ? "Details" : `All ${seen.length} screens`),
+    seen.length && (seen.length === 1 ? "Details" : `All ${seen.length} screens`),
     gone.length && `${gone.length} no longer pictured`,
   ]
     .filter(Boolean).join(", ");
-  lines.push(
-    `<details><summary>${summary}</summary>\n\n${
-      list.join("\n\n")
-    }\n\nREPORT\n</details>`,
-  );
+  lines.push(`<details><summary>${summary}</summary>\n\n${list.join("\n\n")}\n\nREPORT\n</details>`);
   return lines.join("\n\n");
 }
 

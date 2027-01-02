@@ -20,28 +20,19 @@ const ALEX = {
   credits_left: 0,
 };
 
-async function testSafety(
-  { browser, base, page, fixtures, coachFixtures, ok, done },
-) {
+async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, done }) {
   const form = "https://forms.example.com/report";
   const withSettings = (F, more) => {
     Object.assign(F.tables.settings[0], more);
     return F;
   };
 
-  let t = await page(
-    browser,
-    base,
-    withSettings(fixtures(), { incident_report_url: form }),
-    "#practices",
-  );
+  let t = await page(browser, base, withSettings(fixtures(), { incident_report_url: form }), "#practices");
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Safety and conduct" }).click();
   const club = t.p.getByRole("link", { name: "Open the club's report form" });
   await club.waitFor();
-  const hrefs = await t.p.locator("main a[target=_blank]").evaluateAll((
-    links,
-  ) => links.map((a) => [a.href, a.rel]));
+  const hrefs = await t.p.locator("main a[target=_blank]").evaluateAll((links) => links.map((a) => [a.href, a.rel]));
   ok(
     JSON.stringify(hrefs) === JSON.stringify([
       [form, "noopener"],
@@ -56,16 +47,12 @@ async function testSafety(
   ok(
     /Outing someone or sharing their HIV status/.test(safetyText) &&
       /Misgendering someone on purpose/.test(safetyText) &&
-      (await t.p.locator("#support-lines a[href^='tel:']").evaluateAll((all) =>
-          all.map((a) => a.getAttribute("href"))
-        ))
+      (await t.p.locator("#support-lines a[href^='tel:']").evaluateAll((all) => all.map((a) => a.getAttribute("href"))))
           .join() === "tel:+18775658860,tel:+18888434564,tel:+18664887386",
     "safety: outing and deliberate misgendering can be reported, and the three LGBTQ-friendly hotlines can be called",
   );
   ok(
-    await t.p.getByRole("link", {
-      name: "Call SafeSport Helpline: 866-200-0796",
-    }).getAttribute("href") ===
+    await t.p.getByRole("link", { name: "Call SafeSport Helpline: 866-200-0796" }).getAttribute("href") ===
       "tel:+18662000796",
     "safety: the SafeSport helpline can be called",
   );
@@ -74,10 +61,8 @@ async function testSafety(
   t = await page(browser, base, fixtures({ session: null }), "#safety");
   await t.p.getByRole("heading", { name: "Safety and conduct" }).waitFor();
   ok(
-    await t.p.getByRole("link", { name: "Report to the Center for SafeSport" })
-      .isVisible() &&
-      await t.p.getByText("Sign in to see the club's report form")
-        .isVisible() &&
+    await t.p.getByRole("link", { name: "Report to the Center for SafeSport" }).isVisible() &&
+      await t.p.getByText("Sign in to see the club's report form").isVisible() &&
       await t.p.getByRole("link", { name: "← Back" }).isVisible() &&
       !t.calls.some((c) => !["auth", "client"].includes(c.type)),
     "safety: a visitor sees where to report outside the club",
@@ -87,53 +72,34 @@ async function testSafety(
   t = await page(
     browser,
     base,
-    withSettings(fixtures(), {
-      features: { incident_reporting: false, financial_aid_signpost: false },
-    }),
+    withSettings(fixtures(), { features: { incident_reporting: false, financial_aid_signpost: false } }),
     "#account",
   );
   await t.p.locator("#your-data").waitFor();
   ok(
-    !(await t.p.locator("a[href='#safety']").count()) &&
-      !(await t.p.locator("#financial-aid").count()),
+    !(await t.p.locator("a[href='#safety']").count()) && !(await t.p.locator("#financial-aid").count()),
     "safety: turned off, the links and the financial aid note are gone",
   );
   await done(t);
 
-  t = await page(
-    browser,
-    base,
-    withSettings(fixtures(), { financial_aid_email: "aid@example.com" }),
-    "#account",
-  );
+  t = await page(browser, base, withSettings(fixtures(), { financial_aid_email: "aid@example.com" }), "#account");
   const aid = t.p.locator("#financial-aid a");
   await aid.waitFor();
   ok(
-    await aid.getAttribute("href") ===
-      "mailto:aid@example.com?subject=Financial%20aid",
+    await aid.getAttribute("href") === "mailto:aid@example.com?subject=Financial%20aid",
     "account: the financial aid note emails the address set in Setup",
   );
   await done(t);
 
-  const limit =
-    "New players can book 3 drop-in practices, including upcoming ones and waitlists. " +
+  const limit = "New players can book 3 drop-in practices, including upcoming ones and waitlists. " +
     "To book more, buy a membership on your Account page.";
   t = await page(
     browser,
     base,
     fixtures({
       prices: {
-        "p-open": {
-          via: "stripe",
-          amount: 1500,
-          dropins: { used: 2, limit: 3 },
-        },
-        "p-member": {
-          via: "stripe",
-          amount: 1500,
-          dropins: { used: 3, limit: 3 },
-          problem: limit,
-        },
+        "p-open": { via: "stripe", amount: 1500, dropins: { used: 2, limit: 3 } },
+        "p-member": { via: "stripe", amount: 1500, dropins: { used: 3, limit: 3 }, problem: limit },
       },
     }),
     "#practices",
@@ -151,27 +117,18 @@ async function testSafety(
   t = await page(browser, base, coachFixtures(), "#coach/setup");
   await openSetup(t.p, "Players");
   const setup = t.p.locator("#safety-setup");
-  await setup.getByLabel("Link to the club's incident report form").fill(
-    "http://forms.example.com",
-  );
+  await setup.getByLabel("Link to the club's incident report form").fill("http://forms.example.com");
   await setup.getByRole("button", { name: "Save safety settings" }).click();
   await t.p.getByText("Use a link that starts with https://.").waitFor();
   await setup.getByLabel("Link to the club's incident report form").fill(form);
-  await setup.getByLabel("Email for financial aid requests").fill(
-    "aid@example.com",
-  );
-  await setup.getByLabel(
-    "Drop-in practices a new player can book before a membership",
-  ).fill("4");
-  await setup.getByLabel(
-    "Someone is a new player if their first practice is on or after",
-  ).fill("2027-02-01");
+  await setup.getByLabel("Email for financial aid requests").fill("aid@example.com");
+  await setup.getByLabel("Drop-in practices a new player can book before a membership").fill("4");
+  await setup.getByLabel("Someone is a new player if their first practice is on or after").fill("2027-02-01");
   await setup.getByRole("button", { name: "Save safety settings" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const saved = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
   ok(
-    saved.incident_report_url === form &&
-      saved.financial_aid_email === "aid@example.com" &&
+    saved.incident_report_url === form && saved.financial_aid_email === "aid@example.com" &&
       saved.new_player_dropins === 4 && saved.new_player_from === "2027-02-01",
     "setup: an admin saves the report form, the aid address, the drop-in limit and its start day; a plain http link is refused",
   );
@@ -182,10 +139,7 @@ async function testSafety(
     base,
     coachFixtures({
       members: [ALEX],
-      memberStanding: {
-        comp_reason: null,
-        dropins: { on: true, used: 3, limit: 3, exempt: null, set: null },
-      },
+      memberStanding: { comp_reason: null, dropins: { on: true, used: 3, limit: 3, exempt: null, set: null } },
     }),
     "#coach/members",
   );
@@ -202,9 +156,7 @@ async function testSafety(
   await t.p.getByText("Saved.", { exact: true }).waitFor();
   const log = await t.p.evaluate(() => window.__FIXTURES.log);
   ok(
-    log.some(([k, a]) =>
-      k === "comp" && a.p_on === true && a.p_grant_reason === "scholarship"
-    ) &&
+    log.some(([k, a]) => k === "comp" && a.p_on === true && a.p_grant_reason === "scholarship") &&
       log.some(([k, a]) => k === "new_player" && a.p_new === false),
     "members: an admin records why someone has Complimentary, and says they are not a new player",
   );

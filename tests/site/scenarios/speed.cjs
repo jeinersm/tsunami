@@ -155,28 +155,21 @@ async function testSpeed({ browser, base }) {
       // The drawing at the top of the page is asked for just after the page shows. Always count it, not only when it's quick.
       // Counted here and not in the page: Chromium sometimes leaves it out of the page's own list of what it loaded.
       const drawn = await t.p.locator(".section-top").count();
-      for (let tries = 0; drawn && !drawings.length && tries < 200; tries++) {
-        await t.p.waitForTimeout(50);
-      }
+      for (let tries = 0; drawn && !drawings.length && tries < 200; tries++) await t.p.waitForTimeout(50);
       const files = await t.p.evaluate(
         () => [
           location.pathname,
-          ...performance.getEntriesByType("resource").map((r) =>
-            new URL(r.name)
-          )
+          ...performance.getEntriesByType("resource").map((r) => new URL(r.name))
             .filter((u) => u.origin === location.origin).map((u) => u.pathname),
         ],
       );
       const own = [
-        ...new Set(
-          [...files, ...drawings].map((f) => (f === "/" ? "/index.html" : f)),
-        ),
+        ...new Set([...files, ...drawings].map((f) => (f === "/" ? "/index.html" : f))),
       ].filter((f) => f !== "/avatar.js" && fs.existsSync(path.join(SITE, f)));
       runs.push({
         ms: await t.p.evaluate(() => window.__shownAt),
         files: own,
-        kb: own.reduce((a, f) =>
-          a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) /
+        kb: own.reduce((a, f) => a + zlib.gzipSync(fs.readFileSync(path.join(SITE, f))).length, 0) /
           1024,
       });
       await t.ctx.close();
@@ -184,16 +177,12 @@ async function testSpeed({ browser, base }) {
     const ms = runs.map((r) => r.ms).sort((a, b) => a - b)[1],
       { files, kb } = runs[0];
     console.log(
-      `BUDGET  ${screen.name}: ${files.length} files, ${
-        kb.toFixed(0)
-      } KB gzipped, shown in ${ms.toFixed(0)} ms (${
+      `BUDGET  ${screen.name}: ${files.length} files, ${kb.toFixed(0)} KB gzipped, shown in ${ms.toFixed(0)} ms (${
         runs.map((r) => r.ms.toFixed(0)).join(", ")
       }): ${files.join(" ")}`,
     );
     if (screen.playerOnly) {
-      const staff = files.filter((f) =>
-        /^\/(coach-|practice-scheduling)/.test(f)
-      );
+      const staff = files.filter((f) => /^\/(coach-|practice-scheduling)/.test(f));
       ok(
         !staff.length,
         `${screen.name} loads none of the Club tools' code` +
@@ -210,9 +199,7 @@ async function testSpeed({ browser, base }) {
     );
     ok(
       ms <= screen.ms,
-      `${screen.name} shows within ${
-        screen.ms / 1000
-      } s on a slow phone and connection (${ms.toFixed(0)} ms)`,
+      `${screen.name} shows within ${screen.ms / 1000} s on a slow phone and connection (${ms.toFixed(0)} ms)`,
     );
   }
 }

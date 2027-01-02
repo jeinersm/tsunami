@@ -14,29 +14,16 @@ const REACHES = [
   "report_app_error",
 ];
 
-async function testFrontDoor(
-  {
-    browser,
-    base,
-    page,
-    done,
-    ok,
-    fixtures,
-    coachFixtures,
-    shot = async () => {},
-  },
-) {
+async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFixtures, shot = async () => {} }) {
   const title = (t, text) => t.p.getByRole("heading", { name: text }).waitFor();
-  const link = (t, text) =>
-    t.p.locator("#app").getByRole("link", { name: text, exact: true });
+  const link = (t, text) => t.p.locator("#app").getByRole("link", { name: text, exact: true });
 
   let t = await page(browser, base, fixtures({ session: null }));
   await title(t, "San Francisco's LGBTQ+ water polo team");
   await shot(t, "1-first-page");
   ok(
     /Trans and nonbinary players belong here.*I'm new.*You don't need an account.*I play with Tsunami.*Use the email you use on TeamUp/
-      .test(await flat(t.p.locator("#app"))) &&
-      await t.p.locator("#app input").count() === 0,
+      .test(await flat(t.p.locator("#app"))) && await t.p.locator("#app input").count() === 0,
     "front door: the first page says who we are, and asks whether you're new or play here",
   );
   await link(t, "Start here").click();
@@ -44,8 +31,7 @@ async function testFrontDoor(
   await shot(t, "2-im-new");
   const fill = link(t, "Fill in the form");
   ok(
-    FORM.test(await fill.getAttribute("href")) &&
-      await fill.getAttribute("target") === "_blank" &&
+    FORM.test(await fill.getAttribute("href")) && await fill.getAttribute("target") === "_blank" &&
       /Tsunami is a queer team.*Someone from the team reads it and emails you.*You'll make your account after we email you/
         .test(await flat(t.p.locator("#app"))),
     "front door: someone new reads what kind of team it is, then opens the form",
@@ -58,9 +44,7 @@ async function testFrontDoor(
   await title(t, "You probably have an account already");
   await shot(t, "4-played-before");
   ok(
-    /We kept your history from TeamUp, so use the email you used there/.test(
-      await flat(t.p.locator("#app")),
-    ),
+    /We kept your history from TeamUp, so use the email you used there/.test(await flat(t.p.locator("#app"))),
     "front door: someone who used to play here is told they probably have an account",
   );
   await link(t, "Set up my account").click();
@@ -68,8 +52,7 @@ async function testFrontDoor(
   await shot(t, "5-set-up");
   ok(
     await t.p.getByLabel("First name").isVisible() &&
-      await t.p.getByRole("button", { name: "Create account", exact: true })
-        .isVisible(),
+      await t.p.getByRole("button", { name: "Create account", exact: true }).isVisible(),
     "front door: setting up an account opens the form to create one",
   );
   await t.p.goto(base + "/#visiting");
@@ -89,20 +72,10 @@ async function testFrontDoor(
     /Someone from the team needs to approve your account\. We'll email you when it's done\./
       .test(await flat(t.p.locator("#app"))) &&
       FORM.test(await link(t, "Fill in the form").getAttribute("href")) &&
-      await nav.count() === 0 &&
-      await t.p.locator("header .find").count() === 0,
+      await nav.count() === 0 && await t.p.locator("header .find").count() === 0,
     "waiting: they're told who approves them, with no way in from the menu or the bar",
   );
-  for (
-    const hash of [
-      "#tournaments",
-      "#team",
-      "#training",
-      "#search",
-      "#practice-p-open",
-      "#coach",
-    ]
-  ) {
+  for (const hash of ["#tournaments", "#team", "#training", "#search", "#practice-p-open", "#coach"]) {
     await t.p.evaluate((x) => {
       document.querySelector("#door-title").textContent = "Old page";
       location.hash = x;
@@ -120,10 +93,7 @@ async function testFrontDoor(
     location.hash = "#training/learn";
   });
   await t.p.locator(".primary-nav").waitFor();
-  ok(
-    await t.p.locator("#door-title").count() === 0,
-    "waiting: once approved, the next page they open is the real one",
-  );
+  ok(await t.p.locator("#door-title").count() === 0, "waiting: once approved, the next page they open is the real one");
   await t.p.evaluate(() => {
     window.__FIXTURES.door = "waiting";
     location.hash = "#practices";
@@ -156,12 +126,9 @@ async function testFrontDoor(
   await t.p.waitForFunction(() => true);
   await t.p.waitForTimeout(300);
   ok(
-    asked.includes("my_door") &&
-      t.calls.every((c) => !c.name || REACHES.includes(c.name)),
+    asked.includes("my_door") && t.calls.every((c) => !c.name || REACHES.includes(c.name)),
     "waiting: once it knows, the app asks only for what the database gives someone waiting" +
-      t.calls.filter((c) => c.name && !REACHES.includes(c.name)).map((c) =>
-        " " + c.name
-      ).join(),
+      t.calls.filter((c) => c.name && !REACHES.includes(c.name)).map((c) => " " + c.name).join(),
   );
   await link(t, "New player guide").click();
   await t.p.locator("#guide").waitFor();
@@ -185,28 +152,19 @@ async function testFrontDoor(
         door: "bootcamp",
         newPlayer: {
           show: true,
-          entry: {
-            for: "bootcamp",
-            experience: "new",
-            stage: "applied",
-            practice: null,
-            host: "Harper H.",
-          },
+          entry: { for: "bootcamp", experience: "new", stage: "applied", practice: null, host: "Harper H." },
         },
       });
       fx.tables.settings[0].features = { waitlist_intake: true };
       return fx;
     })(),
   );
-  await t.p.locator("#new-player").getByText("You start at bootcamp.", {
-    exact: false,
-  }).waitFor();
+  await t.p.locator("#new-player").getByText("You start at bootcamp.", { exact: false }).waitFor();
   const card = t.p.locator("#p-p-open");
   await card.getByText("Opens to you after bootcamp").waitFor();
   await shot(t, "10-bootcamp-player");
   ok(
-    await card.getByRole("button", { name: /^(Field|Goalie|Sign up)/ })
-      .count() === 0,
+    await card.getByRole("button", { name: /^(Field|Goalie|Sign up)/ }).count() === 0,
     "bootcamp: regular practices say they open after bootcamp, with nothing to book",
   );
   await done(t);
@@ -238,35 +196,25 @@ async function testFrontDoor(
   await list.getByText("New players (2 waiting)").click();
   await shot(t, "11-admin");
   ok(
-    /Robin Back.*Someone with this name is in TeamUp as robin\.old@example\.test/
-      .test(await flat(list)),
+    /Robin Back.*Someone with this name is in TeamUp as robin\.old@example\.test/.test(await flat(list)),
     "approving: an admin sees who is waiting, and a TeamUp account that is probably theirs",
   );
-  await list.getByRole("button", { name: "Approve for bootcamp: Sam Waiting" })
-    .click();
-  await t.p.getByText("Sam Waiting is approved for bootcamp and gets an email.")
-    .waitFor();
+  await list.getByRole("button", { name: "Approve for bootcamp: Sam Waiting" }).click();
+  await t.p.getByText("Sam Waiting is approved for bootcamp and gets an email.").waitFor();
   await list.getByText("Bootcamp (1)").waitFor();
-  await list.getByRole("button", { name: "Approve for practice: Sam Waiting" })
-    .click();
+  await list.getByRole("button", { name: "Approve for practice: Sam Waiting" }).click();
   await list.getByText("Approved for practice (1)").waitFor();
-  await list.getByRole("button", { name: "Approve for practice", exact: true })
-    .click();
+  await list.getByRole("button", { name: "Approve for practice", exact: true }).click();
   await t.p.getByText("Enter the email from their form.").waitFor();
   await list.getByLabel("Email from their form").fill("kit@example.test");
-  await list.getByRole("button", { name: "Approve for bootcamp", exact: true })
-    .click();
+  await list.getByRole("button", { name: "Approve for bootcamp", exact: true }).click();
   await list.getByText("Approved, no account yet (1)").waitFor();
-  await list.getByRole("button", { name: "Take back: kit@example.test" })
-    .click();
-  await t.p.getByRole("dialog").getByRole("button", { name: "Take it back" })
-    .click();
+  await list.getByRole("button", { name: "Take back: kit@example.test" }).click();
+  await t.p.getByRole("dialog").getByRole("button", { name: "Take it back" }).click();
   await t.p.getByText("Approval taken back.").waitFor();
-  const sent = (name) =>
-    t.calls.filter((c) => c.name === name).map((c) => c.values.p_for).join();
+  const sent = (name) => t.calls.filter((c) => c.name === name).map((c) => c.values.p_for).join();
   ok(
-    sent("admin_approve_account") === "bootcamp,practice" &&
-      sent("admin_approve_email") === "bootcamp" &&
+    sent("admin_approve_account") === "bootcamp,practice" && sent("admin_approve_email") === "bootcamp" &&
       await list.getByText("Approved, no account yet").count() === 0,
     "approving: bootcamp first, practice after it, and an email before there's an account",
   );

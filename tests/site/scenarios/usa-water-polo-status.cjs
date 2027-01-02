@@ -1,12 +1,8 @@
 // The roster, and USA Water Polo status for players and coaches.
 // Called by smoke.cjs.
-const { done, ok, openCoach, openRow, page, widerThanScreen } = require(
-  "../harness.cjs",
-);
+const { done, ok, openCoach, openRow, page, widerThanScreen } = require("../harness.cjs");
 const { fixtures, OTHER, signup } = require("../fixtures.cjs");
-const { checkinFx, coachFixtures, coachOnly, member } = require(
-  "../staff-fixtures.cjs",
-);
+const { checkinFx, coachFixtures, coachOnly, member } = require("../staff-fixtures.cjs");
 
 async function testUsaWaterPoloStatus({ browser, base }) {
   let t;
@@ -110,10 +106,8 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     fx.tables.profiles[0].usaw_choice = choice;
     return fx;
   };
-  const choiceText =
-    "USA Water Polo has two memberships for you. Which one is yours?";
-  const pointerText =
-    "USA Water Polo has two memberships for you. Which one is yours? Choose";
+  const choiceText = "USA Water Polo has two memberships for you. Which one is yours?";
+  const pointerText = "USA Water Polo has two memberships for you. Which one is yours? Choose";
   t = await page(browser, base, withChoice(fixtures()), "#practices");
   await t.p.locator("#p-p-open").waitFor();
   const pointer = t.p.locator(".need").filter({
@@ -229,9 +223,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
       2,
     "account: one This one is mine button per membership",
   );
-  const rows = (await qcard.locator(".li").allInnerTexts()).map((x) =>
-    x.replace(/\s+/g, " ")
-  );
+  const rows = (await qcard.locator(".li").allInnerTexts()).map((x) => x.replace(/\s+/g, " "));
   ok(
     rows.length === 2 && rows[0].includes("900111") &&
       rows[0].includes("Mar 4, 1990") &&

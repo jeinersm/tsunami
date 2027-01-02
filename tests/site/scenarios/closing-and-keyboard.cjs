@@ -96,30 +96,20 @@ async function testClosingAndKeyboard({ browser, base }) {
   await closeBtn.click();
   await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
-    await t.p.evaluate(() =>
-      Object.keys(localStorage).every((k) =>
-        !/^(tsunami\.home_program|pool-tests)/.test(k)
-      )
-    ),
+    await t.p.evaluate(() => Object.keys(localStorage).every((k) => !/^(tsunami\.home_program|pool-tests)/.test(k))),
     "closing an account clears its at-home workouts and pool tests from the device",
   );
   const goodbye = t.p.locator("#closed-goodbye");
   ok(
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
       await t.p.locator("#welcome").isVisible() &&
-      await goodbye.getByRole("heading", { name: "What was removed" })
-        .isVisible() &&
-      await goodbye.getByRole("heading", { name: "What the club keeps" })
-        .isVisible() &&
-      await goodbye.getByText(/Payment, refund, and account credit records/)
-        .isVisible() &&
+      await goodbye.getByRole("heading", { name: "What was removed" }).isVisible() &&
+      await goodbye.getByRole("heading", { name: "What the club keeps" }).isVisible() &&
+      await goodbye.getByText(/Payment, refund, and account credit records/).isVisible() &&
       await goodbye.getByText(/Tournament spots and payments/).isVisible() &&
-      await goodbye.getByText(
-        /USA Water Polo membership list, which includes your name, birthday and member number/,
-      )
+      await goodbye.getByText(/USA Water Polo membership list, which includes your name, birthday and member number/)
         .isVisible() &&
-      await goodbye.getByText(/Your saved card, any renewing membership/)
-        .isVisible(),
+      await goodbye.getByText(/Your saved card, any renewing membership/).isVisible(),
     "closing calls close-account, signs out, and shows the goodbye summary of what was removed and kept",
   );
   await done(t);
@@ -174,14 +164,11 @@ async function testClosingAndKeyboard({ browser, base }) {
   await done(t);
   t = await page(browser, base, fixtures({ signOutMissing: true }));
   await t.p.locator(".mebtn").click();
-  await t.p.locator("#account-menu").getByRole("link", { name: "Account" })
-    .click();
+  await t.p.locator("#account-menu").getByRole("link", { name: "Account" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
   ok(
-    t.calls.some((c) =>
-      c.type === "auth" && c.name === "signOut" && c.scope === "global"
-    ),
+    t.calls.some((c) => c.type === "auth" && c.name === "signOut" && c.scope === "global"),
     "Sign out ends the player's sessions everywhere...",
   );
   ok(
@@ -281,9 +268,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   const yourData = t.p.locator("#your-data");
   await yourData.waitFor();
   await yourData.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const dataTop = await yourData.evaluate((el) =>
-    el.getBoundingClientRect().top
-  );
+  const dataTop = await yourData.evaluate((el) => el.getBoundingClientRect().top);
   await t.p.evaluate(() =>
     Object.assign(window.__FIXTURES.tables.profiles[0], {
       usaw_status: "Action Required",
@@ -292,9 +277,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   await refreshVisible(t.p);
   await t.p.locator("#usaw-status").waitFor({ state: "attached" });
-  const dataTopAfter = await yourData.evaluate((el) =>
-    el.getBoundingClientRect().top
-  );
+  const dataTopAfter = await yourData.evaluate((el) => el.getBoundingClientRect().top);
   ok(
     await t.p.evaluate(() => scrollY > 0) &&
       Math.abs(dataTopAfter - dataTop) < 2,
@@ -320,9 +303,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   const again = t.p.locator("#" + laterId);
   await again.waitFor();
   await t.p.waitForTimeout(300);
-  const laterTopAfter = await again.evaluate((el) =>
-    el.getBoundingClientRect().top
-  );
+  const laterTopAfter = await again.evaluate((el) => el.getBoundingClientRect().top);
   ok(
     laterTop > 0 && await t.p.evaluate(() => scrollY > 0) &&
       Math.abs(laterTopAfter - laterTop) < 2,
@@ -351,9 +332,7 @@ async function testClosingAndKeyboard({ browser, base }) {
     "See roster keeps the practice where it was on screen",
   );
   ok(
-    await t.p.evaluate(() =>
-      /Hide roster/.test(document.activeElement.textContent)
-    ),
+    await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent)),
     "...and focus stays on its button",
   );
   await card.getByRole("button", { name: "Club tools" }).click();
@@ -363,9 +342,7 @@ async function testClosingAndKeyboard({ browser, base }) {
           (await card.evaluate((el) => el.getBoundingClientRect().top)) -
             top0,
         ) < 2 &&
-      await t.p.evaluate(() =>
-        /Close Club tools/.test(document.activeElement.textContent)
-      ) &&
+      await t.p.evaluate(() => /Close Club tools/.test(document.activeElement.textContent)) &&
       (await card.getByRole("button", { name: "Close Club tools" })
           .getAttribute("aria-expanded")) === "true",
     "Club tools on a practice opens in place too",
@@ -380,11 +357,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   ok(
     !await t.p.locator("#debug-panel").count() &&
-      !await t.p.evaluate(() =>
-        performance.getEntriesByType("resource").some((r) =>
-          /debug\.js/.test(r.name)
-        )
-      ),
+      !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /debug\.js/.test(r.name))),
     "the debug log is not loaded on a normal visit",
   );
   await done(t);
@@ -407,13 +380,9 @@ async function testClosingAndKeyboard({ browser, base }) {
     name: "See roster",
   });
   await rosterToggle.click();
-  await t.p.waitForFunction(() =>
-    window.__CALLS.some((c) => c.table === "practice_roster")
-  );
+  await t.p.waitForFunction(() => window.__CALLS.some((c) => c.table === "practice_roster"));
   ok(
-    t.calls.some((c) =>
-      c.table === "practice_roster" && c.filters.includes("practice_id")
-    ),
+    t.calls.some((c) => c.table === "practice_roster" && c.filters.includes("practice_id")),
     "an expanded roster fetches only practice-filtered detail",
   );
   const blairRow = publicRoster.locator(".r").filter({ hasText: "Blair C." });
@@ -521,9 +490,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   const newlyOpen = t.p.locator("#p-clock").getByText("Book", { exact: true });
   await newlyOpen.waitFor();
   ok(
-    await newlyOpen.evaluate((el) =>
-      el.closest("article") === window.__practiceOpening
-    ),
+    await newlyOpen.evaluate((el) => el.closest("article") === window.__practiceOpening),
     "crossing signup time offers booking on the same row",
   );
   ok(
@@ -562,18 +529,14 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.locator(".need.owed").filter({ hasText: "the first session" })
     .waitFor({ state: "detached" });
   ok(
-    await secondDue.evaluate((el) =>
-      el === window.__paymentAction && el === document.activeElement
-    ),
+    await secondDue.evaluate((el) => el === window.__paymentAction && el === document.activeElement),
     "removing a payment banner keeps focus on the same remaining signup",
   );
   await t.p.evaluate(() => window.__FIXTURES.owed.pop());
   await refreshVisible(t.p);
   await secondDue.waitFor({ state: "detached" });
   ok(
-    await t.p.getByRole("tab", { name: "All" }).evaluate((el) =>
-      el === document.activeElement
-    ),
+    await t.p.getByRole("tab", { name: "All" }).evaluate((el) => el === document.activeElement),
     "when its signup disappears, a focused payment action returns focus to the Practices tab",
   );
   await done(t);
@@ -586,9 +549,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.keyboard.press("ArrowRight");
   ok(
     await mineTab.getAttribute("aria-selected") === "true" &&
-      await t.p.getByRole("tab", { name: "All" }).getAttribute(
-          "aria-selected",
-        ) === "false" &&
+      await t.p.getByRole("tab", { name: "All" }).getAttribute("aria-selected") === "false" &&
       await mineTab.evaluate((el) => el === document.activeElement),
     "the arrow keys move between the Practices tabs, and the one left says it isn't selected",
   );
@@ -597,34 +558,25 @@ async function testClosingAndKeyboard({ browser, base }) {
   await menuButton.focus();
   await t.p.keyboard.press("Enter");
   ok(
-    await menu.isVisible() &&
-      await menuButton.getAttribute("aria-expanded") === "true",
+    await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "true",
     "the account menu opens from the keyboard and says it is open",
   );
-  const inBar = await t.p.locator(".primary-nav a").evaluateAll((links) =>
-    links.map((a) => a.getAttribute("href"))
-  );
-  const inMenu = await menu.locator("a").evaluateAll((links) =>
-    links.map((a) => a.getAttribute("href"))
-  );
+  const inBar = await t.p.locator(".primary-nav a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  const inMenu = await menu.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   ok(
-    inBar.length >= 3 && inMenu.includes("#account") &&
-      !inMenu.some((href) => inBar.includes(href)),
+    inBar.length >= 3 && inMenu.includes("#account") && !inMenu.some((href) => inBar.includes(href)),
     "the account menu leaves out the pages that are already in the bar",
   );
   await t.p.keyboard.press("Escape");
   ok(
-    !await menu.isVisible() &&
-      await menuButton.getAttribute("aria-expanded") === "false" &&
+    !await menu.isVisible() && await menuButton.getAttribute("aria-expanded") === "false" &&
       await menuButton.evaluate((el) => el === document.activeElement),
     "Escape closes the account menu and goes back to its button",
   );
   if (SCREENS) {
     await photograph(t.p, SCREENS, "header-scrolled", { scrolled: 300 });
     await menuButton.click();
-    await photograph(t.p, SCREENS, "header-scrolled-menu-open", {
-      scrolled: 300,
-    });
+    await photograph(t.p, SCREENS, "header-scrolled-menu-open", { scrolled: 300 });
   }
   await done(t);
 
@@ -649,8 +601,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   await dcard.scrollIntoViewIfNeeded();
   await t.p.evaluate(() => window.scrollBy(0, 150));
   await t.p.waitForTimeout(300);
-  const linesBefore =
-    (await t.p.locator("#debug-panel").innerText()).split("\n").length;
+  const linesBefore = (await t.p.locator("#debug-panel").innerText()).split("\n").length;
   await dcard.getByRole("button", { name: "See roster" }).click();
   await dcard.getByRole("button", { name: "Hide roster" }).waitFor();
   await t.p.waitForTimeout(400);
@@ -675,11 +626,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   // 36. A newer published version: the app offers a reload. Unstamped copies (local, tests) never check.
   ok(
-    !await t.p.evaluate(() =>
-      performance.getEntriesByType("resource").some((r) =>
-        /version\.txt/.test(r.name)
-      )
-    ),
+    !await t.p.evaluate(() => performance.getEntriesByType("resource").some((r) => /version\.txt/.test(r.name))),
     "an unstamped copy never asks which version is published",
   );
   await done(t);

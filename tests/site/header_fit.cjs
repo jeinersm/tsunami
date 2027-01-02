@@ -4,10 +4,7 @@
 //   node tests/site/header_fit.cjs [site folder] [screenshot folder]
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
-const SITE = path.resolve(
-    process.argv[2] || path.resolve(__dirname, "../../site"),
-  ),
-  OUT = process.argv[3];
+const SITE = path.resolve(process.argv[2] || path.resolve(__dirname, "../../site")), OUT = process.argv[3];
 const srv = http.createServer((req, res) => {
   let f;
   try {
@@ -20,21 +17,15 @@ const srv = http.createServer((req, res) => {
   if (/\/(app|config)\.js$/.test(f)) {
     res.writeHead(200, { "content-type": "text/javascript" });
     // The one thing app.js does that matters here: switch the web fonts on.
-    return res.end(
-      'document.querySelector("#fonts")?.setAttribute("media", "all");',
-    );
+    return res.end('document.querySelector("#fonts")?.setAttribute("media", "all");');
   }
   const p = path.resolve(SITE, "." + f);
   if (!p.startsWith(SITE + path.sep) || !fs.existsSync(p)) {
     res.writeHead(404);
     return res.end();
   }
-  const type = {
-    ".html": "text/html",
-    ".css": "text/css",
-    ".js": "text/javascript",
-    ".png": "image/png",
-  }[path.extname(p)] ||
+  const type =
+    { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png" }[path.extname(p)] ||
     "application/octet-stream";
   res.writeHead(200, { "content-type": type });
   fs.createReadStream(p).pipe(res);
@@ -45,20 +36,13 @@ const srv = http.createServer((req, res) => {
   for (const dark of [false, true]) {
     for (const w of [320, 360, 375, 390, 414, 430, 600, 768, 1280]) {
       for (
-        const [name, tag, coach] of [["Jamie R.", "PDC", true], [
-          "Alexandria M.",
-          "Drop In",
-          false,
-        ], [
+        const [name, tag, coach] of [["Jamie R.", "PDC", true], ["Alexandria M.", "Drop In", false], [
           "Jamie R.",
           "Member",
           false,
         ]]
       ) {
-        const p = await b.newPage({
-          viewport: { width: w, height: 300 },
-          colorScheme: dark ? "dark" : "light",
-        });
+        const p = await b.newPage({ viewport: { width: w, height: 300 }, colorScheme: dark ? "dark" : "light" });
         await p.goto(base, { waitUntil: "networkidle" });
         await p.evaluate(async ([name, tag, coach]) => {
           document.querySelector("#me").innerHTML =
@@ -79,8 +63,7 @@ const srv = http.createServer((req, res) => {
           const links = [...me.querySelectorAll(".menu a")];
           const found = links.filter((a) => {
             const { x, y, width, height } = a.getBoundingClientRect();
-            return document.elementFromPoint(x + width / 2, y + height / 2) !==
-              a;
+            return document.elementFromPoint(x + width / 2, y + height / 2) !== a;
           }).map((a) => a.textContent);
           me.querySelector(".menu").remove();
           return found.join(", ");
@@ -95,36 +78,26 @@ const srv = http.createServer((req, res) => {
             nameCut: n.scrollWidth > n.clientWidth + 1,
             headH: Math.round(hd.getBoundingClientRect().height),
             overflow: document.documentElement.scrollWidth > innerWidth,
-            fonts: [...document.fonts].filter((f) => f.status === "loaded").map(
-              (f) => f.family.replace(/"/g, ""),
-            )
+            fonts: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, ""))
               .filter((v, i, a) => a.indexOf(v) === i).join(","),
           };
         });
-        const problem = covered || r.titleCut || r.overflow ||
-          (r.nameCut && w >= 375);
+        const problem = covered || r.titleCut || r.overflow || (r.nameCut && w >= 375);
         if (problem) bad++;
         console.log(
-          `${dark ? "dark " : "light"} ${String(w).padStart(4)} ${
-            name.padEnd(14)
-          } ${tag.padEnd(7)} | "${r.title}" ${r.titleCut ? "TITLE CUT" : ""} ${
-            r.nameCut ? "name cut" : ""
-          } ${r.overflow ? "PAGE OVERFLOW" : ""} ${
+          `${dark ? "dark " : "light"} ${String(w).padStart(4)} ${name.padEnd(14)} ${tag.padEnd(7)} | "${r.title}" ${
+            r.titleCut ? "TITLE CUT" : ""
+          } ${r.nameCut ? "name cut" : ""} ${r.overflow ? "PAGE OVERFLOW" : ""} ${
             covered ? "MENU COVERED: " + covered : ""
           } h=${r.headH} ${problem ? " <-- problem" : ""}`,
         );
-        if (
-          OUT && name === "Jamie R." && tag === "PDC" &&
-          [320, 390, 1280].includes(w)
-        ) {
+        if (OUT && name === "Jamie R." && tag === "PDC" && [320, 390, 1280].includes(w)) {
           await p.screenshot({
             path: path.join(OUT, `head_${dark ? "dark" : "light"}_${w}.png`),
             clip: { x: 0, y: 0, width: w, height: 90 },
           });
         }
-        if (w === 1280 && name === "Jamie R." && tag === "PDC" && !dark) {
-          console.log("fonts loaded:", r.fonts);
-        }
+        if (w === 1280 && name === "Jamie R." && tag === "PDC" && !dark) console.log("fonts loaded:", r.fonts);
         await p.close();
       }
     }

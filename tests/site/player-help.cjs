@@ -1,15 +1,7 @@
 // Players sending the Player Development Committee a play they drew (play-suggestions.js), and offering to help with one
 // skill at a practice (skill-offers.js). Who may do each is in tests/db/player_help.sql.
-async function testPlayerHelp(
-  { browser, base, page, done, ok, fixtures, practice },
-) {
-  const body = {
-    steps: [{
-      say: "1 has the ball.",
-      at: { 1: [100, 315], 2: [500, 315] },
-      ball: [126, 325],
-    }],
-  };
+async function testPlayerHelp({ browser, base, page, done, ok, fixtures, practice }) {
+  const body = { steps: [{ say: "1 has the ball.", at: { 1: [100, 315], 2: [500, 315] }, ball: [126, 325] }] };
   const sentAt = "2026-12-30T20:00:00Z";
   const sent = (id, title, more) => ({
     id,
@@ -27,16 +19,8 @@ async function testPlayerHelp(
   });
 
   // A player draws one, changes it and takes it back.
-  const answered = sent("s-no", "Old idea", {
-    status: "not_now",
-    answer: "We have one like it.",
-  });
-  let t = await page(
-    browser,
-    base,
-    fixtures({ plays: [], suggested: [answered] }),
-    "#plays",
-  );
+  const answered = sent("s-no", "Old idea", { status: "not_now", answer: "We have one like it." });
+  let t = await page(browser, base, fixtures({ plays: [], suggested: [answered] }), "#plays");
   const mine = t.p.locator("#suggest-play");
   await mine.getByText("Old idea").click();
   await mine.locator(".play").waitFor();
@@ -49,9 +33,7 @@ async function testPlayerHelp(
   await mine.getByRole("button", { name: "Draw a play" }).click();
   const editor = t.p.locator("#play-editor");
   await editor.getByLabel("Play name").fill("Back door");
-  await editor.getByLabel("When would you run it? (optional)").fill(
-    "Against a slow defense",
-  );
+  await editor.getByLabel("When would you run it? (optional)").fill("Against a slow defense");
   await editor.getByLabel("Show my first name and last initial with the play")
     .uncheck();
   await editor.getByRole("button", { name: "Send play" }).click();
@@ -69,9 +51,7 @@ async function testPlayerHelp(
   ok(
     await editor.getByLabel("When would you run it? (optional)")
           .inputValue() === "Against a slow defense" &&
-      !await editor.getByLabel(
-        "Show my first name and last initial with the play",
-      ).isChecked(),
+      !await editor.getByLabel("Show my first name and last initial with the play").isChecked(),
     "suggest a play: changing one starts from what was sent",
   );
   await editor.getByLabel("Play name").fill("Back door cut");
@@ -110,18 +90,14 @@ async function testPlayerHelp(
     .waitFor();
   await one("Stack").getByRole("button", { name: "Not right now" }).click();
   await t.p.getByText("Tell the player why, in a sentence or two.").waitFor();
-  await one("Stack").getByLabel("Your answer to the player").fill(
-    "Let's try it in a scrimmage first.",
-  );
+  await one("Stack").getByLabel("Your answer to the player").fill("Let's try it in a scrimmage first.");
   await one("Stack").getByRole("button", { name: "Not right now" }).click();
   await one("Stack").waitFor({ state: "detached" });
   await waiting.getByText("Wheel").click();
   await one("Wheel").getByLabel("Play name").fill("Perry's wheel");
   await one("Wheel").getByRole("button", { name: "Add to our plays" }).click();
   await t.p.locator(".play-list").getByText("Perry's wheel").waitFor();
-  const answers = t.calls.filter((c) => c.name === "coach_answer_play").map((
-    c,
-  ) => c.values);
+  const answers = t.calls.filter((c) => c.name === "coach_answer_play").map((c) => c.values);
   ok(
     answers.length === 3 &&
       answers[1].p_answer === "Let's try it in a scrimmage first." &&
@@ -136,14 +112,7 @@ async function testPlayerHelp(
     browser,
     base,
     fixtures({
-      plays: [{
-        id: "p1",
-        title: "Wheel",
-        kind: "steps",
-        formation: "6v6",
-        body,
-        suggested_by: "Perry P.",
-      }],
+      plays: [{ id: "p1", title: "Wheel", kind: "steps", formation: "6v6", body, suggested_by: "Perry P." }],
     }),
     "#plays/p1",
   );
@@ -152,13 +121,7 @@ async function testPlayerHelp(
   await done(t);
 
   // Teaching one thing.
-  const skill = (id, title) => ({
-    id,
-    tier: "recreational",
-    category: "Legs",
-    title,
-    summary: "Hold steady hips.",
-  });
+  const skill = (id, title) => ({ id, tier: "recreational", category: "Legs", title, summary: "Hold steady hips." });
   const at = "2099-06-12T01:45:00Z";
   const helper = {
     practice: "p-open",
@@ -172,10 +135,7 @@ async function testPlayerHelp(
     can_offer: true,
     mine: {},
     practices: [{ id: "p-open", starts_at: at }],
-    helpers: [{ ...helper, practice: "p-first", name: null }, {
-      ...helper,
-      pronouns: "they/them",
-    }, {
+    helpers: [{ ...helper, practice: "p-first", name: null }, { ...helper, pronouns: "they/them" }, {
       ...helper,
       skill: "rec-catch",
       title: "Catching",
@@ -183,38 +143,17 @@ async function testPlayerHelp(
     }],
   };
   const skills = {
-    skills: [
-      skill("rec-egg", "Eggbeater"),
-      skill("rec-pass", "Passing"),
-      skill("rec-catch", "Catching"),
-    ],
+    skills: [skill("rec-egg", "Eggbeater"), skill("rec-pass", "Passing"), skill("rec-catch", "Catching")],
     statuses: { "rec-egg": "comfortable", "rec-pass": "working" },
     notes: {},
   };
   const tables = { practices: [practice("p-open", 2)] };
-  const sessions = {
-    "p-open": {
-      sets: [],
-      note: "Bring both caps.",
-      skills: [],
-      minutes: {},
-      check: false,
-    },
-  };
-  t = await page(
-    browser,
-    base,
-    fixtures({ skills, helpers, tables, sessions }),
-    "#skills",
-  );
+  const sessions = { "p-open": { sets: [], note: "Bring both caps.", skills: [], minutes: {}, check: false } };
+  t = await page(browser, base, fixtures({ skills, helpers, tables, sessions }), "#skills");
   const card = (id) => t.p.locator("#skill-" + id);
-  await card("rec-pass").getByText(
-    "Perry P. (they/them) can help with this on Thursday, June 11.",
-  ).waitFor();
+  await card("rec-pass").getByText("Perry P. (they/them) can help with this on Thursday, June 11.").waitFor();
   ok(
-    await card("rec-catch").getByText(
-      "Someone going can help with this on Thursday, June 11.",
-    ).isVisible() &&
+    await card("rec-catch").getByText("Someone going can help with this on Thursday, June 11.").isVisible() &&
       await t.p.locator("#skills-working").getByText(/Perry P\./).isVisible(),
     "teach one thing: a skill says who can help and when, without a name when the roster isn't shown to you",
   );
@@ -223,9 +162,7 @@ async function testPlayerHelp(
     "teach one thing: only a skill marked Comfortable can be offered",
   );
   await card("rec-egg").getByText("Help someone with this").click();
-  const day = card("rec-egg").getByRole("button", {
-    name: "Thursday, June 11",
-  });
+  const day = card("rec-egg").getByRole("button", { name: "Thursday, June 11" });
   await day.click();
   await card("rec-egg").getByText("You're helping with this").waitFor();
   ok(

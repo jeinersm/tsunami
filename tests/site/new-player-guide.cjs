@@ -1,12 +1,8 @@
 // The new player guide (new-player.js): what to bring, the pool, the referee's signals and the word cards, all signed out.
 // Called by scenarios/training.cjs.
-async function testNewPlayerGuide(
-  { browser, base, page, done, ok, coachOnly },
-) {
-  const guide = (t, open) =>
-    t.p.locator(`#guide[data-open="${open}"]`).waitFor();
-  const press = (t, name) =>
-    t.p.locator("#guide").getByRole("button", { name, exact: true }).click();
+async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) {
+  const guide = (t, open) => t.p.locator(`#guide[data-open="${open}"]`).waitFor();
+  const press = (t, name) => t.p.locator("#guide").getByRole("button", { name, exact: true }).click();
   const go = async (t, chapter) => {
     await t.p.evaluate((h) => location.hash = h, "new-player/" + chapter);
     await guide(t, "new-player/" + chapter);
@@ -20,8 +16,9 @@ async function testNewPlayerGuide(
       await t.p.locator("#guide .guide-stage canvas").isVisible(),
     "new player guide: opens without signing in, on the one thing to know",
   );
-  const chapters = await t.p.locator('#guide .play-link[href^="#new-player/"]')
-    .evaluateAll((a) => a.map((x) => x.hash));
+  const chapters = await t.p.locator('#guide .play-link[href^="#new-player/"]').evaluateAll((a) =>
+    a.map((x) => x.hash)
+  );
   await t.p.locator("#guide .play-link").first().click();
   for (const hash of chapters) {
     await guide(t, hash.slice(1));
@@ -30,8 +27,7 @@ async function testNewPlayerGuide(
   }
   ok(
     chapters.length === 7 &&
-      await t.p.locator("#guide").getByRole("link", { name: "How to join" })
-        .isVisible(),
+      await t.p.locator("#guide").getByRole("link", { name: "How to join" }).isVisible(),
     "new player guide: Next goes through all seven chapters and ends at the practices",
   );
 
@@ -44,23 +40,14 @@ async function testNewPlayerGuide(
   );
   await go(t, "night");
   ok(
-    /names and pronouns/.test(await words(t)) &&
-      /Only goalies get to use two/.test(await words(t)),
+    /names and pronouns/.test(await words(t)) && /Only goalies get to use two/.test(await words(t)),
     "new player guide: the night goes from the lobby to the end",
   );
   await go(t, "bring");
-  ok(
-    await t.p.getByLabel(/^A towel/).isChecked(),
-    "new player guide: this device remembers what's packed",
-  );
+  ok(await t.p.getByLabel(/^A towel/).isChecked(), "new player guide: this device remembers what's packed");
   await t.p.getByLabel(/^A towel/).uncheck();
-  ok(
-    await lane.getAttribute("aria-label") === "0 of 6 packed",
-    "new player guide: something can be taken out again",
-  );
-  for (const box of await t.p.locator("#guide .check input").all()) {
-    await box.check();
-  }
+  ok(await lane.getAttribute("aria-label") === "0 of 6 packed", "new player guide: something can be taken out again");
+  for (const box of await t.p.locator("#guide .check input").all()) await box.check();
   ok(
     await t.p.getByRole("heading", { name: "You're packed." }).isVisible(),
     "new player guide: a full bag gets confetti",
@@ -70,9 +57,7 @@ async function testNewPlayerGuide(
   const pool = t.p.locator("#guide-pool"),
     svg = pool.locator("svg.pool"),
     says = () => pool.locator(".guide-says").innerText();
-  const cap = (spot) =>
-    svg.locator("> g").filter({ hasText: new RegExp("^" + spot + "$") })
-      .getAttribute("transform");
+  const cap = (spot) => svg.locator("> g").filter({ hasText: new RegExp("^" + spot + "$") }).getAttribute("transform");
   ok(
     await svg.locator(".goal").getAttribute("d") === "M241 61v-40h237v40" &&
       await svg.locator(".six-mark").getAttribute("d") === "M0 391H720" &&
@@ -81,37 +66,22 @@ async function testNewPlayerGuide(
     "new player guide: the pool has the 6 m, 5 m and 2 m lines and the full-width 2 m box",
   );
   ok(
-    await cap("1") === "translate(110 105)" &&
-      await cap("5") === "translate(610 105)" &&
-      await cap("G") === "translate(360 61)" &&
-      (await says()).startsWith("1, left wing"),
+    await cap("1") === "translate(110 105)" && await cap("5") === "translate(610 105)" &&
+      await cap("G") === "translate(360 61)" && (await says()).startsWith("1, left wing"),
     "new player guide: 6-on-6 has cap 1 on the left and the goalie at the top",
   );
   await svg.locator("circle.guide-spot").nth(5).click();
-  ok(
-    (await says()).startsWith("6, hole set"),
-    "new player guide: tapping a cap says what that position does",
-  );
+  ok((await says()).startsWith("6, hole set"), "new player guide: tapping a cap says what that position does");
   await press(t, "2 m");
-  ok(
-    /Stay behind the ball/.test(await says()),
-    "new player guide: the 2 m button explains the 2 m box",
-  );
+  ok(/Stay behind the ball/.test(await says()), "new player guide: the 2 m button explains the 2 m box");
   await press(t, "6 m");
-  ok(
-    /Fouled outside this line, you can shoot/.test(await says()),
-    "new player guide: and the 6 m one the direct shot",
-  );
+  ok(/Fouled outside this line, you can shoot/.test(await says()), "new player guide: and the 6 m one the direct shot");
   await press(t, "4");
   await press(t, "6-on-5 (4-2)");
   ok(
-    (await says()).startsWith("4, top left") &&
-      await cap("1") === "translate(115 100)" &&
-      await cap("6") === "translate(605 100)" &&
-      await cap("G") === "translate(360 61)" &&
-      await t.p.evaluate(() =>
-        document.activeElement.textContent === "6-on-5 (4-2)"
-      ),
+    (await says()).startsWith("4, top left") && await cap("1") === "translate(115 100)" &&
+      await cap("6") === "translate(605 100)" && await cap("G") === "translate(360 61)" &&
+      await t.p.evaluate(() => document.activeElement.textContent === "6-on-5 (4-2)"),
     "new player guide: 6-on-5 has its own numbers, and the keyboard keeps its place",
   );
 
@@ -119,89 +89,57 @@ async function testNewPlayerGuide(
   await press(t, "Exclusion");
   await press(t, "Hear the whistle");
   ok(
-    /Tweet! Tweet! Tweeeeeet!/.test(await words(t)) &&
-      /out for 20 seconds/.test(await words(t)) &&
-      /then out to the side/.test(
-        await t.p.locator("#guide .guide-stage").getAttribute("aria-label"),
-      ),
+    /Tweet! Tweet! Tweeeeeet!/.test(await words(t)) && /out for 20 seconds/.test(await words(t)) &&
+      /then out to the side/.test(await t.p.locator("#guide .guide-stage").getAttribute("aria-label")),
     "new player guide: each signal has its sound, in words too, and what it means",
   );
   ok(
-    await t.p.getByRole("link", { name: "CWPA referee education video" })
-      .isVisible(),
+    await t.p.getByRole("link", { name: "CWPA referee education video" }).isVisible(),
     "new player guide: the whistles link to the referees' own video",
   );
   await press(t, "Guess the call");
-  const quiz = t.p.locator(".guide-quiz"),
-    stage = t.p.locator("#guide .guide-stage");
+  const quiz = t.p.locator(".guide-quiz"), stage = t.p.locator("#guide .guide-stage");
   ok(
-    !/Ordinary foul/i.test(await stage.getAttribute("aria-label")) &&
-      await quiz.getByRole("button").count() === 3,
+    !/Ordinary foul/i.test(await stage.getAttribute("aria-label")) && await quiz.getByRole("button").count() === 3,
     "new player guide: the game shows the signal and doesn't give the answer away",
   );
-  for (
-    const answer of [
-      "Ordinary foul",
-      "Turnover",
-      "Go home",
-      "Penalty",
-      "Goal",
-      "Timeout",
-    ]
-  ) {
+  for (const answer of ["Ordinary foul", "Turnover", "Go home", "Penalty", "Goal", "Timeout"]) {
     await quiz.getByRole("button", { name: answer, exact: true }).click();
     await quiz.locator(".guide-next").click();
   }
-  ok(
-    await quiz.locator("h3").innerText() === "5 of 6",
-    "new player guide: the game counts the right calls",
-  );
+  ok(await quiz.locator("h3").innerText() === "5 of 6", "new player guide: the game counts the right calls");
 
   await go(t, "words");
   const card = t.p.locator(".guide-card");
   const first = await card.locator("b").innerText();
   await card.click();
   ok(
-    /Treading water/.test(await card.innerText()) &&
-      await card.getAttribute("aria-expanded") === "true",
+    /Treading water/.test(await card.innerText()) && await card.getAttribute("aria-expanded") === "true",
     "new player guide: a card turns over",
   );
   await press(t, "Show me again");
   const all = Number(/(\d+) cards left/.exec(await words(t))[1]);
   for (let i = 1; i < all; i++) await press(t, "Got it");
-  ok(
-    await card.locator("b").innerText() === first,
-    "new player guide: a card to see again comes back at the end",
-  );
+  ok(await card.locator("b").innerText() === first, "new player guide: a card to see again comes back at the end");
   await press(t, "Got it");
   ok(
-    await t.p.evaluate(() =>
-      document.activeElement.textContent === "You speak water polo."
-    ),
+    await t.p.evaluate(() => document.activeElement.textContent === "You speak water polo."),
     "new player guide: the last card ends the pile, and the keyboard goes there",
   );
   await t.p.getByText("All the words in a list").click();
   const list = await t.p.locator("#guide .np-dl").innerText();
   ok(
-    /Hole set/.test(list) && /30 seconds/.test(list) &&
-      /at least 20/.test(list) &&
+    /Hole set/.test(list) && /30 seconds/.test(list) && /at least 20/.test(list) &&
       /Pass, dribble, pop the ball up/.test(list),
     "new player guide: the list explains the shot clock and the 2027 free throw rule",
   );
   await done(t);
 
   // Someone on the Player Development Committee marks a chapter.
-  t = await page(
-    browser,
-    base,
-    { ...coachOnly(), canMark: true },
-    "#new-player/whistles",
-  );
+  t = await page(browser, base, { ...coachOnly(), canMark: true }, "#new-player/whistles");
   await guide(t, "new-player/whistles");
   ok(
-    await t.p.locator("#guide").getByRole("button", {
-      name: "Mark as checked: New player guide: Whistles",
-    })
+    await t.p.locator("#guide").getByRole("button", { name: "Mark as checked: New player guide: Whistles" })
       .isVisible(),
     "new player guide: the Player Development Committee can mark a chapter as checked",
   );

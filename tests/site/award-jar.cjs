@@ -123,8 +123,7 @@ async function testAwardJar(
   const years = t.p.locator("#jar-history");
   await years.getByText("Players' notes from 2027").click();
   ok(
-    await years.getByText("Refereed in heels").isVisible() &&
-      !(await years.getByText("Swam in a tutu").isVisible()),
+    await years.getByText("Refereed in heels").isVisible() && !(await years.getByText("Swam in a tutu").isVisible()),
     "award jar: an admin opens a past year's notes",
   );
   await t.p.getByText("Your notes from 2026").click();
@@ -142,12 +141,7 @@ async function testAwardJar(
         { season: 2026, notes: NOTES.map((n) => ({ ...n })) },
         {
           season: 2027,
-          notes: [{
-            id: "n-4",
-            season: 2026,
-            note: "Wore two caps",
-            title: "Double Capped",
-          }],
+          notes: [{ id: "n-4", season: 2026, note: "Wore two caps", title: "Double Capped" }],
         },
       ],
     });
@@ -180,9 +174,7 @@ async function testAwardJar(
   );
   await t.p.getByRole("button", { name: "Open voting" }).click();
   await t.p.getByText("Voting is open.").waitFor();
-  const saved = await t.p.evaluate(() =>
-    __FIXTURES.log.find(([name]) => name === "superlatives")[1].p_titles
-  );
+  const saved = await t.p.evaluate(() => __FIXTURES.log.find(([name]) => name === "superlatives")[1].p_titles);
   ok(
     saved.join() === "Best Speedo,The Brick",
     "award jar: and it goes into the vote",
