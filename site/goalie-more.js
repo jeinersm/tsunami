@@ -2,6 +2,7 @@
 // The second half of the goalie guide (goalie-guide.js), for people who already play in goal: a player down, reading the
 // shooter, one on one, starting the counterattack, and running the defense.
 import { big, list, p, quiz } from "./guide-parts.js?v=__BUILD__";
+import { books } from "./guide-sources.js?v=__BUILD__";
 import { cite, whereFrom } from "./sources.js?v=__BUILD__";
 import { h } from "./view-helpers.js?v=__BUILD__";
 
@@ -182,11 +183,13 @@ export const more = ({ pass }) => [
           "Goalies disagree. Our chapter on the five shots says to wait for the ball. Wilson also teaches picking a side and " +
             "going on the whistle. Try both at practice, and count which one stops more.",
         ),
+        p("A top scorer told Jack Bowen's goalies that an early dive makes it easy, because the other corner is open."),
       ),
       whereFrom([
         wilson(
           "Coming out to cut the angle, arms up, letting the shooter choose first, and everything about penalties.",
         ),
+        ...books([["bowen", "", "What a top scorer hopes you do on a penalty shot."]]),
       ], `${OLD} Going early while their head is down is our advice.`),
     ],
   },

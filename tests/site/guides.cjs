@@ -22,7 +22,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     const next = t.p.locator(".guide-step", { hasText: "Next" });
     if (await next.count()) await next.click();
   }
-  ok(chapters.length === 13 && new Set(seen).size === 13, "goalie guide: Next goes through all thirteen chapters");
+  ok(chapters.length === 15 && new Set(seen).size === 15, "goalie guide: Next goes through all fifteen chapters");
   ok(
     await t.p.evaluate(() => document.activeElement.matches("#guide .page-title") && scrollY === 0),
     "goalie guide: a new chapter starts at the top, and the keyboard's place is its title",
@@ -148,6 +148,63 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     await t.p.locator("#goalie-warm-up").getByRole("heading", { name: "You're warm." }).isVisible() &&
       !(await now.count()),
     "goalie guide: the warm-up says when it's over",
+  );
+
+  await go(t, "goalie/practice");
+  const half = t.p.locator("#goalie-practice"), spent = [];
+  for (const who of ["Just me", "Another goalie", "Two shooters"]) {
+    await half.getByRole("button", { name: who }).click();
+    const minutes = await half.locator("h4 small").allInnerTexts();
+    spent.push(minutes.reduce((sum, m) => sum + parseInt(m), 0));
+  }
+  ok(spent.join() === "30,30,30", "goalie guide: each goalie practice adds up to 30 minutes " + spent);
+
+  await go(t, "goalie/test");
+  const corners = t.p.locator("#goalie-test-corners"), passes = t.p.locator("#goalie-test-passes");
+  await corners.getByRole("button", { name: "Start the clock" }).click();
+  await t.p.clock.fastForward(21000);
+  await corners.getByRole("button", { name: "Stop" }).click();
+  const timed = parseFloat(await corners.getByLabel("Your time, in seconds").inputValue());
+  await corners.getByRole("button", { name: "Save" }).click();
+  await corners.getByText(/^Your best: /).waitFor();
+  ok(timed >= 21 && timed < 30, "goalie guide: the clock fills in the time for ten corners " + timed);
+  const score = async (on, hit) => {
+    await passes.getByLabel("Landed on the board").fill(on);
+    await passes.getByLabel("Only hit it").fill(hit);
+    await passes.getByRole("button", { name: "Save" }).click();
+  };
+  await score("15", "6");
+  ok(await passes.getByRole("alert").isVisible(), "goalie guide: more than 20 passes isn't saved");
+  await score("5", "6");
+  await score("4", "2");
+  await go(t, "goalie/practice");
+  await go(t, "goalie/test");
+  ok(
+    await passes.getByText("Your best: 21 of 60 points").isVisible() && await passes.locator("li b").count() === 2,
+    "goalie guide: passes are scored, and the results are still there later",
+  );
+  await passes.getByRole("button", { name: /^Delete .*21 of 60/ }).click();
+  ok(
+    await passes.getByText("Your best: 14 of 60 points").isVisible(),
+    "goalie guide: deleting a result changes the best one",
+  );
+  // A browser with no room left: nothing says Saved or goes away, and what was typed stays.
+  await t.p.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await score("6", "1");
+  ok(
+    await passes.getByText("write it down: 19 of 60 points").isVisible() &&
+      await passes.getByLabel("Landed on the board").inputValue() === "6" &&
+      await passes.locator("li b").count() === 1 && !await passes.getByText("Saved:").isVisible(),
+    "goalie guide: a result the browser can't keep isn't called saved",
+  );
+  await passes.getByRole("button", { name: /^Delete / }).click();
+  ok(
+    await passes.getByText("Nothing changed.").isVisible() && await passes.locator("li b").count() === 1,
+    "goalie guide: a result the browser can't delete stays in the list",
   );
   await done(t);
 

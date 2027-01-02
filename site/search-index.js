@@ -102,7 +102,7 @@ export function pages() {
       "Goalie guide",
       "Where to stand, what to shout, and a game",
       "#goalie",
-      "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack",
+      "goalkeeper keeper saves lob penalty one on one 5 on 6 counterattack workout test",
     ),
     page("Wing guide", "How to get rebounds, pass in and shoot", "#wing", "1 5 position outside perimeter advanced"),
     page("Flat guide", "How to shoot, drive and set a pick", "#flat", "2 4 driver position outside perimeter advanced"),
