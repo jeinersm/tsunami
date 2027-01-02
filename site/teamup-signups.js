@@ -327,6 +327,12 @@ function drawCopy(box, c, { act, ask }) {
         }),
       )
       : null,
+    c.stay_out
+      ? h("p", {
+        class: "muted",
+        text: "Not at check-in: " + people(c.stay_out) + " in TeamUp who closed their account here.",
+      })
+      : null,
     c.waits_hidden
       ? h("p", { class: "muted", text: "TeamUp has people on waitlists, but didn't say who they are." })
       : null,
@@ -359,7 +365,10 @@ function drawCopy(box, c, { act, ask }) {
             class: "btn sm out",
             text,
             "aria-label": text + ": " + name,
-            onclick: () => act(() => rpc("coach_teamup_left_out", { p_number: x.number, p_add: add }), done),
+            onclick: async () => {
+              if (!add && !await ask("Keep " + name + " out?", "You can't undo this here.", "Keep out", true)) return;
+              act(() => rpc("coach_teamup_left_out", { p_number: x.number, p_add: add }), done);
+            },
           });
         return [
           h("b", { text: name }),
@@ -401,8 +410,14 @@ function drawCopy(box, c, { act, ask }) {
     rows(
       "Canceled in TeamUp, still on here",
       "Someone booked these here. Cancel them on the Schedule page to send refunds.",
-      c.cancel,
-      (x) => [...practice(x), x.role ? h("span", { text: only(x.role) }) : null],
+      c.cancel.filter((x) => !x.role),
+      practice,
+    ),
+    rows(
+      "One class is off in TeamUp",
+      "Don't cancel the practice: the rest of it is still on. If someone booked that class here, give back their spot.",
+      c.cancel.filter((x) => x.role),
+      (x) => [...practice(x), h("span", { text: x.role === "goalie" ? "Goalies are off" : "Field players are off" })],
     ),
     rows(
       "Canceled here, still on in TeamUp",
@@ -479,6 +494,7 @@ const WHY_GONE = {
   many: "Many people are missing at once.",
 };
 const WHY_OFF = {
+  cancelled: "More than 2 practices were canceled within a day.",
   gone: "TeamUp doesn't list this class anymore.",
   renamed: "Its name in TeamUp doesn't say practice anymore.",
 };
@@ -487,6 +503,9 @@ const taken = (f) =>
   [
     f.gone.length ? plural(f.gone.length, "signup") + " would go." : "",
     f.off.some((x) => !x.role) ? plural(f.off.filter((x) => !x.role).length, "practice") + " would be canceled." : "",
+    f.off.some((x) => x.people)
+      ? people(f.off.reduce((n, x) => n + x.people, 0)) + " would lose a spot in a class that's off."
+      : "",
   ].filter(Boolean).join(" ") || "Nobody would lose a spot.";
 function losses(f, rows, practice) {
   const at = new Map();

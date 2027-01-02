@@ -202,7 +202,8 @@ begin
     from teamup.attendances x join teamup.customers c on c.filed_as = x.email and c.linked_user = p_user
     join teamup.events e on e.id = x.event_id
     where x.practice_id = s.practice_id and x.status = 'registered' and x.teamup_id is not null
-    order by x.role = s.role desc, x.id limit 1;
+    -- A class TeamUp made again can leave them in the old one too. Theirs is the one that's on.
+    order by e.cancelled or e.off_since is not null, x.role = s.role desc, x.id limit 1;
   if a.teamup_id is null or a.customer is null or not teamup.copying() then
     return jsonb_build_object('go', coalesce(a.url, public.teamup_url_for(p_user)), 'why', 'not_ready');
   end if;
@@ -400,6 +401,7 @@ begin
         ''starts_at'', pr.starts_at, ''role'', e.role, ''here'', v.cap, ''there'', e.max_spots)
         order by pr.starts_at, e.role)
       from public.practices pr join teamup.events e on e.practice_id = pr.id and not e.cancelled
+        and e.off_since is null
       cross join lateral (select case e.role when ''goalie'' then pr.goalie_cap else pr.field_cap end as cap) v
       where c.on_at is not null and not pr.cancelled and pr.starts_at > now() and e.max_spots <> v.cap
         and exists (select 1 from public.settings st where st.teamup_signups_at is not null and (st.teamup_behind

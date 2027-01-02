@@ -143,6 +143,23 @@ select pg_temp.fails('...nobody cancels someone else''s', format(
 select pg_temp.chk('...looking first changes nothing',
   not public.teamup_cancel_start(:'TB_A', :'tb_spot', true) ? 'ask'
   and not exists (select 1 from teamup.asks where wants = 'out'));
+-- TeamUp made the class again, and still has them in the old one too.
+savepoint again;
+insert into teamup.events (id, class_type, starts_at, ends_at, venue, max_spots, url, role, practice_id, off_since,
+    off_why) select 70, class_type, starts_at, ends_at, venue, 9, url, role, practice_id, now(), 'gone'
+  from teamup.events where id = 71;
+update teamup.attendances set event_id = 70 where teamup_id = 702;
+insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, status, role, practice_id, teamup_id, event_id)
+  select email, customer_name, starts_at, class_type, venue, status, role, practice_id, 703, 71
+  from teamup.attendances where teamup_id = 702;
+select pg_temp.chk('...a class made again in TeamUp is the one they cancel',
+  (public.teamup_cancel_start(:'TB_A', :'tb_spot', true) ->> 'attendance')::int = 703);
+select pg_temp.as_user(:'TB_ADMIN');
+select pg_temp.chk('...and the only one whose limits are compared', (select count(*) = 1
+  from jsonb_array_elements(public.coach_teamup_copy() -> 'limits') x
+  where x ->> 'id' = :'TB_P' and x ->> 'role' = 'field'));
+select pg_temp.as_user(null);
+rollback to again;
 update teamup.looks set times = 10 where user_id = :'TB_A';
 select pg_temp.fails('...looking over and over has to wait',
   format('select public.teamup_cancel_start(%L, %L, true)', :'TB_A', :'tb_spot'), 'Give it a minute', 'service_role');

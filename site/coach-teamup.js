@@ -501,7 +501,7 @@ export function createCoachTeamUp({
                     : "") +
                   (r.other_people
                     ? " · " + plural(r.other_people, "row") +
-                      " left out: they name somebody else than TeamUp has with that email address"
+                      " left out: nobody here has that name with that email address. No membership ends because of it."
                     : ""),
               })
             ),

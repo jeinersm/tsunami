@@ -170,6 +170,8 @@ async function testSetup({ browser, base }) {
       by_hand: [{ name: "Ann Copy", account: "Zed Copy" }],
       left_out: [{ number: 7, name: "Nia Next" }],
       alone: ["Ben Copy"],
+      stay_out: 2,
+      cancel: [{ id: "p-x", title: "Test Pool", starts_at: new Date().toISOString(), role: "goalie" }],
     })
   );
   await copyBox.getByRole("button", { name: "Add 1 practice" }).click();
@@ -180,10 +182,16 @@ async function testSetup({ browser, base }) {
   await copyBox.getByText("2 people. Only goalies. TeamUp doesn't list this class anymore.").waitFor();
   await copyBox.getByText("Bo Copy and Bo Twice").waitFor();
   await copyBox.getByText("Account: Zed Copy").waitFor();
+  await copyBox.getByText("Goalies are off").waitFor();
+  await copyBox.getByText("Not at check-in: 2 people in TeamUp who closed their account here.").waitFor();
+  await copyBox.getByRole("button", { name: "Keep out: Nia Next" }).click();
+  await t.p.getByRole("dialog").getByText("Keep Nia Next out?").waitFor();
+  await t.p.keyboard.press("Escape");
   await copyBox.getByRole("button", { name: "Add: Nia Next" }).click();
   await copyBox.getByText("Nia Next").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "They can go" }).click();
-  await t.p.getByRole("dialog").getByText("1 signup would go.").waitFor();
+  await t.p.getByRole("dialog").getByText("1 signup would go. 2 people would lose a spot in a class that's off.")
+    .waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "They can go" }).click();
   await copyBox.getByText("1 person: Ray Diaz").waitFor({ state: "detached" });
   await copyBox.getByRole("button", { name: "Stop copying" }).click();

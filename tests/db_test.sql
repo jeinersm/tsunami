@@ -282,6 +282,7 @@ rollback;
 -- ---- Fixes to the copy from TeamUp (20270107380000) ----
 \ir db/teamup_copy_fixes.sql
 \ir db/teamup_copy_review.sql
+\ir db/teamup_copy_rare.sql
 
 -- ---- Held spots that became free, or stopped being free (20270107265000) ----
 \ir db/held_spots.sql
