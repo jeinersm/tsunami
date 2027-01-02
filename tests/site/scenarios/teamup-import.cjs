@@ -1,7 +1,7 @@
 // Club tools: the TeamUp upload.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openCoach, page } = require("../harness.cjs");
+const { becomes, done, ok, openCoach, page } = require("../harness.cjs");
 const { ME } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -400,6 +400,7 @@ async function testTeamUpImport({ browser, base }) {
         chunksBeforeEmpty,
     "header-only reports send their headers for server validation and publish without fake chunks",
   );
+  await t.p.locator("#app:not(.busy)").waitFor(); // files chosen while something saves are ignored
   const importsBeforeBatch = await t.p.evaluate(() => (window.__FIXTURES.imports || []).length);
   await t.p.locator("#tu_files").setInputFiles([
     {
@@ -429,6 +430,7 @@ async function testTeamUpImport({ browser, base }) {
   await t.p.getByText(/All Attendances: 1,201 rows/).waitFor({
     timeout: 20000,
   });
+  await t.p.locator("#app:not(.busy)").waitFor(); // the rows can show a moment before the upload has its own answer
   const imps = await t.p.evaluate(
     (start) => window.__FIXTURES.imports.slice(start),
     importsBeforeBatch,
@@ -494,14 +496,18 @@ async function testTeamUpImport({ browser, base }) {
     "the TeamUp status check distinguishes a stalled worker from a healthy queued run",
   );
   ok(
-    await t.p.getByText(/Emails that didn't match anyone/).isVisible() &&
-      await t.p.getByText("All Attendances: 1,201 rows").isVisible(),
+    await becomes(async () =>
+      await t.p.getByText(/Emails that didn't match anyone/).isVisible() &&
+      await t.p.getByText("All Attendances: 1,201 rows").isVisible()
+    ),
     "emails that matched nobody are listed; counts read 1,201",
   );
   ok(
-    await t.p.getByText(
-      /1 already used by another TeamUp person \(see Possible duplicates\)/,
-    ).isVisible(),
+    await becomes(async () =>
+      await t.p.getByText(
+        /1 already used by another TeamUp person \(see Possible duplicates\)/,
+      ).isVisible()
+    ),
     "an email another TeamUp person already has is sent to Possible duplicates, not merged",
   );
   ok(
@@ -515,11 +521,13 @@ async function testTeamUpImport({ browser, base }) {
   );
   await t.p.locator("#tulist").getByText("No Email Person").click();
   ok(
-    await t.p.getByRole("dialog").getByText(
-      /Left out \(TeamUp had them under 18\)/,
-    ).isVisible() &&
+    await becomes(async () =>
+      await t.p.getByRole("dialog").getByText(
+        /Left out \(TeamUp had them under 18\)/,
+      ).isVisible() &&
       await t.p.getByRole("dialog").getByText(/2 credits for bootcamps/)
-        .isVisible(),
+        .isVisible()
+    ),
     "person details: birthday left out, bootcamp credits carried over",
   );
   await t.p.getByRole("dialog").locator("summary", {

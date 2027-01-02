@@ -1,7 +1,7 @@
 // Club tools, Reports.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, openReport, openRow, page, SCREENS } = require("../harness.cjs");
+const { becomes, done, ok, openReport, openRow, page, SCREENS } = require("../harness.cjs");
 const { OTHER } = require("../fixtures.cjs");
 const { coachFixtures, member } = require("../staff-fixtures.cjs");
 const { photograph } = require("../screens.cjs");
@@ -100,11 +100,13 @@ async function testReports({ browser, base }) {
   }).click();
   await t.p.getByText("Marked. It won't be listed again.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
-      k === "review" && a.p_stripe_id === "pi_lost" &&
-      a.p_note === "Charge from before the switch"
-    ) &&
-      !(await t.p.getByText(/Stripe took \$20/).count()),
+    await becomes(async () =>
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+        k === "review" && a.p_stripe_id === "pi_lost" &&
+        a.p_note === "Charge from before the switch"
+      ) &&
+      !(await t.p.getByText(/Stripe took \$20/).count())
+    ),
     "a coach marks a money problem as looked at, with a note",
   );
   await t.p.getByRole("button", { name: "Run the check now (last 30 days)" })
@@ -744,8 +746,10 @@ async function testReports({ browser, base }) {
   await t.p.getByRole("button", { name: "Money and downloads" }).click();
   await t.p.getByText("Changed settings: cancel cut-off (hours before) 2 → 3").waitFor({ state: "detached" });
   ok(
-    await t.p.getByText("Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026").isVisible() &&
-      !(await t.p.getByText("Blocked Alex Park").count()),
+    await becomes(async () =>
+      await t.p.getByText("Opened the Treasurer report, Jan 1, 2026 to Dec 13, 2026").isVisible() &&
+      !(await t.p.getByText("Blocked Alex Park").count())
+    ),
     "access log: Money and downloads lists only reports opened, downloads and refunds",
   );
   if (SCREENS) await photograph(t.p, SCREENS, "activity-money-and-downloads"); // the scenario ends elsewhere

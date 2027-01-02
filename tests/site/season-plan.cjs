@@ -1,5 +1,5 @@
 // The season plan (#season-plan): coaches plan each month, see what the team is still learning, and find the month's
-// skills first when they plan a practice. The rules are in tests/db/season_plan.sql. Called by scenarios/training.cjs.
+// skills first when they plan a practice. The rules are in tests/db/season_plan.sql. Called by scenarios/plans.cjs.
 async function testSeasonPlan(
   { browser, base, page, done, ok, coachOnly, coachFixtures, fixtures, practice },
 ) {

@@ -281,6 +281,7 @@ function adminPages() {
 
     setup("Prices and booking", "Pause bookings and payments", "stop close emergency"),
     setup("Prices and booking", "Practice signups in TeamUp", "book pay there small group"),
+    setup("Prices and booking", "Copy from TeamUp", "mirror sync who's going counts waitlist"),
     setup("Prices and booking", "Prices and rules", "drop-in price refund hours late cancel waitlist booking window"),
     setup("Features", "Features", "turn on off switch"),
     setup("Players", "Who sees names", "roster privacy"),

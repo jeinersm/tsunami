@@ -77,15 +77,15 @@ import {
 const account = new Proxy({}, { get: (_, k) => getAppCtx().account[k] });
 const refresh = (...a) => getAppCtx().refresh(...a);
 const render = (...a) => getAppCtx().render(...a);
-// While signups are in TeamUp, the numbers here leave out everyone who signed up there, so they aren't shown.
-const noCount = () => S.bookingErrors?.counts || S.teamup?.url;
+// While signups are in TeamUp, the numbers here leave out everyone who signed up there, unless they're being copied.
+const noCount = (p) => S.bookingErrors?.counts || (S.teamup?.url && !S.teamup.live(p.id));
 
 /* ---------- practices view ---------- */
 function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
-  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip;
+  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip(p.id);
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
@@ -119,7 +119,8 @@ function tile(p, b, role) {
   const x = b[role], n = x.taken, isFull = n >= x.cap;
   const mineHere = b.me && b.me.role === role;
   const bookingUnavailable = S.bookingErrors?.counts || S.bookingErrors?.owed || S.bookingErrors?.prices;
-  const canTap = !bookingUnavailable && (S.now >= opensFor(p) || isAdmin()) && (!isPast(p) || lateOpen(p)) &&
+  const canTap = !bookingUnavailable && !S.teamup?.url && (S.now >= opensFor(p) || isAdmin()) &&
+    (!isPast(p) || lateOpen(p)) &&
     !p.cancelled && !b.mine && !busy && !problemOf(p) &&
     !(p.start <= S.now && isFull); // 028: no waitlist once it has started
   const price = canTap ? priceLine(p, role, b) : null;
@@ -260,7 +261,7 @@ function justInBlock(p, s) {
 // counts, since field players can play goal and goalies field. The counts include spots held while people pay, so it
 // says "so far". Events and bootcamps aren't scrimmages.
 const FULL = 15;
-const isScrimmage = (p) => !isEvent(p) && p.kind !== "bootcamp" && !noCount();
+const isScrimmage = (p) => !isEvent(p) && p.kind !== "bootcamp" && !noCount(p);
 function gameOn(p, b) {
   if (!isScrimmage(p) || b.total < FULL) return null;
   return h(
@@ -309,19 +310,33 @@ const easyButton = (p, s) =>
     text: "Going easy?",
     onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
   });
+const goalieless = (p, b) => p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
+const tiles = (p, mine) => {
+  const b = S.teamup?.url ? S.teamup.counts(p.id, mine) : mine;
+  return h(
+    "div",
+    { class: "tiles" + (goalieless(p, b) ? " one" : "") },
+    tile(p, b, "field"),
+    goalieless(p, b) ? null : tile(p, b, "goalie"),
+  );
+};
 function spotPanel(p, b) {
   if (S.teamup?.url && !p.cancelled && b.mine !== "going" && !paymentConfirming(b.me || {})) {
-    return S.teamup.signUp({ label: label(p), over: isPast(p), mine: b.mine, giveUp: () => cancelMine(b.me) });
+    return S.teamup.signUp({
+      id: p.id,
+      label: label(p),
+      over: isPast(p),
+      mine: b.mine,
+      tiles: noCount(p) ? null : tiles(p, b),
+      giveUp: () => cancelMine(b.me),
+    });
   }
-  const noGoalies = p.goalieCap === 0 && !b.goalie.taken && !b.goalie.waiting;
+  const noGoalies = goalieless(p, b);
   const kids = [
     h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }),
-    S.teamup?.url && b.mine ? h("b", { text: noGoalies ? "You have a spot" : roleName(b.me.role) + " spot" }) : h(
-      "div",
-      { class: "tiles" + (noGoalies ? " one" : "") },
-      tile(p, b, "field"),
-      noGoalies ? null : tile(p, b, "goalie"),
-    ),
+    noCount(p) && b.mine
+      ? h("b", { text: noGoalies ? "You have a spot" : roleName(b.me.role) + " spot" })
+      : tiles(p, b),
   ];
   const pill = (t) => kids.push(h("div", { class: "pill", text: t }));
   if (p.cancelled) {
@@ -353,7 +368,7 @@ function spotPanel(p, b) {
   }
   if (b.mine === "going") {
     const other = s.role === "goalie" ? "field" : "goalie", justIn = S.justIn?.id === s.id;
-    const there = s.from_teamup && S.teamup?.cancel(label(p));
+    const there = s.from_teamup && S.teamup?.cancel(label(p), p.id, s.role);
     if (justIn) kids.push(justInBlock(p, s)); // under the tiles, so they stay where they were tapped
     kids.push(gameOn(p, b), S.hellos?.(p));
     kids.push(deckNote(p));
@@ -361,7 +376,7 @@ function spotPanel(p, b) {
       h(
         "div",
         { class: "acts" },
-        !noCount() && !full(b, other)
+        !noCount(p) && !there && !full(b, other)
           ? h("button", {
             class: "btn sm",
             text: "Switch to " + roleName(other) + " · Free",
@@ -767,10 +782,8 @@ export function card(p) {
         )
         : null,
       h("span", {
-        text: S.teamup?.url
-          ? "Signups are in TeamUp"
-          : noCount()
-          ? "Count unavailable"
+        text: noCount(p)
+          ? S.teamup?.url ? "Signups are in TeamUp" : "Count unavailable"
           : b.total
           ? b.total + " going"
           : "No one yet",
@@ -888,7 +901,7 @@ const openCard = (p, open) => {
 export function rowCard(p) {
   const b = /** @type {any} */ (build(p)), [state, tone] = openState(p, b), price = S.prices[p.id];
   const goalies = !isEvent(p) && !isPast(p) && p.goalieCap > 0 && b.goalie.taken < Math.min(2, p.goalieCap);
-  const going = noCount() ? null : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
+  const going = noCount(p) ? null : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
   const can = !b.mine && !isPast(p) && !p.cancelled && !S.bookingErrors?.counts &&
     (S.teamup?.url || S.now >= opensFor(p));
   return h(
@@ -959,7 +972,7 @@ export function nextCard(p) {
       h("span", {
         text: [
           p.goalieCap ? "You're " + (s.role === "goalie" ? "a goalie" : "in the field") : null,
-          noCount() ? null : b.total + " going",
+          noCount(p) ? null : b.total + " going",
           lead ? "Led by " + lead : null,
         ].filter(Boolean).join(" · "),
       }),
@@ -996,7 +1009,7 @@ export function nextCard(p) {
     ),
     S.hellos?.(p) || null,
     S.afterPractice?.(p) || null,
-    noCount() ? null : h(
+    noCount(p) ? null : h(
       "div",
       { class: "strip" },
       spots("field"),

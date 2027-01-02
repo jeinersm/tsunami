@@ -2,7 +2,7 @@
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
-const { done, ok, page, SITE } = require("../harness.cjs");
+const { becomes, done, ok, page, SITE } = require("../harness.cjs");
 const { fixtures, ME, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
@@ -579,7 +579,10 @@ async function testSeasonal({ browser, base }) {
   await drag.getByLabel("Drag name (optional)").fill("  Anita Shower ");
   await drag.getByRole("button", { name: "Save drag name" }).click();
   await t.p.getByText("Your drag name is saved.").waitFor();
-  ok(await drag.locator("input").inputValue() === "Anita Shower", "drag names: saved on Account");
+  ok(
+    await becomes(async () => await drag.locator("input").inputValue() === "Anita Shower"),
+    "drag names: saved on Account",
+  );
   await drag.locator("input").fill("");
   await drag.getByRole("button", { name: "Save drag name" }).click();
   await t.p.getByText("Your drag name is cleared.").waitFor();

@@ -91,7 +91,7 @@
     then(ok, bad) {
       const r = this.run();
       const d = this.kind === "select" && F.slowReads;
-      if (!d) return Promise.resolve(r).then(ok, bad);
+      if (!d) return (window.__lag?.() || Promise.resolve()).then(() => r).then(ok, bad); // __lag: SLOW in smoke.cjs
       window.__SLOW_READS = (window.__SLOW_READS || 0) + 1; // still on their way: screens.cjs waits for them
       return new Promise((res) =>
         setTimeout(() => {
@@ -191,7 +191,7 @@
         // A weak signal takes a moment to fail, long enough for anything that then moves to count as moving by itself.
         : this.name === "staff_check_in" && /Failed to fetch/.test(F.rpcErrors?.[this.name])
         ? new Promise((resolve) => setTimeout(() => resolve(result), 900))
-        : Promise.resolve(result);
+        : (window.__lag?.() || Promise.resolve()).then(() => result);
       return pending.then(ok, bad);
     }
     run() {
@@ -1529,6 +1529,31 @@
     teamup_signup_url: () => {
       const st = F.tables.settings?.[0];
       return st?.teamup_signups_at && !(F.signupsHere || []).includes(F.signInAs) ? st.teamup_url : null;
+    },
+    teamup_practices: () => F.teamupCopied || [],
+    coach_teamup_copy: () => ({
+      on: false,
+      worked_at: null,
+      failure: null,
+      working: false,
+      practices: 0,
+      signups: 0,
+      no_email: 0,
+      missing: [],
+      cancel: [],
+      moved: [],
+      still_on: [],
+      ...F.teamupCopy,
+    }),
+    coach_set_teamup_copy: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", a]);
+      F.teamupCopy = { ...F.teamupCopy, on: a.p_on };
+      return null;
+    },
+    coach_add_teamup_practices: () => {
+      (F.log = F.log || []).push(["copy_teamup", "add"]);
+      F.teamupCopy = { ...F.teamupCopy, missing: [] };
+      return 1;
     },
     coach_teamup_signups: () => ({
       spots: 3,

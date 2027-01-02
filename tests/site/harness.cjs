@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const zlib = require("node:zlib");
 const { checkLayout, longAnswers, watchShifts } = require("./layout.cjs");
 const { checkTaps } = require("./taps.cjs");
-const { FIXED_NOW, freezeClock, photograph, sameLuck, screenName } = require("./screens.cjs");
+const { FIXED_NOW, freezeClock, photograph, rememberDrawings, sameLuck, screenName } = require("./screens.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
 const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(ROOT, "site"); // SITE_DIR: measure another copy
@@ -92,6 +92,16 @@ async function openReport(p, name) {
   await reports.getByRole("button", { name: new RegExp("^" + name + " ") }).click();
 }
 
+// Whether a check comes true within ten seconds. A message shows before the page behind it is drawn again, and an answer
+// can take a while, so a check of what is on the page right after either goes through this: ok(await becomes(...), "...").
+async function becomes(check) {
+  for (const end = performance.now() + 10000; performance.now() < end;) {
+    if (await check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return !!await check();
+}
+
 // Opens a row of one player's page (Members), such as "Credits".
 async function openRow(p, name) {
   await p.getByRole("dialog").locator(".fold > summary", { has: p.getByText(name, { exact: true }) }).click();
@@ -130,7 +140,10 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   });
   if (photographing) await ctx.clock.setFixedTime(FIXED_NOW);
   const p = await ctx.newPage();
-  if (photographing) await p.addInitScript(sameLuck);
+  if (photographing) {
+    await p.addInitScript(sameLuck);
+    await p.addInitScript(rememberDrawings);
+  }
   if (process.env.LAYOUT) {
     await p.addInitScript(watchShifts);
     await p.addInitScript(longAnswers);
@@ -139,6 +152,9 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   // each one as it appears. A scenario about the rows themselves passes { asRows: true } in its fixtures.
   if (!fx?.asRows) await p.addInitScript(openEverything);
   const errors = [], mine = [];
+  // The wait is out here, not in the page, so a page with a stopped clock still gets its answers.
+  const slow = Number(process.env.SLOW);
+  if (slow) await p.exposeFunction("__lag", () => new Promise((resolve) => setTimeout(resolve, slow)));
   await p.exposeFunction("__record", (c) => {
     mine.push(c);
     calls.push(c);
@@ -283,6 +299,7 @@ const widerThanScreen = (p) =>
   });
 async function done(t, { picture = true } = {}) {
   const name = screenName(firstCheck);
+  if (stopped.has(t.p)) await t.p.clock.resume(); // the checks below wait for the page to draw
   if (await t.p.evaluate(() => !!window.__setupErrorSeen).catch(() => false)) {
     setupSeen.add(t.p.url().replace(/^https?:\/\/[^/]+/, ""));
   }
@@ -354,6 +371,14 @@ async function done(t, { picture = true } = {}) {
   await t.ctx.close();
 }
 
+// Stops a clock that clock.install() started. It runs at the normal speed until then, so on a slow computer a ball lands or
+// a second passes between two steps of a test. From here on only the test moves it, until done().
+const stopped = new WeakSet();
+async function stopClock(p) {
+  await p.clock.pauseAt(await p.evaluate(() => Date.now()) + 1000);
+  stopped.add(p);
+}
+
 // Whether pages get pictures, from here on.
 const photographPages = (on) => {
   photographing = on;
@@ -374,6 +399,7 @@ const refreshVisible = (p) =>
 module.exports = {
   axeFound,
   badText,
+  becomes,
   calls,
   crowded,
   done,
@@ -395,5 +421,6 @@ module.exports = {
   shows,
   sideways,
   SITE,
+  stopClock,
   widerThanScreen,
 };

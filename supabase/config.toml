@@ -63,3 +63,7 @@ verify_jwt = true
 # Read by calendar apps, which can't sign in. The private key in the address is the check.
 [functions.calendar]
 verify_jwt = false
+
+# Called by pg_cron with x-cron-token (no user token).
+[functions.teamup-copy]
+verify_jwt = false

@@ -175,8 +175,18 @@ nothing else stops a change nobody meant.** The comment also links to every chan
 report with every size, light and dark (open its `index.html`). The comment's pictures are in the repo under
 `refs/screens/pr-<number>`, which isn't a branch, so clones don't fetch them. The check does fail if a scenario breaks.
 
-Three machines share the scenarios (`tests/site/parts.cjs` splits them), and each photographs both `main` and the pull
-request. A new scenario needs a line in that file.
+Five machines share the scenarios (`tests/site/parts.cjs` splits them), and each photographs both `main` and the pull
+request. A new scenario needs a line in that file, with about how many seconds it takes. Each job's log lists the real
+times (`TIME`). When one machine takes much longer than the others, correct the seconds, or split its longest scenario.
+When nothing in `site/` changed, the pull request's suite photographs both sides, so every picture should match.
+
+Never wait for something that is on screen for only a moment, such as one second of a countdown: GitHub's machines are
+slow enough to miss it. Stop the page's clock and move it forward instead, as the deck timer test does
+(`tests/site/coaching.cjs`).
+
+A message such as "Saved." shows before the page behind it is drawn again, and a page can be drawn once before its settings
+arrive. Check what is on the page with `ok(await becomes(...), "...")`, which waits up to ten seconds for it to come true.
+`SLOW=250 ONLY=<scenario> node tests/site/smoke.cjs` makes every answer take 250 ms, which shows the checks that forget to.
 
 To compare locally:
 

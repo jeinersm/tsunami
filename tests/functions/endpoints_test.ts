@@ -59,9 +59,13 @@ const ADMINS_ONLY = [
 const SIGNED_IN = ["billing-portal", "cancel-signup", "close-account", "create-checkout", "sync-customer"];
 const SIGNED_BY_STRIPE = ["stripe-webhook"];
 const BY_PRIVATE_LINK = ["calendar"];
+const BY_SCHEDULE = ["teamup-copy"];
 
 Deno.test("every Edge Function is on one of the lists of who may call it", opts, () => {
-  assertEquals([...ADMINS_ONLY, ...SIGNED_IN, ...SIGNED_BY_STRIPE, ...BY_PRIVATE_LINK].sort(), live.names);
+  assertEquals(
+    [...ADMINS_ONLY, ...SIGNED_IN, ...SIGNED_BY_STRIPE, ...BY_PRIVATE_LINK, ...BY_SCHEDULE].sort(),
+    live.names,
+  );
 });
 
 Deno.test("nobody gets in without a sign-in the Auth server accepts", opts, async () => {
@@ -101,6 +105,7 @@ Deno.test("the scheduled jobs get in with their token, and not with a wrong one"
       ["send-email", "x-cron-token"],
       ["send-push", "x-cron-token"],
       ["send-refunds", "x-cron-token"],
+      ["teamup-copy", "x-cron-token"],
     ]
   ) {
     const right = await call(name, {}, { headers: { [header]: CRON_TOKEN } });
@@ -109,6 +114,11 @@ Deno.test("the scheduled jobs get in with their token, and not with a wrong one"
       assertEquals((await call(name, {}, { headers: { [header]: wrong } })).status, 401, `${name}, "${wrong}"`);
     }
   }
+});
+
+Deno.test("the copy from TeamUp runs on its schedule only, not for a signed-in admin", opts, async () => {
+  assertEquals((await call("teamup-copy")).status, 401);
+  assertEquals((await call("teamup-copy", {}, { token: admin })).status, 401);
 });
 
 Deno.test("the webhook refuses a message Stripe didn't sign", opts, async () => {

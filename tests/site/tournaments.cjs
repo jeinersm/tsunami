@@ -1,3 +1,4 @@
+const { becomes } = require("./harness.cjs");
 async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   const march = {
     id: "bay-open",
@@ -656,8 +657,14 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
       JSON.stringify([{ team: 2, at: "2027-04-17T13:05", place: "Pool 2" }]),
     "boarding pass: a coach saves the first games they know, starting from the tournament's first day",
   );
-  await desk.p.getByRole("button", { name: "First games Spring Open" }).click();
-  ok(await teamB.getByLabel("Start time").inputValue() === "13:05", "boarding pass: the form opens with what is saved");
+  // The message shows before the page is read again, so a form opened right then still has the old times.
+  ok(
+    await becomes(async () => {
+      await desk.p.getByRole("button", { name: "First games Spring Open" }).click();
+      return await teamB.getByLabel("Start time").inputValue() === "13:05";
+    }),
+    "boarding pass: the form opens with what is saved",
+  );
   await done(desk);
 
   const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
