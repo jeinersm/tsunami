@@ -1,10 +1,9 @@
 // @ts-check
 // Training (#training): what to do today, then five buttons. Level up is a page of its own (level-up.js), and the other four
-// open a short page here: #training/water, /land, /learn and /position. Loaded only when opened, and open to someone who
-// isn't signed in. Every page they lead to keeps its own address (#plays, #sets), and its back link goes to the one of these
+// open a short page here: #training/water, /land, /learn and /position. Loaded only when opened. Every page they lead to keeps its own address (#plays, #sets), and its back link goes to the one of these
 // pages that lists it.
 import { checkToday, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
-import { S, sectionTitle } from "./app-state.js?v=__BUILD__";
+import { canOpen, S, sectionTitle } from "./app-state.js?v=__BUILD__";
 import { myPosition, positionPage } from "./my-position.js?v=__BUILD__";
 import { svg } from "./pool-svg.js?v=__BUILD__";
 import { fill, h, rowLinks } from "./view-helpers.js?v=__BUILD__";
@@ -108,7 +107,7 @@ export async function show(app, top) {
   await styled();
   for (const known of [false, true]) {
     if (known) await checkToday();
-    if (S.view !== "training") return;
+    if (S.view !== "training" || !canOpen()) return; // they may have signed out meanwhile
     const open = location.hash.split("/").slice(1).join("/"), who = [S.session?.user.id, isNew()].join();
     const before = app.querySelector("#training-hub, #training-part"), same = app.dataset.training === open;
     if (before && same && app.dataset.trainingFor === who) continue;

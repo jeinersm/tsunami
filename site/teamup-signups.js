@@ -135,8 +135,6 @@ export function teamup(url, address, copied = []) {
         "Buy or renew yours there. It covers the practices you sign up for in TeamUp.",
         h("div", { class: "acts" }, link(url, "Open TeamUp", "memberships")),
       ),
-    // On the sign-in page, above the list of practices.
-    visitors: () => h("div", { class: "acts" }, link(url, "Sign up in TeamUp")),
   };
 }
 

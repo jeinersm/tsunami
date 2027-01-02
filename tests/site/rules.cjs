@@ -1,5 +1,6 @@
 // The rules guide (rules-guide.js): every play has an answer, a reason and a rule number, the plays and the signals work with a
 // keyboard, and the page to read before refereeing opens with no signal.
+const { keepSignIn } = require("./harness.cjs");
 const fs = require("fs");
 const path = require("path");
 
@@ -42,7 +43,7 @@ async function testRules({ browser, base, page, done, ok }) {
     "rules: every 2027 change leads to a play that exists",
   );
 
-  // Signed out, from Training, through every chapter with Next.
+  // From Training, through every chapter with Next.
   let t = await page(browser, base, {}, "#training/learn");
   const guide = (open) => t.p.locator(`#guide[data-open="rules/${open}"]`).waitFor();
   const go = async (hash) => {
@@ -163,6 +164,7 @@ async function testRules({ browser, base, page, done, ok }) {
 
   // Before a scrimmage, with no signal.
   const off = await browser.newPage();
+  await keepSignIn(off);
   await off.goto(base + "/offline.html#rules/scrimmage");
   await off.getByRole("heading", { name: "Before you referee a scrimmage" }).waitFor();
   ok(await off.getByText(notChecked).count() === 1, "rules: the page with no signal says so once");

@@ -94,11 +94,11 @@ older than 2 days and sends at most 400 emails a day.
 
 ## Who can do what
 
-- **Signed-out visitors** can call six functions: `public_schedule`, which returns counts only, `teamup_signup_url`,
-  which returns where to sign up while practices are in TeamUp, `report_app_error`,
-  which only adds an error report, up to a daily limit, `ask_for_help`, which only adds a request for help, up to a daily
-  limit, `coach_read_marks`, which returns what a coach has read, and `visitor_letter`, which returns one letter to whoever has its
-  random link.
+- **Signed-out visitors** see the sign-in page, the new player guide, Safety, the section for trans and nonbinary players
+  in Train at home, and a visitor's letter if they have its link. `OPEN_TO` in `site/app-state.js` is the one list of who
+  can open what; every other page asks them to sign in, then opens. In the database they can read no table and call three
+  functions: `report_app_error`, which only adds an error report, up to a daily limit, `ask_for_help`, which only adds a
+  request for help, up to a daily limit, and `visitor_letter`, which returns one letter to whoever has its random link.
 - **Players** read and change their own rows. Row policies limit reads; changes go through functions that check
   `auth.uid()`.
 - **Coaches and admins** need two-step sign-in in every session; `is_coach()` and `is_admin()` check it in the

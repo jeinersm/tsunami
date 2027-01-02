@@ -1,5 +1,5 @@
 // @ts-check
-// What the app is for, for visitors and new players, and the signed-out screens: sign-in and sign-up, the emailed code, the public schedule, two-step codes and a new password.
+// What the app is for, for visitors and new players, and the signed-out screens: sign-in and sign-up, the emailed code, two-step codes and a new password.
 import {
   APP_NAME,
   busy,
@@ -8,18 +8,16 @@ import {
   getHelpButton,
   isStaffRole,
   modal,
-  normPractice,
   passwordProblem,
-  rel,
   S,
   sectionName,
+  takeWanted,
+  wantsPage,
 } from "./app-state.js?v=__BUILD__";
-import { shortCard } from "./practice-card.js?v=__BUILD__";
 import { installButton } from "./practices-view.js?v=__BUILD__";
 import { clearProblems, fieldError, showProblem } from "./problems.js?v=__BUILD__";
-import { noAnswer, saveSchedule } from "./saved-schedule.js?v=__BUILD__";
 import { client as sb, q } from "./supabase-client.js?v=__BUILD__";
-import { getAppCtx, h, money } from "./view-helpers.js?v=__BUILD__";
+import { getAppCtx, h } from "./view-helpers.js?v=__BUILD__";
 
 // The app's frozen startup helpers (bound once in app.js via initAppCtx).
 const act = (...a) => getAppCtx().act(...a);
@@ -305,13 +303,13 @@ export function authView() {
       h("h2", { text: creating ? "Create account" : "Sign in" }),
       h("p", {
         class: "sub",
-        text: creating
-          ? S.teamup
-            ? "You'll use it for training, tournaments, team news and the practice schedule."
-            : "You'll use it to book practices and pay."
-          : S.teamup
-          ? "New here? Create an account to see everything in The Pod."
-          : "New here? Create an account to book your first practice.",
+        text: wantsPage()
+          ? creating
+            ? "Create an account to open this page."
+            : "Sign in to open this page. New here? Create an account first."
+          : creating
+          ? "You'll use it for practices, training, tournaments and team news."
+          : "New here? Create an account to see practices.",
       }),
       cfg.google
         ? h("button", {
@@ -355,7 +353,6 @@ export function authView() {
           })
           : null,
       ),
-      // Nobody found it below the schedule.
       h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
     ),
@@ -367,8 +364,7 @@ export function authView() {
       h("p", {
         class: "sub",
         text:
-          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). A drop-in spot is $15. " +
-          (S.teamup ? "Sign up for one in TeamUp." : "Create an account above to book one online."),
+          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). A drop-in spot is $15. Create an account above to see what's coming up and book one.",
       }),
       h("p", {
         class: "sub",
@@ -377,68 +373,7 @@ export function authView() {
       }),
       h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
-    publicSchedule(),
   ];
-}
-// What's coming up, for someone who hasn't signed in: no names, just when, where, the price and how full it is.
-export async function loadPublic(current) {
-  try {
-    const [{ data, error }, teamup] = await Promise.all([
-      sb.rpc("public_schedule", { p_days: 28 }),
-      sb.rpc("teamup_signup_url").then((r) => r.data, () => null),
-    ]);
-    const there = teamup && await import("./teamup-signups.js?v=__BUILD__").catch(() => null);
-    if (!current()) return;
-    S.teamup = there ? there.teamup(teamup, teamup) : null;
-    S.pubOffline = noAnswer(error?.message);
-    if (!error && Array.isArray(data)) {
-      S.pub = data.map(normPractice).map((p, i) => ({ ...p, counts: data[i] }));
-      S.pubAt = S.now;
-      saveSchedule(S.pub);
-    }
-  } catch (_) { /* keep what we had; the sign-in box works either way */ }
-}
-function publicSchedule() {
-  if (!S.pub) return null;
-  const spots = (p) => {
-    const c = p.counts, wait = c.waiting ? " · " + c.waiting + " waiting" : "";
-    return (p.goalieCap === 0
-      ? c.field_taken + "/" + p.fieldCap + " spots taken"
-      : c.field_taken + "/" + p.fieldCap + " field · " + c.goalie_taken + "/" + p.goalieCap + " goalies") + wait;
-  };
-  const row = (p) => {
-    const c = p.counts, isFull = c.field_taken >= p.fieldCap && c.goalie_taken >= p.goalieCap;
-    const chip = p.cancelled
-      ? ["Canceled", "bad"]
-      : S.now < p.opensAt
-      ? ["Opens in " + rel(p.opensAt), ""]
-      : S.teamup
-      ? S.teamup.chip(p.id)
-      : isFull
-      ? ["Full", "warn"]
-      : ["Open", "blue"];
-    const price = p.fee ? money(p.fee) + " drop-in" : "Free";
-    return shortCard(
-      p,
-      chip,
-      p.cancelled ? null : [p.address, (S.teamup ? "" : spots(p) + " · ") + price].filter(Boolean),
-    );
-  };
-  return h(
-    "section",
-    { class: "panel", id: "schedule" },
-    h("h2", { text: "Coming up" }),
-    h("p", {
-      class: "sub",
-      text: S.teamup
-        ? "The next four weeks. Practice signups are in TeamUp right now."
-        : "The next four weeks. Sign in or create an account to sign up.",
-    }),
-    S.teamup?.visitors(),
-    S.pub.length
-      ? h("div", { class: "list" }, S.pub.map(row))
-      : h("div", { class: "empty", text: "Nothing on the schedule for the next four weeks. Check back soon." }),
-  );
 }
 export function recoveryCodeView() {
   const email = h("input", { type: "email", autocomplete: "email", required: true });
@@ -450,7 +385,7 @@ export function recoveryCodeView() {
     act(async () => {
       if (!/^\d{6,10}$/.test(token)) throw fieldError("Enter the code from your newest reset email.", "Reset code");
       await q(sb.auth.verifyOtp({ email: address, token, type: "recovery" }));
-      location.hash = "";
+      location.hash = takeWanted();
     });
   };
   return h(

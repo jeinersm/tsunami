@@ -29,10 +29,6 @@ select pg_temp.fails('types: nor a coach before two-step sign-in',
   format('select public.coach_set_practice_types(%L, %L)', :'PT_1', '{skills}'), 'Coaches only');
 reset role;
 select pg_temp.as_user(null);
-set role anon;
-select pg_temp.chk('types: visitors see them on the schedule',
-  (select types = array['skills', 'scrimmage'] from public.public_schedule() where id = :'PT_1'));
-reset role;
 select pg_temp.chk('types: the activity log says who set them', exists (select 1 from public.activity_log
   where actor = :'PT_COACH' and practice_id = :'PT_1'
     and summary like 'Set the practice type for %: skills, scrimmage'));

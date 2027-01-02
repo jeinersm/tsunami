@@ -70,8 +70,8 @@ insert into teamup.customers (email, name) values ('bh-a@x.com', 'A A'), ('bh-b@
 insert into teamup.attendances (email, status, starts_at, venue, practice_id, role)
   select e, 'registered', now() + interval '3 days', 'Hunt Pool', pg_temp.bp(2), 'field'
   from unnest(array['bh-a@x.com', 'bh-b@x.com']) e;
-select pg_temp.chk('bug hunt: visitors see spots booked in TeamUp as taken',
-  (select field_taken = 2 and goalie_taken = 0 from public.public_schedule() where id = pg_temp.bp(2)));
+select pg_temp.chk('bug hunt: spots booked in TeamUp count as taken',
+  public.spots_taken(pg_temp.bp(2), 'field') = 2 and public.spots_taken(pg_temp.bp(2), 'goalie') = 0);
 
 -- The waitlist: marked paid at the going price, and changing roles into a free spot.
 insert into public.signups (practice_id, user_id, role, status, paid_via) values

@@ -4,6 +4,7 @@
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
+import { savedSignIn } from "./saved-schedule.js?v=__BUILD__";
 import {
   add,
   COHORTS,
@@ -159,13 +160,58 @@ export const featureOn = (key, settings = S.settings) => settings?.features?.[ke
 // "contact the board", linked to the form that reaches it when the form is on.
 export const contactBoard = () =>
   featureOn("member_feedback") ? h("a", { href: "#feedback", text: "contact the board" }) : "contact the board";
-// The way back from a page Team opens. Some of them open without signing in, and Team doesn't.
+// The way back from a page Team opens. Safety and conduct also opens without signing in, and Team doesn't.
 export const backToTeam = () =>
   h("a", {
     href: S.session ? "#team" : "#practices",
     class: "link",
-    text: S.session ? "← Team" : "← Practices",
+    text: S.session ? "← Team" : "← Sign in",
   });
+
+/* ---------- who can open what ---------- */
+// Everything is behind sign-in except these addresses and what's under them (James, January 1, 2027). One line for each
+// kind of visitor, so another kind, such as someone waiting for approval, gets a line here and in visitor(). null opens
+// everything. This only decides what the app shows: what anyone can read is up to the database, so a new kind of visitor
+// needs its rules there too.
+/** @type {Record<string, string[] | null>} */
+const OPEN_TO = {
+  signedOut: ["new-player", "safety", "at-home/trans", "visit", "reset-password"],
+  signedIn: null,
+};
+const visitor = () => S.session || savedSignIn() ? "signedIn" : "signedOut";
+export function canOpen(address = location.hash.slice(1)) {
+  const open = OPEN_TO[visitor()];
+  return !open || open.some((x) => address === x || address.startsWith(x + "/"));
+}
+// The page someone asked for before signing in. Signing in on that page needs no help, but the link in a confirmation or
+// reset email opens the app at its front door, so the address is kept on this device for a day.
+const WANTED = "tsunami.wanted";
+// Read as the app opens, too: when the email opens a second tab, the first one signs in as well and may take it first.
+let asked = readWanted();
+/** @returns {{ hash?: string, at?: number }} */
+function readWanted() {
+  try {
+    return JSON.parse(localStorage.getItem(WANTED) || "{}");
+  } catch (_) {
+    return {};
+  }
+}
+export const wantsPage = () => !canOpen() && /^#(?!practices$)[\w-]+(\/[\w.-]+)*$/.test(location.hash);
+export function keepWanted() {
+  try {
+    if (wantsPage()) localStorage.setItem(WANTED, JSON.stringify({ hash: location.hash, at: Date.now() }));
+    else if (location.hash === "#practices") takeWanted();
+  } catch (_) { /* no storage: they land on Practices */ }
+}
+/** Once. @returns {string} */
+export function takeWanted() {
+  const kept = readWanted(), { hash = "", at = 0 } = kept.hash ? kept : asked;
+  asked = {};
+  try {
+    localStorage.removeItem(WANTED);
+  } catch (_) { /* no storage: nothing was kept */ }
+  return Date.now() - at < 864e5 ? hash : "";
+}
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not
 // through each button's disabled attribute: the page doesn't redraw while someone is typing (so their text stays put),
