@@ -644,12 +644,13 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
-- Accept TeamUp's list? _(teamup-signups.js)_
+- Accept TeamUp's list?… Do this only if the lists above are right. _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
+- Start anyway _(teamup-signups.js)_
+- Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
-- TeamUp counts … signups but listed …. The ones it didn't list lose their spots here.… would lose a spot here. Do this only if they really aren't signed up in TeamUp anymore. _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
 - What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_

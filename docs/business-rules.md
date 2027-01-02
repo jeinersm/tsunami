@@ -699,8 +699,10 @@ An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_te
 An admin can have TeamUp's practices and signups copied here every 2 minutes (Setup, Copy from TeamUp;
 `coach_set_teamup_copy`, `20270107270000_teamup_copy.sql`). It starts off, works with the setting above on or off, and
 changes nothing in TeamUp. Before the first copy, an admin checks what it would change
-(`coach_try_teamup_copy`): the whole copy runs, is counted, and is undone. Starting accepts what that check showed. A first
-copy sends nobody a message.
+(`coach_try_teamup_copy`): the whole copy runs, is counted, and is undone. The check lists every signup that would go, by practice, and
+starting accepts what it showed and nothing newer. It needs Tsunami's page in TeamUp saved first, because that's where
+players cancel a copied spot. Until everyone is up to date, nobody is told about spots that opened long ago; then
+open spots go to the waitlists.
 
 - People who signed up in TeamUp count in the numbers here, and whoever checks people in sees them all and can check
   them in (`staff_teamup_roster`). With an account here, they also show in who's going and can be put on a team.
@@ -711,19 +713,24 @@ copy sends nobody a message.
   canceled here doesn't, until they sign up again in TeamUp. A place on a waitlist here, or a held spot nobody paid for
   in time, becomes the spot they made in TeamUp.
 - TeamUp's number for a person says who they are (`teamup.customer_numbers`), then their email address. Two people with
-  one address stay two people, and so does someone with none. Setup lists them, and an admin can combine them.
+  one address stay two people, and so does someone with none. A record here only takes a number when the name fits. When
+  someone new in TeamUp has the name of one person who isn't in its list, that person probably changed address: they
+  keep their spots, and an admin combines the two or says they're different (`teamup.unsure`). An account with a shared
+  address waits for an admin. Someone who closed their account isn't copied again, under any address.
+- What already happened is never taken away. A past signup that TeamUp stops listing stays, and Setup lists it.
 - While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
   and opens its own page there. A player sees their place on TeamUp's waitlist.
-- A practice canceled in TeamUp is canceled here once two copies in a row say so, unless another class of the same kind
-  took its place within 90 minutes, or someone booked it here: then Setup lists it for an admin to
+- A practice canceled in TeamUp is canceled here after 20 minutes, or at the second copy when it starts within 3 hours, unless another
+  class of the same kind took its place within 90 minutes, or someone booked it here: then Setup lists it for an admin to
   cancel, so refunds go out. Setup also lists practices with different times, ones canceled only here, and ones
   only TeamUp has. A goalie class is part of the field players' practice, even if it starts a little later.
 - While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the
   reports. A copy that starts after a longer gap goes back to where the last copy or report left off. Memberships, packs and payments
   still come only from reports.
 - An answer from TeamUp with no practices, or without most people's email addresses, is refused. When 3 or more people
-  would lose a place, a second answer has to agree. When it's 10 or more and over a fifth of everyone, or a practice
-  lists less than half of what TeamUp counts, an admin has to accept it in Setup (`coach_accept_teamup_copy`). Until
-  then nothing changes. If no copy has
+  would lose a place, a second answer has to agree. An admin has to accept the list shown in Setup
+  (`coach_accept_teamup_copy`) when a whole practice of 3 or more empties, when 10 or more places and over a fifth of
+  everyone's would go within a day, when more than 2 practices are canceled within a day, or when a class lists less
+  than half of what TeamUp counts. Until then nothing changes. If no copy has
   worked for 30 minutes, the counts hide again, Setup says why, and admins are alerted.

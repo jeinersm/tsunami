@@ -284,7 +284,9 @@ select pg_temp.chk('...someone with an account who is new in TeamUp gets their s
 insert into teamup.attendances (email, starts_at, class_type, status, teamup_id)
   values ('old.copy@example.test', now() - interval '20 days', 'Practice', 'attended', 601);
 insert into teamup.attendances (email, starts_at, class_type, status)
-  values ('old.copy@example.test', now() - interval '20 days', 'Practice', 'attended');
-select pg_temp.chk('...a report counts for dates older than the copy''s',
-  exists (select 1 from teamup.attendances where email = 'old.copy@example.test' and teamup_id is null));
+  values ('old.copy@example.test', now() - interval '20 days', 'Practice', 'attended'),
+    ('older.copy@example.test', now() - interval '20 days', 'Practice', 'attended');
+select pg_temp.chk('...a report counts for dates older than the copy''s, once for each person',
+  (select count(*) = 1 from teamup.attendances where email = 'old.copy@example.test')
+  and exists (select 1 from teamup.attendances where email = 'older.copy@example.test' and teamup_id is null));
 rollback;

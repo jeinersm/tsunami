@@ -136,6 +136,7 @@ erDiagram
   teamup__import_worker_config
   teamup__imports
   teamup__invoices
+  teamup__lost_spots
   teamup__memberships
   teamup__not_same
   teamup__practice_times
