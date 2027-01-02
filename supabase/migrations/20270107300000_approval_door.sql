@@ -24,8 +24,26 @@ alter table public.approved_emails enable row level security;
 revoke all on public.approved_emails from public, anon, authenticated;
 grant all on public.approved_emails to service_role;
 
+-- What someone nobody has approved can already get to, because of a spot to come or a practice they owe for, and with
+-- p_invites an invitation: 'practice', 'bootcamp' if it's only bootcamps and socials, or null for nothing.
+create function public.already_in_for(p_user uuid, p_invites boolean) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when bool_and(x.kind in ('bootcamp', 'event')) then 'bootcamp' when count(*) > 0 then 'practice' end
+  from (
+    select pr.kind from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.user_id = p_user and not pr.cancelled and ((pr.ends_at > now()
+        and (s.status in ('confirmed', 'waitlist') or (s.status = 'pending' and s.hold_expires_at > now())))
+      or (s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null))
+    union all
+    select pr.kind from public.invites v join public.practices pr on pr.id = v.practice_id
+    where p_invites and v.user_id = p_user and not pr.cancelled and pr.ends_at > now()) x
+$$;
+revoke all on function public.already_in_for(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.already_in_for(uuid, boolean) to service_role;
+
 -- open: everything. bootcamp: everything but regular practices, tournaments and memberships. waiting: see check_door().
--- Bootcamp comes before "has been to a practice", because a bootcamp session counts as one.
+-- Bootcamp comes before "has been to a practice", because a bootcamp session counts as one. Someone who already had a
+-- spot or an invitation when the switch went on, or whose spot comes over from TeamUp later, isn't shut out of it.
 create function public.door(p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case
@@ -38,7 +56,8 @@ language sql stable security definer set search_path = '' as $$
       or exists (select 1 from public.memberships m where m.user_id = p.id
         and m.status in ('active', 'trialing', 'past_due')
         and (m.current_period_end is null or m.current_period_end > now())) then 'open'
-    else 'waiting' end
+    else case public.already_in_for(p.id, true) when 'practice' then 'open' when 'bootcamp' then 'bootcamp'
+      else 'waiting' end end
   from public.profiles p where p.id = p_user
 $$;
 revoke all on function public.door(uuid) from public, anon, authenticated;
@@ -65,8 +84,30 @@ $$;
 revoke all on function public.door_problem(uuid, text) from public, anon, authenticated;
 grant execute on function public.door_problem(uuid, text) to service_role;
 
+-- A social in TeamUp isn't a practice, as it already isn't here.
+do $do$
+declare source text := pg_get_functiondef('public.first_practice_at(uuid)'::regprocedure);
+  part text := E'teamup.session_status(a.status, a.starts_at) = ''came''\n';
+begin
+  if strpos(source, part) = 0 then raise exception 'The text to change in first_practice_at was not found.'; end if;
+  execute replace(source, part,
+    part || E'        and teamup.class_kind(teamup.base_class(a.class_type)) <> ''event''\n');
+end;
+$do$;
+
 -- ---- The same rule for every request ----
--- The address of a table or function in the API, such as tiers or rpc/my_profile.
+-- The profile the app loads, now as plain JSON. While it returned a row of profiles, a request could ask for that row's
+-- signups and their practices along with it, and someone waiting could read them that way.
+drop function public.my_profile();
+create function public.my_profile() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select to_jsonb(p) || '{"tier_note": ""}' from public.profiles p where p.id = auth.uid();
+$$;
+revoke all on function public.my_profile() from public, anon;
+grant execute on function public.my_profile() to authenticated, service_role;
+
+-- The address of a table or function in the API, such as tiers or rpc/my_profile. A function here must not return rows
+-- of a table, because a request can read related tables through those.
 create function public.waiting_can_reach(p_path text) returns boolean
 language sql immutable set search_path = '' as $$
   select p_path in (
@@ -145,14 +186,21 @@ begin
        || E'    else ''Join the new player waitlist on the Practices page'' end;\n',
      E'  ask := ''Ask the board to clear yours'';\n'),
     -- Taking someone off the list closes the door again, and putting them back opens it.
-    -- The profile is locked first, as approving does.
+    -- The profile is locked first, as approving does. Booking holds the same lock, so no spot slips in between.
     ('public.coach_remove_new_player(uuid, boolean)',
      E'  i := public.new_player_to_change(p_user);\n',
      E'  perform 1 from public.profiles where id = p_user for update;\n'
        || E'  i := public.new_player_to_change(p_user);\n'),
     ('public.coach_remove_new_player(uuid, boolean)',
      E'  perform public.log_action(',
-     E'  update public.profiles set approved_for = case\n'
+     E'  if p_removed and public.already_in_for(p_user, false) is not null\n'
+       || E'    and exists (select 1 from public.profiles p\n'
+       || E'    where p.id = p_user and (p.approved_for = ''bootcamp''\n'
+       || E'      or p.approved_for = ''practice'' and public.first_practice_at(p.id) is null)) then\n'
+       || E'    raise exception ''% has a spot coming up or owes for one. Cancel or settle it first.'',\n'
+       || E'      public.person_name(p_user);\n'
+       || E'  end if;\n'
+       || E'  update public.profiles set approved_for = case\n'
        || E'    when p_removed then case when approved_for = ''bootcamp'' then ''removed'' end\n'
        || E'    when i.experience = ''new'' then ''bootcamp'' else ''practice'' end where id = p_user;\n'
        || E'  perform public.log_action('),
@@ -190,15 +238,6 @@ begin
   end loop;
 end;
 $do$;
-
--- Accounts with a spot or an invitation still to come keep them: whoever gave them one has let them in already.
-update public.profiles p set approved_for = case when x.only_bootcamp then 'bootcamp' else 'practice' end
-from (select b.user_id, bool_and(pr.kind = 'bootcamp') as only_bootcamp
-  from (select s.user_id, s.practice_id from public.signups s where s.status in ('pending', 'confirmed', 'waitlist')
-    union select v.user_id, v.practice_id from public.invites v) b
-  join public.practices pr on pr.id = b.practice_id
-  where pr.ends_at > now() and not pr.cancelled group by b.user_id) x
-where x.user_id = p.id and p.role = 'player' and p.closed_at is null and public.first_practice_at(p.id) is null;
 
 -- The form asks these now.
 drop function public.join_new_player_waitlist(text, boolean, text);
@@ -263,7 +302,11 @@ begin
   select p.approved_for into now_for from public.profiles p where p.id = p_user and p.closed_at is null for update;
   if not found then raise exception 'That account was not found.'; end if;
   if now_for = p_for then return; end if;
-  if public.door(p_user) = 'open' then raise exception '% is already in.', public.person_name(p_user); end if;
+  -- Someone who is only in because of a spot to come can still be approved for good.
+  if public.door(p_user) = 'open'
+    and (public.first_practice_at(p_user) is not null or public.already_in_for(p_user, true) is null) then
+    raise exception '% is already in.', public.person_name(p_user);
+  end if;
   perform public.approve_account(p_user, p_for, auth.uid());
   perform public.queue_email(p_user, 'approved', case p_for when 'bootcamp' then 'You''re approved for bootcamp'
     else 'You''re approved for practice' end, public.approval_email(p_for, true));

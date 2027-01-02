@@ -65,7 +65,7 @@ set role authenticated;
 select pg_temp.as_user(:'PR_A');
 select public.set_my_practice_reminder(24);
 select pg_temp.chk('reminders: the choice is on the player''s own profile',
-  (select practice_reminder_hours = 24 from public.my_profile()));
+  public.my_profile() -> 'practice_reminder_hours' = '24');
 select pg_temp.fails('reminders: only the times listed', 'select public.set_my_practice_reminder(3)', 'times listed');
 select pg_temp.as_user(:'PR_B');
 select public.set_my_practice_reminder(24);

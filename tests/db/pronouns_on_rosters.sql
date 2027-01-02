@@ -35,7 +35,7 @@ select pg_temp.fails('pronouns: nobody can write it past the function',
 set role authenticated;
 select public.set_pronouns_shown(true);
 select pg_temp.chk('pronouns: the player reads their choice on their own profile',
-  (select pronouns_shown from public.my_profile()));
+  (public.my_profile() -> 'pronouns_shown')::boolean);
 select pg_temp.as_user(:'PN_B');
 select pg_temp.chk('pronouns: teammates see them once turned on', pg_temp.pron() = 'they/them');
 select pg_temp.chk('pronouns: the visible event roster does not include practice pronouns',

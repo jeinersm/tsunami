@@ -20,11 +20,11 @@ set role authenticated;
 select pg_temp.as_user(:'EN_PLAYER');
 select public.confirm_my_profile('{"emergency_note": "  They know me as Sam.  "}');
 select pg_temp.chk('emergency note: saved without the spaces around it, and in the player''s own profile and download',
-  (public.my_profile()).emergency_note = 'They know me as Sam.'
+  public.my_profile() ->> 'emergency_note' = 'They know me as Sam.'
   and public.my_data() #>> '{profile,emergency_note}' = 'They know me as Sam.');
 select public.confirm_my_profile('{"phone": "415-555-0142"}');
 select pg_temp.chk('emergency note: saving something else keeps it',
-  (public.my_profile()).emergency_note = 'They know me as Sam.');
+  public.my_profile() ->> 'emergency_note' = 'They know me as Sam.');
 select pg_temp.fails('emergency note: 300 characters at most',
   $$select public.confirm_my_profile(jsonb_build_object('emergency_note', repeat('a', 301)))$$, '300 characters');
 select pg_temp.fails('emergency note: nobody reads it from the profiles table, where it isn''t beside the phone number',
@@ -51,7 +51,7 @@ select pg_temp.chk('emergency note: an admin sees it in Members',
    from public.coach_members() where id = :'EN_PLAYER'));
 select pg_temp.as_user(:'EN_PLAYER');
 select public.confirm_my_profile('{"emergency_note": " "}');
-select pg_temp.chk('emergency note: clearing the box removes it', (public.my_profile()).emergency_note is null);
+select pg_temp.chk('emergency note: clearing the box removes it', public.my_profile() ->> 'emergency_note' is null);
 select public.confirm_my_profile('{"emergency_note": "Call after 5."}');
 reset role;
 update public.signups set status = 'cancelled' where user_id = :'EN_PLAYER';

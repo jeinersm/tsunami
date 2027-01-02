@@ -620,7 +620,11 @@ begin
   select p.approved_for into now_for from public.profiles p where p.id = p_user and p.closed_at is null for update;
   if not found then raise exception 'That account was not found.'; end if;
   if now_for = p_for then return; end if;
-  if public.door(p_user) = 'open' then raise exception '% is already in.', public.person_name(p_user); end if;
+  -- Someone who is only in because of a spot to come can still be approved for good.
+  if public.door(p_user) = 'open'
+    and (public.first_practice_at(p_user) is not null or public.already_in_for(p_user, true) is null) then
+    raise exception '% is already in.', public.person_name(p_user);
+  end if;
   perform public.approve_account(p_user, p_for, auth.uid());
   perform public.queue_email(p_user, 'approved', case p_for when 'bootcamp' then 'You''re approved for bootcamp'
     else 'You''re approved for practice' end, public.approval_email(p_for, true));
@@ -1417,6 +1421,25 @@ CREATE FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone)
   select case when not public.member_covers_at(p_user, p_at) then 0
               else (select case when pl.id is null or not ('practice' = any (pl.covers)) then 0 else pl.practices_per_month end
                     from public.memberships m left join public.plans pl on pl.id = m.plan_id where m.user_id = p_user) end;
+$$;
+
+--
+-- Name: already_in_for(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.already_in_for(p_user uuid, p_invites boolean) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select case when bool_and(x.kind in ('bootcamp', 'event')) then 'bootcamp' when count(*) > 0 then 'practice' end
+  from (
+    select pr.kind from public.signups s join public.practices pr on pr.id = s.practice_id
+    where s.user_id = p_user and not pr.cancelled and ((pr.ends_at > now()
+        and (s.status in ('confirmed', 'waitlist') or (s.status = 'pending' and s.hold_expires_at > now())))
+      or (s.status = 'confirmed' and s.owed_since is not null and s.paid_via is null))
+    union all
+    select pr.kind from public.invites v join public.practices pr on pr.id = v.practice_id
+    where p_invites and v.user_id = p_user and not pr.cancelled and pr.ends_at > now()) x
 $$;
 
 --
@@ -6717,6 +6740,13 @@ begin
   else
     update public.player_intros set removed_at = null where user_id = p_user;
   end if;
+  if p_removed and public.already_in_for(p_user, false) is not null
+    and exists (select 1 from public.profiles p
+    where p.id = p_user and (p.approved_for = 'bootcamp'
+      or p.approved_for = 'practice' and public.first_practice_at(p.id) is null)) then
+    raise exception '% has a spot coming up or owes for one. Cancel or settle it first.',
+      public.person_name(p_user);
+  end if;
   update public.profiles set approved_for = case
     when p_removed then case when approved_for = 'bootcamp' then 'removed' end
     when i.experience = 'new' then 'bootcamp' else 'practice' end where id = p_user;
@@ -10926,7 +10956,8 @@ CREATE FUNCTION public.door(p_user uuid) RETURNS text
       or exists (select 1 from public.memberships m where m.user_id = p.id
         and m.status in ('active', 'trialing', 'past_due')
         and (m.current_period_end is null or m.current_period_end > now())) then 'open'
-    else 'waiting' end
+    else case public.already_in_for(p.id, true) when 'practice' then 'open' when 'bootcamp' then 'bootcamp'
+      else 'waiting' end end
   from public.profiles p where p.id = p_user
 $$;
 
@@ -11445,6 +11476,7 @@ CREATE FUNCTION public.first_practice_at(p_user uuid) RETURNS timestamp with tim
         and pr.kind <> 'event' and pr.ends_at <= now()),
     (select min(a.starts_at) from teamup.attendances a join teamup.customers c on c.email = a.email
       where c.linked_user = p_user and teamup.session_status(a.status, a.starts_at) = 'came'
+        and teamup.class_kind(teamup.base_class(a.class_type)) <> 'event'
         and not exists (select 1 from public.signups carried
           where carried.user_id = c.linked_user and carried.practice_id = a.practice_id and carried.from_teamup)))
 $$;
@@ -13770,11 +13802,11 @@ $$;
 -- Name: my_profile(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.my_profile() RETURNS public.profiles
+CREATE FUNCTION public.my_profile() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select pg_catalog.jsonb_populate_record(p, '{"tier_note": ""}') from public.profiles p where p.id = auth.uid();
+  select to_jsonb(p) || '{"tier_note": ""}' from public.profiles p where p.id = auth.uid();
 $$;
 
 --
@@ -32643,6 +32675,13 @@ GRANT ALL ON FUNCTION public.agreement_url_check() TO service_role;
 
 REVOKE ALL ON FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.allowance_for(p_user uuid, p_at timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION already_in_for(p_user uuid, p_invites boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.already_in_for(p_user uuid, p_invites boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.already_in_for(p_user uuid, p_invites boolean) TO service_role;
 
 --
 -- Name: FUNCTION answer_check_in(p_answer text); Type: ACL; Schema: public; Owner: -

@@ -130,12 +130,18 @@ async function testFrontDoor({ browser, base, page, done, ok, fixtures, coachFix
     "waiting: once it knows, the app asks only for what the database gives someone waiting" +
       t.calls.filter((c) => c.name && !REACHES.includes(c.name)).map((c) => " " + c.name).join(),
   );
+  await link(t, "New player guide").click();
+  await t.p.locator("#guide").waitFor();
+  const before = await nav.count();
   await t.p.evaluate(() => {
     window.__FIXTURES.door = "open";
     dispatchEvent(new Event("online"));
   });
   await nav.waitFor();
-  ok(true, "waiting: once approved, the app opens without signing in again");
+  ok(
+    before === 0 && await t.p.locator("#guide").isVisible(),
+    "waiting: once approved, the app opens without signing in again, also around a guide that was already open",
+  );
   await done(t);
 
   t = await page(

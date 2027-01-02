@@ -8,7 +8,7 @@ update public.profiles set role = 'admin' where id = :'LEGAL_ADMIN';
 select pg_temp.as_user(:'LEGAL_PLAYER');
 select public.confirm_my_profile('{"legal_name": "  Legal Example  "}');
 select pg_temp.chk('legal name is trimmed, optional, and included in the owner profile and export',
-  (public.my_profile()).legal_name = 'Legal Example'
+  public.my_profile() ->> 'legal_name' = 'Legal Example'
   and public.my_data() #>> '{profile,legal_name}' = 'Legal Example');
 select pg_temp.fails('legal name is limited to 120 characters',
   $$select public.confirm_my_profile(jsonb_build_object('legal_name', repeat('a', 121)))$$, '120 characters');

@@ -73,6 +73,9 @@ select pg_temp.chk('door: every address the list names exists', (select bool_and
     else to_regclass('public.' || path) is not null end)
   from (select (regexp_matches(prosrc, '''([a-z_/]+)''', 'g'))[1] as path from pg_proc
     where oid = 'public.waiting_can_reach(text)'::regprocedure) x));
+select pg_temp.chk('door: nothing on the list hands out rows of a table, which would bring related tables with them',
+  (select count(*) > 5 and bool_and(t.typrelid = 0) from pg_proc f join pg_type t on t.oid = f.prorettype
+   where f.pronamespace = 'public'::regnamespace and public.waiting_can_reach('rpc/' || f.proname)));
 select pg_temp.chk('door: the database refuses the booking too, and the tournament, membership and pack',
   public.join_problem(:'AD_NEW', :'AD_CAMP') like 'Someone from the team needs to approve%'
   and public.tournament_join_problem(:'AD_NEW') like 'Someone from the team%'
@@ -80,6 +83,7 @@ select pg_temp.chk('door: the database refuses the booking too, and the tourname
   and public.teamup_checkout_problem('pack', :'AD_NEW', null) like 'Someone from the team%'
   and public.teamup_checkout_problem('membership', :'AD_PLAYED', null) is null);
 -- create-checkout asks teamup_checkout_problem() first, and doesn't go through check_door().
+update public.profiles set approved_for = 'removed' where id = :'AD_NEW';
 insert into public.signups (practice_id, user_id, role, status, hold_expires_at)
   values (:'AD_CAMP', :'AD_NEW', 'field', 'pending', now() + interval '5 minutes') returning id as ad_held \gset
 select pg_temp.chk('door: ...and paying for a spot held earlier or a tournament',
@@ -88,7 +92,25 @@ select pg_temp.chk('door: ...and paying for a spot held earlier or a tournament'
 update public.signups set status = 'confirmed', hold_expires_at = null, paid_via = 'manual' where id = :'ad_held';
 select pg_temp.chk('door: ...but what they owe can still be paid',
   public.teamup_checkout_problem('practice', :'AD_NEW', :'ad_held') is null);
+-- Nobody decided about them yet, and they already had a spot when the door went up, or owe for one.
+update public.profiles set approved_for = null where id = :'AD_NEW';
+select pg_temp.chk('door: a bootcamp spot they already had lets them in as far as bootcamp',
+  public.door(:'AD_NEW') = 'bootcamp');
 delete from public.signups where id = :'ad_held';
+insert into public.signups (practice_id, user_id, role, status, hold_expires_at)
+  values (:'AD_PRACTICE', :'AD_NEW', 'field', 'pending', now() + interval '5 minutes') returning id as ad_held \gset
+select pg_temp.chk('door: ...and a practice spot all the way', public.door(:'AD_NEW') = 'open');
+update public.signups set hold_expires_at = now() - interval '1 minute' where id = :'ad_held';
+select pg_temp.chk('door: ...but not a held spot that ran out', public.door(:'AD_NEW') = 'waiting');
+delete from public.signups where id = :'ad_held';
+insert into public.signups (practice_id, user_id, role, status, no_show, owed_since, amount_cents)
+  values (:'AD_OLD', :'AD_NEW', 'field', 'confirmed', true, now(), 1500) returning id as ad_held \gset
+select pg_temp.chk('door: someone who owes for a missed practice can get in to pay', public.door(:'AD_NEW') = 'open');
+delete from public.signups where id = :'ad_held';
+insert into teamup.attendances (email, customer_name, starts_at, class_type, venue, booking_method, status)
+  values ('nell@door.example', 'Nell Never', now() - interval '30 days', 'Social', 'Door Bar', 'Drop in', 'attended');
+select pg_temp.chk('door: a social in TeamUp isn''t a practice', public.door(:'AD_NEVER') = 'waiting');
+delete from teamup.attendances where email = 'nell@door.example';
 select pg_temp.fails('door: someone waiting can''t be invited to a practice they couldn''t open',
   format('insert into public.invites (practice_id, user_id) values (%L, %L)', :'AD_PRACTICE', :'AD_NEW'),
   'Nico Newcomer is waiting for approval');
@@ -143,6 +165,14 @@ select pg_temp.chk('door: they can book bootcamp even while new accounts can''t 
   and public.new_account_problem(:'AD_NEW', now()) is not null);
 update public.settings set new_account_booking = 'any';
 select pg_temp.as_user(:'AD_ADMIN');
+set role authenticated;
+reset role;
+insert into public.signups (practice_id, user_id, role, status) values (:'AD_CAMP', :'AD_NEW', 'field', 'waitlist');
+set role authenticated;
+select pg_temp.fails('door: nobody is taken off while they have a spot to come',
+  format('select public.coach_remove_new_player(%L, true)', :'AD_NEW'), 'has a spot coming up');
+reset role;
+delete from public.signups where practice_id = :'AD_CAMP' and user_id = :'AD_NEW';
 set role authenticated;
 select public.coach_remove_new_player(:'AD_NEW', true);
 reset role;

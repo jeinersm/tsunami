@@ -36,11 +36,12 @@ select pg_temp.fails('club news: players can''t read the list',
   'select * from public.club_news', 'permission denied');
 select public.set_my_news(t, true) from unnest(array['tournaments', 'events', 'schedule', 'events']) t;
 select pg_temp.chk('club news: each choice is kept once', (select news_about @> '{tournaments,events,schedule}'
-  and cardinality(news_about) = 3 from public.my_profile()));
+  and cardinality(news_about) = 3
+  from jsonb_populate_record(null::public.profiles, public.my_profile())));
 select pg_temp.as_user(pg_temp.cn(2)::text);
 select public.set_my_news('events', true);
 select public.set_my_news('events', false);
-select pg_temp.chk('club news: a player can turn one off', (select news_about = '{}' from public.my_profile()));
+select pg_temp.chk('club news: a player can turn one off', public.my_profile() -> 'news_about' = '[]');
 select pg_temp.as_user(pg_temp.cn(3)::text);
 select public.set_my_news('schedule', true);
 select pg_temp.as_user(pg_temp.cn(6)::text);

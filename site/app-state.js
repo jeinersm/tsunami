@@ -198,7 +198,7 @@ const WAITING = "tsunami.waiting";
 export function keepDoor() {
   try {
     if (S.session && S.door === "waiting") localStorage.setItem(WAITING, S.session.user.id);
-    else localStorage.removeItem(WAITING);
+    else if (S.door || !S.session) localStorage.removeItem(WAITING);
   } catch (_) { /* no storage: my_door says so again */ }
 }
 /** @param {any} session */

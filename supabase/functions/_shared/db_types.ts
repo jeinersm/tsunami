@@ -41,6 +41,7 @@ export interface DbFunctions {
   agreement_done: { p_user: string | null; p_kind: string | null };
   agreement_url_check: Record<string, never>;
   allowance_for: { p_user: string | null; p_at: string | null };
+  already_in_for: { p_user: string | null; p_invites: boolean | null };
   answer_check_in: { p_answer: string | null };
   answer_club_event: { p_event: string | null; p_going: boolean | null; p_guests?: number | null };
   answer_host_question: { p_user: string | null; p_answer: string | null };
@@ -752,6 +753,7 @@ export interface DbFunctionReturns {
   agreement_done: boolean | null;
   agreement_url_check: unknown;
   allowance_for: number | null;
+  already_in_for: string | null;
   answer_check_in: null;
   answer_club_event: null;
   answer_host_question: null;
@@ -1140,7 +1142,7 @@ export interface DbFunctionReturns {
   my_positions: Json;
   my_price: Json;
   my_prices: Json;
-  my_profile: unknown;
+  my_profile: Json;
   my_season: Json;
   my_skills: Json;
   my_team_chat_link: string | null;

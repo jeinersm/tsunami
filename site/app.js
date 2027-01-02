@@ -230,8 +230,9 @@ async function readIdentity() {
     rpc("my_profile"),
     rpc("my_membership"),
     sb.auth.mfa.getAuthenticatorAssuranceLevel(),
-    // Without an answer the pages are tried as usual: the database refuses whatever someone waiting can't have.
-    rpc("my_door").catch(() => S.door || "open"),
+    // Without an answer the pages are tried as usual, and it asks again on the next one. The database refuses whatever
+    // someone waiting can't have.
+    rpc("my_door").catch(() => S.door),
   ]);
   return { me, membership, door, aal: level?.data?.currentLevel || null, aalNext: level?.data?.nextLevel || null };
 }
@@ -698,9 +699,10 @@ function readWhoFirst() {
   readingWho = revision;
   Promise.all([readIdentity(), S.settings || readSettings().catch(() => null)]).then(([identity, settings]) => {
     const waited = isWaiting();
-    if (revision !== sessionRevision || (S.me && !waited)) return;
+    if (revision !== sessionRevision || (S.me && S.door && !waited)) return;
     Object.assign(S, identity, { settings: S.settings || settings });
     keepDoor();
+    if (waited !== isWaiting()) $("#guide")?.removeAttribute("data-open"); // its links differ, so it's drawn again
     if (waited || isWaiting()) return render();
     drawMe();
     const bar = $(".primary-nav");
@@ -719,7 +721,7 @@ function refresh({ background = false, replace = false, updateRoster = false } =
     S.view === "visit" || GUIDES.includes(S.view) || DOOR_PAGES.includes(S.view)
   ) {
     render();
-    if (sb && S.authKnown && S.session && (!S.me || isWaiting())) readWhoFirst();
+    if (sb && S.authKnown && S.session && (!S.me || !S.door || isWaiting())) readWhoFirst();
     // A kept sign-in the server hasn't confirmed yet. Once it does, onAuthStateChange in main() loads the page.
     if (sb && S.authKnown && !S.session && savedSignIn()) sb.auth.getSession().catch(() => {});
     return Promise.resolve();
