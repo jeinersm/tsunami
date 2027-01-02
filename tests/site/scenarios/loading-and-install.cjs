@@ -3,7 +3,9 @@
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
-const { done, keepSignIn, ok, page, refreshVisible, SITE } = require("../harness.cjs");
+const { done, keepSignIn, ok, page, refreshVisible, SITE } = require(
+  "../harness.cjs",
+);
 const { fixtures, OTHER, practice } = require("../fixtures.cjs");
 
 async function testLoadingAndInstall({ browser, base }) {
@@ -19,7 +21,13 @@ async function testLoadingAndInstall({ browser, base }) {
     );
   {
     for (const role of ["player", "admin"]) {
-      const fx = fixtures({ season: { on: true, milestone: null, recap: { season: 2026, practices: 9 } } });
+      const fx = fixtures({
+        season: {
+          on: true,
+          milestone: null,
+          recap: { season: 2026, practices: 9 },
+        },
+      });
       fx.tables.profiles[0].role = role;
       const dashboard = await page(browser, base, fx, "#practices");
       await dashboard.p.locator("#p-p-open").waitFor();
@@ -39,7 +47,9 @@ async function testLoadingAndInstall({ browser, base }) {
         initial.length,
       );
       ok(
-        dashboardOnly(idle) && idle.some((c) => c.name === "practice_card_summaries") &&
+        dashboardOnly(idle) && idle.some((c) =>
+          c.name === "practice_card_summaries"
+        ) &&
           ![...initial, ...idle].some((c) => c.table === "practice_roster"),
         role +
           " Practices uses summaries and skips full rosters while all are closed",
@@ -52,7 +62,9 @@ async function testLoadingAndInstall({ browser, base }) {
           name: "Edit",
           exact: true,
         }).waitFor();
-        const opened = await dashboard.p.evaluate(() => window.__CALLS.filter((c) => c.name === "staff_roster"));
+        const opened = await dashboard.p.evaluate(() =>
+          window.__CALLS.filter((c) => c.name === "staff_roster")
+        );
         ok(
           opened.length === 1 &&
             opened[0].values.p_practices.join() === "p-open",
@@ -70,7 +82,9 @@ async function testLoadingAndInstall({ browser, base }) {
       );
       ok(
         account.some((c) => c.name === "my_history") &&
-          !account.some((c) => c.table === "practice_roster" || c.name === "staff_roster"),
+          !account.some((c) =>
+            c.table === "practice_roster" || c.name === "staff_roster"
+          ),
         role +
           " Account loads history on entry without practice or staff rosters",
       );
@@ -101,13 +115,17 @@ async function testLoadingAndInstall({ browser, base }) {
     await dropped.p.locator("#p-p-open").waitFor();
     const lose = () =>
       dropped.p.evaluate(() => {
-        window.__FIXTURES.rpcErrors = { my_membership: "TypeError: Failed to fetch" };
+        window.__FIXTURES.rpcErrors = {
+          my_membership: "TypeError: Failed to fetch",
+        };
         dispatchEvent(new Event("offline"));
       });
     await lose();
     await dropped.p.locator("#offline").waitFor();
     ok(
-      /This is what loaded at \d+:\d\d [AP]M/.test(await dropped.p.locator("#offline").innerText()) &&
+      /This is what loaded at \d+:\d\d [AP]M/.test(
+        await dropped.p.locator("#offline").innerText(),
+      ) &&
         await dropped.p.locator("#p-p-open").isVisible() &&
         !(await dropped.p.getByText(/Couldn't load|Failed to fetch/).count()),
       "losing the connection keeps the practices on screen and says when they loaded",
@@ -115,7 +133,8 @@ async function testLoadingAndInstall({ browser, base }) {
     await dropped.p.evaluate(() => {
       location.hash = "account";
     });
-    await dropped.p.locator("#offline").getByText("Check your connection").waitFor();
+    await dropped.p.locator("#offline").getByText("Check your connection")
+      .waitFor();
     await dropped.p.evaluate(() => {
       location.hash = "practices";
     });
@@ -140,25 +159,52 @@ async function testLoadingAndInstall({ browser, base }) {
       p.addInitScript(() => {
         Object.defineProperty(navigator, "onLine", { value: false });
         const start = Date.now() + 864e5;
-        const list = [{ id: "x", start, end: start + 36e5, title: "Saved pool", address: "" }];
-        localStorage.setItem("tsunami.schedule", JSON.stringify({ at: Date.now(), list }));
+        const list = [{
+          id: "x",
+          start,
+          end: start + 36e5,
+          title: "Saved pool",
+          address: "",
+        }];
+        localStorage.setItem(
+          "tsunami.schedule",
+          JSON.stringify({ at: Date.now(), list }),
+        );
       });
-    const signedOut = await page(browser, base, fixtures({ session: null }), "#sign-in", "", noSignal);
+    const signedOut = await page(
+      browser,
+      base,
+      fixtures({ session: null }),
+      "#sign-in",
+      "",
+      noSignal,
+    );
     await signedOut.p.locator("#offline").waitFor();
     ok(
-      await signedOut.p.getByRole("button", { name: "Sign in", exact: true }).isVisible() &&
+      await signedOut.p.getByRole("button", { name: "Sign in", exact: true })
+        .isVisible() &&
         !(await signedOut.p.locator("#saved-schedule").count()),
       "signed out with no connection: it says so above the sign-in box, and shows no practices",
     );
     await done(signedOut);
-    const kept = await page(browser, base, fixtures({ session: null }), "#practices", "", async (p) => {
-      await keepSignIn(p);
-      await noSignal(p);
-    });
+    const kept = await page(
+      browser,
+      base,
+      fixtures({ session: null }),
+      "#practices",
+      "",
+      async (p) => {
+        await keepSignIn(p);
+        await noSignal(p);
+      },
+    );
     await kept.p.locator("#saved-schedule").getByText("Saved pool").waitFor();
     await kept.p.evaluate(() => location.hash = "#sets");
     await kept.p.locator("#swim-sets").waitFor();
-    ok(true, "no connection, with a sign-in kept on the phone: the saved practices and the swim sets still open");
+    ok(
+      true,
+      "no connection, with a sign-in kept on the phone: the saved practices and the swim sets still open",
+    );
     await done(kept);
 
     const delayed = await page(
@@ -167,11 +213,15 @@ async function testLoadingAndInstall({ browser, base }) {
       fixtures({ holdRpc: "my_history" }),
       "#account",
     );
-    await delayed.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
+    await delayed.p.waitForFunction(() =>
+      window.__heldRpcs.my_history?.length === 1
+    );
     await refreshVisible(delayed.p);
     await refreshVisible(delayed.p);
     ok(
-      await delayed.p.evaluate(() => window.__CALLS.filter((c) => c.name === "my_history").length === 1),
+      await delayed.p.evaluate(() =>
+        window.__CALLS.filter((c) => c.name === "my_history").length === 1
+      ),
       "matching Account refreshes share the same request",
     );
     await delayed.p.evaluate(() => {
@@ -216,7 +266,9 @@ async function testLoadingAndInstall({ browser, base }) {
       window.__FIXTURES.holdRpc = "my_history";
     });
     await refreshVisible(switched.p);
-    await switched.p.waitForFunction(() => window.__heldRpcs.my_history?.length === 1);
+    await switched.p.waitForFunction(() =>
+      window.__heldRpcs.my_history?.length === 1
+    );
     await switched.p.getByRole("button", { name: "Sign out" }).click();
     await switched.p.getByRole("heading", { name: "Sign in" }).waitFor();
     await switched.p.evaluate(({ uid, hist }) => {
@@ -257,7 +309,9 @@ async function testLoadingAndInstall({ browser, base }) {
   const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");
   ok(
     manifest.display === "standalone" &&
-      manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable") &&
+      manifest.icons.some((i) =>
+        i.sizes === "512x512" && i.purpose === "maskable"
+      ) &&
       manifest.icons.every((i) => fs.existsSync(path.join(SITE, i.src))) &&
       /<link rel="manifest" href="manifest.webmanifest">/.test(html) &&
       /<link rel="apple-touch-icon" href="icons\/icon-180.png">/.test(html) &&
@@ -270,10 +324,12 @@ async function testLoadingAndInstall({ browser, base }) {
     /apple-touch-startup-image" href="(icons\/startup\/(\d+)x(\d+)\.png)" media="\(device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\)"/g,
   )];
   ok(
-    pictures.length === fs.readdirSync(path.join(SITE, "icons/startup")).length &&
+    pictures.length ===
+        fs.readdirSync(path.join(SITE, "icons/startup")).length &&
       pictures.every(([, file, w, h, width, height, scale]) => {
         const png = fs.readFileSync(path.join(SITE, file)); // a PNG's own size is at bytes 16 and 20
-        return +w === width * scale && +h === height * scale && png.readUInt32BE(16) === +w &&
+        return +w === width * scale && +h === height * scale &&
+          png.readUInt32BE(16) === +w &&
           png.readUInt32BE(20) === +h;
       }),
     "home-screen app: each opening picture is the size its phone needs",
@@ -327,28 +383,44 @@ async function testLoadingAndInstall({ browser, base }) {
   // An arrow at the Share button only where it is sure to be right: Safari before iOS 26, upright, with its bar showing.
   const installSteps = {};
   for (const agent of ["safari18", "ipad", "chrome", "instagram"]) {
-    t = await page(browser, base, fixtures({ session: null }), "#sign-in", "", iosInstall(false, IOS[agent]));
+    t = await page(
+      browser,
+      base,
+      fixtures({ session: null }),
+      "#sign-in",
+      "",
+      iosInstall(false, IOS[agent]),
+    );
     await t.p.getByRole("button", { name: "Install The Pod" }).click();
     const steps = t.p.getByRole("dialog", { name: "Install The Pod" });
     await steps.waitFor();
     installSteps[agent] = await steps.innerText();
     if (agent === "safari18") {
       const arrow = steps.locator(".share-arrow svg");
-      const { x, y, width, height } = await arrow.boundingBox(), size = t.p.viewportSize();
+      const { x, y, width, height } = await arrow.boundingBox(),
+        size = t.p.viewportSize();
       ok(
-        Math.abs(x + width / 2 - size.width / 2) < 2 && size.height - y - height < 40,
+        Math.abs(x + width / 2 - size.width / 2) < 2 &&
+          size.height - y - height < 40,
         "iPhone before iOS 26: an arrow at the foot of the screen points at Safari's Share button",
       );
       await t.p.setViewportSize({ width: 844, height: 390 });
-      ok(!await arrow.isVisible(), "on its side, where Safari's Share is at the top, there is no arrow");
+      ok(
+        !await arrow.isVisible(),
+        "on its side, where Safari's Share is at the top, there is no arrow",
+      );
       await t.p.setViewportSize(size);
-    } else ok(!await steps.locator(".share-arrow").count(), "no arrow where Share could be elsewhere: " + agent);
+    } else {ok(
+        !await steps.locator(".share-arrow").count(),
+        "no arrow where Share could be elsewhere: " + agent,
+      );}
     await done(t);
   }
   ok(
     /at the top of Safari/.test(installSteps.ipad) &&
       [installSteps.chrome, installSteps.instagram].every((text) =>
-        /Copy the link, then open it in Safari/.test(text) && !/Add to Home Screen/.test(text)
+        /Copy the link, then open it in Safari/.test(text) &&
+        !/Add to Home Screen/.test(text)
       ),
     "install steps fit an iPad, and other browsers and apps are sent to Safari",
   );
@@ -365,8 +437,10 @@ async function testLoadingAndInstall({ browser, base }) {
   {
     const wears = (p) =>
       p.evaluate(() => ({
-        orange: getComputedStyle(document.querySelector("header.top")).backgroundColor === "rgb(192, 54, 44)" ||
-          getComputedStyle(document.querySelector("header.top")).backgroundColor === "rgb(156, 43, 34)",
+        orange: getComputedStyle(document.querySelector("header.top"))
+              .backgroundColor === "rgb(192, 54, 44)" ||
+          getComputedStyle(document.querySelector("header.top"))
+              .backgroundColor === "rgb(156, 43, 34)",
         words: document.querySelector(".brand small").textContent,
         bar: document.querySelector('meta[name="theme-color"]').content,
       }));
@@ -374,9 +448,14 @@ async function testLoadingAndInstall({ browser, base }) {
       const fx = fixtures();
       const today = new Date();
       // Started a minute ago, or just now in the first minute after midnight, when a minute ago was yesterday.
-      const pacific = (at) => new Date(at).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles" });
+      const pacific = (at) =>
+        new Date(at).toLocaleDateString("en-US", {
+          timeZone: "America/Los_Angeles",
+        });
       const minuteAgo = today.getTime() - 60e3;
-      const started = pacific(minuteAgo) === pacific(today) ? minuteAgo : today.getTime();
+      const started = pacific(minuteAgo) === pacific(today)
+        ? minuteAgo
+        : today.getTime();
       fx.tables.practices.push(practice("p-club", 0, {
         kind: "olympic_club",
         title: "The Olympic Club",
@@ -392,12 +471,16 @@ async function testLoadingAndInstall({ browser, base }) {
     await t.p.locator("#p-p-open").waitFor();
     let look = await wears(t.p);
     ok(
-      look.orange && look.words === "Olympic Club day" && look.bar === "#c0362c",
+      look.orange && look.words === "Olympic Club day" &&
+        look.bar === "#c0362c",
       "on an Olympic Club day the app wears International Orange and says why",
     );
     await t.p.goto(base + "/#account");
     await t.p.locator("#your-data").waitFor();
-    ok((await wears(t.p)).orange, "Golden Gate mode lasts from screen to screen");
+    ok(
+      (await wears(t.p)).orange,
+      "Golden Gate mode lasts from screen to screen",
+    );
     await done(t);
 
     for (
@@ -413,7 +496,10 @@ async function testLoadingAndInstall({ browser, base }) {
       t = await page(browser, base, clubNight(over), "#practices");
       await t.p.locator("#p-p-open").waitFor();
       look = await wears(t.p);
-      ok(!look.orange && look.words === "Team app" && look.bar === "#436e5b", "the usual colours on " + why);
+      ok(
+        !look.orange && look.words === "Team app" && look.bar === "#436e5b",
+        "the usual colours on " + why,
+      );
       await done(t);
     }
   }
@@ -421,7 +507,10 @@ async function testLoadingAndInstall({ browser, base }) {
   // The move to a new address (movedFrom in site/config.js): here base is the old one.
   const oldAddress = (standalone) => async (p) => {
     await iosInstall(standalone)(p);
-    await p.route("https://new.test/**", (r) => r.fulfill({ contentType: "text/html", body: "New address" }));
+    await p.route(
+      "https://new.test/**",
+      (r) => r.fulfill({ contentType: "text/html", body: "New address" }),
+    );
     await p.route(
       /\/config\.js(\?|$)/,
       (r) =>
@@ -430,18 +519,29 @@ async function testLoadingAndInstall({ browser, base }) {
           body: fs.readFileSync(path.join(SITE, "config.js"), "utf8")
             .replace(/siteUrl: \[.*/, 'siteUrl: "https://new.test",')
             .replace(/movedFrom: ".*"/, "movedFrom: location.origin")
-            .replace(/supabaseUrl: ".*"/, 'supabaseUrl: "https://test.supabase.test"'),
+            .replace(
+              /supabaseUrl: ".*"/,
+              'supabaseUrl: "https://test.supabase.test"',
+            ),
         }),
     );
   };
-  t = await page(browser, base, fixtures(), "#practice-p-open", "?pay=s1", oldAddress(false));
+  t = await page(
+    browser,
+    base,
+    fixtures(),
+    "#practice-p-open",
+    "?pay=s1",
+    oldAddress(false),
+  );
   await t.p.waitForURL("https://new.test/**");
   const landed = t.p.url();
   await t.ctx.close(); // not done(t): the stand-in for the new address isn't one of the app's screens
   t = await page(browser, base, fixtures(), "", "", oldAddress(true));
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    t.p.url().startsWith(base) && await t.p.getByText(/new address: new\.test/).isVisible() &&
+    t.p.url().startsWith(base) &&
+      await t.p.getByText(/new address: new\.test/).isVisible() &&
       await t.p.getByRole("button", { name: "Copy link" }).isVisible(),
     "an app installed from the old address still opens, and says where to install the new one",
   );
@@ -459,20 +559,30 @@ async function testLoadingAndInstall({ browser, base }) {
           target.dispatchEvent(
             new TouchEvent(type, {
               bubbles: true,
-              touches: type === "touchend" ? [] : [new Touch({ identifier: 1, target, clientX: x, clientY: y })],
+              touches: type === "touchend" ? [] : [
+                new Touch({ identifier: 1, target, clientX: x, clientY: y }),
+              ],
             }),
           );
         send("touchstart", [180, 200]);
         for (const at of moves) send("touchmove", at);
-        const open = document.querySelector(".tide")?.style.getPropertyValue("--open");
+        const open = document.querySelector(".tide")?.style.getPropertyValue(
+          "--open",
+        );
         send("touchend", moves.at(-1));
         return open;
       }, moves);
-    const loads = (p) => p.evaluate(() => window.__CALLS.filter((c) => c.name === "my_prices").length);
+    const loads = (p) =>
+      p.evaluate(() =>
+        window.__CALLS.filter((c) => c.name === "my_prices").length
+      );
     t = await page(browser, base, fixtures(), "", "", iosInstall(false));
     await t.p.locator("#p-p-open").waitFor();
     await pull(t.p, [180, 300], [180, 400]);
-    ok(!await t.p.locator(".tide i").count(), "a browser tab keeps its own pull to refresh");
+    ok(
+      !await t.p.locator(".tide i").count(),
+      "a browser tab keeps its own pull to refresh",
+    );
     await done(t);
 
     t = await page(browser, base, fixtures(), "", "", iosInstall(true));
@@ -491,7 +601,8 @@ async function testLoadingAndInstall({ browser, base }) {
       document.body.style.minHeight = "";
     });
     ok(
-      small === "40" && sideways === "0" && !Number(midPage) && await loads(t.p) === loaded &&
+      small === "40" && sideways === "0" && !Number(midPage) &&
+        await loads(t.p) === loaded &&
         !await t.p.locator(".tide.rolling").count(),
       "a short pull, a sideways swipe and a pull from the middle of the page refresh nothing",
     );
@@ -504,7 +615,8 @@ async function testLoadingAndInstall({ browser, base }) {
     );
     await t.p.waitForFunction(() => {
       const tide = document.querySelector(".tide");
-      return !tide.matches(".rolling") && tide.offsetHeight === 0 && !tide.innerText;
+      return !tide.matches(".rolling") && tide.offsetHeight === 0 &&
+        !tide.innerText;
     });
     ok(
       opened === "96" && said === "Freshening up…",
@@ -515,7 +627,9 @@ async function testLoadingAndInstall({ browser, base }) {
     await pull(t.p, [180, 300], [180, 400]);
     ok(
       !await t.p.locator(".tide i").isVisible() &&
-        await t.p.locator(".tide [role=status]").evaluate((el) => getComputedStyle(el).opacity) === "1",
+        await t.p.locator(".tide [role=status]").evaluate((el) =>
+            getComputedStyle(el).opacity
+          ) === "1",
       "with Reduce Motion on, pulling down shows words and no wave",
     );
     await t.p.waitForFunction(
@@ -527,14 +641,25 @@ async function testLoadingAndInstall({ browser, base }) {
       return !tide.matches(".rolling") && tide.offsetHeight === 0;
     });
     // The pulls above opened the page on purpose; checkLayout is for what moves by itself.
-    await t.p.evaluate(() => new Promise((done) => setTimeout(done, 100)).then(() => window.__shifts?.splice(0)));
+    await t.p.evaluate(() =>
+      new Promise((done) => setTimeout(done, 100)).then(() =>
+        window.__shifts?.splice(0)
+      )
+    );
     await done(t);
   }
 
-  t = await page(browser, base, fixtures(), "", "", (p) =>
-    p.addInitScript(() => {
-      Object.defineProperty(navigator, "userAgent", { value: "Android" });
-    }));
+  t = await page(
+    browser,
+    base,
+    fixtures(),
+    "",
+    "",
+    (p) =>
+      p.addInitScript(() => {
+        Object.defineProperty(navigator, "userAgent", { value: "Android" });
+      }),
+  );
   const androidInstall = t.p.getByRole("button", { name: "Install The Pod" });
   await androidInstall.click();
   await t.p.getByRole("dialog", { name: "Install The Pod" }).waitFor();
@@ -558,7 +683,9 @@ async function testLoadingAndInstall({ browser, base }) {
   }
   await androidInstall.waitFor({ state: "hidden" });
   ok(
-    t.calls.filter((call) => call.type === "install").map((call) => call.outcome).join(",") === "dismissed,accepted",
+    t.calls.filter((call) => call.type === "install").map((call) =>
+      call.outcome
+    ).join(",") === "dismissed,accepted",
     "the Android install button launches the browser prompt and hides after acceptance",
   );
   await done(t);

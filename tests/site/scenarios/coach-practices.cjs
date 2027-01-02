@@ -46,21 +46,40 @@ async function testCoachPractices({ browser, base }) {
 
   // Someone who had a spot in a canceled practice sees it, with where their own money is.
   const lost = {
-    waiting: [{ paid_via: "stripe", refund_owed_cents: 1500 }, "Your $15 refund is on its way to your card."],
+    waiting: [
+      { paid_via: "stripe", refund_owed_cents: 1500 },
+      "Your $15 refund is on its way to your card.",
+    ],
     sent: [
-      { paid_via: "stripe", refund_owed_cents: 1500, refund_status: "refunded", refunded_at: new Date().toISOString() },
+      {
+        paid_via: "stripe",
+        refund_owed_cents: 1500,
+        refund_status: "refunded",
+        refunded_at: new Date().toISOString(),
+      },
       "$15 was refunded to your card. Your bank can take 5 to 10 business days to show it.",
     ],
     failed: [
-      { paid_via: "stripe", refund_owed_cents: 1500, refund_status: "failed", credit_cents: 500 },
+      {
+        paid_via: "stripe",
+        refund_owed_cents: 1500,
+        refund_status: "failed",
+        credit_cents: 500,
+      },
       "Your $15 refund hasn't gone through yet. The club can see it and will get it back to you. Your $5 of account credit is back.",
     ],
     credited: [
       { paid_via: "stripe", refund_owed_cents: 1500, refund_status: "failed" },
       "$15 is back as account credit.",
     ],
-    member: [{ paid_via: "membership" }, "The practice is back on your membership."],
-    direct: [{ paid_via: "manual" }, "You paid the club directly, so contact the board about a refund."],
+    member: [
+      { paid_via: "membership" },
+      "The practice is back on your membership.",
+    ],
+    direct: [
+      { paid_via: "manual" },
+      "You paid the club directly, so contact the board about a refund.",
+    ],
     waitlist: [{ paid_via: null }, ""],
   };
   const lostSignup = (id, extra) =>
@@ -77,7 +96,9 @@ async function testCoachPractices({ browser, base }) {
     fixtures({
       tables: {
         practices: [
-          ...Object.keys(lost).map((id, i) => practice("p-" + id, i + 1, { cancelled: true })),
+          ...Object.keys(lost).map((id, i) =>
+            practice("p-" + id, i + 1, { cancelled: true })
+          ),
           practice("p-other", 2, { cancelled: true }),
           practice("p-old-waiting", -3, { cancelled: true }),
           practice("p-old-sent", -4, { cancelled: true }),
@@ -88,8 +109,20 @@ async function testCoachPractices({ browser, base }) {
           lostSignup("old-sent", lost.sent[0]),
         ],
         account_credit: [
-          { user_id: ME, signup_id: "s-credited", reason: "refund", cents: 1500, payment_id: "pay-1" },
-          { user_id: ME, signup_id: "s-failed", reason: "refund", cents: 500, payment_id: null },
+          {
+            user_id: ME,
+            signup_id: "s-credited",
+            reason: "refund",
+            cents: 1500,
+            payment_id: "pay-1",
+          },
+          {
+            user_id: ME,
+            signup_id: "s-failed",
+            reason: "refund",
+            cents: 500,
+            payment_id: null,
+          },
         ],
       },
     }),
@@ -105,7 +138,8 @@ async function testCoachPractices({ browser, base }) {
       );
     }
     ok(
-      await t.p.locator("#p-p-old-waiting").isVisible() && !(await t.p.locator("#p-p-other, #p-p-old-sent").count()),
+      await t.p.locator("#p-p-old-waiting").isVisible() &&
+        !(await t.p.locator("#p-p-other, #p-p-old-sent").count()),
       `an old canceled practice stays only until the refund arrives, and never for others (${tab})`,
     );
   }
@@ -138,7 +172,9 @@ async function testCoachPractices({ browser, base }) {
   await t.p.getByText("Reopened. Signups stay canceled.").waitFor();
   ok(
     !(await t.p.evaluate(() =>
-      window.__FIXTURES.tables.practices.find((p) => p.id === "p-cancelled-upcoming").cancelled
+      window.__FIXTURES.tables.practices.find((p) =>
+        p.id === "p-cancelled-upcoming"
+      ).cancelled
     )),
     "reopening a cancelled practice from its roster saves the change",
   );
@@ -180,7 +216,10 @@ async function testCoachPractices({ browser, base }) {
     "#coach/members",
   );
   await t.p.getByRole("heading", { name: "Members", exact: true }).waitFor();
-  const refundReads = () => t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "coach_refunds_due").length);
+  const refundReads = () =>
+    t.p.evaluate(() =>
+      window.__CALLS.filter((c) => c.name === "coach_refunds_due").length
+    );
   ok(
     await refundReads() === 0,
     "the Members tab does not request the Coach Practices refund queue",
@@ -193,8 +232,9 @@ async function testCoachPractices({ browser, base }) {
   );
   const refundRow = t.p.locator(".li").filter({ hasText: "Alex Park" });
   await refundRow.waitFor({ timeout: 5000 }).catch(() => {});
-  const refundRows = (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts())
-    .map((x) => x.replace(/\s+/g, " ")).join(" | ");
+  const refundRows =
+    (await t.p.locator(".li").filter({ hasText: /Refund / }).allInnerTexts())
+      .map((x) => x.replace(/\s+/g, " ")).join(" | ");
   ok(
     /Alex Park Refund failed · \$15 · Oct 5 MLK Pool/.test(refundRows) &&
       /Sam Lee Refund not sent yet · \$7\.50 · Oct 5 MLK Pool/.test(
@@ -236,7 +276,9 @@ async function testCoachPractices({ browser, base }) {
   const nav = t.p.getByRole("navigation", { name: "Club tools" });
   await t.p.setViewportSize({ width: 320, height: 667 });
   ok(
-    (await nav.getByRole("group").evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label"))))
+    (await nav.getByRole("group").evaluateAll((groups) =>
+      groups.map((group) => group.getAttribute("aria-label"))
+    ))
       .join(", ") === "Deck, Admin, Money",
     "coach navigation has three groups in order",
   );
@@ -247,7 +289,8 @@ async function testCoachPractices({ browser, base }) {
         const text = document.createRange();
         text.selectNodeContents(label);
         const fits = text.getClientRects().length === 1 &&
-          text.getBoundingClientRect().right <= label.getBoundingClientRect().right;
+          text.getBoundingClientRect().right <=
+            label.getBoundingClientRect().right;
         label.style.removeProperty("font-size");
         return fits;
       })
@@ -255,22 +298,26 @@ async function testCoachPractices({ browser, base }) {
     "each coach group label fits on one line with large text at 320 pixels",
   );
   const sections = async (group) =>
-    (await nav.getByRole("group", { name: group }).getByRole("link").allInnerTexts())
+    (await nav.getByRole("group", { name: group }).getByRole("link")
+      .allInnerTexts())
       .join(", ");
   ok(
     await sections("Deck") === "Practices" &&
-      await sections("Admin") === "Members, USA Water Polo, TeamUp, Club records, Setup" &&
+      await sections("Admin") ===
+        "Members, USA Water Polo, TeamUp, Club records, Setup" &&
       await sections("Money") === "Payments, Reports" &&
       await nav.getByRole("link").evaluateAll((links) =>
         links.every((link) => {
           const box = link.getBoundingClientRect();
-          return box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= innerWidth;
+          return box.width >= 44 && box.height >= 44 && box.left >= 0 &&
+            box.right <= innerWidth;
         })
       ),
     "every coach navigation link is directly available with a full tap target at 320 pixels",
   );
   ok(
-    await nav.getByRole("link", { name: "Practices", exact: true }).getAttribute("aria-current") === "page" &&
+    await nav.getByRole("link", { name: "Practices", exact: true })
+          .getAttribute("aria-current") === "page" &&
       await nav.locator('[aria-current="page"]').count() === 1,
     "the coach navigation marks the current destination",
   );
@@ -279,8 +326,9 @@ async function testCoachPractices({ browser, base }) {
       .isVisible(),
     "Practices tab lists practices and events",
   );
-  const openRow = (await t.p.locator(".li").filter({ hasText: "1 player" }).first()
-    .innerText()).replace(/\s+/g, " ");
+  const openRow =
+    (await t.p.locator(".li").filter({ hasText: "1 player" }).first()
+      .innerText()).replace(/\s+/g, " ");
   ok(
     /1 player · 1 paying · 1 waiting/.test(openRow),
     "the coaches' list counts players, those paying and those waiting: " +
@@ -292,7 +340,9 @@ async function testCoachPractices({ browser, base }) {
   );
   await t.p.getByRole("button", { name: "Add practice" }).last().click();
   await t.p.getByText("Practice added.").waitFor();
-  const added = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+  const added = await t.p.evaluate(() =>
+    window.__FIXTURES.tables.practices.at(-1)
+  );
   ok(
     added.kind === "practice" && added.fee_cents === 1500 &&
       added.late_refund_pct === 50 &&
@@ -323,10 +373,14 @@ async function testCoachPractices({ browser, base }) {
     "the editor still locks price and refunds when bookings exist",
   );
   await editor.getByLabel("Practice note").fill("Use the side entrance");
-  await editor.getByLabel("Good-neighbor note (optional)").fill(" Please tighten the lane lines after practice. ");
+  await editor.getByLabel("Good-neighbor note (optional)").fill(
+    " Please tighten the lane lines after practice. ",
+  );
   await editor.getByRole("button", { name: "Save changes" }).click();
   await t.p.getByText("Saved.", { exact: true }).waitFor();
-  const edited = await t.p.evaluate(() => window.__FIXTURES.tables.practices.find((p) => p.id === "p-open"));
+  const edited = await t.p.evaluate(() =>
+    window.__FIXTURES.tables.practices.find((p) => p.id === "p-open")
+  );
   ok(
     edited.note === "Use the side entrance" && edited.fee_cents === 1700,
     "a booked practice can save its note while preserving its price",
@@ -370,8 +424,10 @@ async function testCoachPractices({ browser, base }) {
       scheduleAdd: {
         rows: [proposed, {
           ...proposed,
-          starts_at: new Date(Date.parse(initial.starts_at) + 7 * 864e5).toISOString(),
-          ends_at: new Date(Date.parse(initial.ends_at) + 7 * 864e5).toISOString(),
+          starts_at: new Date(Date.parse(initial.starts_at) + 7 * 864e5)
+            .toISOString(),
+          ends_at: new Date(Date.parse(initial.ends_at) + 7 * 864e5)
+            .toISOString(),
           existing: true,
           canceled: true,
         }],
@@ -428,7 +484,9 @@ async function testCoachPractices({ browser, base }) {
   await scheduler.getByRole("checkbox", { name: "Thursday" }).check();
   await scheduler.getByRole("button", { name: "Preview" }).click();
   ok(
-    await scheduler.getByText("Canceled · skipped. To add it back, use Pick dates on calendar.").count() === 1,
+    await scheduler.getByText(
+      "Canceled · skipped. To add it back, use Pick dates on calendar.",
+    ).count() === 1,
     "the preview says a canceled date is skipped, and how to add it back",
   );
   await scheduler.getByRole("button", { name: "Add 1 practice", exact: true })
@@ -450,15 +508,26 @@ async function testCoachPractices({ browser, base }) {
   const phone = t.p.viewportSize(), days = {};
   for (const width of [320, 360, 375, 390]) {
     await t.p.setViewportSize({ width, height: 800 });
-    days[width] = await scheduler.locator(".schedule-calendar .btn").evaluateAll((all) =>
-      Math.min(...all.flatMap((b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height]))
-    );
+    days[width] = await scheduler.locator(".schedule-calendar .btn")
+      .evaluateAll((all) =>
+        Math.min(
+          ...all.flatMap((
+            b,
+          ) => [
+            b.getBoundingClientRect().width,
+            b.getBoundingClientRect().height,
+          ]),
+        )
+      );
   }
-  const across = await scheduler.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  const across = await scheduler.evaluate((el) =>
+    el.scrollWidth <= el.clientWidth
+  );
   await t.p.setViewportSize(phone);
   ok(
     Object.values(days).every((least) => least >= 44) && across,
-    "each day in the calendar is at least 44 pixels wide and tall, down to a 320-pixel phone: " + JSON.stringify(days),
+    "each day in the calendar is at least 44 pixels wide and tall, down to a 320-pixel phone: " +
+      JSON.stringify(days),
   );
   const saturday = scheduler.getByRole("button", { name: /^Saturday,/ })
     .first();
@@ -480,7 +549,9 @@ async function testCoachPractices({ browser, base }) {
     !await scheduler.getByLabel("Pool permit end date").isVisible(),
     "picked dates do not require a permit end date",
   );
-  const calendarRequest = t.calls.find((c) => c.name === "coach_add_practices" && c.values.p_dates?.length === 2);
+  const calendarRequest = t.calls.find((c) =>
+    c.name === "coach_add_practices" && c.values.p_dates?.length === 2
+  );
   ok(
     calendarRequest && calendarRequest.values.p_from === null &&
       calendarRequest.values.p_weekdays === null &&
@@ -499,7 +570,9 @@ async function testCoachPractices({ browser, base }) {
   await dstEditor.getByRole("button", { name: "Add practice", exact: true })
     .click();
   await t.p.getByText("Practice added.").waitFor();
-  const dstPractice = await t.p.evaluate(() => window.__FIXTURES.tables.practices.at(-1));
+  const dstPractice = await t.p.evaluate(() =>
+    window.__FIXTURES.tables.practices.at(-1)
+  );
   ok(
     dstPractice.starts_at === "2027-11-07T09:30:00.000Z" &&
       dstPractice.ends_at === "2027-11-07T10:30:00.000Z",

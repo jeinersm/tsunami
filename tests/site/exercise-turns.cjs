@@ -3,9 +3,14 @@
 // home-training.cjs.
 async function spins() {
   const [art, body, players] = await Promise.all(
-    ["exercise-art", "exercise-figure", "exercise-players"].map((f) => import(`/${f}.js?v=__BUILD__`)),
+    ["exercise-art", "exercise-figure", "exercise-players"].map((f) =>
+      import(`/${f}.js?v=__BUILD__`)
+    ),
   );
-  const { cross, dot, minus, size, times, unit } = body, { max, min } = Math, DEG = 180 / Math.PI, FRAME = 1000 / 60;
+  const { cross, dot, minus, size, times, unit } = body,
+    { max, min } = Math,
+    DEG = 180 / Math.PI,
+    FRAME = 1000 / 60;
   const turn = (cos) => Math.acos(max(-1, min(1, cos))) * DEG;
   const found = [];
   for (const id of Object.keys(art.ART)) {
@@ -33,14 +38,20 @@ async function spins() {
       for (const what in after) {
         const p = before[what], q = after[what];
         if (!p || !q) continue;
-        const cos = p.length > 1 ? (dot(p[0], q[0]) + dot(p[1], q[1]) + dot(p[2], q[2]) - 1) / 2 : dot(p[0], q[0]);
+        const cos = p.length > 1
+          ? (dot(p[0], q[0]) + dot(p[1], q[1]) + dot(p[2], q[2]) - 1) / 2
+          : dot(p[0], q[0]);
         const speed = turn(cos) / FRAME * 1000;
         // A throw or a jump turns fast, and so does a short move. Half a turn, spread over a whole move, is at most 270.
-        if (speed > 300 && speed * ms / 1000 > 650) worst[what] = max(worst[what] || 0, speed);
+        if (speed > 300 && speed * ms / 1000 > 650) {
+          worst[what] = max(worst[what] || 0, speed);
+        }
       }
       before = after;
     }
-    for (const what in worst) found.push(`${id}: ${what} ${worst[what].toFixed(0)}`);
+    for (const what in worst) {
+      found.push(`${id}: ${what} ${worst[what].toFixed(0)}`);
+    }
   }
   return found;
 }

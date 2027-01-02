@@ -5,18 +5,26 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 // The note, from an account, and the admins' list of errors. Notes are cases in player-problems.cjs.
-async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures }) {
+async function testAppErrors(
+  { browser, base, page, done, ok, fixtures, coachFixtures },
+) {
   let t = await page(browser, base, fixtures(), "#practices");
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
+  await t.p.locator("#p-p-open").getByRole("button", {
+    name: "Reserve a field spot",
+  }).waitFor();
   await t.p.evaluate(() => location.hash = "account");
   await t.p.getByRole("button", { name: "Report a problem" }).click();
   await t.p.getByLabel("What went wrong?").fill("The pay button does nothing");
   await t.p.getByRole("button", { name: "Send", exact: true }).click();
   await t.p.getByText("Thanks. App admins can see it now.").waitFor();
-  const [note] = await t.p.evaluate(() => window.__CALLS.filter((c) => c.name === "report_app_error"));
+  const [note] = await t.p.evaluate(() =>
+    window.__CALLS.filter((c) => c.name === "report_app_error")
+  );
   const sent = note.values;
   ok(
-    sent.p_kind === "note" && sent.p_message === "The pay button does nothing" && sent.p_screen === "#account" &&
+    sent.p_kind === "note" &&
+      sent.p_message === "The pay button does nothing" &&
+      sent.p_screen === "#account" &&
       /#account opened\n.*tapped Report a problem/.test(sent.p_details),
     "a note goes with the screen and the steps that led to it",
   );
@@ -34,7 +42,11 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
   ok(true, "past the daily limit, the player is told so");
   await done(t);
 
-  const row = { build: "0aa53cb12345", first_at: "2026-12-12T11:00:00Z", last_at: "2026-12-12T12:00:00Z" };
+  const row = {
+    build: "0aa53cb12345",
+    first_at: "2026-12-12T11:00:00Z",
+    last_at: "2026-12-12T12:00:00Z",
+  };
   const appErrors = [
     {
       ...row,
@@ -52,43 +64,68 @@ async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFix
   const list = t.p.locator("#app-errors");
   await list.getByText("TypeError: p.start is not a function").waitFor();
   ok(
-    await list.getByText(/7 times · Android 16, Chrome 159 · #practices/).isVisible() &&
+    await list.getByText(/7 times · Android 16, Chrome 159 · #practices/)
+      .isVisible() &&
       !(await list.getByText(/practices-view\.js:640/).isVisible()),
     "coaches see each error with how often and on what phone, and the code is folded away",
   );
   await list.getByText("Technical details").click();
   ok(
-    await list.getByText(/practices-view\.js:640:12 < app\.js:1100:3\s+version 0aa53cb12345/).isVisible(),
+    await list.getByText(
+      /practices-view\.js:640:12 < app\.js:1100:3\s+version 0aa53cb12345/,
+    ).isVisible(),
     "...until someone opens the details",
   );
   await done(t);
 }
 
 // A published copy, where errors are sent by themselves.
-async function testSentErrors({ browser, base, page, done, ok, fixtures, build }) {
+async function testSentErrors(
+  { browser, base, page, done, ok, fixtures, build },
+) {
   const sent = [];
   // The club's own database address, because the page's security policy allows no other. Nothing reaches it: every
   // request to it is answered here, and the key isn't a real one.
-  const config = fs.readFileSync(path.join(__dirname, "../../site/config.js"), "utf8");
+  const config = fs.readFileSync(
+    path.join(__dirname, "../../site/config.js"),
+    "utf8",
+  );
   const supabaseUrl = config.match(/supabaseUrl:\s*"(https:\/\/[^"]+)"/)[1];
-  const testConfig = { supabaseUrl, supabaseAnonKey: "anon-test", siteUrl: base };
-  const t = await page(browser, base, fixtures(), "#practices", "", async (p) => {
-    await p.route(
-      /\/config\.js(\?|$)/,
-      (r) =>
-        r.fulfill({
-          contentType: "text/javascript",
-          body: "window.TSUNAMI_CONFIG=" + JSON.stringify(testConfig),
-        }),
-    );
-    await p.route(supabaseUrl + "/**", async (r) => {
-      const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
-      if (r.request().method() === "POST") {
-        sent.push({ body: r.request().postDataJSON(), auth: r.request().headers().authorization });
-      }
-      await r.fulfill({ headers, json: true });
-    });
-  });
+  const testConfig = {
+    supabaseUrl,
+    supabaseAnonKey: "anon-test",
+    siteUrl: base,
+  };
+  const t = await page(
+    browser,
+    base,
+    fixtures(),
+    "#practices",
+    "",
+    async (p) => {
+      await p.route(
+        /\/config\.js(\?|$)/,
+        (r) =>
+          r.fulfill({
+            contentType: "text/javascript",
+            body: "window.TSUNAMI_CONFIG=" + JSON.stringify(testConfig),
+          }),
+      );
+      await p.route(supabaseUrl + "/**", async (r) => {
+        const headers = {
+          "access-control-allow-origin": "*",
+          "access-control-allow-headers": "*",
+        };
+        if (r.request().method() === "POST") {
+          sent.push({
+            body: r.request().postDataJSON(),
+            auth: r.request().headers().authorization,
+          });
+        }
+        await r.fulfill({ headers, json: true });
+      });
+    },
+  );
   await t.p.locator("#p-p-open").waitFor();
   const before = t.errors.length;
   // Something breaks in the app's own code: a string method handed something else, inside view-helpers.js.
@@ -109,7 +146,8 @@ async function testSentErrors({ browser, base, page, done, ok, fixtures, build }
   await t.p.waitForTimeout(500);
   t.errors.length = before; // the errors made above, on purpose
   ok(
-    sent.length === 2 && sent.every(({ body }) => /^view-helpers\.js:\d+:\d+/.test(body.p_place)),
+    sent.length === 2 &&
+      sent.every(({ body }) => /^view-helpers\.js:\d+:\d+/.test(body.p_place)),
     "an error in the app is sent by itself, once, with its place in the code; a lost connection, an extension's error and an ordinary refusal are not (" +
       sent.map(({ body }) => body.p_message).join(", ") + ")",
   );
@@ -118,7 +156,8 @@ async function testSentErrors({ browser, base, page, done, ok, fixtures, build }
   ok(
     Object.keys(body).sort().join() ===
         "p_browser,p_build,p_details,p_kind,p_message,p_place,p_screen" &&
-      body.p_kind === "error" && body.p_build === build && body.p_screen === "#practices",
+      body.p_kind === "error" && body.p_build === build &&
+      body.p_screen === "#practices",
     "...with the version and the screen, as the database function takes them",
   );
   ok(auth === "Bearer anon-test", "...and without the player's sign-in");

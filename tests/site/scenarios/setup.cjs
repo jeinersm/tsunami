@@ -9,11 +9,17 @@ async function testSetup({ browser, base }) {
   // 18. Setup: rules with who changed them last, tiers, agreements, memberships, pools, coaches.
   const setupFixtures = coachFixtures();
   setupFixtures.tables.settings[0].updated_by = OTHER;
-  setupFixtures.findPlayers = [{ id: "u-sam", first_name: "Sam", last_name: "Park" }];
+  setupFixtures.findPlayers = [{
+    id: "u-sam",
+    first_name: "Sam",
+    last_name: "Park",
+  }];
   const t = await page(browser, base, setupFixtures, "#coach");
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(
-    !t.calls.some((c) => c.name === "coach_staff_invites" || c.name === "coach_discount_codes"),
+    !t.calls.some((c) =>
+      c.name === "coach_staff_invites" || c.name === "coach_discount_codes"
+    ),
     "Coach Practices defers Setup-only requests",
   );
   await openCoach(t.p, "Setup");
@@ -37,7 +43,8 @@ async function testSetup({ browser, base }) {
   await t.p.getByText("Resumed. 2 held spots got back the time lost.")
     .waitFor();
   // The page reads its settings again after the message shows.
-  await pauseBox.getByRole("button", { name: "Pause bookings and payments" }).waitFor();
+  await pauseBox.getByRole("button", { name: "Pause bookings and payments" })
+    .waitFor();
   const pauseLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
     .filter((x) => x[0] === "bookings_paused")
     .map((x) => x[1]);
@@ -49,22 +56,32 @@ async function testSetup({ browser, base }) {
   );
   // 20270107260000: sending practice signups to TeamUp says who has a spot here first. Named players still book here.
   const teamupBox = t.p.locator("#teamup-signups");
-  await teamupBox.getByLabel("Tsunami's page in TeamUp").fill("https://goteamup.com/p/1-tsunami");
-  await teamupBox.getByRole("button", { name: "Send signups to TeamUp" }).click();
-  await t.p.getByText("3 spots and 1 waitlist place at 2 upcoming practices were booked here.").waitFor();
+  await teamupBox.getByLabel("Tsunami's page in TeamUp").fill(
+    "https://goteamup.com/p/1-tsunami",
+  );
+  await teamupBox.getByRole("button", { name: "Send signups to TeamUp" })
+    .click();
+  await t.p.getByText(
+    "3 spots and 1 waitlist place at 2 upcoming practices were booked here.",
+  ).waitFor();
   await t.p.getByRole("button", { name: "Turn on", exact: true }).click();
   await teamupBox.getByText(/^On since /).waitFor();
   await teamupBox.getByLabel("Add a player").fill("sam");
   await teamupBox.getByRole("button", { name: "Sam Park" }).click();
   await teamupBox.getByRole("button", { name: "Remove Sam Park" }).click();
   await teamupBox.getByText("Nobody yet.").waitFor();
-  await teamupBox.getByRole("button", { name: "Take signups here again" }).click();
+  await teamupBox.getByRole("button", { name: "Take signups here again" })
+    .click();
   await t.p.getByRole("button", { name: "Turn off", exact: true }).click();
-  await teamupBox.getByRole("button", { name: "Send signups to TeamUp" }).waitFor();
-  const teamupLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => /^teamup_/.test(x[0]));
+  await teamupBox.getByRole("button", { name: "Send signups to TeamUp" })
+    .waitFor();
+  const teamupLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
+    .filter((x) => /^teamup_/.test(x[0]));
   ok(
-    teamupLog.length === 4 && teamupLog[0][1].p_url === "https://goteamup.com/p/1-tsunami" &&
-      teamupLog[1][1].p_here === true && teamupLog[2][1].p_here === false && teamupLog[3][1].p_on === false,
+    teamupLog.length === 4 &&
+      teamupLog[0][1].p_url === "https://goteamup.com/p/1-tsunami" &&
+      teamupLog[1][1].p_here === true && teamupLog[2][1].p_here === false &&
+      teamupLog[3][1].p_on === false,
     "setup: an admin sends practice signups to TeamUp, names a player who still books here, and turns it off",
   );
   // One section shows at a time, and going back to one keeps what was typed there.
@@ -86,15 +103,22 @@ async function testSetup({ browser, base }) {
   ) {
     await openSetup(t.p, section);
     for (const name of names) {
-      ok(await t.p.getByRole("heading", { name, exact: true }).isVisible(), "setup: " + name);
+      ok(
+        await t.p.getByRole("heading", { name, exact: true }).isVisible(),
+        "setup: " + name,
+      );
     }
     ok(
-      !(await t.p.getByRole("heading", { name: "Prices and rules" }).isVisible()),
+      !(await t.p.getByRole("heading", { name: "Prices and rules" })
+        .isVisible()),
       "setup: " + section + " hides the other sections",
     );
   }
   await openSetup(t.p, "Prices and booking");
-  ok(await t.p.locator("#c_drop_in").inputValue() === "17", "setup: changing section keeps what was typed");
+  ok(
+    await t.p.locator("#c_drop_in").inputValue() === "17",
+    "setup: changing section keeps what was typed",
+  );
   await t.p.locator("#c_drop_in").fill("15");
   ok(
     !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
@@ -105,10 +129,14 @@ async function testSetup({ browser, base }) {
   const featuresBox = t.p.locator("#features");
   ok(
     /Player tiers/.test(await featuresBox.innerText()) &&
-      await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText("Off", { exact: true }).isVisible(),
+      await featuresBox.locator(".li", { hasText: "Player tiers" }).getByText(
+        "Off",
+        { exact: true },
+      ).isVisible(),
     "setup: Features lists player tiers, off to begin with",
   );
-  await featuresBox.getByRole("button", { name: "Turn on player tiers" }).click();
+  await featuresBox.getByRole("button", { name: "Turn on player tiers" })
+    .click();
   await openSetup(t.p, "Players");
   await t.p.getByRole("heading", { name: "Tiers", exact: true }).waitFor();
   await t.p.getByRole("button", { name: "Add tier" }).click();
@@ -119,14 +147,19 @@ async function testSetup({ browser, base }) {
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await openCoach(t.p, "Members");
-  await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+  await t.p.getByRole("button", { name: "Drop In", exact: true }).first()
+    .waitFor();
   await openCoach(t.p, "Setup");
   await openSetup(t.p, "Features");
-  await featuresBox.getByRole("button", { name: "Turn off player tiers" }).click();
-  await featuresBox.getByRole("button", { name: "Turn on player tiers" }).waitFor();
-  const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || [])).filter((x) => x[0] === "features");
+  await featuresBox.getByRole("button", { name: "Turn off player tiers" })
+    .click();
+  await featuresBox.getByRole("button", { name: "Turn on player tiers" })
+    .waitFor();
+  const featureLog = (await t.p.evaluate(() => window.__FIXTURES.log || []))
+    .filter((x) => x[0] === "features");
   ok(
-    JSON.stringify(featureLog.map((x) => x[1].p_features)) === '[{"tiers":true},{"tiers":false}]' &&
+    JSON.stringify(featureLog.map((x) => x[1].p_features)) ===
+        '[{"tiers":true},{"tiers":false}]' &&
       !(await t.p.getByRole("heading", { name: "Tiers", exact: true }).count()),
     "setup: turning player tiers off hides them again",
   );
@@ -154,11 +187,17 @@ async function testSetup({ browser, base }) {
   const daysBefore = await lasts.inputValue();
   const billedEvery = await t.p.getByLabel("Billed every").count();
   await lasts.fill("366");
-  await t.p.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await t.p.getByRole("dialog").getByRole("button", {
+    name: "Save",
+    exact: true,
+  }).click();
   await annualRow.getByText("366 days").waitFor();
-  const planSave = t.calls.find((c) => c.type === "table" && c.table === "plans" && c.kind === "update");
+  const planSave = t.calls.find((c) =>
+    c.type === "table" && c.table === "plans" && c.kind === "update"
+  );
   ok(
-    daysBefore === "365" && billedEvery === 0 && !planSave.row.includes("interval"),
+    daysBefore === "365" && billedEvery === 0 &&
+      !planSave.row.includes("interval"),
     "setup: Annual asks how many days it lasts, not how often it is billed",
   );
   await openSetup(t.p, "Prices and booking");
@@ -175,11 +214,15 @@ async function testSetup({ browser, base }) {
   await t.p.locator("#c_late_refund_pct").fill("40");
   await t.p.locator("#c_full_refund_hours").fill("2");
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
-  await t.p.getByText("The full refund cutoff can't be later than the no-refund cutoff.")
+  await t.p.getByText(
+    "The full refund cutoff can't be later than the no-refund cutoff.",
+  )
     .waitFor();
   ok(
     (await t.p.locator("#c_late_refund_pct").inputValue()) === "40" &&
-      !t.calls.some((c) => c.type === "table" && c.table === "settings" && c.kind === "update"),
+      !t.calls.some((c) =>
+        c.type === "table" && c.table === "settings" && c.kind === "update"
+      ),
     "a rejected Setup save preserves the draft and sends no update",
   );
   await t.p.locator("#c_full_refund_hours").fill("24");
@@ -211,11 +254,15 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("button", { name: "Save", exact: true }).click();
   await t.p.getByText("Saved.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_booking_hours)) === 48,
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].late_booking_hours
+    )) === 48,
     "028: admins change the late-booking window",
   );
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].cap_tie_days)) === 10,
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].cap_tie_days
+    )) === 10,
     "tournaments: admins change how many days tie for first in a cap number clash",
   );
   ok(
@@ -227,11 +274,15 @@ async function testSetup({ browser, base }) {
     "031: admins change the pack price and take it off sale",
   );
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].pack_bootcamp)) === "Spring 2027",
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].pack_bootcamp
+    )) === "Spring 2027",
     "031: admins name the next bootcamp, so everyone may buy its pack",
   );
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.tables.settings[0].late_refund_pct)) === 40,
+    (await t.p.evaluate(() =>
+      window.__FIXTURES.tables.settings[0].late_refund_pct
+    )) === 40,
     "coach changes the late refund percentage",
   );
   const st2 = await t.p.evaluate(() => window.__FIXTURES.tables.settings[0]);
@@ -242,24 +293,33 @@ async function testSetup({ browser, base }) {
     "saving keeps the Olympic Club price, automatic promotion and quiet hours",
   );
   await openSetup(t.p, "Players");
-  await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({ hasText: "Privacy policy" })
+  await t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li")
+    .filter({ hasText: "Privacy policy" })
     .getByRole("button", { name: "Publish" }).click();
   await t.p.locator("#ag_url").fill("https://tsunamipolo.org/privacy");
   await t.p.getByRole("dialog").getByRole("button", { name: "Publish" })
     .click();
-  await t.p.getByText(/Published\. Players see it on their Account page/).waitFor();
+  await t.p.getByText(/Published\. Players see it on their Account page/)
+    .waitFor();
   ok(
-    t.calls.some((c) => c.type === "rpc" && c.name === "coach_publish_agreement"),
+    t.calls.some((c) =>
+      c.type === "rpc" && c.name === "coach_publish_agreement"
+    ),
     "coach publishes a privacy policy",
   );
   // The waiver isn't used until an admin publishes its text, and takes no link.
-  const waiverSetup = t.p.locator("section").filter({ hasText: "Agreements" }).locator(".li").filter({
-    hasText: "Waiver",
-  });
-  ok(await waiverSetup.getByText("Not used yet").isVisible(), "waiver: off until an admin publishes one");
+  const waiverSetup = t.p.locator("section").filter({ hasText: "Agreements" })
+    .locator(".li").filter({
+      hasText: "Waiver",
+    });
+  ok(
+    await waiverSetup.getByText("Not used yet").isVisible(),
+    "waiver: off until an admin publishes one",
+  );
   await waiverSetup.getByRole("button", { name: "Publish" }).click();
   ok(
-    await t.p.getByText(/Have a lawyer approve the text/).isVisible() && !(await t.p.locator("#ag_url").count()),
+    await t.p.getByText(/Have a lawyer approve the text/).isVisible() &&
+      !(await t.p.locator("#ag_url").count()),
     "waiver: the form says to ask a lawyer first and has no link",
   );
   await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
@@ -371,7 +431,9 @@ async function testSetup({ browser, base }) {
     "Added. new.admin@example.com gets admin access after signing up and confirming that email.",
   )
     .waitFor();
-  const inv = t.calls.find((c) => c.type === "rpc" && c.name === "coach_invite_staff");
+  const inv = t.calls.find((c) =>
+    c.type === "rpc" && c.name === "coach_invite_staff"
+  );
   ok(
     inv && inv.values.p_email === "new.admin@example.com" &&
       inv.values.p_role === "admin",
@@ -399,11 +461,14 @@ async function testSetup({ browser, base }) {
     "an admin cancels staff access that is waiting, and the list empties",
   );
   // Search: every section at once, only what mentions the words, and what was typed stays.
-  const find = t.p.getByLabel("Find a setting"), tabs = t.p.getByRole("group", { name: "Setup sections" });
+  const find = t.p.getByLabel("Find a setting"),
+    tabs = t.p.getByRole("group", { name: "Setup sections" });
   const seen = async (...names) => {
     const shown = [];
     for (const name of names) {
-      if (await t.p.getByRole("heading", { name, exact: true }).isVisible()) shown.push(name);
+      if (await t.p.getByRole("heading", { name, exact: true }).isVisible()) {
+        shown.push(name);
+      }
     }
     return shown.join(", ");
   };
@@ -412,14 +477,24 @@ async function testSetup({ browser, base }) {
   await find.fill("Refunds");
   ok(
     await t.p.getByLabel("Full refund until (hours before)").isVisible() &&
-      !(await t.p.locator("#c_drop_in").isVisible()) && !(await t.p.locator("#c_pack_price").isVisible()) &&
-      await t.p.locator("#blocked-players").isVisible() && !(await tabs.isVisible()) &&
-      await seen("Prices and rules", "When a player is blocked", "Bootcamp pack", "Agreements", "Pools") ===
+      !(await t.p.locator("#c_drop_in").isVisible()) &&
+      !(await t.p.locator("#c_pack_price").isVisible()) &&
+      await t.p.locator("#blocked-players").isVisible() &&
+      !(await tabs.isVisible()) &&
+      await seen(
+          "Prices and rules",
+          "When a player is blocked",
+          "Bootcamp pack",
+          "Agreements",
+          "Pools",
+        ) ===
         "Prices and rules, When a player is blocked",
     "setup search: shows only the settings that mention a word, from every section",
   );
   ok(
-    /^\d+ settings found\.$/.test(await t.p.getByRole("status").filter({ hasText: "found" }).innerText()),
+    /^\d+ settings found\.$/.test(
+      await t.p.getByRole("status").filter({ hasText: "found" }).innerText(),
+    ),
     "setup search: says how many settings it found",
   );
   await find.fill("waitlist claim");
@@ -433,13 +508,17 @@ async function testSetup({ browser, base }) {
   await t.p.getByRole("button", { name: "Turn on player tiers" }).click();
   await t.p.getByRole("button", { name: "Turn off player tiers" }).waitFor();
   ok(
-    await find.inputValue() === "player tiers" && await seen("Features", "Prices and rules") === "Features" &&
-      !(await t.p.getByRole("button", { name: /^Turn (on|off) outside payments/ }).isVisible()),
+    await find.inputValue() === "player tiers" &&
+      await seen("Features", "Prices and rules") === "Features" &&
+      !(await t.p.getByRole("button", {
+        name: /^Turn (on|off) outside payments/,
+      }).isVisible()),
     "setup search: saving something keeps the search",
   );
   await find.fill("goes wrong");
   ok(
-    await seen("Pause bookings and payments", "Prices and rules") === "Pause bookings and payments",
+    await seen("Pause bookings and payments", "Prices and rules") ===
+      "Pause bookings and payments",
     "setup search: looks in How this works when nothing else matches",
   );
   for (const typed of ["waiting list claim", "waitlst claim"]) {
@@ -452,24 +531,39 @@ async function testSetup({ browser, base }) {
   }
   await find.fill("zebra");
   ok(
-    await t.p.getByText("No setting mentions “zebra”. Try another word.").isVisible() &&
+    await t.p.getByText("No setting mentions “zebra”. Try another word.")
+      .isVisible() &&
       !(await t.p.locator("section.panel:visible").count()),
     "setup search: says when nothing matches",
   );
   await find.fill("");
   ok(
-    await tabs.isVisible() && await t.p.locator("#c_drop_in").inputValue() === "19" &&
-      await t.p.locator("#c_drop_in").isVisible() && await t.p.locator("#c_pack_price").isVisible() &&
+    await tabs.isVisible() &&
+      await t.p.locator("#c_drop_in").inputValue() === "19" &&
+      await t.p.locator("#c_drop_in").isVisible() &&
+      await t.p.locator("#c_pack_price").isVisible() &&
       !(await t.p.locator("#features").isVisible()),
     "setup search: clearing it goes back to the section, with what was typed",
   );
   await find.fill("refund");
   await openCoach(t.p, "Members");
-  await t.p.getByRole("button", { name: "Drop In", exact: true }).first().waitFor();
+  await t.p.getByRole("button", { name: "Drop In", exact: true }).first()
+    .waitFor();
   await openCoach(t.p, "Setup");
   await tabs.waitFor();
-  ok(await find.inputValue() === "", "setup search: starts empty after leaving Setup");
+  ok(
+    await find.inputValue() === "",
+    "setup search: starts empty after leaving Setup",
+  );
   await done(t);
-  await testRefusedSaves({ browser, base, page, done, ok, fixtures, coachFixtures });
+  await testRefusedSaves({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    fixtures,
+    coachFixtures,
+  });
 }
 module.exports = { testSetup };

@@ -219,12 +219,12 @@ export function canOpen(address = location.hash.slice(1)) {
 const WANTED = "tsunami.wanted";
 // Read as the app opens, too: when the email opens a second tab, the first one signs in as well and may take it first.
 let asked = readWanted();
+/** @returns {{ hash?: string, at?: number }} */
 function readWanted() {
   try {
-    const { hash, at } = JSON.parse(localStorage.getItem(WANTED) || "{}");
-    return Date.now() - at < 864e5 ? String(hash) : "";
+    return JSON.parse(localStorage.getItem(WANTED) || "{}");
   } catch (_) {
-    return "";
+    return {};
   }
 }
 export const wantsPage = () => !canOpen() && /^#(?!practices$)[\w-]+(\/[\w.-]+)*$/.test(location.hash);
@@ -236,12 +236,12 @@ export function keepWanted() {
 }
 /** Once. @returns {string} */
 export function takeWanted() {
-  const wanted = readWanted() || asked;
-  asked = "";
+  const kept = readWanted(), { hash = "", at = 0 } = kept.hash ? kept : asked;
+  asked = {};
   try {
     localStorage.removeItem(WANTED);
   } catch (_) { /* no storage: nothing was kept */ }
-  return wanted;
+  return Date.now() - at < 864e5 ? hash : "";
 }
 export let busy = false;
 // While something is saving, buttons are off. That shows through a class on #app, switched on and off directly, not

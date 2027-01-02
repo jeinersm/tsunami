@@ -9,7 +9,9 @@ async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
     if (hash === "#training") {
       await t.p.locator(".primary-nav a[href='#coach']").waitFor();
       await t.p.locator(".mebtn").click();
-      await t.p.locator("#account-menu").getByRole("button", { name: "Sign out" }).click();
+      await t.p.locator("#account-menu").getByRole("button", {
+        name: "Sign out",
+      }).click();
       await t.p.locator("#welcome").waitFor();
     }
     ok(true, "first page: " + hash + " shows who is signed in");
@@ -18,19 +20,31 @@ async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
 }
 
 async function testIntro({ browser, base, page, done, ok, fixtures }) {
-  const came = (n) => ({ sessions: [], payments: [], teamup_memberships: [], totals: { came: n } });
-  const isNew = (t) => t.p.getByRole("navigation", { name: "If you're new" }).count();
+  const came = (n) => ({
+    sessions: [],
+    payments: [],
+    teamup_memberships: [],
+    totals: { came: n },
+  });
+  const isNew = (t) =>
+    t.p.getByRole("navigation", { name: "If you're new" }).count();
   let t = await page(browser, base, fixtures({ hist: came(2) }));
   const card = t.p.getByRole("navigation", { name: "If you're new" });
   await card.waitFor();
   ok(
-    (await card.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).join() ===
+    (await card.locator("a").evaluateAll((links) =>
+          links.map((a) => a.getAttribute("href"))
+        )).join() ===
         "#new-player" &&
-      await t.p.locator("#app").getByRole("link", { name: "What you can do here" }).getAttribute("href") === "#intro",
+      await t.p.locator("#app").getByRole("link", {
+          name: "What you can do here",
+        }).getAttribute("href") === "#intro",
     "intro: someone with two practices has the new player guide under the practices, and a link to the rest",
   );
   await t.p.locator(".mebtn").click();
-  await t.p.locator("#account-menu").getByRole("link", { name: "What you can do here" }).click();
+  await t.p.locator("#account-menu").getByRole("link", {
+    name: "What you can do here",
+  }).click();
   await t.p.locator("#intro-page").waitFor();
   ok(
     /LGBTQ\+ water polo team/.test(await t.p.locator("#app").innerText()) &&
@@ -44,7 +58,11 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   ok(!await isNew(t), "intro: gone after three practices");
   await done(t);
 
-  t = await page(browser, base, fixtures({ hist: came(0), holdRpc: "my_history" }));
+  t = await page(
+    browser,
+    base,
+    fixtures({ hist: came(0), holdRpc: "my_history" }),
+  );
   await t.p.locator("#p-p-open").waitFor();
   ok(!await isNew(t), "intro: the practices don't wait for a slow count");
   await done(t);
@@ -54,12 +72,16 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   t = await page(browser, base, fx, "#intro");
   await t.p.locator('#app .play-link[href="#team"]').waitFor();
   ok(
-    /socials and trips/.test(await t.p.locator('#app .play-link[href="#team"]').innerText()),
+    /socials and trips/.test(
+      await t.p.locator('#app .play-link[href="#team"]').innerText(),
+    ),
     "intro: Team mentions socials and trips when team events are on",
   );
   ok(
-    await t.p.locator('#app .play-link[href="#team"] .section-name').innerText() === "THE CURRENT" &&
-      await t.p.locator('#app .play-link[href="#training"] .section-name').innerText() === "THE SWELL",
+    await t.p.locator('#app .play-link[href="#team"] .section-name')
+          .innerText() === "THE CURRENT" &&
+      await t.p.locator('#app .play-link[href="#training"] .section-name')
+          .innerText() === "THE SWELL",
     "names: each section's name is beside its plain words",
   );
   await done(t);
@@ -69,7 +91,12 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   t = await page(browser, base, all, "#intro");
   await t.p.locator("#intro-page").waitFor();
   const cards = await t.p.locator("#app .play-link").evaluateAll((links) =>
-    links.map((el) => [el.getAttribute("href"), getComputedStyle(el, "::after").backgroundImage])
+    links.map((
+      el,
+    ) => [
+      el.getAttribute("href"),
+      getComputedStyle(el, "::after").backgroundImage,
+    ])
   );
   ok(
     cards.length === 6 && new Set(cards.map(([, art]) => art)).size === 6 &&
@@ -91,7 +118,8 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   );
   const drawings = read("styles.css").match(/sections\/[\w-]+\.svg/g);
   ok(
-    drawings.length === 7 && drawings.every((file) => fs.existsSync(path.join(SITE, file))),
+    drawings.length === 7 &&
+      drawings.every((file) => fs.existsSync(path.join(SITE, file))),
     "names: every section has its drawing",
   );
 }

@@ -58,9 +58,15 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.evaluate(() => dispatchEvent(new Event("online")));
   await t.p.waitForFunction((n) => window.__CALLS.length > n, callsBefore);
   await t.p.waitForTimeout(400);
-  ok(await refused.isVisible(), "an error on a card is still there after the page loads again");
+  ok(
+    await refused.isVisible(),
+    "an error on a card is still there after the page loads again",
+  );
   await refused.getByRole("button", { name: "Dismiss" }).click();
-  ok(await t.p.locator(".fault").count() === 0, "an error on a card can be dismissed");
+  ok(
+    await t.p.locator(".fault").count() === 0,
+    "an error on a card can be dismissed",
+  );
   await done(t);
 
   // F27: sign-in errors sit under the field, and the next try clears them.
@@ -69,17 +75,24 @@ async function testWaitlistAndCancel({ browser, base }) {
   const describedBy = (label) =>
     t.p.getByLabel(label, { exact: true }).evaluate((el) => {
       const text = document.getElementById(el.getAttribute("aria-describedby"));
-      return el.getAttribute("aria-invalid") === "true" && text?.classList.contains("fault") ? text.innerText : "";
+      return el.getAttribute("aria-invalid") === "true" &&
+          text?.classList.contains("fault")
+        ? text.innerText
+        : "";
     });
   await signIn.click();
   await t.p.locator(".fault").waitFor();
   await t.p.waitForTimeout(400);
-  ok(/Enter your email/.test(await describedBy("Email")), "sign-in: a missing email is said under Email, and stays");
+  ok(
+    /Enter your email/.test(await describedBy("Email")),
+    "sign-in: a missing email is said under Email, and stays",
+  );
   await t.p.getByLabel("Email", { exact: true }).fill("pat@example.test");
   await signIn.click();
   await t.p.waitForTimeout(400);
   ok(
-    /Enter your password/.test(await describedBy("Password")) && await describedBy("Email") === "" &&
+    /Enter your password/.test(await describedBy("Password")) &&
+      await describedBy("Email") === "" &&
       await t.p.locator(".fault").count() === 1,
     "sign-in: the next try moves the error to the field that is still missing",
   );
@@ -91,7 +104,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     await box.getAttribute("aria-invalid") === "true" &&
       await box.evaluate((el) =>
         document.activeElement === el &&
-        document.getElementById(el.getAttribute("aria-describedby")).matches('.fault[role="alert"]') &&
+        document.getElementById(el.getAttribute("aria-describedby")).matches(
+          '.fault[role="alert"]',
+        ) &&
         el.closest("label").nextElementSibling.matches(".fault")
       ),
     "an error in a dialog is under its field, announced, and tied to it",
@@ -125,9 +140,10 @@ async function testWaitlistAndCancel({ browser, base }) {
   // The waitlist win reads as good news, with how long they have (F45).
   const offer = t.p.locator("#p-p-open .pay");
   ok(
-    /It's your turn!.*Your field spot is held until .+\. Pay before then to keep it\./.test(
-      await offer.textContent(),
-    ) &&
+    /It's your turn!.*Your field spot is held until .+\. Pay before then to keep it\./
+      .test(
+        await offer.textContent(),
+      ) &&
       await offer.locator(".wave").count() === 1,
     "an opened spot says it's their turn, and until when it's held",
   );
@@ -176,7 +192,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     "the payment banner and practice card offer no second Pay action while Stripe confirmation is delayed",
   );
   ok(
-    /Confirming…/.test(await t.p.locator("#p-p-open .head .chip").textContent()),
+    /Confirming…/.test(
+      await t.p.locator("#p-p-open .head .chip").textContent(),
+    ),
     "the practice doesn't ask them to pay again either",
   );
   await t.p.evaluate(() => {
@@ -191,7 +209,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     "removes ?paid from the address after confirming",
   );
   ok(
-    await t.p.locator("#p-p-open .just-in").getByRole("heading", { name: "You're in!" }).waitFor().then(() => true),
+    await t.p.locator("#p-p-open .just-in").getByRole("heading", {
+      name: "You're in!",
+    }).waitFor().then(() => true),
     'back from Stripe, the practice says "You\'re in!"',
   );
   await done(t);
@@ -249,7 +269,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     .waitFor();
   ok(
     !t.p.url().includes("member=") &&
-      !(await t.p.getByText("Your membership is on. Welcome! Go book a practice.").count()),
+      !(await t.p.getByText(
+        "Your membership is on. Welcome! Go book a practice.",
+      ).count()),
     "the returned membership checkout's refund failure takes precedence over an older active membership",
   );
   await done(t);
@@ -367,7 +389,9 @@ async function testWaitlistAndCancel({ browser, base }) {
     name: "Edit my details",
   }).click();
   await t.p.getByLabel("Phone", { exact: true }).fill("415-555-0100");
-  await t.p.locator("#details").getByRole("button", { name: "3. USAWP & health" }).click();
+  await t.p.locator("#details").getByRole("button", {
+    name: "3. USAWP & health",
+  }).click();
   await t.p.getByRole("button", { name: "Save and confirm" }).click();
   await t.p.getByText("Thanks, you're all set. Go pick a practice.").waitFor();
   await t.p.locator("#details").getByRole("button", {
@@ -413,7 +437,8 @@ async function testWaitlistAndCancel({ browser, base }) {
   const lines = ics.split("\r\n");
   ok(
     ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") &&
-      ics.endsWith("END:VCALENDAR\r\n") && lines.every((l) => Buffer.byteLength(l) <= 75) &&
+      ics.endsWith("END:VCALENDAR\r\n") &&
+      lines.every((l) => Buffer.byteLength(l) <= 75) &&
       ics.includes("DTSTART:" + startUtc) &&
       ics.includes("UID:s-paid@127.0.0.1") &&
       ics.replace(/\r\n /g, "").includes(
@@ -451,7 +476,8 @@ async function testWaitlistAndCancel({ browser, base }) {
     "Account calendar setting explains it applies to this device and practices added from now on",
   );
   await t.p.locator("#cal_neutral").check();
-  await t.p.getByText('Calendar entries on this device will use "Pool".').waitFor();
+  await t.p.getByText('Calendar entries on this device will use "Pool".')
+    .waitFor();
   await t.p.evaluate(() => {
     location.hash = "#practices";
   });
@@ -534,7 +560,8 @@ async function testWaitlistAndCancel({ browser, base }) {
       "SF Tsunami practice · Martin Luther King Jr. Pool",
     "when localStorage is unavailable, calendar links use the default title",
   );
-  const before = t.calls.filter((c) => c.type === "table" && c.table === "practices").length;
+  const before =
+    t.calls.filter((c) => c.type === "table" && c.table === "practices").length;
   await t.p.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -620,7 +647,8 @@ async function testWaitlistAndCancel({ browser, base }) {
   );
   await t.p.locator("#p-p-open").getByRole("button", { name: "Cancel spot" })
     .click();
-  const lostSignups = t.calls.filter((c) => c.type === "table" && c.table === "signups").length;
+  const lostSignups =
+    t.calls.filter((c) => c.type === "table" && c.table === "signups").length;
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel spot" })
     .click();
   await t.p.getByText(

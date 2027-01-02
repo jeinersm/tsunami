@@ -13,7 +13,9 @@ async function testBooking({ browser, base }) {
     name: "Reserve a field spot",
   }).click();
   await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-new/);
-  const order = t.calls.filter((c) => (c.type === "rpc" && c.name === "claim_spot") || c.type === "function").map((
+  const order = t.calls.filter((c) =>
+    (c.type === "rpc" && c.name === "claim_spot") || c.type === "function"
+  ).map((
     c,
   ) => c.name);
   ok(
@@ -35,11 +37,16 @@ async function testBooking({ browser, base }) {
 
   // Stripe took over 4 seconds to answer a first-time customer, with nothing on screen (found on staging, Dec 24).
   t = await page(browser, base, { ...fixtures(), checkoutWaits: true });
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).click();
+  await t.p.locator("#p-p-open").getByRole("button", {
+    name: "Reserve a field spot",
+  }).click();
   const doing = t.p.locator("#toast .working");
   await doing.getByText("Opening secure checkout…").waitFor();
   await t.p.waitForTimeout(4500); // longer than other messages stay
-  ok(await doing.isVisible(), "from the tap until Stripe's page opens, the screen says that checkout is opening");
+  ok(
+    await doing.isVisible(),
+    "from the tap until Stripe's page opens, the screen says that checkout is opening",
+  );
   await t.p.evaluate(() => window.__stripeAnswers());
   await t.p.waitForURL(/checkout\.stripe\.test/);
   await done(t);
@@ -237,7 +244,8 @@ async function testBooking({ browser, base }) {
       fixtures({
         pack: {
           ...pack,
-          problem: "You already have the pack for Spring 2027. It is one per person per bootcamp.",
+          problem:
+            "You already have the pack for Spring 2027. It is one per person per bootcamp.",
           paid_at: "2026-12-01T18:00:00Z",
         },
       }),
@@ -257,7 +265,8 @@ async function testBooking({ browser, base }) {
           ...pack,
           on_sale: false,
           bootcamp_scheduled: false,
-          problem: "The bootcamp pack goes on sale when a bootcamp is scheduled.",
+          problem:
+            "The bootcamp pack goes on sale when a bootcamp is scheduled.",
         },
       }),
       "#account",
@@ -278,7 +287,8 @@ async function testBooking({ browser, base }) {
       "#account",
       "?pack=cs_test_pack",
     );
-    await t.p.getByText(/Your bootcamp pack is ready. Go book a session/).waitFor();
+    await t.p.getByText(/Your bootcamp pack is ready. Go book a session/)
+      .waitFor();
     ok(
       !/pack=cs_test_pack/.test(t.p.url()),
       "031: back from Checkout, the page confirms the exact purchase and tidies the address",
@@ -300,7 +310,9 @@ async function testBooking({ browser, base }) {
         window.PushManager = function () {};
         window.Notification = {
           permission: "default",
-          requestPermission: async () => (window.Notification.permission = window.__answer || "granted"),
+          requestPermission:
+            async () => (window.Notification.permission = window.__answer ||
+              "granted"),
         };
         let activate;
         const ready = new Promise((resolve) => {
@@ -354,28 +366,39 @@ async function testBooking({ browser, base }) {
     await t.p.locator("#phone-alerts").waitFor();
     // The words name what the reader is holding, so they differ when these run as a phone (DEVICE).
     const [device, steps] = /iPhone/.test(process.env.DEVICE || "")
-      ? ["iPhone", "Open the Settings app, tap Notifications, then The Pod (it may still say Tsunami)"]
+      ? [
+        "iPhone",
+        "Open the Settings app, tap Notifications, then The Pod (it may still say Tsunami)",
+      ]
       : process.env.DEVICE
       ? ["phone", "Tap the icon left of the web address"]
       : ["computer", "Click the icon left of the web address"];
     const offer = await t.p.locator("#phone-alerts").innerText();
     ok(
       !(await t.p.locator("#push_on").isChecked()) &&
-        /Notifications\s[\s\S]*pop up on your screen. They don't use your phone number/.test(offer) &&
+        /Notifications\s[\s\S]*pop up on your screen. They don't use your phone number/
+          .test(offer) &&
         offer.includes("on this " + device + " when a spot opens for you"),
       "033: the Account page offers notifications, off at first, and says they aren't texts",
     );
-    await t.p.locator("#phone-alerts").getByRole("button", { name: "How notifications work" }).click();
+    await t.p.locator("#phone-alerts").getByRole("button", {
+      name: "How notifications work",
+    }).click();
     const help = await t.p.getByRole("dialog").innerText();
     ok(
-      /They aren't texts/.test(help) && /nothing to download from an app store/.test(help) &&
-        /On an iPhone or iPad\s+Add the app to your Home Screen first/.test(help),
+      /They aren't texts/.test(help) &&
+        /nothing to download from an app store/.test(help) &&
+        /On an iPhone or iPad\s+Add the app to your Home Screen first/.test(
+          help,
+        ),
       "how notifications work: not texts, nothing to download, and what an iPhone needs",
     );
     await t.p.getByRole("button", { name: "Close", exact: true }).click();
     for (const id of ["#reminders", "#club-news"]) {
       ok(
-        await t.p.locator(id).getByRole("button", { name: "How notifications work" }).isVisible(),
+        await t.p.locator(id).getByRole("button", {
+          name: "How notifications work",
+        }).isVisible(),
         "how notifications work: the link is in " + id + " too",
       );
     }
@@ -389,16 +412,20 @@ async function testBooking({ browser, base }) {
     );
     await t.p.evaluate(() => (window.__answer = "denied"));
     await t.p.locator("#push_on").click();
-    await t.p.getByText("The steps to allow them are under the checkbox.").waitFor();
-    await t.p.locator("#phone-alerts").getByText("Then check the box again").waitFor();
+    await t.p.getByText("The steps to allow them are under the checkbox.")
+      .waitFor();
+    await t.p.locator("#phone-alerts").getByText("Then check the box again")
+      .waitFor();
     const blocked = await t.p.locator("#phone-alerts").innerText();
     ok(
-      blocked.includes("blocked on this " + device + ". " + steps) && /Then check the box again/.test(blocked),
+      blocked.includes("blocked on this " + device + ". " + steps) &&
+        /Then check the box again/.test(blocked),
       "033: when the browser blocks them, it gives the steps to allow them",
     );
     await t.p.evaluate(() => (window.__answer = "granted"));
     await t.p.locator("#push_on").check();
-    await t.p.getByText("Notifications are on for this " + device + ".").waitFor();
+    await t.p.getByText("Notifications are on for this " + device + ".")
+      .waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "rpc" && c.name === "save_push_subscription" &&
@@ -409,7 +436,8 @@ async function testBooking({ browser, base }) {
       "033: turning alerts on waits for the service worker to activate and saves this device",
     );
     await t.p.locator("#push_on").uncheck();
-    await t.p.getByText("Notifications are off for this " + device + ".").waitFor();
+    await t.p.getByText("Notifications are off for this " + device + ".")
+      .waitFor();
     ok(
       t.calls.some((c) =>
         c.type === "rpc" && c.name === "remove_push_subscription" &&
@@ -474,7 +502,9 @@ async function testBooking({ browser, base }) {
   }).click();
   await t.p.getByText("You're in. Covered by your membership.").waitFor();
   ok(
-    !(await t.p.evaluate(() => window.__CALLS.some((c) => c.name === "create-checkout"))),
+    !(await t.p.evaluate(() =>
+      window.__CALLS.some((c) => c.name === "create-checkout")
+    )),
     "membership signup confirms without Stripe",
   );
   await done(t);
@@ -528,30 +558,52 @@ async function testBooking({ browser, base }) {
   }).click();
   await t.p.getByText("You're in.", { exact: true }).waitFor();
   ok(
-    !(await t.p.evaluate(() => window.__CALLS.some((c) => c.name === "create-checkout"))),
+    !(await t.p.evaluate(() =>
+      window.__CALLS.some((c) => c.name === "create-checkout")
+    )),
     "free practice confirms without Stripe",
   );
   // "You're in!" on the card, with the ways to the calendar and the pool, until they leave the page (F44).
   const justIn = t.p.locator("#p-p-free .just-in");
   ok(
-    /You're in!.*Field at .+, \w+day at \d+:\d\d [AP]M\./.test(await justIn.textContent()) &&
+    /You're in!.*Field at .+, \w+day at \d+:\d\d [AP]M\./.test(
+      await justIn.textContent(),
+    ) &&
       await justIn.getByRole("link", { name: "Google Calendar" }).isVisible() &&
       !await t.p.locator("#p-p-free .cal").count(),
     'booking shows "You\'re in!" on the card, with Add to calendar',
   );
-  ok(!await justIn.getByText("goalie").count(), "a field player isn't thanked for playing goalie");
+  ok(
+    !await justIn.getByText("goalie").count(),
+    "a field player isn't thanked for playing goalie",
+  );
   const [calendarFile] = await Promise.all([
     t.p.waitForEvent("download"),
     justIn.getByRole("button", { name: "Add to calendar" }).click(),
   ]);
-  ok(/^sf-tsunami-.+\.ics$/.test(calendarFile.suggestedFilename()), "its Add to calendar gives the calendar file");
+  ok(
+    /^sf-tsunami-.+\.ics$/.test(calendarFile.suggestedFilename()),
+    "its Add to calendar gives the calendar file",
+  );
   const rolls = () =>
-    justIn.evaluate((el) => [el, ...el.children].some((e) => getComputedStyle(e).animationName !== "none"));
-  const still = await t.p.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  ok(await rolls() === !still, "its wave rolls in, and not with Reduce Motion on");
+    justIn.evaluate((el) =>
+      [el, ...el.children].some((e) =>
+        getComputedStyle(e).animationName !== "none"
+      )
+    );
+  const still = await t.p.evaluate(() =>
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  ok(
+    await rolls() === !still,
+    "its wave rolls in, and not with Reduce Motion on",
+  );
   await t.p.waitForTimeout(1500);
   await refreshVisible(t.p);
-  ok(await justIn.isVisible() && !await rolls(), "a later redraw keeps the news without rolling the wave again");
+  ok(
+    await justIn.isVisible() && !await rolls(),
+    "a later redraw keeps the news without rolling the wave again",
+  );
   await t.p.evaluate(() => {
     location.hash = "#account";
   });
@@ -560,24 +612,36 @@ async function testBooking({ browser, base }) {
     location.hash = "#practices";
   });
   await t.p.locator("#p-p-free .cal").waitFor();
-  ok(!await justIn.count(), "coming back to the practices shows the ordinary card");
+  ok(
+    !await justIn.count(),
+    "coming back to the practices shows the ordinary card",
+  );
   await done(t);
 
   // 4b. "Same as last Tuesday?" (F46): three weeks running on one weekday, and the next is a tap and a confirm.
   const regular = (weeks, over = {}, mine = []) => {
-    const base = fixtures(), next = base.tables.practices.find((p) => p.id === "p-member");
-    const back = (iso, n) => new Date(Date.parse(iso) - n * 7 * 864e5).toISOString();
+    const base = fixtures(),
+      next = base.tables.practices.find((p) => p.id === "p-member");
+    const back = (iso, n) =>
+      new Date(Date.parse(iso) - n * 7 * 864e5).toISOString();
     const before = weeks.map((n) => ({
       ...next,
       id: "p-week" + n,
       starts_at: back(next.starts_at, n),
       ends_at: back(next.ends_at, n),
     }));
-    const went = { status: "confirmed", paid_via: "stripe", hold_expires_at: null };
+    const went = {
+      status: "confirmed",
+      paid_via: "stripe",
+      hold_expires_at: null,
+    };
     return fixtures({
       tables: {
         practices: [...before, ...base.tables.practices],
-        signups: [...weeks.map((n) => signup("s-week" + n, "p-week" + n, went)), ...mine],
+        signups: [
+          ...weeks.map((n) => signup("s-week" + n, "p-week" + n, went)),
+          ...mine,
+        ],
       },
       ...over,
     });
@@ -592,28 +656,41 @@ async function testBooking({ browser, base }) {
   );
   await done(t);
   t = await page(browser, base, regular([1, 2, 3]));
-  const bookAgain = t.p.locator('.need.again[data-k^="again:"]').getByRole("button", { name: /^Book it/ });
+  const bookAgain = t.p.locator('.need.again[data-k^="again:"]').getByRole(
+    "button",
+    { name: /^Book it/ },
+  );
   await bookAgain.click();
   const sure = t.p.getByRole("dialog", { name: /^Book \w+day\?$/ });
-  ok(/\$15 · pay now\./.test(await sure.textContent()), "it says what it costs before booking");
+  ok(
+    /\$15 · pay now\./.test(await sure.textContent()),
+    "it says what it costs before booking",
+  );
   await sure.getByRole("button", { name: "Not now" }).click();
   ok(!t.calls.some((c) => c.name === "claim_spot"), "Not now books nothing");
   await bookAgain.click();
   await sure.getByRole("button", { name: "Book it" }).click();
   await t.p.waitForURL(/checkout\.stripe\.test/);
   ok(
-    t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member" && c.values.p_role === "field"),
+    t.calls.some((c) =>
+      c.name === "claim_spot" && c.values.p_practice === "p-member" &&
+      c.values.p_role === "field"
+    ),
     "one tap and a confirm book it, through claim_spot like any other",
   );
   await done(t);
   // Straight after a practice, next week's at the same time and pool is offered without the three weeks.
   const justWent = (hoursAgo, last = {}, prices = {}) => {
-    const F = regular([1]), next = F.tables.practices.find((p) => p.id === "p-member");
+    const F = regular([1]),
+      next = F.tables.practices.find((p) => p.id === "p-member");
     const start = Date.parse(next.starts_at),
       end = Date.parse(next.ends_at),
       shift = Date.now() - hoursAgo * 36e5 - end;
     const at = (ms) => new Date(ms).toISOString();
-    Object.assign(next, { starts_at: at(start + shift + 7 * 864e5), ends_at: at(end + shift + 7 * 864e5) });
+    Object.assign(next, {
+      starts_at: at(start + shift + 7 * 864e5),
+      ends_at: at(end + shift + 7 * 864e5),
+    });
     if (next.opens_at) next.opens_at = at(start + shift);
     Object.assign(F.tables.practices.find((p) => p.id === "p-week1"), {
       starts_at: at(start + shift),
@@ -623,24 +700,45 @@ async function testBooking({ browser, base }) {
     Object.assign(F.prices, prices);
     return F;
   };
-  t = await page(browser, base, justWent(1, {}, { "p-member": { via: "membership", unlimited: true } }));
+  t = await page(
+    browser,
+    base,
+    justWent(1, {}, { "p-member": { via: "membership", unlimited: true } }),
+  );
   const nextWeek = t.p.locator('.need.again[data-k^="again:"]');
   await nextWeek.waitFor();
-  ok(/^Same time next \w+day\?/.test(await nextWeek.textContent()), "after practice, next week's is offered");
+  ok(
+    /^Same time next \w+day\?/.test(await nextWeek.textContent()),
+    "after practice, next week's is offered",
+  );
   await nextWeek.getByRole("button", { name: /^Book it/ }).click();
-  ok(!await t.p.getByRole("dialog", { name: /^Book / }).count(), "with nothing to pay, one tap books it");
+  ok(
+    !await t.p.getByRole("dialog", { name: /^Book / }).count(),
+    "with nothing to pay, one tap books it",
+  );
   await t.p.waitForTimeout(300);
-  ok(t.calls.some((c) => c.name === "claim_spot" && c.values.p_practice === "p-member"), "...through claim_spot");
+  ok(
+    t.calls.some((c) =>
+      c.name === "claim_spot" && c.values.p_practice === "p-member"
+    ),
+    "...through claim_spot",
+  );
   await done(t);
   for (
     const [why, data] of [
       ["two days after practice", justWent(48)],
-      ["when next week's is at another pool", justWent(1, { title: "Another Pool" })],
+      [
+        "when next week's is at another pool",
+        justWent(1, { title: "Another Pool" }),
+      ],
     ]
   ) {
     t = await page(browser, base, data);
     await t.p.locator("#p-p-free").waitFor();
-    ok(!await t.p.locator('.need.again[data-k^="again:"]').count(), "next week's isn't offered " + why);
+    ok(
+      !await t.p.locator('.need.again[data-k^="again:"]').count(),
+      "next week's isn't offered " + why,
+    );
     await done(t);
   }
   for (
@@ -649,27 +747,52 @@ async function testBooking({ browser, base }) {
       ["after a week off", regular([1, 3])],
       [
         "for one they cancelled",
-        regular([1, 2, 3], {}, [signup("s-off", "p-member", { status: "cancelled", hold_expires_at: null })]),
+        regular([1, 2, 3], {}, [
+          signup("s-off", "p-member", {
+            status: "cancelled",
+            hold_expires_at: null,
+          }),
+        ]),
       ],
-      ["for one they can't book", regular([1, 2, 3], { prices: { "p-member": { via: "blocked", problem: "No." } } })],
+      [
+        "for one they can't book",
+        regular([1, 2, 3], {
+          prices: { "p-member": { via: "blocked", problem: "No." } },
+        }),
+      ],
     ]
   ) {
     t = await page(browser, base, data);
     await t.p.locator("#p-p-member").waitFor();
-    ok(!await t.p.locator('.need.again[data-k^="again:"]').count(), "no rebooking offer " + why);
+    ok(
+      !await t.p.locator('.need.again[data-k^="again:"]').count(),
+      "no rebooking offer " + why,
+    );
     await done(t);
   }
 
   const quietLine = (x) => x.p.locator(".need.again");
   // 4c. Milestones and the season recap (F47): one quiet line, a picture with the player's own numbers, and a switch.
-  const recap = { season: 2026, practices: 42, pool: "Martin Luther King Jr. Pool", pool_practices: 30, streak: 9 };
-  const seasonOf = (over) => fixtures({ season: { on: true, milestone: null, recap: null, ...over } });
-  t = await page(browser, base, seasonOf({ milestone: 10, recap: { ...recap, ready: true } }));
+  const recap = {
+    season: 2026,
+    practices: 42,
+    pool: "Martin Luther King Jr. Pool",
+    pool_practices: 30,
+    streak: 9,
+  };
+  const seasonOf = (over) =>
+    fixtures({ season: { on: true, milestone: null, recap: null, ...over } });
+  t = await page(
+    browser,
+    base,
+    seasonOf({ milestone: 10, recap: { ...recap, ready: true } }),
+  );
   const quiet = t.p.locator(".need.again");
   await quiet.waitFor();
   ok(
     await quiet.count() === 1 &&
-      await quiet.textContent() === "Your 10th practice this season. Your towel hasn't been dry in weeks.",
+      await quiet.textContent() ===
+        "Your 10th practice this season. Your towel hasn't been dry in weeks.",
     "a milestone is one quiet line, and the recap waits its turn",
   );
   await done(t);
@@ -686,20 +809,31 @@ async function testBooking({ browser, base }) {
   );
   const kept = t.p.waitForEvent("download");
   await season.getByRole("button", { name: "Save image" }).click();
-  ok((await kept).suggestedFilename() === "tsunami-2026.png", "the picture can be saved where it can't be shared");
+  ok(
+    (await kept).suggestedFilename() === "tsunami-2026.png",
+    "the picture can be saved where it can't be shared",
+  );
   await t.p.evaluate(() => {
     navigator.canShare = () => true;
-    navigator.share = (what) => (window.__shared = what.files.map((f) => f.type + " " + f.name), Promise.resolve());
+    navigator.share = (
+      what,
+    ) => (window.__shared = what.files.map((f) => f.type + " " + f.name),
+      Promise.resolve());
   });
   await season.getByRole("button", { name: "Close" }).click();
-  ok(!await t.p.locator(".need.again").count(), "once opened, the recap leaves Practices");
+  ok(
+    !await t.p.locator(".need.again").count(),
+    "once opened, the recap leaves Practices",
+  );
   await t.p.evaluate(() => {
     location.hash = "account";
   });
-  await t.p.locator("#season").getByRole("button", { name: "See your season" }).click();
+  await t.p.locator("#season").getByRole("button", { name: "See your season" })
+    .click();
   await season.getByRole("button", { name: "Share image" }).click();
   ok(
-    await t.p.evaluate(() => window.__shared.join()) === "image/png tsunami-2026.png",
+    await t.p.evaluate(() => window.__shared.join()) ===
+      "image/png tsunami-2026.png",
     "...stays on Account, and opens the phone's share sheet",
   );
   await done(t);
@@ -713,7 +847,9 @@ async function testBooking({ browser, base }) {
     pool: "Martin Luther King Jr. Pool",
   };
   t = await page(browser, base, seasonOf({ hundred }));
-  await t.p.getByText("You've reached 100 practices. There's a poster for that.").waitFor();
+  await t.p.getByText(
+    "You've reached 100 practices. There's a poster for that.",
+  ).waitFor();
   await t.p.getByRole("button", { name: "See poster" }).click();
   const poster = t.p.getByRole("dialog", { name: "Your 100 practices" });
   await poster.getByRole("img").waitFor();
@@ -725,61 +861,108 @@ async function testBooking({ browser, base }) {
   );
   const saved = t.p.waitForEvent("download");
   await poster.getByRole("button", { name: "Save image" }).click();
-  ok((await saved).suggestedFilename() === "tsunami-100-practices.png", "100 practices: the poster can be saved");
+  ok(
+    (await saved).suggestedFilename() === "tsunami-100-practices.png",
+    "100 practices: the poster can be saved",
+  );
   await poster.getByRole("button", { name: "Close" }).click();
-  ok(!await t.p.locator(".need.again").count(), "100 practices: once opened, the line leaves Practices");
+  ok(
+    !await t.p.locator(".need.again").count(),
+    "100 practices: once opened, the line leaves Practices",
+  );
   await done(t);
   t = await page(
     browser,
     base,
     seasonOf({
-      hundred: { ...hundred, practices: 300, first_on: "2021-10-25", since: true, about: true, hours: 1510 },
+      hundred: {
+        ...hundred,
+        practices: 300,
+        first_on: "2021-10-25",
+        since: true,
+        about: true,
+        hours: 1510,
+      },
     }),
     "#account",
   );
-  await t.p.locator("#season").getByRole("button", { name: "See your poster" }).click();
+  await t.p.locator("#season").getByRole("button", { name: "See your poster" })
+    .click();
   ok(
-    await t.p.getByRole("dialog", { name: "Your 300 practices" }).getByRole("img").getAttribute("aria-label") ===
+    await t.p.getByRole("dialog", { name: "Your 300 practices" }).getByRole(
+      "img",
+    ).getAttribute("aria-label") ===
       "300 practices since October 2021. Hours in the water: About 1,510. " +
         "Favorite pool: Martin Luther King Jr. Pool. Jamie R.",
     "100 practices: from Account, and since when for someone who was here when the records start",
   );
   await done(t);
-  t = await page(browser, base, seasonOf({ recap: { ...recap, practices: 1, ready: false } }), "#account");
+  t = await page(
+    browser,
+    base,
+    seasonOf({ recap: { ...recap, practices: 1, ready: false } }),
+    "#account",
+  );
   const matching = t.p.locator("#season_match_on");
-  ok(await matching.isChecked(), "practice matching starts on by default (opt-out)");
+  ok(
+    await matching.isChecked(),
+    "practice matching starts on by default (opt-out)",
+  );
   await matching.uncheck();
   await t.p.waitForFunction(() =>
-    window.__CALLS.some((c) => c.name === "set_my_season_match" && c.values.p_on === false)
+    window.__CALLS.some((c) =>
+      c.name === "set_my_season_match" && c.values.p_on === false
+    )
   );
   await t.p.locator("#season_on").click();
-  await t.p.waitForFunction(() => !document.querySelector("#season_on").checked);
+  await t.p.waitForFunction(() =>
+    !document.querySelector("#season_on").checked
+  );
   ok(
-    t.calls.some((c) => c.name === "set_my_season_notes" && c.values.p_on === false) &&
+    t.calls.some((c) =>
+      c.name === "set_my_season_notes" && c.values.p_on === false
+    ) &&
       await t.p.locator("#season button").count() === 0,
     "milestones and the recap can be turned off on Account",
   );
   await done(t);
   for (
-    const [why, over] of [["before December 15", { ready: false }], ["after two practices", {
-      practices: 2,
-      ready: true,
-    }]]
+    const [why, over] of [["before December 15", { ready: false }], [
+      "after two practices",
+      {
+        practices: 2,
+        ready: true,
+      },
+    ]]
   ) {
     t = await page(browser, base, seasonOf({ recap: { ...recap, ...over } }));
     await t.p.locator("#p-p-member").waitFor();
-    ok(!await t.p.locator(".need.again").count(), "no season recap on Practices " + why);
+    ok(
+      !await t.p.locator(".need.again").count(),
+      "no season recap on Practices " + why,
+    );
     await done(t);
   }
 
   // 4d. "We have a game" and goalie love: 15 signed up in any mix, for people going to a practice only.
-  const going = (id, extra) => signup("s-game", id, { status: "confirmed", hold_expires_at: null, ...extra });
+  const going = (id, extra) =>
+    signup("s-game", id, {
+      status: "confirmed",
+      hold_expires_at: null,
+      ...extra,
+    });
   const signedUp = (field, goalies, mine = [going("p-member")], over = {}) => {
     const f = fixtures();
     Object.assign(f.tables.practices.find((x) => x.id === "p-member"), over);
     f.tables.signups = mine;
     f.tables.practice_signup_counts = [
-      { practice_id: "p-member", field_taken: field, goalie_taken: goalies, field_waitlist: 0, goalie_waitlist: 0 },
+      {
+        practice_id: "p-member",
+        field_taken: field,
+        goalie_taken: goalies,
+        field_waitlist: 0,
+        goalie_waitlist: 0,
+      },
     ];
     return f;
   };
@@ -787,7 +970,8 @@ async function testBooking({ browser, base }) {
   const game = t.p.locator("#p-p-member .game");
   await game.waitFor();
   ok(
-    await game.textContent() === "We have enough for a full scrimmage15 signed up so far.",
+    await game.textContent() ===
+      "We have enough for a full scrimmage15 signed up so far.",
     "15 signed up, with one goalie: everyone going sees there are enough for a full scrimmage",
   );
   await done(t);
@@ -812,13 +996,22 @@ async function testBooking({ browser, base }) {
     fixtures({
       prices: { "p-free": { via: "free", amount: 0 } },
       claims: {
-        goalie: going(null, { id: "s-goal", role: "goalie", paid_via: "free", amount_cents: 0 }),
+        goalie: going(null, {
+          id: "s-goal",
+          role: "goalie",
+          paid_via: "free",
+          amount_cents: 0,
+        }),
       },
     }),
   );
-  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a goalie spot" }).click();
+  await t.p.locator("#p-p-free").getByRole("button", {
+    name: "Reserve a goalie spot",
+  }).click();
   ok(
-    await t.p.locator("#p-p-free .just-in").getByText("Thank you for playing goalie. We can't play without you.")
+    await t.p.locator("#p-p-free .just-in").getByText(
+      "Thank you for playing goalie. We can't play without you.",
+    )
       .waitFor().then(() => true),
     "a goalie who signs up gets a thank-you of their own",
   );
@@ -826,13 +1019,23 @@ async function testBooking({ browser, base }) {
 
   // 4e. Welcome back: booking again after a long break, then a quiet line until they've been.
   const away = (over) =>
-    fixtures({ season: { on: true, milestone: null, recap: { ...recap, ready: true }, back: true }, ...over });
+    fixtures({
+      season: {
+        on: true,
+        milestone: null,
+        recap: { ...recap, ready: true },
+        back: true,
+      },
+      ...over,
+    });
   t = await page(
     browser,
     base,
     away({
       prices: { "p-free": { via: "free", amount: 0 } },
-      claims: { field: going(null, { id: "s-back", paid_via: "free", amount_cents: 0 }) },
+      claims: {
+        field: going(null, { id: "s-back", paid_via: "free", amount_cents: 0 }),
+      },
     }),
   );
   await t.p.locator("#p-p-free").waitFor();
@@ -840,17 +1043,23 @@ async function testBooking({ browser, base }) {
     !await t.p.getByText("Welcome back!").count(),
     "someone who has been away sees nothing about it until they book",
   );
-  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+  await t.p.locator("#p-p-free").getByRole("button", {
+    name: "Reserve a field spot",
+  }).click();
   const hello = "Welcome back! Look who it is.";
   await t.p.locator("#p-p-free .just-in").getByText(hello).waitFor();
-  ok(await t.p.getByText("Welcome back!").count() === 1, "booking again after a break says welcome back, once");
+  ok(
+    await t.p.getByText("Welcome back!").count() === 1,
+    "booking again after a break says welcome back, once",
+  );
   await done(t);
   const returning = away();
   returning.tables.signups = [going("p-member")];
   t = await page(browser, base, returning);
   await quietLine(t).waitFor();
   ok(
-    await quietLine(t).count() === 1 && await quietLine(t).textContent() === hello,
+    await quietLine(t).count() === 1 &&
+      await quietLine(t).textContent() === hello,
     "until they've been, one quiet line says it, and the recap waits its turn",
   );
   await done(t);

@@ -178,7 +178,9 @@ async function testMembers({ browser, base }) {
     "search filters as you type",
   );
   ok(
-    await t.p.locator("#m_search").evaluate((el) => el === document.activeElement) &&
+    await t.p.locator("#m_search").evaluate((el) =>
+      el === document.activeElement
+    ) &&
       t.calls.filter((c) => c.name === "coach_members").length ===
         firstDirectoryRead.length,
     "member search keeps focus and uses the loaded directory",
@@ -194,24 +196,39 @@ async function testMembers({ browser, base }) {
     await t.p.evaluate(() => window.__copied) === "blair@example.test",
     "Copy emails uses the filtered directory",
   );
-  const people = t.p.locator("#memberlist"), similar = people.getByText("These names are similar:");
+  const people = t.p.locator("#memberlist"),
+    similar = people.getByText("These names are similar:");
   await t.p.locator("#m_search").fill("blari chen");
   await similar.waitFor();
   ok(
-    await people.getByText("Blair Chen").isVisible() && !(await people.getByText("Alex Park").count()),
+    await people.getByText("Blair Chen").isVisible() &&
+      !(await people.getByText("Alex Park").count()),
     "a typo in the member search finds similar names, and says that nobody has exactly that one",
   );
   const notes = await t.p.evaluate(async () => {
     const { similarNote } = await import("/search-words.js?v=__BUILD__");
-    const blair = [{ first_name: "Blair", last_name: "Chen", email: "bc@example.test" }];
-    return ["blari", "blair", "Chen", "bc@example.test", "bc@"].map((typed) => !!similarNote(typed, blair)).join();
+    const blair = [{
+      first_name: "Blair",
+      last_name: "Chen",
+      email: "bc@example.test",
+    }];
+    return ["blari", "blair", "Chen", "bc@example.test", "bc@"].map((typed) =>
+      !!similarNote(typed, blair)
+    ).join();
   });
-  ok(notes === "true,false,false,false,false", "the searches in the database say it too, only for a similar name");
+  ok(
+    notes === "true,false,false,false,false",
+    "the searches in the database say it too, only for a similar name",
+  );
   await t.p.locator("#m_search").fill("blari@example.test");
-  ok(!(await people.getByText("Blair Chen").count()), "an email that matches nobody finds nobody");
+  ok(
+    !(await people.getByText("Blair Chen").count()),
+    "an email that matches nobody finds nobody",
+  );
   await t.p.locator("#m_search").fill("Blair Chen");
   ok(
-    await people.getByText("Blair Chen").isVisible() && !(await similar.count()),
+    await people.getByText("Blair Chen").isVisible() &&
+      !(await similar.count()),
     "a full name finds that person, with no line about similar names",
   );
   await t.p.locator("#m_search").fill("");
@@ -232,11 +249,18 @@ async function testMembers({ browser, base }) {
   }, OTHER);
   await t.p.locator("#memberlist").getByText("Alex Park").click();
   const sheet = t.p.getByRole("dialog");
-  await sheet.locator(".kv", { hasText: "Before you call them" }).getByText("Knows me as Al").waitFor();
-  ok(true, "Members: what to know before calling is under the emergency contact");
+  await sheet.locator(".kv", { hasText: "Before you call them" }).getByText(
+    "Knows me as Al",
+  ).waitFor();
   ok(
-    await sheet.getByText("Sam Park").isVisible() && await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
-      await sheet.getByRole("link", { name: "Call" }).getAttribute("href") === "tel:415-555-0199" &&
+    true,
+    "Members: what to know before calling is under the emergency contact",
+  );
+  ok(
+    await sheet.getByText("Sam Park").isVisible() &&
+      await sheet.getByText("Asthma: inhaler in bag").isVisible() &&
+      await sheet.getByRole("link", { name: "Call" }).getAttribute("href") ===
+        "tel:415-555-0199" &&
       !(await sheet.getByText("1 Main St", { exact: false }).isVisible()) &&
       !(await sheet.locator("#comp_note").isVisible()),
     "a player's page opens on contact, health and the staff note, with everything else closed",
@@ -245,7 +269,9 @@ async function testMembers({ browser, base }) {
   ok(
     await sheet.locator(".fold").count() === 7 &&
       await sheet.getByText("9 practices in the last 90 days").isVisible() &&
-      await sheet.getByText("Expires Jun 30, 2027, agreements", { exact: false }).isVisible() &&
+      await sheet.getByText("Expires Jun 30, 2027, agreements", {
+        exact: false,
+      }).isVisible() &&
       await sheet.getByText("Player, no staff access").isVisible(),
     "each closed row says how things stand",
   );
@@ -283,7 +309,9 @@ async function testMembers({ browser, base }) {
   const mh = (await t.p.getByRole("dialog").locator(".mhist").innerText())
     .replace(/\s*\n\s*/g, "\n");
   ok(
-    t.calls.some((c) => c.type === "rpc" && c.name === "coach_member_history") && /\nTeamUp\n/.test(mh) &&
+    t.calls.some((c) =>
+      c.type === "rpc" && c.name === "coach_member_history"
+    ) && /\nTeamUp\n/.test(mh) &&
       /\nNo-show\n/.test(mh) &&
       /\$60 paid · \$15 refunded \(here and in TeamUp\)/.test(mh) &&
       /Monthly Membership - Recurring/.test(mh),
@@ -367,7 +395,9 @@ async function testMembers({ browser, base }) {
     .click();
   await t.p.getByText("Their account credit is now $15.").waitFor();
   ok(
-    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "account_credit" && a.p_cents === -500),
+    (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+      k === "account_credit" && a.p_cents === -500
+    ),
     "029: Remove credit takes it off",
   );
   await t.p.locator("#memberlist").getByText("Alex Park").click();
@@ -510,13 +540,19 @@ async function testMembers({ browser, base }) {
       .click();
     await t.p.getByText("Pause removed.").waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "pause_end" && a.p_pause === "pz-1"),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+        k === "pause_end" && a.p_pause === "pz-1"
+      ),
       "030: Remove calls coach_end_pause",
     );
     await done(t);
     // An Annual membership has no subscription to cancel in Stripe, so an admin ends it here.
     const annual = coachFixtures({
-      members: members.map((m) => m.id === BLAIR ? { ...m, membership_plan: "Annual", membership_source: "once" } : m),
+      members: members.map((m) =>
+        m.id === BLAIR
+          ? { ...m, membership_plan: "Annual", membership_source: "once" }
+          : m
+      ),
     });
     t = await page(browser, base, annual, "#coach/members");
     await t.p.locator("#memberlist").getByText("Blair Chen").click();
@@ -524,13 +560,16 @@ async function testMembers({ browser, base }) {
     await t.p.getByRole("button", { name: "End membership" }).click();
     const sure = t.p.getByRole("dialog", { name: "End this membership?" });
     ok(
-      /Annual membership will end today instead of .+This doesn't refund the payment/.test(await sure.innerText()),
+      /Annual membership will end today instead of .+This doesn't refund the payment/
+        .test(await sure.innerText()),
       "members: ending an Annual membership asks first and says it isn't a refund",
     );
     await sure.getByRole("button", { name: "End membership" }).click();
     await t.p.getByText("Membership ended.").waitFor();
     ok(
-      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) => k === "membership_end" && a.p_user === BLAIR),
+      (await t.p.evaluate(() => window.__FIXTURES.log)).some(([k, a]) =>
+        k === "membership_end" && a.p_user === BLAIR
+      ),
       "members: ...then ends it",
     );
     await done(t);

@@ -44,10 +44,11 @@ function sameLuck() {
 // Named after the scenario's first check, so adding a scenario doesn't rename the pictures after it.
 const used = new Map();
 function screenName(label) {
-  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(
-    /^-|-$/g,
-    "",
-  ) || "screen";
+  const slug =
+    label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(
+      /^-|-$/g,
+      "",
+    ) || "screen";
   const n = (used.get(slug) || 0) + 1;
   used.set(slug, n);
   return n === 1 ? slug : `${slug}-${n}`;
@@ -56,16 +57,25 @@ function screenName(label) {
 // What a person would call the page, for the comment on the pull request. Runs in the page.
 function pageName() {
   const text = (selector) => {
-    const el = [...document.querySelectorAll(selector)].find((x) => x.offsetParent);
+    const el = [...document.querySelectorAll(selector)].find((x) =>
+      x.offsetParent
+    );
     return el ? el.textContent.trim().replace(/\s+/g, " ").slice(0, 60) : "";
   };
   const nav = text(".primary-nav [aria-current=page]");
-  const tab = nav === "Club" ? text("#app [aria-current=page]:not(.primary-nav *)") : "";
+  const tab = nav === "Club"
+    ? text("#app [aria-current=page]:not(.primary-nav *)")
+    : "";
   const name = document.querySelector("#auth")
     ? "Sign-in page"
-    : text(".page-title") || (location.hash.startsWith("#account") ? "Account" : tab ? "Club tools, " + tab : nav);
+    : text(".page-title") || (location.hash.startsWith("#account")
+      ? "Account"
+      : tab
+      ? "Club tools, " + tab
+      : nav);
   const dialog = text("[role=dialog] h3, dialog h3");
-  return [name || "A page", dialog && `with "${dialog}" open`].filter(Boolean).join(", ");
+  return [name || "A page", dialog && `with "${dialog}" open`].filter(Boolean)
+    .join(", ");
 }
 
 // In a picture of the whole page, what sticks to an edge of the screen would land in the middle, over the text, and
@@ -82,7 +92,11 @@ const LOADING = `.loads img{visibility:hidden}
 
 // The scenarios run without the app's web fonts, but the pictures have them: with a wider font a word can break in two
 // that never does in the app. The page only accepts fonts from Google's address, so that is where these seem to be.
-const FONTS = { "Inter": "inter", "Jost": "jost", "Playfair Display": "playfairdisplay" };
+const FONTS = {
+  "Inter": "inter",
+  "Jost": "jost",
+  "Playfair Display": "playfairdisplay",
+};
 async function useFonts(page) {
   await page.route(
     "https://fonts.gstatic.com/pictures/*",
@@ -90,7 +104,11 @@ async function useFonts(page) {
       r.fulfill({
         contentType: "font/woff2",
         headers: { "access-control-allow-origin": "*" },
-        path: path.join(__dirname, "fonts", new URL(r.request().url()).pathname.split("/").pop()),
+        path: path.join(
+          __dirname,
+          "fonts",
+          new URL(r.request().url()).pathname.split("/").pop(),
+        ),
       }),
   );
   await page.addStyleTag({
@@ -100,7 +118,9 @@ async function useFonts(page) {
   });
   const loaded = await page.evaluate(
     async (families) =>
-      (await Promise.all(families.map((f) => document.fonts.load(`600 16px "${f}"`)))).every((f) => f.length),
+      (await Promise.all(
+        families.map((f) => document.fonts.load(`600 16px "${f}"`)),
+      )).every((f) => f.length),
     Object.keys(FONTS),
   );
   if (!loaded) throw new Error("The fonts for the pictures didn't load.");
@@ -116,7 +136,8 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
   // A scenario can end while the page is still loading again. Wait for that, or it lands between two pictures.
   await page.waitForFunction(
     () => {
-      const loading = window.__SLOW_READS || document.querySelector("#app.busy");
+      const loading = window.__SLOW_READS ||
+        document.querySelector("#app.busy");
       window.__quietFrames = loading ? 0 : (window.__quietFrames || 0) + 1;
       return window.__quietFrames > 5;
     },
@@ -124,9 +145,13 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
     { timeout: 5000 },
   ).catch(() => {});
   await useFonts(page);
-  fs.writeFileSync(path.join(folder, `${name}.page.txt`), await page.evaluate(pageName));
+  fs.writeFileSync(
+    path.join(folder, `${name}.page.txt`),
+    await page.evaluate(pageName),
+  );
   // An open dialog covers the screen, not the page, so then the picture is of the screen.
-  const dialog = await page.locator("#modal .back").count() > 0, whole = scrolled === null && !dialog;
+  const dialog = await page.locator("#modal .back").count() > 0,
+    whole = scrolled === null && !dialog;
   const before = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -166,7 +191,9 @@ async function photograph(page, folder, name, { scrolled = null } = {}) {
 }
 
 const pictures = (folder) =>
-  fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => f.endsWith(".png")).sort() : [];
+  fs.existsSync(folder)
+    ? fs.readdirSync(folder).filter((f) => f.endsWith(".png")).sort()
+    : [];
 
 function compare(before, after, report) {
   const old = new Set(pictures(before)), now = new Set(pictures(after));
@@ -178,7 +205,11 @@ function compare(before, after, report) {
   // A test with a new name, or one that ends on a screen another test already showed, is no change to look at.
   const shown = (folder, names) =>
     new Set(
-      [...names].map((f) => view(f) + createHash("sha256").update(fs.readFileSync(path.join(folder, f))).digest("hex")),
+      [...names].map((f) =>
+        view(f) +
+        createHash("sha256").update(fs.readFileSync(path.join(folder, f)))
+          .digest("hex")
+      ),
     );
   const view = (f) => f.split(".").slice(1).join(".") + " ";
   const was = shown(before, old), is = shown(after, now);
@@ -201,8 +232,12 @@ function compare(before, after, report) {
     changes.push({
       name,
       kind: !a ? "new" : !b ? "gone" : "changed",
-      page: [after, before].map((f) => path.join(f, screen + ".page.txt")).filter(fs.existsSync)
-        .map((f) => fs.readFileSync(f, "utf8"))[0],
+      page: [after, before].map((f) =>
+        path.join(f, screen + ".page.txt")
+      ).filter(fs.existsSync)
+        .map((f) =>
+          fs.readFileSync(f, "utf8")
+        )[0],
       folder: ".",
     });
   }
@@ -217,13 +252,17 @@ function compare(before, after, report) {
     console.log(`${c.kind.toUpperCase().padEnd(8)} ${c.name}`);
   }
   console.log(
-    changes.length ? `\n${changes.length} of ${total} pictures differ from main.` : `All ${total} match.`,
+    changes.length
+      ? `\n${changes.length} of ${total} pictures differ from main.`
+      : `All ${total} match.`,
   );
 }
 
 // The reports of the machines that shared the work, as one.
 function combine(folder) {
-  const parts = fs.readdirSync(folder).filter((d) => fs.existsSync(path.join(folder, d, "changes.json"))).sort()
+  const parts = fs.readdirSync(folder).filter((d) =>
+    fs.existsSync(path.join(folder, d, "changes.json"))
+  ).sort()
     .map((d) => ({
       folder: d,
       ...JSON.parse(
@@ -231,16 +270,22 @@ function combine(folder) {
       ),
     }));
   if (!parts.length) throw new Error("No reports in " + folder);
-  const changes = parts.flatMap((part) => part.changes.map((c) => ({ ...c, folder: part.folder })));
+  const changes = parts.flatMap((part) =>
+    part.changes.map((c) => ({ ...c, folder: part.folder }))
+  );
   writeReport(changes, folder);
   console.log(comment(changes, folder));
 }
 
 function writeReport(changes, report) {
   const sections = changes.map(({ name, kind, folder }) => {
-    const img = (side) => `<img loading="lazy" src="${folder}/${side}/${name}" alt="${side}">`;
-    const figure = (title, body) => `<figure><figcaption>${title}</figcaption>${body}</figure>`;
-    return `<section><h2>${name.replace(/\.png$/, "")} (${kind})</h2><div class="row">` +
+    const img = (side) =>
+      `<img loading="lazy" src="${folder}/${side}/${name}" alt="${side}">`;
+    const figure = (title, body) =>
+      `<figure><figcaption>${title}</figcaption>${body}</figure>`;
+    return `<section><h2>${
+      name.replace(/\.png$/, "")
+    } (${kind})</h2><div class="row">` +
       (kind === "new" ? "" : figure("Before", img("before"))) +
       (kind === "gone" ? "" : figure("After", img("after"))) +
       (kind === "changed"

@@ -22,12 +22,57 @@ const { testPlays } = require("../plays.cjs");
 const { testPlayMirror } = require("../play-mirror.cjs");
 
 async function testTraining({ browser, base }) {
-  await testCapNumbers({ browser, base, page, done, ok, fixtures, practice, OTHER });
-  await testCoaching({ browser, base, page, done, ok, coachOnly, fixtures, practice });
-  await testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice });
+  await testCapNumbers({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    fixtures,
+    practice,
+    OTHER,
+  });
+  await testCoaching({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    coachOnly,
+    fixtures,
+    practice,
+  });
+  await testPlan({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    coachOnly,
+    fixtures,
+    practice,
+  });
   await testPastPlans({ browser, base, page, done, ok, fixtures, practice });
-  await testPastNews({ browser, base, page, done, ok, coachFixtures, fixtures });
-  await testSeasonPlan({ browser, base, page, done, ok, coachOnly, coachFixtures, fixtures, practice });
+  await testPastNews({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    coachFixtures,
+    fixtures,
+  });
+  await testSeasonPlan({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    coachOnly,
+    coachFixtures,
+    fixtures,
+    practice,
+  });
   await testPlays({ browser, base, page, done, ok, fixtures, practice });
   await testPlayMirror({ browser, base, page, done, ok, fixtures });
   await testHomeTraining({ browser, base, page, done, ok, fixtures });
@@ -36,7 +81,16 @@ async function testTraining({ browser, base }) {
   await testFieldGuides({ browser, base, page, done, ok, fixtures });
   await testLevelUp({ browser, base, page, done, ok, fixtures });
   await testPlayerHelp({ browser, base, page, done, ok, fixtures, practice });
-  await testLessons({ browser, base, page, done, ok, coachOnly, fixtures, practice });
+  await testLessons({
+    browser,
+    base,
+    page,
+    done,
+    ok,
+    coachOnly,
+    fixtures,
+    practice,
+  });
   await testNewPlayerGuide({ browser, base, page, done, ok, coachOnly });
   await testCoachReads({ browser, base, page, done, ok, coachOnly, fixtures });
 }

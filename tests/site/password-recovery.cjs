@@ -40,7 +40,9 @@ async function testPasswordRecovery(browser, origin, backend) {
       if (url.origin === "https://api.pwnedpasswords.com") { // knows one leaked password (site/password.js)
         const hash = createHash("sha1").update(leaked).digest("hex")
           .toUpperCase();
-        const body = url.pathname.endsWith("/" + hash.slice(0, 5)) ? hash.slice(5) + ":42" : "";
+        const body = url.pathname.endsWith("/" + hash.slice(0, 5))
+          ? hash.slice(5) + ":42"
+          : "";
         return route.fulfill({
           contentType: "text/plain",
           headers: { "access-control-allow-origin": "*" },
