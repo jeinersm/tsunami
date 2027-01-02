@@ -60,7 +60,7 @@ select public.queue_first_practice_messages();
 select pg_temp.chk('first spot: the message the day before says what is left', exists (select 1
   from public.email_outbox where user_id = pg_temp.fs(1) and kind = 'first_practice'
     and body like '%Before you get in the water, please finish: the code of conduct, the USA Water Polo agreement, '
-      || 'a USA Water Polo membership or free trial and your details.%/#account%'));
+      || 'a current USA Water Polo membership and your details.%/#account%'));
 
 update public.practices set starts_at = now() - interval '5 minutes', ends_at = now() + interval '2 hours'
   where id = pg_temp.fsp(1);

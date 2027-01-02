@@ -22539,7 +22539,7 @@ CREATE FUNCTION public.water_needs_text(p_needs text[], p_your text) RETURNS tex
     select n.i, case n.need when 'age' then 'to be 18 or older' when 'code_of_conduct' then 'the code of conduct'
       when 'usa_water_polo' then 'the USA Water Polo agreement'
       when 'waiver' then 'the waiver'
-      when 'membership' then 'a USA Water Polo membership or free trial' else p_your || ' details' end as name,
+      when 'membership' then 'a current USA Water Polo membership' else p_your || ' details' end as name,
       cardinality(p_needs) as total
     from unnest(p_needs) with ordinality n(need, i)
   )
