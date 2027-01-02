@@ -41,6 +41,19 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   await dialog.locator("summary", { hasText: "Focus" }).click();
   for (const name of [/Head-up sprint/, /Steady eggbeater/]) await dialog.getByLabel(name).check();
   await dialog.locator("summary", { hasText: "Sets and drills" }).click();
+  const notes = dialog.locator(".plan-found");
+  const groups = await dialog.locator("h4").allTextContents();
+  ok(
+    await notes.count() === 5 && await notes.locator("a[href^=http]").count() === 5 &&
+      await t.p.evaluate(
+        (all) =>
+          import("/pdc-practices.js?v=__BUILD__").then((m) =>
+            Object.keys(m.PLAN_NOTES).every((x) => ["focus", "order", "minutes", ...all].includes(x))
+          ),
+        groups,
+      ),
+    "plan: each note from other teams and studies shows once, with a link to its source",
+  );
   const boxes = dialog.locator("details", { hasText: "Check them in the order" }).getByRole("checkbox");
   for (let i = 0; i < 8; i++) await boxes.nth(i).check();
   ok(await boxes.nth(8).isDisabled(), "plan: a coach can pick up to 8 sets and drills");

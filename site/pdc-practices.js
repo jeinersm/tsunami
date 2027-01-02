@@ -646,3 +646,42 @@ export function lastUsed(starter, others) {
   const dates = own ? others.filter((x) => x.sets.includes(own)).map((x) => x.starts_at).sort() : [];
   return dates.length ? dates[dates.length - 1] : null;
 }
+
+// What other teams and a few studies found, beside the part of the plan it's about. Each one says what was found and who
+// found it, and leaves the choice to whoever is planning (James, January 2, 2027). Someone opened and read every source.
+const USAWP_MANUAL = "https://usawaterpolo.org/documents/2021/1/13/USAWP_Coaching_Manual_2021_Update.pdf";
+/** @type {Record<string, { text: string, from: string, link: string }>} */
+export const PLAN_NOTES = {
+  focus: {
+    text: "USA Water Polo's sample practice teaches drive defense, then works on it again in the scrimmage.",
+    from: "USA Water Polo's coaching manual, page 69",
+    link: USAWP_MANUAL + "#page=69",
+  },
+  order: {
+    text: "USA Water Polo suggests changing the order now and then, so players don't go on autopilot.",
+    from: "USA Water Polo's coaching manual, page 21",
+    link: USAWP_MANUAL + "#page=21",
+  },
+  minutes: {
+    text:
+      "Late in the season, U.S. Olympic coach Monte Nitzkowski seldom spent more than 12 minutes on one part of the game.",
+    from: "Monte Nitzkowski, Water Polo Planet",
+    link: "http://www.waterpoloplanet.com/HTML_Monte_pages/mn02_Design_Practice_Schedule.html",
+  },
+  // These two go under the heading of their group in PLAN_ITEMS (swim-sets.js).
+  Drills: {
+    text:
+      "In a study of 16 teenage players, each one got the ball about 25 times in a small 4-on-4 game with one goal, and " +
+      "17 times in a bigger one with two.",
+    from: "Perazzetti and others, Sports, 2026",
+    link: "https://pmc.ncbi.nlm.nih.gov/articles/PMC13307659/",
+  },
+  Scrimmages: {
+    text:
+      "A Texas high school plan saves the last 40 minutes of a two-hour practice for scrimmage. The first half of that " +
+      "works on the day's skill.",
+    from: "Texas high school coaching manual, page 5",
+    link:
+      "https://www.txwaterpolo.com/wp-content/uploads/2019/09/TISCA-Water-Polo-High-School-Coaching-Manual.pdf#page=5",
+  },
+};

@@ -5,11 +5,12 @@
 import { ask, featureOn, isPast, isStaff, label, modal, S, typeNames } from "./app-state.js?v=__BUILD__";
 import { readMarks } from "./coach-reads.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
-import { lastUsed, STARTERS } from "./pdc-practices.js?v=__BUILD__";
+import { lastUsed, PLAN_NOTES, STARTERS } from "./pdc-practices.js?v=__BUILD__";
 import { inOrder, planMessage, writeMessage } from "./plan-message.js?v=__BUILD__";
 import { STATUSES } from "./skills.js?v=__BUILD__";
 import { showProblem } from "./problems.js?v=__BUILD__";
 import { helpersAt, readHelpers } from "./skill-offers.js?v=__BUILD__";
+import { cite } from "./sources.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
 import { F, fill, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
@@ -259,12 +260,17 @@ function timesPanel(p, act) {
 }
 
 /* ---------- the coach's dialog ---------- */
+// What other teams and studies found, with its source, beside the part of the plan it's about.
+const found = (/** @type {string} */ part) => {
+  const note = PLAN_NOTES[part];
+  return note && h("p", { class: "muted plan-found" }, note.text + " ", cite(note.from, note.link));
+};
 // A list to tick, in the order it will run.
 // With minutes, each part that is picked gets a box for its time.
 /** @param {{ most?: number, hint?: string, open?: boolean, minutes?: Record<string, number>,
- * changed?: () => void }} [opts] */
+ * changed?: () => void, note?: any }} [opts] */
 export function picker(name, list, chosen, opts = {}) {
-  const { most, hint, open, minutes, changed } = opts;
+  const { most, hint, open, minutes, changed, note } = opts;
   const picked = chosen.filter((id) => list.some((x) => x.id === id));
   const count = h("span", { class: "chip" });
   const rows = list.map((x) => {
@@ -317,8 +323,10 @@ export function picker(name, list, chosen, opts = {}) {
     { class: "plan-part", open: open || picked.length > 0 },
     h("summary", {}, name + " ", count),
     h("p", { class: "muted", text: hint }),
+    note,
     groups.flatMap((g) => [
       g ? h("h4", { class: "eyebrow", text: g }) : null,
+      found(g),
       ...rows.filter((r) => r.group === g).map((r) => r.el),
     ]),
   );
@@ -437,7 +445,7 @@ export async function choosePlan(p, act) {
     "Focus",
     [...monthly, ...listed.filter((s) => !monthly.some((x) => x.id === s.id))],
     (session?.skills || []).map((s) => s.id),
-    { most: 3, hint: "Up to 3 skills. After practice, players can rate themselves on each one." },
+    { most: 3, hint: "Up to 3 skills. After practice, players can rate themselves on each one.", note: found("focus") },
   );
   const had = [session, ...others].flatMap((x) => x?.sets || []);
   const sets = picker(
@@ -452,6 +460,7 @@ export async function choosePlan(p, act) {
       hint: "Check them in the order you'll run them. Minutes are optional.",
       minutes,
       changed: addUp,
+      note: found("order"),
     },
   );
   const plays = picker("Plays", data.plays, data.plans[p.id] || [], {
@@ -514,6 +523,7 @@ export async function choosePlan(p, act) {
       ? plays.el
       : h("p", { class: "muted" }, "No plays yet. ", h("a", { href: "#plays", text: "Add some on the Plays page" })),
     sum,
+    found("minutes"),
     h(
       "div",
       { class: "row end" },
