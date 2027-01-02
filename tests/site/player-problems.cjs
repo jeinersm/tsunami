@@ -4,9 +4,9 @@ const calls = (t, name) => t.p.evaluate((n) => window.__CALLS.filter((c) => c.na
 
 async function testPlayerProblems({ browser, base, page, done, ok, fixtures, coachFixtures }) {
   const REFUSED = "Accept the code of conduct on your Account page first.";
-  let t = await page(browser, base, fixtures({ claims: { goalie: { error: REFUSED } } }), "#practices");
+  let t = await page(browser, base, fixtures({ claims: { goalie: { error: REFUSED } } }), "#practice-p-member");
   const card = t.p.locator("#p-p-member");
-  await card.getByRole("button", { name: "Reserve a goalie spot" }).click();
+  await card.getByRole("button", { name: "Sign up for a goalie spot" }).click();
   await card.locator(".fault").getByRole("button", { name: "Get help" }).click();
   const sheet = t.p.locator("#modal");
   await sheet.getByText("We'll tell the board you saw this: " + REFUSED).waitFor();
@@ -16,7 +16,7 @@ async function testPlayerProblems({ browser, base, page, done, ok, fixtures, coa
   const [asked] = await calls(t, "ask_for_help");
   ok(
     asked.p_what_happened === REFUSED && asked.p_message === "I did accept it" && asked.p_practice === "p-member" &&
-      asked.p_contact === "" && asked.p_screen === "#practices",
+      asked.p_contact === "" && asked.p_screen === "#practice",
     "help: the error that stopped someone goes with their message and the practice it was about",
   );
   const counted = await calls(t, "count_refusal");

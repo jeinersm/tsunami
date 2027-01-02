@@ -132,6 +132,9 @@ export function awardJarPage(feed, act) {
   const top = [
     backToTeam(),
     h("h2", { class: "page-title", text: "Award jar" }),
+    featureOn("superlatives")
+      ? h("a", { class: "link", href: "#superlatives", text: "Vote for season superlatives →" })
+      : null,
   ];
   const empty = (text) => h("div", { class: "empty", text });
   if (!feed) return [...top, empty("The award jar isn't open right now.")];

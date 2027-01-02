@@ -18,7 +18,7 @@ async function testLessons({ browser, base, page, done, ok, coachOnly, fixtures,
   const press = (t, name) => t.p.getByRole("button", { name, exact: true }).click();
 
   // From Training: one lesson, step by step, then its question.
-  let t = await page(browser, base, {}, "#training/learn");
+  let t = await page(browser, base, {}, "#training/play");
   await t.p.locator("#training-part").getByRole("link", { name: /Game lessons/ }).click();
   await guide(t, "lessons/");
   ok(await t.p.locator("#guide .lesson-link").count() === 13, "lessons: thirteen of them");
@@ -169,7 +169,19 @@ async function testLessons({ browser, base, page, done, ok, coachOnly, fixtures,
   await done(t);
 
   // The desk, from Tournaments and with no signal.
-  t = await page(browser, base, fixtures(), "#tournaments");
+  t = await page(
+    browser,
+    base,
+    fixtures({
+      tournaments: [{
+        id: "bay",
+        name: "Bay Open",
+        starts_on: "2099-03-20",
+        ends_on: "2099-03-21",
+      }],
+    }),
+    "#tournaments/bay",
+  );
   await t.p.getByRole("link", { name: /^Keep score at the desk/ }).click();
   await guide(t, "lessons/score-desk");
   const sheet = t.p.locator("#score-sheet"), next2 = sheet.getByRole("button", { name: "Next" });

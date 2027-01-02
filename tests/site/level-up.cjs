@@ -278,7 +278,10 @@ async function testLevelUp({ browser, base, page, done, ok, fixtures }) {
     await t.p.evaluate((to) => location.hash = to, href);
     const [view, part = ""] = href.slice(1).split("/");
     await t.p.locator(`#guide[data-open="${view}/${part}"]`).waitFor();
-    if (view !== "two-seconds" && part && !await t.p.locator("#guide .guide-steps").count()) lost.push(href);
+    if (
+      view !== "two-seconds" && part &&
+      !await t.p.locator('#guide .guide-steps, #guide[data-open^="level-up/"] .page-title').count()
+    ) lost.push(href);
   }
   ok(!lost.length, "six weeks: every page it sends you to is there " + lost.join());
   await t.p.evaluate(() => location.hash = "#level-up/six-weeks");

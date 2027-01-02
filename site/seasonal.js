@@ -339,7 +339,7 @@ function splishCard() {
       { class: "acts" },
       event.link_url &&
         h("a", { class: "btn sm", href: event.link_url, target: "_blank", rel: "noopener", text: "Tickets and info" }),
-      h("a", { class: "btn sm", href: "#events", text: "See who's going" }),
+      h("a", { class: "btn sm", href: "#events/" + event.id, text: "See who's going" }),
     ),
   );
 }
@@ -348,7 +348,7 @@ function montrealCard() {
   const trip = montreal();
   if (!trip) return null;
   const { t, days, week } = trip;
-  const button = (text) => h("div", { class: "acts" }, h("a", { class: "btn sm", href: "#tournaments", text }));
+  const button = (text) => h("div", { class: "acts" }, h("a", { class: "btn sm", href: "#tournaments/" + t.id, text }));
   if (week) {
     const dates = longDay(t.starts_on) + (t.ends_on === t.starts_on ? "" : " to " + longDay(t.ends_on));
     return card(

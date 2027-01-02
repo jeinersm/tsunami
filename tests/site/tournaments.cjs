@@ -16,7 +16,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     browser,
     base,
     fixtures({ tournaments: [march] }),
-    "#tournaments",
+    "#tournaments/bay-open",
     "",
     at("2027-03-15T07:00:00Z"),
   );
@@ -38,8 +38,11 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     at("2027-03-01T20:00:00Z"),
   );
   await linked.p.getByRole("heading", { name: "Trip 2" }).waitFor();
-  const top = await linked.p.locator("#tournament-trip-2").evaluate((el) => el.getBoundingClientRect().top);
-  ok(top >= -1 && top < 300, "tournaments: a link to one tournament opens the page there (" + Math.round(top) + ")");
+  ok(
+    await linked.p.locator("#app article").count() === 1 &&
+      await linked.p.getByRole("link", { name: "← Schedule" }).isVisible(),
+    "tournaments: each one has its own page",
+  );
   await done(linked);
 
   for (
@@ -49,7 +52,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
       ["2027-03-22T07:00:00Z", false, "midnight after the tournament ends"],
     ]
   ) {
-    const t = await page(browser, base, fixtures({ tournaments: [march] }), "#tournaments", "", at(instant));
+    const t = await page(browser, base, fixtures({ tournaments: [march] }), "#tournaments/bay-open", "", at(instant));
     await t.p.getByRole("heading", { name: "Bay Open" }).waitFor();
     ok(await theme(t) === active, "tournaments: Golden Gate state at " + description);
     await done(t);
@@ -57,12 +60,12 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
 
   const staff = fixtures({ staff: true });
   staff.tables.profiles[0].role = "coach";
-  const coach = await page(browser, base, staff, "#tournaments", "", at("2027-03-15T07:00:00Z"));
-  await coach.p.getByRole("button", { name: "Add tournament" }).click();
+  const coach = await page(browser, base, staff, "#tournaments/new", "", at("2027-03-15T07:00:00Z"));
   await coach.p.getByLabel("Tournament name").fill("Spring Invitational");
   await coach.p.getByLabel("Start date").fill("2027-03-20");
   await coach.p.getByLabel("End date").fill("2027-03-21");
   await coach.p.getByRole("button", { name: "Save tournament" }).click();
+  await coach.p.getByRole("link", { name: /Spring Invitational/ }).click();
   await coach.p.getByRole("heading", { name: "Spring Invitational" }).waitFor();
   ok(!await theme(coach), "tournaments: a basic calendar entry can be saved without price or deadlines");
   await coach.p.getByRole("button", { name: "Edit Spring Invitational" }).click();
@@ -100,7 +103,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     browser,
     base,
     fixtures({ tournaments: [spring()], tournamentRosters: { spring: names } }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
@@ -145,7 +148,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     fixtures({
       tournaments: [spring({ response_due_on: null, field_cap: null, goalie_cap: null, answers_open: false })],
     }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
@@ -181,7 +184,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
       ],
       tournamentRosters: { spring: names.map((x, i) => ({ ...x, team: i + 1 })) },
     }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
@@ -208,7 +211,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     browser,
     base,
     fixtures({ tournaments: [spring(individual)] }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
@@ -249,26 +252,34 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
         }),
       ],
     }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
   const card = (name) => publication.p.locator("article").filter({ has: publication.p.getByRole("heading", { name }) });
   const instruction = "Register individually with the host.";
-  await card("Individual Open").getByText(instruction, { exact: true }).waitFor();
+  const visit = async (id, name) => {
+    await publication.p.evaluate((to) => location.hash = "#tournaments/" + to, id);
+    await card(name).waitFor();
+    return card(name);
+  };
+  const ids = (await publication.p.evaluate(() => window.__FIXTURES.tournaments)).map((x) => [x.name, x.id]);
+  const shows = async (name, text) => {
+    const one = await visit(ids.find(([n]) => n === name)[1], name);
+    return await one.getByText(text, { exact: true }).isVisible();
+  };
+  const told = () => publication.p.getByText(instruction, { exact: true }).count();
   ok(
-    await card("Individual Open").getByText("Your spot on Tsunami Team A is confirmed.", { exact: true }).isVisible() &&
-      await card("Unpublished team").getByText("You're waiting for a team assignment.", { exact: true }).isVisible() &&
-      await card("Later addition").getByText("You're waiting for a team assignment.", { exact: true }).isVisible() &&
-      await card("Full tournament").getByText("You're number 1 on the field waitlist.", { exact: true }).isVisible() &&
-      await publication.p.getByText(instruction, { exact: true }).count() === 1,
+    await shows("Unpublished team", "You're waiting for a team assignment.") && !await told() &&
+      await shows("Later addition", "You're waiting for a team assignment.") && !await told() &&
+      await shows("Full tournament", "You're number 1 on the field waitlist.") && !await told() &&
+      await shows("Individual Open", "Your spot on Tsunami Team A is confirmed.") && await told() === 1,
     "tournaments: only a published assignment confirms a Tsunami team and tells the player to register",
   );
   ok(
     await card("Individual Open").getByText(/Pay \$60 by .*Mar 4, 2027 to keep your spot/).isVisible() &&
-      await publication.p.getByRole("button", { name: /^Pay / }).count() === 1 &&
-      !(await publication.p.getByText(/^Pay by/).count()),
-    "tournaments: individual entry shows the player's payment deadline only after publication",
+      await publication.p.getByRole("button", { name: /^Pay / }).count() === 1,
+    "tournaments: individual entry shows the player's payment deadline",
   );
   await done(publication);
 
@@ -285,7 +296,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     tournamentRosters: { spring: roster.slice(0, 3) },
   });
   single.tables.profiles[0].role = "coach";
-  const singleCoach = await page(browser, base, single, "#tournaments", "", march1);
+  const singleCoach = await page(browser, base, single, "#tournaments/spring", "", march1);
   const editSingle = singleCoach.p.getByRole("button", { name: "Edit Spring Open" });
   const individualChoice = singleCoach.p.getByLabel("Players register individually with the host");
   await editSingle.click();
@@ -331,7 +342,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     tournamentSearch: [{ id: "u5", name: "Di Delta", email: null }],
   });
   run.tables.profiles[0].role = "coach";
-  const staffView = await page(browser, base, run, "#tournaments", "", march1);
+  const staffView = await page(browser, base, run, "#tournaments/spring", "", march1);
   const p = staffView.p;
   await p.getByText("Roster (2, 1 waiting)").click();
   ok(
@@ -402,7 +413,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     browser,
     base,
     fixtures({ tournaments: [priced()], tournamentRosters: { spring: names } }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
@@ -419,7 +430,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     browser,
     base,
     fixtures({ tournaments: [priced()], tournamentRosters: { spring: names } }),
-    "#tournaments",
+    "#tournaments/spring",
     "?tournament=spring",
   );
   await back.p.getByText("Confirming your payment with Stripe…").waitFor();
@@ -451,7 +462,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     },
   });
   owing.tables.profiles[0].role = "admin";
-  const money = await page(browser, base, owing, "#tournaments", "", march1);
+  const money = await page(browser, base, owing, "#tournaments/spring", "", march1);
   await money.p.getByText("Roster (2)").waitFor();
   ok(
     await money.p.getByText("Payment missed: Ana Alpha").isVisible(),
@@ -482,7 +493,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     capSuggestions: { u1: { cap: "7", choice: 1 }, u2: { cap: "1", choice: null }, u3: { cap: "2", choice: null } },
   });
   capRoster.tables.profiles[0].role = "coach";
-  const capView = await page(browser, base, capRoster, "#tournaments", "", march1);
+  const capView = await page(browser, base, capRoster, "#tournaments/spring", "", march1);
   const caps = capView.p;
   await caps.getByText("You're wearing cap 9.").waitFor();
   await caps.getByRole("button", { name: "Cap numbers Spring Open" }).click();
@@ -535,7 +546,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     });
   const costRun = fixtures({ staff: true, tournaments: [costs()], tournamentRosters: { spring: costRoster } });
   costRun.tables.profiles[0].role = "coach";
-  const costCoach = await page(browser, base, costRun, "#tournaments", "", march1);
+  const costCoach = await page(browser, base, costRun, "#tournaments/spring", "", march1);
   await costCoach.p.getByRole("heading", { name: "Spring Open" }).waitFor();
   ok(
     await costCoach.p.getByText("Team cost $800, split evenly between the players.").isVisible() &&
@@ -589,7 +600,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     my_payment_cents: 8000,
     my_pay_by: "2027-04-01",
   });
-  const sharer = await page(browser, base, fixtures({ tournaments: [shared] }), "#tournaments", "", march1);
+  const sharer = await page(browser, base, fixtures({ tournaments: [shared] }), "#tournaments/spring", "", march1);
   await sharer.p.getByText("You paid $80.").waitFor();
   await sharer.p.getByRole("button", { name: "Out", exact: true }).click();
   ok(
@@ -629,11 +640,25 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
       ],
       firstGames: { spring: { 2: { at: "2027-04-17T09:40", place: "" } } },
     }),
-    "#tournaments",
+    "#tournaments/spring",
     "",
     march1,
   );
   const pass = flight.p.getByRole("region", { name: "Boarding pass for Spring Open" });
+  const trips = [["nocap", "No cap yet"], ["noteam", "No team yet"], ["owes", "Not paid yet"], [
+    "spring",
+    "Spring Open",
+  ]];
+  const withPass = [];
+  let capShown = 0;
+  await pass.waitFor(); // so the boarding pass has loaded, and a count of none means there is none
+  for (const [id, name] of trips) {
+    await flight.p.evaluate((to) => location.hash = "#tournaments/" + to, id);
+    await flight.p.getByRole("heading", { name }).waitFor();
+    if (id === "spring") await pass.waitFor();
+    if (await flight.p.getByRole("region", { name: /^Boarding pass/ }).count()) withPass.push(name);
+    capShown += await flight.p.getByText("You're wearing cap 7.").count();
+  }
   await pass.waitFor();
   const printed = (await pass.innerText()).replace(/\s+/g, " ");
   ok(
@@ -641,10 +666,11 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     "boarding pass: a spot with a team and a cap shows both, and the first game as the clock reads there: " + printed,
   );
   ok(
-    await flight.p.getByRole("region", { name: /^Boarding pass/ }).count() === 2 &&
-      await flight.p.getByText("You're wearing cap 7.").count() === 2,
+    withPass.join() === "Spring Open" && capShown === 2,
     "boarding pass: none without a team or a cap, or while a payment is due",
   );
+  await flight.p.evaluate(() => location.hash = "#tournaments/untimed");
+  await flight.p.getByRole("heading", { name: "One team" }).waitFor();
   ok(
     /Team Tsunami Position Goalie First game Time not set yet.*1A/i.test(
       (await flight.p.getByRole("region", { name: "Boarding pass for One team" }).innerText()).replace(/\s+/g, " "),
@@ -659,7 +685,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
     tournamentRosters: { spring: [{ ...roster[0], team: 1 }] },
   });
   starts.tables.profiles[0].role = "coach";
-  const desk = await page(browser, base, starts, "#tournaments", "", march1);
+  const desk = await page(browser, base, starts, "#tournaments/spring", "", march1);
   await desk.p.getByRole("button", { name: "First games Spring Open" }).click();
   const teamB = desk.p.getByRole("group", { name: "Team B" });
   await teamB.getByLabel("Start time").fill("13:05");
@@ -681,7 +707,7 @@ async function testTournaments({ browser, base, page, fixtures, ok, done }) {
   );
   await done(desk);
 
-  const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments");
+  const guest = await page(browser, base, fixtures({ session: null, tournaments: [march] }), "#tournaments/spring");
   await guest.p.getByRole("button", { name: "Sign in", exact: true }).waitFor();
   ok(
     !guest.calls.some((call) => call.name === "tournament_calendar"),

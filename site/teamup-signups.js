@@ -214,11 +214,11 @@ function drawCopy(box, c, { act, ask }) {
           onclick: () =>
             act(() => rpc("coach_add_teamup_practices"), "Added. Their signups show here in a few minutes."),
         })
-        : h("p", { class: "muted", text: "Bootcamps need a price, so add those on the Practices page." }),
+        : h("p", { class: "muted", text: "Bootcamps need a price, so add those on the Schedule page." }),
     ),
     rows(
       "Canceled in TeamUp, still on here",
-      "Someone booked these here. Cancel them on the Practices page to send refunds.",
+      "Someone booked these here. Cancel them on the Schedule page to send refunds.",
       c.cancel,
       practice,
     ),

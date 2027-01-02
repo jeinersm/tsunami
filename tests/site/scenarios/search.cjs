@@ -136,7 +136,7 @@ async function look(t, text) {
 const arrived = (t) => t.p.locator(".found").first();
 
 async function testSearch({ browser, base }) {
-  let t = await page(browser, base, filled(fixtures()), "#practices");
+  let t = await page(browser, base, filled(fixtures()), "#practice-p-open");
   await t.p.getByRole("link", { name: "Search", exact: true }).click();
   await t.p.locator("#search_box").waitFor();
   ok(
@@ -161,10 +161,17 @@ async function testSearch({ browser, base }) {
   await results(t).first().waitFor();
   ok(await t.p.locator("#search_box").inputValue() === "fins", "search: going back keeps what was typed");
 
+  await look(t, "dollar bills");
+  await results(t).filter({ has: t.p.getByText("Drag bingo", { exact: true }) }).first().click();
+  await t.p.getByRole("heading", { name: "Drag bingo" }).waitFor();
+  ok(t.p.url().endsWith("#events/e-1"), "search: an event opens its own page");
+  await t.p.goBack();
+  await results(t).first().waitFor();
+
   for (
     const [typed, title, page] of [
-      ["dollar bills", "Drag bingo", "#events"],
       ["new caps", "New caps are here", "#news"],
+      ["stuck error", "Get help", "#account"],
       ["picnic hit", "June 2026 newsletter", "#past-news"],
       ["6-on-5 passing", "6-on-5 passing", "#skills/comp-6on5"],
       ["monkey middle", "Monkey in the middle", "#sets/drills"],
@@ -301,15 +308,18 @@ async function testSearch({ browser, base }) {
     return pages().filter((x) => x.at).map(({ title, sub, at }) => ({ title, sub, at }));
   });
   // Every page in navigation.cjs can be found, by the name at the top of it. One practice's page, and hello, which opens
-  // from a link in an email, are left out.
+  // from a link in an email, are left out, and so are old addresses that open another page.
+  const moved = ["hello", "tournaments", "events", "intro", "level-up"];
   const listed = await tabs[0].p.evaluate(async () => {
     const { pages } = await import("./search-index.js?v=__BUILD__");
     return pages().filter((x) => !x.at).map(({ title, href }) => ({ title, href }));
   });
-  const unnamed = PAGES.filter(([hash]) => hash !== "hello" && !hash.includes("/")).filter(([hash, , , title]) => {
-    const name = title?.replace(/ (The \w+|High Tide)$/, "");
-    return !listed.some((x) => x.href === "#" + hash && (!name || x.title === name));
-  });
+  const unnamed = PAGES.filter(([hash]) => !moved.includes(hash) && !/^practice-|\//.test(hash)).filter(
+    ([hash, , , title]) => {
+      const name = title?.replace(/ (The \w+|High Tide|Home Pool)$/, "");
+      return !listed.some((x) => x.href === "#" + hash && (!name || x.title === name));
+    },
+  );
   ok(
     !unnamed.length,
     "search: every page can be found by its own name" +

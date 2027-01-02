@@ -20,7 +20,7 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
     fx.tables.settings[0].features = { superlatives: true };
     return fx;
   };
-  let t = await page(browser, base, fixtures({ superlatives: open() }));
+  let t = await page(browser, base, fixtures({ superlatives: open() }), "#practices");
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await t.p.locator("#superlatives-line").count()) && !t.calls.some((c) => c.name === "superlatives_feed"),
@@ -28,7 +28,7 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
   );
   await done(t);
 
-  t = await page(browser, base, on(fixtures({ superlatives: open() })));
+  t = await page(browser, base, on(fixtures({ superlatives: open() })), "#practices");
   const line = t.p.locator("#superlatives-line");
   await line.waitFor();
   ok(
@@ -71,7 +71,7 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
     fx.tables.settings[0].features = { superlatives: true, club_notices: true, club_events: true };
     return fx;
   };
-  for (const [days, first, then] of [[3, "event", "event"], [20, "", "vote"]]) {
+  for (const days of [3, 20]) {
     t = await page(browser, base, busy(days));
     const pin = t.p.getByText("Rank your caps"), event = t.p.locator("#next-club-event");
     const vote = t.p.locator("#superlatives-line");
@@ -81,8 +81,8 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
     await t.p.getByRole("button", { name: "Hide Rank your caps" }).click();
     await pin.waitFor({ state: "detached" });
     ok(
-      before === first && await shows() === then,
-      "notices: with an announcement pinned, only an event this week shows too; without one, one notice (" + days +
+      before === "" && await shows() === "vote",
+      "notices: with an announcement pinned, nothing else shows; without one, one notice (" + days +
         " days)",
     );
     await done(t);

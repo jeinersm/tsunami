@@ -1,6 +1,6 @@
 // Plan for tonight (gold medal plan, Wave 5 PR 16): the coach's dialog, the page players read, and rating the focus
 // skills afterwards. Who sees what, and what a plan may hold, is in tests/db_test.sql. Called by smoke.cjs.
-async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice }) {
+async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice, becomes, refreshVisible }) {
   const at = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
   const coach = () => {
     const f = coachOnly();
@@ -19,7 +19,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   let t = await page(browser, base, { ...coach(), skills: checklist, plays: [], plans: {} }, "#plan/p-now");
   await t.p.getByRole("button", { name: "Make a plan" }).waitFor();
   ok(
-    await t.p.getByText("No plan for this practice yet.").isVisible() &&
+    await t.p.getByText("The PDC hasn't shared one yet.").isVisible() &&
       !await t.p.getByRole("button", { name: "Deck timer" }).count(),
     "plan: an empty plan says so",
   );
@@ -70,7 +70,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
     "plan: leaving a changed plan asks first, and saving sends the skills, sets and note in order",
   );
   ok(
-    await t.p.locator("#plan-sets .set-card, #plan-sets article").count() >= 2 &&
+    await t.p.locator("#plan-parts .set-card, #plan-parts article").count() >= 2 &&
       /Bring a dark and a light cap/.test(await t.p.locator("#app, main").first().innerText()),
     "plan: the page shows the note, the focus and the sets",
   );
@@ -93,7 +93,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   // The warm-up and stretch open in Train at home. A plan from before keeps its dryland set, here and when it's edited.
   const sessions = { "p-now": { note: "", sets: ["snap", "dry-shoulder-care", "wring"], skills: [], minutes: {} } };
   t = await page(browser, base, { ...coach(), skills: checklist, plays: [], plans: {}, sessions }, "#plan/p-now");
-  const cards = t.p.locator("#plan-sets article");
+  const cards = t.p.locator("#plan-parts article");
   await cards.first().waitFor();
   const links = await cards.locator("a").evaluateAll((all) => all.map((a) => a.getAttribute("href")));
   const real = await t.p.evaluate(async () => {
@@ -217,8 +217,8 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   ok(
     await t.p.getByText("65 minutes planned").isVisible() &&
-      /Monkey in the middle\s+25 min/.test(await t.p.locator("#plan-sets").innerText()) &&
-      /M Zone\s*40 min/.test(await t.p.locator("#plan-plays").innerText()),
+      /Monkey in the middle\s+25 min/.test(await t.p.locator("#plan-parts").innerText()) &&
+      /M Zone\s*40 min/.test(await t.p.locator("#plan-parts").innerText()),
     "plan: the page shows how long each part gets",
   );
   await t.p.getByRole("button", { name: "Edit plan" }).click();
@@ -226,7 +226,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   await t.p.getByRole("dialog").getByRole("button", { name: "Copy plan" }).click();
   await t.p.getByRole("button", { name: "Replace", exact: true }).click();
   await t.p.getByRole("button", { name: "Save plan" }).click();
-  const talk = t.p.locator("#plan-sets article", { hasText: "Chalk talk: Beat the press" });
+  const talk = t.p.locator("#plan-parts article", { hasText: "Chalk talk: Beat the press" });
   await talk.waitFor();
   ok(
     /^https:\/\/collegiatewaterpolo\.org\//.test(
@@ -239,7 +239,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   ok(
     message.startsWith("Hi team! Here's the plan for ") &&
       message.includes("• Announcements and stretching, 5 min\n• Chalk talk: Beat the press, 10 min") &&
-      message.includes("Watch before practice:") && message.includes("/#plan/p-now"),
+      message.includes("Watch before practice:") && message.includes("/#practice-p-now"),
     "plan: a saved plan becomes a WhatsApp message to change and copy",
   );
   await t.p.getByRole("button", { name: "Close" }).click();
@@ -273,7 +273,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   t = await page(browser, base, ran, "#plan/p-ran");
   const timed = t.p.locator("#plan-times");
   await timed.waitFor();
-  const order = await t.p.locator("#plan-sets h3, #plan-plays b, #plan-scrimmage h3").allInnerTexts();
+  const order = await t.p.locator("#plan-parts h3, #plan-parts b").allInnerTexts();
   await t.p.getByRole("button", { name: "Write the WhatsApp message" }).click();
   const sent = await t.p.getByRole("textbox", { name: "Message" }).inputValue();
   await t.p.getByRole("button", { name: "Close" }).click();
@@ -284,6 +284,11 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   const save = timed.getByRole("button", { name: "Save times" });
   ok(!await save.isVisible(), "plan times: nothing to save until something is tapped");
+  // The page reads itself again every 15 seconds, and the buttons still have to work after that.
+  const reads = () => t.calls.filter((c) => c.name === "coach_plan_times" && c.type === "rpc").length, before = reads();
+  await refreshVisible(t.p);
+  ok(await becomes(() => reads() > before), "plan times: the page was read again");
+  await t.p.waitForTimeout(200);
   const more = (name) => timed.getByRole("button", { name: "5 minutes more: " + name });
   await more("Pool warm-up & hip pivots").click();
   await more("Pool warm-up & hip pivots").click();
@@ -317,7 +322,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   t = await page(browser, base, ran, "#plan/p-ran");
   await t.p.locator("#plan-times").waitFor();
   const listed = [
-    (await t.p.locator("#plan-sets h3").allInnerTexts()).join("\n"),
+    (await t.p.locator("#plan-parts h3").allInnerTexts()).join("\n"),
     await t.p.locator("#plan-times").innerText(),
   ];
   await t.p.getByRole("button", { name: "Write the WhatsApp message" }).click();
@@ -352,7 +357,7 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   await done(t);
 
-  // A player who was there rates the focus afterwards, from the top of Practices.
+  // A player who was there rates the focus afterwards, from the top of Schedule.
   const over = practice("p-over", 0, { starts_at: at(-180), ends_at: at(-60), opens_at: at(-10080) });
   const player = fixtures({ skills: checklist, plays: [], plans: {} });
   player.tables.practices = [...player.tables.practices, over];
@@ -365,15 +370,23 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
       check: false,
     },
   };
-  t = await page(browser, base, player, "#practices");
-  const line = t.p.locator("#p-p-open .plan-note");
+  t = await page(browser, base, player, "#practice-p-open");
+  const line = t.p.locator("#practice-plan");
   await line.waitFor();
   ok(
-    /Focus: Head-up sprint\s+2 sets and drills/.test(await line.innerText()),
-    "plan: the practice card sums the plan up in a few words",
+    /Head-up sprint/.test(await line.innerText()) &&
+      await line.locator("#plan-parts article").count() === 2,
+    "plan: a practice's page shows its focus and both parts of the plan",
   );
+  await t.p.getByRole("link", { name: "← Schedule" }).click();
   await t.p.getByText("Rate yourself on Steady eggbeater.").waitFor();
+  await t.p.evaluate(() => scrollTo(0, 300));
   await t.p.getByRole("link", { name: "Rate", exact: true }).click();
+  await line.waitFor();
+  ok(
+    await becomes(() => line.evaluate((el) => Math.abs(el.getBoundingClientRect().top) < 150)),
+    "plan: Rate on Schedule opens the practice at its plan",
+  );
   const rate = t.p.getByRole("group", { name: "Status for Steady eggbeater" });
   await rate.getByRole("button").last().click();
   await t.p.getByText("Saved.").waitFor();

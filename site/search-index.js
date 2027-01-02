@@ -54,7 +54,12 @@ const report = (name, title, more, at = title) =>
 export function pages() {
   const on = featureOn;
   return [
-    page("Practices", "Book a spot, pay for it, and see who's going", "#practices", "home schedule sign up signup"),
+    page(
+      "Schedule",
+      "Practices, tournaments and socials: sign up, pay, and see who's going",
+      "#practices",
+      "home practices sign up signup book booking calendar",
+    ),
     page(
       "Cancel your spot or leave the waitlist",
       "Open the practice you signed up for",
@@ -62,9 +67,14 @@ export function pages() {
       "refund money back can't come cannot make it",
     ),
     page("Training", "Plays, drills, swim sets and home workouts", "#training", "learn practice"),
-    page("In the water", "Training", "#training/water", "pool swim drills practice plans"),
-    page("On land", "Training", "#training/land", "gym strength stretching workouts injuries"),
-    page("Learn the game", "Training", "#training/learn", "beginner rules skills plays lessons"),
+    page(
+      "Work out",
+      "Training",
+      "#training/work",
+      "in the water pool swim drills on land gym strength stretching injuries",
+    ),
+    page("Learn", "Training", "#training/learn", "learn the game beginner rules skills plays lessons"),
+    page("Play", "Training", "#training/play", "level up games quizzes improve advanced experienced"),
     page("Your position", "Training", "#training/position", "what do i play center wing flat point goalie guides"),
     page("Tournaments", "See what's coming up and say you want to go", "#tournaments", "travel compete roster"),
     page("Team", "Events, news, awards and the board", "#team", "the current club community social"),
@@ -132,7 +142,6 @@ export function pages() {
       "#san-diego",
       "team yards miles map total distance",
     ),
-    page("Level up", "Games, a plan and teammates to get better with", "#level-up", "advanced experienced improve"),
     ...[
       [
         "play-it-live",
@@ -149,7 +158,7 @@ export function pages() {
         "training plan program beat a press center forward shooting defense counterattack",
       ],
       ["watch", "Watch one thing for me", "feedback advice ask a teammate coach me"],
-    ].map(([id, title, more]) => page(title, "Level up", "#level-up/" + id, more)),
+    ].map(([id, title, more]) => page(title, "Training", "#level-up/" + id, more)),
     page(
       "Two seconds",
       "A play stops, and you decide before time's up",
@@ -219,14 +228,13 @@ export function pages() {
       "#safety",
       "harassment incident safesport abuse bullying injury discrimination homophobia transphobia racism",
     ),
-    page("What you can do here", "A short tour of the app", "#intro", "help about tour"),
 
     page(
       "Get help",
       "Stuck joining, booking or paying",
       "#account",
       "contact support problem bug stuck error",
-      "Your data",
+      "Get help",
     ),
     page("Account", "Your details, membership and receipts", "#account", "profile settings payments"),
     account("Your details", "name phone address birthday emergency contact medical allergies usa water polo number"),
@@ -249,7 +257,7 @@ export function pages() {
     account("Your data", "download delete close account privacy"),
 
     ...(isStaffRole()
-      ? [tool("Club tools", "Run practices and look after the club", "#coach", "admin coach pdc roster check in")]
+      ? [tool("Club", "Club tools: run practices and look after the club", "#coach", "admin coach pdc roster check in")]
       : []),
     ...(isStaff() ? [tool("Season plan", "What each month focuses on", "#season-plan", "focus month calendar")] : []),
     ...(isAdmin() ? adminPages() : []),
@@ -259,7 +267,7 @@ export function pages() {
 function adminPages() {
   const on = featureOn;
   return [
-    tool("Members", "Club tools", "#coach/members", "people players roster emails blocked", "Members"),
+    tool("Members", "Club tools", "#coach/members", "people players roster emails blocked", ""),
     tool("USA Water Polo", "Club tools", "#coach/usawp", "usawp import membership expired", ""),
     tool("TeamUp", "Club tools", "#coach/teamup", "import move old accounts", ""),
     (on("voting_standing") || on("compliance_tracker")) &&
@@ -268,7 +276,7 @@ function adminPages() {
     tool("Voting members", "Club tools, Club records", "#coach/club", "quorum meeting vote", "Voting members"),
     on("compliance_tracker") &&
     tool("Club deadlines", "Club tools, Club records", "#coach/club", "tax filing insurance due", "Club deadlines"),
-    tool("Payments", "Club tools", "#coach/payments", "refund stripe charge receipts", "Payments"),
+    tool("Payments", "Club tools", "#coach/payments", "refund stripe charge receipts", ""),
     tool("Still owed", "Club tools, Payments", "#coach/payments", "debt unpaid owe waive", "Still owed"),
 
     report("Problems", "Problems", "errors review failed"),
@@ -440,8 +448,7 @@ export async function readIndex() {
   const items = [
     ...coming,
     ...(tournaments || []).map((t) =>
-      item("Tournaments and events", t.name, tournamentDays(t) + " · " + t.pool_name, "#tournaments", {
-        at: t.name,
+      item("Tournaments and events", t.name, tournamentDays(t) + " · " + t.pool_name, "#tournaments/" + t.id, {
         more: "tournament " + when(ms(t.starts_on + "T12:00:00Z")),
       })
     ),
@@ -450,8 +457,8 @@ export async function readIndex() {
         "Tournaments and events",
         e.title,
         dt(ms(e.starts_at)) + (e.cancelled ? " · Canceled" : e.place ? " · " + e.place : ""),
-        "#events",
-        { at: e.title, more: ["event", e.kind, when(ms(e.starts_at)), e.details].join(" ") },
+        "#events/" + e.id,
+        { more: ["event", e.kind, when(ms(e.starts_at)), e.details].join(" ") },
       )
     ),
     ...(news || []).map((n) => item("News", n.title, "Team news", "#news", { at: n.title, more: n.body })),

@@ -51,7 +51,7 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
   };
 
   // 1. Off: no link and no faces.
-  let t = await page(browser, base, fx(fixtures, {}, false));
+  let t = await page(browser, base, fx(fixtures, {}, false), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await t.p.locator('a[href="#board"]').count()) &&
@@ -88,6 +88,7 @@ async function testBoard({ browser, base, page, done, ok, fixtures, coachFixture
     browser,
     base,
     fx(fixtures, { hist: { totals: { came: 9 } }, board: { new_here: false, members: seats() } }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").waitFor();
   await t.p.locator(".primary-nav").getByRole("link", { name: "Team" }).click();

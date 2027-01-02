@@ -179,17 +179,24 @@ async function testRefusedSaves({ browser, base, page, done, ok, fixtures, coach
   await t.p.getByText("Couldn't load this page").first().waitFor();
   ok(!(await t.p.getByText("No codes yet.").count()), "failed load: Setup doesn't say there are no discount codes");
   await done(t);
-  t = await page(browser, base, admin({}), "#practices");
+  t = await page(browser, base, admin({}), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   await t.p.evaluate((no) => (window.__FIXTURES.readErrors = { signups: no }), NO);
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Club tools ⌄" }).click();
-  await t.p.locator("#p-p-open").getByText("Couldn't load Club tools.").waitFor();
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Club tools" }).click();
+  await t.p.locator("#p-p-open").getByText("Couldn't load the roster.").first()
+    .waitFor();
   await t.p.evaluate(() => (window.__FIXTURES.readErrors = {}));
   await t.p.locator("#p-p-open").getByRole("button", { name: "Try again" }).click();
-  await t.p.locator("#p-p-open").getByText("Couldn't load Club tools.").waitFor({ state: "detached" });
+  await t.p.locator("#p-p-open").getByText("Couldn't load the roster.").first()
+    .waitFor({ state: "detached" });
   ok(true, "failed load: Club tools on a practice says so, and Try again loads them");
-  await t.p.evaluate((no) => (window.__FIXTURES.readErrors = { signups: no }), NO);
-  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+  await done(t);
+  t = await page(
+    browser,
+    base,
+    fixtures({ readErrors: { practice_roster: NO } }),
+    "#practice-p-open",
+  );
   await t.p.locator("#p-p-open").getByText("Couldn't load the roster.").waitFor();
   await t.p.evaluate(() => (window.__FIXTURES.readErrors = {}));
   await t.p.locator("#p-p-open").getByRole("button", { name: "Retry roster" }).click();

@@ -269,19 +269,18 @@ async function journeys() {
     ok(true, "creating an account reaches Supabase");
   });
 
-  await journey("Book and pay", { ...fixtures(), checkoutUrl: stripe + "/pay/" }, "#practices", async () => {
-    await tap("[data-k='card:p-open']"); // a practice is a short row until it is opened
-    await tap("#p-p-open button", "Reserve a field spot");
+  await journey("Book and pay", { ...fixtures(), checkoutUrl: stripe + "/pay/" }, "#practice-p-open", async () => {
+    await tap("#p-p-open button", "Sign up for a field spot");
     await until("Stripe opens", () => run(() => document.body.innerText.includes("Stripe test page")));
     ok(
       (await command("GET", "/url")).endsWith("/pay/s-new"),
       "booking a paid practice goes to Stripe for that signup",
     );
     await command("POST", "/back");
-    await find("#p-p-member");
+    await find("#p-p-open");
     await until(
       "the buttons work again",
-      () => run(() => [...document.querySelectorAll("#p-p-member button")].some((b) => !b.disabled)),
+      () => run(() => [...document.querySelectorAll("#p-p-open button")].some((b) => !b.disabled)),
     );
     ok(
       !(await run(() => /Couldn't load|not set up/.test(document.body.innerText))),
@@ -305,8 +304,7 @@ async function journeys() {
     amount_cents: 1500,
     hold_expires_at: null,
   });
-  await journey("Cancel", fixtures({ tables: { signups: [paid] } }), "#practices", async () => {
-    await tap("[data-k='card:p-open']");
+  await journey("Cancel", fixtures({ tables: { signups: [paid] } }), "#practice-p-open", async () => {
     await tap("#p-p-open button", "Cancel spot");
     await says("Your $15 is refunded to your card.");
     // It slides up into place, so give it a moment.
@@ -322,7 +320,7 @@ async function journeys() {
   });
 
   await journey("Scrolling", fixtures(), "#practices", async () => {
-    await find("#p-p-free");
+    await find('a[href="#practice-p-free"]');
     const drag = async (from, to) => {
       const move = (y, duration) => ({ type: "pointerMove", duration, x: 180, y: Math.round(y), origin: "viewport" });
       await command("POST", "/actions", {
@@ -342,10 +340,10 @@ async function journeys() {
     await drag(height * 0.8, height * 0.3);
     const y = await run(() => scrollY);
     ok(y > 50, "a swipe scrolls the page (" + Math.round(y) + " pixels)");
-    const before = await run(() => document.querySelector("#p-p-member").getBoundingClientRect().top);
+    const before = await run(() => document.querySelector('a[href="#practice-p-member"]').getBoundingClientRect().top);
     await run(() => dispatchEvent(new Event("online"))); // reloads in the background, as every 15 seconds
     await sleep(1000);
-    const after = await run(() => document.querySelector("#p-p-member").getBoundingClientRect().top);
+    const after = await run(() => document.querySelector('a[href="#practice-p-member"]').getBoundingClientRect().top);
     ok(Math.abs(after - before) <= 2, "a background reload doesn't move what you are reading");
   });
 }

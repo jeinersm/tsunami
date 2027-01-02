@@ -33,7 +33,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   (everyone, certain tiers, or invite only), signups open right away or by tier, and the usual refund rules or none.
   Memberships and Comp do not cover events; everyone pays the event price.
   The roster and its download show each player's preferred cap numbers, if they saved any.
-- **Tournaments** (the Tournaments page, admins and coaches): add a tournament with a name and dates, and fill in
+- **Tournaments** (on Schedule, admins and the PDC): add a tournament with a name and dates, and fill in
   the rest later. Players can say they're interested right away, and answer In, Maybe or Out once it has a reply date and both spot limits (0 for none). The
   roster fills in the order players said In, and a free spot goes to the next player waiting, who gets an email and a
   notification. Open **Roster** to see every answer and to give a spot, change a position or remove someone. **Add player**
@@ -109,7 +109,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   of the same drill, so a mixed group can do it together. A drill added to a plan shows all three versions to players.
 - **Train at home** (Training, Train at home): a 12-week strength program anyone can follow, with a drawing of every
   exercise, a guided workout that counts sets and times rests, timed classes, a log, and badges. Nine of the classes are
-  for stretching and mobility, and the Practices page suggests one after each practice. Players set whether they play goalie
+  for stretching and mobility, and Schedule suggests one after each practice. Players set whether they play goalie
   and what equipment they have. The log stays on the player's own device, so coaches can't see it. How it was put
   together is in [home-program.md](home-program.md).
 - **Members**: search, filters (Pending agreements, USAWP needs action, USAWP: player to choose, Coaches, Paying members, each tier), practices,
@@ -132,7 +132,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
     coach's Level 1, CPR, SafeSport and background check. Warnings show here and in Reports, under Problems: 15 days
     ahead for a safety meeting, 30 days ahead for the rest.
 - **Team news** (Training, Team news): post announcements with a first and last day. With **Pinned announcements** on in
-  Setup, Features (off to begin with), a coach can also pin one to the top of Practices. Players can hide it on their
+  Setup, Features (off to begin with), a coach can also pin one to the top of Schedule. Players can hide it on their
   own device.
 - **Past team news** (Training, Team news, Look back at past team news): an announcement moves there the day after its last
   day, and players can search it by word or month. Untick **Keep it in Past team news** when posting to leave one out. On
@@ -187,7 +187,7 @@ Club records and Setup. **Money** has Payments and Reports. Each visible link op
   Polo, agreements and membership in one list above the practices.
 - **New accounts to clear** (shown once Setup limits what new accounts can book): who is waiting, how often each has
   come, and a Clear button. One player's own page has the same choice, under Booking.
-- **New player waitlist** (off until an admin turns it on): new people join from the Practices page. Members lists them
+- **New player waitlist** (off until an admin turns it on): new people join from Schedule. Members lists them
   by stage: Applied, Invited, Tried it, then cleared. For each person an admin can send an invitation to a practice in
   the next five weeks (they get an email), choose a host, clear them to book any practice, or take them off the list.
   The host gets an email too, and sees the person's name, email and answers above their practices.

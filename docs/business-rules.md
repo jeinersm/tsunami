@@ -97,7 +97,7 @@ Practices
   them as a walk-in, coaches and admins included. A second booking needs everything first. Nothing changes for players who
   have been before, and after their first check-in it doesn't ask again. The app can't look up a membership, so it goes by the number and date the player gives.
 - Asking the host (built in 20270106232000): a week after a new player's first practice, if they haven't been back, their
-  host gets an email and answers on Practices. Admins see the answer in the new player waitlist.
+  host gets an email and answers on Schedule. Admins see the answer in the new player waitlist.
 - Injured players (built in 20270106231000): someone who answers a check-in with "injured" is asked whether they'd like to
   come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
@@ -252,7 +252,7 @@ Migration from TeamUp
   comes with pull to refresh is dressed for the week. In June, a pool with 15 players has a narwhal in it, seen only by
   players with a spot. With Reduce Motion on, nothing is thrown.
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
-  birthday, a player sees icing on the header and a card on Practices. Only they see these, they never give their age, and
+  birthday, a player sees icing on the header and a card on Schedule. Only they see these, they never give their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
   Montreal keeps its own header that week, and the card still shows. In June the icing and the cake are rainbows.
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
@@ -260,7 +260,7 @@ Migration from TeamUp
   the next. The card's picture (`site/milestone-art.js`) keeps everything from the milestones before it and adds one
   thing, worn by the narwhal or in the scene behind it. Every 100 adds something gold. From 1,050 to 2,000 that is one more star each time.
 - **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
-  300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
+  300 and so on, from the card, a line on Schedule until it is opened, or Account. Someone already past 100 gets the
   latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
   "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
   instead of naming a first practice.
@@ -281,7 +281,7 @@ Migration from TeamUp
   - Taking someone off the page deletes a photo an admin added for them. A photo they added themselves stays on their
     account.
   - Someone on the board also sees and edits their own card on their Account page.
-  - Players who have been to fewer than five practices also see the board's faces on Practices.
+  - Players who have been to fewer than five practices also see the board's faces on Schedule.
   - An admin can add someone who has no account yet (`admin_save_board_invite`). The card shows their name, role and a
     drawn avatar. It connects by itself when someone joins and confirms the email the admin entered, and then uses that
     account's name. Only admins can see that email.
@@ -399,7 +399,7 @@ Migration from TeamUp
   roster within 7 days, without the year.
 - Confirming who came (20270107120000, James Dec 31): when practice ends, the Check-in screen asks "Who was here?" about
   everyone with a spot who didn't check in, with nothing chosen in advance (`staff_confirm_attendance`). For a week, the
-  person who led the practice and the admins see a card on Practices until any staff member answers. Nothing marks a
+  person who led the practice and the admins see a card on Schedule until any staff member answers. Nothing marks a
   no-show by itself: until someone answers, those players count as having come. Events aren't asked about. Being taken
   off a team doesn't mark anyone as a no-show.
 - Teams (026) use the venue name saved in the practice title. CCSF has black, white, blue and green. MLK has
@@ -683,7 +683,7 @@ An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_te
 `20270107260000_teamup_signups.sql`). It starts off. While it is on:
 
 - Nobody can take, claim or pay for a new spot here, join a waitlist, be invited or added, or buy a membership or pack.
-  This covers everything on the Practices page: practices, Olympic Club days, bootcamps and events. Every message gives
+  This covers every practice on Schedule: practices, Olympic Club days, bootcamps and events. Every message gives
   the TeamUp address. A practice that started before the change can still have someone added.
 - Players keep the spots they have here. They can cancel them, get their refund and be checked in, and money owed for one
   can still be paid. A spot that came from TeamUp is canceled in TeamUp; an admin can still take it off the list here.

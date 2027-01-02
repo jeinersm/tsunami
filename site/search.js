@@ -53,7 +53,7 @@ let watching;
 /** Opens the part of the page a result is about, as the page draws: taps the buttons that lead to it, then scrolls to its
  * heading. It stops if someone moves on or starts doing something else.
  * @param {{ href: string, at?: string, press?: string[], name?: string }} to */
-function goTo({ href, at, press = [], name }) {
+export function goTo({ href, at, press = [], name }) {
   clearInterval(going);
   watching?.disconnect();
   if (name) coachMembers?.reset(); // an earlier search or filter in Club tools would hide them

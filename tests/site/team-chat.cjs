@@ -27,7 +27,7 @@ async function testTeamChat({ browser, base, page, fixtures, coachFixtures, ok, 
   await done(t);
 
   t = await page(browser, base, fixtures(paid), "#account", "?member=cs_chat");
-  await t.p.getByText("Your membership is on. Welcome! Go book a practice.").waitFor();
+  await t.p.getByText("Your membership is on. Welcome! Go sign up for a practice.").waitFor();
   ok(
     !(await t.p.getByRole("dialog").count()) && !(await t.p.locator("#team-chat").count()),
     "WhatsApp: with no link in Setup, paying shows the usual message and nothing about WhatsApp",

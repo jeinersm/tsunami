@@ -1,6 +1,6 @@
 // Discount codes, adding someone after a session, and paying what is owed.
 // Called by smoke.cjs.
-const { becomes, done, ok, openSetup, page } = require("../harness.cjs");
+const { becomes, done, ok, openSetup, page, see } = require("../harness.cjs");
 const { fixtures, HOUR, ME, OTHER, PAYMENT, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -101,6 +101,7 @@ async function testDiscountsAndDebts({ browser, base }) {
         },
       },
     }),
+    "#practice-p-open",
   );
   ok(
     await becomes(async () =>
@@ -222,8 +223,9 @@ async function testDiscountsAndDebts({ browser, base }) {
     return fx;
   };
   const addVia = async (tp, how) => {
+    await see(tp, "p-past");
     await tp.locator("#p-p-past").getByRole("button", {
-      name: "Club tools ⌄",
+      name: "Club tools",
     }).click();
     await tp.locator("#p-p-past").getByRole("button", { name: "Add player" })
       .click();
@@ -236,7 +238,7 @@ async function testDiscountsAndDebts({ browser, base }) {
       exact: true,
     }).click();
   };
-  t = await page(browser, base, pastCoach(), "#practices");
+  t = await page(browser, base, pastCoach(), "#practice-p-open");
   ok(
     !(await t.p.locator("#p-p-open").getByRole("button", {
       name: "Add player",
@@ -266,9 +268,9 @@ async function testDiscountsAndDebts({ browser, base }) {
     "Club tools scopes medical details to the opened roster and searches for walk-ins separately",
   );
   await done(t);
-  t = await page(browser, base, pastCoach({}, false), "#practices");
+  t = await page(browser, base, pastCoach({}, false), "#practice-p-past");
   await t.p.locator("#p-p-past").getByRole("button", {
-    name: "Club tools ⌄",
+    name: "Club tools",
   }).click();
   await t.p.locator("#p-p-past").getByRole("button", { name: "Add player" })
     .click();
@@ -329,7 +331,7 @@ async function testDiscountsAndDebts({ browser, base }) {
         },
       },
     }, true),
-    "#practices",
+    "#practice-p-past",
   );
   await addVia(t.p, "Charge their saved card now");
   await t.p.locator(".fault").getByText(
@@ -344,10 +346,10 @@ async function testDiscountsAndDebts({ browser, base }) {
     browser,
     base,
     pastCoach({ coachSignups: [owedSignup] }, true),
-    "#practices",
+    "#practice-p-past",
   );
   await t.p.locator("#p-p-past").getByRole("button", {
-    name: "Club tools ⌄",
+    name: "Club tools",
   }).click();
   const orow = t.p.locator("#p-p-past .mrow").filter({
     hasText: "Alex Park",
@@ -440,7 +442,7 @@ async function testDiscountsAndDebts({ browser, base }) {
       owed_since: new Date(Date.now() - HOUR / 4).toISOString(),
     }),
   );
-  t = await page(browser, base, added);
+  t = await page(browser, base, added, "#practice-p-added");
   const addedCard = t.p.locator("#p-p-added");
   await addedCard.getByText("You owe $15").waitFor();
   ok(
@@ -483,9 +485,10 @@ async function testDiscountsAndDebts({ browser, base }) {
         ],
       },
     }),
+    "#practices",
   );
   const oc = t.p.locator("#p-p-open");
-  await oc.getByText(OWES).waitFor();
+  await t.p.locator(".need.owed").waitFor();
   ok(
     /You were added to Martin Luther King Jr\. Pool, Friday Dec 11\. Pay it to sign up for more\./
       .test(
@@ -493,11 +496,14 @@ async function testDiscountsAndDebts({ browser, base }) {
       ),
     "the owed banner says paying lets them sign up again",
   );
+  await see(t.p, "p-open");
+  await oc.getByText(OWES).waitFor();
   ok(
-    !(await oc.getByRole("button", { name: /Reserve a (field|goalie) spot/ })
+    !(await oc.getByRole("button", { name: /Sign up for a (field|goalie) spot/ })
       .count()),
     "someone who owes can't tap Field or Goalies, and the practice says why",
   );
+  await see(t.p, "p-member");
   ok(
     /open spots go to the next person\. Pay what you owe to keep your turn\./
       .test(
@@ -508,6 +514,7 @@ async function testDiscountsAndDebts({ browser, base }) {
       }).isVisible(),
     "on a waitlist, they're told open spots go to the next person while they owe",
   );
+  await see(t.p, "p-open");
   await oc.getByRole("button", { name: "Pay $15" }).click();
   await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);
   ok(true, "Pay on the practice opens Checkout for what they owe");
@@ -530,6 +537,7 @@ async function testDiscountsAndDebts({ browser, base }) {
         },
       },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByRole("button", {
     name: "See what you owe",
@@ -554,11 +562,11 @@ async function testDiscountsAndDebts({ browser, base }) {
     await t.p.setViewportSize({ width: 375, height: 667 });
     await t.p.locator(".need.owed").first().waitFor();
     // Measured as on the live site once it takes real money: without the test-version notice.
-    const seen = await t.p.locator("article.card .head").first().evaluate((el) => {
+    const seen = await t.p.locator("#app article.row-card").first().evaluate((el) => {
       document.querySelector("#test-notice")?.remove();
       const { bottom } = el.getBoundingClientRect();
       return {
-        name: Math.round(el.querySelector("h3").getBoundingClientRect().top),
+        name: Math.round(el.querySelector("b").getBoundingClientRect().top),
         bottom: Math.round(bottom),
         y: scrollY,
       };
@@ -598,11 +606,13 @@ async function testDiscountsAndDebts({ browser, base }) {
         ],
       },
     }),
+    "#practices",
   );
   const hb = t.p.locator(".need.held");
   await hb.getByText(
     "A spot opened. Pay what you owe first, then pay for it.",
   ).waitFor();
+  await see(t.p, "p-open");
   const hcard = await t.p.locator("#p-p-open").innerText();
   ok(
     /Pay what you owe first/.test(hcard) &&
@@ -610,12 +620,16 @@ async function testDiscountsAndDebts({ browser, base }) {
     "a spot held for someone who owes says to pay what they owe first",
   );
   ok(
-    !(await hb.getByRole("button", { name: /Claim spot|Have a code\?/ })
-      .count()) &&
-      !(await t.p.locator("#p-p-open").getByRole("button", {
-        name: "Claim spot",
-      }).count()),
+    !(await t.p.locator("#p-p-open").getByRole("button", {
+      name: "Claim spot",
+    }).count()),
     "...with no Claim spot or code button",
+  );
+  await t.p.getByRole("link", { name: "← Schedule" }).click();
+  await hb.waitFor();
+  ok(
+    !(await hb.getByRole("button", { name: /Claim spot|Have a code\?/ }).count()),
+    "...on the schedule too",
   );
   await hb.getByRole("button", { name: "Pay $15" }).click();
   await t.p.waitForURL(/checkout\.stripe\.test\/pay\/s-ow/);

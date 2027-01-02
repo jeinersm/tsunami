@@ -1,6 +1,6 @@
 // The roster, and USA Water Polo status for players and coaches.
 // Called by smoke.cjs.
-const { done, ok, openCoach, openRow, page, widerThanScreen } = require("../harness.cjs");
+const { done, ok, openCoach, openRow, page, widerThanScreen, see } = require("../harness.cjs");
 const { fixtures, OTHER, signup } = require("../fixtures.cjs");
 const { checkinFx, coachFixtures, coachOnly, member } = require("../staff-fixtures.cjs");
 
@@ -30,9 +30,9 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     medical_notes: "Asthma",
     usaw_expires: "2026-12-14",
   });
-  t = await page(browser, base, rfx, "#practices");
+  t = await page(browser, base, rfx, "#practice-p-open");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Club tools ⌄",
+    name: "Club tools",
   }).click();
   await t.p.locator("#p-p-open").getByText("Booked in TeamUp").waitFor();
   ok(
@@ -123,16 +123,15 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     ) === "#account",
     "booking screen: the pointer links to the Account page",
   );
-  ok(
-    await t.p.locator("#p-p-open").getByRole("button", {
-      name: "Reserve a field spot",
-    }).isEnabled(),
-    "booking screen: the pointer never blocks booking",
-  );
   await t.p.setViewportSize({ width: 320, height: 640 });
   ok(
     !(await widerThanScreen(t.p)),
     "booking screen: the pointer fits a 320-pixel phone",
+  );
+  await see(t.p, "p-open");
+  ok(
+    await t.p.locator("#p-p-open").getByRole("button", { name: "Sign up for a field spot" }).isEnabled(),
+    "booking screen: the pointer never blocks signing up",
   );
   await done(t);
   // three memberships: the count as a word (two reads exactly as above)
@@ -313,6 +312,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
       }),
       "Unpaid",
     ),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByText(statusWarning).waitFor();
   ok(
@@ -322,7 +322,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
   );
   ok(
     await t.p.locator("#p-p-open").getByRole("button", {
-      name: "Reserve a field spot",
+      name: "Sign up for a field spot",
     }).isEnabled(),
     "practice card: the status warning never blocks signing up",
   );
@@ -333,6 +333,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     fixtures({
       prices: { "p-open": { via: "stripe", amount: 1500, warning } },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByText("Update your expiration date")
     .waitFor();
@@ -375,9 +376,9 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     usaw_status: "Unpaid",
     usaw_status_as_of: "2026-12-15",
   });
-  t = await page(browser, base, sfx, "#practices");
+  t = await page(browser, base, sfx, "#practice-p-open");
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Club tools ⌄",
+    name: "Club tools",
   }).click();
   await t.p.locator("#p-p-open").getByText(
     "USA Water Polo: Unpaid. Follow up with them.",
@@ -396,9 +397,9 @@ async function testUsaWaterPoloStatus({ browser, base }) {
       warning: null,
     });
   }
-  t = await page(browser, base, unpaidFx, "#practices");
+  t = await page(browser, base, unpaidFx, "#practice-p-done");
   await t.p.locator("#p-p-done").getByRole("button", {
-    name: "Roster and attendance ⌄",
+    name: "Roster and attendance",
   }).click();
   await t.p.locator("#p-p-done").getByText(
     "USA Water Polo: Unpaid. Follow up with them.",
@@ -430,7 +431,7 @@ async function testUsaWaterPoloStatus({ browser, base }) {
     "check-in: the expanded row shows the status line, not the expiry text",
   );
   await done(t);
-  t = await page(browser, base, sfx, "#coach");
+  t = await page(browser, base, sfx, "#coach/practices");
   await openCoach(t.p, "Members");
   await t.p.locator("#memberlist").getByText("Blair Chen").waitFor();
   await t.p.locator("#memberlist").getByText("Alex Park").click();

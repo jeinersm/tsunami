@@ -68,10 +68,10 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
   await t.p.getByRole("dialog").getByRole("checkbox", { name: "Monkey in the middle" }).check();
   await t.p.getByRole("button", { name: "Save plan" }).click();
-  await t.p.locator("#plan-sets").getByRole("heading", { name: "Monkey in the middle" }).waitFor();
+  await t.p.locator("#plan-parts").getByRole("heading", { name: "Monkey in the middle" }).waitFor();
   ok(
     t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "drill-monkey" &&
-      (await t.p.locator("#plan-sets dt").allInnerTexts()).join() === "Easier,Standard,Harder",
+      (await t.p.locator("#plan-parts dt").allInnerTexts()).join() === "Easier,Standard,Harder",
     "drill bank: a drill in a practice plan shows its three versions",
   );
   await done(t);
@@ -84,7 +84,7 @@ async function testCoaching({ browser, base, page, done, ok, coachOnly, fixtures
   await t.p.getByRole("dialog").locator("summary", { hasText: "Sets and drills" }).click();
   await t.p.getByRole("dialog").getByRole("checkbox", { name: "Scrimmage: No shot until set touches it" }).check();
   await t.p.getByRole("button", { name: "Save plan" }).click();
-  await t.p.locator("#plan-sets").getByRole("heading", { name: "Scrimmage: No shot until set touches it" }).waitFor();
+  await t.p.locator("#plan-parts").getByRole("heading", { name: "Scrimmage: No shot until set touches it" }).waitFor();
   ok(
     t.calls.find((c) => c.name === "coach_save_plan").values.p_plan.sets.join() === "scrim-set",
     "scrimmage rules: a coach adds one to a practice plan",

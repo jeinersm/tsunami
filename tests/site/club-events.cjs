@@ -28,13 +28,12 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     return fx;
   };
   let t = await page(browser, base, fixtures(), "#events");
-  await t.p.getByText("Team events aren't open right now.").waitFor();
-  await t.p.getByRole("button", { name: /Jamie/ }).click();
+  const show = t.p.getByRole("group", { name: "Show" });
+  await show.waitFor();
   ok(
-    !(await t.p.locator(".menu a", { hasText: "Team events" }).count()),
-    "team events: no page or menu link while the feature is off",
+    !(await show.getByRole("button", { name: "Socials" }).count()),
+    "team events: nothing about them on Schedule while the feature is off",
   );
-  await t.p.getByRole("button", { name: /Jamie/ }).click();
   await done(t);
 
   const coming = [
@@ -50,31 +49,25 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
   t = await page(browser, base, fixtures({ clubEvents: coming }), "#practices");
   await t.p.locator("#p-p-open").waitFor();
   ok(
-    !(await t.p.locator("#next-club-event").count()) && !t.calls.some((c) => c.name === "club_events_feed"),
-    "next team event: Practices skips the card and event request while the feature is off",
+    !(await t.p.locator('[id^="event-"]').count()) && !t.calls.some((c) => c.name === "club_events_feed"),
+    "next team event: Schedule has no events and asks for none while the feature is off",
   );
   await done(t);
 
   t = await page(browser, base, withOn(fixtures({ clubEvents: coming }), "club_events"), "#practices");
-  const next = t.p.locator("#next-club-event", { hasText: "Club picnic" });
+  const next = t.p.locator("#event-next");
   await next.waitFor();
   ok(
-    /at Dolores Park\. 3 going\./.test(await flat(next)) &&
-      await next.getByRole("link", { name: "See it: Club picnic" }).getAttribute("href") === "#events" &&
+    /Club picnic.*Dolores Park.*3 going.*I can come/.test(await flat(next)) &&
+      await next.getByRole("link").getAttribute("href") === "#events/next" &&
+      await t.p.locator("#event-later").isVisible() &&
       !(await t.p.getByText("Restricted roster entry +1").count()) &&
-      !(await t.p.getByRole("heading", { name: /Past event|Canceled event|Later event/ }).count()),
-    "next team event: Practices shows the first upcoming event and its count without roster names",
+      !(await t.p.locator("#event-past").count()),
+    "team events: Schedule lists what's ahead among the practices, with counts and no roster names",
   );
-  await done(t);
-
-  t = await page(
-    browser,
-    base,
-    withOn(fixtures({ clubEvents: coming.slice(0, 2) }), "club_events"),
-    "#practices",
-  );
-  await t.p.locator("#p-p-open").waitFor();
-  ok(!(await t.p.locator("#next-club-event").count()), "next team event: no card when no upcoming event is scheduled");
+  await t.p.getByRole("button", { name: "Socials", exact: true }).click();
+  await t.p.locator("#p-p-open").waitFor({ state: "detached" });
+  ok(await next.isVisible(), "team events: Socials shows only them");
   await done(t);
 
   const fx = withOn(
@@ -86,9 +79,9 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     }),
     "club_events",
   );
-  t = await page(browser, base, fx, "#events");
+  t = await page(browser, base, fx, "#events/e-1");
   const picnic = t.p.locator("#event-e-1");
-  await picnic.getByRole("button", { name: "I'm going" }).click();
+  await picnic.getByRole("button", { name: "I can come" }).click();
   await t.p.getByText("You're going.", { exact: true }).waitFor();
   await picnic.getByRole("button", { name: "Bring a guest" }).click();
   await picnic.getByText("2 going: Jamie R. +1").waitFor();
@@ -119,8 +112,7 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     "club_events",
     "volunteer_ledger",
   );
-  t = await page(browser, base, staff, "#events");
-  await t.p.getByRole("button", { name: "Add event" }).click();
+  t = await page(browser, base, staff, "#events/new");
   await t.p.getByLabel("Event name").fill("Holiday party");
   await t.p.getByLabel("Date").fill("2027-12-11");
   await t.p.getByLabel("Start").fill("21:00");
@@ -140,16 +132,17 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
       JSON.stringify(saved.p_shifts) === '[{"id":null,"title":"Bar","slots":3}]',
     "team events: a coach adds one that runs past midnight, in Pacific time, with a shift",
   );
-  await t.p.getByText("Last 90 days (1)").click();
+  await t.p.evaluate(() => location.hash = "#events/e-0");
   await t.p.getByRole("button", { name: "Record shift: Blair Baker" }).click();
   await t.p.getByRole("button", { name: "Remove from record: Blair Baker" }).waitFor();
   ok(true, "team events: a coach records who worked a shift");
+  await t.p.evaluate(() => location.hash = "#events/e-1");
   await t.p.getByRole("button", { name: "Cancel event: Pride Picnic" }).click();
   await t.p.getByText("4 people are going.").waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Cancel event" }).click();
   await t.p.locator("#event-e-1").getByText("Canceled", { exact: true }).waitFor();
   ok(
-    !(await t.p.locator("#event-e-1").getByRole("button", { name: "I'm going" }).count()),
+    !(await t.p.locator("#event-e-1").getByRole("button", { name: "I can come" }).count()),
     "team events: a cancelled one stays, marked, and takes no answers",
   );
   await done(t);
@@ -162,7 +155,14 @@ async function testClubEvents({ browser, base, page, done, ok, fixtures, coachFi
     my_guests: 0,
   });
   const inJanuary = (p) => p.clock.setFixedTime(new Date("2027-01-20T20:00:00Z"));
-  t = await page(browser, base, withOn(coachFixtures({ clubEvents: [trip] }), "club_events"), "#events", "", inJanuary);
+  t = await page(
+    browser,
+    base,
+    withOn(coachFixtures({ clubEvents: [trip] }), "club_events"),
+    "#events/e-9",
+    "",
+    inJanuary,
+  );
   const ski = t.p.locator("#event-e-9");
   await ski.getByText("Train for it together").waitFor();
   ok(
