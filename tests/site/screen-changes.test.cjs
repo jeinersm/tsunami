@@ -71,6 +71,32 @@ test("a renamed test is not a change; a removed screen is said in words", () => 
   fs.rmSync(dir, { recursive: true });
 });
 
+test("a screen pictured on another machine than on main is compared with its before, and left out when it's the same", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "screens-"));
+  const put = (part, side, name, rows) => {
+    fs.mkdirSync(`${dir}/${part}/${side}`, { recursive: true });
+    writePng(`${dir}/${part}/${side}/${name}.phone.light.png`, page(rows));
+    fs.writeFileSync(`${dir}/${part}/${side}/${name}.page.txt`, `Page ${name}`);
+  };
+  const changed = [...from(1000, 150), ...from(7000, 20), ...from(1150, 150)];
+  put("one", "before", "moved", from(1, 300));
+  put("one", "before", "moved and changed", from(1000, 300));
+  put("two", "after", "moved", from(1, 300));
+  put("two", "after", "moved and changed", changed);
+  for (const part of ["one", "two"]) {
+    for (const side of ["before", "after"]) put(part, side, "kept " + part, from(part === "one" ? 500 : 2000, 50));
+    execFileSync("node", [screens, "compare", `${dir}/${part}/before`, `${dir}/${part}/after`, `${dir}/all/${part}`]);
+  }
+  const out = execFileSync("node", [screens, "combine", `${dir}/all`], { encoding: "utf8" });
+  assert.match(out, /^### 1 change to look at/);
+  assert.match(out, /\*\*Page moved and changed\.\*\* Before on the left, after on the right\./);
+  assert(!out.includes("No longer pictured") && !out.includes("Page moved."));
+  assert.equal(readPng(`${dir}/all/comment/moved and changed.png`).width, WIDTH * 2 + 20);
+  const report = fs.readFileSync(`${dir}/all/index.html`, "utf8");
+  for (const [, src] of report.matchAll(/src="([^"]+)"/g)) assert(fs.existsSync(`${dir}/all/${src}`), src);
+  fs.rmSync(dir, { recursive: true });
+});
+
 test("a renamed test whose screen also changed still has its before", () => {
   const { out, dir } = run(
     { "old name": from(1, 100), kept: from(500, 100) },

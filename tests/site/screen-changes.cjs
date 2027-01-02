@@ -287,7 +287,11 @@ function draw({ before, after, size }, file) {
 // A test can get a new name in the same pull request that changes its screen. Then the old name is gone and the new one
 // is new, but there is a before: the gone screen that has the most in common with it, if that is at least half.
 function pairRenamed(screens) {
-  const marks = (file) => new Set(rowMarks(readPng(file)).filter(Boolean));
+  const read = new Map(); // each picture once, because every gone screen is held against every new one
+  const marks = (file) => {
+    if (!read.has(file)) read.set(file, new Set(rowMarks(readPng(file)).filter(Boolean)));
+    return read.get(file);
+  };
   const gone = screens.filter((s) => s.kind === "gone"), fresh = screens.filter((s) => s.kind === "new");
   const pairs = [];
   for (const from of gone) {
