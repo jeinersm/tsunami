@@ -143,7 +143,7 @@ async function testLoadingAndInstall({ browser, base }) {
         const list = [{ id: "x", start, end: start + 36e5, title: "Saved pool", address: "" }];
         localStorage.setItem("tsunami.schedule", JSON.stringify({ at: Date.now(), list }));
       });
-    const signedOut = await page(browser, base, fixtures({ session: null }), "#practices", "", noSignal);
+    const signedOut = await page(browser, base, fixtures({ session: null }), "#sign-in", "", noSignal);
     await signedOut.p.locator("#offline").waitFor();
     ok(
       await signedOut.p.getByRole("button", { name: "Sign in", exact: true }).isVisible() &&
@@ -300,7 +300,7 @@ async function testLoadingAndInstall({ browser, base }) {
     browser,
     base,
     fixtures({ session: null }),
-    "",
+    "#sign-in",
     "",
     iosInstall(false),
   );
@@ -327,7 +327,7 @@ async function testLoadingAndInstall({ browser, base }) {
   // An arrow at the Share button only where it is sure to be right: Safari before iOS 26, upright, with its bar showing.
   const installSteps = {};
   for (const agent of ["safari18", "ipad", "chrome", "instagram"]) {
-    t = await page(browser, base, fixtures({ session: null }), "", "", iosInstall(false, IOS[agent]));
+    t = await page(browser, base, fixtures({ session: null }), "#sign-in", "", iosInstall(false, IOS[agent]));
     await t.p.getByRole("button", { name: "Install The Pod" }).click();
     const steps = t.p.getByRole("dialog", { name: "Install The Pod" });
     await steps.waitFor();

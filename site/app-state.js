@@ -4,7 +4,7 @@
 // or decides a rule: the database decides (see docs/architecture.md).
 import { client as sb, q, rpc } from "./supabase-client.js?v=__BUILD__";
 import { dialogOpened, showProblem } from "./problems.js?v=__BUILD__";
-import { savedSignIn } from "./saved-schedule.js?v=__BUILD__";
+import { savedSignIn, WAITING } from "./saved-schedule.js?v=__BUILD__";
 import {
   add,
   COHORTS,
@@ -53,6 +53,7 @@ export const sectionTitle = (plain, section) =>
 
 export const S = {
   session: null,
+  door: null, // what they may open: "open", "bootcamp" or "waiting" for approval (my_door; front-door.js)
   me: null,
   settings: null,
   practices: [],
@@ -163,9 +164,9 @@ export const contactBoard = () =>
 // The way back from a page Team opens. Safety and conduct also opens without signing in, and Team doesn't.
 export const backToTeam = () =>
   h("a", {
-    href: S.session ? "#team" : "#practices",
+    href: canOpen("team") ? "#team" : "#",
     class: "link",
-    text: S.session ? "← Team" : "← Sign in",
+    text: canOpen("team") ? "← Team" : "← Back",
   });
 
 /* ---------- who can open what ---------- */
@@ -173,12 +174,42 @@ export const backToTeam = () =>
 // kind of visitor, so another kind, such as someone waiting for approval, gets a line here and in visitor(). null opens
 // everything. This only decides what the app shows: what anyone can read is up to the database, so a new kind of visitor
 // needs its rules there too.
+const OPEN = [
+  "new-player",
+  "safety",
+  "at-home/trans",
+  "visit",
+  "reset-password",
+  // front-door.js
+  "im-new",
+  "played-before",
+  "visiting",
+  "bootcamp",
+];
 /** @type {Record<string, string[] | null>} */
 const OPEN_TO = {
-  signedOut: ["new-player", "safety", "at-home/trans", "visit", "reset-password"],
+  signedOut: [...OPEN, "sign-in", "set-up"],
+  // An account no admin has approved yet (20270107300000_approval_door.sql). Anything else shows them front-door.js.
+  waiting: OPEN,
   signedIn: null,
 };
-const visitor = () => S.session || savedSignIn() ? "signedIn" : "signedOut";
+// Remembered on this device, so someone waiting doesn't see other pages for a moment each time, or with no connection.
+export function keepDoor() {
+  try {
+    if (S.session && S.door === "waiting") localStorage.setItem(WAITING, S.session.user.id);
+    else if (S.door || !S.session) localStorage.removeItem(WAITING);
+  } catch (_) { /* no storage: my_door says so again */ }
+}
+/** @param {any} session */
+export function lastDoor(session) {
+  try {
+    return session && localStorage.getItem(WAITING) === session.user.id ? "waiting" : null;
+  } catch (_) {
+    return null;
+  }
+}
+export const isWaiting = () => !!S.session && S.door === "waiting" && !S.me?.closed_at;
+const visitor = () => isWaiting() ? "waiting" : S.session || savedSignIn() ? "signedIn" : "signedOut";
 export function canOpen(address = location.hash.slice(1)) {
   const open = OPEN_TO[visitor()];
   return !open || open.some((x) => address === x || address.startsWith(x + "/"));

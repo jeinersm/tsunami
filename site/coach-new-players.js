@@ -1,35 +1,160 @@
 // @ts-check
-// Members, for admins: the new player waitlist. Invite someone to a practice, name a host, and clear them to book like
-// everyone else (20270103010000_new_player_waitlist.sql). What players see is in new-players.js.
+// Members, for admins: new players. Approve an account, or the email from someone's form before they have one
+// (20270107300000_approval_door.sql); then invite them to a practice, give them a host, and say when they're settled in
+// (20270103010000_new_player_waitlist.sql). What players see is in front-door.js and new-players.js.
 import { ask, modal, S } from "./app-state.js?v=__BUILD__";
 import { EXPERIENCE } from "./new-players.js?v=__BUILD__";
 import { findPeople } from "./coach-shared.js?v=__BUILD__";
+import { showProblem } from "./problems.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { dt, explain, F, fill, h, loading, ms, shortDate } from "./view-helpers.js?v=__BUILD__";
 
 const day = (d) => shortDate(Date.parse(d + "T12:00:00Z"));
 
 // The last answer, so drawing the page again doesn't take the list away and move everything under it.
-let list = null;
+let list = null, door = null;
+let typed = ""; // an email not sent yet
 export function newPlayersPanel(act) {
   const box = h("div", {});
-  const draw = () => fill(box, panel(list, act));
+  const draw = () => fill(box, panel(list, door, act));
   draw();
-  rpc("coach_new_players").then((found) => {
+  Promise.all([rpc("coach_new_players"), rpc("admin_door")]).then(([found, atDoor]) => {
     const open = [...box.querySelectorAll("details[open]")].map((d) => d.dataset.k);
     list = found;
+    door = atDoor;
     draw();
     for (const d of box.querySelectorAll("details")) if (open.includes(d.dataset.k)) d.open = true;
   }).catch((e) => fill(box, h("small", { class: "muted", text: e.message })));
   return box;
 }
 
-function panel(found, act) {
-  const at = (...stages) => (found?.people || []).filter((p) => stages.includes(p.stage));
-  const waiting = at("applied", "invited", "tried").length;
+const approve = (act, p, to, name) =>
+  h("button", {
+    class: "btn sm",
+    text: to === "practice" ? "Approve for practice" : "Approve for bootcamp",
+    "aria-label": (to === "practice" ? "Approve for practice: " : "Approve for bootcamp: ") + name,
+    onclick: () =>
+      act(
+        () => rpc("admin_approve_account", { p_user: p.user_id, p_for: to }),
+        name + " is approved for " + to + " and gets an email.",
+      ),
+  });
+
+// Someone with an account and no approval. The TeamUp account with the same name is probably theirs.
+function doorRow(p, act) {
+  const name = p.name || p.email;
+  return h(
+    "div",
+    { class: "li" },
+    h(
+      "div",
+      {},
+      h("b", { text: name }),
+      h("small", { text: p.email + " · Joined " + day(p.joined_on) }),
+      p.teamup
+        ? h("p", { text: "Someone with this name is in TeamUp as " + p.teamup.email + ". If that's them, connect it." })
+        : null,
+    ),
+    h(
+      "div",
+      { class: "row" },
+      p.teamup
+        ? h("button", {
+          class: "btn sm",
+          text: "Connect TeamUp",
+          "aria-label": "Connect TeamUp: " + name,
+          onclick: async () => {
+            const sure = await ask(
+              "Connect " + name + " to TeamUp?",
+              "They get the history of " + p.teamup.email +
+                " in TeamUp. If that person has been to a practice, they're in.",
+              "Connect",
+            );
+            if (sure) {
+              act(
+                () => rpc("coach_teamup_link", { p_customer: p.teamup.id, p_user: p.user_id }),
+                name + " is connected to TeamUp.",
+              );
+            }
+          },
+        })
+        : null,
+      approve(act, p, "bootcamp", name),
+      approve(act, p, "practice", name),
+    ),
+  );
+}
+
+// Someone who filled in the form and has no account yet.
+function emailForm(act) {
+  const label = "Email from their form";
+  const email = h("input", {
+    type: "email",
+    autocomplete: "off",
+    maxLength: 200,
+    value: typed,
+    oninput: (e) => {
+      typed = e.target.value;
+    },
+  });
+  const send = (to) => () => {
+    const address = email.value.trim();
+    if (!address) return showProblem("Enter the email from their form.", label);
+    act(async () => {
+      const had = await rpc("admin_approve_email", { p_email: address, p_for: to });
+      typed = "";
+      return had;
+    }, (had) =>
+      address + " is approved for " + to + ". " +
+      (had ? "They already had an account." : "The email tells them how to make an account."));
+  };
+  return h(
+    "div",
+    { class: "gaps" },
+    h("h3", { text: "Approve someone from the form" }),
+    h("label", { class: "f" }, label, email),
+    h(
+      "div",
+      { class: "row" },
+      h("button", { class: "btn primary", text: "Approve for bootcamp", onclick: send("bootcamp") }),
+      h("button", { class: "btn", text: "Approve for practice", onclick: send("practice") }),
+    ),
+  );
+}
+
+const emailRow = (e, act) =>
+  h(
+    "div",
+    { class: "li" },
+    h(
+      "div",
+      {},
+      h("b", { text: e.email }),
+      h("small", { text: "Approved for " + e.for + " " + day(e.approved_on) }),
+    ),
+    h("button", {
+      class: "btn sm",
+      text: "Take back",
+      "aria-label": "Take back: " + e.email,
+      onclick: async () => {
+        const sure = await ask(
+          "Take back this approval?",
+          "If " + e.email + " makes an account, it will wait for approval. They aren't told.",
+          "Take it back",
+          true,
+        );
+        if (sure) act(() => rpc("admin_remove_approved_email", { p_email: e.email }), "Approval taken back.");
+      },
+    }),
+  );
+
+function panel(found, atDoor, act) {
+  const beginner = (p) => p.for === "bootcamp" && !["cleared", "removed"].includes(p.stage);
+  const at = (...stages) => (found?.people || []).filter((p) => stages.includes(p.stage) && !beginner(p));
+  const beginners = (found?.people || []).filter(beginner);
+  const waiting = atDoor?.waiting || [], emails = atDoor?.emails || [];
   const past = at("cleared", "removed");
-  const group = (title, stage) => {
-    const people = at(stage);
+  const group = (title, people) => {
     return people.length
       ? [
         h("h3", { text: title + " (" + people.length + ")" }),
@@ -40,21 +165,33 @@ function panel(found, act) {
   return h(
     "details",
     { class: "panel", id: "new-players", "data-k": "new-players" },
-    h("summary", { text: "New player waitlist" + (found ? " (" + waiting + ")" : "") }),
+    h("summary", { text: "New players" + (waiting.length ? " (" + waiting.length + " waiting)" : "") }),
     explain(
-      "Invite new players to a practice, give each one a host, and clear them to book on their own.",
-      "When you invite someone, they get an email and can book that practice, even if new accounts can't book yet. The invitation doesn't hold a spot. A host is a teammate who has been to a practice. The host gets an email and sees the new player's name, email and answers, so ask them first. After the new player comes, they move to Tried it. Clear them to let them book any practice. To change what new accounts can book before that, go to Setup.",
+      "Approve new accounts, and look after people until they've settled in.",
+      "New people fill in the form first. Read their answers, then approve them for bootcamp if they've never played, or for practice if they have. They get an email. People approved for bootcamp can book bootcamp and come to socials, and you approve them for practice after it. Anyone who has been to a practice, here or in TeamUp, gets in without waiting. A host is a teammate who looks out for someone new. They get an email and see the new player's name and email, so ask them first. An invitation doesn't hold a spot.",
     ),
-    !found
-      ? loading("Loading…")
-      : waiting
-      ? [group("Tried it", "tried"), group("Invited", "invited"), group("Applied", "applied")].flat()
-      : h("p", { class: "empty", text: "Nobody is on the waitlist." }),
+    !found ? loading("Loading…") : [
+      h("h3", { text: "Waiting for approval (" + waiting.length + ")" }),
+      waiting.length
+        ? h("div", { class: "list" }, waiting.map((p) => doorRow(p, act)))
+        : h("p", { class: "empty", text: "Nobody is waiting." }),
+      emailForm(act),
+      emails.length
+        ? [
+          h("h3", { text: "Approved, no account yet (" + emails.length + ")" }),
+          h("div", { class: "list" }, emails.map((e) => emailRow(e, act))),
+        ]
+        : null,
+      group("Bootcamp", beginners),
+      group("Been to a practice", at("tried")),
+      group("Invited to a practice", at("invited")),
+      group("Approved for practice", at("applied")),
+    ].flat(),
     past.length
       ? h(
         "details",
         { class: "more-info", "data-k": "new-players-past" },
-        h("summary", { text: "Cleared or removed in the last 30 days (" + past.length + ")" }),
+        h("summary", { text: "Settled in or removed in the last 30 days (" + past.length + ")" }),
         h("div", { class: "list" }, past.map((p) => pastRow(p, act))),
       )
       : null,
@@ -67,7 +204,7 @@ const facts = (p) => {
   return [
     EXPERIENCE[p.experience],
     p.swim_member ? "Tsunami Swim member" : null,
-    "Joined the list " + day(p.joined_on),
+    "Approved " + day(p.joined_on),
     p.first_on ? "First practice " + day(p.first_on) : null,
     n?.state === "coming" ? (n.booked ? "Has a spot on " : "Invited to ") + when : null,
     n?.state === "canceled" ? "Their practice on " + when + " was canceled" : null,
@@ -79,10 +216,11 @@ const facts = (p) => {
 
 function personRow(p, practices, act) {
   const button = (text, onclick) => h("button", { class: "btn sm", text, "aria-label": text + ": " + p.name, onclick });
-  const clear = button("Clear", () =>
+  const beginner = p.for === "bootcamp";
+  const clear = button("Settled in", () =>
     act(
       () => rpc("coach_set_cleared", { p_user: p.user_id, p_cleared: true }),
-      p.name + " can book any practice now.",
+      p.name + " is off the new player list.",
     ));
   const invite = button(
     p.practice?.state === "coming" ? "Change practice" : "Invite",
@@ -90,13 +228,13 @@ function personRow(p, practices, act) {
   );
   const remove = async () => {
     const sure = await ask(
-      "Take " + p.name + " off the waitlist?",
-      "If they have an invitation they haven't used, they lose it. The app doesn't tell them, and they can join the waitlist again.",
-      "Take off the waitlist",
+      "Remove " + p.name + "?",
+      "Unless they've been to a practice, their account goes back to waiting for approval. They lose an invitation they haven't used, and they aren't told.",
+      "Remove",
       true,
     );
     if (sure) {
-      act(() => rpc("coach_remove_new_player", { p_user: p.user_id, p_removed: true }), p.name + " is off the list.");
+      act(() => rpc("coach_remove_new_player", { p_user: p.user_id, p_removed: true }), p.name + " is removed.");
     }
   };
   return h(
@@ -112,7 +250,7 @@ function personRow(p, practices, act) {
     h(
       "div",
       { class: "row" },
-      p.stage === "tried" ? [clear, invite] : [invite, clear],
+      beginner ? approve(act, p, "practice", p.name) : p.stage === "tried" ? [clear, invite] : [invite, clear],
       button(p.host ? "Change host" : "Choose host", () => hostDialog(p, act)),
       p.email
         ? h("a", { class: "btn sm", href: "mailto:" + p.email, text: "Email", "aria-label": "Email: " + p.name })
@@ -130,7 +268,7 @@ const pastRow = (p, act) =>
       "div",
       {},
       h("b", { text: p.name }),
-      h("small", { text: p.stage === "cleared" ? "Cleared to book any practice" : "Taken off the list" }),
+      h("small", { text: p.stage === "cleared" ? "Settled in" : "Removed" }),
     ),
     p.stage === "removed"
       ? h("button", {
@@ -140,7 +278,7 @@ const pastRow = (p, act) =>
         onclick: () =>
           act(
             () => rpc("coach_remove_new_player", { p_user: p.user_id, p_removed: false }),
-            p.name + " is back on the list.",
+            p.name + " is approved again.",
           ),
       })
       : null,

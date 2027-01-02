@@ -64,7 +64,7 @@ async function testWaitlistAndCancel({ browser, base }) {
   await done(t);
 
   // F27: sign-in errors sit under the field, and the next try clears them.
-  t = await page(browser, base, fixtures({ session: null }));
+  t = await page(browser, base, fixtures({ session: null }), "#sign-in");
   const signIn = t.p.getByRole("button", { name: "Sign in", exact: true });
   const describedBy = (label) =>
     t.p.getByLabel(label, { exact: true }).evaluate((el) => {

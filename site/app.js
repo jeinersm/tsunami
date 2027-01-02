@@ -24,7 +24,10 @@ import {
   isStaff,
   isStaffRole,
   isStandalone,
+  isWaiting,
+  keepDoor,
   keepWanted,
+  lastDoor,
   lateOpen,
   leaveFor,
   LEAVING,
@@ -223,12 +226,15 @@ async function act(work, ok, { updateRoster = false, doing = null } = {}) {
 }
 
 async function readIdentity() {
-  const [me, membership, level] = await Promise.all([
+  const [me, membership, level, door] = await Promise.all([
     rpc("my_profile"),
     rpc("my_membership"),
     sb.auth.mfa.getAuthenticatorAssuranceLevel(),
+    // Without an answer the pages are tried as usual, and it asks again on the next one. The database refuses whatever
+    // someone waiting can't have.
+    rpc("my_door").catch(() => S.door),
   ]);
-  return { me, membership, aal: level?.data?.currentLevel || null, aalNext: level?.data?.nextLevel || null };
+  return { me, membership, door, aal: level?.data?.currentLevel || null, aalNext: level?.data?.nextLevel || null };
 }
 
 // Only onboarding uses the legacy TeamUp response. Remember whether the details came from TeamUp for this sign-in.
@@ -607,9 +613,13 @@ const checkinQueries = {
   readPractice: (id) => q(sb.from("practices").select("*").eq("id", id).gte("ends_at", practiceCutoff()).maybeSingle()),
 };
 
+const DOOR_PAGES = ["im-new", "played-before", "visiting", "bootcamp"];
+const SIGN_IN_PAGES = ["sign-in", "set-up"];
+const frontDoor = () => import("./front-door.js?v=__BUILD__");
+
 let tournamentRefreshAt = 0, tournamentsPage;
 function syncTournamentWeeks() {
-  if (!S.session || Date.now() < tournamentRefreshAt) return;
+  if (!S.session || isWaiting() || Date.now() < tournamentRefreshAt) return;
   const revision = sessionRevision;
   const retryAt = tournamentRefreshAt = Date.now() + 60_000;
   rpc("tournament_calendar").then((rows) => {
@@ -688,8 +698,12 @@ function readWhoFirst() {
   if (readingWho === revision) return;
   readingWho = revision;
   Promise.all([readIdentity(), S.settings || readSettings().catch(() => null)]).then(([identity, settings]) => {
-    if (revision !== sessionRevision || S.me) return;
+    const waited = isWaiting();
+    if (revision !== sessionRevision || (S.me && S.door && !waited)) return;
     Object.assign(S, identity, { settings: S.settings || settings });
+    keepDoor();
+    if (waited !== isWaiting()) $("#guide")?.removeAttribute("data-open"); // its links differ, so it's drawn again
+    if (waited || isWaiting()) return render();
     drawMe();
     const bar = $(".primary-nav");
     if (bar) bar.replaceWith(...[primaryNav()].filter(Boolean));
@@ -700,14 +714,14 @@ function readWhoFirst() {
 
 let activeRefresh = null;
 function refresh({ background = false, replace = false, updateRoster = false } = {}) {
-  if (S.authKnown) syncClubAlerts(replace);
+  if (S.authKnown && !isWaiting()) syncClubAlerts(replace);
   if (S.view !== "tournaments") syncTournamentWeeks();
   if (
     !sb || !S.authKnown || !S.session || S.view === "training" || S.view === "sets" || S.view === "at-home" ||
-    S.view === "visit" || GUIDES.includes(S.view)
+    S.view === "visit" || GUIDES.includes(S.view) || DOOR_PAGES.includes(S.view)
   ) {
     render();
-    if (sb && S.authKnown && S.session && !S.me) readWhoFirst();
+    if (sb && S.authKnown && S.session && (!S.me || !S.door || isWaiting())) readWhoFirst();
     // A kept sign-in the server hasn't confirmed yet. Once it does, onAuthStateChange in main() loads the page.
     if (sb && S.authKnown && !S.session && savedSignIn()) sb.auth.getSession().catch(() => {});
     return Promise.resolve();
@@ -734,10 +748,17 @@ function refresh({ background = false, replace = false, updateRoster = false } =
       const coachCode = view === "coach" || view === "checkin" ? loadCoach() : null; // alongside the sign-in check
       if (view === "coach" && coachTab === "reports") loadReports().catch(() => {}); // readCoachScreen waits for it
       const accountCode = view === "account" ? loadAccount() : null;
-      const practiceBatch1 = view === "practices" && !S.me?.closed_at ? readPracticeBatch1(uid) : null;
+      const practiceBatch1 = view === "practices" && !S.me?.closed_at && !isWaiting() ? readPracticeBatch1(uid) : null;
       const identity = await readIdentity();
       if (!current()) return;
       Object.assign(S, identity);
+      keepDoor();
+      if (isWaiting()) {
+        const settings = await readSettings();
+        if (view === "account") await loadAccount();
+        if (current()) Object.assign(S, { settings, readyScreen: screen, err: null, loadedAt: S.now });
+        return;
+      }
       if (view === "coach" && isCoachOnly()) loadReports().catch(() => {}); // their first screen
       if (coachCode) {
         await coachCode;
@@ -846,7 +867,7 @@ function drawMe(updateInPlace = false) {
   find.className = "find";
   find.setAttribute("aria-label", "Search");
   const content = [
-    find,
+    isWaiting() ? null : find,
     h(
       "button",
       {
@@ -863,7 +884,9 @@ function drawMe(updateInPlace = false) {
       h("span", { class: "n", text: name }),
       h("span", {
         class: "tag" + (isStaffRole() ? " coach" : ""),
-        text: isStaffRole()
+        text: isWaiting()
+          ? "New"
+          : isStaffRole()
           ? (S.me.role === "admin" ? "Admin" : "PDC")
           : (S.membership && S.membership.tier) || (member ? "Member" : "Drop In"),
       }),
@@ -874,7 +897,7 @@ function drawMe(updateInPlace = false) {
       { class: "menu" + (S.menu ? " open" : ""), id: "account-menu" },
       // Not here: what is in the bar on every page (primaryNav), or one tap away on Team.
       link("#account", "Account"),
-      link("#intro", "What you can do here"),
+      isWaiting() ? null : link("#intro", "What you can do here"),
       featureOn("incident_reporting") ? link("#safety", "Safety and conduct") : null,
       h("button", {
         type: "button",
@@ -908,7 +931,7 @@ const TEAM_PAGES = new Set([
 // page's back link goes. Account and "What you can do here" open from the menu and belong to no section, so they have
 // neither. The browser test "navigation" goes through every page (docs/design-system.md, "Navigation").
 function primaryNav() {
-  if (!S.session || S.me?.closed_at) return null;
+  if (!S.session || S.me?.closed_at || isWaiting()) return null;
   const items = [
     ["#practices", "Practices", ["practices", "checkin", "plan", "hello"].includes(S.view)],
     [
@@ -1029,6 +1052,15 @@ function showJunePride() {
 function signInPage(app) {
   const kept = savedSignIn(), saved = kept ? savedSchedule() : null, list = savedList(saved);
   const offline = kept || navigator.onLine === false ? offlineBanner(list && saved.at, () => refresh()) : null;
+  const atFront = () =>
+    !kept && !S.session && !S.signUpSent && !SIGN_IN_PAGES.includes(S.view) &&
+    (S.closedNotice || ["", "#practices"].includes(location.hash));
+  if (atFront()) {
+    frontDoor().then((door) =>
+      atFront() && door.show(app, () => [testNotice(), offline, ...door.firstPage()], keepProblems, !!offline)
+    );
+    return;
+  }
   fill(app, ...[testNotice(), offline, ...authView(), list].filter(Boolean));
   keepProblems();
 }
@@ -1056,7 +1088,8 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   drawMe(inPlace);
   // Behind sign-in (OPEN_TO in app-state.js). The same page opens once they have signed in.
   if (sb && !canOpen()) {
-    if (S.authKnown) {
+    if (isWaiting()) renderWaiting(app);
+    else if (S.authKnown) {
       keepWanted();
       signInPage(app);
     } else fill(app, loadingPage("Loading…", { rows: false }));
@@ -1068,8 +1101,14 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
     });
     return;
   }
+  if (DOOR_PAGES.includes(S.view) && S.authKnown) {
+    frontDoor().then((door) => {
+      if (DOOR_PAGES.includes(S.view)) door.show(app, () => [...top(), ...door.doorPage(S.view)]);
+    });
+    return;
+  }
   if (S.view === "training") {
-    import("./training.js?v=__BUILD__").then((tr) => tr.show(app, top));
+    import("./training.js?v=__BUILD__").then((tr) => canOpen() && tr.show(app, top));
     return;
   }
   if (S.view === "intro") {
@@ -1333,6 +1372,25 @@ function render({ updatePractices = false, updateCheckin = false } = {}) {
   drawn = screen;
   S.toTop = false;
 }
+// The page an account sees until an admin approves it, and its short Account page.
+function renderWaiting(app) {
+  const mine = S.view === "account";
+  if (mine && (!accountInst || !S.me)) {
+    fill(app, loadingPage("Loading your account…"));
+    if (!accountInst) loadAccount().then(() => render(), () => {});
+    return;
+  }
+  frontDoor().then((door) => {
+    if (!isWaiting() || canOpen() || mine !== (S.view === "account")) return;
+    door.show(app, () => [
+      testNotice(),
+      ...mine ? accountInst.waitingView(S.me) : door.waitingPage({
+        signOut: () => signOutHere("global"),
+        connect: () => getHelp("My TeamUp account uses a different email"),
+      }),
+    ], keepProblems);
+  });
+}
 function renderSafety(app) {
   import("./safety.js?v=__BUILD__").then((page) => {
     if (S.view !== "safety" || !page.showSafety(app, [clubAlertsBanner(), primaryNav()])) return;
@@ -1573,6 +1631,7 @@ function restore(root, keep) {
 function route() {
   const [x, tab] = location.hash.slice(1).split("/");
   const page = screenKey();
+  if (S.session && SIGN_IN_PAGES.includes(x)) return location.replace("#practices");
   S.view = [
       "account",
       "coach",
@@ -1600,6 +1659,8 @@ function route() {
       "team",
       "intro",
       "search",
+      ...DOOR_PAGES,
+      ...SIGN_IN_PAGES,
     ]
       .includes(x)
     ? x
@@ -1607,6 +1668,7 @@ function route() {
   if (S.view === "coach" || S.view === "checkin") loadCoach().catch(() => {}); // start now, while signing in
   account.clearDraft(S.view !== "account");
   if (S.view !== "account") S.goTo = null;
+  if (SIGN_IN_PAGES.includes(S.view)) S.authMode = S.view === "set-up" ? "signup" : "signin";
   if (S.view === "checkin" && (!S.ci || S.ci.id !== tab)) {
     S.ci = { id: tab, mode: "checkin", filter: "todo", q: "", open: {}, rows: null, code: null };
   }
@@ -1708,10 +1770,11 @@ async function main() {
       coachUsawp?.reset();
       activeRefresh = null;
       forgetSchedule(); // a shared device keeps nothing of the last person's
-      $("#team-news, #guide, #intro-page, #trans-page")?.remove();
+      $("#team-news, #guide, #intro-page, #trans-page, #door-title")?.remove();
       Object.assign(S, {
         readyScreen: null,
         err: null,
+        door: lastDoor(session),
         me: null,
         came: null,
         openCards: {},
@@ -1780,6 +1843,7 @@ async function main() {
   });
   const { data } = await sb.auth.getSession();
   S.session = data.session;
+  S.door = lastDoor(data.session);
   S.authKnown = true;
   if (S.session) goWhereWanted();
   showRecovery();
@@ -1829,8 +1893,9 @@ async function main() {
 // Someone who followed a link, then signed in through an email or a reset code, goes to the page they asked for.
 function goWhereWanted() {
   if (location.hash === "#reset-password") return; // recoveryCodeView goes there
-  const front = location.hash === "", to = takeWanted();
-  if (front && to) location.replace(to);
+  const signingIn = [...SIGN_IN_PAGES, "played-before"].includes(location.hash.slice(1)), to = takeWanted();
+  if (signingIn) location.replace(to || "#practices");
+  else if (location.hash === "" && to) location.replace(to);
 }
 let accountMod = null, accountInst = null, accountLoading = null, pendingStartEditing = false;
 function loadAccount() {

@@ -69,7 +69,7 @@ select pg_temp.chk('radar: staff can take back what staff saved',
 select pg_temp.as_user(:'CR_OWN');
 select public.set_my_no_check_ins(true);
 select pg_temp.chk('radar: a player''s own choice is in their profile and their data',
-  (select no_check_ins = 'player' from public.my_profile())
+  public.my_profile() ->> 'no_check_ins' = 'player'
   and public.my_data() #>> '{profile,no_check_ins}' = 'player');
 select pg_temp.fails('radar: players can''t mark contacts',
   format('select public.staff_mark_contacted(%L, true)', :'CR_NEW'), 'Coaches and admins');

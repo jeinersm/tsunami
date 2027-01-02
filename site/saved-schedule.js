@@ -76,6 +76,15 @@ export function savedSignIn() {
   }
 }
 
+export const WAITING = "tsunami.waiting"; // whose account waits for approval: keepDoor() in app-state.js
+export const savedWaiting = () => {
+  try {
+    return !!localStorage.getItem(WAITING);
+  } catch (_) {
+    return false;
+  }
+};
+
 const loadedText = (at) =>
   pacificDate(at) === pacificDate(Date.now())
     ? "at " + tm(at)

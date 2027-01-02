@@ -28,29 +28,7 @@ const PITCH =
   "SF Tsunami is an LGBTQ+ water polo team in San Francisco. Trans and nonbinary players belong here, and allies are " +
   "welcome. " + APP_NAME +
   " is our app, where we sign up for practices, learn the game, plan tournaments and keep up with each other.";
-const GOALS = [
-  ["Practices", "Pick a day, book your spot and pay online."],
-  ["Training", "Learn our plays, find drills and swim sets, and work out at home."],
-  ["Tournaments", "See which tournaments are coming up and tell us you want to go."],
-  ["Team", "Hear about socials and team news, and meet the people who run the team."],
-];
-const whatYouCanDo = () =>
-  h(
-    "section",
-    { class: "panel", id: "what-you-can-do" },
-    h("h2", { text: "What you can do here" }),
-    h(
-      "div",
-      { class: "list" },
-      GOALS.map(([title, about]) =>
-        h("div", { class: "li" }, h("div", {}, h("b", { text: title }), h("p", { text: about })))
-      ),
-    ),
-    h("p", { text: "The app works in your browser. You don't have to download anything." }),
-    h("a", { class: "link", href: "#new-player", text: "What to expect at your first practice →" }),
-  );
-
-// The same with links, signed in: a page in the account menu (#intro) for everyone. Someone new also has the "If you're
+// What you can do here: a page in the account menu (#intro) for everyone. Someone new also has the "If you're
 // new" cards from it on Practices, until they have been to three. Here and not in a file of its own, so that a new
 // player's first screen doesn't wait for one more file.
 const NEW_UNTIL = 3;
@@ -193,46 +171,6 @@ function checkEmailPanel() {
     ),
   );
 }
-function closedGoodbyePanel() {
-  return h(
-    "section",
-    { class: "panel", id: "closed-goodbye", role: "status" },
-    h("h2", { text: "Your account is closed" }),
-    h("p", {
-      class: "sub",
-      text: "Thanks for playing with SF Tsunami. You're welcome back anytime.",
-    }),
-    h("h3", { text: "What was removed" }),
-    h(
-      "ul",
-      { class: "tips" },
-      h("li", { text: "Your sign-in and active sessions." }),
-      h("li", {
-        text:
-          "Your profile details: name, email, phone, address, birthday, emergency contacts, medical notes, allergies, the USA Water Polo details on your profile, and cap numbers.",
-      }),
-      h("li", { text: "Your saved card, any renewing membership, and any unused session credits." }),
-      h("li", { text: "Your imported TeamUp history (a one-way code keeps future imports from adding it back)." }),
-      h("li", { text: "Your notifications, event RSVPs, volunteer shifts, and notes about your skills." }),
-    ),
-    h("h3", { text: "What the club keeps" }),
-    h("p", { class: "muted", text: "Without your name or email:" }),
-    h(
-      "ul",
-      { class: "tips" },
-      h("li", { text: "Payment, refund, and account credit records, for club accounting." }),
-      h("li", { text: "Past practice signups." }),
-      h("li", { text: "Tournament spots and payments." }),
-      h("li", { text: "Club agreements you accepted." }),
-      h("li", { text: 'Club activity log entries, with your name and email replaced by "Closed account".' }),
-    ),
-    h("p", {
-      class: "muted",
-      text:
-        "Your entry in the club's USA Water Polo membership list, which includes your name, birthday and member number.",
-    }),
-  );
-}
 export function authView() {
   const d = S.authDraft || (S.authDraft = { email: "", password: "", first: "", last: "" });
   const inp = (label, key, type, ac) =>
@@ -279,7 +217,7 @@ export function authView() {
         const mismatch = error.message === "Invalid login credentials";
         throw fieldError(
           mismatch
-            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Create an account" first. Otherwise, use "Forgot password?".'
+            ? 'Incorrect email or password. If you\'re coming from TeamUp, choose "Set up my account" first. Otherwise, use "Forgot password?".'
             : error.message,
           mismatch ? "Password" : null,
         );
@@ -288,29 +226,20 @@ export function authView() {
     }, (m) =>
       m, { doing: creating ? "Creating your account…" : "Signing in…" });
   if (S.signUpSent) return [checkEmailPanel(), h("div", { class: "row" }, getHelpButton())];
-  const welcome = h(
-    "section",
-    { class: "panel", id: "welcome" },
-    h("h2", { text: "Welcome to SF Tsunami Water Polo" }),
-    h("p", { text: PITCH }),
-  );
   return [
-    S.closedNotice ? closedGoodbyePanel() : null,
-    welcome,
+    h("a", { class: "link", href: "#", text: "← Back", onclick: () => void takeWanted() }),
     h(
       "section",
       { class: "panel auth", id: "auth" },
-      h("h2", { text: creating ? "Create account" : "Sign in" }),
-      h("p", {
-        class: "sub",
-        text: wantsPage()
-          ? creating
-            ? "Create an account to open this page."
-            : "Sign in to open this page. New here? Create an account first."
-          : creating
-          ? "You'll use it for practices, training, tournaments and team news."
-          : "New here? Create an account to see practices.",
-      }),
+      h("h2", { text: creating ? "Set up your account" : "Sign in" }),
+      wantsPage() ? h("p", { class: "sub", text: "Sign in to open this page." }) : null,
+      creating
+        ? h("p", {
+          class: "sub",
+          text: "Use your TeamUp email, or the one you gave us in our form.",
+        })
+        : null,
+      h("p", { class: "sub" }, "New to Tsunami? ", h("a", { href: "#im-new", text: "Start here" }), "."),
       cfg.google
         ? h("button", {
           class: "btn block google",
@@ -334,7 +263,7 @@ export function authView() {
         { class: "row between" },
         h("button", {
           class: "linkish",
-          text: creating ? "I already have an account" : "Create an account",
+          text: creating ? "I already have an account" : "Set up my account",
           onclick: () => {
             S.authMode = creating ? "signin" : "signup";
             clearProblems();
@@ -355,23 +284,6 @@ export function authView() {
       ),
       h("p", { class: "sub" }, creating ? "Can't create an account? " : "Can't sign in? ", getHelpButton()),
       installButton(),
-    ),
-    whatYouCanDo(),
-    h(
-      "details",
-      { class: "panel", id: "visiting-dropin" },
-      h("summary", { text: "Visiting from another IGLA water polo club?" }),
-      h("p", {
-        class: "sub",
-        text:
-          "Players visiting from other IGLA and water polo clubs are welcome at our indoor practices (MLK Jr. Pool and CCSF). A drop-in spot is $15. Create an account above to see what's coming up and book one.",
-      }),
-      h("p", {
-        class: "sub",
-        text:
-          "You'll need an active USA Water Polo Athlete membership or a free 14-day USA Water Polo trial before getting in the water. Sign up for the trial at least two days before your first practice.",
-      }),
-      h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),
   ];
 }

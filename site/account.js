@@ -941,8 +941,22 @@ export function createAccount({
     );
   }
 
+  // Waiting for an admin's approval (front-door.js): who they are signed in as, and their data.
+  const waitingView = (me) => [
+    h("a", { class: "link", href: "#", text: "← Back" }),
+    h("h2", { class: "page-title", id: "door-title", tabIndex: -1, text: "My account" }),
+    h(
+      "section",
+      { class: "panel" },
+      h("h2", { text: (me.first_name + " " + me.last_name).trim() || "Your name" }),
+      h("p", { text: "Signed in as " + me.email }),
+      h("p", { class: "muted", text: "You can change your details once your account is approved." }),
+    ),
+    dataPanel(me, false, true),
+  ];
   return {
     accountView,
+    waitingView,
     closingView,
     alertsOff,
     startEditing,

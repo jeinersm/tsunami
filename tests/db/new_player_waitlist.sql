@@ -28,26 +28,26 @@ set role authenticated;
 select pg_temp.as_user(:'NP_NEW');
 select pg_temp.chk('new players: nothing to show while switched off',
   public.my_new_player_waitlist() is null and public.my_new_players() = '[]');
-select pg_temp.fails('new players: nobody joins while switched off',
-  'select public.join_new_player_waitlist(''new'', false, '''')', 'are off');
 select pg_temp.as_user(:'NP_ADMIN');
+select pg_temp.fails('new players: nobody is approved while switched off',
+  format('select public.admin_approve_account(%L, ''practice'')', :'NP_NEW'), 'are off');
 select public.coach_set_features('{"waitlist_intake": true}');
 
 select pg_temp.as_user(:'NP_HOST');
-select pg_temp.chk('new players: someone who has played isn''t offered the list',
+select pg_temp.chk('new players: someone who has played has nothing to do here',
   public.my_new_player_waitlist() = '{"show": false, "entry": null}');
-select pg_temp.fails('new players: ...and can''t join it',
-  'select public.join_new_player_waitlist(''played'', false, '''')', 'already book practices');
 select pg_temp.as_user(:'NP_NEW');
-select pg_temp.chk('new players: a new account is offered the list',
-  public.my_new_player_waitlist() = '{"show": true, "entry": null}');
-select pg_temp.fails('new players: experience comes from the list',
-  'select public.join_new_player_waitlist(''pro'', true, '''')', 'Choose your experience');
-select public.join_new_player_waitlist('new', false, 'Hi');
-select public.join_new_player_waitlist('swimmer', true, '  Swam in college. ');
-select pg_temp.chk('new players: they see their stage and what they said, and can change it',
-  public.my_new_player_waitlist() @> '{"show": true, "entry": {"stage": "applied", "experience": "swimmer",
-    "swim_member": true, "about": "Swam in college.", "practice": null, "host": null}}');
+select pg_temp.chk('new players: a new account has nothing here until an admin approves it',
+  public.my_new_player_waitlist() = '{"show": false, "entry": null}');
+select pg_temp.as_user(:'NP_ADMIN');
+select public.admin_approve_account(:'NP_NEW', 'practice');
+reset role;
+update public.player_intros set about = 'Swam in college.' where user_id = :'NP_NEW';
+set role authenticated;
+select pg_temp.as_user(:'NP_NEW');
+select pg_temp.chk('new players: once approved, they see their stage',
+  public.my_new_player_waitlist() @> '{"show": true, "entry": {"stage": "applied", "for": "practice",
+    "experience": "played", "practice": null, "host": null}}');
 select pg_temp.fails('new players: players can''t read the list', 'select public.coach_new_players()', 'Admins only');
 select pg_temp.fails('new players: players can''t read the table', 'select * from public.player_intros',
   'permission denied');
@@ -58,19 +58,19 @@ select pg_temp.fails('new players: ...or pick a host',
 select pg_temp.fails('new players: ...or take someone off the list',
   format('select public.coach_remove_new_player(%L, true)', :'NP_NEW'), 'Admins only');
 
--- The rule about new accounts, on after this account was made; the list says what to do next.
+-- The rule about new accounts, on after this account was made: an approval for practice answers it.
 select pg_temp.as_user(:'NP_ADMIN');
 update public.settings set new_account_booking = 'none';
 reset role;
 update public.profiles set created_at = now() + interval '1 second' where id in (:'NP_NEW', :'NP_OTHER');
 update public.profiles set created_at = now() - interval '1 day' where id = :'NP_HOST';
-select pg_temp.chk('new players: a refused booking points to the list, or says they are on it',
-  public.new_account_problem(:'NP_OTHER', now()) like '%Join the new player waitlist on the Practices page.'
-  and public.new_account_problem(:'NP_NEW', now()) like '%You''re on the new player waitlist, and an admin will%');
+select pg_temp.chk('new players: approved for practice, they can book; anyone else is told to ask',
+  public.new_account_problem(:'NP_OTHER', now()) like '%Ask the board to clear yours.'
+  and public.new_account_problem(:'NP_NEW', now()) is null);
 set role authenticated;
 select pg_temp.as_user(:'NP_ADMIN');
-select pg_temp.chk('new players: people on the list aren''t also under accounts to clear',
-  (select array_agg(x ->> 'name') = '{Oak Other}' from jsonb_array_elements(public.coach_accounts_to_clear()) x
+select pg_temp.chk('new players: nobody on the list or waiting for approval is also under accounts to clear',
+  (select count(*) = 0 from jsonb_array_elements(public.coach_accounts_to_clear()) x
    where x ->> 'user_id' like 'f7100000%'));
 
 select pg_temp.fails('new players: a host is someone else',
@@ -88,9 +88,6 @@ select pg_temp.chk('new players: an admin sees the stage, the host and the pract
     "practice": {"state": "coming", "booked": false}}'
   and public.coach_new_players() -> 'practices' @> jsonb_build_array(jsonb_build_object('id', :'NP_SAT')));
 reset role;
-select pg_temp.chk('new players: the invitation gets them past the new-account rule, for that practice only',
-  coalesce(public.join_problem(:'NP_NEW', :'NP_SAT'), '') not like 'New accounts%'
-  and public.join_problem(:'NP_NEW', :'NP_NEXT') like 'New accounts need%');
 select pg_temp.chk('new players: they get the invitation by email, with their host''s first name',
   (select count(*) = 1 and bool_and(body like '%/#practice-' || :'NP_SAT' || '%' and body like '%Your host is Harper.%')
    from public.email_outbox where user_id = :'NP_NEW' and kind = 'new_player'));
@@ -164,19 +161,14 @@ reset role;
 update public.profiles set closed_at = now() where id = :'NP_HOST';
 select pg_temp.chk('new players: a host who closes their account stops being the host',
   (select host_id is null from public.player_intros where user_id = :'NP_NEW'));
-set role authenticated;
-select pg_temp.as_user(:'NP_NEW');
-select public.leave_new_player_waitlist();
-reset role;
-select pg_temp.chk('new players: leaving the list deletes what they said and their unused invitation',
-  not exists (select 1 from public.player_intros where user_id = :'NP_NEW')
-  and not exists (select 1 from public.invites where user_id = :'NP_NEW'));
 -- A practice invitation already sent by a coach belongs to that practice, even if the waitlist uses it.
 update public.practices set cancelled = false where id = :'NP_SAT';
+set role authenticated;
+select pg_temp.as_user(:'NP_ADMIN');
+select public.admin_approve_account(:'NP_OTHER', 'practice');
+reset role;
 insert into public.invites (practice_id, user_id, invited_by) values (:'NP_NEXT', :'NP_OTHER', :'NP_ADMIN');
 set role authenticated;
-select pg_temp.as_user(:'NP_OTHER');
-select public.join_new_player_waitlist('new', false, '');
 select pg_temp.as_user(:'NP_ADMIN');
 select public.coach_invite_new_player(:'NP_OTHER', :'NP_NEXT');
 select public.coach_invite_new_player(:'NP_OTHER', :'NP_SAT');

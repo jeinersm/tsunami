@@ -3,7 +3,6 @@ const { done, keepSignIn, ok, page } = require("../harness.cjs");
 const { fixtures } = require("../fixtures.cjs");
 
 const CLOSED = [
-  "practices",
   "practice-p-open",
   "training",
   "training/learn",
@@ -47,20 +46,20 @@ async function testBehindSignIn({ browser, base }) {
   const go = (t, hash) => t.p.evaluate((h) => location.hash = h, hash);
   const wanted = (t) => t.p.evaluate(() => JSON.parse(localStorage.getItem("tsunami.wanted") || "{}").hash);
 
-  let t = await page(browser, base, visitor(), "#practices");
+  let t = await page(browser, base, visitor(), "#sign-in");
   await t.p.locator("#auth").waitFor();
   const open = [];
   for (const hash of CLOSED) {
     await go(t, hash);
     await t.p.waitForTimeout(60); // a page that got past this would draw once its file arrives
-    if (await t.p.locator("#app > *").count() !== await t.p.locator("#app > :is(.banner, .panel)").count()) {
+    if (await t.p.locator("#app > *").count() !== await t.p.locator("#app > :is(.banner, .panel, a.link)").count()) {
       open.push(hash);
     } else if (!await t.p.locator("#auth").isVisible()) open.push(hash);
   }
   ok(!open.length, "behind sign-in: every page asks a visitor to sign in " + open.join(" "));
   ok(!t.calls.some((c) => !["auth", "client"].includes(c.type)), "behind sign-in: and asks the database for nothing");
   await go(t, "rules/scrimmage");
-  await t.p.getByText("Sign in to open this page. New here?").waitFor();
+  await t.p.getByText("Sign in to open this page.").waitFor();
   await t.p.getByLabel("Email").fill("me@example.test");
   await t.p.getByLabel("Password").fill("secret123");
   await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -85,10 +84,10 @@ async function testBehindSignIn({ browser, base }) {
   await t.p.locator("#guide").waitFor();
   const still = await wanted(t);
   await go(t, "practices");
-  await t.p.locator("#auth").waitFor();
+  await t.p.locator("#welcome").waitFor();
   ok(
     kept === "#goalie/first" && still === kept && await wanted(t) === undefined,
-    "behind sign-in: the page asked for is kept until someone goes to the sign-in page itself",
+    "behind sign-in: the page asked for is kept until someone goes back to the first page",
   );
   await done(t);
   await front("#goalie/first", 60_000);
@@ -100,13 +99,22 @@ async function testBehindSignIn({ browser, base }) {
   ok(await wanted(t) === undefined, "behind sign-in: but not a day later");
   await done(t);
 
+  // Back from the sign-in form means they no longer want that page.
+  t = await page(browser, base, visitor(), "#rules/scrimmage");
+  await t.p.locator("#auth").waitFor();
+  const asked = await wanted(t);
+  await t.p.getByRole("link", { name: "← Back" }).click();
+  await t.p.locator("#welcome").waitFor();
+  ok(asked === "#rules/scrimmage" && await wanted(t) === undefined, "behind sign-in: Back forgets the page asked for");
+  await done(t);
+
   // The email opened a second tab, and the first one, signed in by it too, took the page before this one could.
   const secondTab = async (hours) => {
     t = await page(
       browser,
       base,
       visitor(),
-      "",
+      "#sign-in",
       "",
       (p) =>
         p.addInitScript(() =>
@@ -154,7 +162,7 @@ async function testBehindSignIn({ browser, base }) {
   t = await page(browser, base, fx, "#safety");
   await t.p.getByText("We swim at CCSF").waitFor();
   await signOut(t);
-  await t.p.getByRole("link", { name: "← Sign in" }).waitFor();
+  await t.p.getByRole("link", { name: "← Back" }).waitFor();
   ok(!await t.p.getByText("We swim at CCSF").count(), "behind sign-in: a pool closure goes when someone signs out");
   await done(t);
   for (
@@ -196,7 +204,7 @@ async function testBehindSignIn({ browser, base }) {
   await t.p.getByRole("link", { name: "← New player guide" }).click();
   await t.p.locator('#guide[data-open="new-player/"]').waitFor();
   ok(
-    await t.p.getByRole("link", { name: "← Sign in" }).isVisible() &&
+    await t.p.getByRole("link", { name: "← Back" }).isVisible() &&
       await t.p.getByRole("link", { name: /^Game lessons \(sign in first\)/ }).isVisible(),
     "behind sign-in: the new player guide says what needs signing in",
   );
@@ -206,7 +214,10 @@ async function testBehindSignIn({ browser, base }) {
     await t.p.locator(`#guide[data-open="new-player/${chapter}"]`).waitFor();
     quiet.push(
       ...await t.p.locator("#guide a[href^='#']").evaluateAll((all) =>
-        all.filter((a) => !/^#(new-player|safety|at-home\/trans)/.test(a.hash) && !/sign in/i.test(a.textContent))
+        all.filter((a) =>
+          !/^#(new-player|safety|at-home\/trans)/.test(a.hash) && !/sign in/i.test(a.textContent) &&
+          a.hash !== "#im-new"
+        )
           .map((a) => a.hash)
       ),
     );
@@ -239,6 +250,13 @@ async function testBehindSignIn({ browser, base }) {
   await keepSignIn(off);
   await off.goto(base + "/offline.html#sets");
   ok(await off.locator("#swim-sets").waitFor().then(() => true), "behind sign-in: ...and a player does");
+  await off.evaluate(() => localStorage.setItem("tsunami.waiting", "me"));
+  await off.reload();
+  await off.getByText("Once your account is approved").waitFor();
+  ok(
+    !await off.locator("button", { hasText: /^Open/ }).count(),
+    "behind sign-in: ...but not someone waiting for approval",
+  );
   await off.close();
 }
 module.exports = { testBehindSignIn };

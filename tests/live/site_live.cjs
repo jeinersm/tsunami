@@ -71,7 +71,7 @@ async function signIn(browser, base, who) {
   p.on("console", (m) => {
     if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text());
   });
-  await p.goto(base + "/");
+  await p.goto(base + "/#sign-in");
   await p.getByRole("heading", { name: "Sign in" }).waitFor();
   await p.getByLabel("Email").fill(who.email);
   await p.getByLabel("Password").fill(who.password);
@@ -430,7 +430,7 @@ const signups = (user) =>
       await t.ctx.close();
       const again = await browser.newContext();
       const ap = await again.newPage();
-      await ap.goto(base + "/");
+      await ap.goto(base + "/#sign-in");
       await ap.getByLabel("Email").fill(leaver.email);
       await ap.getByLabel("Password").fill(leaver.password);
       await ap.getByRole("button", { name: "Sign in", exact: true }).click();

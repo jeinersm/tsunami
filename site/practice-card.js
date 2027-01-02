@@ -80,11 +80,17 @@ const render = (...a) => getAppCtx().render(...a);
 // While signups are in TeamUp, the numbers here leave out everyone who signed up there, so they aren't shown.
 const noCount = () => S.bookingErrors?.counts || S.teamup?.url;
 
+// Approved for bootcamp: regular practices come after it. An invitation or a spot they already have still works.
+const afterBootcamp = (p, b) =>
+  S.door === "bootcamp" && !["bootcamp", "event"].includes(p.kind) && !b.mine && !S.invites[p.id] && !p.cancelled &&
+  !isPast(p);
+
 /* ---------- practices view ---------- */
 function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
+  if (afterBootcamp(p, b)) return ["After bootcamp", ""];
   if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip;
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
@@ -310,6 +316,15 @@ const easyButton = (p, s) =>
     onclick: () => import("./going-easy.js?v=__BUILD__").then((m) => m.chooseEasy(s.id)).catch(() => null),
   });
 function spotPanel(p, b) {
+  if (afterBootcamp(p, b)) {
+    return h(
+      "div",
+      { class: "spot" },
+      h("div", { class: "eyebrow", text: "Signups" }),
+      h("div", { class: "pill", text: "Opens to you after bootcamp" }),
+      h("div", { class: "acts" }, h("a", { class: "btn", href: "#bootcamp", text: "How bootcamp works" })),
+    );
+  }
   if (S.teamup?.url && !p.cancelled && b.mine !== "going" && !paymentConfirming(b.me || {})) {
     return S.teamup.signUp({ label: label(p), over: isPast(p), mine: b.mine, giveUp: () => cancelMine(b.me) });
   }

@@ -102,7 +102,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   const goodbye = t.p.locator("#closed-goodbye");
   ok(
     t.calls.some((c) => c.type === "function" && c.name === "close-account") &&
-      await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
+      await t.p.locator("#welcome").isVisible() &&
       await goodbye.getByRole("heading", { name: "What was removed" }).isVisible() &&
       await goodbye.getByRole("heading", { name: "What the club keeps" }).isVisible() &&
       await goodbye.getByText(/Payment, refund, and account credit records/).isVisible() &&
@@ -156,7 +156,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   await t.p.getByRole("button", { name: "Finish closing" }).click();
   await t.p.getByRole("heading", { name: "Your account is closed" }).waitFor();
   ok(
-    await t.p.getByRole("heading", { name: "Sign in" }).isVisible() &&
+    await t.p.locator("#welcome").isVisible() &&
       !await t.p.getByRole("heading", { name: "Your account is closing" })
         .isVisible(),
     "finishing a close signs out even when the server has already ended the session",

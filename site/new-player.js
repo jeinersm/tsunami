@@ -1,7 +1,7 @@
 // @ts-check
 // New player guide (#new-player): what to pack, how the first night goes, what to do in the scrimmage, the pool to tap,
 // a referee who shows the signals, word cards, and what people wonder. Works signed out and never asks the database.
-import { featureOn, S } from "./app-state.js?v=__BUILD__";
+import { canOpen, featureOn, S } from "./app-state.js?v=__BUILD__";
 import { big, choose, confetti, guide, p, quiz, readDone, saveDone, styled } from "./guide-parts.js?v=__BUILD__";
 import { fromBooks } from "./guide-sources.js?v=__BUILD__";
 import { referee, welcome } from "./guide-people.js?v=__BUILD__";
@@ -15,10 +15,13 @@ export { styled };
 
 const panel = (...kids) => h("section", { class: "panel" }, ...kids);
 const out = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer", text });
-// The guide opens without signing in, but most of what it links to doesn't, so those links say so.
+// The guide opens for everyone, but most of what it links to doesn't, so those links say so, and the way on is to join.
+const inside = () => canOpen("practices");
 const practices = (/** @type {string} */ cls) =>
-  h("a", { class: cls, href: "#practices", text: S.session ? "See practices" : "Sign in to see practices" });
-const signInFirst = () => S.session ? "" : " (sign in first)";
+  inside()
+    ? h("a", { class: cls, href: "#practices", text: "See practices" })
+    : h("a", { class: cls, href: "#im-new", text: "How to join" });
+const signInFirst = () => inside() ? "" : S.session ? " (once you're approved)" : " (sign in first)";
 const RED = "#c9362c", GOLD = "#f6c945";
 
 /* ---------- what to bring ---------- */
@@ -137,7 +140,7 @@ const night = () => [
     NIGHT.map(([when, what, words]) => h("li", {}, h("small", { text: when }), h("h3", { text: what }), p(words))),
   ),
   p("These times are for a Tuesday or Thursday at MLK Jr. Pool. Every practice in the app lists its own.", "muted"),
-  S.session && featureOn("board_page")
+  inside() && featureOn("board_page")
     ? h(
       "p",
       {},
@@ -770,7 +773,7 @@ export const view = ({ open, mark }) =>
     chapters: CHAPTERS,
     open,
     mark,
-    back: S.session ? undefined : h("a", { href: "#practices", class: "link", text: "← Sign in" }),
+    back: inside() ? undefined : h("a", { href: "#", class: "link", text: "← Back" }),
     more: [{
       title: "Game lessons" + signInFirst(),
       line: "Next: watch a play move and make the call",

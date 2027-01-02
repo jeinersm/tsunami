@@ -46,7 +46,6 @@ MEANT_TO = {
     "public.tell_watched": "answers what a teammate asked",
     "public.vote_superlative": "a vote for a teammate",
     "public.set_superlatives_running": "leaving the vote also removes votes for the one who leaves",
-    "public.leave_new_player_waitlist": "their own place on the waitlist, where Quillon is their host",
     "public.save_my_drag_name": "their own profile, with the id they typed in it",
     "public.sign_waiver": "their own signature, as they typed it",
     "public.bless_newcomer": "a blessing for a teammate",

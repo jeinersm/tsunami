@@ -1,7 +1,7 @@
 // @ts-check
 // Safety and conduct page (Wave 6, PR 18): where to report a safety or conduct concern. The club's own form is a link
 // an admin sets in Setup; the app stores no reports. Turned off with the incident_reporting switch.
-import { backToTeam, featureOn, S } from "./app-state.js?v=__BUILD__";
+import { backToTeam, featureOn, isWaiting, S } from "./app-state.js?v=__BUILD__";
 import { cite } from "./sources.js?v=__BUILD__";
 import { fill, h } from "./view-helpers.js?v=__BUILD__";
 
@@ -116,6 +116,7 @@ let shown = null;
 export function showSafety(app, above) {
   const now = JSON.stringify([
     !!S.session,
+    isWaiting(),
     featureOn("incident_reporting"),
     featureOn("member_feedback"),
     S.settings?.incident_report_url,

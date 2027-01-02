@@ -16,6 +16,7 @@
   --good:#17703f;--good-bg:#dff3e7;--warn:#8a5200;--warn-bg:#fdecc8;--bad:#a3123f;--bad-bg:#fbe0e8;--solid-ink:#ffffff;
   --water:#eaf4f0;--water-ink:#4c6358;--white:#ffffff;--clock:#000000;
   --swell:#cfe6dc;--deep:#1e3a2f;--night:#111111;--current:#436e5b;--veil:rgb(17 17 17/.55);
+  --flag:linear-gradient(90deg,#e40303 0 16.6%,#ff8c00 0 33.3%,#ffed00 0 50%,#008026 0 66.6%,#24408e 0 83.3%,#732982 0);
   --fs-1:12px;--fs-2:14px;--fs-3:16px;--fs-4:20px;--fs-5:28px;--fs-6:36px;
   --sp-1:2px;--sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:12px;--sp-6:16px;--sp-7:24px;--sp-8:64px;
   --r-1:8px;--r-2:12px;--r-3:16px;--r-pill:999px;
@@ -289,6 +290,12 @@ button.tile:hover:not(:disabled){border-color:var(--panel-accent)}
 .mrow .who b{font-weight:700}
 .mrow small{color:var(--muted)}
 .mrow .btns{display:flex;gap:var(--sp-3);flex-wrap:wrap}
+.flag{height:6px;border-radius:var(--r-pill);background:var(--flag)}
+.door-hero{display:flex;flex-direction:column;gap:var(--sp-4);padding:var(--sp-6);border-radius:var(--r-3);background:var(--deep);color:var(--white)}
+.door-hero h2{font:400 var(--fs-6)/1.15 var(--display)}
+#new-players .li>div:first-child{min-width:0;overflow-wrap:anywhere}
+.door-links{display:flex;flex-direction:column}
+.door-links a{display:inline-flex;align-items:center;min-height:44px}
 .panel{scroll-margin-top:100px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-5)}
 .setup-part{display:flex;flex-direction:column;gap:var(--sp-5)} /* a Setup section, and the parts of its long panels */
 .panel h2{font:400 var(--fs-5)/1.15 var(--display)}

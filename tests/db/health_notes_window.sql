@@ -42,7 +42,7 @@ select pg_temp.chk(
   (select medical_notes = 'Asthma: inhaler in bag' and allergies = 'Peanuts'
    from public.profiles where id = :'HNW_PLAYER')
   and (select medical_notes = 'Asthma: inhaler in bag' and allergies = 'Peanuts'
-       from public.my_profile())
+       from jsonb_populate_record(null::public.profiles, public.my_profile()))
 );
 
 -- 2. Non-admin coach: never via direct profiles read; only inside the 24h practice window via RPCs.

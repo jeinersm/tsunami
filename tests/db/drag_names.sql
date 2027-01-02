@@ -24,7 +24,7 @@ set role authenticated;
 select pg_temp.as_user(:'DN_A');
 select pg_temp.chk('drag name: saved tidied', public.save_my_drag_name('  Anita   Shower ') = 'Anita Shower');
 select pg_temp.chk('drag name: the player reads it on their own profile',
-  (select drag_name = 'Anita Shower' from public.my_profile()));
+  public.my_profile() ->> 'drag_name' = 'Anita Shower');
 select pg_temp.fails('drag name: at most 40 characters', format('select public.save_my_drag_name(%L)', repeat('a', 41)),
   '40 characters');
 select pg_temp.fails('drag name: nobody can read the column', 'select drag_name from public.profiles',
@@ -71,7 +71,7 @@ set role authenticated;
 select pg_temp.chk('drag name: gone once the show is over', pg_temp.drag() is null);
 select pg_temp.as_user(:'DN_A');
 select public.save_my_drag_name(' ');
-select pg_temp.chk('drag name: saving nothing clears it', (select drag_name is null from public.my_profile()));
+select pg_temp.chk('drag name: saving nothing clears it', public.my_profile() ->> 'drag_name' is null);
 select public.save_my_drag_name('Anita Shower');
 reset role;
 select pg_temp.as_user(null);

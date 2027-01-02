@@ -7,6 +7,7 @@
 // a new one: a wrong number only makes a part slower.
 const SCENARIOS = {
   "loading-and-install": 40,
+  "front-door": 15,
   "schedule": 30,
   "behind-sign-in": 15,
   "booking": 85,

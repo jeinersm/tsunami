@@ -66,7 +66,8 @@ select pg_temp.fails('block reason: a player cannot read it from their profile',
   'select tier_note from public.profiles where id = auth.uid()', 'permission denied');
 select pg_temp.chk('block reason: it is not in the profile the app loads, and the rest of it is',
   (select p.tier_note = '' and p.id = :'BR_P' and p.tier_id is not null and p.email = 'remy@x.com'
-     and p.birthday = date '1990-01-01' from public.my_profile() p));
+     and p.birthday = date '1990-01-01'
+   from jsonb_populate_record(null::public.profiles, public.my_profile()) p));
 select pg_temp.chk('block reason: it is not in what they download',
   public.my_data()::text not like '%Private words%' and not public.my_data() -> 'profile' ? 'tier_note'
   and public.my_data() #>> '{profile,tier}' is not null);
@@ -77,10 +78,10 @@ select pg_temp.chk('block reason: it does not come back when they choose a USA W
 reset role;
 select pg_temp.chk('block reason: it is still saved', (select tier_note = 'Private words' and city = 'Oakland'
   from public.profiles where id = :'BR_P'));
-select pg_temp.chk('rule: only three functions players can call return a whole profile, and each leaves the reason out',
+select pg_temp.chk('rule: only two functions players can call return a whole profile, and each leaves the reason out',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace
      and p.prorettype = 'public.profiles'::regtype and has_function_privilege('authenticated', p.oid, 'execute'))
-  = array['choose_usawp_membership', 'confirm_my_profile', 'my_profile']);
+  = array['choose_usawp_membership', 'confirm_my_profile']);
 select pg_temp.as_user(null);
 rollback;
 
@@ -279,5 +280,8 @@ rollback;
 
 -- ---- Behind sign-in (20270107290000) ----
 \ir db/behind_sign_in.sql
+
+-- ---- The door: waiting for an admin's approval (20270107300000) ----
+\ir db/approval_door.sql
 
 \echo ALL DB TESTS PASSED

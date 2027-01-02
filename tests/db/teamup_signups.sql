@@ -105,9 +105,9 @@ select pg_temp.chk('...a spot given up isn''t offered to the waitlist',
     where practice_id = :'TS_FULL' and user_id = :'TS_B'));
 
 -- An invitation from the new player waitlist sends them to TeamUp, and nothing says to renew in the app.
-insert into public.player_intros (user_id, experience) values (:'TS_B', 'new');
 select pg_temp.as_user(:'TS_ADMIN');
 select public.coach_set_features('{"waitlist_intake": true}');
+select public.admin_approve_account(:'TS_B', 'practice');
 select public.coach_invite_new_player(:'TS_B', :'TS_OPEN');
 reset role;
 select pg_temp.chk('TeamUp signups: a new player''s invitation links to TeamUp, not to the practice here',

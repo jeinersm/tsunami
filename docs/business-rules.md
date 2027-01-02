@@ -97,7 +97,7 @@ Practices
   them as a walk-in, coaches and admins included. A second booking needs everything first. Nothing changes for players who
   have been before, and after their first check-in it doesn't ask again. The app can't look up a membership, so it goes by the number and date the player gives.
 - Asking the host (built in 20270106232000): a week after a new player's first practice, if they haven't been back, their
-  host gets an email and answers on Practices. Admins see the answer in the new player waitlist.
+  host gets an email and answers on Practices. Admins see the answer under New players.
 - Injured players (built in 20270106231000): someone who answers a check-in with "injured" is asked whether they'd like to
   come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
@@ -584,12 +584,22 @@ Migration from TeamUp
   names the cohort under every rule. Players can't see their cohort anywhere else, but with "that cohort only" the message
   that turns them away names theirs, or says they have none. Setup lists the active players without a cohort (a
   membership, or a practice in the last 60 days or coming up).
-- New player waitlist (`waitlist_intake`, off until an admin turns it on; built in 20270103010000). Stages: applied,
-  invited (a practice to come), tried it (a first practice, in the app or TeamUp) and cleared (`profiles.cleared`, the
-  same answer the new-account setting uses). Only accounts nobody has cleared can join; while new accounts can book
-  anything, that means people who haven't been to a practice. Default rules: an invitation lets them book that one
-  practice without holding a spot, and a new one replaces it; a canceled or missed practice puts them back to applied; a
-  host is staff or someone who has been to a practice; leaving the list, or closing the account, deletes the answers.
+- The door (`waitlist_intake`, "Approve new players", off until an admin turns it on; James, Jan 1; built in
+  20270107300000). A new account waits until an admin approves it. Anyone who has been to a practice, here or in TeamUp,
+  goes straight in, and so do staff, board members, members and anyone an admin has cleared (`door()`). Someone waiting
+  can open the new player guide, the safety page, the trans and nonbinary section, the front door's own pages, their
+  data and help. `check_door()` runs before every API request and refuses the rest.
+  New people fill in the team's form first, and make an account after an admin approves the email they gave there.
+  An approval is for bootcamp (never played) or for practice (has played, however long ago). Bootcamp opens everything
+  but regular practices, tournaments and memberships; an admin approves them for practice after it. An invitation to one
+  practice still works before that. Approving for practice also clears them under the new-account setting.
+  After approval: approved, invited (a practice to come), been to a practice, settled in (`profiles.cleared`). A new
+  invitation replaces the old one; a canceled or missed practice puts them back to approved; a host is staff or someone
+  who has been to a practice. Removing someone closes the door again unless they have been to a practice. A
+  bootcamp session doesn't count for that if they were approved for bootcamp, and nobody can be
+  removed while they have a spot to come or owe for one. Added to a practice on the day after that, they can open it and
+  pay for it. Someone nobody has approved yet, but who already has a spot or
+  an invitation to come, or owes for a practice, isn't held back: only as far as bootcamp if it's for bootcamp.
 - Suspensions (James, Dec 28; built in 20261229230000). An admin blocks someone on the Members page, with an optional
   last day (`profiles.tier_until`). While blocked they can't book or join a tournament, and see nobody else's name on
   rosters, tournaments or team events, whatever "Who sees names" says. They can still sign in and pay what they owe. The

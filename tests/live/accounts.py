@@ -164,7 +164,7 @@ def main():
             "user_metadata": {"first_name": first, "last_name": "Test", "full_name": f"{first} Test"},
         })
         rows = call("PATCH", f"{base}/rest/v1/profiles?id=eq.{u['id']}", service,
-                    {"code_of_conduct_at": "2026-01-01T00:00:00Z", "role": role, "first_name": first, "last_name": "Test",
+                    {"code_of_conduct_at": "2026-01-01T00:00:00Z", "role": role, "approved_for": "practice", "first_name": first, "last_name": "Test",
                      **DETAILS, "profile_confirmed_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
         assert rows and rows[0]["role"] == role, "profile row was not created by the auth trigger"
         have = {x["agreement_id"] for x in call("GET", f"{base}/rest/v1/agreement_acceptances?select=agreement_id&user_id=eq.{u['id']}", service)}

@@ -27,7 +27,7 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
   }
   ok(
     chapters.length === 7 &&
-      await t.p.locator("#guide").getByRole("link", { name: "Sign in to see practices" }).isVisible(),
+      await t.p.locator("#guide").getByRole("link", { name: "How to join" }).isVisible(),
     "new player guide: Next goes through all seven chapters and ends at the practices",
   );
 

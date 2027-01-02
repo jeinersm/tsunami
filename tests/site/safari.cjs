@@ -240,13 +240,13 @@ async function journey(name, data, hash, steps) {
 }
 
 async function journeys() {
-  await journey("Create an account", fixtures({ session: null }), "#practices", async () => {
+  await journey("Create an account", fixtures({ session: null }), "#sign-in", async () => {
     // The first time a phone that has just started opens the app is by far the slowest, and GitHub's are slow already.
     // Only this one page gets longer, and the log says how long it took.
     const opened = Date.now();
     await until("the app opens for the first time", () => run(() => !!document.querySelector(".auth .btn")), 60000);
     console.log("INFO  the app first opened in " + ((Date.now() - opened) / 1000).toFixed(1) + " seconds");
-    await tap("button", "Create an account");
+    await tap("button", "Set up my account");
     await type("input[autocomplete=given-name]", "Robin");
     await type("input[type=email]", "new@example.test");
     const password = await type("input[type=password]", "Tsunami-Wave-2027");

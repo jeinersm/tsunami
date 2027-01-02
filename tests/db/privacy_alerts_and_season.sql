@@ -1,10 +1,11 @@
 -- Architecture rules. These hold for every table
 -- and function in the app's schemas, so a new one that breaks a rule fails here. The code's half of the rules is in
 -- tests/functions/architecture_test.ts.
-select pg_temp.chk('rule: signed-out visitors can run three functions: app errors, help and a visitor''s letter',
+select pg_temp.chk(
+  'rule: signed-out visitors can run four functions: app errors, help, a visitor''s letter and the door''s check',
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute'))
-  = array['ask_for_help', 'report_app_error', 'visitor_letter']);
+  = array['ask_for_help', 'check_door', 'report_app_error', 'visitor_letter']);
 select pg_temp.chk('rule: every full-rights (security definer) function pins its search_path', not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'teamup', 'usawp') and p.prosecdef
@@ -237,7 +238,7 @@ select pg_temp.chk('retention: it says how many of each it deleted',
     "member_feedback": 0, "after_practice": 0, "check_ins": 1, "first_practice_news": 0,
     "going_easy": 0, "problem_cases": 0, "refusals": 0,
     "skill_offers": 0, "play_suggestions": 0, "waiver_signatures": 0,
-    "watch_requests": 0, "challenge_scores": 0}');
+    "watch_requests": 0, "challenge_scores": 0, "approved_emails": 0}');
 select pg_temp.chk('retention: emails go after 90 days, sent or not, and newer ones stay',
   (select array_agg(subject order by subject) from public.email_outbox) = array['kept', 'waiting']);
 select pg_temp.chk('retention: phone alerts go after 90 days, sent or not, and newer ones stay',
@@ -255,7 +256,7 @@ select pg_temp.chk('retention: a second run finds nothing more',
     "member_feedback": 0, "after_practice": 0, "check_ins": 0, "first_practice_news": 0,
     "going_easy": 0, "problem_cases": 0, "refusals": 0,
     "skill_offers": 0, "play_suggestions": 0, "waiver_signatures": 0,
-    "watch_requests": 0, "challenge_scores": 0}');
+    "watch_requests": 0, "challenge_scores": 0, "approved_emails": 0}');
 select pg_temp.chk('retention: nobody can call it but the scheduled job',
   not has_function_privilege('anon', 'public.prune_old_records()', 'execute')
   and not has_function_privilege('authenticated', 'public.prune_old_records()', 'execute')

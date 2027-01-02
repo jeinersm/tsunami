@@ -7,36 +7,9 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testSchedule({ browser, base }) {
   let t;
-  // 1. Signed out: sign-in screen, then email sign-in shows practices in Pacific time.
-  t = await page(browser, base, fixtures({ session: null }));
+  // 1. Signed out: email sign-in shows practices in Pacific time. front-door.cjs has the first page.
+  t = await page(browser, base, fixtures({ session: null }), "#sign-in");
   await t.p.getByRole("heading", { name: "Sign in" }).waitFor();
-  const welcomeText = await t.p.locator("#welcome").innerText();
-  const welcomeAboveAuth = await t.p.evaluate(() => {
-    const w = document.getElementById("welcome"), a = document.getElementById("auth");
-    return Boolean(w && a && w.getBoundingClientRect().bottom <= a.getBoundingClientRect().top);
-  });
-  ok(
-    welcomeAboveAuth &&
-      /LGBTQ\+ water polo team.*Trans and nonbinary players belong here.*allies are welcome\. The Pod is our app, where we sign up/i
-        .test(welcomeText),
-    "sign-in screen says who the team is and what the app is for, above the form",
-  );
-  // At iPhone 13 size (390x844), the Sign in heading stays on the first screen.
-  const prevVp = t.p.viewportSize();
-  await t.p.setViewportSize({ width: 390, height: 844 });
-  const signInOnFirstScreen = await t.p.locator("#auth h2").evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= window.innerHeight;
-  });
-  ok(signInOnFirstScreen, "at iPhone 13 size, the Sign in heading is on the first screen");
-  await t.p.setViewportSize(prevVp);
-  const goals = t.p.locator("#what-you-can-do");
-  ok(
-    await goals.locator(".li").count() === 4 &&
-      /You don't have to download anything/.test(await goals.innerText()) &&
-      await goals.locator('a[href="#new-player"]').isVisible() && await goals.locator("a").count() === 1,
-    "sign-in screen lists four things to do here, says there's nothing to download, and links to the first practice",
-  );
   ok(
     await t.p.getByRole("button", { name: "Continue with Google" })
       .isVisible(),
@@ -47,21 +20,6 @@ async function testSchedule({ browser, base }) {
       await t.p.locator("#test-notice").innerText(),
     ),
     "in Stripe test mode every page says so and gives testers the test card",
-  );
-  ok(
-    !(await t.p.locator("#visiting-dropin").evaluate((el) => el.open)) &&
-      !(await t.p.getByRole("heading", { name: "Coming up" }).count()) &&
-      !t.calls.some((c) => !["auth", "client"].includes(c.type)),
-    "sign-in screen has the visiting player panel, closed, and no practices: it asks the database for nothing",
-  );
-  await t.p.locator("#visiting-dropin summary").click();
-  const visitingText = await t.p.locator("#visiting-dropin").innerText();
-  ok(
-    /Visiting from another IGLA water polo club\?/.test(visitingText) &&
-      /free 14-day USA Water Polo trial/.test(visitingText) &&
-      /at least two days before your first practice/.test(visitingText) &&
-      await t.p.locator('#visiting-dropin a[href="#new-player"]').isVisible(),
-    "opening the visiting player panel explains drop-in, the two-day USA Water Polo trial, and links to #new-player",
   );
   await t.p.getByLabel("Email").fill("me@example.test");
   await t.p.evaluate(() => {
@@ -74,11 +32,11 @@ async function testSchedule({ browser, base }) {
   ).waitFor();
   ok(
     await t.p.getByText(
-      /choose "Create an account" first\. Otherwise, use "Forgot password\?"/,
+      /choose "Set up my account" first\. Otherwise, use "Forgot password\?"/,
     )
       .isVisible() &&
       await t.p.getByRole("heading", { name: "Sign in" }).isVisible(),
-    "a wrong password tells newcomers to create an account, since TeamUp passwords don't carry over",
+    "a wrong password tells people to set up their account, since TeamUp passwords don't carry over",
   );
   await t.p.getByLabel("Password").fill("secret123");
   await t.p.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -119,8 +77,9 @@ async function testSchedule({ browser, base }) {
       browser,
       base,
       fixtures({ session: null, pwned: ["Password1234"] }),
+      "#sign-in",
     );
-    await t.p.getByRole("button", { name: "Create an account" }).click();
+    await t.p.getByRole("button", { name: "Set up my account" }).click();
     await t.p.getByLabel("First name").fill("Pat");
     await t.p.getByLabel("Email").fill("pat@example.test");
     await tryPassword(t.p, "short1");
@@ -159,8 +118,8 @@ async function testSchedule({ browser, base }) {
 
     // The form used to stay up with only a short message, so people pressed "Create account" again and were told to
     // wait a minute (found on staging, Dec 24).
-    t = await page(browser, base, fixtures({ session: null }), "", "", (p) => p.clock.install());
-    await t.p.getByRole("button", { name: "Create an account" }).click();
+    t = await page(browser, base, fixtures({ session: null }), "#sign-in", "", (p) => p.clock.install());
+    await t.p.getByRole("button", { name: "Set up my account" }).click();
     await t.p.getByLabel("First name").fill("Pat");
     await t.p.getByLabel("Email").fill("pat@example.test");
     await tryPassword(t.p, "Tsunami-river-7-otter");
@@ -197,8 +156,9 @@ async function testSchedule({ browser, base }) {
       browser,
       base,
       fixtures({ session: null, pwnedDown: true }),
+      "#sign-in",
     );
-    await t.p.getByRole("button", { name: "Create an account" }).click();
+    await t.p.getByRole("button", { name: "Set up my account" }).click();
     await t.p.getByLabel("First name").fill("Pat");
     await t.p.getByLabel("Email").fill("pat@example.test");
     await tryPassword(t.p, "Password1234");
