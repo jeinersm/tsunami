@@ -634,6 +634,7 @@ ul.plain li{margin:var(--sp-2) 0}
 .took-line small{display:block}
 .took-line .row{margin-top:var(--sp-4)}
 .took{min-width:64px;text-align:center;font-weight:600}
+.plan-found{margin:var(--sp-4) 0;border-left:3px solid var(--line);padding-left:var(--sp-5)}
 .plan-part h4{margin:var(--sp-5) 0 var(--sp-3)}
 #coach-plays .li>b{min-width:0;overflow-wrap:anywhere}
 .jar-notes .li>div:first-child,#my-jar-notes .li>div:first-child{min-width:0;overflow-wrap:anywhere}

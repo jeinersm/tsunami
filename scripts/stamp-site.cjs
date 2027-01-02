@@ -168,6 +168,7 @@ const imports = {
     "problems.js",
     "skill-offers.js",
     "skills.js",
+    "sources.js",
     "supabase-client.js",
     "swim-sets.js",
     "view-helpers.js",
