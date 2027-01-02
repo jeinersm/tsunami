@@ -161,7 +161,8 @@ select pg_temp.chk('...a nickname is an admin''s to connect', pg_temp.shown() ->
   = '[{"name": "Robert Ray", "account": "Bob Ray"}]');
 select pg_temp.admin('select public.coach_set_teamup_copy(false)');
 select pg_temp.admin('select public.coach_teamup_sync()');
-select pg_temp.chk('...and once the copy stops, the address connects again', pg_temp.whose('bob') like '%/linked');
+select pg_temp.chk('...also once the copy stops, and Setup still lists it', pg_temp.whose('bob') not like '%/linked'
+  and pg_temp.shown() -> 'by_hand' = '[{"name": "Robert Ray", "account": "Bob Ray"}]');
 rollback to cz;
 
 -- Classes. Ten people at the first practice, and a class deleted and made again.
@@ -229,6 +230,163 @@ select pg_temp.twice(pg_temp.evs(), pg_temp.crowd(1, 1, 9));
 select pg_temp.chk('...a spot opened by someone without an account goes to the waitlist',
   pg_temp.spot(:'CF_P', :'CF_A') <> 'waitlist');
 rollback to cz_on;
+
+-- Canceled practices. Three in a day wait for an admin; once agreed to, they don't hold up the next one.
+create function pg_temp.off(variadic p_off int[]) returns jsonb[] language sql as $$
+  select array_agg(x || case when (x ->> 'id')::int = any (p_off) then '{"cancelled": true}' else '{}'::jsonb end)
+  from unnest(pg_temp.evs() || pg_temp.ev(5, (pg_temp.at(3)::timestamptz + interval '1 day')::text)) x $$;
+insert into public.practices (id, title, starts_at, ends_at, field_cap, goalie_cap)
+  select 'f9960000-0000-0000-0000-000000000015', title, starts_at + interval '1 day', ends_at + interval '1 day', 60, 2
+  from public.practices where id = :'CF_R';
+create function pg_temp.called_off() returns bigint language sql security definer as $$
+  select count(*) from public.practices where cancelled and id::text like 'f9960000%' $$;
+savepoint cz_days;
+select pg_temp.copy(pg_temp.off(0), pg_temp.crowd(1, 1, 10));
+select pg_temp.twice(pg_temp.off(1, 2, 3), '{}');
+select pg_temp.chk('...three canceled in a day wait for an admin', pg_temp.called_off() = 0);
+select pg_temp.accept();
+select pg_temp.copy(pg_temp.off(1, 2, 3), '{}');
+select pg_temp.chk('...and go once agreed to', pg_temp.called_off() = 3);
+select pg_temp.twice(pg_temp.off(1, 2, 3, 5), '{}');
+select pg_temp.chk('...after which one more is an ordinary one', pg_temp.called_off() = 4);
+rollback to cz_days;
+update public.practices set cancelled = true where id in (:'CF_P', :'CF_Q', :'CF_R');
+select pg_temp.twice(pg_temp.off(1, 2, 3, 5), '{}');
+select pg_temp.chk('...so is one after three that were canceled here first', pg_temp.called_off() = 4);
+rollback to cz_days;
+
+-- Reopened here, whatever TeamUp says.
+select pg_temp.member(:'CF_A', 'Avery');
+insert into public.signups (practice_id, user_id, role, status, paid_via)
+  values (:'CF_P', :'CF_A', 'field', 'confirmed', 'free');
+select pg_temp.twice(pg_temp.off(1), '{}');
+update public.signups set status = 'cancelled', cancelled_at = now(), cancel_reason = 'self' where user_id = :'CF_A';
+update public.practices set cancelled = true where id = :'CF_P';
+update public.practices set cancelled = false where id = :'CF_P';
+select pg_temp.twice(pg_temp.off(1), '{}');
+select pg_temp.chk('...a practice canceled and reopened here between two copies stays on',
+  not (select cancelled from public.practices where id = :'CF_P') and not teamup.class_off(:'CF_P', 'field'));
+rollback to cz_days;
+select pg_temp.copy(pg_temp.off(1), '{}');
+update public.practices set cancelled = true where id = :'CF_P';
+update public.practices set cancelled = false where id = :'CF_P';
+select pg_temp.twice(pg_temp.off(1), '{}');
+select pg_temp.chk('...also while TeamUp''s cancellation was still waiting',
+  not (select cancelled from public.practices where id = :'CF_P') and not teamup.class_off(:'CF_P', 'field'));
+select pg_temp.copy(pg_temp.off(0), '{}');
+select pg_temp.twice(pg_temp.off(1), '{}');
+select pg_temp.chk('...until TeamUp puts it on and cancels it again',
+  (select cancelled from public.practices where id = :'CF_P'));
+rollback to cz_days;
+
+-- Only the goalies are off, after the field players' class was made again.
+create function pg_temp.keeper(p_more text default '{}') returns jsonb language sql as $$
+  select pg_temp.ev(6, pg_temp.at(1), '{"class_type": "Practice (Goalie)"}' || p_more::jsonb) $$;
+select pg_temp.copy(pg_temp.off(0) || pg_temp.keeper(), pg_temp.crowd(1, 1, 10));
+select pg_temp.twice(pg_temp.off(1) || pg_temp.keeper('{"cancelled": true}') || pg_temp.ev(7, pg_temp.at(1)),
+  pg_temp.crowd(7, 1, 10));
+select pg_temp.chk('...a class made again isn''t the one that''s off', pg_temp.shown() -> 'cancel'
+  @> jsonb_build_array(jsonb_build_object('id', :'CF_P', 'role', 'goalie')));
+rollback to cz_days;
+
+-- The last half hour: everyone waiting hears once about a spot, not at every copy.
+update public.settings set teamup_signups_at = null where id = 1;
+update public.practices set starts_at = now() + interval '20 minutes', ends_at = now() + interval '110 minutes',
+  field_cap = 10 where id = :'CF_P';
+select pg_temp.copy(pg_temp.off(0), pg_temp.crowd(1, 1, 10));
+select pg_temp.member(:'CF_A', 'Avery');
+insert into public.signups (practice_id, user_id, role, status) values (:'CF_P', :'CF_A', 'field', 'waitlist');
+create function pg_temp.claims() returns bigint language sql security definer as $$
+  select count(*) from public.email_outbox where user_id = 'f9960000-0000-0000-0000-000000000002'
+    and subject like 'First to claim%' $$;
+-- Long enough later that it could be told again.
+create function pg_temp.later() returns void language sql security definer as $$
+  update public.signups set open_told_at = open_told_at - interval '6 minutes' where status = 'waitlist' $$;
+select pg_temp.twice(pg_temp.off(0), pg_temp.crowd(1, 1, 9));
+select pg_temp.chk('...a spot that opens in the last minutes is told once', pg_temp.claims() = 1);
+select pg_temp.later();
+select pg_temp.copy(pg_temp.off(0), pg_temp.crowd(1, 1, 9));
+select pg_temp.chk('...and not again while it is still free', pg_temp.claims() = 1);
+select pg_temp.twice(pg_temp.off(0), pg_temp.crowd(1, 1, 8));
+select pg_temp.chk('...but the next one that opens is', pg_temp.claims() = 2);
+rollback to cz_on;
+
+-- Two people on one address, before any copy and after one.
+rollback to cz;
+select pg_temp.report('attendances', array[pg_temp.went('fam', 1, 'Registered', 'Ann Copy'),
+  pg_temp.went('fam', 1, 'Registered', 'Ben Copy'), pg_temp.went('solo', 1)]);
+select pg_temp.chk('TeamUp, rarer: two people on one address are two spots while the copy is off',
+  public.spots_taken(:'CF_P', 'field') = 3);
+select pg_temp.go(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'ann', 'fam', 'Ann Copy'),
+  pg_temp.as_who(2, 1, 'zed', 'fam', 'Zed Copy')]);
+select pg_temp.chk('...and while it is on', public.spots_taken(:'CF_P', 'field') = 2);
+select pg_temp.admin('select public.coach_set_teamup_copy(false)');
+select pg_temp.member(:'CF_A', 'Zed', 'Copy', 'fam.copy@example.test');
+select pg_temp.admin('select public.coach_teamup_sync()');
+select pg_temp.chk('...after it stops, a new account gets the record with its name, never the other one',
+  pg_temp.whose('zed') like '%/linked' and pg_temp.whose('ann') not like '%/linked');
+rollback to cz;
+
+-- Closing an account that an admin had disconnected from its record.
+select pg_temp.member(:'CF_A', 'Avery');
+select pg_temp.report('memberships', array[pg_temp.has('avery', 'Avery Copy')]);
+select pg_temp.admin(format('select public.coach_teamup_unlink(%L)', pg_temp.rec('Avery Copy')));
+savepoint cz_alone;
+select public.close_account(:'CF_A');
+select pg_temp.report('memberships', array[pg_temp.has('avery', 'Avery Copy')]);
+select pg_temp.report('attendances', array[pg_temp.went('avery', 4, 'Attended')]);
+select pg_temp.chk('...someone who was disconnected and closes their account isn''t stored again',
+  (select count(*) = 0 from teamup.memberships) and (select count(*) = 0 from teamup.attendances)
+  and pg_temp.shown() -> 'asked' = '[]');
+rollback to cz_alone;
+select pg_temp.report('attendances', array[pg_temp.went('p1', 1)]);
+select pg_temp.go(pg_temp.evs(), array[pg_temp.att(1, 1, 'avery')]);
+select public.close_account(:'CF_A');
+select pg_temp.twice(pg_temp.evs(), array[pg_temp.att(1, 1, 'avery'), pg_temp.att(2, 2, 'avery'),
+  pg_temp.att(3, 1, 'p2')]);
+select pg_temp.chk('...nor copied again', (pg_temp.shown() ->> 'stay_out')::int = 1
+  and public.spots_taken(:'CF_Q', 'field') = 0 and public.spots_taken(:'CF_P', 'field') = 1);
+rollback to cz;
+
+-- Closing with a nickname in TeamUp: an admin says whether it's them.
+select pg_temp.member(:'CF_A', 'Bob', 'Ray', 'bob.copy@example.test');
+select pg_temp.report('attendances', array[pg_temp.went('p1', 1)]);
+select pg_temp.go(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'bob', 'bob', 'Robert Ray'), pg_temp.att(2, 1, 'p1')]);
+select public.close_account(:'CF_A');
+select pg_temp.rec('Robert Ray') as cz_bob \gset
+select pg_temp.chk('...closing an account lists a record with its address and another name',
+  pg_temp.shown() -> 'asked' = jsonb_build_array(jsonb_build_object('id', :'cz_bob', 'name', 'Robert Ray')));
+select pg_temp.as_user(:'CF_A');
+select pg_temp.fails('...only for admins', format('select public.coach_teamup_asked(%L, true)', :'cz_bob'),
+  'Admins only');
+select pg_temp.as_user(null);
+savepoint cz_ask;
+select pg_temp.admin(format('select public.coach_teamup_asked(%L, true)', :'cz_bob'));
+select pg_temp.copy(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'bob', 'bob', 'Robert Ray'), pg_temp.att(2, 1, 'p1')]);
+select pg_temp.chk('...the same person goes, and stays out', pg_temp.rec('Robert Ray') is null
+  and pg_temp.shown() -> 'asked' = '[]' and public.spots_taken(:'CF_P', 'field') = 1
+  and not exists (select 1 from teamup.attendances where customer_name = 'Robert Ray')
+  and (pg_temp.shown() ->> 'stay_out')::int = 1);
+rollback to cz_ask;
+select pg_temp.admin(format('select public.coach_teamup_asked(%L, false)', :'cz_bob'));
+select pg_temp.copy(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'bob', 'bob', 'Robert Ray'), pg_temp.att(2, 1, 'p1')]);
+select pg_temp.chk('...someone else stays, and nobody is asked again', pg_temp.shown() -> 'asked' = '[]'
+  and public.spots_taken(:'CF_P', 'field') = 2);
+rollback to cz;
+
+-- TeamUp had nothing of theirs yet, and has a partner at their address.
+select pg_temp.report('attendances', array[pg_temp.went('family', 1, 'Registered', 'Ann Copy')]);
+update teamup.customers set no_auto_link = true where name = 'Ann Copy';
+select pg_temp.member(:'CF_A', 'Zed', 'Copy', 'family.copy@example.test');
+select public.close_account(:'CF_A');
+select pg_temp.go(pg_temp.evs(), array[pg_temp.as_who(1, 1, 'ann', 'family', 'Ann Copy'),
+  pg_temp.as_who(2, 1, 'zed', 'family', 'Zed Copy')]);
+select pg_temp.chk('...who signs up in TeamUp only after closing stays out too', pg_temp.whose('zed') is null
+  and (pg_temp.shown() ->> 'stay_out')::int = 1 and pg_temp.whose('ann') like 'Ann Copy%'
+  and public.spots_taken(:'CF_P', 'field') = 1);
+rollback to cz;
+select pg_temp.report('attendances', pg_temp.crowd_went(1, 1, 10));
+select pg_temp.go(pg_temp.evs(), pg_temp.crowd(1, 1, 10));
 
 -- A report while the copy is stuck could change dates the copy has.
 update teamup.copy set worked_at = now() - interval '2 hours' where true;

@@ -711,7 +711,7 @@ open spots go to the waitlists.
   came. The copy changes signups only, never memberships, packs or who may sign up.
 - A spot the copy canceled comes back when TeamUp lists it again (`teamup.cancelled_spots`). One the player or an admin
   canceled here doesn't, until they sign up again in TeamUp. A place on a waitlist here, or a held spot nobody paid for
-  in time, becomes the spot they made in TeamUp.
+  in time, becomes the spot they made in TeamUp. An uploaded report does the same.
 - TeamUp's number for a person says who they are (`teamup.customer_numbers`, with the name and address TeamUp has now).
   Two people with one address stay two people, and so does someone with none. A number takes the record a report made
   only when the name fits and no other number has it; accents, spaces, and punctuation don't matter. The copy never puts two numbers on one
@@ -720,12 +720,14 @@ open spots go to the waitlists.
   makes them one. "Not the same person" keeps them apart, and a spot here that TeamUp doesn't list for that person goes.
 - An account connects by itself only when its confirmed address is the one TeamUp has now and the name is the same
   (`teamup.to_connect`). Setup lists the others, and an admin connects them. While the copy is off, the address
-  in the last report decides alone.
+  in the last report is enough for a record the copy never had. Anyone it did have still needs the same name.
 - Someone who closed their account isn't copied again, under any address. Setup counts the ones who still sign up in
   TeamUp, without names, and a new account with the same name and confirmed address brings them back. Someone new in
   TeamUp with that address is left out until an admin adds them or keeps them out (`coach_teamup_left_out`); a person
   whose record was already there stays and is still copied. Closing also removes a second record with the person's name
-  at their address. A record an admin disconnected, or one with their name at another address, stays.
+  at their address. A record an admin disconnected, or one with their name at another address, stays. With their name
+  and address, a disconnected one isn't copied or filled by reports anymore. A record with their address and another
+  name is listed in Setup, and an admin says whether it's the same person (`coach_teamup_asked`).
 - What already happened is never taken away. A past signup that TeamUp stops listing stays, and Setup lists it.
 - While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
@@ -735,13 +737,17 @@ open spots go to the waitlists.
 - Some things stay until an admin agrees (`coach_accept_teamup_copy`): a practice of 3 or more that empties, signups
   missing from a class where TeamUp counts more people than it lists, 10 or more in a day when that's over a fifth of
   everyone, a class TeamUp deleted or renamed to something that isn't a practice, and more than 2 canceled practices in
-  a day. Setup lists them with the reason, admins are told at once, and the rest of the answer is saved.
+  a day, not counting ones an admin agreed to or canceled here first. Setup lists them with the reason, admins are told at once, and the rest of
+  the answer is saved.
 - A practice canceled in TeamUp is canceled here after 20 minutes, or at the second copy when it starts within 3 hours,
   and its players are told. If another class of the same kind is within 90 minutes, it has the practice from
   the first answer on. The practice stays, nobody has to agree, and whoever didn't sign up again is told theirs was
   canceled. If someone booked it here, or only its field or goalie class was canceled, Setup lists it and admins are
   told. From the first answer on, nobody new gets a spot in a canceled class: not from the
   waitlist, by booking, or by switching (`teamup.class_off`), and nobody is asked to play goalie there.
+- A practice canceled here and reopened here stays on, until TeamUp puts its class on and cancels it again.
+- In the last minutes before a practice, when the first to claim a spot gets it, everyone waiting is told when a copy
+  opens a spot, and not again at the next copies.
 - Setup also lists practices with different times, ones canceled only here, and ones only TeamUp has. A goalie class is
   part of the field players' practice, even if it starts a little later.
 - While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the

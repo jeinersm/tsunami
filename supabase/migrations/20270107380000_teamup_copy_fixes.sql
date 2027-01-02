@@ -131,20 +131,22 @@ language sql stable security definer set search_path = '' as $$
           and a.status in ('registered', 'attended'))));
 $$;
 
--- The one record an account gets by itself. Anything less sure is an admin's to connect, and Setup lists it. While
--- the copy is off, the address in the last report decides alone, as it always did.
+-- The one record an account gets by itself. Anything less sure is an admin's to connect, and Setup lists it. A record
+-- the copy never had is connected by its address alone while the copy is off, as it always was.
 create function teamup.to_connect(p_user uuid) returns uuid
 language sql stable security definer set search_path = '' as $$
   with u as (select teamup.norm_email(x.email) as email, teamup.plain_name(teamup.account_name(x.id)) as name
     from auth.users x where x.id = p_user and x.email_confirmed_at is not null)
   select c.id from u join teamup.customers c on c.linked_user is null and not c.no_auto_link
-  where (c.id = teamup.find_customer(u.email) and not exists (select 1 from teamup.copy where on_at is not null))
+  where (c.id = teamup.find_customer(u.email) and not exists (select 1 from teamup.copy where on_at is not null)
+      and not exists (select 1 from teamup.customer_numbers n where n.customer = c.id))
     or (u.name <> '' and teamup.plain_name(c.name) = u.name and (
       c.id in (select n.customer from teamup.customer_numbers n where n.email = u.email)
       or (c.id = teamup.find_customer(u.email)
         and not exists (select 1 from teamup.customer_numbers n where n.customer = c.id)
         and not exists (select 1 from teamup.maybe_same(c.id)))))
-  order by c.email is not distinct from u.email desc, c.id limit 1;
+  order by (u.name <> '' and teamup.plain_name(c.name) = u.name) desc, c.email is not distinct from u.email desc, c.id
+  limit 1;
 $$;
 create or replace function teamup.auto_link() returns integer
 language plpgsql security definer set search_path to 'public', 'teamup' as $$
@@ -208,6 +210,19 @@ create trigger signups_class_off before update of status, role on public.signups
     and (old.status not in ('pending', 'confirmed') or new.role <> old.role))
   execute function teamup.refuse_class_off();
 
+-- A practice canceled here settles its canceled class at once, so reopening it lasts, also between two copies.
+-- (The copy itself writes when it canceled one.)
+create function teamup.settle_class() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update teamup.events set cancelled_here_at = '-infinity' where practice_id = new.id and cancelled_here_at is null
+    and (cancelled or off_since is not null);
+  return null;
+end;
+$$;
+create trigger practices_settle_class after update of cancelled on public.practices for each row
+  when (new.cancelled and not old.cancelled) execute function teamup.settle_class();
+
 -- How long a canceled class waits, in case it is being replaced. Close to the start, a second answer is enough.
 create function teamup.cancel_wait(p_starts timestamptz) returns interval
 language sql stable set search_path = '' as $$
@@ -230,7 +245,9 @@ select pg_temp.edit('teamup.cancelled_here(uuid,uuid)', 's.status = ''cancelled'
 -- Everyone TeamUp has who isn't counted by a spot here.
 create or replace function teamup.reserved(p_practice uuid, p_role text) returns integer
 language sql stable security definer set search_path to 'public', 'teamup' as $$
-  select count(distinct a.email)::int from teamup.attendances a left join teamup.customers c on c.filed_as = a.email
+  -- A report files two people with one address as one, so until the copy knows them apart, each row is a person.
+  select count(distinct (a.email, case when not teamup.copying() then a.id end))::int
+  from teamup.attendances a left join teamup.customers c on c.filed_as = a.email
   where a.practice_id = p_practice and a.role = p_role and a.status in ('registered', 'attended')
     and not exists (select 1 from public.signups s where s.user_id = c.linked_user and s.practice_id = a.practice_id
       and (s.status = 'confirmed' or (s.status = 'pending' and s.hold_expires_at > now())))
@@ -398,6 +415,18 @@ language sql stable security definer set search_path = '' as $$
     and (teamup.plain_name(c.name) = teamup.plain_name(teamup.account_name(p_user))
       or exists (select 1 from own o where teamup.name_fits(o.id, c.name)));
 $$;
+-- One an admin disconnected stays too, but with this person's name at their address it isn't somebody else's either.
+create function teamup.disconnected_theirs(p_user uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select c.id from teamup.customers c where c.linked_user is null and c.no_auto_link
+    and teamup.plain_name(c.name) <> '' and teamup.plain_name(c.name) = teamup.plain_name(teamup.account_name(p_user))
+    and exists (select 1 from public.profiles pf where pf.id = p_user
+      and teamup.norm_email(pf.email) in (select teamup.addresses(c.id, null)));
+$$;
+alter table teamup.customers add column asked_at timestamptz;
+comment on column teamup.customers.asked_at is
+  'Since when Setup asks an admin whether this is someone who closed their account. It has their address, '
+  'and another name.';
 do $close$
 declare fn regprocedure := 'public.close_account(uuid)'; def text;
 begin
@@ -431,26 +460,51 @@ begin
       where action = ''teamup_merged'' and (subject_user = p_user or exists (
         select 1 from unnest(c.other_names || c.name) n where btrim(n) <> '''' and position(n in summary) > 0));
     delete from teamup.attendances where email = c.filed_as;');
+  def := replace(def, '  for c in select * from teamup.customers where linked_user = p_user',
+    '  mine := array(select teamup.disconnected_theirs(p_user));
+  for c in select * from teamup.customers where linked_user = p_user');
+  -- Their own name at their address, also when TeamUp had nothing of theirs yet, and a record an admin disconnected:
+  -- TeamUp's number for it isn't copied anymore. What else has the address and another name, an admin is asked about.
+  def := replace(def,
+    '  insert into teamup.closed_people (hash) select teamup.closed_hash(teamup.norm_email(pf.email))',
+    '  there := there || teamup.norm_email(pf.email);
+  insert into teamup.closed_people (hash)
+  select teamup.closed_hash(h) from (
+    select ''name|'' || teamup.plain_name(pf.first_name || '' '' || pf.last_name) || ''|'' || a as h
+      from (select unnest(there) union select teamup.addresses(m, null) from unnest(mine) m) x(a)
+      where a is not null and teamup.plain_name(pf.first_name || '' '' || pf.last_name) <> ''''
+    union select ''teamup:'' || n.number from teamup.customer_numbers n where n.customer = any (mine)) y
+  on conflict do nothing;
+  delete from teamup.attendances a using teamup.customers o where o.id = any (mine) and a.email = o.filed_as
+    and a.teamup_id is not null;
+  delete from teamup.customer_numbers where customer = any (mine);
+  update teamup.customers o set asked_at = now() where o.linked_user is null and not o.id = any (mine)
+    and exists (select 1 from teamup.addresses(o.id, null) a where a = any (there));
+  insert into teamup.closed_people (hash) select teamup.closed_hash(teamup.norm_email(pf.email))');
   -- An address somebody else's record has too isn't closed, or everything of theirs would be dropped from then on.
   def := replace(def,
     '  insert into teamup.closed_people (hash) select teamup.closed_hash(teamup.norm_email(pf.email))',
     '  delete from teamup.closed_people where hash in (select teamup.closed_hash(a) from unnest(there) a
-    where exists (select 1 from teamup.customers o where o.email = a)
+    where exists (select 1 from teamup.customers o where o.email = a and not o.id = any (mine))
       or exists (select 1 from teamup.customer_numbers o where o.email = a));
   insert into teamup.closed_people (hash) select teamup.closed_hash(teamup.norm_email(pf.email))');
   def := replace(def, 'where teamup.closed_hash(teamup.norm_email(pf.email)) is not null on conflict do nothing;',
     'where teamup.closed_hash(teamup.norm_email(pf.email)) is not null
-    and not exists (select 1 from teamup.customers o where o.email = teamup.norm_email(pf.email))
+    and not exists (select 1 from teamup.customers o where o.email = teamup.norm_email(pf.email)
+      and not o.id = any (mine))
     and not exists (select 1 from teamup.customer_numbers o where o.email = teamup.norm_email(pf.email))
   on conflict do nothing;');
   def := replace(def, '    delete from teamup.attendances where email = c.filed_as;',
     '    there := there || array(select teamup.addresses(c.id, null));
     delete from teamup.attendances where email = c.filed_as;');
-  def := replace(def, 'pf public.profiles; chk jsonb;', 'pf public.profiles; there text[] := ''{}''; chk jsonb;');
+  def := replace(def, 'pf public.profiles; chk jsonb;',
+    'pf public.profiles; there text[] := ''{}''; mine uuid[]; chk jsonb;');
   if def not like '%waits where email = c.filed_as%' or def not like '%teamup.addresses(c.id%'
       or def not like '%      or id in (select teamup.also_theirs%'
       or def not like '%or tc.id in (select teamup.also%' or def not like '%there text[]%'
-      or def not like '%from unnest(there)%' or def not like '%o.email = teamup.norm_email(pf.email))%'
+      or def not like '%  mine := array(%'
+      or def not like '%set asked_at = now()%'
+      or def not like '%from unnest(there)%' or def not like '%o.email = teamup.norm_email(pf.email)%'
       or def not like '%''held:''%' or def like '%where email = c.email;%' or def not like '%if c.filed_as is not%' then
     raise exception 'closing an account reads differently now';
   end if;
@@ -704,7 +758,12 @@ begin
   create temp table if not exists had_spots (id uuid, customer uuid, practice uuid) on commit drop;
   create temp table if not exists missing (id bigint primary key, who text, practice uuid, event bigint, said text,
     since timestamptz, ok boolean, why text) on commit drop;
-  truncate pg_temp.had_spots, pg_temp.missing;
+  create temp table if not exists last_minute (practice uuid, role text, taken int, off boolean) on commit drop;
+  truncate pg_temp.had_spots, pg_temp.missing, pg_temp.last_minute;
+  insert into pg_temp.last_minute
+    select pr.id, x.role, public.spots_taken(pr.id, x.role), teamup.class_off(pr.id, x.role)
+    from public.practices pr, (values ('field'), ('goalie')) x(role)
+    where not pr.cancelled and public.first_to_claim(pr.starts_at);
   insert into pg_temp.had_spots select s.id, c.id, pr.id from public.signups s
     join public.practices pr on pr.id = s.practice_id join teamup.customers c on c.linked_user = s.user_id
     where s.from_teamup and s.paid_via = 'teamup' and s.status = 'confirmed' and not pr.cancelled
@@ -758,12 +817,13 @@ begin
 
   perform teamup.match_classes(p_from, p_to);
   update teamup.events e set cancelled = true, off_since = null, off_why = null, held_at = null,
-      cancelled_here_at = coalesce(e.cancelled_here_at, began)   -- here first, so reopening it here lasts
-    where e.off_since is not null
-      and not exists (select 1 from public.practices pr where pr.id = e.practice_id and not pr.cancelled);
+      cancelled_here_at = coalesce(e.cancelled_here_at, '-infinity')   -- here first, so reopening it here lasts
+    where e.off_since is not null and (e.cancelled_here_at is not null
+      or not exists (select 1 from public.practices pr where pr.id = e.practice_id and not pr.cancelled));
 
   -- Which ones are settled: canceled or replaced for long enough, or an admin agreed. More than two practices a day,
   -- and one that TeamUp doesn't call canceled and nothing replaced, wait for an admin. The others don't wait for them.
+  -- Ones an admin agreed to or canceled here first have '-infinity' and don't count as today's.
   going := array(select e.id from teamup.events e where e.off_since is not null
     and (p_trial or e.id = any (cp.ok_classes)
       or ((e.off_why = 'cancelled' or teamup.class_on(e.practice_id, e.role))
@@ -811,7 +871,8 @@ begin
     continue when exists (select 1 from public.signups s where s.practice_id = p and not s.from_teamup
       and s.status in ('pending', 'confirmed'));
     perform practice_scheduling.cancel_practice_impl(p, null);
-    update teamup.events set cancelled_here_at = now() where practice_id = p;
+    update teamup.events set cancelled_here_at = case when id = any (cp.ok_classes) then '-infinity' else began end
+      where practice_id = p;
   end loop;
   -- Off there and still on here: Setup lists it, and admins hear when it comes onto that list.
   update teamup.events e set held_at = case when x.listed then coalesce(e.held_at, began) end
@@ -1112,9 +1173,15 @@ begin
       where copy_changed_at is not null and linked_user is not null) then
     update teamup.copy set quiet = false where true;
     quiet_now := false;
+    truncate pg_temp.last_minute;   -- nobody heard yet
   end if;
   if not quiet_now and not p_trial then
+    -- In the last minutes everyone waiting is told, so only when this answer opened a spot.
     for p in select pr.id from public.practices pr where not pr.cancelled and pr.starts_at > now()
+        and (not public.first_to_claim(pr.starts_at)
+          or not exists (select 1 from pg_temp.last_minute l where l.practice = pr.id)
+          or exists (select 1 from pg_temp.last_minute l where l.practice = pr.id
+            and not teamup.class_off(pr.id, l.role) and (l.off or public.spots_taken(pr.id, l.role) < l.taken)))
         and exists (select 1 from public.signups w where w.practice_id = pr.id and w.status = 'waitlist') order by pr.id
     loop
       perform public.promote_waitlist(p);
@@ -1317,6 +1384,59 @@ begin
 end;
 $$;
 
+-- Someone who closed their account had this record's address, and it has another name. If it's them, it goes, and they
+-- stay out; if it isn't, it stays.
+create function public.coach_teamup_asked(p_customer uuid, p_same boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare c teamup.customers; there text[]; open_at uuid[]; p uuid;
+begin
+  if not public.is_admin() then raise exception 'Admins only.'; end if;
+  if p_same is null then raise exception 'Choose whether it''s the same person.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('teamup-import-publish', 0));
+  perform teamup.lock_practices();
+  select * into c from teamup.customers where id = p_customer for update;
+  if c.id is null or c.asked_at is null or c.linked_user is not null then
+    raise exception 'They aren''t on this list anymore. Reload the page.';
+  end if;
+  if not p_same then
+    update teamup.customers set asked_at = null where id = c.id;
+    return;
+  end if;
+  there := array(select teamup.addresses(c.id, null));
+  insert into teamup.closed_people (hash)
+    select teamup.closed_hash(h) from (select 'teamup:' || n.number as h from teamup.customer_numbers n
+        where n.customer = c.id
+      union select 'name|' || teamup.plain_name(x) || '|' || a from unnest(c.other_names || c.name) x, unnest(there) a
+        where teamup.plain_name(x) <> ''
+      union select c.fingerprint where c.fingerprint is not null
+      union select a from unnest(there) a where not exists (select 1 from teamup.customers o
+          where o.id <> c.id and a in (select teamup.addresses(o.id, null)))) y
+    on conflict do nothing;
+  open_at := array(select distinct a.practice_id from teamup.attendances a where a.email = c.filed_as
+    and a.practice_id is not null and a.starts_at > now() and a.status in ('registered', 'attended') order by 1);
+  delete from usawp.run_people rp where exists (select 1 from jsonb_array_elements(coalesce(rp.candidates, '[]')) e
+    where e ->> 'kind' = 'teamup' and e ->> 'id' = c.id::text);
+  update public.activity_log set subject_name = 'Closed account',
+      summary = case when subject_name <> '' then replace(summary, subject_name, 'Closed account') else summary end
+    where subject_user is null and action in ('usawp_fill', 'usawp_answer', 'usawp_undo')
+      and details ->> 'kind' = 'teamup' and details ->> 'record' = c.id::text;
+  update public.activity_log set summary = 'Combined two TeamUp records into one.'
+    where action = 'teamup_merged' and exists (select 1 from unnest(c.other_names || c.name) x
+      where btrim(x) <> '' and position(x in summary) > 0);
+  if c.filed_as is not null then
+    delete from teamup.attendances where email = c.filed_as;
+    delete from teamup.waits where email = c.filed_as;
+    delete from teamup.invoices where email = c.filed_as;
+    delete from teamup.memberships where email = c.filed_as;
+    delete from teamup.account_credits where email = c.filed_as;
+  end if;
+  delete from teamup.memberships m where m.email in (select 'held:' || a from unnest(there) a)
+    and teamup.plain_name(m.customer_name) in (select teamup.plain_name(x) from unnest(c.other_names || c.name) x);
+  delete from teamup.customers where id = c.id;
+  foreach p in array open_at loop perform public.promote_waitlist(p); end loop;
+end;
+$$;
+
 drop function public.coach_set_teamup_copy(boolean);
 create function public.coach_set_teamup_copy(p_on boolean, p_seen text default null) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -1376,6 +1496,9 @@ select pg_temp.edit('public.coach_teamup_copy()', '''no_email'', c.no_email,', '
     ''trial'', case when c.on_at is null and c.trial_done_at > now() - interval ''1 day'' then
       teamup.with_names(c.trial) || jsonb_build_object(''at'', c.trial_done_at) end,
     ''left_out'', c.left_out, ''stay_out'', c.stay_out,
+    ''asked'', coalesce((select jsonb_agg(jsonb_build_object(''id'', k.id, ''name'', teamup.shown_name(k.id))
+        order by teamup.shown_name(k.id), k.id)
+      from teamup.customers k where k.asked_at is not null and k.linked_user is null), ''[]''::jsonb),
     ''same'', coalesce((select jsonb_agg(jsonb_build_object(''a'', teamup.shown_name(d.a), ''b'',
         teamup.shown_name(d.b), ''why'', d.reason) order by teamup.shown_name(d.a), d.a, d.b)
       from teamup.undecided() d where c.on_at is not null),
@@ -1404,8 +1527,9 @@ select pg_temp.edit('public.coach_teamup_copy()', '''no_email'', c.no_email,', '
 select pg_temp.edit('public.coach_teamup_copy()',
   '''cancel'', coalesce((select jsonb_agg(jsonb_build_object(''id'', pr.id, ',
   '''cancel'', coalesce((select jsonb_agg(jsonb_build_object(''role'', (select min(e.role) from teamup.events e
-          where e.practice_id = pr.id and e.cancelled and exists (select 1 from teamup.events o
-            where o.practice_id = pr.id and not o.cancelled)), ''id'', pr.id, ');
+          where e.practice_id = pr.id and e.cancelled and teamup.class_off(pr.id, e.role)
+            and exists (select 1 from teamup.events o where o.practice_id = pr.id and not o.cancelled)),
+          ''id'', pr.id, ');
 select pg_temp.edit('public.coach_teamup_copy()',
   'and exists (select 1 from teamup.events e where e.practice_id = pr.id and e.cancelled_here_at is null)
         and not exists (select 1 from teamup.events e where e.practice_id = pr.id and not e.cancelled)',
@@ -1417,11 +1541,13 @@ revoke all on function teamup.gave_up(uuid, uuid, timestamptz), teamup.free_prac
   teamup.name_fits(uuid, text), teamup.shown_name(uuid), teamup.maybe_same(uuid), teamup.stands_for(uuid, uuid),
   teamup.to_connect(uuid), teamup.refuse_class_off(), teamup.addresses(uuid, text), teamup.also_theirs(uuid),
   teamup.report_owner(text, text), teamup.unsure(uuid), teamup.class_on(uuid, text), teamup.undecided(),
-  teamup.by_hand(), teamup.held(), teamup.with_names(jsonb),
+  teamup.by_hand(), teamup.held(), teamup.with_names(jsonb), teamup.disconnected_theirs(uuid), teamup.settle_class(),
+  public.coach_teamup_asked(uuid, boolean),
   teamup.match_classes(timestamptz, timestamptz), teamup.apply_spots(uuid, uuid),
   teamup.copy_save(timestamptz, timestamptz, boolean), public.coach_set_teamup_address(text),
   public.coach_try_teamup_copy(), public.coach_accept_teamup_copy(text), public.coach_teamup_left_out(bigint, boolean),
   public.coach_set_teamup_copy(boolean, text) from public, anon, authenticated;
 grant execute on function public.coach_set_teamup_address(text), public.coach_try_teamup_copy(),
   public.coach_accept_teamup_copy(text), public.coach_teamup_left_out(bigint, boolean),
-  public.coach_set_teamup_copy(boolean, text) to authenticated, service_role;
+  public.coach_teamup_asked(uuid, boolean), public.coach_set_teamup_copy(boolean, text)
+  to authenticated, service_role;

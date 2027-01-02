@@ -239,6 +239,7 @@ export interface DbFunctions {
   coach_suggest_tournament_caps: { p_tournament: string | null };
   coach_team_chat_link: Record<string, never>;
   coach_team_skills: Record<string, never>;
+  coach_teamup_asked: { p_customer: string | null; p_same: boolean | null };
   coach_teamup_copy: Record<string, never>;
   coach_teamup_duplicates: Record<string, never>;
   coach_teamup_history: { p_customer: string | null };
@@ -967,6 +968,7 @@ export interface DbFunctionReturns {
   coach_suggest_tournament_caps: Json;
   coach_team_chat_link: string | null;
   coach_team_skills: { skill_id: string | null; not_yet: number | null; working: number | null; rated: number | null }[];
+  coach_teamup_asked: null;
   coach_teamup_copy: Json;
   coach_teamup_duplicates: { a: Json | null; b: Json | null; matches: string[] | null; differences: string[] | null; can_merge: boolean | null }[];
   coach_teamup_history: Json;

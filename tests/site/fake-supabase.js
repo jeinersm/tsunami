@@ -1575,6 +1575,11 @@
       F.teamupCopy = { ...F.teamupCopy, held: null };
       return null;
     },
+    coach_teamup_asked: (a) => {
+      (F.log = F.log || []).push(["copy_teamup", "asked", a]);
+      F.teamupCopy = { ...F.teamupCopy, asked: F.teamupCopy.asked.filter((x) => x.id !== a.p_customer) };
+      return null;
+    },
     coach_teamup_left_out: (a) => {
       (F.log = F.log || []).push(["copy_teamup", "left_out", a]);
       F.teamupCopy = { ...F.teamupCopy, left_out: [] };
