@@ -89,7 +89,8 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
   }
 
   t = await page(browser, base, on(fixtures({ superlatives: open() })), "#superlatives");
-  await t.p.getByLabel("Teammates can vote for me").check();
+  // Not check(): the page is drawn again while it saves, and shows the new answer once it has been read back.
+  await t.p.getByLabel("Teammates can vote for me").click();
   await t.p.getByText("Teammates can vote for you.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   await t.p.getByLabel("Best Speedo").selectOption({ label: "Sam R." });

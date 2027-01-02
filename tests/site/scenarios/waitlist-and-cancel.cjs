@@ -630,11 +630,12 @@ async function testWaitlistAndCancel({ browser, base }) {
   await t.p.getByText(
     "We couldn't confirm that went through. The page has been refreshed, so check it before trying again.",
   ).waitFor();
-  await t.p.waitForTimeout(300);
   ok(
-    !(await t.p.getByText("Something went wrong. Try again.").count()) &&
+    await becomes(async () =>
+      !(await t.p.getByText("Something went wrong. Try again.").count()) &&
       t.calls.filter((c) => c.type === "table" && c.table === "signups")
-          .length > lostSignups,
+          .length > lostSignups
+    ),
     "a lost answer from a function says it may have gone through (not 'try again') and reloads the page",
   );
   await done(t);
