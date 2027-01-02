@@ -14,7 +14,7 @@ const ANSWERS = [
 export function showHello(app, above, act) {
   if (document.getElementById("hello")) return;
   const revision = sessionRevision, host = h("section", { class: "panel", id: "hello" });
-  fill(app, ...above, h("a", { href: "#practices", class: "link", text: "← Practices" }), host);
+  fill(app, ...above, h("a", { href: "#practices", class: "link", text: "← Schedule" }), host);
   const socials = (note) => [
     h("h2", { id: "hello-socials", text: "Would you like to come to socials while you heal?" }),
     h(
@@ -38,7 +38,7 @@ export function showHello(app, above, act) {
         "p",
         {},
         "We'd love to see you out of the water too. ",
-        featureOn("club_events") ? h("a", { href: "#events", text: "See team events" }) : null,
+        featureOn("club_events") ? h("a", { href: "#events", text: "See socials and team events" }) : null,
       )
       : null,
   ];

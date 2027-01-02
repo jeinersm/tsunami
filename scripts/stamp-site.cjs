@@ -10,6 +10,7 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 const imports = {
   "app.js": [
     "app-state.js",
+    "practice-card.js",
     "practices-view.js",
     "problems.js",
     "saved-schedule.js",
@@ -27,6 +28,7 @@ const imports = {
     "supabase-client.js",
     "view-helpers.js",
   ],
+  "club-home.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "staff-view.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "account.js": [
     "account-details.js",
@@ -410,7 +412,6 @@ const imports = {
     "match-numbers.js",
     "pool-tests.js",
     "six-weeks.js",
-    "view-helpers.js",
   ],
   "beat-goalie.js": [
     "field-sources.js",
@@ -600,7 +601,9 @@ const loadedLater = {
   "practice-card.js": ["first-spot.js", "going-easy.js", "team-names.js"],
   "practices-view.js": ["install-help.js", "season.js", "team-chat.js"],
   "team-news.js": ["look-back.js"],
+  "club-home.js": ["search.js"],
   "staff-view.js": [
+    "club-home.js",
     "coach-checkin.js",
     "coach-club.js",
     "coach-members.js",

@@ -166,7 +166,7 @@ turns of three. Every class cool-down has four or five.
 
 - A series is a class with `stretch: true`. Its blocks come from `ease` in `site/home-classes.js`: every stretch once,
   with the full time on each side when there are two (`each`, and `SIDES` says which have two).
-- After a practice someone had a spot in, the Practices page offers Wring Out, from 10 minutes before the end until 30
+- After a practice someone had a spot in, Schedule offers Wring Out, from 10 minutes before the end until 30
   minutes after, and then Long and Loose for the rest of five hours (`stretchRow` in `site/practices-view.js`). Opening
   it takes the row away. On the day of a practice, the card on Training also offers Bend and Snap. After it, the card offers Long and Loose for the rest of that day, and the next day it takes
   turns between shoulder exercises and Shoulder Season.

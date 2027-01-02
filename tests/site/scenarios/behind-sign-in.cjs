@@ -162,11 +162,18 @@ async function testBehindSignIn({ browser, base }) {
   ) {
     let release;
     const held = new Promise((r) => release = r);
-    t = await page(browser, base, fixtures(), "#practices", "", (p) =>
-      p.route("**/" + file + "*", async (route) => {
-        await held;
-        await route.continue();
-      }));
+    t = await page(
+      browser,
+      base,
+      fixtures(),
+      "#practice-p-open",
+      "",
+      (p) =>
+        p.route("**/" + file + "*", async (route) => {
+          await held;
+          await route.continue();
+        }),
+    );
     await t.p.locator("#p-p-open").waitFor();
     const asked = t.p.waitForRequest((r) => r.url().includes("/" + file));
     await go(t, hash);

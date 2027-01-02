@@ -3,7 +3,7 @@
 const { openSetup } = require("./harness.cjs");
 
 async function testFreePractice({ browser, base, page, done, ok, fixtures, coachFixtures }) {
-  let t = await page(browser, base, fixtures({ comeback: "2026-03-14" }));
+  let t = await page(browser, base, fixtures({ comeback: "2026-03-14" }), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await t.p.locator("#free-practice").count()) && !t.calls.some((c) => c.name === "my_comeback_practice"),

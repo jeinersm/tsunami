@@ -2,7 +2,7 @@
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
-const { becomes, done, ok, page, SITE } = require("../harness.cjs");
+const { becomes, done, ok, page, see, SITE } = require("../harness.cjs");
 const { fixtures, ME, signup } = require("../fixtures.cjs");
 
 const RealDate = Date;
@@ -128,10 +128,15 @@ async function testSeasonal({ browser, base }) {
 
   // Pride: all of June, Pacific time.
   t = await at("2027-06-01T07:00:00Z", {}, { going: 9 });
+  await see(t.p, "p-member");
   await t.p.locator("html.pride").waitFor({ state: "attached" });
-  const water = await t.p.locator("#p-p-member .filling i").evaluate((el) => getComputedStyle(el).backgroundImage);
-  ok(water.includes("rainbow-water.svg") && await subtitle(t) === "Happy Pride", "Pride: rainbow water from June 1");
-  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+  const water = () => t.p.locator("#p-p-member .filling i").evaluate((el) => getComputedStyle(el).backgroundImage);
+  ok(
+    await becomes(async () => (await water()).includes("rainbow-water.svg") && await subtitle(t) === "Happy Pride"),
+    "Pride: rainbow water from June 1",
+  );
+  await see(t.p, "p-free");
+  await t.p.locator("#p-p-free").getByRole("button", { name: "Sign up for a field spot" }).click();
   const wave = t.p.locator(".just-in > .wave");
   await wave.waitFor();
   ok(
@@ -166,7 +171,8 @@ async function testSeasonal({ browser, base }) {
     /^Splish is Saturday Our/.test(await words(t, "#splish-card")) && await subtitle(t) === "Splish week",
     "Splish: sequins and the day's name in the week of the show",
   );
-  await t.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+  await see(t.p, "p-free");
+  await t.p.locator("#p-p-free").getByRole("button", { name: "Sign up for a field spot" }).click();
   await t.p.locator(".just-in > .wave").waitFor();
   ok(
     (await t.p.locator(".just-in > .wave").evaluate((el) => getComputedStyle(el).backgroundImage))
@@ -193,7 +199,7 @@ async function testSeasonal({ browser, base }) {
 
   // Montreal: a countdown from eight weeks before, then the tournament week.
   t = await at("2027-07-13T18:00:00Z", {
-    tournaments: [roster({ my_payment: "due", my_pay_by: "2027-07-20" })],
+    tournaments: [roster({ my_payment: "due", my_payment_cents: 5000, my_pay_by: "2027-07-20" })],
   });
   await t.p.locator("#montreal-card").waitFor();
   ok(
@@ -499,10 +505,15 @@ async function testSeasonal({ browser, base }) {
     mine: signup("s-in", "p-member", { status: "confirmed", paid_via: "membership", amount_cents: 0 }),
   });
   await t.p.locator("html.pride").waitFor({ state: "attached" });
-  ok((await narwhalIn(t)).includes("narwhal.svg"), "Pride: a full pool has a narwhal in it if you're on the roster");
+  await see(t.p, "p-member");
+  ok(
+    await becomes(async () => (await narwhalIn(t)).includes("narwhal.svg")),
+    "Pride: a full pool has a narwhal in it if you're on the roster",
+  );
   await done(t);
   t = await at("2027-06-08T18:00:00Z", {}, { going: 15 });
   await t.p.locator("html.pride").waitFor({ state: "attached" });
+  await see(t.p, "p-member");
   ok(await narwhalIn(t) === "none", "Pride: anyone else sees only the full pool");
   await done(t);
 
@@ -602,7 +613,7 @@ async function testSeasonal({ browser, base }) {
     clubEvents,
     tables: { practice_roster: [roster2("u-a", "Alex P.", "Anita Shower"), roster2("u-b", "Bo B.", null)] },
   }, on);
-  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+  await see(t.p, "p-open");
   await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
   const names = await t.p.locator("#p-p-open .roster .who").allInnerTexts();
   ok(names.join("|") === "Alex P., a.k.a. Anita Shower|Bo B.", "drag names: next to the real name: " + names.join("|"));
@@ -628,7 +639,7 @@ async function testSeasonal({ browser, base }) {
       tables: { practice_roster: [roster2("u-a", "Alex P.", null), roster2(ME, "Jamie R.", null)] },
       pictures: [{ user_id: "u-a", avatar: "102341", birthday_hat }, { user_id: ME, avatar: "102341" }],
     });
-    await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+    await see(t.p, "p-open");
     const drawn = t.p.locator("#p-p-open .roster .av img");
     await drawn.nth(1).waitFor();
     await t.p.waitForTimeout(200);

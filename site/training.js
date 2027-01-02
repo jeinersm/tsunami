@@ -1,7 +1,7 @@
 // @ts-check
-// Training (#training): what to do today, then five buttons. Level up is a page of its own (level-up.js), and the other four
-// open a short page here: #training/water, /land, /learn and /position. Loaded only when opened. Every page they lead to keeps its own address (#plays, #sets), and its back link goes to the one of these
-// pages that lists it.
+// Training (#training): what to do today, your position's guide, then three buttons that each open a short page here:
+// #training/work, /learn and /play. Loaded only when opened. Every page they lead to keeps its own address (#plays, #sets),
+// and its back link goes to the one of these pages that lists it.
 import { checkToday, isNew, styled, todayCard } from "./today-card.js?v=__BUILD__";
 import { canOpen, S, sectionTitle } from "./app-state.js?v=__BUILD__";
 import { myPosition, positionPage } from "./my-position.js?v=__BUILD__";
@@ -13,37 +13,63 @@ const later = (/** @type {string} */ desc) => isNew() ? "Opens after your first 
 
 /** @type {Record<string, { title: string, draw: (open: string) => unknown[] }>} */
 const PARTS = {
-  water: {
-    title: "In the water",
-    draw: () =>
-      rowLinks("In the water", [
+  work: {
+    title: "Work out",
+    draw: () => [
+      ...rowLinks("In the water", [
         { href: "#sets", title: "Swim sets & drills", desc: "For the team or on your own, with a deck timer" },
         { href: "#san-diego", title: "Swim to San Diego Pride", desc: "Our yards move the narwhal down the coast" },
-        { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
-      ]).slice(1),
-  },
-  land: {
-    title: "On land",
-    draw: () =>
-      rowLinks("On land", [
+        { href: "#level-up/test", title: "Test yourself", desc: "Four tests in the pool, and two for goalies" },
+      ]),
+      ...rowLinks("On land", [
         { href: "#at-home", title: "Train at home", desc: "Classes and a 12-week program, with drawings" },
         { href: "#body-care", title: "Body care", desc: "How to look after each part of you" },
-      ]).slice(1),
+      ]),
+      ...rowLinks("For a few weeks", [
+        {
+          href: "#level-up/six-weeks",
+          title: "Six weeks to one goal",
+          desc: "Pick one thing, and get a plan for each week",
+        },
+      ]),
+    ],
   },
   learn: {
-    title: "Learn the game",
+    title: "Learn",
     draw: () => [
       ...rowLinks("Start here", [
         { href: "#new-player", title: "New player guide", desc: "Your first practice, positions, terms and whistles" },
+        { href: "#training/position", title: "Your position", desc: "A guide for each one" },
         { href: "#skills", title: "Skills checklist", desc: "How to do each one, and how it's going" },
-        { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
       ]),
       ...rowLinks("Go further", [
-        { href: "#rules", title: "Rules guide", desc: "Watch 45 plays, from your first game to the hardest calls" },
+        { href: "#shooting", title: "Shooting guide", desc: "Every shot, and when to take it" },
         { href: "#plays", title: "Plays & quizzes", desc: later("Step through our plays and test yourself") },
+        { href: "#past-plans", title: "Past practice plans", desc: later("Search what we worked on") },
+        { href: "#rules", title: "Rules guide", desc: "With how to referee, and how to run the score desk" },
         { href: "#watch", title: "Watch a game like a player", desc: "One thing to look for in each quarter" },
+        { href: "#level-up/watch", title: "Watch one thing for me", desc: "Ask a teammate what they see you do" },
       ]),
     ],
+  },
+  play: {
+    title: "Play",
+    draw: () =>
+      rowLinks("Play", [
+        { href: "#level-up/play-it-live", title: "Play it live", desc: "Swim, pass and shoot in a play that moves" },
+        {
+          href: "#level-up/beat-the-goalie",
+          title: "Beat the goalie",
+          desc: "Read their hands, then choose your corner",
+        },
+        {
+          href: "#two-seconds",
+          title: "Two seconds",
+          desc: "Decide before time's up. The weekly challenge is in here",
+        },
+        { href: "#lessons", title: "Game lessons", desc: "Watch a play move, then make the call" },
+        { href: "#level-up/numbers", title: "What the numbers say", desc: "Guess where goals come from, then see" },
+      ]).slice(1),
   },
   position: { title: "Your position", draw: (open) => [positionPage(isNew(), open === "position/change")] },
 };
@@ -54,32 +80,38 @@ const icon = (d) => svg("svg", { viewBox: "0 0 24 24", class: "door-icon", "aria
 const door = (href, title, about, d) =>
   h("a", { class: "door", href }, icon(d), h("b", { text: title }), h("small", { text: about }));
 
-/** The five buttons. Someone new has Learn the game first, and a position someone picked opens its guide. */
+/** The three buttons, under the guide for someone's position. Someone new has the new player guide there, and Learn first. */
 function doors() {
-  const mine = myPosition()?.rows[0];
+  const mine = myPosition()?.rows[0], first = isNew();
   const learn = door(
     "#training/learn",
-    "Learn the game",
-    "Skills, rules and plays",
+    "Learn",
+    "Positions, skills, rules and plays",
     "M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14",
   );
   return [
-    isNew() && learn,
+    first
+      ? door(
+        "#new-player",
+        "New player guide",
+        "What to bring, where to go, who to look for",
+        "M4 4h16v16H4zM8 9h8M8 13h8",
+      )
+      : door(
+        mine?.href || "#training/position",
+        mine?.title || "Your position",
+        mine ? "Your position" : "Pick what you play, and open its guide",
+        "M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM9.5 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
+      ),
+    first && learn,
     door(
-      "#training/water",
-      "In the water",
-      "Sets, drills and plans",
+      "#training/work",
+      "Work out",
+      "Swim sets, home classes, tests and body care",
       "M2 7q2.5-3 5 0t5 0 5 0 5 0M2 13q2.5-3 5 0t5 0 5 0 5 0M2 19q2.5-3 5 0t5 0 5 0 5 0",
     ),
-    door("#training/land", "On land", "Workouts and body care", "M2 12h20M6 6v12M18 6v12M3 9v6M21 9v6"),
-    !isNew() && learn,
-    door(
-      mine?.href || "#training/position",
-      mine?.title || "Your position",
-      mine ? "Your position" : "A guide for each one",
-      "M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM9.5 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
-    ),
-    door("#level-up", "Level up", "Play it live, pool tests and a six-week plan", "M3 20h5v-5h5v-5h5V5h3M14 5h7v7"),
+    !first && learn,
+    door("#training/play", "Play", "Games and quizzes on your phone", "M7 4l13 8-13 8z"),
   ];
 }
 /** @param {string} open which of the pages, or nothing for Training itself */

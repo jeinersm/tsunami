@@ -61,7 +61,7 @@ export function calendarLinkPart(link, act) {
     h("p", {
       class: "muted",
       text:
-        "For Google, open this page on a computer. Your bookings then show on your phone too. For Outlook, copy the link and choose Add calendar, then Subscribe from web.",
+        "For Google, open this page on a computer. Your practices then show on your phone too. For Outlook, copy the link and choose Add calendar, then Subscribe from web.",
     }),
     h("p", {
       class: "muted",
@@ -125,7 +125,7 @@ export function calendarLinkPart(link, act) {
           if (
             await ask(
               "Turn off your calendar link?",
-              "Your calendar stops getting your bookings. Remove the old link from your calendar too.",
+              "Your calendar stops getting your practices. Remove the old link from your calendar too.",
               "Turn off link",
               true,
             )

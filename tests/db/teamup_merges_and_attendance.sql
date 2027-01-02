@@ -130,9 +130,9 @@ select pg_temp.chk('...and combines their sessions, payments and future booking 
   and not exists (select 1 from teamup.attendances where email = 'max.two@example.com')
   and (select count(*) = 1 from teamup.invoices where email = 'max.one@example.com')
   and (select events_count = 6 and also_emails = array['max.two@example.com'] from tu30 where id = :'max1'));
-select pg_temp.chk('...the coach activity log says so',
-  exists (select 1 from public.activity_log where action = 'teamup_merged'
-    and summary like '%Max Merge and Maxwell Merge%'));
+select pg_temp.chk('...the coach activity log says so, without names',
+  exists (select 1 from public.activity_log where action = 'teamup_merged' and details ->> 'record' = :'max1')
+  and not exists (select 1 from public.activity_log where action = 'teamup_merged' and summary like '%Max%'));
 select pg_temp.chk('...and the pair is no longer suggested',
   not exists (select 1 from dupes30 d where d.a ->> 'id' in (:'max1', :'max2') and d.b ->> 'id' in (:'max1', :'max2')));
 

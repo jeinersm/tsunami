@@ -176,7 +176,7 @@ async function testUsaWaterPoloImport({ browser, base }) {
         },
       },
     }),
-    "#coach",
+    "#coach/practices",
   );
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   await openCoach(t.p, "USA Water Polo");

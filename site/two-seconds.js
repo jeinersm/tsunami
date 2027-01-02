@@ -366,6 +366,12 @@ export const view = ({ open }) => {
     h("h2", { class: "page-title", text: "Two seconds", tabindex: -1 }),
     p("The play stops, and you decide: pass, shoot or swim.", "guide-lead"),
     twoSeconds({ who }),
+    h(
+      "a",
+      { class: "play-link", href: "#level-up/weekly" },
+      h("b", { text: "The weekly challenge" }),
+      h("small", { text: "The same ten plays for the whole team" }),
+    ),
     whereFrom(
       [
         "forward",

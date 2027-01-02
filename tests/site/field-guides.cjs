@@ -39,7 +39,7 @@ async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
   await mine.getByRole("button", { name: "Change your position" }).click();
   await mine.getByRole("button", { name: "Don't show a position" }).click();
   await t.p.evaluate(() => location.hash = "#training");
-  const offAgain = hub.getByRole("link", { name: "Your position A guide for each one" });
+  const offAgain = hub.getByRole("link", { name: "Your position Pick what you play, and open its guide" });
   await offAgain.waitFor().catch(() => {});
   ok(
     await offAgain.isVisible(),
@@ -56,7 +56,7 @@ async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
       for (let i = 0; i < 40 && (await count() !== n || i < 12); i++) await slow.p.waitForTimeout(100);
       return await count() === n;
     };
-    ok(await wait(waits ? 1 : 0), `Learn the game: opened directly by someone with ${came} practices`);
+    ok(await wait(waits), `Learn: opened directly by someone with ${came} practices`);
     await slow.p.evaluate(() => location.hash = "#training/position");
     await slow.p.getByRole("button", { name: "Wing", exact: true }).click();
     ok(

@@ -15,7 +15,7 @@ async function testNewAccounts(
     fixtures({
       prices: { "p-open": { via: "stripe", amount: 1500, problem: held } },
     }),
-    "#practices",
+    "#practice-p-open",
   );
   const card = t.p.locator("#p-p-open");
   await card.getByText(held).waitFor();

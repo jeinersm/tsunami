@@ -11,7 +11,6 @@ import {
   picture,
   refuseIfPaused,
   S,
-  sectionTitle,
   whyNoNames,
 } from "./app-state.js?v=__BUILD__";
 import { newsChoice } from "./club-news.js?v=__BUILD__";
@@ -69,7 +68,7 @@ addEventListener("hashchange", () => {
   reads = 0;
 });
 
-function tournamentForm(tournament, act, close) {
+function tournamentForm(tournament, act, close, saved = () => {}) {
   const name = h("input", { type: "text", required: true, maxLength: 120, value: tournament.name || "" });
   const starts = h("input", { type: "date", required: true, value: tournament.starts_on || "" });
   const ends = h("input", { type: "date", required: true, value: tournament.ends_on || "" });
@@ -160,10 +159,11 @@ function tournamentForm(tournament, act, close) {
             p_individual_entry: individualEntry.checked,
           });
           editor = null;
+          saved();
         }, () => "Tournament saved.");
       },
     },
-    h("h3", { text: tournament.id ? "Edit tournament" : "Add tournament" }),
+    tournament.id ? h("h3", { text: "Edit tournament" }) : null,
     field("Tournament name", name),
     h("div", { class: "grid2" }, field("Start date", starts), field("End date", ends)),
     field("Pool (optional)", pool),
@@ -734,7 +734,8 @@ function coachRoster(tournament, players, act) {
   ];
 }
 
-export function tournamentsPage(tournaments, act) {
+// One tournament's page (#tournaments/<id>), or the form for adding one (#tournaments/new).
+export function tournamentsPage(tournaments, act, id) {
   const rosters = S.tournamentRosters || {};
   if (!isStaff()) editor = null;
   const slots = new Map();
@@ -807,11 +808,18 @@ export function tournamentsPage(tournaments, act) {
       slot(tournament.id),
     ];
   };
+  const back = h("a", { class: "link", href: "#practices", text: "← Schedule" });
+  if (id === "new" && isStaff()) {
+    const leave = () => location.hash = "#tournaments";
+    if (editor?.key !== "new") editor = { key: "new", form: tournamentForm({}, act, leave, leave) };
+    return [back, h("h2", { class: "page-title", text: "Add tournament" }), editor.form];
+  }
+  const shown = tournaments.filter((one) => one.id === id);
+  if (!shown.length) {
+    return [back, h("div", { class: "empty", text: "That tournament isn't on the schedule anymore." })];
+  }
   return [
-    S.me ? null : h("a", { class: "link", href: "#practices", text: "← Practices" }),
-    sectionTitle("Tournaments", "tournaments"),
-    S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
-    S.me ? notificationHelpButton() : null,
+    back,
     S.me?.cap_numbers?.length
       ? h(
         "div",
@@ -820,72 +828,58 @@ export function tournamentsPage(tournaments, act) {
         h("a", { class: "link", href: "#account", text: "Change" }),
       )
       : null,
-    isStaff()
-      ? [
-        h(
-          "div",
-          { class: "row end" },
-          h("button", {
-            class: "btn",
-            text: "Add tournament",
-            onclick: () => open("new", (done) => tournamentForm({}, act, done)),
-          }),
-        ),
-        slot("new"),
-      ]
-      : null,
-    tournaments.length
-      ? h(
-        "div",
-        { class: "play-list" },
-        tournaments.map((tournament) => {
-          const players = rosters[tournament.id] || [];
-          const dates = calendarDate(tournament.starts_on) +
-            (tournament.starts_on === tournament.ends_on ? "" : " to " + calendarDate(tournament.ends_on));
-          const taken = (label, role) =>
-            tournament[role + "_cap"] > 0
-              ? label + " " + tournament[role + "_taken"] + " of " + tournament[role + "_cap"]
-              : null;
-          const facts = [
-            ["Price", tournament.price_cents != null && money(tournament.price_cents)],
-            ["Reply by", tournament.response_due_on && calendarDate(tournament.response_due_on)],
-            [
-              "Pay by",
-              !tournament.individual_entry && tournament.payment_due_on && calendarDate(tournament.payment_due_on),
-            ],
-            [
-              "Full refund until",
-              tournament.refund_until && tournament.price_cents && calendarDate(tournament.refund_until),
-            ],
-            [
-              "Spots taken",
-              tournament.field_cap != null &&
-              [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
-            ],
-          ].filter(([, value]) => value);
-          return h(
-            "article",
-            { class: "panel", id: "tournament-" + tournament.id },
-            h("h3", { text: tournament.name }),
-            h("p", { class: "trip-when", text: dates }),
-            tournament.pool_name ? h("p", { text: tournament.pool_name }) : null,
-            whatItCosts(tournament),
-            facts.length
-              ? h(
-                "div",
-                { class: "kvs" },
-                facts.map(([label, value]) =>
-                  h("div", { class: "kv" }, h("span", { text: label }), h("b", { text: value }))
-                ),
-              )
-              : null,
-            myAnswer(tournament, act),
-            extras && extrasPage ? extrasPage.myExtras(tournament, extras[tournament.id], act) : null,
-            isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
-          );
-        }),
-      )
-      : h("p", { class: "empty", text: "No upcoming tournaments." }),
+    h(
+      "div",
+      { class: "play-list" },
+      shown.map((tournament) => {
+        const players = rosters[tournament.id] || [];
+        const dates = calendarDate(tournament.starts_on) +
+          (tournament.starts_on === tournament.ends_on ? "" : " to " + calendarDate(tournament.ends_on));
+        const taken = (label, role) =>
+          tournament[role + "_cap"] > 0
+            ? label + " " + tournament[role + "_taken"] + " of " + tournament[role + "_cap"]
+            : null;
+        const facts = [
+          ["Price", tournament.price_cents != null && money(tournament.price_cents)],
+          ["Reply by", tournament.response_due_on && calendarDate(tournament.response_due_on)],
+          [
+            "Pay by",
+            !tournament.individual_entry && tournament.payment_due_on && calendarDate(tournament.payment_due_on),
+          ],
+          [
+            "Full refund until",
+            tournament.refund_until && tournament.price_cents && calendarDate(tournament.refund_until),
+          ],
+          [
+            "Spots taken",
+            tournament.field_cap != null &&
+            [taken("field", "field"), taken("goalie", "goalie")].filter(Boolean).join(", "),
+          ],
+        ].filter(([, value]) => value);
+        return h(
+          "article",
+          { class: "panel", id: "tournament-" + tournament.id },
+          h("h2", { class: "page-title", text: tournament.name }),
+          h("p", { class: "trip-when", text: dates }),
+          tournament.pool_name ? h("p", { text: tournament.pool_name }) : null,
+          whatItCosts(tournament),
+          facts.length
+            ? h(
+              "div",
+              { class: "kvs" },
+              facts.map(([label, value]) =>
+                h("div", { class: "kv" }, h("span", { text: label }), h("b", { text: value }))
+              ),
+            )
+            : null,
+          myAnswer(tournament, act),
+          extras && extrasPage ? extrasPage.myExtras(tournament, extras[tournament.id], act) : null,
+          isStaff() ? coachTools(tournament, players) : whoIsIn(tournament, players),
+        );
+      }),
+    ),
+    S.me ? newsChoice("tournaments", act, "Tell me about new tournaments and when spots open") : null,
+    S.me ? notificationHelpButton() : null,
     h(
       "a",
       { class: "play-link", href: "#lessons/score-desk" },

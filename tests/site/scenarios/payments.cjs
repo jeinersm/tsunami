@@ -53,7 +53,7 @@ async function testPayments({ browser, base }) {
         "refund-payment": { refund: "re_1", amount: 750, remaining: 750 },
       },
     }),
-    "#coach",
+    "#coach/practices",
   );
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(
@@ -165,7 +165,7 @@ async function testPayments({ browser, base }) {
     browser,
     base,
     coachFixtures({ tables: { payment_list: payments }, functions: { "refund-payment": { lost: true } } }),
-    "#coach",
+    "#coach/practices",
   );
   await openCoach(t.p, "Payments");
   await t.p.locator("#paylist .li").filter({ hasText: "#1001" }).getByRole("button", { name: "Refund" }).click();

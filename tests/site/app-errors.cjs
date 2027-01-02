@@ -6,8 +6,8 @@ const path = require("node:path");
 
 // The note, from an account, and the admins' list of errors. Notes are cases in player-problems.cjs.
 async function testAppErrors({ browser, base, page, done, ok, fixtures, coachFixtures }) {
-  let t = await page(browser, base, fixtures(), "#practices");
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
+  let t = await page(browser, base, fixtures(), "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Sign up for a field spot" }).waitFor();
   await t.p.evaluate(() => location.hash = "account");
   await t.p.getByRole("button", { name: "Report a problem" }).click();
   await t.p.getByLabel("What went wrong?").fill("The pay button does nothing");
@@ -72,7 +72,7 @@ async function testSentErrors({ browser, base, page, done, ok, fixtures, build }
   const config = fs.readFileSync(path.join(__dirname, "../../site/config.js"), "utf8");
   const supabaseUrl = config.match(/supabaseUrl:\s*"(https:\/\/[^"]+)"/)[1];
   const testConfig = { supabaseUrl, supabaseAnonKey: "anon-test", siteUrl: base };
-  const t = await page(browser, base, fixtures(), "#practices", "", async (p) => {
+  const t = await page(browser, base, fixtures(), "#practice-p-open", "", async (p) => {
     await p.route(
       /\/config\.js(\?|$)/,
       (r) =>
@@ -118,7 +118,7 @@ async function testSentErrors({ browser, base, page, done, ok, fixtures, build }
   ok(
     Object.keys(body).sort().join() ===
         "p_browser,p_build,p_details,p_kind,p_message,p_place,p_screen" &&
-      body.p_kind === "error" && body.p_build === build && body.p_screen === "#practices",
+      body.p_kind === "error" && body.p_build === build && body.p_screen === "#practice",
     "...with the version and the screen, as the database function takes them",
   );
   ok(auth === "Bearer anon-test", "...and without the player's sign-in");

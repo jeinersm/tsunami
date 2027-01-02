@@ -201,7 +201,7 @@ export function teamNewsView(act) {
               checked: state.pinned,
               onchange: (e) => (state.pinned = e.target.checked),
             }),
-            " Pin to the top of Practices",
+            " Pin to the top of Schedule",
           )
           : null,
         h(

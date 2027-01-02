@@ -97,7 +97,7 @@ Practices
   them as a walk-in, coaches and admins included. A second booking needs everything first. Nothing changes for players who
   have been before, and after their first check-in it doesn't ask again. The app can't look up a membership, so it goes by the number and date the player gives.
 - Asking the host (built in 20270106232000): a week after a new player's first practice, if they haven't been back, their
-  host gets an email and answers on Practices. Admins see the answer in the new player waitlist.
+  host gets an email and answers on Schedule. Admins see the answer in the new player waitlist.
 - Injured players (built in 20270106231000): someone who answers a check-in with "injured" is asked whether they'd like to
   come to socials. Coaches see a yes in the check-in radar.
 - Goalies and field players start at the same time (drop the "Goalies start 7:00 PM" note).
@@ -252,7 +252,7 @@ Migration from TeamUp
   comes with pull to refresh is dressed for the week. In June, a pool with 15 players has a narwhal in it, seen only by
   players with a spot. With Reduce Motion on, nothing is thrown.
 - **Birthday week** (`daysToMyBirthday` in `site/app-state.js`), Pacific time: for the seven days ending on their
-  birthday, a player sees icing on the header and a card on Practices. Only they see these, they never give their age, and
+  birthday, a player sees icing on the header and a card on Schedule. Only they see these, they never give their age, and
   someone with no birthday saved sees nothing. A February 29 birthday is February 28 in other years. A holiday, Splish or
   Montreal keeps its own header that week, and the card still shows. In June the icing and the cake are rainbows.
 - **Lifetime milestones** (`my_season`'s `lifetime`): the 10th and 25th practice ever, then every 50th, here and in
@@ -260,7 +260,7 @@ Migration from TeamUp
   the next. The card's picture (`site/milestone-art.js`) keeps everything from the milestones before it and adds one
   thing, worn by the narwhal or in the scene behind it. Every 100 adds something gold. From 1,050 to 2,000 that is one more star each time.
 - **Poster for every 100 practices** (`hundred_for`, `my_season`'s `hundred`): a picture to share or save at 100, 200,
-  300 and so on, from the card, a line on Practices until it is opened, or Account. Someone already past 100 gets the
+  300 and so on, from the card, a line on Schedule until it is opened, or Account. Someone already past 100 gets the
   latest one. TeamUp's history has no end times, so those practices count as the club's usual length and the hours say
   "About". For anyone whose record starts in the first year of TeamUp's records, the poster says "since October 2021"
   instead of naming a first practice.
@@ -281,7 +281,7 @@ Migration from TeamUp
   - Taking someone off the page deletes a photo an admin added for them. A photo they added themselves stays on their
     account.
   - Someone on the board also sees and edits their own card on their Account page.
-  - Players who have been to fewer than five practices also see the board's faces on Practices.
+  - Players who have been to fewer than five practices also see the board's faces on Schedule.
   - An admin can add someone who has no account yet (`admin_save_board_invite`). The card shows their name, role and a
     drawn avatar. It connects by itself when someone joins and confirms the email the admin entered, and then uses that
     account's name. Only admins can see that email.
@@ -399,7 +399,7 @@ Migration from TeamUp
   roster within 7 days, without the year.
 - Confirming who came (20270107120000, James Dec 31): when practice ends, the Check-in screen asks "Who was here?" about
   everyone with a spot who didn't check in, with nothing chosen in advance (`staff_confirm_attendance`). For a week, the
-  person who led the practice and the admins see a card on Practices until any staff member answers. Nothing marks a
+  person who led the practice and the admins see a card on Schedule until any staff member answers. Nothing marks a
   no-show by itself: until someone answers, those players count as having come. Events aren't asked about. Being taken
   off a team doesn't mark anyone as a no-show.
 - Teams (026) use the venue name saved in the practice title. CCSF has black, white, blue and green. MLK has
@@ -683,7 +683,7 @@ An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_te
 `20270107260000_teamup_signups.sql`). It starts off. While it is on:
 
 - Nobody can take, claim or pay for a new spot here, join a waitlist, be invited or added, or buy a membership or pack.
-  This covers everything on the Practices page: practices, Olympic Club days, bootcamps and events. Every message gives
+  This covers every practice on Schedule: practices, Olympic Club days, bootcamps and events. Every message gives
   the TeamUp address. A practice that started before the change can still have someone added.
 - Players keep the spots they have here. They can cancel them, get their refund and be checked in, and money owed for one
   can still be paid. A spot that came from TeamUp is canceled in TeamUp; an admin can still take it off the list here.
@@ -698,21 +698,68 @@ An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_te
 
 An admin can have TeamUp's practices and signups copied here every 2 minutes (Setup, Copy from TeamUp;
 `coach_set_teamup_copy`, `20270107270000_teamup_copy.sql`). It starts off, works with the setting above on or off, and
-changes nothing in TeamUp.
+changes nothing in TeamUp. Before the first copy, an admin checks what it would change
+(`coach_try_teamup_copy`): the whole copy runs, is counted, and is undone. The check lists every signup that would go, by practice, and
+starting accepts what it showed and nothing newer. It needs Tsunami's page in TeamUp saved first, because that's where
+players cancel a copied spot. Until everyone is up to date, nobody is told about spots that opened long ago; then
+open spots go to the waitlists.
 
 - People who signed up in TeamUp count in the numbers here, and whoever checks people in sees them all and can check
   them in (`staff_teamup_roster`). With an account here, they also show in who's going and can be put on a team.
   Canceling there cancels the spot here, signing up again brings it back, and changing between field and goalie
   changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or confirmed who
-  came.
+  came. The copy changes signups only, never memberships, packs or who may sign up.
+- A spot the copy canceled comes back when TeamUp lists it again (`teamup.cancelled_spots`). One the player or an admin
+  canceled here doesn't, until they sign up again in TeamUp. A place on a waitlist here, or a held spot nobody paid for
+  in time, becomes the spot they made in TeamUp. An uploaded report does the same.
+- TeamUp's number for a person says who they are (`teamup.customer_numbers`, with the name and address TeamUp has now).
+  Two people with one address stay two people, and so does someone with none. A number takes the record a report made
+  only when the name fits and no other number has it; accents, spaces, and punctuation don't matter. The copy never puts two numbers on one
+  record.
+- When a second record may be the same person, both keep their spots, they count once, and Setup asks an admin. Merge
+  makes them one. "Not the same person" keeps them apart, and a spot here that TeamUp doesn't list for that person goes.
+- An account connects by itself only when its confirmed address is the one TeamUp has now and the name is the same
+  (`teamup.to_connect`). Setup lists the others, and an admin connects them. While the copy is off, the address
+  in the last report is enough for a record the copy never had. Anyone it did have still needs the same name.
+- Someone who closed their account isn't copied again, under any address. Setup counts the ones who still sign up in
+  TeamUp, without names, and a new account with the same name and confirmed address brings them back. Someone new in
+  TeamUp with that address is left out until an admin adds them or keeps them out (`coach_teamup_left_out`); a person
+  whose record was already there stays and is still copied. Closing also removes a second record with the person's name
+  at their address. A record an admin disconnected, or one with their name at another address, stays. With their name
+  and address, a disconnected one isn't copied or filled by reports anymore. A record with their address and another
+  name is listed in Setup, and an admin says whether it's the same person (`coach_teamup_asked`), unless someone has an
+  open account at that address. Only the name Setup asked about stays out. Another name on the record is left out and
+  listed the next time TeamUp has it, in case it's somebody else.
+- What already happened is never taken away. A past signup that TeamUp stops listing stays, and Setup lists it.
+- While the copy works, players cancel a TeamUp spot in TeamUp, or TeamUp would still hold it.
 - While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
   and opens its own page there. A player sees their place on TeamUp's waitlist.
-- A practice canceled in TeamUp is canceled here, unless someone booked it here: then Setup lists it for an admin to
-  cancel, so refunds go out. Setup also lists practices with different times, ones canceled only here, and ones
-  only TeamUp has. A goalie class is part of the field players' practice, even if it starts a little later.
+- What an answer adds is saved at once. What it takes away, one signup or a whole class, stays until a second answer in
+  a row agrees. So a list that changed while it was being read costs nobody their spot.
+- Some things stay until an admin agrees (`coach_accept_teamup_copy`): a practice of 3 or more that empties, signups
+  missing from a class where TeamUp counts more people than it lists, 10 or more in a day when that's over a fifth of
+  everyone, a class TeamUp deleted or renamed to something that isn't a practice, and more than 2 canceled practices in
+  a day, not counting ones an admin agreed to or canceled here first. Setup lists them with the reason, admins are told at once, and the rest of
+  the answer is saved.
+- A practice canceled in TeamUp is canceled here after 20 minutes, or at the second copy when it starts within 3 hours,
+  and its players are told. If another class of the same kind is within 90 minutes, it has the practice from
+  the first answer on. The practice stays, nobody has to agree, and whoever didn't sign up again is told theirs was
+  canceled. If someone booked it here, or only its field or goalie class was canceled, Setup lists it and admins are
+  told. From the first answer on, nobody new gets a spot in a canceled class: not from the
+  waitlist, by booking, or by switching (`teamup.class_off`), and nobody is asked to play goalie there.
+- A practice canceled here and reopened here stays on, until TeamUp puts its class on and cancels it again.
+- In the last minutes before a practice, when the first to claim a spot gets it, everyone waiting is told when a copy
+  opens a spot, and not again at the next copies.
+- Setup also lists practices with different times, ones canceled only here, and ones only TeamUp has. A goalie class is
+  part of the field players' practice, even if it starts a little later.
 - While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the
-  reports. Memberships, packs and payments
+  reports. A copy that starts after a longer gap goes back to where the last copy or report left off. Memberships, packs and payments
   still come only from reports.
-- An answer from TeamUp that leaves out most of the upcoming signups, or lists less than half of what TeamUp counts, is
-  refused, and nothing changes. If no copy has
-  worked for 30 minutes, the counts hide again, Setup says why, and admins are alerted.
+- A report's row goes to the one record its address leads to, whatever name it has now (`teamup.report_owner`). With more
+  people on that address it goes to the one it names, and one that names nobody there is left out, so nobody gets
+  another person's membership. While a row may be someone's and an admin hasn't said, no membership or pack of theirs
+  ends (`teamup.unsure`). People without an address of their own have what they bought on file under TeamUp's number.
+- While the copy is on but not working, an attendance report is refused.
+- An answer from TeamUp with no practices, or without most people's email addresses, is refused, and so is one whose
+  length changed while it was being read. If no copy has worked for 30 minutes, the counts hide again, Setup says why,
+  and admins are alerted.

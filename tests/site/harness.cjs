@@ -77,12 +77,25 @@ function serve(directory = SITE, port = 0) {
   return new Promise((r) => server.listen(port, "127.0.0.1", () => r(server)));
 }
 
+// Opens one of Club's pages the way an admin does: Club, its group, then the row.
+const CLUB = {
+  Practices: ["practices", "practices"],
+  Members: ["people", "members"],
+  "USA Water Polo": ["people", "usawp"],
+  TeamUp: ["people", "teamup"],
+  Payments: ["money", "payments"],
+};
 async function openCoach(p, section) {
-  const nav = p.getByRole("navigation", { name: "Club tools" });
-  await nav.waitFor();
-  const closed = nav.locator("details:not([open]) > summary");
-  if (await closed.count()) await closed.click();
-  await nav.getByRole("link", { name: section, exact: true }).click();
+  await p.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Club" }).click();
+  const [group, tab] = CLUB[section] || [];
+  if (!group) {
+    return void await p.evaluate(
+      (hash) => location.hash = hash,
+      "#coach/" + section.toLowerCase(),
+    );
+  }
+  await p.locator(`#app a[href="#coach/in-${group}"]`).first().click();
+  await p.locator(`#app a[href="#coach/${tab}"]`).first().click();
 }
 async function openSetup(p, section) {
   await p.getByRole("group", { name: "Setup sections" }).getByRole("button", { name: section, exact: true }).click();
@@ -112,8 +125,7 @@ async function openRow(p, name) {
 function openEverything() {
   const seen = new WeakSet();
   const open = () => {
-    const rows = "#app article > button[aria-expanded=false], .next-card .acts button[aria-expanded=false], " +
-      "#app [data-k=all-practices], #app .account-rows > details:not([open])";
+    const rows = "#app [data-k=later], #app details#first-run:not([open]), #app .account-rows > details:not([open])";
     for (const el of document.querySelectorAll(rows)) {
       if (seen.has(el) || !el.isConnected) continue;
       seen.add(el);
@@ -125,6 +137,11 @@ function openEverything() {
     childList: true,
     subtree: true,
   });
+}
+// Goes to a practice's own page.
+async function see(p, id) {
+  await p.evaluate((to) => location.hash = to, "#practice-" + id);
+  await p.locator(".practice-page#p-" + id).waitFor();
 }
 // A phone that keeps someone's sign-in, before the server has confirmed it: what Supabase leaves in storage.
 const keepSignIn = (p) => p.addInitScript(() => localStorage.setItem("sb-test-auth-token", '{"refresh_token":"t"}'));
@@ -160,7 +177,9 @@ async function page(browser, base, fx, hash = "", query = "", before = null) {
   const errors = [], mine = [];
   // The wait is out here, not in the page, so a page with a stopped clock still gets its answers.
   const slow = Number(process.env.SLOW);
-  if (slow) await p.exposeFunction("__lag", () => new Promise((resolve) => setTimeout(resolve, slow)));
+  if (slow) {
+    await p.exposeFunction("__lag", () => new Promise((resolve) => setTimeout(resolve, slow)));
+  }
   await p.exposeFunction("__record", (c) => {
     mine.push(c);
     calls.push(c);
@@ -370,7 +389,9 @@ async function done(t, { picture = true } = {}) {
     await checkTaps(t.p, name);
   }
   firstCheck = "";
-  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) await checkLayout(t.p, name);
+  if (process.env.LAYOUT && !t.p.url().includes("stripe.test")) {
+    await checkLayout(t.p, name);
+  }
   if (picture && photographing && !t.p.url().includes("stripe.test")) {
     await photograph(t.p, SCREENS, name);
   }
@@ -419,6 +440,7 @@ module.exports = {
   openRow,
   openSetup,
   page,
+  see,
   photographPages,
   refreshVisible,
   ROOT,

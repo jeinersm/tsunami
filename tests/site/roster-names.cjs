@@ -26,10 +26,22 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     return fx;
   };
   const openRoster = async (fx) => {
-    const t = await page(browser, base, fx, "#practices");
-    await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
+    const t = await page(browser, base, fx, "#practice-p-open");
     return [t, t.p.locator("#p-p-open")];
   };
+
+  const nobody = await openRoster(fixtures({ tables: { practice_roster: [], practice_signup_counts: [] } }));
+  await nobody[1].getByText("Someone has to go first.").waitFor();
+  ok(
+    await nobody[1].getByText("No one yet").count() === 1 &&
+      await nobody[1].locator(".part", { hasText: "Who's going" }).evaluate((el) =>
+        el.querySelector(".filling").getBoundingClientRect().top >=
+          el.querySelector(".going span").getBoundingClientRect().bottom &&
+        !el.querySelector(".roster").getBoundingClientRect().height
+      ),
+    "roster: with nobody signed up it says so once, and the water covers nothing",
+  );
+  await done(nobody[0]);
 
   let [t, card] = await openRoster(hidden("been", []));
   await card.getByText("You'll see names after your first practice.").waitFor();
@@ -73,7 +85,7 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     }],
     tournamentRosters: {},
   });
-  t = await page(browser, base, cup, "#tournaments");
+  t = await page(browser, base, cup, "#tournaments/" + cup.tournaments[0].id);
   await t.p.getByText("7 players in. You'll see names once you're going.").waitFor();
   ok(!(await t.p.getByText("Who's in").count()), "roster names: a tournament gives the count when names are hidden");
   await done(t);
@@ -97,7 +109,7 @@ async function testRosterNames({ browser, base, page, done, ok, fixtures, coachF
     names_hidden: true,
     shifts: [],
   }];
-  t = await page(browser, base, party, "#events");
+  t = await page(browser, base, party, "#events/" + party.clubEvents[0].id);
   await t.p.getByText("5 going, you included. The club shows numbers here, not names.").waitFor();
   ok(true, "roster names: a team event gives the count when names are hidden");
   await done(t);

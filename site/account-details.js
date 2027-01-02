@@ -255,34 +255,6 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
       }),
     );
   }
-  function playingStatus(p) {
-    return h(
-      "label",
-      { class: "f" },
-      "Playing status",
-      h(
-        "select",
-        {
-          "aria-describedby": "playing-status-help",
-          onchange: (e) => {
-            const status = e.target.value;
-            act(() => rpc("set_my_member_status", { p_status: status }), "Playing status saved.");
-          },
-        },
-        [
-          ["active", "Active"],
-          ["break", "Taking a break (injured / away)"],
-          ["social_only", "Social-only / Alumni"],
-        ].map(([value, text]) => h("option", { value, text, selected: value === (p.member_status || "active") })),
-      ),
-      h("small", {
-        id: "playing-status-help",
-        class: "muted",
-        text:
-          "Taking a break or going social-only stops reminders to book and to renew USA Water Polo. You'll still see team news, socials and tournaments.",
-      }),
-    );
-  }
 
   function detailsPanel(me, now, teamupLinked) {
     const state = ui();
@@ -529,7 +501,6 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
           ? h("span", { class: "chip good", text: "Confirmed " + F(ms(confirmed), { month: "short", day: "numeric" }) })
           : h("span", { class: "chip warn", text: "Please confirm" }),
       ),
-      playingStatus(p),
       !confirmed
         ? h(
           "div",
@@ -636,7 +607,6 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         p.emergency_note ? line("Before we call them", p.emergency_note) : null,
         line("USA Water Polo", usaw),
       ),
-      playingStatus(p),
       expired && !["break", "social_only"].includes(p.member_status)
         ? h(
           "div",

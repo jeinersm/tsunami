@@ -24,7 +24,7 @@ function nextUp(event) {
   return h(
     "section",
     { class: "panel", id: "team-next", "aria-labelledby": "team-next-title" },
-    h("div", { class: "eyebrow", text: "Next up" }),
+    h("div", { class: "eyebrow", text: "Next social" }),
     h("h3", { id: "team-next-title", text: event.title }),
     h("p", { text: [when(event), event.place].filter(Boolean).join(" · ") }),
     h(
@@ -38,7 +38,7 @@ function nextUp(event) {
           ? event.count + " going"
           : "No one yet",
       }),
-      h("a", { class: "btn sm", href: "#events", text: event.my_guests != null ? "See details" : "Say you're going" }),
+      h("a", { class: "btn sm", href: "#events/" + event.id, text: "See it", "aria-label": "See it: " + event.title }),
     ),
   );
 }
@@ -46,26 +46,16 @@ function nextUp(event) {
 export function teamPage() {
   const { events, news, chat } = S.team;
   const coming = events.filter((/** @type {any} */ e) => !e.cancelled && ms(e.ends_at) > S.now);
-  const [next, after] = coming.filter((/** @type {any} */ e) => ms(e.starts_at) > S.now);
+  const [next] = coming.filter((/** @type {any} */ e) => ms(e.starts_at) > S.now);
   return [
     sectionTitle("Team", "team"),
     next ? nextUp(next) : null,
     rowLinks("What's happening", [
-      featureOn("club_events") && {
-        href: "#events",
-        title: "Team events",
-        desc: after ? "After that: " + after.title + ", " + when(after) : "Socials, trips and fundraisers",
-      },
       { href: "#news", title: "Team news", desc: news[0]?.title || "Announcements, and where to find us online" },
-      featureOn("superlatives") && {
-        href: "#superlatives",
-        title: "Season superlatives",
-        desc: "Vote for teammates, and see who won",
-      },
-      featureOn("award_jar") && {
-        href: "#award-jar",
-        title: "Award jar",
-        desc: "Write down a moment that deserves an award",
+      (featureOn("superlatives") || featureOn("award_jar")) && {
+        href: featureOn("superlatives") ? "#superlatives" : "#award-jar",
+        title: "Awards",
+        desc: "Save a moment, and vote for season superlatives",
       },
     ]),
     rowLinks("People", [
@@ -81,8 +71,8 @@ export function teamPage() {
       },
       featureOn("member_feedback") && {
         href: "#feedback",
-        title: "Questions, comments and concerns",
-        desc: "Write to the board",
+        title: "Ask the board something",
+        desc: "Questions, comments and concerns",
       },
       featureOn("incident_reporting") && {
         href: "#safety",

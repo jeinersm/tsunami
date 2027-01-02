@@ -10,6 +10,8 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 /** What went wrong, in words an admin reads in Setup. */
 export class TeamupProblem extends Error {}
 
+const CHANGED = "TeamUp's list changed while it was being read.";
+
 const one = (v: unknown): Row => (v && typeof v === "object" ? v as Row : {});
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const int = (v: unknown) => (Number.isInteger(v) ? v as number : null);
@@ -18,7 +20,7 @@ const idOf = (v: unknown) => int(v) ?? int(one(v).id);
 // Every page of a list. TeamUp says how many there are, so a page that went missing is noticed.
 async function list(path: string, query: Record<string, string>, token: string, fetcher: Fetch): Promise<Row[]> {
   const found = new Map<number, Row>();
-  let count = 0;
+  let count: number | null = null;
   for (let page = 1; page <= 50; page++) {
     const url = `${API}/${path}?${new URLSearchParams({ ...query, page: String(page) })}`;
     const res = await fetcher(url, {
@@ -34,13 +36,19 @@ async function list(path: string, query: Record<string, string>, token: string, 
     if (!res.ok) {
       await res.body?.cancel();
       throw new TeamupProblem(
-        res.status === 429 ? "TeamUp asked us to slow down." : `TeamUp answered with an error (${res.status}).`,
+        res.status === 429
+          ? "TeamUp asked us to slow down."
+          : res.status >= 500
+          ? `TeamUp is having trouble (${res.status}).`
+          : `TeamUp turned down the request (${res.status}). Tell whoever looks after this app.`,
       );
     }
     const body = one(await res.json().catch(() => null));
     if (!Array.isArray(body.results) || int(body.count) === null) {
       throw new TeamupProblem("TeamUp's answer could not be read.");
     }
+    // Somebody left or joined between two pages, so a page can have skipped somebody else. The next try settles it.
+    if (count !== null && count !== body.count) throw new TeamupProblem(CHANGED);
     count = body.count as number;
     for (const row of body.results.map(one)) {
       const id = int(row.id);
@@ -49,8 +57,7 @@ async function list(path: string, query: Record<string, string>, token: string, 
     }
     if (!body.next) break;
   }
-  // Someone signed up between two pages, or a page is missing. The next try, in 2 minutes, settles it.
-  if (found.size !== count) throw new TeamupProblem("TeamUp's list changed while it was being read.");
+  if (found.size !== count) throw new TeamupProblem(CHANGED);
   return [...found.values()];
 }
 
@@ -84,7 +91,11 @@ function attendance(a: Row) {
   const customer = one(a.customer), spot = one(a.waitlist_spot);
   const waiting = a.status === "not_registered" && ["on_waitlist", "spot_reserved"].includes(String(spot.status));
   const status = waiting ? "waitlisted" : STATUS[String(a.status)];
-  if (!status) return null;
+  if (!status) {
+    if (a.status === "not_registered") return null;
+    // Left out, it would look like a cancellation.
+    throw new TeamupProblem("TeamUp has a new word for how a signup stands. Tell whoever looks after this app.");
+  }
   const id = int(a.id), ev = idOf(a.event);
   if (id === null || ev === null || (a.customer != null && int(customer.id) === null)) {
     throw new TeamupProblem("TeamUp's answer could not be read.");
@@ -110,7 +121,7 @@ export async function readTeamup(from: string, to: string, token: string, fetche
       starts_at_lte: to,
       status: "active,cancelled",
       sort: "start",
-      page_size: "250",
+      page_size: "100", // the most it allows
       expand: "venue,offering_type",
       fields: "id,name,starts_at,ends_at,status,max_occupancy,attending_count,waiting_count,customer_url,venue.name," +
         "offering_type.name",
@@ -123,9 +134,10 @@ export async function readTeamup(from: string, to: string, token: string, fetche
     {
       event_starts_at_gte: from,
       event_starts_at_lte: to,
-      sort: "event_starts_at",
+      // Everyone at a practice has the same start, and pages need an order that never ties.
+      sort: "event_starts_at,customer.created_at",
       page_size: "100",
-      expand: "customer,customer_membership",
+      expand: "customer,customer_membership,waitlist_spot,waitlist_spot.position",
       fields: "id,event,status,customer.id,customer.email,customer.first_name,customer.last_name," +
         "customer_membership.name,booking_source,waitlist_spot.status,waitlist_spot.position",
     },
@@ -135,7 +147,7 @@ export async function readTeamup(from: string, to: string, token: string, fetche
   return { events: events.map(event), attendances: attendances.map(attendance).filter((a) => a !== null) };
 }
 
-/** One copy: null when it's off, or one just ran or is still going. A failure is saved for Setup, and the next try is in 2 minutes. */
+/** One copy, or the trial an admin asked for, which the database counts and doesn't save: null when it's off, or one just ran or is still going. A failure is saved for Setup, and the next try is in 2 minutes. */
 export async function copyTeamup(deps: { rpc: Rpc; token: string; fetcher?: Fetch }) {
   const span = await deps.rpc("teamup_copy_begin", {}) as { run: string; from: string; to: string } | null;
   if (!span) return null;

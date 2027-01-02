@@ -29,13 +29,14 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   ok(
     sent.p_experience === "swimmer" && sent.p_swim_member && sent.p_about === "Swam in college." &&
       await card.locator("li.done").count() === 1 &&
-      /An admin will invite you to a practice.*You can book any practice while you wait/.test(await flat(card)),
+      /An admin will invite you to a practice.*You can sign up for any practice while you wait/.test(await flat(card)),
     "new players: they join, and see the four steps and what they can do meanwhile",
   );
-  const roster = t.p.locator(".card .roster").first(), quiet = t.errors.length;
-  await t.p.getByRole("button", { name: /See roster/ }).first().click();
-  await roster.locator(".who").first().waitFor();
-  ok(t.errors.length === quiet, "new players: a roster opens below their waitlist card");
+  const quiet = t.errors.length;
+  await t.p.locator("#p-p-open a").click();
+  await t.p.locator(".practice-page .roster .who").first().waitFor();
+  ok(t.errors.length === quiet, "new players: a practice's page shows who's going");
+  await t.p.getByRole("link", { name: "← Schedule" }).click();
   await card.getByText("Your answers").click();
   await card.getByRole("button", { name: "Leave the waitlist" }).click();
   await t.p.getByRole("dialog").getByRole("button", { name: "Leave the waitlist" }).click();
@@ -61,7 +62,7 @@ async function testNewPlayers({ browser, base, page, done, ok, fixtures, coachFi
   t = await page(browser, base, withOn(fixtures({ newPlayer: { show: true, entry } }), "none"));
   await t.p.locator("#new-player").waitFor();
   ok(
-    /You're invited to CCSF, Sat, Jan 9 at 10:00 AM\. Book it below\..*Harper H\. is your host\./.test(
+    /You're invited to CCSF, Sat, Jan 9 at 10:00 AM\. Sign up for it below\..*Harper H\. is your host\./.test(
       await flat(t.p.locator("#new-player")),
     ) && await t.p.locator("#new-player li.done").count() === 2,
     "new players: someone invited sees the practice and their host",

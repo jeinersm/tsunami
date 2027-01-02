@@ -47,7 +47,9 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
   ok(await t.p.getByLabel(/^A towel/).isChecked(), "new player guide: this device remembers what's packed");
   await t.p.getByLabel(/^A towel/).uncheck();
   ok(await lane.getAttribute("aria-label") === "0 of 6 packed", "new player guide: something can be taken out again");
-  for (const box of await t.p.locator("#guide .check input").all()) await box.check();
+  for (const box of await t.p.locator("#guide .check input").all()) {
+    await box.check();
+  }
   ok(
     await t.p.getByRole("heading", { name: "You're packed." }).isVisible(),
     "new player guide: a full bag gets confetti",
@@ -122,8 +124,12 @@ async function testNewPlayerGuide({ browser, base, page, done, ok, coachOnly }) 
       let times = 0, loud = 0, was = false;
       for (let i = 0; i + step < sound.length; i += step) {
         const on = Math.sqrt(sound.slice(i, i + step).reduce((sum, x) => sum + x * x, 0) / step) > 0.09;
-        if (on && !was) times++;
-        if (on) loud++;
+        if (on && !was) {
+          times++;
+        }
+        if (on) {
+          loud++;
+        }
         was = on;
       }
       const long = blow.reduce((sum, x) => sum + x, 0);

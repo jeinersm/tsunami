@@ -57,7 +57,7 @@ async function testCheckIn({ browser, base }) {
   );
   await done(t);
 
-  t = await page(browser, base, checkinFx(20), "#practices");
+  t = await page(browser, base, checkinFx(20), "#practice-p-now");
   await t.p.locator("#p-p-now").getByRole("link", { name: "Open check-in" })
     .click();
   await t.p.getByRole("heading", { name: "Check-in" }).waitFor();
@@ -268,7 +268,7 @@ async function testCheckIn({ browser, base }) {
   await t.p.getByRole("button", { name: "Close", exact: true }).click();
   await done(t);
   const keep = (items) => Object.entries(items).forEach(([k, v]) => localStorage.setItem(k, v));
-  t = await page(browser, base, checkinFx(20), "#practices");
+  t = await page(browser, base, checkinFx(20), "#practice-p-now");
   await t.p.locator("#p-p-now").waitFor();
   await t.p.evaluate(keep, saved);
   await t.p.evaluate(noSignal);
@@ -538,7 +538,7 @@ async function testCheckIn({ browser, base }) {
     fx.toConfirm = [{ practice_id: "p-now", starts_at: at(-150), missing: 2 + more, remind: true }];
     return fx;
   };
-  t = await page(browser, base, overFx(), "#practices");
+  t = await page(browser, base, overFx());
   const reminder = t.p.locator('[data-k="confirm:p-now"]');
   await reminder.waitFor();
   ok(
@@ -570,7 +570,7 @@ async function testCheckIn({ browser, base }) {
     "who was here: a mistake can be fixed later, starting from the saved answers",
   );
   await t.p.evaluate(() => location.hash = "practices");
-  await t.p.locator("#p-p-now").waitFor();
+  await t.p.getByRole("group", { name: "Show" }).waitFor();
   await reminder.waitFor({ state: "detached" });
   ok(true, "who was here: the card goes away once someone has answered");
   await done(t);
@@ -589,8 +589,8 @@ async function testCheckIn({ browser, base }) {
   // Another staff member can answer, but only the person who led it and admins are reminded.
   const otherFx = overFx();
   otherFx.toConfirm[0].remind = false;
-  t = await page(browser, base, otherFx, "#practices");
-  await t.p.locator("#p-p-now").waitFor();
+  t = await page(browser, base, otherFx);
+  await t.p.getByRole("group", { name: "Show" }).waitFor();
   ok(!(await t.p.locator('[data-k="confirm:p-now"]').count()), "who was here: someone who didn't lead it sees no card");
   await t.p.evaluate(() => location.hash = "checkin/p-now");
   await t.p.getByRole("heading", { name: "Who was here?" }).waitFor();
@@ -660,7 +660,7 @@ async function testCheckIn({ browser, base }) {
     ];
     return fx;
   };
-  t = await page(browser, base, selfFx(), "#practices");
+  t = await page(browser, base, selfFx(), "#practice-p-now");
   const nowCard = t.p.locator("#p-p-now");
   await nowCard.getByText("Your team · Orange").waitFor();
   const camp = nowCard.locator(".team-camp");
@@ -670,7 +670,7 @@ async function testCheckIn({ browser, base }) {
   await camp.click();
   await t.p.getByRole("dialog").getByRole("heading", { name: campWords }).waitFor();
   await t.p.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await nowCard.getByText(/^The [A-Z]/).waitFor();
+  await nowCard.getByText(/^The [A-Z]/).first().waitFor();
   ok(true, "player: their card shows their team colour");
   await nowCard.getByRole("button", { name: "I'm here" }).click();
   await t.p.locator("#sc_code").fill("4821");

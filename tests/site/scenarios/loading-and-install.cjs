@@ -3,7 +3,7 @@
 // Called by smoke.cjs.
 const fs = require("fs");
 const path = require("path");
-const { done, keepSignIn, ok, page, refreshVisible, SITE } = require("../harness.cjs");
+const { done, keepSignIn, ok, page, refreshVisible, see, SITE } = require("../harness.cjs");
 const { fixtures, OTHER, practice } = require("../fixtures.cjs");
 
 async function testLoadingAndInstall({ browser, base }) {
@@ -45,6 +45,7 @@ async function testLoadingAndInstall({ browser, base }) {
           " Practices uses summaries and skips full rosters while all are closed",
       );
       if (role === "admin") {
+        await see(dashboard.p, "p-open");
         await dashboard.p.locator("#p-p-open").getByRole("button", {
           name: /Club tools/,
         }).click();
@@ -353,7 +354,7 @@ async function testLoadingAndInstall({ browser, base }) {
     "install steps fit an iPad, and other browsers and apps are sent to Safari",
   );
 
-  t = await page(browser, base, fixtures(), "", "", iosInstall(true));
+  t = await page(browser, base, fixtures(), "#practice-p-open", "", iosInstall(true));
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !await t.p.getByRole("button", { name: "Install The Pod" }).count(),
@@ -388,7 +389,7 @@ async function testLoadingAndInstall({ browser, base }) {
       }));
       return fx;
     };
-    t = await page(browser, base, clubNight(), "#practices");
+    t = await page(browser, base, clubNight(), "#practice-p-open");
     await t.p.locator("#p-p-open").waitFor();
     let look = await wears(t.p);
     ok(
@@ -410,7 +411,7 @@ async function testLoadingAndInstall({ browser, base }) {
         }],
       ]
     ) {
-      t = await page(browser, base, clubNight(over), "#practices");
+      t = await page(browser, base, clubNight(over), "#practice-p-open");
       await t.p.locator("#p-p-open").waitFor();
       look = await wears(t.p);
       ok(!look.orange && look.words === "Team app" && look.bar === "#436e5b", "the usual colours on " + why);
@@ -438,7 +439,7 @@ async function testLoadingAndInstall({ browser, base }) {
   await t.p.waitForURL("https://new.test/**");
   const landed = t.p.url();
   await t.ctx.close(); // not done(t): the stand-in for the new address isn't one of the app's screens
-  t = await page(browser, base, fixtures(), "", "", oldAddress(true));
+  t = await page(browser, base, fixtures(), "#practices", "", oldAddress(true));
   await t.p.locator("#p-p-open").waitFor();
   ok(
     t.p.url().startsWith(base) && await t.p.getByText(/new address: new\.test/).isVisible() &&
@@ -469,13 +470,13 @@ async function testLoadingAndInstall({ browser, base }) {
         return open;
       }, moves);
     const loads = (p) => p.evaluate(() => window.__CALLS.filter((c) => c.name === "my_prices").length);
-    t = await page(browser, base, fixtures(), "", "", iosInstall(false));
+    t = await page(browser, base, fixtures(), "#practice-p-open", "", iosInstall(false));
     await t.p.locator("#p-p-open").waitFor();
     await pull(t.p, [180, 300], [180, 400]);
     ok(!await t.p.locator(".tide i").count(), "a browser tab keeps its own pull to refresh");
     await done(t);
 
-    t = await page(browser, base, fixtures(), "", "", iosInstall(true));
+    t = await page(browser, base, fixtures(), "#practice-p-open", "", iosInstall(true));
     await t.p.locator("#p-p-open").waitFor();
     await t.p.locator(".tide i").waitFor({ state: "attached" });
     let loaded = await loads(t.p);
