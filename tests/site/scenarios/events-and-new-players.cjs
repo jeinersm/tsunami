@@ -294,8 +294,9 @@ async function testEventsAndNewPlayers({ browser, base }) {
   await spot.getByRole("button", { name: "Hold your first spot" }).click();
   const short = t.p.getByRole("dialog");
   ok(
-    /Sign up for the trial at least two days before practice/.test(await short.innerText()),
-    "first spot: the form says to sign up for the trial two days ahead",
+    /already have a membership: Add its number[^]*never had one:[^]*free 14-day trial\. Sign up for it at least two days before[^]*used the trial[^]*buy a membership\. Each person can only use the trial once\./
+      .test(await short.innerText()),
+    "first spot: the form offers the trial only to people who have never had a membership, and only once",
   );
   await short.getByLabel("Emergency contact", { exact: true }).fill("Sam");
   await short.getByRole("button", { name: "Hold my spot" }).click();

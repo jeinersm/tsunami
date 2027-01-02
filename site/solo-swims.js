@@ -358,6 +358,14 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard, pos
       state.choice === "missed" ? missed() : state.choice === "extra" ? extra() : all(),
       tsunamiSwim(),
       offline ? null : h("a", { class: "btn", href: "#at-home", text: "No pool today? Open Train at home" }),
+      who && !offline
+        ? h(
+          "p",
+          {},
+          "Swims you log here help the team reach San Diego Pride. Only the team's total shows. ",
+          h("a", { href: "#san-diego", text: "See how far we are" }),
+        )
+        : null,
       count
         ? h("p", {
           class: "muted",
@@ -369,5 +377,7 @@ export function soloSwims({ who, offline = false, open = "", swims, setCard, pos
         : null,
     );
   }
+  // Anything logged before today's visit, such as with no signal. What's logged now can still be taken back.
+  if (who && !offline) import("./own-swims.js?v=__BUILD__").then((m) => m.sendOwnSwims(who)).catch(() => {});
   return { root, draw };
 }

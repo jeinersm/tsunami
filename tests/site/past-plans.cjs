@@ -159,8 +159,8 @@ async function testPastPlans({ browser, base, page, done, ok, fixtures, practice
     "past plans: a play opens its diagram, and a skill opens its own part of the checklist",
   );
   await t.p.goto(base + "/#plan/p-june");
-  await t.p.getByRole("link", { name: "Look for its plan in Past practice plans" }).click();
   await t.p.locator("#past-focus").waitFor();
+  ok(t.p.url().endsWith("#past-plans/p-june"), "past plans: a link to a plan opens it after the practice is over");
   await t.p.goto(base + "/#plan/p-recent");
   await t.p.getByText("This practice is over.").waitFor();
   await t.p.getByRole("link", { name: "Look for its plan in Past practice plans" }).click();

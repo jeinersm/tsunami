@@ -795,7 +795,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   );
   for (
     const [button, pages] of [
-      ["In the water", ["Swim sets & drills", "Past practice plans"]],
+      ["In the water", ["Swim sets & drills", "Swim to San Diego Pride", "Past practice plans"]],
       ["On land", ["Train at home", "Body care"]],
       ["Learn the game", [
         "New player guide",

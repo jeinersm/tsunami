@@ -237,3 +237,22 @@
 .pool.signal-pool text{font-size:25px;font-weight:700;fill:var(--water-ink);text-anchor:start;dominant-baseline:auto}
 .pool.signal-pool .signal-end{text-anchor:end}
 .pool.signal-pool .signal-who{text-anchor:middle;fill:#1d2b36}
+/* The swim to San Diego (san-diego.js). The coast is the same in light and dark, as the pool is. */
+.coast{display:block;width:100%;max-width:460px;height:auto;margin-inline:auto;border-radius:var(--r-2);background:#57b6c0}
+.coast .land{fill:#f3dfb4;stroke:#ffffff;stroke-width:5;stroke-linejoin:round}
+.coast .way,.coast .swum{fill:none;stroke:#ffffff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.coast .way{stroke-dasharray:2 9}
+.coast .swum{stroke:#b93a12;stroke-width:6}
+.coast circle{fill:#ffffff;stroke:#111111;stroke-width:2}
+.coast .been circle{fill:#b93a12}
+.coast text{font-size:var(--fs-3);font-weight:600;fill:#111111}
+.coast-far{position:relative;overflow:hidden}
+.coast-far p{margin:0}
+.coast-far .big b{font-size:var(--fs-6)}
+.coast-sums{display:grid;gap:var(--sp-3);margin:0}
+.coast-sums div{display:flex;justify-content:space-between;gap:var(--sp-4)}
+.coast-sums dd{margin:0;font-weight:700;text-align:right}
+@media (prefers-reduced-motion:no-preference){.coast .swum{stroke-dasharray:1;animation:coast-swum 1.6s ease-out}
+@keyframes coast-swum{from{stroke-dashoffset:1}}
+.coast image{animation:coast-bob 3s ease-in-out infinite alternate}
+@keyframes coast-bob{to{transform:translateY(5px)}}}

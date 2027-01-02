@@ -369,7 +369,7 @@ export function authView() {
       h("p", {
         class: "sub",
         text:
-          "You'll need an active USA Water Polo Athlete membership or a free 14-day USA Water Polo trial before getting in the water. Sign up for the trial at least two days before your first practice.",
+          "You'll need an active USA Water Polo Athlete membership before getting in the water. If you've never had one, you can use the free 14-day USA Water Polo trial once. Sign up for it at least two days before your first practice.",
       }),
       h("a", { class: "link", href: "#new-player", text: "Pool locations and what to bring →" }),
     ),

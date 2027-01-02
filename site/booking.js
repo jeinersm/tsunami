@@ -575,9 +575,8 @@ function firstRun(steps) {
     }),
     S.me.first_spot_at
       ? h("p", {
-        text:
-          "You need these before you get in the water, plus a USA Water Polo membership or its free 14-day trial. " +
-          "We can't check you in without them. Sign up for the trial at least two days before practice.",
+        text: "You need these before you get in the water, plus a current USA Water Polo membership. We can't check " +
+          "you in without them. Never had a membership? Your Account page says how to start with a free trial.",
       })
       : null,
     h(

@@ -51,8 +51,8 @@ function letter(x) {
       line("Changing", "use the locker room you're comfortable in."),
       line(
         "Before you come",
-        "you need an active USA Water Polo Athlete membership, or its free 14-day trial. Sign up for the trial at " +
-          "least two days before.",
+        "you need an active USA Water Polo Athlete membership. If you've never had one, you can use the free 14-day " +
+          "trial once. Sign up for it at least two days before.",
       ),
       x.note ? line("Also", x.note) : null,
     ),

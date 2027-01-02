@@ -58,6 +58,7 @@ export const choose = (label, items, now, pick) =>
 
 /** The page in Training that lists each of these, where its back link goes (training.js). */
 const LISTED = {
+  water: ["In the water", ["san-diego"]],
   land: ["On land", ["body-care"]],
   learn: ["Learn the game", ["new-player", "lessons", "rules", "watch"]],
   position: ["Your position", ["center-forward", "center-defender", "wing", "flat", "point", "goalie", "shooting"]],

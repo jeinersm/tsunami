@@ -3,7 +3,7 @@
 // cap numbers.
 import { fieldError } from "./problems.js?v=__BUILD__";
 import { fn, rpc } from "./supabase-client.js?v=__BUILD__";
-import { trialSource } from "./usawp-trial.js?v=__BUILD__";
+import { whichMembership } from "./usawp-trial.js?v=__BUILD__";
 import {
   add,
   agreementName,
@@ -475,10 +475,9 @@ export function createAccountDetails({ act, render, ui, startEditing }) {
         h("p", {
           id: "usaw-trial-help",
           class: "muted",
-          text:
-            "Required for pool insurance at practice. On a trial? A USA Water Polo trial comes with a member number too. Sign up for it at least two days before your first practice.",
+          text: "Required for pool insurance at practice. A trial comes with a member number too.",
         }),
-        h("p", {}, trialSource()),
+        whichMembership("Enter its number and expiration date here."),
         h(
           "label",
           { class: "f" },

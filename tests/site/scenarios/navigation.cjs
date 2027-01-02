@@ -18,6 +18,7 @@ const PAGES = [
   ["past-plans", "Training", "In the water", "Past practice plans"],
   ["skills", "Training", "Learn the game", "Skills checklist"],
   ["sets", "Training", "In the water", "Swim sets & drills"],
+  ["san-diego", "Training", "In the water", "Swim to San Diego Pride"],
   ["at-home", "Training", "On land", "Train at home"],
   ["goalie", "Training", "Your position", "Goalie guide"],
   ["center-forward", "Training", "Your position", "Center forward guide"],

@@ -293,9 +293,10 @@ async function testAccountsFromTeamUp({ browser, base }) {
   ).waitFor();
   await t.p.locator("#a_usaw_expires").fill("2027-08-31");
   ok(
-    /comes with a member number too\. Sign up for it at least two days before your first practice\./.test(
-      await t.p.locator("#usaw-trial-help").innerText(),
-    ) && await t.p.getByLabel("USA Water Polo member number").getAttribute("aria-describedby") === "usaw-trial-help",
+    /comes with a member number too\./.test(await t.p.locator("#usaw-trial-help").innerText()) &&
+      /never had one: You can start with a free 14-day trial\. Sign up for it at least two days before/.test(
+        await t.p.locator("#usaw-which").innerText(),
+      ) && await t.p.getByLabel("USA Water Polo member number").getAttribute("aria-describedby") === "usaw-trial-help",
     "beside the member number, someone on a trial is told it comes with one and when to sign up",
   );
   const tapped = await t.p.getByRole("button", { name: "Confirm my details" })
