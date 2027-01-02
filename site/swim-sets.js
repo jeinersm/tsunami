@@ -790,11 +790,26 @@ const ON_DECK = [
   },
 ].map((x) => ({ ...x, group: "On the pool deck", href: "#at-home/" + x.id, swim: false }));
 
-// Everything a coach can put in a plan: the warm-up and stretch, each set, each drill and each scrimmage rule. The swims
-// to do alone aren't for a practice. A set marked old is offered only for a plan that has it.
+// How each practice starts. The announcements themselves go in the plan's note.
+const ANNOUNCEMENTS = {
+  id: "deck-announcements",
+  title: "Announcements and stretching",
+  time: "5 to 15 min · before you get in",
+  group: "On the pool deck",
+  swim: false,
+  steps: [
+    "Meet on time and stretch while you listen. Bring bands if you have them.",
+    "Say what tonight's drill is and when the scrimmage starts.",
+    "If there are visitors or new players, go around and say names.",
+  ],
+};
+
+// Everything a coach can put in a plan: the announcements, the warm-up and stretch, each set, each drill and each
+// scrimmage rule. The swims to do alone aren't for a practice. A set marked old is offered only for a plan that has it.
 const PLAN_NAME = { scrimmage: "Scrimmage: ", talk: "Chalk talk: " };
 /** @type {any[]} */
 export const PLAN_ITEMS = [
+  ANNOUNCEMENTS,
   ...ON_DECK,
   ...WRITTEN_SETS.map((s) => ({ ...s, group: "Written swim sets" })),
   ...GROUPS.filter((g) => g.id !== "solo").flatMap((g) =>
