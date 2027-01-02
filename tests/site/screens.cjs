@@ -264,6 +264,23 @@ function compare(before, after, report) {
   );
 }
 
+// A scenario that moves to another file or machine is "gone" on the one that pictured main and "new" on the one that
+// pictured the pull request. This puts the two together again, and leaves out the pictures that are the same.
+function joinMoved(changes, folder) {
+  const side = (c, which) => path.join(folder, c.folder, which, c.name);
+  const gone = new Map(changes.filter((c) => c.kind === "gone").map((c) => [c.name, c])), moved = new Set();
+  const joined = changes.map((c) => {
+    const from = c.kind === "new" && gone.get(c.name);
+    if (!from) return c;
+    moved.add(from);
+    if (fs.readFileSync(side(from, "before")).equals(fs.readFileSync(side(c, "after")))) return null;
+    fs.mkdirSync(path.dirname(side(c, "before")), { recursive: true });
+    fs.copyFileSync(side(from, "before"), side(c, "before"));
+    return { ...c, kind: "changed" };
+  });
+  return joined.filter((c) => c && !moved.has(c));
+}
+
 // The reports of the machines that shared the work, as one.
 function combine(folder) {
   const parts = fs.readdirSync(folder).filter((d) => fs.existsSync(path.join(folder, d, "changes.json"))).sort()
@@ -274,7 +291,7 @@ function combine(folder) {
       ),
     }));
   if (!parts.length) throw new Error("No reports in " + folder);
-  const changes = parts.flatMap((part) => part.changes.map((c) => ({ ...c, folder: part.folder })));
+  const changes = joinMoved(parts.flatMap((part) => part.changes.map((c) => ({ ...c, folder: part.folder }))), folder);
   writeReport(changes, folder);
   console.log(comment(changes, folder));
 }
