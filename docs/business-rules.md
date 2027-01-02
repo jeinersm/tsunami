@@ -679,3 +679,25 @@ An admin can send practice signups to TeamUp in Club tools, Setup (`coach_set_te
 - Players an admin names (`teamup_exceptions`) sign up and pay here as usual, and a free spot goes to them even if someone
   else has waited longer. TeamUp doesn't know about their spots.
 - Tournaments and everything else work as usual.
+
+### Copying from TeamUp
+
+An admin can have TeamUp's practices and signups copied here every 2 minutes (Setup, Copy from TeamUp;
+`coach_set_teamup_copy`, `20270107270000_teamup_copy.sql`). It starts off, works with the setting above on or off, and
+changes nothing in TeamUp.
+
+- People who signed up in TeamUp count in the numbers here. With an account here, they also show in who's going and can
+  be checked in. Canceling there cancels the spot here, signing up again brings it back, and changing between field and
+  goalie changes it here. Late cancels and no-shows come over too, unless someone checked the player in here or
+  confirmed who came.
+- While signups are in TeamUp, each practice TeamUp has in the next 60 days shows its counts, with TeamUp's limits,
+  and opens its own page there. A player sees their place on TeamUp's waitlist.
+- A practice canceled in TeamUp is canceled here, unless someone booked it here: then Setup lists it for an admin to
+  cancel, so refunds go out. Setup also lists practices with different times, ones canceled only here, and ones
+  only TeamUp has. A goalie class is part of the field players' practice, even if it starts a little later.
+- While the copy works, uploaded reports don't change signups from 14 days ago to 60 days ahead. Older ones come from the
+  reports. Memberships, packs and payments
+  still come only from reports.
+- An answer from TeamUp that leaves out most of the upcoming signups, or lists less than half of what TeamUp counts, is
+  refused, and nothing changes. If no copy has
+  worked for 30 minutes, the counts hide again, Setup says why, and admins are alerted.

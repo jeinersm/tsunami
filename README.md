@@ -75,7 +75,7 @@ app, because `site/config.js` names the live database.
    `select vault.create_secret('https://<ref>.supabase.co', 'project_url');`. The scheduled jobs use both to call
    the Edge Functions.
 4. `supabase functions deploy` (`supabase/config.toml` turns off the JWT check for `stripe-webhook`, `money-check`,
-   `send-push`, `send-email`, `send-refunds` and `calendar` only), then set the public anon key in `site/config.js`.
+   `send-push`, `send-email`, `send-refunds`, `teamup-copy` and `calendar` only), then set the public anon key in `site/config.js`.
 5. Function secrets: `SITE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `MONEY_CHECK_TOKEN`, `SMTP_USER`,
    `SMTP_PASSWORD`, and for phone alerts `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. A live Stripe key
    is refused until `STRIPE_ALLOW_LIVE=true` is also set.

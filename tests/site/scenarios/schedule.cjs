@@ -572,6 +572,47 @@ async function testSchedule({ browser, base }) {
   );
   await done(t);
 
+  // 20270107270000: while TeamUp is copied, the counts are real, and each practice opens its own page there.
+  const copied = inTeamup();
+  const there = (practice_id, role, more) => ({
+    practice_id,
+    role,
+    url: TEAMUP + "/" + practice_id + "-" + role,
+    is_full: false,
+    waiting: 0,
+    my_place: null,
+    on_waitlist: false,
+    ...more,
+  });
+  copied.tables.signups = copied.tables.signups.filter((s) => s.practice_id !== "p-free");
+  copied.teamupCopied = [
+    there("p-open", "field", { is_full: true, waiting: 2, spots: 20, taken: 20 }),
+    there("p-open", "goalie"),
+    there("p-member", "field"),
+    there("p-free", "field", { is_full: true, waiting: 4, my_place: 3, on_waitlist: true }),
+  ];
+  t = await page(browser, base, copied);
+  const copiedCard = t.p.locator("#p-p-open");
+  const fieldLink = copiedCard.getByRole("link", { name: /^Join the waitlist in TeamUp/ });
+  await fieldLink.waitFor();
+  ok(
+    await fieldLink.getAttribute("href") === TEAMUP + "/p-open-field" &&
+      await copiedCard.getByRole("link", { name: /^Goalie spot/ }).getAttribute("href") === TEAMUP + "/p-open-goalie" &&
+      await copiedCard.locator(".tiles").getByText("20/20").isVisible() &&
+      await copiedCard.locator(".tiles").getByText("2 waiting").isVisible() &&
+      await copiedCard.getByText("Signups are in TeamUp").count() === 0 &&
+      await copiedCard.getByRole("button", { name: /Reserve a|Join the/ }).count() === 0,
+    "copied from TeamUp: a practice shows its counts with TeamUp's limits and waitlist, and opens its own page in TeamUp for field and goalie",
+  );
+  ok(
+    await t.p.locator("#p-p-free").getByText("You're number 3 on TeamUp's waitlist").isVisible() &&
+      await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).getAttribute("href") ===
+        TEAMUP + "/p-member-field" &&
+      await t.p.getByRole("button", { name: /^Switch to/ }).count() === 0,
+    "copied from TeamUp: a player sees their place on TeamUp's waitlist, and cancels on that practice's page",
+  );
+  await done(t);
+
   t = await page(browser, base, inTeamup([ME]));
   await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
   ok(
@@ -584,10 +625,13 @@ async function testSchedule({ browser, base }) {
   const visitor = inTeamup();
   visitor.signInAs = null;
   visitor.session = null;
+  visitor.publicSchedule = [pubRow("pub-open", 2, { field_taken: 1, goalie_taken: 0, waiting: 0 })];
   t = await page(browser, base, visitor);
+  await t.p.locator("#schedule .card").waitFor();
   await t.p.locator("#schedule").getByRole("link", { name: "Sign up in TeamUp" }).waitFor();
   ok(
-    await t.p.locator("#schedule").getByText(/spots taken|goalies/).count() === 0,
+    await t.p.locator("#schedule").getByText(/spots taken|goalies/).count() === 0 &&
+      await t.p.locator("#schedule .chip").filter({ hasText: /^In TeamUp$/ }).count() > 0,
     "signups in TeamUp: visitors get the link before signing in",
   );
   await done(t);

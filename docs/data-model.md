@@ -124,8 +124,10 @@ erDiagram
   teamup__aliases
   teamup__attendances
   teamup__closed_people
+  teamup__copy
   teamup__customers
   teamup__dupe_hints
+  teamup__events
   teamup__import_chunks
   teamup__import_runs
   teamup__import_worker_config
@@ -134,6 +136,7 @@ erDiagram
   teamup__memberships
   teamup__not_same
   teamup__practice_times
+  teamup__waits
   usawp__answers
   usawp__roster
   usawp__run_people
@@ -287,10 +290,12 @@ erDiagram
   public__profiles |o--o{ teamup__aliases : "added_by"
   teamup__customers ||--o{ teamup__aliases : "customer"
   public__practices |o--o{ teamup__attendances : "practice_id"
+  public__profiles |o--o{ teamup__copy : "on_by"
   public__profiles |o--o{ teamup__customers : "linked_by"
   public__profiles |o--o{ teamup__customers : "linked_user"
   teamup__customers ||--o{ teamup__dupe_hints : "a"
   teamup__customers ||--o{ teamup__dupe_hints : "b"
+  public__practices |o--o{ teamup__events : "practice_id"
   teamup__import_runs ||--o{ teamup__import_chunks : "run_id"
   public__profiles |o--o{ teamup__import_runs : "imported_by"
   public__profiles |o--o{ teamup__imports : "imported_by"
@@ -298,6 +303,7 @@ erDiagram
   teamup__customers ||--o{ teamup__not_same : "b"
   public__profiles |o--o{ teamup__not_same : "decided_by"
   public__practices ||--o{ teamup__practice_times : "practice_id"
+  teamup__events ||--o{ teamup__waits : "event_id"
   public__profiles |o--o{ public__teamup_exceptions : "added_by"
   public__profiles ||--o{ public__teamup_exceptions : "user_id"
   public__tournaments ||--o{ public__tournament_extras : "tournament_id"

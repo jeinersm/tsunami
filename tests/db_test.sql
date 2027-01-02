@@ -276,6 +276,8 @@ rollback;
 
 -- ---- Practice signups in TeamUp (20270107260000) ----
 \ir db/teamup_signups.sql
+-- ---- The copy from TeamUp (20270107270000) ----
+\ir db/teamup_copy.sql
 
 -- ---- Held spots that became free, or stopped being free (20270107265000) ----
 \ir db/held_spots.sql

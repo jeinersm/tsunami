@@ -148,6 +148,7 @@ export function createCoachSetup({ act, ask, modal, pname, featureOn, now }) {
       ["Prices and booking", [
         pausePanel(settings),
         later((m) => m.teamupPanel(settings, { act, ask, typed }), "teamup-signups"),
+        later((m) => m.copyPanel({ act, ask }), "teamup-signups"),
         settingsPanel(settings, pack),
       ]],
       ["Features", [drawFeatures(settings, act)]],

@@ -374,3 +374,8 @@ public.teamup_signup_url() | anon | own
 public.coach_teamup_signups() | authenticated | admin
 public.coach_set_teamup_exception(uuid,boolean) | authenticated | admin,own
 public.coach_set_teamup_signups(boolean,text) | authenticated | admin,own
+# Copying practices and signups from TeamUp (20270107270000).
+public.teamup_practices() | authenticated | own
+public.coach_teamup_copy() | authenticated | admin
+public.coach_set_teamup_copy(boolean) | authenticated | admin,own
+public.coach_add_teamup_practices() | authenticated | admin
