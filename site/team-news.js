@@ -103,9 +103,7 @@ export function teamNewsView(act) {
 
   function draw() {
     const coach = isStaff();
-    const postsBlock = !S.session
-      ? h("p", { class: "muted", text: "Sign in to view club announcements." })
-      : state.posts === null
+    const postsBlock = state.posts === null
       ? h("p", { class: "muted", text: "Loading announcements…" })
       : state.loadError
       ? h(
@@ -239,9 +237,7 @@ export function teamNewsView(act) {
       ),
     );
 
-    const past = S.session
-      ? h("p", null, h("a", { class: "link", href: "#past-news", text: "Look back at past team news" }))
-      : null;
+    const past = h("p", null, h("a", { class: "link", href: "#past-news", text: "Look back at past team news" }));
 
     fill(host, postsBlock, past, coachForm, socials);
   }

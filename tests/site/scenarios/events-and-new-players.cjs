@@ -52,7 +52,6 @@ async function testEventsAndNewPlayers({ browser, base }) {
     browser,
     base,
     fixtures({
-      session: null,
       tables: {
         club_alerts: [{
           id: "closure",
@@ -68,7 +67,7 @@ async function testEventsAndNewPlayers({ browser, base }) {
   ok(
     await closure.getByText("Meet at Hi Tops at 7 PM.").isVisible() &&
       !(await closure.getByRole("button", { name: "Dismiss alert" }).count()),
-    "pool closure: signed-out visitors see the pinned pivot note without staff controls",
+    "pool closure: players see the pinned pivot note without staff controls",
   );
   await done(t);
 

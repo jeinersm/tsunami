@@ -1381,10 +1381,6 @@
       return null;
     },
     my_owed: () => F.owed || [],
-    public_schedule: (a) => {
-      (F.log = F.log || []).push(["public_schedule", a]);
-      return F.publicSchedule || [];
-    },
     my_account_credit: () => F.credit || { balance: 0, teamup_cents: 0, entries: [] },
     my_pack: () => F.pack || null,
     save_push_subscription: () => null,

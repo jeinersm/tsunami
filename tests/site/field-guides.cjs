@@ -7,7 +7,7 @@ async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
     await guide(t, hash.includes("/") ? hash : hash + "/");
   };
 
-  // Signed out: pick a position, and Training's button opens its guide from then on.
+  // Pick a position, and Training's button opens its guide from then on.
   let t = await page(browser, base, {}, "#training");
   const hub = t.p.locator("#training-hub"), mine = t.p.locator("#my-position"), others = t.p.locator("#positions");
   await hub.getByRole("link", { name: "Your position" }).click();
@@ -72,8 +72,11 @@ async function testFieldGuides({ browser, base, page, done, ok, fixtures }) {
         await client.auth.signOut();
         location.hash = "#training";
       });
-      await slow.p.locator("#training-hub").getByRole("link", { name: "Your position A guide for each one" }).waitFor();
-      ok(true, "Training: your position isn't shown to the next person on this device");
+      await slow.p.locator("#auth").waitFor();
+      ok(
+        !(await slow.p.locator("#training-hub, #guide").count()),
+        "Training: your position isn't shown to the next person on this device",
+      );
     }
     await done(slow);
   }

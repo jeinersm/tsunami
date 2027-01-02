@@ -1,3 +1,4 @@
+const { keepSignIn } = require("./harness.cjs");
 const starterPlays = require("../../docs/plays/tsunami-plays-batches-1-2.json");
 
 // Plays: the plan on a practice, the Plays page, following a spot, and the coaches' tools. The plays here are made up:
@@ -427,6 +428,7 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
 
   // D6 offline: opening offline.html#sets auto-opens swim sets and offers a back-to-schedule button.
   const off = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await keepSignIn(off);
   await off.goto(base + "/offline.html#sets");
   await off.locator("#swim-sets").waitFor();
   ok(
@@ -782,8 +784,8 @@ async function testPlays({ browser, base, page, done, ok, fixtures, practice }) 
   await cap("5").focus(); // photographed with its ring showing
   await done(t);
 
-  // Training opens for someone who isn't signed in: five buttons, and a short page behind each.
-  t = await page(browser, base, {}, "#training");
+  // Training for someone who hasn't been to a practice: five buttons, and a short page behind each.
+  t = await page(browser, base, { hist: { totals: { came: 0 } } }, "#training");
   const hub = t.p.locator("#training-hub"), part = t.p.locator("#training-part");
   await hub.waitFor();
   const names = () => hub.locator("b").allInnerTexts();
