@@ -140,7 +140,7 @@ export function cancelPractice(p, urgentOnly, { act, isAdmin, modal, what }) {
     }),
     canClosePool ? h("label", { class: "f" }, "Note about the closure, or where to go instead", note) : null,
     canClosePool
-      ? h("label", { class: "check" }, pin, "Show the note at the top of Practices until practice ends")
+      ? h("label", { class: "check" }, pin, "Show the note at the top of Schedule until practice ends")
       : null,
     canClosePool
       ? h("p", {

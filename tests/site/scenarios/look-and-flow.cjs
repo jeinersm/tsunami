@@ -5,28 +5,38 @@ const { fixtures, ME } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
 async function testLookAndFlow({ browser, base }) {
-  // A practice is a row until it's tapped, and closes again.
-  let t = await page(browser, base, fixtures({ asRows: true }));
+  // A practice is one row, which opens its page; the way back is to the same place in the list.
+  let t = await page(browser, base, fixtures({ asRows: true }), "#practices");
   let row = t.p.locator("#p-p-open");
   await row.waitFor();
   ok(
-    await row.getByText("Book", { exact: true }).isVisible() &&
-      !await row.getByRole("button", { name: /Reserve a field spot/ }).count(),
-    "rows: a practice shows as one row with Book on it",
+    await row.getByText("Sign up", { exact: true }).isVisible() &&
+      !await row.getByRole("button", { name: /Sign up for a field spot/ }).count(),
+    "rows: a practice shows as one row with Sign up on it",
   );
-  await row.locator("> button").focus();
+  await t.p.setViewportSize({ width: 390, height: 420 });
+  const last = t.p.locator("#p-p-free a");
+  await last.scrollIntoViewIfNeeded();
+  const before = await t.p.evaluate(() => scrollY);
+  await last.focus();
   await t.p.keyboard.press("Enter");
-  await row.getByRole("button", { name: /Reserve a field spot/ }).waitFor();
+  await t.p.locator(".practice-page#p-p-free").waitFor();
   ok(
-    await t.p.evaluate(() => document.activeElement.getAttribute("aria-expanded") === "true"),
-    "rows: opening one shows the full card, and the keyboard stays on the button that closes it",
+    await t.p.getByRole("button", { name: /Sign up for a field spot/ }).isVisible() &&
+      await t.p.evaluate(() => scrollY) < 50,
+    "rows: opening one shows its page, from the top",
   );
-  await t.p.keyboard.press("Enter");
-  await row.getByText("Book", { exact: true }).waitFor();
-  ok(true, "rows: the same button closes it");
+  await t.p.getByRole("link", { name: "← Schedule" }).click();
+  await row.waitFor();
+  await t.p.waitForTimeout(200);
+  const after = await t.p.evaluate(() => scrollY);
+  ok(
+    before > 50 && Math.abs(after - before) < 40,
+    `rows: going back returns to the same place in the list (${before}, ${after})`,
+  );
   await done(t);
 
-  // The next practice someone booked stays a card, with the rest a tap away.
+  // The next practice someone signed up for stays a card, with the rest a tap away.
   const booked = fixtures({ asRows: true });
   booked.tables.signups = [{
     id: "s-next",
@@ -37,24 +47,18 @@ async function testLookAndFlow({ browser, base }) {
     paid_via: "membership",
     created_at: new Date(Date.now() - 864e5).toISOString(),
   }];
-  t = await page(browser, base, booked);
+  t = await page(browser, base, booked, "#practices");
   const next = t.p.locator("#p-p-open.next-card");
   await next.waitFor();
   ok(
-    await t.p.getByText("Your next practice").isVisible(),
-    "rows: the next practice they booked is a card of its own",
+    await t.p.getByText("Your next practice").isVisible() &&
+      await t.p.locator("#p-p-open").count() === 1,
+    "rows: the next practice they signed up for is a card of its own, and isn't listed twice",
   );
-  await next.getByRole("button", { name: /^See everything/ }).click();
+  await next.getByRole("link", { name: /^See everything/ }).click();
   row = t.p.locator("#p-p-open");
   await row.getByRole("button", { name: "Cancel spot" }).waitFor();
-  ok(true, "rows: See everything opens the full card, where they can cancel");
-  await done(t);
-
-  // A link to a practice opens its card.
-  t = await page(browser, base, fixtures({ asRows: true }), "#practice-p-open");
-  row = t.p.locator("#p-p-open");
-  await row.getByRole("button", { name: /Reserve a field spot/ }).waitFor();
-  ok(true, "rows: a link to a practice opens its full card");
+  ok(true, "rows: See everything opens its page, where they can cancel");
   await done(t);
 
   // Someone who has never booked sees practices first, then what they need to do.
@@ -77,9 +81,9 @@ async function testLookAndFlow({ browser, base }) {
       const top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
       const first = document.querySelector("#app article").getBoundingClientRect().bottom;
       return first < Math.min(innerHeight, top(".primary-nav") || innerHeight) &&
-        top("#app article") < top("#first-run");
-    }) && await t.p.locator("#app article").count() <= 3,
-    "new player: the first practices are near the top, above the checklist",
+        !document.querySelector("#first-run").open;
+    }),
+    "new player: the first practices are on the first screen, under one closed line of things to do",
   );
   await t.p.getByRole("link", { name: /^New player guide/ })
     .click();
@@ -111,28 +115,22 @@ async function testLookAndFlow({ browser, base }) {
   ok(true, "team: and goes back to it");
   await done(t);
 
-  // Five sections fit on the smallest phone for an admin.
+  // Four sections fit on the smallest phone for an admin.
   t = await page(browser, base, coachFixtures(), "#coach/members");
   await t.p.setViewportSize({ width: 320, height: 640 });
-  const pick = t.p.getByRole("navigation", { name: "Club tools" });
-  await pick.waitFor();
+  await t.p.getByRole("link", { name: "← People" }).waitFor();
   ok(
     await t.p.locator(".primary-nav a").evaluateAll((links) =>
-      links.length === 5 && new Set(links.map((a) => a.getBoundingClientRect().top)).size === 1 &&
+      links.length === 4 && new Set(links.map((a) => a.getBoundingClientRect().top)).size === 1 &&
       links.every((a) => a.scrollWidth <= a.clientWidth + 1)
     ),
-    "bar: all five sections fit on one line at 320 pixels",
+    "bar: all four sections fit on one line at 320 pixels",
   );
-  ok(
-    !await pick.getByRole("link", { name: "Payments" }).isVisible(),
-    "club tools: inner screens start with one row",
-  );
-  await pick.locator("summary").click();
-  await pick.getByRole("link", { name: "Payments", exact: true }).click();
-  await pick.getByText("Club tools: Payments").waitFor();
+  await t.p.getByRole("link", { name: "← People" }).click();
+  await t.p.getByRole("link", { name: /^USA Water Polo/ }).waitFor();
   ok(
     true,
-    "club tools: the row opens the list of sections and names the one that's open",
+    "club: a page's link back goes to its group",
   );
   await done(t);
 
@@ -141,7 +139,7 @@ async function testLookAndFlow({ browser, base }) {
   const membership = t.p.locator("#membership");
   await membership.waitFor({ state: "attached" });
   ok(!await membership.isVisible(), "account: sections start closed");
-  await t.p.locator("summary", { hasText: "Membership" }).first().click();
+  await t.p.locator("summary", { hasText: "membership" }).first().click();
   ok(await membership.isVisible(), "account: a tap opens the section in place");
   await done(t);
   t = await page(browser, base, fixtures({ asRows: true }), "#account/membership");

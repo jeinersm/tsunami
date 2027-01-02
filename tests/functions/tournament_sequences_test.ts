@@ -433,7 +433,8 @@ async function run(seed: number): Promise<string[]> {
   const bag = weights.flatMap(([a, n]) => Array(n).fill(a) as string[]);
 
   const mail =
-    async () => (await sql`select user_id, subject, body from public.email_outbox where user_id = any(${players})`);
+    async () => (await sql`select user_id, subject, body from public.email_outbox where user_id = any(${players})
+      order by id`);
   const check = async (before: Roster[], paidBefore: Row[], sentBefore: number) => {
     const now = await roster(), rows = await payments();
     if (plan.start > 0) {

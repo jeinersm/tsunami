@@ -41,7 +41,7 @@ async function testTwoStepSignIn({ browser, base }) {
   await t.p.getByRole("heading", { name: "Set up two-step sign-in" })
     .waitFor();
   ok(
-    !(await t.p.getByRole("navigation", { name: "Club tools" }).isVisible()),
+    !(await t.p.getByRole("heading", { name: /^Club/ }).isVisible()),
     "Club tools stay hidden until two-step sign-in",
   );
   await t.p.getByRole("button", { name: "Set it up" }).click();
@@ -52,7 +52,7 @@ async function testTwoStepSignIn({ browser, base }) {
   ok(true, "a wrong code is refused with a plain message");
   await t.p.getByLabel("6-digit code").fill("123 456");
   await t.p.getByRole("button", { name: "Turn on" }).click();
-  await t.p.getByRole("navigation", { name: "Club tools" }).waitFor();
+  await t.p.getByRole("heading", { name: /^(Club|Practices and refunds)/ }).first().waitFor();
   ok(
     t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll") &&
       t.calls.some((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify"),
@@ -70,7 +70,7 @@ async function testTwoStepSignIn({ browser, base }) {
       status: "verified",
       friendly_name: "phone",
     }],
-  }, "#coach");
+  }, "#coach/practices");
   await t.p.getByRole("button", { name: "Open Club tools" }).waitFor();
   ok(
     !t.calls.some((c) => c.type === "auth" && c.name === "mfa.enroll"),
@@ -78,7 +78,7 @@ async function testTwoStepSignIn({ browser, base }) {
   );
   await t.p.getByLabel("6-digit code").fill("123456");
   await t.p.getByRole("button", { name: "Open Club tools" }).click();
-  await t.p.getByRole("navigation", { name: "Club tools" }).waitFor();
+  await t.p.getByRole("heading", { name: /^(Club|Practices and refunds)/ }).first().waitFor();
   ok(true, "the code opens Club tools");
   await done(t);
 
@@ -166,10 +166,10 @@ async function testTwoStepSignIn({ browser, base }) {
       status: "verified",
       friendly_name: "phone",
     }],
-  }, "#coach");
+  }, "#coach/practices");
   await t.p.getByLabel("6-digit code").fill("123456");
   await t.p.getByRole("button", { name: "Open Club tools" }).click();
-  await t.p.getByRole("navigation", { name: "Club tools" }).waitFor();
+  await t.p.getByRole("heading", { name: /^(Club|Practices and refunds)/ }).first().waitFor();
   ok(
     t.calls.filter((c) => c.type === "auth" && c.name === "mfa.challengeAndVerify").length === 2,
     "an address change during the code check is retried once, and Club tools open",
@@ -185,7 +185,7 @@ async function testTwoStepSignIn({ browser, base }) {
       status: "verified",
       friendly_name: "phone",
     }],
-  }, "#coach");
+  }, "#coach/practices");
   await t.p.getByLabel("6-digit code").fill("123456");
   await t.p.getByRole("button", { name: "Open Club tools" }).click();
   await t.p.getByText(/Your internet address kept changing/).waitFor();

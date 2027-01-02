@@ -61,15 +61,15 @@ export const S = {
   mine: {},
   myHistory: [],
   allPractices: false, // a new player asked for the whole list, not only the first few
-  openCards: {}, // practices opened from their row to the full card (rowCard)
+  practiceId: null, // the practice whose page is open (#practice-<id>)
+  itemId: null, // the tournament or event whose page is open
   came: null, // how many practices they have been to, once something has asked (readIntro, today-card.js)
   team: null, // what the Team page shows (team.js)
   allNeeds: false, // every row of the "needs you" area, not only the first few
   stretched: null, // the practice whose stretch they opened (practices-view.js), so it stops being suggested
   justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
-  planId: null, // the practice whose plan is open (practice-plan.js)
-  planPractice: null,
+  planPractice: null, // the practice whose plan has been read (practice-plan.js)
   pastPlans: null, // plans of practices that are over (past-plans.js)
   pastNews: null, // announcements whose last day is over (past-news.js)
   pastPlanId: null, // the one that is open
@@ -86,7 +86,6 @@ export const S = {
   coachSignups: [],
   refundIssues: [],
   profiles: {},
-  nextClubEvent: null,
   intro: null, // draws "What you can do here" for someone new (sign-in-view.js)
   toConfirm: null, // practices where someone who didn't check in may have come (staff_attendance_to_confirm)
   splish: null, // the Splish event
@@ -102,6 +101,7 @@ export const S = {
   paymentsList: null,
   coachTab: "practices",
   view: "practices",
+  tournamentsFailed: false, // the calendar couldn't be read, so an empty list means nothing
   tab: "all",
   open: {},
   manage: {},
@@ -409,7 +409,6 @@ export const readCoachSignups = (ids, columns = "*") =>
 export function screenKey() {
   if (S.view === "coach") return "coach/" + S.coachTab;
   if (S.view === "checkin") return "checkin/" + S.ci?.id;
-  if (S.view === "plan") return "plan/" + S.planId;
   if (S.view === "past-plans") return "past-plans/" + (S.pastPlanId || "");
   if (S.view === "season-plan") return "season-plan/" + (S.seasonYear || "");
   if (S.view === "plays") return "plays/" + (S.playId || "");
@@ -455,7 +454,8 @@ export const whyNoNames = () => ({
   been: "You'll see names after your first practice.",
   going: "You'll see names once you're going.",
 }[S.settings?.roster_names] || "The club shows numbers here, not names.");
-export const full = (b, r) => b[r].taken >= b[r].cap;
+// queue: a spot is open, but the people on TeamUp's waitlist come first.
+export const full = (b, r) => !!b[r].queue || b[r].taken >= b[r].cap;
 
 /* ---------- player actions ---------- */
 // 20261222070000: while an admin has paused bookings and payments the database refuses these; say why without asking.

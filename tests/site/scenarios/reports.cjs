@@ -52,7 +52,7 @@ async function testReports({ browser, base }) {
         },
       },
     }),
-    "#coach",
+    "#coach/practices",
   );
   await t.p.getByText("2 problems need review.").waitFor();
   await t.p.getByRole("link", { name: "Open Reports" }).click();

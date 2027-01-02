@@ -10,6 +10,7 @@ if (!site || !/^[0-9a-f]{12}$/.test(build || "")) {
 const imports = {
   "app.js": [
     "app-state.js",
+    "practice-card.js",
     "practices-view.js",
     "problems.js",
     "saved-schedule.js",
@@ -27,6 +28,7 @@ const imports = {
     "supabase-client.js",
     "view-helpers.js",
   ],
+  "club-home.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "staff-view.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "account.js": [
     "account-details.js",
@@ -108,7 +110,8 @@ const imports = {
   "my-picture.js": ["app-state.js", "avatar.js", "problems.js", "supabase-client.js", "view-helpers.js"],
   "after-practice.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "lifecycle.js": ["app-state.js", "problems.js", "supabase-client.js", "view-helpers.js"],
-  "teamup-signups.js": ["supabase-client.js", "view-helpers.js"],
+  "teamup-signups.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
+  "teamup-booking.js": ["app-state.js", "booking.js", "supabase-client.js", "teamup-signups.js", "view-helpers.js"],
   "new-players.js": ["app-state.js", "supabase-client.js", "view-helpers.js"],
   "coach-new-players.js": [
     "app-state.js",
@@ -410,7 +413,6 @@ const imports = {
     "match-numbers.js",
     "pool-tests.js",
     "six-weeks.js",
-    "view-helpers.js",
   ],
   "beat-goalie.js": [
     "field-sources.js",
@@ -600,7 +602,9 @@ const loadedLater = {
   "practice-card.js": ["first-spot.js", "going-easy.js", "team-names.js"],
   "practices-view.js": ["install-help.js", "season.js", "team-chat.js"],
   "team-news.js": ["look-back.js"],
+  "club-home.js": ["search.js"],
   "staff-view.js": [
+    "club-home.js",
     "coach-checkin.js",
     "coach-club.js",
     "coach-members.js",
@@ -625,6 +629,7 @@ const loadedLater = {
   ],
   "coach-setup.js": ["coach-cohorts.js", "coach-features.js", "team-chat.js"],
   "lifecycle.js": ["new-players.js"],
+  "teamup-signups.js": ["teamup-booking.js"],
   "coach-teamup.js": ["csv.js"],
   "superlatives.js": ["award-jar.js"],
   "tournaments.js": ["tournament-extras.js"],

@@ -37,7 +37,7 @@ async function testAwardJar(
     fx.tables.settings[0].features = features;
     return fx;
   };
-  let t = await page(browser, base, fixtures());
+  let t = await page(browser, base, fixtures(), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor();
   ok(
     !(await t.p.locator('a[href="#award-jar"]').count()),

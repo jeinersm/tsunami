@@ -17,13 +17,13 @@ async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFi
   };
   const tags = (p) => p.locator("#p-p-open .tags .chip").allInnerTexts();
 
-  let t = await page(browser, base, player("any", {}), "#practices");
-  await t.p.locator("#p-p-open").getByRole("button", { name: /Reserve a field spot/ }).waitFor();
+  let t = await page(browser, base, player("any", {}), "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("button", { name: /Sign up for a field spot/ }).waitFor();
   ok((await tags(t.p)).join() === "Otters day", "cohort days, no limit: the card names the cohort and anyone can book");
   await done(t);
 
   const only = "This practice is for Otters only. You're in Merthems.";
-  t = await page(browser, base, player("only", { problem: only }), "#practices");
+  t = await page(browser, base, player("only", { problem: only }), "#practice-p-open");
   await t.p.locator("#p-p-open").getByText(only).waitFor();
   ok(
     (await tags(t.p)).join() === "Otters only" &&
@@ -36,7 +36,7 @@ async function testCohortDays({ browser, base, page, done, ok, fixtures, coachFi
     browser,
     base,
     player("first", { problem: "Signups have not opened yet.", opens_at: opens }),
-    "#practices",
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByText("Otters first").waitFor();
   ok(

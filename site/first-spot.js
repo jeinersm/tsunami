@@ -16,7 +16,9 @@ const FIELDS = /** @type {const} */ ([
   ["emergency_phone", "Emergency contact phone", "tel", "off"],
 ]);
 
-export function firstSpotForm(p) {
+/** @param {any} p @param {string[] | null} [offered] what they can pick, when TeamUp decides */
+export function firstSpotForm(p, offered) {
+  const roles = offered || (p.goalieCap ? ["field", "goalie"] : ["field"]);
   const me = S.me || {}, values = {};
   const input = ([key, text, type, autocomplete]) =>
     h(
@@ -37,8 +39,7 @@ export function firstSpotForm(p) {
   const role = h(
     "select",
     { id: "fs_role" },
-    h("option", { value: "field", text: "Field" }),
-    h("option", { value: "goalie", text: "Goalie" }),
+    roles.map((r) => h("option", { value: r, text: r === "goalie" ? "Goalie" : "Field" })),
   );
   const close = modal([
     h("h3", { text: "Hold your first spot" }),
@@ -50,7 +51,7 @@ export function firstSpotForm(p) {
     contact,
     contactPhone,
     h("p", { class: "muted", text: "We call your emergency contact if you need help at the pool." }),
-    p.goalieCap > 0 ? h("label", { class: "f" }, "Where you'd like to play", role) : null,
+    roles.includes("goalie") ? h("label", { class: "f" }, "Where you'd like to play", role) : null,
     h("p", {
       text:
         "Before you get in the water, you'll finish your account and need a current USA Water Polo membership. You can " +
@@ -65,10 +66,12 @@ export function firstSpotForm(p) {
         class: "btn primary",
         text: "Hold my spot",
         onclick: () => {
-          claim(p, role.value, true, async () => {
+          const save = async () => {
             await rpc("save_first_spot", { p: { ...values } });
             close();
-          });
+          };
+          if (S.teamup?.behind) S.teamup.book(p.id, role.value, true, save);
+          else claim(p, role.value, true, save);
         },
       }),
     ),

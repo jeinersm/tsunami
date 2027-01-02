@@ -1,7 +1,7 @@
 // What kind of practice it is, reminders before practice, a waitlist spot that goes to the first to claim it,
 // pronouns on rosters, and a changed name.
 // Called by smoke.cjs.
-const { done, ok, page } = require("../harness.cjs");
+const { done, ok, page, see } = require("../harness.cjs");
 const { fixtures, practice, signup } = require("../fixtures.cjs");
 const { coachOnly } = require("../staff-fixtures.cjs");
 
@@ -10,7 +10,12 @@ async function testTypesAndReminders({ browser, base }) {
   const typed = (days, types) => practice("p-open", days, { types });
 
   // Types: on the card.
-  let t = await page(browser, base, fixtures({ tables: { practices: [typed(2, ["skills", "conditioning"])] } }));
+  let t = await page(
+    browser,
+    base,
+    fixtures({ tables: { practices: [typed(2, ["skills", "conditioning"])] } }),
+    "#practice-p-open",
+  );
   await t.p.locator("#p-p-open").waitFor();
   ok(
     (await t.p.locator("#p-p-open .tags .chip").allInnerTexts()).join() === "Skills,Conditioning",
@@ -33,7 +38,7 @@ async function testTypesAndReminders({ browser, base }) {
   await dialog.getByLabel("Scrimmage", { exact: true }).check();
   await dialog.getByLabel("Foundations").check();
   await dialog.getByRole("button", { name: "Save plan" }).click();
-  await t.p.locator("#plan-types", { hasText: "Foundations · Skills · Scrimmage" }).waitFor();
+  await t.p.locator("#p-p-open > .tags", { hasText: /Foundations\s*Skills\s*Scrimmage/ }).waitFor();
   const set = t.calls.find((c) => c.name === "coach_set_practice_types").values;
   ok(
     set.p_practice === "p-open" && set.p_types.join() === "foundations,skills,scrimmage",
@@ -45,10 +50,16 @@ async function testTypesAndReminders({ browser, base }) {
   const booked = (extra) =>
     fixtures({
       tables: { practices: [practice("p-open", 2)] },
+      tournaments: [{
+        id: "bay",
+        name: "Bay Open",
+        starts_on: "2099-03-20",
+        ends_on: "2099-03-21",
+      }],
       claims: { field: signup("s-new", "p-open", { status: "confirmed", paid_via: "membership", ...extra }) },
     });
-  t = await page(browser, base, booked());
-  await t.p.locator("#p-p-open").getByRole("button", { name: /Reserve a field spot/ }).click();
+  t = await page(browser, base, booked(), "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("button", { name: /Sign up for a field spot/ }).click();
   const offer = t.p.locator("#p-p-open .just-in").getByLabel("Remind me");
   await offer.waitFor();
   ok(await offer.inputValue() === "", "reminders: off to start with, and offered on a new booking");
@@ -67,7 +78,7 @@ async function testTypesAndReminders({ browser, base }) {
     "reminders: a player can turn them off",
   );
 
-  // Club news: off to start with, and the same choice on Account and on the Tournaments page.
+  // Club news: off to start with, and the same choice on Account and on a tournament's page.
   const news = t.p.locator("#club-news").getByRole("checkbox");
   ok(
     await news.count() === 3 && !(await t.p.locator("#club-news input:checked").count()),
@@ -75,7 +86,7 @@ async function testTypesAndReminders({ browser, base }) {
   );
   await news.nth(1).check();
   await t.p.getByText("You'll hear about schedule changes.").waitFor();
-  await t.p.goto(base + "/#tournaments");
+  await t.p.goto(base + "/#tournaments/bay");
   await t.p.getByLabel("Tell me about new tournaments and when spots open").check();
   await t.p.getByText("You'll hear about tournaments.").waitFor();
   await t.p.goto(base + "/#account");
@@ -107,13 +118,14 @@ async function testTypesAndReminders({ browser, base }) {
       : [];
     return f;
   };
-  t = await page(browser, base, soon(false));
+  t = await page(browser, base, soon(false), "#practices");
   await t.p.locator(".need", { hasText: "A spot is open. The first to claim it gets it." }).waitFor();
+  await see(t.p, "p-open");
   ok(
     await t.p.locator("#p-p-open .spot").getByRole("button", { name: "Claim spot" }).isVisible(),
     "waitlist: in the last 30 minutes an open spot can be claimed from the list and the card",
   );
-  await t.p.locator(".need").getByRole("button", { name: "Claim spot" }).click();
+  await t.p.locator("#p-p-open .spot").getByRole("button", { name: "Claim spot" }).click();
   await t.p.getByText("You got the spot!").waitFor().catch(() => {});
   ok(
     t.calls.some((c) => c.name === "claim_open_spot" && c.values.p_signup === "s-wait") &&
@@ -124,19 +136,19 @@ async function testTypesAndReminders({ browser, base }) {
   t = await page(browser, base, {
     ...soon(false),
     openSpot: { error: "Someone else claimed that spot first. You are still on the waitlist." },
-  });
+  }, "#practice-p-open");
   await t.p.locator("#p-p-open .spot").getByRole("button", { name: "Claim spot" }).click();
   await t.p.getByText("Someone else claimed that spot first.").first().waitFor();
   ok(true, "waitlist: whoever is second hears that it's gone");
   await done(t);
-  t = await page(browser, base, soon(true));
+  t = await page(browser, base, soon(true), "#practice-p-open");
   await t.p.getByText("If a spot opens, we tell everyone waiting.").waitFor();
   ok(
     !await t.p.getByRole("button", { name: "Claim spot" }).count(),
     "waitlist: with no spot open there is nothing to claim",
   );
   await done(t);
-  t = await page(browser, base, soon(true, 120));
+  t = await page(browser, base, soon(true, 120), "#practice-p-open");
   await t.p.getByText("If a spot opens, the next person gets 15 minutes to claim it").waitFor();
   ok(true, "waitlist: in the last 3 hours it says 15 minutes");
   await done(t);
@@ -179,8 +191,8 @@ async function testTypesAndReminders({ browser, base }) {
     browser,
     base,
     fixtures({ tables: { practice_roster: [going("u-a", "Alex P.", "they/them"), going("u-b", "Bo B.", null)] } }),
+    "#practice-p-open",
   );
-  await t.p.locator("#p-p-open").getByRole("button", { name: "See roster" }).click();
   await t.p.locator("#p-p-open .roster").getByText("Alex P.").waitFor();
   const names = (await t.p.locator("#p-p-open .roster .who").allInnerTexts()).join("|");
   ok(names === "Alex P. (they/them)|Bo B.", "pronouns: next to the name on a roster: " + names);

@@ -1,3 +1,4 @@
+const { see } = require("./harness.cjs");
 const { OTHER } = require("./fixtures.cjs");
 const { openRow, openSetup } = require("./harness.cjs");
 
@@ -27,7 +28,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
     return F;
   };
 
-  let t = await page(browser, base, withSettings(fixtures(), { incident_report_url: form }), "#practices");
+  let t = await page(browser, base, withSettings(fixtures(), { incident_report_url: form }), "#practice-p-open");
   await t.p.locator("#p-p-open").waitFor(); // the menu is drawn again once it's known who is signed in
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Safety and conduct" }).click();
@@ -103,15 +104,19 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
         "p-member": { via: "stripe", amount: 1500, dropins: { used: 3, limit: 3 }, problem: limit },
       },
     }),
-    "#practices",
+    "#practice-p-open",
   );
   const last = t.p.locator("#p-p-open"), over = t.p.locator("#p-p-member");
   await last.waitFor();
   ok(
-    /It will be drop-in 3 of 3 for new players/.test(await last.innerText()) &&
-      (await over.innerText()).includes(limit) &&
+    /It will be drop-in 3 of 3 for new players/.test(await last.innerText()),
+    "practices: a new player sees which drop-in this is",
+  );
+  await see(t.p, "p-member");
+  ok(
+    (await over.innerText()).includes(limit) &&
       await over.getByRole("link", { name: "Open Account" }).isVisible(),
-    "practices: a new player sees which drop-in this is, and past the limit where to buy a membership",
+    "practices: past the limit, a new player sees where to buy a membership",
   );
   await done(t);
 

@@ -150,7 +150,7 @@ async function testMembers({ browser, base }) {
       }],
       packQuote: PACK_QUOTE,
     }),
-    "#coach",
+    "#coach/practices",
   );
   await t.p.getByRole("heading", { name: "Practices and events" }).waitFor();
   ok(

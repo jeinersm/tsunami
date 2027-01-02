@@ -58,14 +58,14 @@ export const choose = (label, items, now, pick) =>
 
 /** The page in Training that lists each of these, where its back link goes (training.js). */
 const LISTED = {
-  water: ["In the water", ["san-diego"]],
-  land: ["On land", ["body-care"]],
-  learn: ["Learn the game", ["new-player", "lessons", "rules", "watch"]],
-  position: ["Your position", ["center-forward", "center-defender", "wing", "flat", "point", "goalie", "shooting"]],
+  work: ["Work out", ["san-diego", "body-care", "sets", "at-home", "six-weeks", "test"]],
+  learn: ["Learn", ["new-player", "rules", "watch", "shooting", "plays", "skills", "past-plans"]],
+  play: ["Play", ["lessons", "two-seconds", "play-it-live", "beat-the-goalie", "numbers"]],
+  position: ["Your position", ["center-forward", "center-defender", "wing", "flat", "point", "goalie"]],
 };
 /** @param {string} id */
 export function backFrom(id) {
-  if (id === "two-seconds") return h("a", { href: "#level-up", class: "link", text: "← Level up" });
+  if (id === "weekly") return h("a", { href: "#two-seconds", class: "link", text: "← Two seconds" });
   const [part, [name]] = Object.entries(LISTED).find(([, [, ids]]) => ids.includes(id)) || ["", ["Training"]];
   return h("a", { href: "#training" + (part && "/" + part), class: "link", text: "← " + name });
 }
@@ -73,10 +73,10 @@ export function backFrom(id) {
 /** A guide: its cover and chapters, or one chapter with the way to the next.
  * @param {{ id: string, name: string, cover: () => unknown[], chapters: Chapter[], open: string, mark?: Mark,
  *   more?: { title: string, line: string, href: string }[], rows?: boolean, after?: Element | null,
- *   back?: Element }} guide back replaces the cover's link to its list in Training. after goes below the cover. more is what the list also leads to, on
+ *   back?: Element, listed?: boolean }} guide listed means Training lists each chapter, so each goes back there. back replaces the cover's link to its list in Training. after goes below the cover. more is what the list also leads to, on
  *   other pages. rows is false when the cover has its own list of chapters */
 export function guide(
-  { id, name, cover, chapters, open, mark = () => null, more = [], rows = true, after = null, back },
+  { id, name, cover, chapters, open, mark = () => null, more = [], rows = true, after = null, back, listed = false },
 ) {
   const at = chapters.findIndex((c) => c.id === open), here = chapters[at];
   const root = h("div", { class: "guide-page", id: "guide" });
@@ -108,11 +108,16 @@ export function guide(
   };
   return fill(
     root,
-    h("a", { href: "#" + id, class: "link", text: "← " + name }),
+    listed ? backFrom(here.id) : h("a", { href: "#" + id, class: "link", text: "← " + name }),
     h("h2", { class: "page-title", text: here.title, tabindex: -1 }),
     here.words ? mark("set:" + id + "-" + here.id, name + ": " + here.title, here.words) : null,
     here.draw(),
-    h("nav", { class: "guide-steps", "aria-label": "Chapters" }, step(-1, "Before this") || h("span"), step(1, "Next")),
+    listed ? null : h(
+      "nav",
+      { class: "guide-steps", "aria-label": "Chapters" },
+      step(-1, "Before this") || h("span"),
+      step(1, "Next"),
+    ),
   );
 }
 

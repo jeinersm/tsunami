@@ -33,7 +33,7 @@ function answersForm(saved, act) {
   const leave = async () => {
     const sure = await ask(
       "Leave the waitlist?",
-      "This deletes your answers and any invitation you haven't used. A spot you've booked stays yours.",
+      "This deletes your answers and any invitation you haven't used. A spot you signed up for stays yours.",
       "Leave the waitlist",
       true,
       "Stay on it",
@@ -95,13 +95,14 @@ function whatNext({ stage, practice }) {
   if (stage === "tried") {
     return practice?.state === "coming" && !practice.booked
       ? "You're invited to " + practice.title + ", " + when + "."
-      : "An admin will clear you to book any practice.";
+      : "An admin will clear you to sign up for any practice.";
   }
   if (stage === "invited") {
     return practice.booked
       ? "You have a spot at " + practice.title + ", " + when + "."
       : "You're invited to " + practice.title + ", " + when +
-        (S.teamup?.url ? ". Sign up for it in TeamUp." : ". Book it below.") + " The invitation doesn't hold a spot.";
+        (S.teamup?.url && !S.teamup.behind ? ". Sign up for it in TeamUp." : ". Sign up for it below.") +
+        " The invitation doesn't hold a spot.";
   }
   return practice?.state === "canceled"
     ? "The practice on " + when + " was canceled. An admin will invite you to another one."
@@ -109,15 +110,15 @@ function whatNext({ stage, practice }) {
 }
 const MEANWHILE = {
   teamup: "You can sign up for practices in TeamUp while you wait.",
-  any: "You can book any practice while you wait.",
-  saturdays: "You can book Saturday practices while you wait.",
+  any: "You can sign up for any practice while you wait.",
+  saturdays: "You can sign up for Saturday practices while you wait.",
 };
 
 function progressCard(entry, act) {
   const at = STAGES.indexOf(entry.stage);
   const meanwhile = entry.stage !== "applied"
     ? null
-    : MEANWHILE[S.teamup?.url ? "teamup" : S.settings?.new_account_booking || "any"];
+    : MEANWHILE[S.teamup?.url && !S.teamup.behind ? "teamup" : S.settings?.new_account_booking || "any"];
   return h(
     "section",
     { class: "first-steps", id: "new-player" },
@@ -129,7 +130,7 @@ function progressCard(entry, act) {
         "Join the waitlist",
         "Get invited to a practice",
         "Come to your first practice",
-        "Get cleared to book any practice",
+        "Get cleared to sign up for any practice",
       ]
         .map((name, i) =>
           h(
@@ -199,7 +200,7 @@ function hostQuestion(p, act) {
     h("p", {
       text: p.next_at
         ? "It's been over a week since their first practice. They have a spot on " + dt(ms(p.next_at)) + "."
-        : "They haven't booked again. Say hello and ask how it went.",
+        : "They haven't signed up again. Say hello and ask how it went.",
     }),
     h(
       "div",

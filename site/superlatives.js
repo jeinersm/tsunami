@@ -2,7 +2,7 @@
 // Season superlatives (#superlatives): the team votes for awards at the end of a season. Only players who say yes can be
 // voted for, and nobody sees who voted for whom. An admin switches this on in Setup, Features
 // (20270105014000_season_superlatives.sql).
-import { ask, backToTeam, isStaff, S } from "./app-state.js?v=__BUILD__";
+import { ask, backToTeam, featureOn, isStaff, S } from "./app-state.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { explain, h, ms, pacificDate, plural, shortDate } from "./view-helpers.js?v=__BUILD__";
 
@@ -299,6 +299,9 @@ export function superlativesPage(feed, act) {
   const top = [
     backToTeam(),
     h("h2", { class: "page-title", text: (feed?.season ? feed.season + " " : "Season ") + "superlatives" }),
+    featureOn("award_jar")
+      ? h("a", { class: "link", href: "#award-jar", text: "Write down a moment that deserves an award →" })
+      : null,
   ];
   const empty = (text) => h("div", { class: "empty", text });
   if (!feed) return [...top, empty("Superlatives aren't open right now.")];

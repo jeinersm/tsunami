@@ -144,7 +144,7 @@ select pg_temp.as_user(:'TS_ADMIN');
 select public.coach_set_teamup_exception(:'TS_C', true);
 select public.coach_set_teamup_exception(:'TS_C', true);
 select pg_temp.chk('...and sees them listed', public.coach_teamup_signups() -> 'here' =
-  jsonb_build_array(jsonb_build_object('id', :'TS_C', 'name', 'Cam Chen')));
+  jsonb_build_array(jsonb_build_object('id', :'TS_C', 'behind', false, 'name', 'Cam Chen')));
 select pg_temp.as_user(:'TS_C');
 select pg_temp.chk('...so they aren''t sent to TeamUp', public.teamup_signup_url() is null
   and public.my_price(:'TS_OPEN') ->> 'problem' is null

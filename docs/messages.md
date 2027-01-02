@@ -121,11 +121,12 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Test version: no real money is taken. _(app.js)_
 - This site isn't set up yet: add the Supabase URL and anon key to config.js. _(app.js)_
 - To pay at Stripe's checkout, use card 4242 4242 4242 4242 with any future expiration date and any 3-digit security code. _(app.js)_
-- Try again _(app.js, saved-schedule.js)_
+- Try again _(app.js, club-home.js, saved-schedule.js)_
 - Only admins and the people on this page can see it now. An admin can turn it on for all players in Setup, under Features. _(board.js)_
 - Confirming payment… _(booking.js)_
 - Confirming your membership… _(booking.js)_
 - Confirming your payment with Stripe. This usually takes a few seconds. _(booking.js)_
+- Couldn't check _(club-home.js)_
 - Check-in for this has closed. _(coach-checkin.js)_
 - Check-in opens at … (… minutes before). _(coach-checkin.js)_
 - Showing saved offline check-in list. _(coach-checkin.js)_
@@ -134,8 +135,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You can pick teams now. _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
 - This list was saved on …. The bylaws go by who can vote on the day of the meeting, so save the list again that day with the same name and date. Every mark is kept. _(coach-club.js)_
+- Couldn't load _(coach-payments.js)_
 - or …. _(coach-payments.js)_
-- Couldn't load _(coach-payments.js, practices-view.js)_
 - message… from members for the board _(coach-reports.js)_
 - player problem… to look at _(coach-reports.js)_
 - Paused since _(coach-setup.js)_
@@ -150,6 +151,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - account… newly connected · … connected people brought up to date. _(coach-teamup.js)_
 - future booking… matched to sessions · _(coach-teamup.js)_
 - row… for people with no email left out: give them an email below, then upload … again _(coach-teamup.js)_
+- row… left out: nobody here has that name with that email address. No membership ends because of it. _(coach-teamup.js)_
 - · … matched _(coach-teamup.js)_
 - Filled in details for _(coach-usawp.js)_
 - Import applied _(coach-usawp.js)_
@@ -158,16 +160,16 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - player… to choose their membership… skipped: clashed with another row _(coach-usawp.js)_
 - Safety and conduct _(feedback.js)_
 - To report harassment, abuse or an injury, go to _(feedback.js)_
+- This … is canceled. Anyone who paid gets a refund. _(practice-card.js)_
 - Pool or coach cost missing for … of _(practice-costs.js)_
 - practice…. Add it below to see what those practices need to break even. _(practice-costs.js)_
-- This practice was canceled. _(practice-plan.js)_
 - Club tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Copy link _(practices-view.js)_
+- Couldn't load …. _(practices-view.js)_
 - Dismiss alert _(practices-view.js)_
 - Enter your two-step code to open Club tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
 - Link copied. Paste it into your browser. _(practices-view.js)_
 - Open Club tools _(practices-view.js)_
-- Reload booking details _(practices-view.js)_
 - Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use notifications, turn them on again in the new one. _(practices-view.js)_
 - In an emergency, call 911 first. _(safety.js)_
 - Check your connection and try again. _(saved-schedule.js)_
@@ -178,6 +180,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - need… review. _(staff-view.js)_
 - Couldn't load announcements. _(team-news.js)_
 - On since …. _(teamup-signups.js)_
+- TeamUp's list leaves these out, which looks wrong. They stay until you say. Everything else is copied. _(teamup-signups.js)_
+- The copy from TeamUp isn't working or is off, so everyone goes to TeamUp's page for now. _(teamup-signups.js)_
 - Payment missed: _(tournaments.js)_
 - This practice is canceled. Choose another one from the schedule. _(visitor-letter.js)_
 
@@ -190,9 +194,9 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Couldn't download your data. Check your connection and try again. _(account.js)_
 - This browser won't save this setting, so calendar entries will use the default. _(account.js)_
 - Your data is downloading. Look in your downloads. _(account.js)_
-- Couldn't load that. Check your connection and try again. _(app-state.js)_
 - Thanks. App admins can see it now. _(app-state.js)_
 - Too many reports today. Try again tomorrow. _(app-state.js)_
+- Couldn't load that. Check your connection and try again. _(app-state.js, teamup-signups.js)_
 - Couldn't check what you'd get back. Check your connection and try again. _(booking.js)_
 - Couldn't save offline on this device. _(coach-checkin.js)_
 - Offline emergency sheet cleared. _(coach-checkin.js)_
@@ -224,7 +228,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Still confirming your membership. Refresh in a minute. You won't be charged twice. _(practices-view.js)_
 - Still confirming your pack. Refresh in a minute. You won't be charged twice. _(practices-view.js)_
 - That link is too old to confirm a payment. Your Account page shows what you've paid. _(practices-view.js)_
-- That pack was gone by the time your payment arrived, so we refunded it. You can still book sessions one at a time. _(practices-view.js)_
+- That pack was gone by the time your payment arrived, so we refunded it. You can still sign up for sessions one at a time. _(practices-view.js)_
 - That spot was gone by the time your payment arrived, so we refunded you in full. Pick another practice, or join the waitlist. _(practices-view.js)_
 - That spot was gone, and only part of your payment came back. Email secretary@tsunamipolo.org and we'll fix it. _(practices-view.js)_
 - We couldn't confirm that spot. Your Account page shows whether you paid and what you're signed up for. _(practices-view.js)_
@@ -232,8 +236,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - We refunded your membership payment. Your Account page has the details. _(practices-view.js)_
 - We took your payment but the refund didn't go through. Email secretary@tsunamipolo.org before you pay again. _(practices-view.js)_
 - You're in! See you at the pool. _(practices-view.js)_
-- Your bootcamp pack is ready. Go book a session. _(practices-view.js)_
-- Your membership is on. Welcome! Go book a practice. _(practices-view.js)_
+- Your bootcamp pack is ready. Go sign up for a session. _(practices-view.js)_
+- Your membership is on. Welcome! Go sign up for a practice. _(practices-view.js)_
 - Your membership payment didn't go through. Try again from your Account page. _(practices-view.js)_
 - Your pack didn't go through. Try again from your Account page. _(practices-view.js)_
 - Still confirming your payment. Refresh in a minute. You won't be charged twice. _(practices-view.js, tournaments.js)_
@@ -256,7 +260,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 
 - Got it, …. It's changed everywhere.…. It's changed in the app. To change it on receipts too, save your details again. _(account-details.js)_
 - Only the Player Development Committee and app admins can see your pronouns. _(account-details.js)_
-- Playing status saved. _(account-details.js)_
 - Teammates can see your pronouns on rosters. _(account-details.js)_
 - Thanks, saved. _(account-details.js)_
 - Thanks, you're all set. Go pick a practice. _(account-details.js)_
@@ -280,15 +283,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - We won't reach out if you stop coming. _(account.js)_
 - are off. _(account.js)_
 - are on. _(account.js)_
+- Saved. _(account.js, board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, my-picture.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
 - Place added. You're in. _(after-practice.js)_
 - Place removed. _(after-practice.js)_
 - Place saved. _(after-practice.js)_
 - You're off the list. _(after-practice.js)_
-- You're in. _(after-practice.js, booking.js)_
+- You're in. _(after-practice.js, booking.js, teamup-booking.js)_
 - Note removed. _(award-jar.js)_
 - Your note is in the jar. _(award-jar.js)_
 - Your blessing is on its way. _(blessing.js)_
-- Saved. _(board-summary.js, board.js, coach-cohorts.js, coach-members.js, coach-setup-club.js, coach-setup.js, feedback.js, lifecycle.js, my-picture.js, practice-plan.js, practice-scheduling.js, team-chat.js)_
 - Saved.… is on the page. _(board.js)_
 - admin_remove_board_member… is off the page. _(board.js)_
 - admin_save_board_role… is on the page. _(board.js)_
@@ -298,7 +301,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Practice reminders are off. _(booking.js)_
 - Saving your spot… _(booking.js)_
 - She's full. You're on the … waitlist. If a spot opens you get first chance at it. _(booking.js)_
-- Spot canceled. _(booking.js)_
 - Spot canceled. Your refund is on its way. _(booking.js)_
 - Spot canceled. … is on its way back to your card. _(booking.js)_
 - Switched to _(booking.js)_
@@ -307,6 +309,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You're in (Complimentary). _(booking.js)_
 - You're in. Covered by your membership. _(booking.js)_
 - You're in. Paid with a credit. _(booking.js)_
+- Spot canceled. _(booking.js, teamup-booking.js)_
 - You have a new link. Add it to your calendar. _(calendar-link.js)_
 - Your calendar link is off. _(calendar-link.js)_
 - Your calendar link will leave out the team's name. _(calendar-link.js)_
@@ -502,12 +505,23 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Voting is open. _(superlatives.js)_
 - Use a link that starts with https://chat.whatsapp.com/. _(team-chat.js)_
 - Announcement posted. _(team-news.js)_
+- Canceled in TeamUp. This page catches up in a few minutes. _(teamup-booking.js)_
+- Canceled. You still have another spot at this practice. _(teamup-booking.js)_
+- Canceling in TeamUp… _(teamup-booking.js)_
+- Checking with TeamUp… _(teamup-booking.js)_
+- Saving your spot in TeamUp… _(teamup-booking.js)_
 - Added. Their signups show here in a few minutes. _(teamup-signups.js)_
 - Address saved. _(teamup-signups.js)_
+- Checking. Nothing changes yet. _(teamup-signups.js)_
 - Copying starts within 2 minutes. _(teamup-signups.js)_
+- Done. They go with the next copy. _(teamup-signups.js)_
+- Everyone signs up here now. _(teamup-signups.js)_
+- Everyone signs up on TeamUp's page. _(teamup-signups.js)_
 - Practice signups are here again. _(teamup-signups.js)_
 - Practice signups are in TeamUp. _(teamup-signups.js)_
 - Stopped copying. _(teamup-signups.js)_
+- They stay. _(teamup-signups.js)_
+- They're out. _(teamup-signups.js)_
 - Choices saved. _(tournament-extras.js)_
 - Extras saved. _(tournament-extras.js)_
 - Answer saved. _(tournaments.js)_
@@ -541,7 +555,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Take it back _(account.js)_
 - Tsunami won't charge your card when you come without signing up. _(account.js)_
 - We'll email you a link to pay instead. _(account.js)_
-- You'll need to agree again before you book another practice. _(account.js)_
+- You'll need to agree again before you sign up for another practice. _(account.js)_
 - Everyone who said they're in will stop seeing it. _(after-practice.js)_
 - Remove place _(after-practice.js)_
 - Remove …? _(after-practice.js, staff-view.js, tournaments.js)_
@@ -551,17 +565,17 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - We're asking everyone who's going. _(blessing.js)_
 - Take off _(board.js)_
 - Take … off this page? _(board.js)_
-- Cancel spot _(booking.js)_
 - Cancel your spot? _(booking.js)_
 - Give up this spot? _(booking.js)_
 - Leave the waitlist? _(booking.js, new-players.js, tournaments.js)_
+- Cancel spot _(booking.js, teamup-booking.js)_
 - Leave waitlist _(booking.js, tournaments.js)_
 - Replace link _(calendar-link.js)_
 - Replace your calendar link? _(calendar-link.js)_
 - The old link stops working. Remove it from your calendar and add the new one. _(calendar-link.js)_
 - Turn off link _(calendar-link.js)_
 - Turn off your calendar link? _(calendar-link.js)_
-- Your calendar stops getting your bookings. Remove the old link from your calendar too. _(calendar-link.js)_
+- Your calendar stops getting your practices. Remove the old link from your calendar too. _(calendar-link.js)_
 - Did … ask not to be contacted? _(checkin-radar.js)_
 - Don't contact them _(checkin-radar.js)_
 - They move to Asked not to be contacted. The PDC and admins can undo this. _(checkin-radar.js)_
@@ -576,6 +590,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Delete the … tier? _(coach-setup-plans.js)_
 - Pause bookings and payments? _(coach-setup.js)_
 - Players can't book or pay until you resume. Payments already made are still recorded. _(coach-setup.js)_
+- Are these two people?… and … each keep their own record. If TeamUp is being copied, a spot here goes if TeamUp doesn't list that person for it. _(coach-teamup.js)_
 - Combine with their other TeamUp record? _(coach-teamup.js)_
 - Import reports _(coach-teamup.js)_
 - Import these TeamUp reports?…. _(coach-teamup.js)_
@@ -584,6 +599,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - One of these reports is empty, so importing it deletes the rows you have for it now. _(coach-teamup.js)_
 - That account already has TeamUp history from …. Connecting … too merges the two records into one. Only do this if they are the same person. _(coach-teamup.js)_
 - Their TeamUp history no longer shows on that account and they aren't connected again automatically. The membership, unused credits and future bookings that came from TeamUp are taken back from that account. _(coach-teamup.js)_
+- Two people _(coach-teamup.js)_
 - …They replace the last upload of each report. _(coach-teamup.js)_
 - Apply this import? _(coach-usawp.js)_
 - This fills in details for … under Will fill in _(coach-usawp.js)_
@@ -601,7 +617,7 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Their avatar shows instead. They can add another photo. _(my-picture.js)_
 - Leave the waitlist _(new-players.js)_
 - Stay on it _(new-players.js)_
-- This deletes your answers and any invitation you haven't used. A spot you've booked stays yours. _(new-players.js)_
+- This deletes your answers and any invitation you haven't used. A spot you signed up for stays yours. _(new-players.js)_
 - It will be deleted for everyone. _(past-news.js)_
 - Remove this announcement?… will be deleted for everyone. _(past-news.js)_
 - Remove this newsletter? _(past-news.js)_
@@ -619,16 +635,18 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Leave without saving? _(practice-plan.js, season-plan.js)_
 - Delete this …? _(practice-scheduling.js)_
 - Nobody has signed up, so it's removed. _(practice-scheduling.js)_
-- Book it _(practices-view.js)_
-- Book …?…, …. …. _(practices-view.js)_
-- Not now _(practices-view.js)_
+- Sign up _(practices-view.js)_
+- Sign up for …?…, …. …. _(practices-view.js)_
+- Not now _(practices-view.js, teamup-booking.js)_
 - This month has changes that aren't saved. _(season-plan.js)_
+- Cancel it in TeamUp too. _(staff-view.js)_
 - Charge …'s saved card? _(staff-view.js)_
 - Their … payment is refunded. _(staff-view.js)_
 - They agreed to this for times they come without signing up. Stripe emails them a receipt. _(staff-view.js)_
-- They lose their spot and the next person in line moves up. _(staff-view.js)_
+- They lose their spot _(staff-view.js)_
 - They stay on the list and pay nothing. _(staff-view.js)_
 - Waive what … owes? _(staff-view.js)_
+- and the next person in line moves up. _(staff-view.js)_
 - Any award you won disappears for everyone. _(superlatives.js)_
 - Delete the … superlatives? _(superlatives.js)_
 - End voting _(superlatives.js)_
@@ -642,13 +660,38 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Switch to … teams? _(team-builder.js)_
 - This replaces the teams you have. To fit in latecomers and no-shows, use Adjust teams instead. _(team-builder.js)_
 - player… from the removed teams to Unassigned? _(team-builder.js)_
+- Cancel your spot?…, …. _(teamup-booking.js)_
+- It's a late cancel now _(teamup-booking.js)_
+- It's past the deadline, so TeamUp counts this as a late cancel. _(teamup-booking.js)_
+- Open TeamUp _(teamup-booking.js)_
+- This isn't a late cancel, and it opens your spot for someone else. _(teamup-booking.js)_
+- , also what is under _(teamup-signups.js)_
+- Choose this if they're not the person who closed their account. You won't be asked about them again. _(teamup-signups.js)_
+- Keep out _(teamup-signups.js)_
+- Keep them _(teamup-signups.js)_
+- Keep … out? _(teamup-signups.js)_
+- Keep …? _(teamup-signups.js)_
+- Let everyone sign up here? _(teamup-signups.js)_
+- Send everyone to TeamUp's page? _(teamup-signups.js)_
 - Send signups to TeamUp? _(teamup-signups.js)_
+- Signing up in The Pod stops too, so everyone goes to TeamUp's page. _(teamup-signups.js)_
+- Spots they already have stay. Players you named below don't change. _(teamup-signups.js)_
+- Start anyway _(teamup-signups.js)_
+- Start with this much changing?… Start only if the lists above are right. _(teamup-signups.js)_
 - Stop copying _(teamup-signups.js)_
 - Stop copying from TeamUp? _(teamup-signups.js)_
+- Take out _(teamup-signups.js)_
 - Take signups here again? _(teamup-signups.js)_
+- Take these away here too?… First check TeamUp: if they're still signed up there, leave this alone. _(teamup-signups.js)_
+- Take … out? _(teamup-signups.js)_
+- The Pod will sign people up and cancel for them in TeamUp. Try it with a few named players first. _(teamup-signups.js)_
+- Their practice history, memberships, packs, payments and credit from TeamUp are deleted here _(teamup-signups.js)_
+- They can go _(teamup-signups.js)_
 - Turn off _(teamup-signups.js)_
 - Turn on _(teamup-signups.js)_
 - What's already here stays, but new signups and cancellations in TeamUp won't show. _(teamup-signups.js)_
+- You can't undo this here. _(teamup-signups.js)_
+- …. They aren't copied again. You can't undo this. _(teamup-signups.js)_
 - Give up spot _(tournaments.js)_
 - Give up your spot? _(tournaments.js)_
 - If that leaves a spot free, it goes to the next player waiting. _(tournaments.js)_
@@ -667,12 +710,15 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 ## Empty screens
 
 - Nothing here yet. Your payments will show up here. _(account.js)_
+- Look for its plan _(app.js)_
+- That practice isn't on the schedule anymore. _(app.js)_
 - The jar is empty. _(award-jar.js)_
 - Nobody has been added yet. _(board.js)_
 - This page isn't available. _(board.js)_
 - Couldn't load this list. Check your connection and reload the page. _(checkin-radar.js)_
 - No one in the last two months. _(checkin-radar.js)_
 - No one right now. _(checkin-radar.js)_
+- No practices on the schedule yet. _(club-home.js)_
 - Check-in is for the Player Development Committee (PDC) and admins. Ask an admin if you need access. _(coach-checkin.js)_
 - Couldn't load the roster (…). Check your connection and try again. _(coach-checkin.js)_
 - Couldn't open Teams. Check your connection and reload the page. _(coach-checkin.js)_
@@ -701,8 +747,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No memberships yet. _(coach-setup-plans.js)_
 - Nothing imported yet. _(coach-teamup.js)_
 - No confirmed players on this roster. _(deck-sheet.js)_
-- No events coming up. Somebody throw a party. _(events-view.js)_
 - Team events aren't open right now. _(events-view.js)_
+- That event isn't on the schedule anymore. _(events-view.js)_
 - No new messages. _(feedback.js)_
 - This page is turned off. _(feedback.js, safety.js)_
 - Couldn't load this page. Check your connection and reload. _(hello.js, visitor-letter.js)_
@@ -722,13 +768,6 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - Read the new player guide _(plays.js)_
 - No costs entered yet. _(practice-costs.js)_
 - No practices in this period. _(practice-costs.js)_
-- No plan for this practice yet. _(practice-plan.js)_
-- That session isn't in the list anymore. _(practice-plan.js)_
-- This practice is over. _(practice-plan.js)_
-- No practices yet. Add one in Club tools. _(practices-view.js)_
-- Nothing on the schedule yet. Check back soon. _(practices-view.js)_
-- Nothing on the schedule. Go touch up your roots. _(practices-view.js)_
-- Your dance card is empty. Pick a practice under All. _(practices-view.js)_
 - Couldn't load the referee levels. Reload the page to try again. _(referees.js)_
 - Nothing matches “…”. Try another word, or _(search.js)_
 - A skill shows here once 5 players have rated themselves on it. _(season-plan.js)_
@@ -740,4 +779,4 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - No results to show. _(superlatives.js)_
 - No teammates have joined yet. Check back in a day or two. _(superlatives.js)_
 - No announcements. Get your gossip on deck. _(team-news.js)_
-- No upcoming tournaments. _(tournaments.js)_
+- That tournament isn't on the schedule anymore. _(tournaments.js)_

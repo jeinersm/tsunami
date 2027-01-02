@@ -54,7 +54,7 @@ const calendar = () =>
   h(
     "p",
     { class: "offer" },
-    "Want all your bookings in your calendar? ",
+    "Want all your practices in your calendar? ",
     h("a", {
       href: "#account",
       text: "Get your calendar link",

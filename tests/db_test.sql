@@ -279,9 +279,14 @@ rollback;
 -- ---- The copy from TeamUp (20270107270000) ----
 \ir db/teamup_copy.sql
 \ir db/teamup_check_in.sql
+-- ---- Fixes to the copy from TeamUp (20270107380000) ----
+\ir db/teamup_copy_fixes.sql
+\ir db/teamup_copy_review.sql
+\ir db/teamup_copy_rare.sql
 
 -- ---- Held spots that became free, or stopped being free (20270107265000) ----
 \ir db/held_spots.sql
+\ir db/teamup_behind.sql
 
 -- ---- Behind sign-in (20270107290000) ----
 \ir db/behind_sign_in.sql

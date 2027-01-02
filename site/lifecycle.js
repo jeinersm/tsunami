@@ -140,7 +140,7 @@ const toAccount = (section, text, about) =>
     },
   });
 
-function welcomeBack(back, act, render) {
+function welcomeBack(back, act, render, lastOn) {
   const away = back.status !== "active";
   const steps = [
     ["Renew USA Water Polo", back.steps.usawp, () => toAccount("details", "Update", "USA Water Polo membership")],
@@ -159,6 +159,7 @@ function welcomeBack(back, act, render) {
     "section",
     { class: "first-steps", id: "welcome-back" },
     h("h3", { text: "Welcome back! " + plural(steps.filter((s) => !s[1]).length, "step") + " to get in the pool" }),
+    lastOn ? freePractice(lastOn, act) : null,
     h(
       "ol",
       {},
@@ -200,17 +201,16 @@ function welcomeBack(back, act, render) {
   );
 }
 
-// One free practice for coming back (20270104020000_free_practice_back.sql). It becomes a credit, so the cards below
-// show it as covered.
+// One free practice for coming back (20270104020000_free_practice_back.sql). It becomes a credit, so the schedule shows
+// it as covered. It's part of the welcome back card, or a card by itself when nothing else is left to do.
 const freePractice = (lastOn, act) =>
   h(
-    "section",
-    { class: "first-steps", id: "free-practice" },
-    h("h3", { text: "Welcome back! Your first practice is on us" }),
+    "div",
+    { id: "free-practice" },
     h("p", {
-      text: "You last came on " +
+      text: "Your first practice is free. You last came on " +
         F(Date.parse(lastOn + "T12:00:00Z"), { month: "long", day: "numeric", year: "numeric" }) +
-        ". Add your free practice, then sign up for any regular practice. It doesn't expire.",
+        ". It works for any regular practice and doesn't expire.",
     }),
     h(
       "div",
@@ -233,10 +233,20 @@ export async function readCards(act, render, settings) {
     featureOn("comeback_practice", settings) ? rpc("my_comeback_practice") : null,
   ]);
   const undone = back && (back.status !== "active" || Object.values(back.steps).includes(false));
-  const cards = { back: undone ? back : null };
+  const free = () => S.teamup?.url ? null : lastOn;
+  // greets: one of these cards says welcome back, so the schedule doesn't say it again.
+  const cards = {
+    back: undone ? back : null,
+    get greets() {
+      return !!(cards.back || free());
+    },
+  };
   cards.view = () => [
-    lastOn && !S.teamup?.url ? freePractice(lastOn, act) : null,
-    cards.back ? welcomeBack(cards.back, act, render) : null,
+    cards.back
+      ? welcomeBack(cards.back, act, render, free())
+      : free()
+      ? h("section", { class: "first-steps" }, h("h3", { text: "Welcome back!" }), freePractice(free(), act))
+      : null,
     ...(newPlayers?.() || []),
   ];
   return cards;
