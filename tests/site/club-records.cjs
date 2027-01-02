@@ -381,6 +381,7 @@ async function testClubRecords({ browser, base, page, done, ok, fixtures, coachF
   const staff = coachFixtures({ staff: true });
   staff.tables.settings[0].features = { club_notices: true };
   t = await page(browser, base, staff, "#news");
+  await t.p.locator("#team-news").locator("article, .empty").first().waitFor(); // the form is drawn again with the list
   await t.p.getByLabel("Headline").fill("Elections open");
   await t.p.getByLabel("Details").fill("Nominate someone by Friday.");
   await t.p.getByLabel("Pin to the top of Practices").check();

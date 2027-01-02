@@ -1,4 +1,5 @@
 // Season superlatives: the ballot, the line on Practices, and what coaches do (20270105014000).
+const { becomes } = require("./harness.cjs");
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, " ");
 const award = (id, title, rest) => ({ id, title, my_vote: null, winners: null, ...rest });
 const open = (rest) => ({
@@ -95,9 +96,11 @@ async function testSuperlatives({ browser, base, page, done, ok, fixtures, coach
   await t.p.getByText("Vote saved.").waitFor();
   await t.p.locator("#app:not(.busy)").waitFor();
   ok(
-    await t.p.getByLabel("Best Speedo").inputValue() === "u-s" &&
+    await becomes(async () =>
+      await t.p.getByLabel("Best Speedo").inputValue() === "u-s" &&
       await t.p.getByLabel("Teammates can vote for me").isChecked() &&
-      !(await t.p.locator("#superlatives-setup").count()),
+      !(await t.p.locator("#superlatives-setup").count())
+    ),
     "superlatives: a player joins and votes, and has no coach controls",
   );
   await done(t);

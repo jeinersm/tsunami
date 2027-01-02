@@ -117,6 +117,7 @@ async function testPastNews({ browser, base, page, done, ok, coachFixtures, fixt
     "past news: they can take one picture down and keep the newsletter",
   );
   await t.p.goto(base + "/#news");
+  await t.p.locator("#team-news").locator("article, .empty").first().waitFor(); // the form is drawn again with the list
   await t.p.getByLabel("Headline").fill("Door code");
   await t.p.getByLabel("Details").fill("Ask on deck.");
   await t.p.getByLabel("Keep it in Past team news").uncheck();

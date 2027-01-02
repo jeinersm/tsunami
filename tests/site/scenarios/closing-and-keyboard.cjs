@@ -1,7 +1,7 @@
 // Downloading your data and closing the account, keyboard use, keeping your place on the page, and the debug log.
 // Called by smoke.cjs.
 const fs = require("fs");
-const { done, ok, page, refreshVisible, SCREENS } = require("../harness.cjs");
+const { becomes, done, ok, page, refreshVisible, SCREENS } = require("../harness.cjs");
 const { fixtures, ME, practice, signup } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 const { photograph } = require("../screens.cjs");
@@ -163,6 +163,7 @@ async function testClosingAndKeyboard({ browser, base }) {
   );
   await done(t);
   t = await page(browser, base, fixtures({ signOutMissing: true }));
+  await t.p.locator("#p-p-open").waitFor(); // the menu is drawn again once it's known who is signed in
   await t.p.locator(".mebtn").click();
   await t.p.locator("#account-menu").getByRole("link", { name: "Account" }).click();
   await t.p.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -324,27 +325,31 @@ async function testClosingAndKeyboard({ browser, base }) {
   await card.getByRole("button", { name: "See roster" }).click();
   await card.getByRole("button", { name: "Hide roster" }).waitFor();
   ok(
-    y0 > 300 &&
+    await becomes(async () =>
+      y0 > 300 &&
       Math.abs(
           (await card.evaluate((el) => el.getBoundingClientRect().top)) -
             top0,
-        ) < 2,
+        ) < 2
+    ),
     "See roster keeps the practice where it was on screen",
   );
   ok(
-    await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent)),
+    await becomes(async () => await t.p.evaluate(() => /Hide roster/.test(document.activeElement.textContent))),
     "...and focus stays on its button",
   );
   await card.getByRole("button", { name: "Club tools" }).click();
   await card.getByRole("button", { name: "Close Club tools" }).waitFor();
   ok(
-    Math.abs(
+    await becomes(async () =>
+      Math.abs(
           (await card.evaluate((el) => el.getBoundingClientRect().top)) -
             top0,
         ) < 2 &&
       await t.p.evaluate(() => /Close Club tools/.test(document.activeElement.textContent)) &&
       (await card.getByRole("button", { name: "Close Club tools" })
-          .getAttribute("aria-expanded")) === "true",
+          .getAttribute("aria-expanded")) === "true"
+    ),
     "Club tools on a practice opens in place too",
   );
   await t.p.evaluate(() => {

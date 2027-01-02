@@ -28,6 +28,7 @@ async function testSafety({ browser, base, page, fixtures, coachFixtures, ok, do
   };
 
   let t = await page(browser, base, withSettings(fixtures(), { incident_report_url: form }), "#practices");
+  await t.p.locator("#p-p-open").waitFor(); // the menu is drawn again once it's known who is signed in
   await t.p.locator(".mebtn").click();
   await t.p.getByRole("link", { name: "Safety and conduct" }).click();
   const club = t.p.getByRole("link", { name: "Open the club's report form" });
