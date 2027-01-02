@@ -1,6 +1,7 @@
 // The same way around on every page: the bar, the section it marks, one link back to it, and names that match
 // (docs/design-system.md, "Navigation"). Called by smoke.cjs.
 const { done, ok, page } = require("../harness.cjs");
+const { fixtures } = require("../fixtures.cjs");
 const { checkinFx } = require("../staff-fixtures.cjs");
 
 // The page, the section the bar marks, its link back, and its title. A section's own page has no link back.
@@ -124,6 +125,54 @@ async function testNavigation({ browser, base }) {
   );
 
   await done(t);
+
+  // From a tournament, the link back returns to the same place on Schedule.
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const many = fixtures({
+    tournaments: Array.from({ length: 14 }, (_, i) => ({
+      id: "cup-" + i,
+      name: "Cup " + i,
+      starts_on: day(20 + i * 7),
+      ends_on: day(21 + i * 7),
+      is_big: false,
+      golden_gate_from: null,
+    })),
+  });
+  const l = await page(browser, base, many, "#practices");
+  const cup = l.p.locator("a[href='#tournaments/cup-9']");
+  await cup.waitFor();
+  await cup.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 300));
+  const top = async () => Math.round((await cup.boundingBox()).y), was = await top();
+  await cup.click();
+  await l.p.getByRole("heading", { name: "Cup 9" }).waitFor();
+  await l.p.getByRole("link", { name: "← Schedule" }).click();
+  await cup.waitFor();
+  await l.p.waitForTimeout(400);
+  const now = await top();
+  ok(
+    Math.abs(now - was) < 5,
+    "navigation: back from a tournament, Schedule is where it was (" + was + ", " + now + ")",
+  );
+  await done(l);
+  // Leaving a tournament before its payment confirms keeps its address, which the link to all tournaments ignores.
+  many.tournaments[3] = {
+    ...many.tournaments[3],
+    my_status: "spot",
+    my_payment: "due",
+    my_payment_cents: 5000,
+    my_pay_by: day(15),
+  };
+  const q = await page(browser, base, many, "#tournaments", "?tournament=cup-3");
+  await q.p.getByRole("heading", { name: "Cup 3" }).waitFor();
+  await q.p.getByRole("link", { name: "← Schedule" }).click();
+  await q.p.locator("a[href='#tournaments/cup-9']").waitFor();
+  await q.p.evaluate(() => location.hash = "#tournaments");
+  await q.p.waitForFunction(() => location.hash !== "#tournaments");
+  ok(
+    await q.p.evaluate(() => location.hash) === "#practices",
+    "navigation: after leaving a tournament, the link to all of them opens all of them",
+  );
+  await done(q);
 
   // A page still loading has the bar too, so it doesn't come and go between pages.
   const slow = checkinFx(30);

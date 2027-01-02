@@ -458,6 +458,35 @@ async function testSchedule({ browser, base }) {
     fx.signupsHere = signupsHere;
     return fx;
   };
+  // On the list nothing offers to sign up or pay here: not a spot held before the change, nor a practice just over.
+  const held = inTeamup(), DAY = 864e5;
+  held.tables.practices = [...held.tables.practices, {
+    ...held.tables.practices.find((p) => p.id === "p-open"),
+    id: "p-over",
+    starts_at: new Date(Date.now() - DAY).toISOString(),
+    ends_at: new Date(Date.now() - DAY + 72e5).toISOString(),
+    opens_at: new Date(Date.now() - 9 * DAY).toISOString(),
+  }];
+  held.tables.signups = [{
+    ...held.tables.signups[0],
+    id: "s-held",
+    practice_id: "p-open",
+    status: "pending",
+    paid_via: "stripe",
+    from_teamup: false,
+    hold_expires_at: new Date(Date.now() + 36e5).toISOString(),
+  }];
+  t = await page(browser, base, held, "#practices");
+  await t.p.locator("#p-p-open").waitFor();
+  const heldRow = await t.p.locator("#p-p-open").innerText();
+  await t.p.getByRole("button", { name: "Past", exact: true }).click();
+  await t.p.locator("#p-p-over").waitFor();
+  const overRow = await t.p.locator("#p-p-over").innerText();
+  ok(
+    !/\bPay\b|Claim/.test(heldRow) && !/Sign up$/m.test(overRow),
+    "signups in TeamUp: no row on Schedule says to sign up or pay here (" + heldRow + " / " + overRow + ")",
+  );
+  await done(t);
   t = await page(browser, base, inTeamup(), "#practice-p-open");
   const openCard = t.p.locator("#p-p-open");
   const toTeamup = openCard.getByRole("link", { name: /^Sign up in TeamUp/ });

@@ -69,8 +69,7 @@ export const S = {
   stretched: null, // the practice whose stretch they opened (practices-view.js), so it stops being suggested
   justIn: null, // the signup just confirmed (youreIn), for its "You're in!" (practice-card.js); gone on leaving the page
   plays: null, // the plays they may see and each practice's plan (my_plays)
-  planId: null, // the practice whose plan is open (practice-plan.js)
-  planPractice: null,
+  planPractice: null, // the practice whose plan has been read (practice-plan.js)
   pastPlans: null, // plans of practices that are over (past-plans.js)
   pastNews: null, // announcements whose last day is over (past-news.js)
   pastPlanId: null, // the one that is open
@@ -102,6 +101,7 @@ export const S = {
   paymentsList: null,
   coachTab: "practices",
   view: "practices",
+  tournamentsFailed: false, // the calendar couldn't be read, so an empty list means nothing
   tab: "all",
   open: {},
   manage: {},

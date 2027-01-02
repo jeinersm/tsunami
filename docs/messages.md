@@ -135,8 +135,8 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - You can pick teams now. _(coach-checkin.js)_
 - span… owes …. They have a Pay link in the app. _(coach-checkin.js)_
 - This list was saved on …. The bylaws go by who can vote on the day of the meeting, so save the list again that day with the same name and date. Every mark is kept. _(coach-club.js)_
+- Couldn't load _(coach-payments.js)_
 - or …. _(coach-payments.js)_
-- Couldn't load _(coach-payments.js, practices-view.js)_
 - message… from members for the board _(coach-reports.js)_
 - player problem… to look at _(coach-reports.js)_
 - Paused since _(coach-setup.js)_
@@ -164,11 +164,11 @@ Messages from the database (`raise exception` in `supabase/schema.sql`) are show
 - practice…. Add it below to see what those practices need to break even. _(practice-costs.js)_
 - Club tools are locked until you finish two-step sign-in. _(practices-view.js)_
 - Copy link _(practices-view.js)_
+- Couldn't load …. _(practices-view.js)_
 - Dismiss alert _(practices-view.js)_
 - Enter your two-step code to open Club tools. Do it within 15 minutes of signing in, or you will be signed out. _(practices-view.js)_
 - Link copied. Paste it into your browser. _(practices-view.js)_
 - Open Club tools _(practices-view.js)_
-- Reload details _(practices-view.js)_
 - Tsunami has a new address: …. Open it in your browser, sign in and install it from there, then delete this app. If you use notifications, turn them on again in the new one. _(practices-view.js)_
 - In an emergency, call 911 first. _(safety.js)_
 - Check your connection and try again. _(saved-schedule.js)_

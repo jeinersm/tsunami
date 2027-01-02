@@ -198,6 +198,50 @@ async function testWaitlistAndCancel({ browser, base }) {
     'back from Stripe, the practice says "You\'re in!"',
   );
   await done(t);
+  // Somewhere else by the time the payment confirms: what they're writing stays, and the message still says so.
+  const away = fixtures({
+    tables: {
+      signups: [
+        signup("s-pay", "p-open", { stripe_session_id: "cs-delayed" }),
+      ],
+    },
+    holdRpc: "checkout_status",
+    flip: {
+      table: "signups",
+      id: "s-pay",
+      checkout: "cs-delayed",
+      afterReads: 2,
+      set: {
+        status: "confirmed",
+        paid_via: "stripe",
+        stripe_payment_intent: "pi_1",
+        hold_expires_at: null,
+      },
+    },
+  });
+  away.tables.settings = away.tables.settings.map((row) => ({ ...row, features: { member_feedback: true } }));
+  t = await page(
+    browser,
+    base,
+    away,
+    "#practice-p-open",
+    "?paid=cs-delayed",
+  );
+  await t.p.getByText("Confirming payment…").waitFor();
+  await t.p.evaluate(() => location.hash = "#feedback");
+  const writing = t.p.locator("#app textarea").first();
+  await writing.fill("The showers are cold");
+  await t.p.evaluate(() => {
+    window.__FIXTURES.holdRpc = null;
+    window.__releaseRpc("checkout_status");
+  });
+  await t.p.getByText("You're in! See you at the pool.").waitFor({ timeout: 15000 });
+  ok(
+    await t.p.evaluate(() => location.hash) === "#feedback" &&
+      await writing.inputValue() === "The showers are cold",
+    "a payment that confirms while they write a message leaves them there, with what they wrote",
+  );
+  await done(t);
 
   for (
     const [status, message] of [

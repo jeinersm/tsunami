@@ -171,6 +171,7 @@ async function testSearch({ browser, base }) {
   for (
     const [typed, title, page] of [
       ["new caps", "New caps are here", "#news"],
+      ["stuck error", "Get help", "#account"],
       ["picnic hit", "June 2026 newsletter", "#past-news"],
       ["6-on-5 passing", "6-on-5 passing", "#skills/comp-6on5"],
       ["monkey middle", "Monkey in the middle", "#sets/drills"],

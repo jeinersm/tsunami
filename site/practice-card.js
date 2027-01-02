@@ -758,6 +758,9 @@ export function practicePage(p, plan) {
         h("span", { text: "This " + what(p) + " is canceled. Anyone who paid gets a refund." }),
       )
       : h("article", { class: "card" + (past ? " past" : "") }, spotPanel(p, b), S.afterPractice?.(p) || null),
+    isStaff() && !past && !p.cancelled && b.mine !== "going" && S.counts[p.id]?.deck_notes
+      ? h("div", { class: "msg info" }, h("b", { text: "At the pool" }), S.counts[p.id].deck_notes)
+      : null,
     gone ? null : part(
       past ? "Who came" : "Who's going",
       h(
@@ -902,9 +905,9 @@ export function rowCard(p) {
   const going = noCount(p) || p.cancelled
     ? null
     : (b.total ? b.total + (isPast(p) ? " signed up" : " going") : "No one yet") + (goalies ? ", needs goalies" : "");
-  const late = lateOpen(p), free = !b.mine && !p.cancelled && !S.bookingErrors?.counts;
+  const late = lateOpen(p) && !S.teamup?.url, free = !b.mine && !p.cancelled && !S.bookingErrors?.counts;
   const can = free && (isPast(p) ? late : S.teamup?.url || S.now >= opensFor(p));
-  const held = b.mine === "held" && !paymentConfirming(b.me) && !isPast(p) && !p.cancelled;
+  const held = !S.teamup?.url && b.mine === "held" && !paymentConfirming(b.me) && !isPast(p) && !p.cancelled;
   return row({
     id: "p-" + p.id,
     href: "#practice-" + p.id,

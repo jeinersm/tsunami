@@ -1,6 +1,6 @@
 // Plan for tonight (gold medal plan, Wave 5 PR 16): the coach's dialog, the page players read, and rating the focus
 // skills afterwards. Who sees what, and what a plan may hold, is in tests/db_test.sql. Called by smoke.cjs.
-async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice }) {
+async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, practice, becomes, refreshVisible }) {
   const at = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
   const coach = () => {
     const f = coachOnly();
@@ -284,6 +284,11 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   const save = timed.getByRole("button", { name: "Save times" });
   ok(!await save.isVisible(), "plan times: nothing to save until something is tapped");
+  // The page reads itself again every 15 seconds, and the buttons still have to work after that.
+  const reads = () => t.calls.filter((c) => c.name === "coach_plan_times" && c.type === "rpc").length, before = reads();
+  await refreshVisible(t.p);
+  ok(await becomes(() => reads() > before), "plan times: the page was read again");
+  await t.p.waitForTimeout(200);
   const more = (name) => timed.getByRole("button", { name: "5 minutes more: " + name });
   await more("Pool warm-up & hip pivots").click();
   await more("Pool warm-up & hip pivots").click();
@@ -375,7 +380,13 @@ async function testPlan({ browser, base, page, done, ok, coachOnly, fixtures, pr
   );
   await t.p.getByRole("link", { name: "← Schedule" }).click();
   await t.p.getByText("Rate yourself on Steady eggbeater.").waitFor();
+  await t.p.evaluate(() => scrollTo(0, 300));
   await t.p.getByRole("link", { name: "Rate", exact: true }).click();
+  await line.waitFor();
+  ok(
+    await becomes(() => line.evaluate((el) => Math.abs(el.getBoundingClientRect().top) < 150)),
+    "plan: Rate on Schedule opens the practice at its plan",
+  );
   const rate = t.p.getByRole("group", { name: "Status for Steady eggbeater" });
   await rate.getByRole("button").last().click();
   await t.p.getByText("Saved.").waitFor();

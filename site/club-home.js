@@ -11,7 +11,6 @@ import { dateBox, F, getAppCtx, h, ms, pacificDate, rowLinks, whenText } from ".
  * @typedef {[title: string, desc: string, href: string, press?: string, at?: string]} Tool */
 
 const day = (/** @type {any} */ at) => F(at, { weekday: "long", month: "long", day: "numeric" });
-const quiet = (/** @type {Promise<any>} */ asked) => asked.catch(() => null);
 const ahead = (/** @type {any[]} */ practices) =>
   practices.filter((p) => p.kind === "practice" && !p.cancelled && !isPast(p)).sort((a, b) => a.start - b.start);
 
@@ -19,15 +18,16 @@ const ahead = (/** @type {any[]} */ practices) =>
 /** @param {Promise<any[]>} practices */
 export async function readPlanning(practices) {
   const year = Number(pacificDate(S.now).slice(0, 4)), list = await practices, ids = ahead(list).map((p) => p.id);
+  const missed = /** @type {string[]} */ ([]);
   const [plays, cards, months, toConfirm] = await Promise.all([
     rpc("my_plays"),
     ids.length ? rpc("practice_card_summaries", { p_practices: ids }) : [],
-    quiet(rpc("coach_season_plan", { p_year: year })),
-    quiet(rpc("staff_attendance_to_confirm")),
+    rpc("coach_season_plan", { p_year: year }).catch(() => (missed.push("this month's focus"), null)),
+    rpc("staff_attendance_to_confirm").catch(() => (missed.push("who came"), null)),
   ]);
   return {
     practices: list,
-    planning: { plays, leads: Object.fromEntries(cards.map((c) => [c.practice_id, c.lead_name])), months },
+    planning: { plays, leads: Object.fromEntries(cards.map((c) => [c.practice_id, c.lead_name])), months, missed },
     toConfirm,
   };
 }
@@ -41,6 +41,16 @@ function planOf(p) {
   return [...about, ...names].filter(Boolean).join(", ") || "Planned";
 }
 
+const couldntCheck = (/** @type {string[]} */ missed) =>
+  missed.length
+    ? h(
+      "div",
+      { class: "banner" },
+      h("span", { text: "Couldn't check " + missed.join(", ") + "." }),
+      h("button", { class: "btn sm", text: "Try again", onclick: () => getAppCtx().refresh({ replace: true }) }),
+    )
+    : null;
+
 const SOON = 8;
 export function planningPage() {
   const list = ahead(S.practices), shown = S.allLater ? list : list.slice(0, SOON);
@@ -50,11 +60,15 @@ export function planningPage() {
   return [
     isAdmin() ? back("in-practices") : null,
     isAdmin() ? h("h2", { class: "page-title", text: "Plan practices" }) : sectionTitle("Plan practices", "club"),
+    couldntCheck(S.planning.missed),
     h(
       "section",
       { class: "panel", id: "month-focus" },
       h("div", { class: "eyebrow", text: F(S.now, { month: "long" }) + "'s focus" }),
-      h("h3", { text: month?.focus || "Not chosen yet" }),
+      h("h3", {
+        text: month?.focus ||
+          (S.planning.missed.includes("this month's focus") ? "Couldn't load it" : "Not chosen yet"),
+      }),
       h(
         "div",
         { class: "row" },
@@ -307,14 +321,7 @@ export function clubHome() {
   const waiting = needs(), missed = S.clubHome.missed;
   return [
     sectionTitle("Club", "club"),
-    missed.length
-      ? h(
-        "div",
-        { class: "banner" },
-        h("span", { text: "Couldn't check " + missed.join(", ") + "." }),
-        h("button", { class: "btn sm", text: "Try again", onclick: () => getAppCtx().refresh({ replace: true }) }),
-      )
-      : null,
+    couldntCheck(missed),
     waiting.length
       ? rowLinks("Needs you", waiting)
       : missed.length
