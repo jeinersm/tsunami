@@ -10,7 +10,7 @@ async function testBlessing({ browser, base }) {
       },
       hellos: hello ? { "p-open": hello } : {},
     });
-    const t = await page(browser, base, f);
+    const t = await page(browser, base, f, "#practice-p-open");
     await t.p.locator("#p-p-open .going").waitFor();
     return { t, box: t.p.locator('[data-k="hello:p-open"]') };
   };

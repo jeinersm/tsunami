@@ -1240,7 +1240,7 @@ export function homeTrainingView({ offline = false, who, open = "", month = null
   draw();
   if (open === "trans") queueMicrotask(openTrans);
   return [
-    offline ? null : h("a", { href: "#training/land", class: "link", text: "← On land" }),
+    offline ? null : h("a", { href: "#training/work", class: "link", text: "← Work out" }),
     h("h2", { class: "page-title", text: "Train at home" }),
     h("p", { class: "sub", text: "A 12-week program, timed classes, stretching and mobility for water polo." }),
     host,

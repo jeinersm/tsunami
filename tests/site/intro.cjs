@@ -1,6 +1,6 @@
-// What the app is for (site/sign-in-view.js): the cards for someone new, when they go away, and the page in the account menu.
+// What the app is for (site/sign-in-view.js): the cards for someone new, and when they go away.
 const fs = require("fs"), path = require("path");
-const { becomes, SITE } = require("./harness.cjs");
+const { SITE } = require("./harness.cjs");
 
 async function testFirstPage({ browser, base, page, done, ok, coachFixtures }) {
   for (const hash of ["#training", "#new-player", "#at-home", "#sets"]) {
@@ -25,57 +25,19 @@ async function testIntro({ browser, base, page, done, ok, fixtures }) {
   await card.waitFor();
   ok(
     (await card.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).join() ===
-        "#new-player" &&
-      await t.p.locator("#app").getByRole("link", { name: "What you can do here" }).getAttribute("href") === "#intro",
-    "intro: someone with two practices has the new player guide under the practices, and a link to the rest",
-  );
-  await t.p.locator(".mebtn").click();
-  await t.p.locator("#account-menu").getByRole("link", { name: "What you can do here" }).click();
-  await t.p.locator("#intro-page").waitFor();
-  ok(
-    /LGBTQ\+ water polo team/.test(await t.p.locator("#app").innerText()) &&
-      await t.p.locator("#app .play-link").count() === 5,
-    "intro: the account menu opens it again as a page",
+      "#new-player",
+    "intro: someone with two practices has the new player guide under the practices",
   );
   await done(t);
 
-  t = await page(browser, base, fixtures({ hist: came(3) }));
+  t = await page(browser, base, fixtures({ hist: came(3) }), "#practices");
   await t.p.locator("#p-p-open").waitFor();
   ok(!await isNew(t), "intro: gone after three practices");
   await done(t);
 
-  t = await page(browser, base, fixtures({ hist: came(0), holdRpc: "my_history" }));
+  t = await page(browser, base, fixtures({ hist: came(0), holdRpc: "my_history" }), "#practices");
   await t.p.locator("#p-p-open").waitFor();
   ok(!await isNew(t), "intro: the practices don't wait for a slow count");
-  await done(t);
-
-  const fx = fixtures({ hist: came(1) });
-  fx.tables.settings[0].features = { club_events: true };
-  t = await page(browser, base, fx, "#intro");
-  await t.p.locator('#app .play-link[href="#team"]').waitFor();
-  ok(
-    await becomes(async () => /socials and trips/.test(await t.p.locator('#app .play-link[href="#team"]').innerText())),
-    "intro: Team mentions socials and trips when team events are on",
-  );
-  ok(
-    await t.p.locator('#app .play-link[href="#team"] .section-name').innerText() === "THE CURRENT" &&
-      await t.p.locator('#app .play-link[href="#training"] .section-name').innerText() === "THE SWELL",
-    "names: each section's name is beside its plain words",
-  );
-  await done(t);
-
-  const all = fixtures({ hist: came(1) });
-  all.tables.settings[0].features = { club_events: true, board_page: true };
-  t = await page(browser, base, all, "#intro");
-  await t.p.locator("#app .play-link").nth(5).waitFor(); // the page is drawn again once the settings are in
-  const cards = await t.p.locator("#app .play-link").evaluateAll((links) =>
-    links.map((el) => [el.getAttribute("href"), getComputedStyle(el, "::after").backgroundImage])
-  );
-  ok(
-    cards.length === 6 && new Set(cards.map(([, art]) => art)).size === 6 &&
-      cards.every(([, art]) => /sections\/.+\.svg/.test(art)),
-    "intro: on the page every card has a drawing of its own",
-  );
   await done(t);
 
   const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");

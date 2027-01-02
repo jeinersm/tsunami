@@ -19,7 +19,7 @@ export function planMessage(p, session, items, plays, minutes) {
   const part = (/** @type {{ id: string, title: string }} */ x) =>
     "• " + x.title + (minutes[x.id] ? ", " + minutes[x.id] + " min" : "");
   const clips = items.flatMap((x) => x.clips || []);
-  const link = (S.settings?.site_url || location.origin).replace(/\/$/, "") + "/#plan/" + p.id;
+  const link = (S.settings?.site_url || location.origin).replace(/\/$/, "") + "/#practice-" + p.id + "/plan";
   return [
     "Hi team! Here's the plan for " + F(p.start, { weekday: "long", month: "short", day: "numeric" }) + ", " +
     whenText(p) +

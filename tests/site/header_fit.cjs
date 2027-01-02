@@ -62,7 +62,7 @@ const srv = http.createServer((req, res) => {
           me.insertAdjacentHTML(
             "beforeend",
             '<div class="menu open"><a href="#practices">Practices</a><a href="#account">Account</a>' +
-              '<a href="#coach">Club tools</a></div>',
+              '<a href="#coach/practices">Club tools</a></div>',
           );
           const links = [...me.querySelectorAll(".menu a")];
           const found = links.filter((a) => {

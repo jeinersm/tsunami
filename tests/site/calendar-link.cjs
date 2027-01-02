@@ -8,8 +8,8 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
       signups: [signup("s-paid", "p-open", { status: "confirmed", paid_via: "stripe", hold_expires_at: null })],
     },
   };
-  const t = await page(browser, base, fixtures(booked));
-  await t.p.locator("#p-p-open").getByRole("link", { name: "All my bookings" }).click();
+  const t = await page(browser, base, fixtures(booked), "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("link", { name: "All my practices" }).click();
   const panel = t.p.locator("#calendar-prefs"), part = t.p.locator("#calendar-link");
   await part.waitFor();
   await t.p.waitForFunction(() => {
@@ -83,9 +83,9 @@ async function testCalendarLink({ browser, base, page, fixtures, signup, ok, don
       claims: { field: signup("s-free", null, { status: "confirmed", paid_via: "free", hold_expires_at: null }) },
     });
     f.tables.profiles[0].news_about = news_about;
-    const b = reopened || await page(browser, base, f);
+    const b = reopened || await page(browser, base, f, "#practice-p-free");
     if (reopened) await b.p.reload();
-    await b.p.locator("#p-p-free").getByRole("button", { name: "Reserve a field spot" }).click();
+    await b.p.locator("#p-p-free").getByRole("button", { name: "Sign up for a field spot" }).click();
     const card = b.p.locator("#p-p-free .just-in");
     await card.waitFor();
     return { b, offer: card.getByRole("link", { name: "Get your calendar link" }) };

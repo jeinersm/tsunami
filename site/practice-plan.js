@@ -2,7 +2,7 @@
 // Plan for tonight: one page with everything a coach planned for a practice,
 // and the dialog where the coach puts it together. Loaded when either opens. The database keeps the plan
 // (coach_save_plan) and says who sees what (my_plays); the sets and drills themselves are in swim-sets.js.
-import { ask, featureOn, isPast, isStaff, label, modal, S, typeNames } from "./app-state.js?v=__BUILD__";
+import { ask, checkinOpen, featureOn, isPast, isStaff, label, modal, S } from "./app-state.js?v=__BUILD__";
 import { readMarks } from "./coach-reads.js?v=__BUILD__";
 import { deckTimer } from "./deck-timer.js?v=__BUILD__";
 import { lastUsed, PLAN_NOTES, STARTERS } from "./pdc-practices.js?v=__BUILD__";
@@ -13,10 +13,11 @@ import { helpersAt, readHelpers } from "./skill-offers.js?v=__BUILD__";
 import { cite } from "./sources.js?v=__BUILD__";
 import { rpc } from "./supabase-client.js?v=__BUILD__";
 import { PLAN_ITEMS, setCard } from "./swim-sets.js?v=__BUILD__";
-import { F, fill, getAppCtx, h, ms, pacificDate, plural, typePicker, whenText } from "./view-helpers.js?v=__BUILD__";
+import { F, fill, getAppCtx, h, ms, pacificDate, plural, typePicker } from "./view-helpers.js?v=__BUILD__";
 
 const day = (p) => F(p.start, { weekday: "long", month: "short", day: "numeric" });
-const playsOf = (data, p) => (data.plans[p.id] || []).map((id) => data.plays.find((x) => x.id === id)).filter(Boolean);
+const playsOf = (data, p) =>
+  (data.plans?.[p.id] || []).map((id) => data.plays.find((x) => x.id === id)).filter(Boolean);
 
 const total = (minutes) => Object.values(minutes || {}).reduce((sum, n) => sum + n, 0);
 
@@ -26,13 +27,12 @@ let info = null; // who leads it, the pool's notes and the month's focus
 let mark = null; // which sets and drills a coach has read
 let helpers = null; // who offered to help with a skill
 let times = null; // what a coach reads to mark how long each part took
-export async function readPlan(practice, settings, summaries) {
-  const [plays, planPractice, saved, rows, marked, reads, offers] = await Promise.all([
-    rpc("my_plays"),
-    practice,
-    settings,
-    summaries,
-    isStaff() ? rpc("coach_plan_times", { p_practice: S.planId }).catch(() => null) : null,
+/** @param {any} p the practice @param {Promise<any>} plays what my_plays says */
+export async function readPlan(p, plays) {
+  const [, rows, marked, reads, offers] = await Promise.all([
+    plays,
+    rpc("practice_card_summaries", { p_practices: [p.id] }).catch(() => []),
+    isStaff() ? rpc("coach_plan_times", { p_practice: p.id }).catch(() => null) : null,
     readMarks(null),
     readHelpers(),
   ]);
@@ -40,50 +40,35 @@ export async function readPlan(practice, settings, summaries) {
   mark = reads;
   info = rows?.[0];
   times = marked;
-  return { plays, planPractice, settings: saved };
+  return { planPractice: p };
 }
-// my_plays has a plan until a day after its practice. After that it is in past-plans.js.
-const archived = () =>
-  h("a", { class: "link", href: "#past-plans/" + S.planId, text: "Look for its plan in Past practice plans" });
-export function planPage(act) {
-  const p = S.planPractice, data = S.plays, session = data.sessions?.[p?.id];
-  const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
-  if (!p) {
-    return [
-      back,
-      h(
-        "div",
-        { class: "empty" },
-        "That session isn't in the list anymore. ",
-        featureOn("practice_plans") && archived(),
-      ),
-    ];
-  }
+// The plan's part of a practice's page (app.js, practiceView).
+export function planSection(p, act) {
+  const data = S.plays || { plays: [], plans: {}, sessions: {} }, session = data.sessions?.[p.id];
   const skills = session?.skills || [], plays = playsOf(data, p);
   const items = (session?.sets || []).map((id) => PLAN_ITEMS.find((x) => x.id === id)).filter(Boolean);
-  // With plays, the scrimmage has its own part below them.
+  // With plays, the scrimmage comes after them.
   const last = plays.length ? items.filter((x) => x.id.startsWith("scrim-")) : [];
   const first = items.filter((x) => !last.includes(x));
-  const cards = (/** @type {any[]} */ list) => list.map((s) => setCard(s, undefined, minutes[s.id], mark, false));
   const edit = isStaff() && !isPast(p) && !p.cancelled && featureOn("practice_plans");
   const took = isStaff() && !p.cancelled && p.start <= S.now ? timesPanel(p, act) : null;
   const empty = !session && !plays.length && !took;
   const minutes = session?.minutes || {}, planned = total(minutes);
+  // Everything the practice does, in order, whatever kind it is.
+  const parts = [
+    ...first.map((x) => setCard(x, undefined, minutes[x.id], mark, false)),
+    ...plays.map((x) => playPart(x, minutes[x.id])),
+    ...last.map((x) => setCard(x, undefined, minutes[x.id], mark, false)),
+  ];
   if (clock?.practice !== p.id) clock = null;
   return [
-    back,
-    h("h2", { class: "page-title", text: "Practice plan" }),
-    h("p", { class: "sub", text: label(p) + ", " + day(p) + ", " + whenText(p) }),
-    p.cancelled ? h("div", { class: "banner bad", text: "This practice was canceled." }) : null,
-    p.types.length ? h("p", { class: "sub", id: "plan-types", text: typeNames(p).join(" · ") }) : null,
-    info?.lead_name ? h("p", { class: "sub", id: "plan-lead", text: "Led by " + info.lead_name }) : null,
-    info?.deck_notes ? h("div", { class: "msg info" }, h("b", { text: "At the pool" }), info.deck_notes) : null,
-    info?.focus
+    h("h3", { class: "part-title", text: "The plan" }),
+    info?.focus && S.mine[p.id]?.status !== "confirmed"
       ? h("div", { class: "msg info" }, h("b", { text: F(p.start, { month: "long" }) + " focus" }), info.focus)
       : null,
     edit
       ? h("button", {
-        class: "btn" + (empty ? " primary" : ""),
+        class: "btn" + (empty && !checkinOpen(p) ? " primary" : ""),
         text: empty ? "Make a plan" : "Edit plan",
         onclick: () => choosePlan(p, act),
       })
@@ -95,14 +80,11 @@ export function planPage(act) {
         onclick: () => writeMessage(planMessage(p, session, items, plays, minutes)),
       })
       : null,
-    !empty ? null : isPast(p) && !p.cancelled && featureOn("practice_plans")
-      ? h(
-        "div",
-        { class: "empty" },
-        "This practice is over. ",
-        archived(),
-      )
-      : h("div", { class: "empty", text: "No plan for this practice yet." }),
+    !empty
+      ? null
+      : isPast(p) && !p.cancelled && featureOn("practice_plans")
+      ? h("a", { class: "link", href: "#past-plans/" + p.id, text: "Look for its plan in Past practice plans" })
+      : h("p", { class: "muted", text: "The PDC hasn't shared one yet." }),
     session?.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), session.note) : null,
     planned ? h("p", { class: "sub", id: "plan-minutes", text: plural(planned, "minute") + " planned" }) : null,
     skills.length
@@ -114,40 +96,8 @@ export function planPage(act) {
         skills.map((s) => focusCard(s, p, act)),
       )
       : null,
-    first.length
-      ? h(
-        "section",
-        { class: "panel sets-panel", id: "plan-sets" },
-        h("h2", { text: "Sets and drills" }),
-        cards(first),
-      )
-      : null,
-    plays.length
-      ? h(
-        "section",
-        { class: "panel", id: "plan-plays" },
-        h("h2", { text: "Plays" }),
-        h(
-          "nav",
-          { class: "play-list", "aria-label": "Plays" },
-          plays.map((x) =>
-            h(
-              "a",
-              { class: "play-link", href: "#plays/" + x.id },
-              h("b", { text: x.title }),
-              minutes[x.id] ? h("small", { text: minutes[x.id] + " min" }) : null,
-            )
-          ),
-        ),
-      )
-      : null,
-    last.length
-      ? h(
-        "section",
-        { class: "panel sets-panel", id: "plan-scrimmage" },
-        h("h2", { text: "Scrimmage" }),
-        cards(last),
-      )
+    parts.length
+      ? h("section", { class: "panel sets-panel", id: "plan-parts" }, h("h2", { text: "What we'll do" }), parts)
       : null,
     isPast(p) ? null : helpersAt(p.id, helpers),
     took,
@@ -167,6 +117,13 @@ export function planPage(act) {
     })),
   ];
 }
+const playPart = (/** @type {any} */ x, /** @type {number | undefined} */ time) =>
+  h(
+    "a",
+    { class: "play-link", href: "#plays/" + x.id },
+    h("b", { text: x.title }),
+    h("small", { text: (time ? time + " min · " : "") + "Watch the play" }),
+  );
 // One tap once the practice has started: the same three answers as on the skills checklist.
 const focusCard = (s, p, act) =>
   h(

@@ -203,7 +203,10 @@ const MEANT = {
   // Paying takes a row of the "needs you" area above the list away.
   "removing-a-payment-banner-keeps-focus-on-the-same-remaining-signup": ["moves by itself"],
   // Someone joins the waitlist, and with a wide font "2/2 · 1 waiting" needs a second line where "2/2" didn't.
-  "a-practices-refresh-updates-availability-waitlist-and-roster-counts-together": ["moves by itself"],
+  "a-practice-s-page-updates-availability-waitlist-and-roster-counts-together": ["moves by itself"],
+  // Sign-up opens, so the row says Sign up in place of a longer "Opens in 1m", and its words need a line less.
+  "the-countdown-changes-on-its-original-chip": ["moves by itself"],
+  "crossing-signup-time-offers-signing-up-on-the-same-row": ["moves by itself"],
   // The "new version" bar pushes the page down behind the open workout, where nobody can see it move.
   "an-old-copy-of-the-page-doesn-t-reload-during-a-workout-it-asks": ["moves by itself"],
 };

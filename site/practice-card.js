@@ -9,11 +9,11 @@ import {
   checkinShown,
   cohortDay,
   contactBoard,
+  featureOn,
   full,
   hasTeams,
   heldNeedsPay,
   isAdmin,
-  isCoachOnly,
   isEvent,
   isIOS,
   isPast,
@@ -57,6 +57,7 @@ import {
 } from "./booking.js?v=__BUILD__";
 import { manageBlock, openPoolClosureChecklist, staffBlock } from "./staff-view.js?v=__BUILD__";
 import {
+  add,
   dateBox,
   dt,
   F,
@@ -85,13 +86,15 @@ function openState(p, b) {
   if (p.cancelled) return ["Canceled", "bad"];
   if (isPast(p)) return ["Done", ""];
   if (b.mine === "going") return ["✓ You're in", "good"];
-  if (S.teamup?.url && b.mine !== "wait") return S.teamup.chip(p.id, b);
+  // Someone who signs up here waits for the time it opens here, whatever TeamUp does.
+  const notYet = S.now < opensFor(p), soon = notYet && S.teamup?.behind;
+  if (S.teamup?.url && b.mine !== "wait" && !soon) return S.teamup.chip(p.id, b);
   // As wide as "You're in", so the card keeps its height when the payment comes through.
   if (b.mine === "held" && paymentConfirming(b.me)) return ["Confirming…", "warn"];
   if (b.mine === "held") return ["Pay to confirm", "warn"];
   if (b.mine === "wait") return [b.place ? "Waitlist #" + b.place : "Waitlist", "warn"];
   if (S.bookingErrors?.counts) return ["Availability unavailable", "warn"];
-  if (S.now < opensFor(p)) return ["Opens in " + rel(opensFor(p)), ""];
+  if (notYet) return ["Opens in " + rel(opensFor(p)), ""];
   if (full(b, "field") && full(b, "goalie")) return ["Full", "warn"];
   return ["Open", "blue"];
 }
@@ -159,7 +162,7 @@ function tile(p, b, role) {
     inner.unshift(
       h("span", {
         class: "sr",
-        text: (isFull ? "Join the " + role + " waitlist" : "Reserve a " + role + " spot") + ": ",
+        text: (isFull ? "Join the " + role + " waitlist" : "Sign up for a " + role + " spot") + ": ",
       }),
     );
   }
@@ -238,7 +241,11 @@ function justInBlock(p, s) {
   S.justIn.shown ??= performance.now();
   return h(
     "div",
-    { class: "just-in" + (performance.now() - S.justIn.shown < 1500 ? " new" : ""), "data-k": "just-in" },
+    {
+      class: "just-in" + (performance.now() - S.justIn.shown < 1500 ? " new" : ""),
+      id: "just-in",
+      "data-k": "just-in",
+    },
     wave(),
     h("h4", { text: won ? "You got the spot!" : "You're in!" }),
     h("p", { text: spot + " at " + label(p) + ", " + F(p.start, { weekday: "long" }) + " at " + tm(p.start) + "." }),
@@ -250,9 +257,6 @@ function justInBlock(p, s) {
       { class: "acts" },
       h("button", { class: "btn sm", text: "Add to calendar", onclick: () => downloadIcs(p, s) }),
       h("a", { class: "btn sm", href: googleCalUrl(p, s), target: "_blank", rel: "noopener", text: "Google Calendar" }),
-      p.address
-        ? h("a", { class: "btn sm", href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" })
-        : null,
     ),
     S.me?.practice_reminder_hours == null ? reminderPicker("remind_new") : null,
     S.justIn.offer?.(),
@@ -339,7 +343,7 @@ function spotPanel(p, b) {
   }
   const noGoalies = goalieless(p, b);
   const kids = [
-    h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Signups" }),
+    h("div", { class: "eyebrow", text: b.mine ? "Your spot" : "Sign up" }),
     noCount(p) && b.mine
       ? h("b", { text: noGoalies ? "You have a spot" : roleName(b.me.role) + " spot" })
       : tiles(p, b),
@@ -414,13 +418,11 @@ function spotPanel(p, b) {
           " · ",
           h("a", {
             href: "#account",
-            text: "All my bookings",
+            text: "All my practices",
             onclick: () => {
               S.goTo = "calendar-prefs";
             },
           }),
-          p.address ? " · " : null,
-          p.address ? h("a", { href: directionsUrl(p), target: "_blank", rel: "noopener", text: "Directions" }) : null,
         ),
       );
     }
@@ -506,7 +508,7 @@ function spotPanel(p, b) {
     // The database names the first thing missing. A new player usually has several, listed in the banner at the top,
     // so say that here rather than naming one ("Accept the code of conduct" when their details are missing too).
     const pb = /Account page/.test(problemOf(p)) && setupTodo().length > 1
-      ? "Finish setting up your account on your Account page first (the steps are on this page)."
+      ? "Finish setting up your account first. Your steps are on the Account page."
       : problemOf(p);
     kids.push(
       h(
@@ -549,21 +551,14 @@ function spotPanel(p, b) {
       ? " (uses a credit)"
       : " (free)";
     const which = p.goalieCap === 0 ? "Tap Spots" : "Tap Field or Goalies";
-    // Say how to book once per list: a card whose hint matches one shown above it on this screen shows none.
-    const once = (t) => {
-      if (!shownHints.has(t)) {
-        shownHints.add(t);
-        pill(t);
-      }
-    };
-    if (isPast(p)) once("Went to this? Book it until " + dt(bookingCloses(p)) + ". " + which + how + ".");
+    if (isPast(p)) pill("Went to this? Sign up until " + dt(bookingCloses(p)) + ". " + which + how + ".");
     else if (p.start <= S.now) {
-      once(
-        "It has started. " + which + " to book it" + how +
+      pill(
+        "It has started. " + which + " to sign up" + how +
           (full(b, "field") || full(b, "goalie") ? ". If a spot list is full, you can't join a waitlist now." : "."),
       );
-    } else {once(
-        which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "reserve your spot") +
+    } else {pill(
+        which + " to " + (full(b, "field") || full(b, "goalie") ? "sign up or join a waitlist" : "sign up") +
           how,
       );}
   }
@@ -707,29 +702,6 @@ function rosterBlock(p, b) {
     }),
   );
 }
-// The plan in short; it opens practice-plan.js. my_plays leaves out plays the person may not see.
-function planBlock(p) {
-  const { plays, plans, sessions } = S.plays || {};
-  const names = (plans?.[p.id] || []).map((id) => plays.find((x) => x.id === id)?.title).filter(Boolean);
-  const session = sessions?.[p.id];
-  if ((!names.length && !session) || p.cancelled) return null;
-  const today = pacificDate(p.start) === pacificDate(S.now);
-  const evening = Number(F(p.start, { hour: "numeric", hourCycle: "h23" })) >= 16;
-  const parts = [
-    session?.skills.length ? "Focus: " + session.skills.map((x) => x.title).join(", ") : null,
-    session?.sets.length
-      ? session.sets.length + (session.sets.length > 1 ? " sets and drills" : " set or drill")
-      : null,
-    names.length ? "Plays: " + names.join(", ") : null,
-  ].filter(Boolean);
-  return h(
-    "a",
-    { class: "play-link plan-note", "data-k": "plan:" + p.id, href: "#plan/" + p.id },
-    h("b", { text: today ? (evening ? "Plan for tonight" : "Plan for today") : "The plan" }),
-    (parts.length ? parts : ["Practice note"]).map((text) => h("small", { text })),
-  );
-}
-
 function toggleManage(p) {
   S.manage[p.id] = !S.manage[p.id];
   render();
@@ -744,205 +716,254 @@ const waitingFor = (what) =>
     S.err ? h("button", { class: "btn sm", text: "Try again", onclick: () => refresh() }) : null,
   );
 
-export function card(p) {
-  const b = build(p), [lab, tone] = openState(p, b), going = S.counts[p.id]?.preview || [];
-  const status = h("span", { class: "chip " + tone, "data-k": "status:" + p.id, text: lab });
-  const kids = [
+// A practice's own page (#practice-<id>): what to do about it first, then who's going, the plan, and the tools for the
+// people who run it. plan is what practice-plan.js draws, once it's here.
+/** @param {any} p @param {any[] | null} plan */
+export function practicePage(p, plan) {
+  const b = build(p), past = isPast(p), lead = S.counts[p.id]?.lead_name;
+  const going = S.counts[p.id]?.preview || [], today = isStaff() && !p.cancelled && checkinShown(p);
+  const gone = p.cancelled && !isStaff() && !lostSpot(p);
+  const part = (/** @type {string} */ title, /** @type {any[]} */ ...kids) =>
+    h("section", { class: "card part" }, h("h3", { class: "part-title", text: title }), kids);
+  return h(
+    "div",
+    { class: "practice-page", id: "p-" + p.id },
     h(
       "div",
-      { class: "head" },
+      { class: "practice-top" },
       dateBox(p),
       h(
         "div",
         {},
-        h("h3", { text: label(p) }),
-        h("div", { class: "t", text: whenText(p) }),
+        h("h2", { class: "page-title", text: label(p), tabindex: -1 }),
+        h("div", {
+          class: "t",
+          text: (pacificDate(p.start) === pacificDate(p.end) ? F(p.start, { weekday: "long" }) + ", " : "") +
+            whenText(p),
+        }),
         named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
-        p.address ? h("div", { class: "a", text: p.address }) : null,
-        S.counts[p.id]?.lead_name ? h("div", { class: "a", text: "Led by " + S.counts[p.id].lead_name }) : null,
+        lead ? h("div", { class: "a", text: "Led by " + lead }) : null,
       ),
-      S.openCards[p.id]
-        ? h(
-          "div",
-          { class: "head-end" },
-          status,
-          h("button", {
-            class: "btn sm ghost",
-            "data-k": "card:" + p.id,
-            "aria-expanded": "true",
-            "aria-label": "Close " + label(p) + " " + dt(p.start),
-            text: "⌃",
-            onclick: () => openCard(p, false),
-          }),
-        )
-        : status,
     ),
+    p.address
+      ? h(
+        "div",
+        { class: "row between practice-place" },
+        h("span", { text: p.address }),
+        h("a", {
+          class: "btn sm",
+          href: directionsUrl(p),
+          target: "_blank",
+          rel: "noopener",
+          text: "Directions",
+        }),
+      )
+      : null,
     tagsLine(p),
     p.note ? h("div", { class: "note" }, h("b", { text: "Practice note" }), p.note) : null,
-    planBlock(p),
-    h(
-      "div",
-      { class: "going" },
-      going.length
-        ? h(
-          "span",
-          { class: "avs" },
-          going.slice(0, 3).map((x) => picture(x.user_id, x.display_name, "av tiny")),
-        )
-        : null,
-      h("span", {
-        text: noCount(p)
-          ? S.teamup?.url ? "Signups are in TeamUp" : "Count unavailable"
-          : b.total
-          ? b.total + " going"
-          : "No one yet",
-      }),
-      h("button", {
-        class: "link",
-        "data-k": "roster:" + p.id,
-        text: S.open[p.id] ? "Hide roster ⌃" : "See roster ⌄",
-        "aria-expanded": String(!!S.open[p.id]),
-        onclick: () => {
-          S.open[p.id] = !S.open[p.id];
-          render();
-          if (S.open[p.id]) refresh({ updateRoster: true });
-        },
-      }),
-      pool(p, b, going),
-    ),
-  ];
-  if (S.open[p.id]) {
-    kids.push(
-      Object.hasOwn(S.roster, p.id) ? rosterBlock(p, b) : h(
+    today ? runTonight(p, true, !plan?.some((x) => x?.querySelector?.(".timer-go"))) : null,
+    gone
+      ? h(
         "div",
-        { class: "roster", role: "status" },
-        S.err || S.bookingErrors?.rosters
-          ? "Couldn't load the roster. Check your connection and try again."
-          : loading("Loading the roster…"),
-        S.err || S.bookingErrors?.rosters
-          ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) })
-          : null,
-      ),
-    );
-  }
-  kids.push(spotPanel(p, b), S.afterPractice?.(p) || null);
-  if (isStaff() && checkinShown(p)) {
-    kids.push(
+        { class: "banner" },
+        h("span", { text: "This " + what(p) + " is canceled. Anyone who paid gets a refund." }),
+      )
+      : h("article", { class: "card" + (past ? " past" : "") }, spotPanel(p, b), S.afterPractice?.(p) || null),
+    gone ? null : part(
+      past ? "Who came" : "Who's going",
       h(
         "div",
-        { class: "going ci-open" },
-        h("a", {
-          class: "btn sm dark",
-          href: "#checkin/" + p.id,
-          text: checkinOpen(p) ? "Open check-in" : "Teams and check-in",
+        { class: "going" },
+        h("span", {
+          text: noCount(p)
+            ? S.teamup?.url ? "Signups are in TeamUp" : "Count unavailable"
+            : b.total
+            ? b.total + (past ? " signed up" : " going")
+            : past
+            ? "No one signed up"
+            : "No one yet",
         }),
-        h("small", {
-          class: "muted",
-          text: S.now < checkinOpens(p)
-            ? "Check-in opens " + tm(checkinOpens(p))
-            : isPast(p)
-            ? "Fix check-ins until a day after"
-            : "Check-in is open",
-        }),
+        pool(p, b, going),
       ),
+      names(p, b),
+    ),
+    plan?.length ? h("section", { class: "practice-plan", id: "practice-plan" }, plan) : null,
+    past || p.cancelled || isEvent(p) ? null : h(
+      "a",
+      { class: "play-link", href: "#at-home/snap" },
+      h("b", { text: "Warm up before you get in" }),
+      h("small", { text: "Bend and Snap, 6 minutes on the pool deck" }),
+    ),
+    isStaff() ? staffTools(p) : null,
+  );
+}
+
+// Everyone on the list, a few at first when it's long.
+const FEW_NAMES = 10;
+function names(p, b) {
+  if (!Object.hasOwn(S.roster, p.id)) {
+    const failed = S.err || S.bookingErrors?.rosters;
+    return h(
+      "div",
+      { class: "roster", role: "status" },
+      failed ? "Couldn't load the roster. Check your connection and try again." : loading("Loading the roster…"),
+      failed
+        ? h("button", { class: "btn sm", text: "Retry roster", onclick: () => refresh({ updateRoster: true }) })
+        : null,
     );
   }
-  if (p.cancelled && !isEvent(p) && isStaff()) {
-    kids.push(h(
+  const list = rosterBlock(p, b), rows = [...list.children];
+  if (S.allNames === p.id || rows.length <= FEW_NAMES + 2) return list;
+  rows.slice(FEW_NAMES).forEach((row) => row.remove());
+  add(
+    list,
+    h("button", {
+      class: "linkish",
+      "data-k": "all-names:" + p.id,
+      text: "See all " + rows.length,
+      onclick: () => {
+        S.allNames = p.id;
+        render();
+      },
+    }),
+  );
+  return list;
+}
+
+// On the day, for whoever runs practice: first on Schedule and on the practice's page.
+/** @param {any} p @param {boolean} [here] on the practice's own page @param {boolean} [main] the page's main button */
+export function runTonight(p, here = false, main = true) {
+  const open = checkinOpen(p), today = pacificDate(p.start) === pacificDate(S.now);
+  const evening = Number(F(p.start, { hour: "numeric", hourCycle: "h23" })) >= 16;
+  const day = isPast(p)
+    ? F(p.start, { weekday: "long" }) + "'s practice"
+    : today
+    ? (evening ? "Tonight's practice" : "Today's practice")
+    : "Tomorrow's practice";
+  return h(
+    "section",
+    { class: "card run", "data-k": "run:" + p.id },
+    h("b", { text: day }),
+    h("small", {
+      class: "muted",
+      text: (here ? "" : label(p) + ", " + whenText(p) + ". ") +
+        (isPast(p)
+          ? "You can fix check-ins until a day after."
+          : open
+          ? "Check-in is open."
+          : "Check-in opens " + tm(checkinOpens(p)) + "."),
+    }),
+    h(
+      "div",
+      { class: "acts" },
+      h("a", {
+        class: "btn sm" + (open && main && !isPast(p) ? " primary" : ""),
+        href: "#checkin/" + p.id,
+        text: open ? "Open check-in" : "Teams and check-in",
+      }),
+      here ? null : h("a", { class: "btn sm", href: "#practice-" + p.id, text: "Practice page" }),
+      here || !featureOn("practice_plans") || isPast(p)
+        ? null
+        : h("a", { class: "btn sm", href: "#practice-" + p.id + "/plan", text: "Plan" }),
+    ),
+  );
+}
+
+// Under everything else on a practice's page: the roster, and changing or canceling it.
+function staffTools(p) {
+  const text = isAdmin() ? "Club tools" : "Roster and attendance";
+  return h(
+    "section",
+    { class: "card part", "data-k": "staff:" + p.id },
+    h("h3", { class: "part-title", text: isAdmin() ? "For the PDC and admins" : "For the PDC" }),
+    h(
       "div",
       { class: "going" },
       h("button", {
         class: "btn sm",
-        text: "Pool closure checklist",
-        "aria-label": "Pool closure checklist for " + p.title + " " + dt(p.start),
-        onclick: () => openPoolClosureChecklist(p),
+        "data-k": "manage:" + p.id,
+        text: (S.manage[p.id] ? "Close " : "") + (S.manage[p.id] ? text[0].toLowerCase() + text.slice(1) : text),
+        "aria-expanded": String(!!S.manage[p.id]),
+        onclick: () => toggleManage(p),
       }),
-    ));
-  }
-  if (isAdmin()) {
-    kids.push(
-      h(
-        "div",
-        { class: "going" },
-        h("button", {
-          class: "link",
-          "data-k": "manage:" + p.id,
-          text: S.manage[p.id] ? "Close Club tools ⌃" : "Club tools ⌄",
-          "aria-expanded": String(!!S.manage[p.id]),
-          onclick: () => toggleManage(p),
-        }),
-      ),
-    );
-    if (S.manage[p.id]) {
-      kids.push(
-        S.managedPractices.includes(p.id) ? manageBlock(p) : waitingFor("Club tools"),
-      );
-    }
-  } else if (isCoachOnly()) {
-    kids.push(
-      h(
-        "div",
-        { class: "going" },
-        h("button", {
-          class: "link",
-          "data-k": "manage:" + p.id,
-          text: S.manage[p.id] ? "Close roster and attendance ⌃" : "Roster and attendance ⌄",
-          "aria-expanded": String(!!S.manage[p.id]),
-          onclick: () => toggleManage(p),
-        }),
-      ),
-    );
-    if (S.manage[p.id]) {
-      kids.push(
-        S.managedPractices.includes(p.id) ? staffBlock(p) : waitingFor("the roster"),
-      );
-    }
-  }
-  return h("article", { class: "card" + (isPast(p) ? " past" : ""), id: "p-" + p.id }, kids);
+      p.cancelled && !isEvent(p)
+        ? h("button", {
+          class: "btn sm",
+          text: "Pool closure checklist",
+          "aria-label": "Pool closure checklist for " + p.title + " " + dt(p.start),
+          onclick: () => openPoolClosureChecklist(p),
+        })
+        : null,
+    ),
+    !S.manage[p.id]
+      ? null
+      : !S.managedPractices.includes(p.id)
+      ? waitingFor("the roster")
+      : isAdmin()
+      ? manageBlock(p)
+      : staffBlock(p),
+  );
 }
 
-const openCard = (p, open) => {
-  S.openCards[p.id] = open;
-  render();
-};
-// The practices after the next one, a row each, so several fit on a phone. The whole row is one button that opens the
-// full card in its place. What it says on the right is what they'd do there, or where they stand.
+// A practice in the list. The whole row opens its page. What it says on the right is what they'd do there, or where they
+// stand.
 export function rowCard(p) {
   const b = /** @type {any} */ (build(p)), [state, tone] = openState(p, b), price = S.prices[p.id];
   const goalies = !isEvent(p) && !isPast(p) && p.goalieCap > 0 && b.goalie.taken < Math.min(2, p.goalieCap);
-  const going = noCount(p) ? null : (b.total ? b.total + " going" : "No one yet") + (goalies ? ", needs goalies" : "");
-  const can = !b.mine && !isPast(p) && !p.cancelled && !S.bookingErrors?.counts &&
-    (S.teamup?.url || S.now >= opensFor(p));
-  return h(
+  const going = noCount(p) || p.cancelled
+    ? null
+    : (b.total ? b.total + (isPast(p) ? " signed up" : " going") : "No one yet") + (goalies ? ", needs goalies" : "");
+  const late = lateOpen(p), free = !b.mine && !p.cancelled && !S.bookingErrors?.counts;
+  const can = free && (isPast(p) ? late : (S.teamup?.url && !S.teamup.behind) || S.now >= opensFor(p));
+  // Full here but not in TeamUp, so there's no waitlist to join.
+  const shut = S.teamup?.url && state === "Full" && !S.teamup.waits(p.id);
+  const held = b.mine === "held" && !paymentConfirming(b.me) && !isPast(p) && !p.cancelled;
+  return row({
+    id: "p-" + p.id,
+    href: "#practice-" + p.id,
+    start: p.start,
+    past: isPast(p),
+    title: label(p),
+    when: whenText(p) + (can && !S.teamup?.url && price?.via === "stripe" ? " · " + money(price.amount) : ""),
+    lines: [
+      [...typeNames(p), p.cohort ? cohortDay(p) : null].filter(Boolean).join(" · "),
+      going,
+      S.afterPractice?.(p, true),
+    ],
+    go: held
+      ? (heldNeedsPay(b.me) ? "Pay" : "Claim")
+      : can && !shut
+      ? (state === "Full" ? "Waitlist" : "Sign up")
+      : null,
+    state,
+    tone,
+  });
+}
+// One line of the schedule, whatever it is. go is something to do there; without it, state is where they stand.
+/** @param {{ id: string, href: string, start: number, past?: boolean, title: string, when: string, lines: any[],
+ * go?: string | null, state?: string, tone?: string }} x */
+export const row = (x) =>
+  h(
     "article",
-    { class: "card short row-card" + (isPast(p) ? " past" : ""), id: "p-" + p.id },
+    { class: "card short row-card" + (x.past ? " past" : ""), id: x.id },
     h(
-      "button",
-      { type: "button", "data-k": "card:" + p.id, "aria-expanded": "false", onclick: () => openCard(p, true) },
-      dateBox(p),
+      "a",
+      { "data-k": "row:" + x.id, href: x.href },
+      dateBox(x),
       h(
         "span",
         { class: "about" },
-        h("b", { text: label(p) }),
-        h("span", {
-          class: "t",
-          text: whenText(p) + (can && !S.teamup?.url && price?.via === "stripe" ? " · " + money(price.amount) : ""),
-        }),
-        p.types.length || p.cohort
-          ? h("small", { text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
-          : null,
-        going ? h("small", { text: going }) : null,
-        S.afterPractice?.(p, true) || null,
+        h("b", { text: x.title }),
+        h("span", { class: "t", text: x.when }),
+        x.lines.filter(Boolean).map((line) => typeof line === "string" ? h("small", { text: line }) : line),
       ),
-      can
-        ? h("span", {
-          class: "btn sm",
-          text: S.teamup?.url ? state === "Full" ? "Waitlist" : "Sign up" : state === "Full" ? "Waitlist" : "Book",
-        })
-        : h("span", { class: "chip " + tone, text: state }),
+      x.go
+        ? h("span", { class: "btn sm", text: x.go })
+        : x.state
+        ? h("span", { class: "chip " + (x.tone || ""), text: x.state })
+        : null,
     ),
   );
-}
 
 // The next practice they booked: what they need to know on the way there. "See everything" opens the full card.
 export function nextCard(p) {
@@ -988,7 +1009,7 @@ export function nextCard(p) {
           lead ? "Led by " + lead : null,
         ].filter(Boolean).join(" · "),
       }),
-      focus ? h("a", { href: "#plan/" + p.id, text: "The plan: " + focus }) : null,
+      focus ? h("a", { href: "#practice-" + p.id + "/plan", text: "The plan: " + focus }) : null,
       p.note ? h("span", {}, h("b", { text: "Practice note: " }), p.note) : null,
       S.now < p.fullRefundBy && !(s.from_teamup && S.teamup)
         ? h("small", {
@@ -1009,13 +1030,11 @@ export function nextCard(p) {
           text: "Directions",
         })
         : null,
-      h("button", {
+      h("a", {
         class: "btn sm",
-        "data-k": "card:" + p.id,
-        "aria-expanded": "false",
+        href: "#practice-" + p.id,
         "aria-label": "See everything about " + label(p) + " " + dt(p.start),
         text: "See everything",
-        onclick: () => openCard(p, true),
       }),
       easyButton(p, s),
     ),
@@ -1030,46 +1049,15 @@ export function nextCard(p) {
   );
 }
 
-// A practice that hasn't opened for signups, with nothing on it for this player: one short row, not a full card, so the
-// next week isn't buried under twelve weeks of cards. Coaches keep full cards (they add players and edit).
+// A practice that hasn't opened for sign-up, with nothing on it for this player. The list folds these into one line, so
+// next week isn't buried under twelve weeks of rows.
 export const notOpenYet = (p) =>
-  !S.teamup?.url && !isStaff() && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] && !S.invites[p.id] &&
+  (!S.teamup?.url || S.teamup.behind) && !p.cancelled && !isPast(p) && S.now < opensFor(p) && !S.mine[p.id] &&
+  !S.invites[p.id] &&
   !(S.counts[p.id]?.field_taken || S.counts[p.id]?.goalie_taken) &&
   !(S.counts[p.id]?.field_waitlist || S.counts[p.id]?.goalie_waitlist);
-// The short row: date, name, time, and one line under it. Also used for the schedule people see before signing in.
-export function shortCard(p, chip, line) {
-  return h(
-    "article",
-    { class: "card short", id: "p-" + p.id },
-    h(
-      "div",
-      { class: "head" },
-      dateBox(p),
-      h(
-        "div",
-        {},
-        h("h3", { text: label(p) }),
-        h("div", { class: "t", text: whenText(p) }),
-        p.types.length || p.cohort
-          ? h("div", { class: "a", text: [...typeNames(p), cohortDay(p)].filter(Boolean).join(" · ") })
-          : null,
-        named(p) && p.name ? h("div", { class: "a", text: p.title }) : null,
-        ...[].concat(line || []).map((l) => h("div", { class: "a", text: l })),
-      ),
-      h("span", { class: "chip " + chip[1], "data-k": "status:" + p.id, text: chip[0] }),
-    ),
-  );
-}
 // On a day that starts with another cohort, the time shown is when it opens to everyone else.
 const opensForMe = (p) => (p.cohort && opensFor(p) > p.opensAt ? "to everyone " : "");
-export function laterRow(p) {
-  return shortCard(
-    p,
-    ["Opens in " + rel(opensFor(p)), ""],
-    "Signups open " + opensForMe(p) + dt(opensFor(p)) + "." + (p.note ? " Practice note: " + p.note : ""),
-  );
-}
-export const canceledRow = (p) => shortCard(p, ["Canceled", "bad"], canceledLines(p));
 
 // The spot or waitlist place this player had when the club canceled the practice, the newest if there were several.
 export const lostSpot = (p) =>
@@ -1105,8 +1093,6 @@ function canceledLines(p) {
   if (s.credit_cents > 0) out.push("Your " + money(s.credit_cents) + " of account credit is back.");
   return out;
 }
-// The booking hints already shown on the schedule being drawn (see spotPanel).
-export const shownHints = new Set();
 
 // The playful name beside the cap color, once its file is here.
 let campButton = null;

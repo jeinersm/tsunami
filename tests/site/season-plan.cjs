@@ -31,8 +31,8 @@ async function testSeasonPlan(
   const teamSkills = [rating("rec-eggbeater", 0, 2, 12), rating("int-sprint", 1, 5, 11), rating("int-press", 6, 4, 12)];
   const coach = { ...coachOnly(), skills: { skills, statuses: {}, notes: {} }, season, teamSkills };
 
-  let t = await page(browser, base, coach, "#coach");
-  await t.p.getByRole("link", { name: "Season plan" }).click();
+  let t = await page(browser, base, coach, "#coach/plan");
+  await t.p.getByRole("link", { name: /^Change it, or see/ }).click();
   await t.p.locator("#team-skills").waitFor();
   await t.p.goto(base + "/#season-plan/" + next);
   const month = t.p.locator(`#month-${next}-02`);
@@ -92,8 +92,8 @@ async function testSeasonPlan(
   );
   await done(t);
 
-  t = await page(browser, base, { ...coachFixtures(), skills: coach.skills }, "#coach/practices");
-  await t.p.getByRole("link", { name: "Season plan" }).click();
+  t = await page(browser, base, { ...coachFixtures(), skills: coach.skills }, "#coach/plan");
+  await t.p.getByRole("link", { name: /^Change it, or see/ }).click();
   await t.p.getByText("A skill shows here once 5 players have rated themselves on it.").waitFor();
   ok(true, "season plan: admins open it from Club tools, Practices");
   await done(t);

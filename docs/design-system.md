@@ -60,26 +60,28 @@ The few fixed measurements it allows are listed, with the reason, in that file.
 
 ## Navigation
 
-- The bar is on every page once someone is signed in: Practices, Training, Tournaments, Team, and Club for staff. It marks
-  the section the page is in.
-- Each section's own page starts with its drawing and its name, and has no back link. Practices and
-  Training have a low one (`.low`), so what people come for is near the top.
-- Training is what to do today and five buttons, and it fits on one phone screen. A new page goes behind a button
-  (`PARTS` in `site/training.js`, or Level up), not on Training itself. Its back link goes to the page that lists it
-  (`LISTED` in `site/guide-parts.js`). Someone new has Learn the game first, and a position someone picked opens its
-  guide from the button.
+- The bar is on every page once someone is signed in: Schedule, Training, Team, and Club for staff. It marks the section
+  the page is in. Account opens from the menu at the top. It is in no section, so nothing is marked.
+- Schedule is one list in date order: practices, tournaments, socials and team events. What someone has to do comes
+  first and stays until it's done, then their next practice, then the list. A row says enough to choose, and has Sign up.
+- Each practice, tournament and event has its own page. A practice's page (`#practice-<id>`, `practicePage` in
+  `site/practice-card.js`) has everything about it: signing up, who's going, the plan, the warm-up, and the staff tools
+  for people who have them. An alert or email about a practice opens that page.
+- Each section's own page starts with its drawing and its name, and has no back link. Schedule and Training have a low
+  one (`.low`), so what people come for is near the top.
+- Training is this week's workout, your position, and three buttons: Work out, Learn and Play. It fits on one phone
+  screen. A new page goes in one of the three (`site/training.js`), not on Training itself. Its back link goes to the
+  page that lists it (`LISTED` in `site/guide-parts.js`).
+- Club opens on what needs doing, then Practices, People, Money and Setup (`site/club-home.js`). For PDC members without
+  admin access it opens on Plan practices, with Attendance below. A new staff page goes in one of those groups.
+- Account starts with what people come to do ("I want to"), then everything else.
 - Every other page has one link back, first on the page, to the page above it. That page is in the section the bar marks.
   Its title has no drawing.
-- A page is called the same thing in its title, in the row that opens it and in the menu.
-- Account and "What you can do here" open from the menu at the top. They are in no section, so nothing is marked and there
-  is no back link. "What you can do here" has one low card for each section, in the bar's order, and
-  the "If you're new" cards, which a new player also has on Practices (`ifNew` in `site/sign-in-view.js`).
-- Club tools pages have their own menu under the bar in place of a back link.
-- A new page goes in `primaryNav` (`site/app.js`) and in the list in `tests/site/scenarios/navigation.cjs`.
+- A page is called the same thing in its title, in the row that opens it and in search.
+- Old links keep working. When a page moves, its old address opens the new place.
+- A new section page goes in `primaryNav` (`site/app.js`) and in the list in `tests/site/scenarios/navigation.cjs`.
 - To switch between up to four parts of a page, use the grey bar (`.seg`). To filter a list, or with more choices than
   that, use the round buttons (`.filters`). A part that opens on the page is a `.fold`.
-- Above the practices, show what someone has to do, then one notice. Announcements pinned by the PDC or an admin and an
-  event in the next week always show. Anything else is on Team.
 - Each thing lives on one page, and the others link to it. Workouts, stretches and warm-ups on land, with their clock and
   log, are in Train at home. The guides explain, and open Train at home for the doing.
 - The swimmers from Train at home show how to do something. The narwhal is for posters, loading and jokes.

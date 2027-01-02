@@ -4,6 +4,7 @@
 const { done, ok, page } = require("../harness.cjs");
 const { fixtures, ME } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
+const { testClubHome } = require("../club-home.cjs");
 const { testClubRecords } = require("../club-records.cjs");
 const { testCohortDays } = require("../cohort-days.cjs");
 const { testFeedback } = require("../feedback.cjs");
@@ -14,6 +15,7 @@ const { testTeamChat } = require("../team-chat.cjs");
 const { testTournaments } = require("../tournaments.cjs");
 
 async function testClub({ browser, base }) {
+  await testClubHome({ browser, base, page, done, ok, coachFixtures });
   await testTournaments({ browser, base, page, done, ok, fixtures });
   await testClubRecords({ browser, base, page, done, ok, fixtures, coachFixtures });
   await testSafety({ browser, base, page, done, ok, fixtures, coachFixtures });

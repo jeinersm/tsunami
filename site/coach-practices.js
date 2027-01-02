@@ -98,7 +98,7 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         { class: "row" },
         h("a", {
           class: "btn sm",
-          href: "#practices",
+          href: "#practice-" + p.id,
           text: "Roster",
           "aria-label": "Roster: " + nameOf(p),
           onclick: () => openRoster(p.id),
@@ -154,7 +154,6 @@ export function renderCoachPractices({ practices, coachSignups, refundIssues, no
         h("button", { class: "btn", text: "Add Olympic Club", onclick: () => practiceForm(null, "olympic_club") }),
         h("button", { class: "btn", text: "Add bootcamp", onclick: () => practiceForm(null, "bootcamp") }),
         h("button", { class: "btn", text: "Add paid event", onclick: () => practiceForm(null, "event") }),
-        h("a", { class: "btn", text: "Season plan", href: "#season-plan" }),
       ),
       up.length
         ? h("div", { class: "list" }, up.map(row))

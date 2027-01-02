@@ -1,29 +1,15 @@
 // @ts-check
-// Level up: a shooting game, pool tests, a six-week plan and what match studies say, for anyone who wants to get better
-// (#level-up). Each part is in a file of its own.
+// A shooting game, pool tests, a six-week plan and what match studies say (#level-up/<part>), for anyone who wants to get
+// better. Training lists them (training.js). Each part is in a file of its own.
 import { beatGoalie, READS } from "./beat-goalie.js?v=__BUILD__";
-import { guide, p, styled } from "./guide-parts.js?v=__BUILD__";
+import { guide, styled } from "./guide-parts.js?v=__BUILD__";
 import { TOPICS, watchMe, weekly } from "./level-up-team.js?v=__BUILD__";
 import { playLive } from "./live.js?v=__BUILD__";
 import { CHALLENGES } from "./live-challenges.js?v=__BUILD__";
 import { FINDINGS, matchNumbers } from "./match-numbers.js?v=__BUILD__";
 import { poolTests, TESTS } from "./pool-tests.js?v=__BUILD__";
 import { GOALS, sixWeeks } from "./six-weeks.js?v=__BUILD__";
-import { h, rowLinks } from "./view-helpers.js?v=__BUILD__";
 export { styled };
-
-/** The chapters that take weeks. Every other one is something to play for a few minutes. */
-const WEEKS = ["six-weeks", "test", "watch"];
-const row = (/** @type {import("./guide-parts.js").Chapter} */ c) => ({
-  href: "#level-up/" + c.id,
-  title: c.title,
-  desc: c.line,
-});
-const TWO_SECONDS = {
-  href: "#two-seconds",
-  title: "Two seconds",
-  desc: "A play stops, and you decide before time's up",
-};
 
 /** @param {{ open: string, act: any }} options */
 export const view = ({ open, act }) => {
@@ -85,18 +71,7 @@ export const view = ({ open, act }) => {
     open,
     chapters,
     rows: false,
-    cover: () => [
-      h("h2", { class: "page-title", text: "Level up", tabindex: -1 }),
-      p("For anyone who wants to get better, however long you've played.", "guide-lead"),
-      h(
-        "div",
-        { class: "row-groups" },
-        rowLinks("Play for a few minutes", [
-          ...chapters.filter((c) => !WEEKS.includes(c.id)).map(row),
-          TWO_SECONDS,
-        ]),
-        rowLinks("Work on it for weeks", chapters.filter((c) => WEEKS.includes(c.id)).map(row)),
-      ),
-    ],
+    listed: true,
+    cover: () => [],
   });
 };

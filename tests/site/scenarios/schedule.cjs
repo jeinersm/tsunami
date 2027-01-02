@@ -1,7 +1,7 @@
 // Signed out and signed in: the schedule, and the practice list.
 // Called by smoke.cjs.
 const crypto = require("crypto");
-const { becomes, done, ok, page } = require("../harness.cjs");
+const { becomes, done, ok, page, see } = require("../harness.cjs");
 const { fixtures, ME, OTHER } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 
@@ -32,10 +32,10 @@ async function testSchedule({ browser, base }) {
   await t.p.setViewportSize(prevVp);
   const goals = t.p.locator("#what-you-can-do");
   ok(
-    await goals.locator(".li").count() === 4 &&
+    await goals.locator(".li").count() === 3 &&
       /You don't have to download anything/.test(await goals.innerText()) &&
       await goals.locator('a[href="#new-player"]').isVisible() && await goals.locator("a").count() === 1,
-    "sign-in screen lists four things to do here, says there's nothing to download, and links to the first practice",
+    "sign-in screen lists three things to do here, says there's nothing to download, and links to the first practice",
   );
   ok(
     await t.p.getByRole("button", { name: "Continue with Google" })
@@ -88,19 +88,20 @@ async function testSchedule({ browser, base }) {
     "times shown in Pacific even for a viewer in New York",
   );
   ok(
-    await t.p.locator("#p-p-open").getByText("$15 · pay now").first()
+    await t.p.locator("#p-p-open").getByText("$15").first()
       .isVisible(),
-    "tile shows the database's price before tapping",
+    "a row shows the database's price before tapping",
   );
   ok(
-    await t.p.locator("#p-p-later").getByText(/Signups open/).isVisible(),
-    "practice outside the 2-week window shows when signups open",
+    await t.p.locator("#p-p-later").getByText(/^Opens in/).isVisible(),
+    "practice outside the 2-week window shows when sign-up opens",
   );
   ok(
-    await t.p.locator("#p-p-later.short").count() === 1 &&
-      !(await t.p.locator("#p-p-later .tile").count()) &&
-      !(await t.p.locator("#p-p-open.short").count()),
-    "a practice that hasn't opened is one short row; an open one is a full card",
+    !(await t.p.locator("#app .tile").count()) && await t.p.locator("#p-p-open").getByText("Sign up", { exact: true })
+      .isVisible() &&
+      await t.p.locator("#p-p-open a").getAttribute("href") ===
+        "#practice-p-open",
+    "each practice is one row, which opens its page",
   );
   await done(t);
 
@@ -244,7 +245,7 @@ async function testSchedule({ browser, base }) {
   // 1b3. While the practices load, grey shapes of them show, with the words for screen readers. Then the screen fades
   // in, but not when the same screen is drawn again, and never with Reduce Motion on.
   for (const motion of ["no-preference", "reduce"]) {
-    t = await page(browser, base, fixtures({ slowReads: 700 }), "", "", async (p) => {
+    t = await page(browser, base, fixtures({ slowReads: 700 }), "#practice-p-open", "", async (p) => {
       await p.emulateMedia({ reducedMotion: motion });
       await p.addInitScript(() => {
         window.__moves = 0;
@@ -260,7 +261,7 @@ async function testSchedule({ browser, base }) {
     const breathing = () => shapes.evaluate((el) => el.getAnimations().length), still = motion === "reduce";
     await shapes.waitFor();
     ok(
-      await shapes.locator("i").count() === 2 && /Loading practices/.test(await pool.locator(".sr").textContent()) &&
+      await shapes.locator("i").count() === 2 && /Loading the schedule/.test(await pool.locator(".sr").textContent()) &&
         (await breathing() > 0) === !still,
       "grey shapes stand in for the practices while they load" + (still ? ", still with Reduce Motion on" : ""),
     );
@@ -284,17 +285,24 @@ async function testSchedule({ browser, base }) {
 
   // 1b4. The season is the slowest thing the practice page asks for. The player's spots and prices don't wait for it. Under
   // the pool, the line changes, and a redraw keeps the same pool. The practices saved on this phone show meanwhile.
-  t = await page(browser, base, fixtures({ holdRpc: "my_season" }), "", "", (p) =>
-    p.addInitScript(() => {
-      const start = Date.now() + 864e5;
-      localStorage.setItem(
-        "tsunami.schedule",
-        JSON.stringify({
-          at: Date.now(),
-          list: [{ id: "p-open", start, end: start + 72e5, title: "Saved practice", address: "", cancelled: false }],
-        }),
-      );
-    }));
+  t = await page(
+    browser,
+    base,
+    fixtures({ holdRpc: "my_season" }),
+    "#practice-p-open",
+    "",
+    (p) =>
+      p.addInitScript(() => {
+        const start = Date.now() + 864e5;
+        localStorage.setItem(
+          "tsunami.schedule",
+          JSON.stringify({
+            at: Date.now(),
+            list: [{ id: "p-open", start, end: start + 72e5, title: "Saved practice", address: "", cancelled: false }],
+          }),
+        );
+      }),
+  );
   const pool = t.p.locator("#app > .loads");
   await t.p.locator("#preview-schedule").getByText("Saved practice").waitFor();
   ok(
@@ -362,10 +370,11 @@ async function testSchedule({ browser, base }) {
       },
     }),
   );
-  await t.p.locator("#p-p-open").waitFor({ timeout: 5000 }).catch(() => {});
+  await see(t.p, "p-open");
+  const unlinked = t.p.locator("#p-p-open .roster").getByText("TeamUp booking").first();
+  await unlinked.waitFor().catch(() => {});
   ok(
-    await t.p.locator("#p-p-open .av").count() === 2 &&
-      await t.p.locator("#p-p-member .av").count() === 1 &&
+    await unlinked.isVisible() &&
       !(await t.p.getByText("Loading practices").count()),
     "TeamUp bookings with no account yet show in who's going, and the schedule still draws",
   );
@@ -395,6 +404,7 @@ async function testSchedule({ browser, base }) {
         }],
       },
     }),
+    "#practice-p-open",
   );
   const aggregateCard = t.p.locator("#p-p-open");
   await aggregateCard.getByText("4 going").waitFor();
@@ -411,12 +421,12 @@ async function testSchedule({ browser, base }) {
     bookings_paused_at: new Date().toISOString(),
     bookings_paused_note: "We're moving from TeamUp. Back by 9 PM.",
   });
-  t = await page(browser, base, pausedFx);
+  t = await page(browser, base, pausedFx, "#practice-p-open");
   await t.p.locator("#paused-banner").getByText(
     "Bookings and payments are paused. We're moving from TeamUp. Back by 9 PM.",
   ).waitFor();
   await t.p.locator("#p-p-open").getByRole("button", {
-    name: "Reserve a field spot",
+    name: "Sign up for a field spot",
   }).click();
   await t.p.locator(".fault").getByText(/Bookings and payments are paused/)
     .waitFor();
@@ -448,21 +458,23 @@ async function testSchedule({ browser, base }) {
     fx.signupsHere = signupsHere;
     return fx;
   };
-  t = await page(browser, base, inTeamup());
+  t = await page(browser, base, inTeamup(), "#practice-p-open");
   const openCard = t.p.locator("#p-p-open");
   const toTeamup = openCard.getByRole("link", { name: /^Sign up in TeamUp/ });
   await toTeamup.waitFor();
   ok(
     await toTeamup.getAttribute("href") === TEAMUP && await toTeamup.getAttribute("target") === "_blank" &&
-      await openCard.getByRole("button", { name: /Reserve a/ }).count() === 0 &&
+      await openCard.getByRole("button", { name: /^Sign up for a/ }).count() === 0 &&
       await openCard.getByText(/\d going|needs goalies|\$15/).count() === 0,
     "signups in TeamUp: a practice opens TeamUp, with no spots to tap and no count that leaves people out",
   );
+  await see(t.p, "p-member");
   ok(
     await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).getAttribute("href") === TEAMUP &&
       await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).count() === 0,
     "signups in TeamUp: a spot from TeamUp is canceled there",
   );
+  await see(t.p, "p-free");
   ok(
     await t.p.locator("#p-p-free").getByText("It isn't moving right now.").isVisible() &&
       await t.p.locator("#p-p-free").getByRole("button", { name: "Leave waitlist" }).isVisible(),
@@ -496,7 +508,7 @@ async function testSchedule({ browser, base }) {
     there("p-member", "field"),
     there("p-free", "field", { is_full: true, waiting: 4, my_place: 3, on_waitlist: true }),
   ];
-  t = await page(browser, base, copied);
+  t = await page(browser, base, copied, "#practice-p-open");
   const copiedCard = t.p.locator("#p-p-open");
   const fieldLink = copiedCard.getByRole("link", { name: /^Join the waitlist in TeamUp/ });
   await fieldLink.waitFor();
@@ -506,15 +518,22 @@ async function testSchedule({ browser, base }) {
       await copiedCard.locator(".tiles").getByText("20/20").isVisible() &&
       await copiedCard.locator(".tiles").getByText("2 waiting").isVisible() &&
       await copiedCard.getByText("Signups are in TeamUp").count() === 0 &&
-      await copiedCard.getByRole("button", { name: /Reserve a|Join the/ }).count() === 0,
+      await copiedCard.getByRole("button", { name: /^Sign up for a|Join the/ }).count() === 0,
     "copied from TeamUp: a practice shows its counts with TeamUp's limits and waitlist, and opens its own page in TeamUp for field and goalie",
   );
+  await see(t.p, "p-free");
   ok(
-    await t.p.locator("#p-p-free").getByText("You're number 3 on TeamUp's waitlist").isVisible() &&
-      await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).getAttribute("href") ===
+    await t.p.getByText("You're number 3 on TeamUp's waitlist").isVisible(),
+    "copied from TeamUp: a player sees their place on TeamUp's waitlist",
+  );
+  await see(t.p, "p-member");
+  ok(
+    await t.p.locator("#p-p-member").getByRole("link", {
+          name: /^Cancel in TeamUp/,
+        }).getAttribute("href") ===
         TEAMUP + "/p-member-field" &&
       await t.p.getByRole("button", { name: /^Switch to/ }).count() === 0,
-    "copied from TeamUp: a player sees their place on TeamUp's waitlist, and cancels on that practice's page",
+    "copied from TeamUp: a player cancels on that practice's page",
   );
   await done(t);
 
@@ -531,8 +550,8 @@ async function testSchedule({ browser, base }) {
     fx.functions = { "teamup-signup": answer };
     return fx;
   };
-  t = await page(browser, base, behind({ go: TEAMUP + "/p-open-field", why: "pay" }));
-  const tapSpot = t.p.locator("#p-p-open").getByRole("button", { name: /^Reserve a field spot/ });
+  t = await page(browser, base, behind({ go: TEAMUP + "/p-open-field", why: "pay" }), "#practice-p-open");
+  const tapSpot = t.p.locator("#p-p-open").getByRole("button", { name: /^Sign up for a field spot/ });
   await tapSpot.click();
   await t.p.getByRole("dialog").getByText("Pay for this one in TeamUp").waitFor();
   ok(
@@ -542,12 +561,12 @@ async function testSchedule({ browser, base }) {
     "TeamUp behind: someone with nothing that covers it is sent to pay in TeamUp, and isn't told they're in",
   );
   await done(t);
-  t = await page(browser, base, behind({ ok: true, signup_id: "s-new" }));
-  await t.p.locator("#p-p-open").getByRole("button", { name: /^Reserve a field spot/ }).click();
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-new" }), "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("button", { name: /^Sign up for a field spot/ }).click();
   await t.p.getByText("You're in.", { exact: true }).first().waitFor();
   ok(!t.calls.some((c) => c.name === "claim_spot"), "TeamUp behind: a yes from TeamUp says they're in");
   await done(t);
-  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: true }));
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: true }), "#practice-p-member");
   await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
   await t.p.getByRole("dialog").getByText(/counts this as a late cancel/).waitFor();
   const looked = t.calls.filter((c) => c.name === "teamup-signup");
@@ -563,7 +582,7 @@ async function testSchedule({ browser, base }) {
   await done(t);
 
   // It turned late while they were deciding, so they're asked once more.
-  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: false }));
+  t = await page(browser, base, behind({ ok: true, signup_id: "s-p-member", late: false }), "#practice-p-member");
   await t.p.locator("#p-p-member").getByRole("button", { name: "Cancel spot" }).click();
   await t.p.getByRole("dialog").getByText(/This isn't a late cancel/).waitFor();
   await t.p.evaluate(() =>
@@ -585,20 +604,31 @@ async function testSchedule({ browser, base }) {
     there("p-member", "field"),
   ];
   Object.assign(stuck.tables.practices.find((x) => x.id === "p-open"), { field_cap: 3, goalie_cap: 0 });
-  t = await page(browser, base, stuck);
+  t = await page(browser, base, stuck, "#practice-p-open");
   const fullCard = t.p.locator("#p-p-open"), lostCard = t.p.locator("#p-p-free");
   await fullCard.getByText("This one is full. Check back in case a spot opens.").waitFor();
   ok(
-    await fullCard.getByRole("button", { name: /^Reserve/ }).count() === 0 &&
-      await fullCard.getByRole("link", { name: /TeamUp|waitlist/ }).count() === 0 &&
-      await lostCard.getByText(/We can't find this one in TeamUp/).isVisible() &&
+    await fullCard.getByRole("button", { name: /^Sign up for a/ }).count() === 0 &&
+      await fullCard.getByRole("link", { name: /TeamUp|waitlist/ }).count() === 0,
+    "TeamUp behind: full only here doesn't send them to TeamUp",
+  );
+  await see(t.p, "p-free");
+  ok(
+    await lostCard.getByText(/We can't find this one in TeamUp/).isVisible() &&
       await lostCard.getByRole("link", { name: /^Open TeamUp/ }).getAttribute("href") === TEAMUP,
-    "TeamUp behind: full only here doesn't send them to TeamUp, and one TeamUp's list leaves out opens its page",
+    "TeamUp behind: one TeamUp's list leaves out opens its page",
+  );
+  await t.p.evaluate(() => location.hash = "#practices");
+  await t.p.locator("#p-p-open").getByText("Full", { exact: true }).waitFor();
+  ok(
+    await t.p.locator("#p-p-open").getByText("Waitlist").count() === 0,
+    "TeamUp behind: Schedule offers no waitlist for one that's full only here",
   );
   await done(t);
 
-  t = await page(browser, base, inTeamup([ME]));
-  await t.p.locator("#p-p-open").getByRole("button", { name: "Reserve a field spot" }).waitFor();
+  t = await page(browser, base, inTeamup([ME]), "#practice-p-open");
+  await t.p.locator("#p-p-open").getByRole("button", { name: "Sign up for a field spot" }).waitFor();
+  await see(t.p, "p-member");
   ok(
     await t.p.getByText("Sign up in TeamUp").count() === 0 &&
       await t.p.locator("#p-p-member").getByRole("link", { name: /^Cancel in TeamUp/ }).isVisible(),
@@ -627,7 +657,7 @@ async function testSchedule({ browser, base }) {
     ]
   ) {
     t = await page(browser, base, fixtures(), "#practices", "", at(time));
-    await t.p.getByRole("tablist", { name: "Which practices" }).waitFor();
+    await t.p.getByRole("group", { name: "Show" }).waitFor();
     const header = await accent(t.p);
     ordinary ??= header;
     ok(
@@ -646,8 +676,8 @@ async function testSchedule({ browser, base }) {
   await done(t);
   for (
     const [hash, ready] of [
-      ["#coach/payments", "nav[aria-label='Club tools']"],
-      ["#coach/reports", "nav[aria-label='Club tools']"],
+      ["#coach/payments", ".page-title"],
+      ["#coach/reports", ".page-title"],
       ["#account", "#your-data"],
       ["#safety", "#safety"],
     ]

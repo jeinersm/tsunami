@@ -83,6 +83,9 @@ const { coachFixtures } = require("../staff-fixtures.cjs");
 // 164 KB, now 165.
 // Jan 1: what the practices show while signups are in TeamUp. Its code loads only while that setting is on, but the
 // places that ask for it took both just past: 166 and 194.
+// Jan 2: each practice has its own page, tournaments and socials are in the schedule, and its filters: Booking 167 to 170.
+// Club tools opens on what needs doing (club-home.js) instead of the list of practices:
+// one file and 4.6 KB more, with the schedule above, so 25 to 26 files and 195 to 203 KB.
 const BUDGETS = [
   {
     name: "Booking screen",
@@ -92,18 +95,18 @@ const BUDGETS = [
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
     // The sign-in wall (0.2 KB) takes it just past 166.
-    kb: 167,
+    kb: 170,
     ms: 1300,
     playerOnly: true,
   },
   {
     name: "Club tools",
     hash: "#coach",
-    ready: "nav[aria-label='Club tools']",
+    ready: "a[href='#coach/in-people']",
     coach: true,
-    files: 25,
+    files: 26,
     // The sign-in wall takes this one just past 194 too.
-    kb: 195,
+    kb: 203,
     ms: 1800,
   },
 ];

@@ -499,7 +499,11 @@ export function createCoachCheckin({
   function view(c, p) {
     purgeExpiredIce();
     screen = c;
-    const back = h("a", { href: p ? "#practice-" + p.id : "#practices", class: "link", text: "← Practices" });
+    const back = h("a", {
+      href: p ? "#practice-" + p.id : "#practices",
+      class: "link",
+      text: p ? "← Practice" : "← Schedule",
+    });
     if (isStaffRole() && !isStaff()) return [back, twoStepPanel()];
     if (!isStaff()) {
       return [
@@ -613,7 +617,7 @@ export function createCoachCheckin({
       h(
         "div",
         { class: "row" },
-        plansOn() ? h("a", { class: "btn sm ghost", href: "#plan/" + p.id, text: "Plan" }) : null,
+        plansOn() ? h("a", { class: "btn sm ghost", href: "#practice-" + p.id + "/plan", text: "Plan" }) : null,
         h("button", {
           class: "btn sm ghost",
           text: "Emergency sheet",

@@ -520,8 +520,8 @@ export function createAccount({
       h("p", {
         class: "sub",
         text: (hist.totals || {}).from_teamup
-          ? "Every session you booked, here and in TeamUp."
-          : "Every session you booked.",
+          ? "Every practice you signed up for, here and in TeamUp."
+          : "Every practice you signed up for.",
       }),
       ...sessionsBlock(hist, ui.histView, render, (x) => pastTeam(x, pastTeams || [])),
       teamupMemberships(hist),
@@ -671,24 +671,105 @@ export function createAccount({
       ]
       : [];
   };
+  const PLAYING = [
+    ["active", "Playing", "You get reminders about practices."],
+    [
+      "break",
+      "Taking a break",
+      "No reminders about practices or USA Water Polo. You still hear about socials and tournaments.",
+    ],
+    [
+      "social_only",
+      "Socials only, or alumni",
+      "No reminders about practices or USA Water Polo. You still see team news, socials and tournaments.",
+    ],
+  ];
+  // Take a break (#account/break): whether you're playing, and pausing what you pay, on one page.
+  function breakPage({ me, membership, pausePanel }) {
+    const now = me?.member_status || "active";
+    return [
+      h("a", { class: "link", href: "#account", text: "← Account" }),
+      h("h2", { class: "page-title", text: "Take a break" }),
+      h(
+        "section",
+        { class: "panel", id: "playing" },
+        h("h3", { text: "Playing" }),
+        h(
+          "div",
+          { class: "row", role: "group", "aria-label": "Playing" },
+          PLAYING.map(([status, text]) =>
+            h("button", {
+              class: "btn sm" + (status === now ? " primary" : ""),
+              "aria-pressed": String(status === now),
+              "data-k": "playing:" + status,
+              text,
+              onclick: () =>
+                status === now ? null : act(() => rpc("set_my_member_status", { p_status: status }), "Saved."),
+            })
+          ),
+        ),
+        h("p", { class: "muted", text: PLAYING.find(([status]) => status === now)?.[2] || "" }),
+        h("p", { class: "muted", text: "Practices you already signed up for stay. Cancel any you can't make." }),
+      ),
+      pausePanel || h(
+        "section",
+        { class: "panel" },
+        h("h3", { text: "Paying" }),
+        h("p", {
+          text: membership?.active
+            ? "Your membership can't be paused here. Ask an admin."
+            : "You pay per practice, so there's nothing to pause.",
+        }),
+      ),
+    ];
+  }
   const shortDay = (at) => F(ms(at), { month: "short", day: "numeric" });
   function accountView(context, data) {
     const { me, now, teamupLinked, agreements, accepted, admin, mustAgree } = context;
+    if (context.page === "break") return breakPage(context);
     const { hist, pastTeams, payments, credit, pack } = data;
     const confirmed = me?.profile_confirmed_at;
     const toAgree = agreements.filter((a) => mustAgree(a) && !accepted[a.id]).length;
     const plan = context.membership?.active ? context.membership.tier || "Active" : null;
     const came = hist?.totals?.came;
+    const agreementsRow = row("agreements", "Agreements", [
+      agreementsPanel(agreements, accepted, confirmed && !ui.editDetails, mustAgree),
+    ], { status: toAgree ? toAgree + " to do" : "Agreed", tone: toAgree ? "warn" : "", open: toAgree });
     return [
       h("h2", { class: "page-title", text: "Account" }),
       usawStatusNotice(me),
       usawChoiceCard(me),
-      ...group("You", [
-        row("details", "Your details", [detailsPanel(me, now, teamupLinked)], {
+      toAgree ? agreementsRow : null,
+      ...group("I want to", [
+        h(
+          "a",
+          { class: "fold", "data-k": "account:break", href: "#account/break" },
+          h("span", { text: "Take a break" }),
+          h("span", {
+            class: "muted",
+            text: { break: "Taking a break", social_only: "Socials only" }[me?.member_status] || "",
+          }),
+        ),
+        row("payments", "Fix a payment or get a receipt", [historyPanel(hist, payments)]),
+        row("membership", "Change my membership", [membershipPanel(context, data)], { status: plan }),
+        row("details", "Update my details", [detailsPanel(me, now, teamupLinked)], {
           status: confirmed ? "Confirmed " + shortDay(confirmed) : "To do",
           tone: confirmed ? "" : "warn",
           open: !confirmed || ui.editDetails,
         }),
+        row("reminders", "Choose what you tell me", [
+          alertsPanel(),
+          reminderPanel(),
+          newsPanel(act),
+          calendarPanel(data.calendarLink),
+        ]),
+        row("help", "Get help", [helpPanel(context.safety)]),
+      ]),
+      ...group("Everything else", [
+        row("history", "Where I've been", [practiceHistoryPanel(hist, pastTeams), seasonPanel(context.season)], {
+          status: came ? plural(came, "practice") : null,
+        }),
+        row("credit", "Credit and bootcamp pack", [creditPanel(credit), packPanel(pack, credit)]),
         row("picture", "Picture, pronouns and drag name", [
           data.picturePanel?.(me, act, !!context.boardCard),
           pronounsPanel(me),
@@ -698,61 +779,17 @@ export function createAccount({
         row("caps", "Cap numbers and positions", [capNumbersPanel(me), data.positionsPanel?.(act)], {
           status: me?.cap_numbers?.join(", "),
         }),
-        row("agreements", "Agreements", [
-          agreementsPanel(
-            agreements,
-            accepted,
-            confirmed && !ui.editDetails,
-            mustAgree,
-          ),
-        ], {
-          status: toAgree ? toAgree + " to do" : "Agreed",
-          tone: toAgree ? "warn" : "",
-          open: toAgree,
-        }),
-      ]),
-      ...group("Money", [
-        row("membership", "Membership", [membershipPanel(context, data)], {
-          status: plan,
-        }),
-        row("credit", "Credit and bootcamp pack", [
-          creditPanel(credit),
-          packPanel(pack, credit),
-        ]),
-        row("payments", "Payments and receipts", [
-          historyPanel(hist, payments),
-        ]),
+        toAgree ? null : agreementsRow,
         row("charges", "Paying when you didn't sign up", [
-          cardChargePanel(
-            me,
-            agreements.some((a) => a.kind === "payment" && mustAgree(a)),
-          ),
+          cardChargePanel(me, agreements.some((a) => a.kind === "payment" && mustAgree(a))),
         ]),
-      ]),
-      ...group("Practices", [
-        row("history", "Practice history", [
-          practiceHistoryPanel(hist, pastTeams),
-          seasonPanel(context.season),
-        ], {
-          status: came ? plural(came, "practice") : null,
-        }),
-        row("reminders", "Notifications, reminders and calendar", [
-          alertsPanel(),
-          reminderPanel(),
-          newsPanel(act),
-          calendarPanel(data.calendarLink),
-        ]),
-        row("more", "Check-ins, breaks and volunteering", [
+        row("more", "Check-ins and volunteering", [
           context.checkIns ? checkInsPanel(me) : null,
           ...context.extras,
         ]),
-      ]),
-      ...group("Sign-in and data", [
         row("chat", "Team WhatsApp", [data.chat?.()]),
         row("sign-in", "Email and password", [signInPanel(context)]),
-        row("data", "Your data and help", [
-          dataPanel(me, admin, context.safety),
-        ]),
+        row("data", "Privacy and your data", [dataPanel(me, admin)]),
       ]),
       h(
         "div",
@@ -767,7 +804,21 @@ export function createAccount({
   }
   // Download what the app holds about you, or close your account (015_my_data.sql and the close-account
   // function).
-  function dataPanel(me, admin, safety) {
+  function helpPanel(safety) {
+    return h(
+      "section",
+      { class: "panel", id: "help" },
+      h("p", { class: "sub", text: "Ask the board a question, or tell us something isn't working." }),
+      h(
+        "div",
+        { class: "row" },
+        getHelpButton(),
+        reportProblemButton(),
+        safety ? h("a", { class: "btn ghost", href: "#safety", text: "Safety and conduct" }) : null,
+      ),
+    );
+  }
+  function dataPanel(me, admin) {
     if (!me) return null;
     return h(
       "section",
@@ -779,13 +830,6 @@ export function createAccount({
         { class: "row" },
         h("button", { class: "btn", text: "Download my data", onclick: downloadMyData }),
         admin ? null : h("button", { class: "btn ghost", text: "Close my account…", onclick: closeAccountDialog }),
-      ),
-      h(
-        "div",
-        { class: "row" },
-        getHelpButton(),
-        reportProblemButton(),
-        safety ? h("a", { class: "btn ghost", href: "#safety", text: "Safety and conduct" }) : null,
       ),
     );
   }
@@ -929,7 +973,7 @@ export function createAccount({
               "Take back your payment agreement?",
               "Tsunami won't charge your card when you come without signing up. " +
                 (required
-                  ? "You'll need to agree again before you book another practice."
+                  ? "You'll need to agree again before you sign up for another practice."
                   : "We'll email you a link to pay instead."),
               "Take it back",
             )

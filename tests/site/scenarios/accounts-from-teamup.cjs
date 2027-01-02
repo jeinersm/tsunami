@@ -1,6 +1,6 @@
 // Accounts brought over from TeamUp, agreements, and claiming a spot.
 // Called by smoke.cjs.
-const { done, ok, page, SCREENS } = require("../harness.cjs");
+const { done, ok, page, SCREENS, see } = require("../harness.cjs");
 const { DETAILS, fixtures, ME, signup, USAW, USAW2 } = require("../fixtures.cjs");
 const { coachFixtures } = require("../staff-fixtures.cjs");
 const { photograph } = require("../screens.cjs");
@@ -625,6 +625,7 @@ async function testAccountsFromTeamUp({ browser, base }) {
         ],
       },
     }),
+    "#practices",
   );
   await t.p.getByText("A spot opened, claim it.").waitFor();
   ok(
@@ -632,14 +633,15 @@ async function testAccountsFromTeamUp({ browser, base }) {
       .count()),
     "a covered spot asks to claim, not pay",
   );
+  await see(t.p, "p-open");
   ok(
     /Claim it before then to keep it\. That's (29|30) minutes from now\./.test(
       await t.p.locator("#p-p-open .pay").textContent(),
     ),
     "a short hold says how many minutes are left",
   );
-  await t.p.locator(".need").getByRole("button", { name: "Claim spot" })
-    .click();
+  await t.p.evaluate(() => location.hash = "#practices");
+  await t.p.locator(".need").getByRole("button", { name: /Claim spot/ }).click();
   await t.p.getByText("You're in.", { exact: true }).waitFor();
   ok(
     t.calls.some((c) => c.type === "rpc" && c.name === "claim_held_spot"),
@@ -647,11 +649,11 @@ async function testAccountsFromTeamUp({ browser, base }) {
   );
   await t.p.locator("#p-p-open .just-in").getByRole("heading", { name: "You got the spot!" }).waitFor();
   ok(
-    await t.p.locator("#p-p-open").evaluate((el) => {
-      const top = el.getBoundingClientRect().top;
-      return top >= 0 && top < innerHeight / 2;
+    await t.p.locator("#p-p-open .just-in h4").evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      return top >= 0 && bottom < innerHeight;
     }),
-    'claiming from the top of the page brings the practice into view, with "You got the spot!"',
+    'claiming from Schedule opens the practice, with "You got the spot!" in view',
   );
   const way = await t.p.locator("#p-p-open").getByRole("link", { name: "Directions" }).getAttribute("href");
   ok(
@@ -695,11 +697,12 @@ async function testAccountsFromTeamUp({ browser, base }) {
     fixtures({
       prices: { "p-open": { via: "stripe", amount: 1500, warning } },
     }),
+    "#practice-p-open",
   );
   await t.p.locator("#p-p-open").getByText(warning).waitFor();
   ok(
     await t.p.locator("#p-p-open").getByRole("button", {
-      name: "Reserve a field spot",
+      name: "Sign up for a field spot",
     }).isEnabled(),
     "the USA Water Polo warning never blocks signing up",
   );
@@ -758,7 +761,7 @@ async function testAccountsFromTeamUp({ browser, base }) {
   await done(t);
 
   // 24. Olympic Club: one list of 13 spots at $20. Bootcamps need a price.
-  t = await page(browser, base, coachFixtures(), "#coach");
+  t = await page(browser, base, coachFixtures(), "#coach/practices");
   await t.p.getByRole("button", { name: "Add Olympic Club" }).click();
   ok(
     (await t.p.locator("#p_fc").inputValue()) === "13" &&

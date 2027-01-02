@@ -67,6 +67,7 @@ export function teamup(url, address, copied = [], behind = false) {
     behind,
     /** @param {{ id: string, start: number }} p @param {boolean} isFull */
     canTap: (p, isFull) => behind && !isFull && p.start > S.now && at(p.id).length > 0,
+    waits: (/** @type {string} */ id) => at(id).some((x) => x.is_full),
     book: (id, role, show) => booking().then((m) => m.book(id, role, show), failed),
     giveBack: (signup) => booking().then((m) => m.giveBack(signup), failed),
     chip: (id, b) => {
@@ -330,11 +331,11 @@ function drawCopy(box, c, { act, ask }) {
           onclick: () =>
             act(() => rpc("coach_add_teamup_practices"), "Added. Their signups show here in a few minutes."),
         })
-        : h("p", { class: "muted", text: "Bootcamps need a price, so add those on the Practices page." }),
+        : h("p", { class: "muted", text: "Bootcamps need a price, so add those on the Schedule page." }),
     ),
     rows(
       "Canceled in TeamUp, still on here",
-      "Someone booked these here. Cancel them on the Practices page to send refunds.",
+      "Someone booked these here. Cancel them on the Schedule page to send refunds.",
       c.cancel,
       practice,
     ),
