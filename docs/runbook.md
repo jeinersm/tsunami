@@ -148,7 +148,7 @@ before you act on it.
 
 - **The 5-minute check has stopped:** in the SQL Editor, this shows why:
   `select start_time, status, return_message from cron.job_run_details order by start_time desc limit 20;`
-- **The app can't read the schedule:** follow [Supabase is down or paused](#supabase-is-down-or-paused).
+- **The app can't read from the database:** follow [Supabase is down or paused](#supabase-is-down-or-paused).
 - **The money check found a difference:** Club tools, Reports lists each one. Fix it, or mark it as looked at.
 - **The nightly money check hasn't run:** look at the `money-check` function's logs, then run it from Reports.
 - **The app is failing on people's phones:** Club tools, Reports, Problems shows the errors. If they began with an
@@ -169,7 +169,7 @@ The club stays on Supabase's Free plan ([decision 0007](decisions/0007-supabase-
 | Data sent out: 5 GB a month | Not measured. The nightly backup is likely the largest part | Supabase emails the owner |
 | Active accounts: 50,000 a month | 4 | Not needed |
 | Gmail: about 500 emails a day | The app stops itself at 400 | An alert when emails wait 30 minutes |
-| Pausing after a week with few requests | Players' visits count. In a quiet week the Alerts check reads the schedule as a visitor does | Supabase emails the owner a week before; then Alerts |
+| Pausing after a week with few requests | Players' visits count. In a quiet week the Alerts check asks the database something as a visitor does | Supabase emails the owner a week before; then Alerts |
 
 Supabase gives one grace period before it restricts a project over a limit. **If the database is nearly full,** this shows
 what is taking the space:

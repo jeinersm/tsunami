@@ -9,7 +9,7 @@ async function testGuides({ browser, base, page, done, ok, coachOnly }) {
     await guide(t, hash.includes("/") ? hash : hash + "/");
   };
 
-  // Signed out, from Training, through every chapter with Next.
+  // From Training, through every chapter with Next.
   let t = await page(browser, base, {}, "#training/position");
   await t.p.locator("#training-part").getByRole("link", { name: /Goalie guide/ }).click();
   await guide(t, "goalie/");

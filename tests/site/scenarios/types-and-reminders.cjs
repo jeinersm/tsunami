@@ -9,21 +9,8 @@ async function testTypesAndReminders({ browser, base }) {
   const at = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
   const typed = (days, types) => practice("p-open", days, { types });
 
-  // Types: on the signed-out schedule and on the card.
-  const { cancel_by: _by, note: _note, created_at: _at, ...pub } = typed(2, ["foundations", "scrimmage"]);
-  const row = { kind: "practice", name: null, fee_cents: 1500, field_taken: 3, goalie_taken: 1, waiting: 0 };
-  let t = await page(
-    browser,
-    base,
-    fixtures({ session: null, publicSchedule: [{ ...pub, ...row }] }),
-  );
-  await t.p.locator("#schedule .card").waitFor();
-  ok(
-    /Foundations · Scrimmage/.test(await t.p.locator("#schedule .card").innerText()),
-    "types: a visitor sees what kind of practice it is",
-  );
-  await done(t);
-  t = await page(browser, base, fixtures({ tables: { practices: [typed(2, ["skills", "conditioning"])] } }));
+  // Types: on the card.
+  let t = await page(browser, base, fixtures({ tables: { practices: [typed(2, ["skills", "conditioning"])] } }));
   await t.p.locator("#p-p-open").waitFor();
   ok(
     (await t.p.locator("#p-p-open .tags .chip").allInnerTexts()).join() === "Skills,Conditioning",

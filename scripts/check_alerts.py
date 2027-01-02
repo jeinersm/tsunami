@@ -32,7 +32,7 @@ PROBLEMS = {
     "site": "The site isn't loading.",
     "site_redirect": "The legacy signup redirect domain isn't loading.",
     "functions": "The server functions aren't answering, so paying and cancelling may fail.",
-    "schedule": "The app can't read the schedule, though the database answers.",
+    "schedule": "The app can't read from the database, though the database answers.",
     "database": "The database isn't answering, so nobody can sign in or book. Supabase may have paused the project.",
     "alerts": "The database's own 5-minute check has stopped, so admins aren't being alerted.",
     "emails": "Emails aren't going out. At least one has waited over 30 minutes or was given up on.",
@@ -48,7 +48,7 @@ NAMES = {
     "site_redirect": "legacy signup redirect",
     "site": "the site",
     "functions": "the server functions",
-    "schedule": "the schedule",
+    "schedule": "what the app reads",
     "database": "the database",
     "alerts": "the 5-minute check",
     "emails": "emails",
@@ -128,10 +128,14 @@ def read_status(url, key):
         return 0
 
 
-def schedule_works(root, read=read_status):
-    """What a visitor's phone does. It also counts as use, which keeps Supabase from pausing the project (the database's
+NO_LETTER = "00000000-0000-0000-0000-000000000000"
+
+
+def database_answers(root, read=read_status):
+    """Asks for a visitor's letter that doesn't exist: one of the few things the database does for someone who hasn't
+    signed in. It also counts as use, which keeps Supabase from pausing the project (the database's
     own scheduled jobs may not)."""
-    return read(f"{live.site_backend(root)}/rest/v1/rpc/public_schedule", live.site_anon_key(root)) == 200
+    return read(f"{live.site_backend(root)}/rest/v1/rpc/visitor_letter?p_id={NO_LETTER}", live.site_anon_key(root)) == 200
 
 
 def holds_up(works, wait=time.sleep):
@@ -244,7 +248,7 @@ def main():
     if in_database is None:
         problems.append("database")
     else:
-        problems += in_database + ([] if holds_up(lambda: schedule_works(ROOT)) else ["schedule"])
+        problems += in_database + ([] if holds_up(lambda: database_answers(ROOT)) else ["schedule"])
     try:
         problems += failed_workflows(conclusions)
         report(problems, Issues(), os.environ.get("RUN", "a run by hand"))

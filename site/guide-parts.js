@@ -71,16 +71,19 @@ export function backFrom(id) {
 
 /** A guide: its cover and chapters, or one chapter with the way to the next.
  * @param {{ id: string, name: string, cover: () => unknown[], chapters: Chapter[], open: string, mark?: Mark,
- *   more?: { title: string, line: string, href: string }[], rows?: boolean, after?: Element | null }} guide after goes below the cover. more is what the list also leads to, on
+ *   more?: { title: string, line: string, href: string }[], rows?: boolean, after?: Element | null,
+ *   back?: Element }} guide back replaces the cover's link to its list in Training. after goes below the cover. more is what the list also leads to, on
  *   other pages. rows is false when the cover has its own list of chapters */
-export function guide({ id, name, cover, chapters, open, mark = () => null, more = [], rows = true, after = null }) {
+export function guide(
+  { id, name, cover, chapters, open, mark = () => null, more = [], rows = true, after = null, back },
+) {
   const at = chapters.findIndex((c) => c.id === open), here = chapters[at];
   const root = h("div", { class: "guide-page", id: "guide" });
   root.dataset.open = id + "/" + open;
   if (!here) {
     return fill(
       root,
-      backFrom(id),
+      back || backFrom(id),
       cover(),
       after,
       rows && h(

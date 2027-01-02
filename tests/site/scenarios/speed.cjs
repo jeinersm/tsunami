@@ -91,7 +91,8 @@ const BUDGETS = [
     files: 19,
     // The Wave 8 shared-shell additions take the booking screen just over 147 KiB. The screen reader names and
     // keyboard handling of Wave 4 PR 14 (0.7 KB), on top of the safety page, take it just past 152.
-    kb: 166,
+    // The sign-in wall (0.2 KB) takes it just past 166.
+    kb: 167,
     ms: 1300,
     playerOnly: true,
   },
